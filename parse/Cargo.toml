@@ -44,7 +44,7 @@ serde = ["dep:serde"]
 
 [dependencies]
 mathlib = { path = "../mathlib", default-features = false }
-quick-xml = { version = "0.36", optional = true }
+quick-xml = { version = "0.41", optional = true }
 gltf = { version = "1", optional = true }
 ply-rs = { version = "0.1", optional = true }
 minipng = { version = "0.1", optional = true }
