@@ -634,3 +634,319 @@ pre,
 .subtitle a {
   color: var(--accent0);
 }
+
+/* Icons of nav.js: lines on a 24 × 24 grid */
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The bar on top of every demo (nav.js) */
+.has-bar {
+  scroll-padding-top: 4.25rem;
+}
+.has-bar body {
+  padding-top: 4.5rem;
+}
+.site-bar,
+.site-bar *,
+.site-menu,
+.site-menu *,
+.neighbor {
+  box-sizing: border-box;
+}
+.site-bar [hidden],
+.subtitle [hidden] {
+  display: none;
+}
+.site-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 3.25rem;
+  padding: 0 max(0.5rem, calc(50vw - 36rem));
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.site-bar a,
+.site-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.6rem;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.site-bar a:hover,
+.site-bar button:hover {
+  color: var(--accent0);
+  background: var(--bg);
+}
+.site-bar :focus-visible,
+.site-menu :focus-visible,
+.neighbor:focus-visible {
+  outline: 3px solid var(--accent1);
+  outline-offset: -1px;
+}
+.site-bar .bar-home {
+  font-weight: 600;
+}
+.site-bar .bar-here {
+  min-width: 0;
+}
+.bar-here b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.bar-topic {
+  color: var(--muted);
+}
+.bar-space {
+  flex: 1;
+}
+.site-bar .theme-toggle-wrap {
+  margin: 0;
+}
+@media (max-width: 44rem) {
+  .bar-home span,
+  .bar-topic {
+    display: none;
+  }
+  .site-bar {
+    gap: 0;
+  }
+  .site-bar a,
+  .site-bar button {
+    padding: 0 0.55rem;
+  }
+}
+
+/* The menu with the boxes of all demos */
+.site-menu {
+  width: min(64rem, 100vw - 1.5rem);
+  max-width: none;
+  height: min(42rem, 100dvh - 5rem);
+  max-height: none;
+  margin: 3.75rem auto auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
+}
+.site-menu[open] {
+  display: flex;
+  flex-direction: column;
+}
+.site-menu::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+.menu-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.menu-search {
+  position: relative;
+  flex: 1;
+  color: var(--muted);
+}
+.menu-search .icon {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.75rem;
+}
+.menu-search input {
+  width: 100%;
+  height: 2.55rem;
+  padding: 0 0.75rem 0 2.6rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.menu-close {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.menu-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 13.5rem 1fr;
+  min-height: 0;
+}
+.menu-topics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.75rem;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+.menu-topics button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: none;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.menu-topics button:hover,
+.menu-close:hover {
+  background: var(--bg);
+}
+.menu-topics button[aria-pressed="true"] {
+  color: #fff;
+  background: #0d6efd;
+}
+.menu-side {
+  padding: 1rem;
+  overflow: auto;
+}
+.menu-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 1rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.menu-none {
+  margin: 0;
+  color: var(--muted);
+}
+@media (max-width: 44rem) {
+  .menu-body {
+    grid-template: auto 1fr / 100%;
+  }
+  .menu-topics {
+    flex-direction: row;
+    padding: 0.5rem 0.75rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .menu-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A little box for one demo, on the start page and in the menu */
+.box {
+  display: block;
+  color: var(--text);
+  text-decoration: none;
+}
+.box img {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 0.5rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.box:hover img,
+[data-theme="dark"] .box:hover img,
+.box[aria-current] img,
+[data-theme="dark"] .box[aria-current] img {
+  border-color: var(--accent0);
+}
+.box:hover strong,
+.box[aria-current] strong {
+  color: var(--accent0);
+}
+.box strong {
+  display: block;
+  font-weight: 600;
+}
+.box span {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+/* The pictures are light. This makes them dark and keeps their hues. */
+[data-theme="dark"] .box img,
+[data-theme="dark"] .neighbor img {
+  border-color: #d5d5d5; /* The filter turns the border around too. */
+  filter: invert(0.87) hue-rotate(180deg);
+}
+
+/* Previous and next demo at the end of a page */
+.neighbors .neighbor {
+  display: flex;
+  flex: 1 1 15rem;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 24rem;
+  padding: 0.6rem;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.neighbors .neighbor:hover {
+  border-color: var(--accent0);
+}
+.neighbor.after {
+  justify-content: flex-end;
+  text-align: right;
+}
+.neighbor.after img {
+  order: 1;
+}
+.neighbor.after .icon {
+  order: 2;
+}
+.neighbor img {
+  width: 5.5rem;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.neighbor-text span {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}

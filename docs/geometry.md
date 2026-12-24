@@ -13,6 +13,7 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Tetrahedra](../learn/wasm-demo/tetrahedra/index.html) | `TetMesh` |
 | [Winding numbers](../learn/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
 | [Cut and join](../learn/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
+| [Cutting](../learn/wasm-demo/cutting/index.html) | `split_by_plane`, `loose_parts` |
 
 They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
 
@@ -62,6 +63,10 @@ draw(even.positions, even.indices); // Float32Array, Uint32Array
 
 **Union, intersection, difference** (`csg.rs`). `CsgCut` cuts both meshes along the lines where they cross, and one test per part tells whether it is inside of the other mesh. Each operation picks other parts. Both meshes must be closed, otherwise the result is `GeometryError::NonManifold`. To avoid faces in the same plane, the second mesh is moved by a millionth of the size during the cut, so results are exact to about 1/100 000 of the size.
 
+All decisions about where the meshes cross are exact: the corners are put on a grid of whole numbers with 38 bits, and close calls use 128-bit integers. New corners have to be rounded, which can fold very thin triangles over. So each result is cleaned: corners closer than 1/100 000 of the size are joined, and triangles thinner than that are opened again if they lie on their back. At the end the cut checks itself. If the surface does not change from inside to outside along every line, it tries another direction, and after three of them it returns `GeometryError::DegenerateMesh`. It never returns a mesh with a hole. In 48 000 random cuts with up to 40 in a row, one ended with that error.
+
+**Cutting** (`split.rs`). `split_by_plane` cuts with a box that has one side on the plane, and returns the part in front of the plane and the part behind it. A side without triangles means that the plane missed. `loose_parts` divides a mesh into the parts that do not touch each other. A cavity stays with the solid around it. For pieces that fall, give each part to `RigidBody::from_mesh` or, if the body already moves, to `RigidBody::piece`; see [physics.md](physics.md).
+
 ## Layout
 
 | Path | Role |
@@ -70,7 +75,7 @@ draw(even.positions, even.indices); // Float32Array, Uint32Array
 | `geometry/src/shapes.rs` | Box, ball, ring and cylinder |
 | `geometry/src/half_edge.rs` | `HalfEdgeMesh`: neighbors, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops` |
 | `geometry/src/inside.rs` | `InsideTest`, `Crossing` |
-| `geometry/src/{smooth,remesh,voxel,tet,csg}.rs` | The algorithms above |
+| `geometry/src/{smooth,remesh,voxel,tet,csg,split}.rs` | The algorithms above |
 | `geometry/src/error.rs` | `GeometryError` |
 | `geometry/src/wasm.rs` | JavaScript classes (feature `wasm`) |
 

@@ -7,6 +7,8 @@
   <meta name="description" content="Two robot arms in 3D that follow a target, with a choice of six IK solvers.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../mathlib/demo.css">
+  <script src="../mathlib/theme.js"></script>
+  <script src="../mathlib/nav.js"></script>
   <link rel="stylesheet" href="../learn/style.css">
 </head>
 <body>
@@ -87,7 +89,6 @@
     <p>Each frame, the solver of an arm turns or slides its joints until the hand reaches the target, or gets as close as the limits allow. Each solver has its own page that shows it step by step: <a href="../learn/ik/#fabrik">FABRIK</a>, <a href="../learn/ik/#fabrik-sqp">FABRIK + SQP</a>, <a href="../learn/ik/#ccd">CCD</a>, <a href="../learn/ik/#jacobian">Jacobian</a>, <a href="../learn/ik/#halley">Halley</a> and <a href="../learn/ik/#hessian">Hessian</a>.</p>
   </section>
 
-  <script src="../mathlib/theme.js"></script>
   <script type="module" src="arms.js"></script>
 </body>
 </html>

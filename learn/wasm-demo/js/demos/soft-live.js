@@ -14,7 +14,7 @@ export function mount(root, { SoftLab }) {
   const lanes = SOFT_SOLVERS.map((solver, i) => {
     const cell = h("div", {}, h("h3", {}, h("i", { class: "key", style: `background: var(--${solver.color})` }), solver.name));
     row.append(cell);
-    const view = new View(stage(cell, `A beam that swings, solved with ${solver.name}. You can pull it.`, "low"), { fit: [0.95, 0.85], target: [0, -0.12, 0], yaw: 0.5, pitch: 0.2 });
+    const view = new View(stage(cell, `A beam that swings, solved with ${solver.name}. You can pull it.`, "low"), { fit: [0.95, 0.95], target: [0, -0.3, 0], yaw: 0.5, pitch: 0.2 });
     beams.grabbable(view, i);
     return { solver, view, watch: new Stopwatch(), numbers: readouts(cell, { height: "Free end", time: "Time per step" }) };
   });

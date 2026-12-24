@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics — Cutting jelly</title>
+  <meta name="description" content="Slice a block of jelly while it wobbles, and see how a cut goes through tetrahedra.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics — Cutting jelly</h1>
+  <p class="subtitle">Slice a soft body while it wobbles, and every piece goes on as a soft body. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Cut and wobble</div>
+    <h2><span class="badge">1</span> Drag across the jelly</h2>
+    <p>Your line and your eye make a plane, and everything under the line is cut along it. You can cut while the pieces move, bend and lie on each other. A <a href="../cutting/">hard solid</a> is only a surface, but jelly is full of tetrahedra, so the cut has to go through all of them.</p>
+    <div class="demo" data-demo="soft-cut"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> One cut, step by step</h2>
+    <p>The same code as above, on a block with few tetrahedra. They are drawn a bit smaller than they are, so that you can see each one.</p>
+    <div class="demo" data-demo="soft-cut-steps"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Staying calm</div>
+    <h2><span class="badge">3</span> What makes it hold together</h2>
+    <div class="columns">
+      <div>
+        <h3>No splinters</h3>
+        <p>A very thin tetrahedron is very stiff, and the solver would have to work hard for a piece that nobody sees. So the cut moves to a corner that is close, and a crumb that is too small to collide with anything stays at its neighbor.</p>
+      </div>
+      <div>
+        <h3>The shape at rest</h3>
+        <p>Each tetrahedron stores the matrix that turns its present shape into its deformation. A part of it gets that matrix times the inverse of its own share. So you can cut jelly that is bent, and the stress stays exactly the same.</p>
+      </div>
+      <div>
+        <h3>Corners against triangles</h3>
+        <p>If vertices only pushed other vertices, the two rough sides of a cut would hook into each other like gears. Here a vertex is pushed out of the triangle next to it, and the three corners of the triangle share the push.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Solvers</div>
+    <h2><span class="badge">4</span> Three solvers for the pieces</h2>
+    <p>The cut is the same for all <a href="../soft/">three solvers</a>, but they take the new meshes differently. <b>VBD</b> does not mind uneven tetrahedra. <b>XPBD</b> gives in more: with the same number of passes, a small piece below a large pile is squeezed the most. <b>NeDO</b> learned on even meshes. On cut ones, each step of the network is followed by one pass of VBD, because the network alone made small pieces jump. That also makes it the slowest of the three here.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Learn more</div>
+    <ul class="sources">
+      <li>Sifakis, Der, Fedkiw: <cite>Arbitrary Cutting of Deformable Tetrahedralized Objects</cite>, SCA 2007</li>
+      <li>Wu, Westermann, Dick: <cite>A Survey of Physically Based Simulation of Cuts in Deformable Bodies</cite>, Computer Graphics Forum 2015</li>
+      <li>Chen, Liu, Yang, Yuksel: <cite>Vertex Block Descent</cite>, SIGGRAPH 2024, the solver at the start</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::TetMesh::split_by_plane</code>, <code>physics::PhysicsWorld::cut_soft_body</code>, <code>physics::SoftContact</code>, <code>physics::SoftBody::cut_faces</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../soft/">← Soft bodies</a>
+    <a href="../cutting/">Cutting →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

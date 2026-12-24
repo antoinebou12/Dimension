@@ -6,8 +6,15 @@
 use crate::math_util::{
     add, cross, mat_vec, mul_add, rotate, rotate_inv, rotate_tensor, scale, sub, turn,
 };
-use collision::{Aabb, Capsule, HalfSpace, Obb, Sdf, Sphere};
+use collision::{Aabb, Capsule, HalfSpace, MassProperties, Obb, PlacedPolyhedron, Polyhedron};
+use collision::{Sdf, Sphere};
 use mathlib::math3d::{QUAT_IDENTITY, quat_normalize};
+use std::sync::Arc;
+
+/// Most corners of the convex solid that stands for a mesh. More make contacts slower.
+const MOST_CORNERS: usize = 48;
+/// How far a mesh may stick out of its convex solid, as a part of its size.
+const SOLID_TOLERANCE: f32 = 4e-3;
 
 /// Collision shape in body-local coordinates.
 ///
@@ -21,6 +28,10 @@ pub enum CollisionShape {
     Box { half_extents: [f32; 3] },
     /// Capsule along the Y axis (radius + half-height).
     Capsule { radius: f32, half_height: f32 },
+    /// Convex solid with flat faces. Copies of the body share it.
+    ///
+    /// Its origin must be the center of mass. [`RigidBody::from_mesh`] takes care of that.
+    Polyhedron(Arc<Polyhedron>),
     /// Everything below the body's local XZ plane: an infinite floor. Meant for fixed bodies.
     HalfSpace,
 }
@@ -41,6 +52,7 @@ impl CollisionShape {
                 radius,
                 half_height,
             } => radius + half_height,
+            Self::Polyhedron(solid) => solid.radius(),
             Self::HalfSpace => f32::INFINITY,
         }
     }
@@ -56,6 +68,7 @@ impl CollisionShape {
                 radius: r,
                 half_height,
             } => PI * r * r * (2.0 * half_height + 4.0 / 3.0 * r),
+            Self::Polyhedron(solid) => solid.mass_properties().volume,
             Self::HalfSpace => 0.0,
         }
     }
@@ -70,6 +83,8 @@ pub enum WorldShape {
     Box(Obb),
     /// World-space capsule.
     Capsule(Capsule),
+    /// World-space convex solid.
+    Polyhedron(PlacedPolyhedron),
     /// World-space half-space.
     HalfSpace(HalfSpace),
 }
@@ -79,6 +94,9 @@ impl WorldShape {
     #[must_use]
     pub fn new(shape: &CollisionShape, x: [f32; 3], q: &[f32; 4]) -> Self {
         match *shape {
+            CollisionShape::Polyhedron(ref solid) => {
+                Self::Polyhedron(PlacedPolyhedron::new(solid.clone(), x, *q))
+            }
             CollisionShape::Sphere { radius } => Self::Sphere(Sphere::new(x, radius)),
             CollisionShape::Box { half_extents } => Self::Box(Obb::from_quat(x, half_extents, *q)),
             CollisionShape::Capsule {
@@ -102,6 +120,7 @@ impl WorldShape {
             Self::Sphere(s) => Some(s.aabb()),
             Self::Box(b) => Some(b.aabb()),
             Self::Capsule(c) => Some(c.aabb()),
+            Self::Polyhedron(p) => Some(p.aabb()),
             Self::HalfSpace(_) => None,
         }
     }
@@ -113,6 +132,7 @@ impl WorldShape {
             Self::Sphere(s) => (s.distance(p), s.normal(p)),
             Self::Box(b) => (b.distance(p), b.normal(p)),
             Self::Capsule(c) => (c.distance(p), c.normal(p)),
+            Self::Polyhedron(solid) => solid.closest(p),
             Self::HalfSpace(h) => (h.distance(p), h.normal),
         }
     }
@@ -124,6 +144,7 @@ impl WorldShape {
             Self::Sphere(s) => s.ray_intersect(&origin, &dir),
             Self::Box(b) => b.ray_intersect(&origin, &dir),
             Self::Capsule(c) => c.ray_intersect(&origin, &dir),
+            Self::Polyhedron(p) => p.ray_intersect(&origin, &dir),
             Self::HalfSpace(h) => {
                 let gap = h.signed_distance(origin);
                 let speed = collision::vec3::dot(h.normal, dir);
@@ -228,6 +249,88 @@ impl RigidBody {
         Self::new(position, 0.0, shape)
     }
 
+    /// Creates a body from a closed mesh with outward faces and a density in kg/m³.
+    ///
+    /// Mass, center of mass and inertia are those of the mesh itself, also if it has holes or
+    /// dents. It collides as its convex hull with at most 48 corners. The body is where the mesh
+    /// is: `x` is the center of mass, and [`RigidBody::to_local`] gives the vertices relative to
+    /// it.
+    ///
+    /// Returns `None` if the mesh is flat, inside out or empty, or if an index has no vertex.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use physics::RigidBody;
+    /// // A tetrahedron with three right angles.
+    /// let corners = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    /// let sides = [[0, 2, 1], [0, 3, 2], [0, 1, 3], [1, 2, 3]];
+    /// let body = RigidBody::from_mesh(&corners, &sides, 600.0).unwrap();
+    /// assert!((1.0 / body.inv_mass - 100.0).abs() < 1e-3);
+    /// assert!((body.x[0] - 0.25).abs() < 1e-6);
+    /// ```
+    #[must_use]
+    pub fn from_mesh(positions: &[[f32; 3]], triangles: &[[u32; 3]], density: f32) -> Option<Self> {
+        if triangles
+            .iter()
+            .flatten()
+            .any(|&v| v as usize >= positions.len())
+        {
+            return None;
+        }
+        let corners = |t: &[u32; 3]| t.map(|v| positions[v as usize]);
+        let of_mesh = MassProperties::of_triangles(triangles.iter().map(corners));
+        let mass = of_mesh.volume * density;
+        // The comparison is also false for a volume that is not a number.
+        if !(mass > 0.0 && mass.is_finite()) {
+            return None;
+        }
+        let local: Vec<[f32; 3]> = triangles
+            .iter()
+            .flat_map(corners)
+            .map(|p| sub(p, of_mesh.center))
+            .collect();
+        let size = local
+            .iter()
+            .map(|p| collision::vec3::len(*p))
+            .fold(0.0, f32::max);
+        let solid = Polyhedron::from_points(&local, SOLID_TOLERANCE * size, MOST_CORNERS)?;
+        let inv_inertia = inverse(&of_mesh.inertia.map(|i| i * density))?;
+        let mut body = Self::new(
+            of_mesh.center,
+            0.0,
+            CollisionShape::Polyhedron(Arc::new(solid)),
+        );
+        body.inv_mass = 1.0 / mass;
+        body.inv_inertia = inv_inertia;
+        Some(body)
+    }
+
+    /// Creates a body from a piece that was cut out of this one.
+    ///
+    /// The mesh is given in the coordinates of this body, see [`RigidBody::to_local`]. The piece
+    /// starts where it was and goes on as its material moved before, so all pieces together have
+    /// the momentum of the whole. Orientation, friction, bounciness and phase stay the same.
+    ///
+    /// Returns `None` in the same cases as [`RigidBody::from_mesh`].
+    #[must_use]
+    pub fn piece(
+        &self,
+        positions: &[[f32; 3]],
+        triangles: &[[u32; 3]],
+        density: f32,
+    ) -> Option<Self> {
+        let mut piece = Self::from_mesh(positions, triangles, density)?;
+        piece.x = self.to_world(piece.x);
+        piece.q = self.q;
+        piece.v = self.velocity_at(piece.x);
+        piece.omega = self.omega;
+        piece.friction = self.friction;
+        piece.restitution = self.restitution;
+        piece.phase = self.phase;
+        Some(piece)
+    }
+
     /// Returns `true` if this body is kinematic (infinite mass).
     #[must_use]
     pub fn is_kinematic(&self) -> bool {
@@ -308,13 +411,7 @@ impl RigidBody {
     /// Inertia tensor in the body frame, or zero for a kinematic body.
     #[must_use]
     pub fn inertia(&self) -> [f32; 9] {
-        // Scale first: the determinant of a heavy body's tensor is too small for a direct test.
-        let size = self.inv_inertia[0] + self.inv_inertia[4] + self.inv_inertia[8];
-        if size <= 0.0 {
-            return [0.0; 9];
-        }
-        let unit = self.inv_inertia.map(|c| c / size);
-        mathlib::math3d::mat3_inverse(&unit).map_or([0.0; 9], |m| m.map(|c| c / size))
+        inverse(&self.inv_inertia).unwrap_or([0.0; 9])
     }
 
     /// Angular momentum about the center of mass.
@@ -362,6 +459,17 @@ impl Default for RigidBody {
     }
 }
 
+/// Inverse of an inertia tensor, or of an inverse one.
+fn inverse(tensor: &[f32; 9]) -> Option<[f32; 9]> {
+    // Scale first: the determinant of a heavy body's tensor is too small for a direct test.
+    let size = tensor[0] + tensor[4] + tensor[8];
+    if size.is_nan() || size <= 0.0 {
+        return None;
+    }
+    let unit = tensor.map(|c| c / size);
+    mathlib::math3d::mat3_inverse(&unit).map(|m| m.map(|c| c / size))
+}
+
 /// Compute the inverse inertia tensor for a shape given its mass.
 fn compute_inv_inertia(shape: &CollisionShape, mass: f32) -> [f32; 9] {
     if mass <= 0.0 {
@@ -384,6 +492,10 @@ fn compute_inv_inertia(shape: &CollisionShape, mass: f32) -> [f32; 9] {
             let across = cylinder * (0.25 * r * r + h * h / 3.0)
                 + ball * (0.4 * r * r + h * h + 0.75 * h * r);
             [across, along, across]
+        }
+        CollisionShape::Polyhedron(ref solid) => {
+            let p = solid.mass_properties();
+            return inverse(&p.inertia.map(|i| i * mass / p.volume)).unwrap_or([0.0; 9]);
         }
         CollisionShape::HalfSpace => return [0.0; 9],
     };

@@ -19,7 +19,7 @@ export function mount(root, { SoftLab }) {
   root.append(layout);
   const [left, right] = [layout.appendChild(h("div")), layout.appendChild(h("div"))];
   const beams = new Beams(SoftLab, ["neural", "vbd"], { substeps: 2, iterations: 8 });
-  const view = new View(stage(left, "A beam that swings, solved by the neural optimizer. You can pull it."), { fit: [0.95, 0.8], target: [0, -0.12, 0], yaw: 0.5, pitch: 0.2 });
+  const view = new View(stage(left, "A beam that swings, solved by the neural optimizer. You can pull it."), { fit: [0.95, 0.9], target: [0, -0.3, 0], yaw: 0.5, pitch: 0.2 });
   beams.grabbable(view, 0);
   legend(left, [["s3", "Moved by NeDO"], ["ink", "Same beam, moved by VBD"]]);
 

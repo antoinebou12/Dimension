@@ -15,9 +15,9 @@
 //! Faces in the same plane have no clear crossing. To avoid them, B is moved by a millionth of the
 //! size while cutting, and vertices that end up at almost the same place are joined afterwards.
 
+use crate::hash::{FastMap, FastSet};
 use crate::{GeometryError, InsideTest, TriMesh};
 use collision::BvhTree;
-use std::collections::{HashMap, HashSet};
 
 type P3 = [f64; 3];
 type P2 = [f64; 2];
@@ -76,6 +76,8 @@ pub struct CsgCut {
     positions: Vec<[f32; 3]>,
     pieces: Vec<Piece>,
     lines: Vec<[u32; 2]>,
+    /// Vertices from here on are on the lines.
+    first_on_line: u32,
     /// Vertices closer than this are joined in the result.
     tolerance: f32,
 }
@@ -152,16 +154,27 @@ impl CsgCut {
                 CsgOp::Difference => (!piece.inside).then_some([a, b, c]),
             }
         });
-        join_close(&self.positions, triangles, self.tolerance)
+        join_close(
+            &self.positions,
+            triangles,
+            self.tolerance,
+            self.first_on_line,
+        )
     }
 
     fn with_shift(a: &TriMesh, b: &TriMesh, shift: P3, tolerance: f32) -> Option<Self> {
         let first_b = a.positions.len() as u32;
-        let mut exact: Vec<P3> = a.positions.iter().map(|p| p.map(f64::from)).collect();
-        exact.extend(b.positions.iter().map(|p| {
-            let p = p.map(f64::from);
-            [0, 1, 2].map(|k| p[k] + shift[k])
-        }));
+        // Whole numbers from here on, see `volume6`. Vertices on the lines can be between them.
+        let largest = |m: &TriMesh| {
+            let sizes = m.positions.iter().flatten().map(|v| v.abs());
+            f64::from(sizes.fold(f32::MIN_POSITIVE, f32::max))
+        };
+        let scale = (GRID / largest(a).max(largest(b))).log2().floor().exp2();
+        let on_grid = |p: &[f32; 3], shift: P3| {
+            [0, 1, 2].map(|k| ((f64::from(p[k]) + shift[k]) * scale).round())
+        };
+        let mut exact: Vec<P3> = a.positions.iter().map(|p| on_grid(p, [0.0; 3])).collect();
+        exact.extend(b.positions.iter().map(|p| on_grid(p, shift)));
         let of_b = b.indices.iter().map(|t| t.map(|v| v + first_b));
         let triangles: Vec<[u32; 3]> = a.indices.iter().copied().chain(of_b).collect();
         let count_a = a.indices.len();
@@ -170,7 +183,7 @@ impl CsgCut {
         let bounds: Vec<_> = triangles
             .iter()
             .map(|t| {
-                let corners = t.map(|v| exact[v as usize].map(|v| v as f32));
+                let corners = t.map(|v| exact[v as usize].map(|v| (v / scale) as f32));
                 crate::mesh::triangle_bounds(&corners).expand(tolerance)
             })
             .collect();
@@ -182,7 +195,7 @@ impl CsgCut {
         // 2. New vertices, one for each edge that goes through a triangle.
         let mut crossings = Crossings::default();
         let mut lines = Vec::new();
-        let mut cuts: HashMap<u32, Cut> = HashMap::new();
+        let mut cuts: FastMap<u32, Cut> = FastMap::default();
         for (ta, bounds) in bounds[..count_a].iter().enumerate() {
             for tb in tree.intersect_aabb(bounds) {
                 let ends = crossings.ends(&mut exact, &triangles, ta as u32, tb);
@@ -217,9 +230,17 @@ impl CsgCut {
 
         // 4. Inside or outside, once for every part between the lines.
         let inside = classify(&pieces, &lines, &exact, count_a, &triangles);
+        if !changes_at_lines(&pieces, &inside, &lines) {
+            return None;
+        }
         let mut positions = a.positions.clone();
         positions.extend(&b.positions);
-        positions.extend(exact[positions.len()..].iter().map(|p| p.map(|v| v as f32)));
+        let first_on_line = positions.len() as u32;
+        positions.extend(
+            exact[positions.len()..]
+                .iter()
+                .map(|p| p.map(|v| (v / scale) as f32)),
+        );
         Some(Self {
             positions,
             pieces: pieces
@@ -232,6 +253,7 @@ impl CsgCut {
                 })
                 .collect(),
             lines,
+            first_on_line,
             tolerance,
         })
     }
@@ -243,6 +265,12 @@ fn solid(mesh: &TriMesh, name: &str) -> Result<TriMesh, GeometryError> {
         return Err(GeometryError::EmptyInput);
     }
     let mut mesh = mesh.welded();
+    let largest = mesh
+        .positions
+        .iter()
+        .flatten()
+        .fold(0.0, |s: f32, v| s.max(v.abs()));
+    remove_caps(&mesh.positions, &mut mesh.indices, 1e-5 * largest);
     let open = mesh.open_edges();
     if open > 0 || mesh.indices.is_empty() {
         return Err(GeometryError::NonManifold(format!(
@@ -271,9 +299,32 @@ fn dot(a: P3, b: P3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-/// Six times the signed volume of a tetrahedron.
+/// Largest coordinate on the grid. Six times a volume then has at most 121 bits, which fits into an
+/// `i128`.
+const GRID: f64 = (1_u64 << 38) as f64;
+
+/// Six times the signed volume of a tetrahedron with whole coordinates. The sign is always right.
+///
+/// All decisions about where the meshes cross are such signs. If rounding made just one of them
+/// wrong, they would contradict each other, and the lines would have holes.
 fn volume6(a: P3, b: P3, c: P3, d: P3) -> f64 {
-    dot(cross(minus(b, a), minus(c, a)), minus(d, a))
+    let (u, v, w) = (minus(b, a), minus(c, a), minus(d, a));
+    let value = dot(cross(u, v), w);
+    let abs = |p: P3| p.map(f64::abs);
+    let (au, av, aw) = (abs(u), abs(v), abs(w));
+    let size = aw[0] * (au[1] * av[2] + au[2] * av[1])
+        + aw[1] * (au[2] * av[0] + au[0] * av[2])
+        + aw[2] * (au[0] * av[1] + au[1] * av[0]);
+    // The rounding error is below eight times 2⁻⁵³ of that (Shewchuk, 1997). The limit is far above
+    // it, because the value also tells where on an edge a new vertex goes.
+    if value.abs() > 1e-6 * size {
+        return value;
+    }
+    let [u, v, w] = [u, v, w].map(|p| p.map(|x| x as i128));
+    let exact = w[0] * (u[1] * v[2] - u[2] * v[1])
+        + w[1] * (u[2] * v[0] - u[0] * v[2])
+        + w[2] * (u[0] * v[1] - u[1] * v[0]);
+    exact as f64
 }
 
 /// End of a line: where an edge goes through a triangle.
@@ -291,7 +342,7 @@ struct End {
 /// same names, so they get the same vertex and fit together exactly.
 #[derive(Default)]
 struct Crossings {
-    found: HashMap<([u32; 2], u32), (u32, f64)>,
+    found: FastMap<([u32; 2], u32), (u32, f64)>,
 }
 
 impl Crossings {
@@ -302,7 +353,12 @@ impl Crossings {
         // Side of each corner to the plane of the other triangle.
         let side = |t: [u32; 3], v: u32| volume6(at(t[0]), at(t[1]), at(t[2]), at(v));
         let (sides_a, sides_b) = (a.map(|v| side(b, v)), b.map(|v| side(a, v)));
-        let one_side = |s: [f64; 3]| s.iter().all(|v| *v > 0.0) || s.iter().all(|v| *v <= 0.0);
+        // All three are zero if the other triangle has no area. It still carries the line on from
+        // one of its sides to the next.
+        let one_side = |s: [f64; 3]| {
+            s.iter().all(|v| *v > 0.0)
+                || (s.iter().all(|v| *v <= 0.0) && s.iter().any(|v| *v < 0.0))
+        };
         if one_side(sides_a) || one_side(sides_b) {
             return Vec::new();
         }
@@ -338,7 +394,7 @@ impl Crossings {
                     let [p, q] = edge.map(|v| exact[v as usize]);
                     let [x, y, z] = corners.map(|v| exact[v as usize]);
                     let (from, to) = (volume6(x, y, z, p), volume6(x, y, z, q));
-                    let along = from / (from - to);
+                    let along = (from / (from - to)).clamp(0.0, 1.0);
                     exact.push([0, 1, 2].map(|k| p[k] + along * (q[k] - p[k])));
                     (exact.len() as u32 - 1, along)
                 });
@@ -390,7 +446,7 @@ impl Cut {
                 .map(|i| (i, [exact[i as usize][u], exact[i as usize][v]]))
                 .collect(),
             triangles: vec![whole],
-            fixed: HashSet::new(),
+            fixed: FastSet::default(),
         };
         for k in 0..3 {
             let (from, to) = (whole[k], whole[(k + 1) % 3]);
@@ -419,9 +475,9 @@ impl Cut {
 
 /// A flat triangulation that keeps some of its edges.
 struct Flat {
-    at: HashMap<u32, P2>,
+    at: FastMap<u32, P2>,
     triangles: Vec<[u32; 3]>,
-    fixed: HashSet<[u32; 2]>,
+    fixed: FastSet<[u32; 2]>,
 }
 
 impl Flat {
@@ -466,11 +522,8 @@ impl Flat {
         };
         let i = (0..self.triangles.len())
             .max_by(|&i, &j| depth(&self.triangles[i]).total_cmp(&depth(&self.triangles[j])))?;
-        let [a, b, c] = self.triangles[i];
-        self.triangles[i] = [a, b, new];
-        self.triangles.extend([[b, c, new], [c, a, new]]);
         // Only sides opposite to the new point can have become bad, and those behind a flipped one.
-        let mut open = vec![[a, b], [b, c], [c, a]];
+        let mut open = self.split_at(i, new);
         while let Some([p, q]) = open.pop() {
             if self.flip_if_better(p, q) {
                 open.extend(
@@ -483,6 +536,32 @@ impl Flat {
             }
         }
         Some(())
+    }
+
+    /// Divides triangle `i` at a point inside of it. Returns the sides opposite to the point.
+    fn split_at(&mut self, i: usize, new: u32) -> Vec<[u32; 2]> {
+        let t = self.triangles[i];
+        let tip = |k: usize| self.area([t[k], t[(k + 1) % 3], new]);
+        let k = (0..3)
+            .min_by(|&j, &k| tip(j).total_cmp(&tip(k)))
+            .expect("there are three sides");
+        let [a, b, c] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]];
+        // On a side, three parts would leave a triangle without an area, and no line could be drawn
+        // through that later. So the side is divided for both of its triangles.
+        if tip(k) <= 1e-7 * self.area(t) {
+            if let Some((j, d)) = self.beside(b, a) {
+                let parts = [[a, new, c], [new, b, c], [b, new, d], [new, a, d]];
+                if parts.iter().all(|p| self.area(*p) > 0.0) {
+                    self.triangles[i] = parts[0];
+                    self.triangles[j] = parts[2];
+                    self.triangles.extend([parts[1], parts[3]]);
+                    return vec![[c, a], [b, c], [d, b], [a, d]];
+                }
+            }
+        }
+        self.triangles[i] = [a, b, new];
+        self.triangles.extend([[b, c, new], [c, a, new]]);
+        vec![[a, b], [b, c], [c, a]]
     }
 
     /// Flips the side from `p` to `q` if that makes the worse of its two triangles better.
@@ -520,9 +599,11 @@ impl Flat {
                 .iter()
                 .flat_map(|t| [0, 1, 2].map(|k| [t[k], t[(k + 1) % 3]]))
                 .filter(|&[u, v]| u < v && ![u, v].iter().any(|w| *w == p || *w == q))
+                .filter(|side| !self.fixed.contains(side))
                 .filter(|&[u, v]| {
+                    // A point on the side counts as well, because rounding can put it there.
                     left(self, u) != left(self, v)
-                        && (self.area([u, v, p]) > 0.0) != (self.area([u, v, q]) > 0.0)
+                        && self.area([u, v, p]).signum() * self.area([u, v, q]) <= 0.0
                 })
                 .collect();
             let mut flipped = false;
@@ -564,7 +645,7 @@ fn classify(
     count_a: usize,
     triangles: &[[u32; 3]],
 ) -> Vec<bool> {
-    let borders: HashSet<[u32; 2]> = lines.iter().map(|&[p, q]| [p.min(q), p.max(q)]).collect();
+    let borders: FastSet<[u32; 2]> = lines.iter().map(|&[p, q]| [p.min(q), p.max(q)]).collect();
     let mut part: Vec<usize> = (0..pieces.len()).collect();
     fn root(part: &mut [usize], mut i: usize) -> usize {
         while part[i] != i {
@@ -573,7 +654,8 @@ fn classify(
         }
         i
     }
-    let mut first: HashMap<[u32; 2], usize> = HashMap::with_capacity(2 * pieces.len());
+    let mut first: FastMap<[u32; 2], usize> =
+        FastMap::with_capacity_and_hasher(2 * pieces.len(), Default::default());
     for (i, (t, _)) in pieces.iter().enumerate() {
         for k in 0..3 {
             let (p, q) = (t[k], t[(k + 1) % 3]);
@@ -588,7 +670,7 @@ fn classify(
     }
     // Ask at the middle of the largest triangle, which is the farthest from any rounding.
     let corners = |t: [u32; 3]| t.map(|v| exact[v as usize]);
-    let mut largest: HashMap<usize, (f64, usize)> = HashMap::new();
+    let mut largest: FastMap<usize, (f64, usize)> = FastMap::default();
     for (i, (t, _)) in pieces.iter().enumerate() {
         let [a, b, c] = corners(*t);
         let n = cross(minus(b, a), minus(c, a));
@@ -602,7 +684,7 @@ fn classify(
         InsideTest::from_triangles(range.iter().map(|t| corners(*t)).collect())
     };
     let (in_a, in_b) = (solid(&triangles[..count_a]), solid(&triangles[count_a..]));
-    let answers: HashMap<usize, bool> = largest
+    let answers: FastMap<usize, bool> = largest
         .into_iter()
         .map(|(root, (_, i))| {
             let (t, from_b) = pieces[i];
@@ -619,17 +701,42 @@ fn classify(
         .collect()
 }
 
+/// On both meshes, one side of every line must be inside of the other mesh and one side outside.
+/// Only then are the results closed.
+fn changes_at_lines(pieces: &[([u32; 3], bool)], inside: &[bool], lines: &[[u32; 2]]) -> bool {
+    let mut balance: FastMap<[u32; 2], [i32; 2]> = FastMap::default();
+    for &[p, q] in lines {
+        balance.insert([p.min(q), p.max(q)], [0; 2]);
+    }
+    let mut sides = 0;
+    for ((t, from_b), inside) in pieces.iter().zip(inside) {
+        for k in 0..3 {
+            let (p, q) = (t[k], t[(k + 1) % 3]);
+            if let Some(sums) = balance.get_mut(&[p.min(q), p.max(q)]) {
+                sums[usize::from(*from_b)] += if *inside { 1 } else { -1 };
+                sides += 1;
+            }
+        }
+    }
+    sides == 4 * balance.len() && balance.values().all(|sums| *sums == [0; 2])
+}
+
 /// Joins vertices that are closer than `tolerance`, and removes what becomes flat that way: a
 /// triangle with two equal corners, or two triangles back to back. Neither opens the surface.
 fn join_close(
     positions: &[[f32; 3]],
     triangles: impl Iterator<Item = [u32; 3]>,
     tolerance: f32,
+    first_on_line: u32,
 ) -> TriMesh {
-    let cell = |p: [f32; 3]| p.map(|v| (f64::from(v) / f64::from(tolerance)).floor() as i64);
-    let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+    // Cells much larger than the tolerance, so that most vertices are close to only one of them.
+    let per_length = 1.0 / (16.0 * f64::from(tolerance));
+    let cell = |p: [f32; 3], by: f32| p.map(|v| (f64::from(v + by) * per_length).floor() as i64);
+    let mut grid: FastMap<[i64; 3], Vec<u32>> = FastMap::default();
     let mut kept: Vec<[f32; 3]> = Vec::new();
     let mut new_index = vec![u32::MAX; positions.len()];
+    // For each kept vertex, whether it is on a line or another one was joined to it.
+    let mut joined = Vec::new();
     let triangles: Vec<[u32; 3]> = triangles.collect();
     // In the order of the vertices, so that those of the input win over those on the lines.
     let mut used: Vec<u32> = triangles.iter().flatten().copied().collect();
@@ -637,25 +744,34 @@ fn join_close(
     used.dedup();
     for v in used {
         let p = positions[v as usize];
-        let [x, y, z] = cell(p);
-        let near = (-1..=1)
-            .flat_map(|i| (-1..=1).flat_map(move |j| (-1..=1).map(move |k| [x + i, y + j, z + k])))
+        let ([x0, y0, z0], [x1, y1, z1]) = (cell(p, -tolerance), cell(p, tolerance));
+        let near = (x0..=x1)
+            .flat_map(|x| (y0..=y1).flat_map(move |y| (z0..=z1).map(move |z| [x, y, z])))
             .filter_map(|c| grid.get(&c))
             .flatten()
             .copied()
             .find(|&k| crate::vec3::distance(kept[k as usize], p) <= tolerance);
-        new_index[v as usize] = near.unwrap_or_else(|| {
+        new_index[v as usize] = if let Some(near) = near {
+            joined[near as usize] = true;
+            near
+        } else {
             let index = kept.len() as u32;
             kept.push(p);
-            grid.entry([x, y, z]).or_default().push(index);
+            joined.push(v >= first_on_line);
+            grid.entry(cell(p, 0.0)).or_default().push(index);
             index
-        });
+        };
     }
-    let mut waiting: HashMap<[u32; 3], Vec<(usize, bool)>> = HashMap::new();
+    let mut waiting: FastMap<[u32; 3], Vec<(usize, bool)>> = FastMap::default();
     let mut indices: Vec<Option<[u32; 3]>> = Vec::with_capacity(triangles.len());
     for t in triangles {
         let [a, b, c] = t.map(|v| new_index[v as usize]);
         if a == b || b == c || a == c {
+            continue;
+        }
+        // Two triangles can only be back to back where both surfaces meet.
+        if ![a, b, c].iter().all(|v| joined[*v as usize]) {
+            indices.push(Some([a, b, c]));
             continue;
         }
         // The same corners in sorted order, and whether that is an odd number of swaps away.
@@ -671,10 +787,94 @@ fn join_close(
             indices.push(Some([a, b, c]));
         }
     }
+    let mut indices: Vec<[u32; 3]> = indices.into_iter().flatten().collect();
+    remove_caps(&kept, &mut indices, tolerance);
     TriMesh {
         positions: kept,
-        indices: indices.into_iter().flatten().collect(),
+        indices,
         normals: None,
     }
     .welded()
+}
+
+/// Removes thin triangles whose corners are apart: one corner almost lies on the opposite side.
+///
+/// That side is turned, so that the corner is connected to the triangle behind it. This happens
+/// to triangles without an area, thinner than a tenth of `height`, and to those thinner than
+/// `height` that are folded over: joining two vertices can turn a triangle on its back. The surface
+/// stays closed and moves by less than `height`.
+fn remove_caps(positions: &[[f32; 3]], triangles: &mut [[u32; 3]], height: f32) {
+    let at = |v: u32| positions[v as usize].map(f64::from);
+    let normal = |[a, b, c]: [u32; 3]| cross(minus(at(b), at(a)), minus(at(c), at(a)));
+    // Longest side first, and how far the third corner is away from it, relative to `height`.
+    let cap = |t: [u32; 3]| {
+        let length = |k: usize| {
+            let side = minus(at(t[(k + 1) % 3]), at(t[k]));
+            dot(side, side)
+        };
+        let k = (0..3)
+            .max_by(|&i, &j| length(i).total_cmp(&length(j)))
+            .expect("there are three sides");
+        let n = normal(t);
+        let thin = dot(n, n) / (f64::from(height).powi(2) * length(k));
+        // Not a number if all corners are in the same place.
+        (thin <= 1.0).then_some(([t[k], t[(k + 1) % 3], t[(k + 2) % 3]], thin <= 0.01))
+    };
+    let mut caps: Vec<usize> = (0..triangles.len())
+        .filter(|&i| cap(triangles[i]).is_some())
+        .collect();
+    if caps.is_empty() {
+        return;
+    }
+    // The triangle at each directed side, or `None` where several share it.
+    let mut beside: FastMap<[u32; 2], Option<usize>> = FastMap::default();
+    let sides = |t: [u32; 3]| [0, 1, 2].map(|k| [t[k], t[(k + 1) % 3]]);
+    for (i, t) in triangles.iter().enumerate() {
+        for side in sides(*t) {
+            beside
+                .entry(side)
+                .and_modify(|e| *e = None)
+                .or_insert(Some(i));
+        }
+    }
+    // A turn can make a new cap behind the old one, so this may take a few rounds.
+    for _ in 0..8 {
+        let mut next = Vec::new();
+        for &i in &caps {
+            let Some(([a, c, b], flat)) = cap(triangles[i]) else {
+                continue;
+            };
+            let Some(&Some(j)) = beside.get(&[c, a]) else {
+                continue;
+            };
+            let Some(&d) = triangles[j].iter().find(|v| **v != a && **v != c) else {
+                continue;
+            };
+            let (one, two) = ([a, d, b], [d, c, b]);
+            let (old, new) = (normal(triangles[j]), [normal(one), normal(two)]);
+            if !flat && dot(normal(triangles[i]), old) >= 0.0 {
+                continue;
+            }
+            let taken = [[b, d], [d, b]].iter().any(|s| beside.contains_key(s));
+            // Neither of the two may be turned over.
+            if d == b || taken || new.iter().any(|n| dot(*n, old) < 0.0) || dot(old, old) == 0.0 {
+                next.push(i);
+                continue;
+            }
+            beside.remove(&[a, c]);
+            beside.remove(&[c, a]);
+            (triangles[i], triangles[j]) = (one, two);
+            for k in [i, j] {
+                for side in sides(triangles[k]) {
+                    beside.insert(side, Some(k));
+                }
+                next.push(k);
+            }
+        }
+        next.retain(|&i| cap(triangles[i]).is_some());
+        if next.is_empty() || next == caps {
+            break;
+        }
+        caps = next;
+    }
 }

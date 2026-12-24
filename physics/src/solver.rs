@@ -14,6 +14,7 @@ use crate::math_util::mul_add;
 use crate::particle_solver::{ParticleConstraints, ParticleSolver};
 use crate::rigid_solver::{RigidConstraints, RigidSolver, capture_rest_poses, gyroscopic_step};
 use crate::sleep;
+use crate::soft_cut::CutVertex;
 use crate::state::PhysicsState;
 
 /// Solver memory that is reused from step to step.
@@ -26,6 +27,15 @@ pub(crate) struct Solver {
 }
 
 impl Solver {
+    pub fn particles_were_cut(
+        &mut self,
+        body: usize,
+        range: std::ops::Range<usize>,
+        origins: &[CutVertex],
+    ) {
+        self.particles.were_cut(body, range, origins);
+    }
+
     pub fn step(
         &mut self,
         state: &mut PhysicsState,
@@ -103,6 +113,7 @@ pub fn step_vbd(
     hooks: &mut SubstepHooks,
 ) {
     let particles = ParticleConstraints {
+        soft: &[],
         constraints: particle_constraints,
         contacts: &[],
         pairs: &[],

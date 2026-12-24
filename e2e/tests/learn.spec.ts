@@ -11,19 +11,22 @@ const DEMOS = {
   'marching-cell': 'marching-cubes', 'marching-cubes': 'marching-cubes', csg: 'csg',
   'tetrahedra-cube': 'tetrahedra', tetrahedra: 'tetrahedra', 'tetrahedra-quality': 'tetrahedra',
   winding: 'winding', 'winding-rules': 'winding',
+  cutting: 'cutting', 'one-cut': 'cutting', 'many-cuts': 'cutting',
+  'soft-cut': 'soft-cutting', 'soft-cut-steps': 'soft-cutting',
 } as const;
 type Demo = keyof typeof DEMOS;
 const NAMES = Object.keys(DEMOS) as Demo[];
 
 const problems: string[] = [];
 
-/** Scrolls to a demo and waits until it runs. */
+/** Scrolls to a demo and waits until it runs and has written its first numbers. */
 async function open(page: Page, name: Demo, hash = '') {
   await page.goto(`/learn/${DEMOS[name]}/${hash}`);
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
   const demo = page.locator(`[data-demo="${name}"]`);
   await demo.scrollIntoViewIfNeeded();
   await expect(demo).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+  await drawn(page);
   const read = (value: string) => demo.locator(`[data-value="${value}"]`);
   return { demo, read };
 }
@@ -375,6 +378,101 @@ test('csg: the results are closed and their volumes fit together', async ({ page
     }
     const first = (v: Map<string, number>) => v.get('Intersection')! + v.get('Difference')!;
     expect(first(near), shapes).toBeCloseTo(first(far), 1);
+  }
+});
+
+test('cutting: all pieces are closed and nothing is lost', async ({ page }) => {
+  const { demo, read } = await open(page, 'cutting');
+  await expect(demo.getByRole('button', { name: 'AVBD' })).toHaveAttribute('aria-pressed', 'true');
+  const pieces = async () => number(await read('pieces').textContent());
+  for (const [shape, solver] of [['duck', 'AVBD'], ['block', 'XPBD'], ['ring', 'Soft step']] as const) {
+    await demo.getByRole('button', { name: solver }).click();
+    await set(demo.getByLabel('Shape'), shape);
+    for (let cut = 0; cut < 3; cut++) {
+      const before = await pieces();
+      await demo.getByRole('button', { name: 'Cut for me' }).click();
+      await expect.poll(pieces, { message: `${shape}, cut ${cut}` }).toBeGreaterThan(before);
+      await expect(read('open')).toHaveText('0');
+      expect(number(await read('volume').textContent()), shape).toBeCloseTo(100, 1);
+    }
+  }
+  await demo.getByRole('button', { name: 'Start again' }).click();
+  await expect(read('pieces')).toHaveText('1');
+});
+
+test('cutting: a line across the shape cuts it, and one next to it does not', async ({ page }) => {
+  const { demo, read } = await open(page, 'cutting');
+  await set(demo.getByLabel('Shape'), 'block');
+  const stage = (await demo.locator('canvas').boundingBox())!;
+  const drag = async (from: [number, number], to: [number, number]) => {
+    const at = ([x, y]: [number, number]) => [stage.x + x * stage.width, stage.y + y * stage.height] as const;
+    await page.mouse.move(...at(from));
+    await page.mouse.down();
+    await page.mouse.move(...at(to), { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag([0.02, 0.05], [0.1, 0.4]);
+  await expect(read('pieces')).toHaveText('1');
+  await drag([0.5, 0.02], [0.5, 0.98]);
+  await expect(read('pieces')).toHaveText('2');
+  await expect(read('open')).toHaveText('0');
+});
+
+test('cutting: the slow cut shows three parts, and they fall in the end', async ({ page }) => {
+  const { demo, read } = await open(page, 'one-cut');
+  const step = demo.getByRole('slider', { name: 'Step' });
+  for (let i = 0; i <= 7; i++) await set(step, String(i));
+  await expect(read('open')).toHaveText('0');
+  await expect(read('volume')).toHaveText('100.00 %');
+  await expect(read('third')).not.toHaveText('–');
+  const first = await snapshot(demo);
+  await expect.poll(() => snapshot(demo)).not.toBe(first);
+});
+
+test('soft cutting: every solver can go on with the pieces', async ({ page }) => {
+  const { demo, read } = await open(page, 'soft-cut');
+  const pieces = async () => number(await read('pieces').textContent());
+  for (const solver of ['VBD', 'XPBD', 'NeDO']) {
+    await demo.getByRole('button', { name: solver }).click();
+    await demo.getByRole('button', { name: 'Start again' }).click();
+    await expect(read('pieces')).toHaveText('1');
+    for (let cut = 0; cut < 2; cut++) {
+      const before = await pieces();
+      await demo.getByRole('button', { name: 'Cut for me' }).click();
+      await expect.poll(pieces, { message: `${solver}, cut ${cut}` }).toBeGreaterThan(before);
+    }
+    expect(number(await read('volume').textContent()), solver).toBeCloseTo(100, 1);
+    expect(number(await read('tetrahedra').textContent())).toBeGreaterThan(480);
+    await expect(demo).toHaveAttribute('data-state', 'ready');
+  }
+});
+
+test('soft cutting: the slow cut adds vertices and keeps the volume', async ({ page }) => {
+  const { demo, read } = await open(page, 'soft-cut-steps');
+  const step = demo.getByRole('slider', { name: 'Step' });
+  await set(step, '0');
+  const before = number(await read('tetrahedra').textContent());
+  const vertices = number(await read('vertices').textContent());
+  expect(number(await read('hit').textContent())).toBeGreaterThan(0);
+  await set(step, '5');
+  expect(number(await read('tetrahedra').textContent())).toBeGreaterThan(before);
+  expect(number(await read('vertices').textContent())).toBeGreaterThan(vertices);
+  await expect(read('volume')).toHaveText('100.00 %');
+  await set(step, '6');
+  const first = await snapshot(demo);
+  await expect.poll(() => snapshot(demo)).not.toBe(first);
+});
+
+test('cutting: the block is still closed after 50 cuts', async ({ page }) => {
+  const { demo, read } = await open(page, 'many-cuts');
+  for (const ball of ['1', '2']) {
+    await set(demo.getByLabel('Ball', { exact: true }), ball);
+    await set(demo.getByRole('slider', { name: 'Cut' }), '50');
+    await expect(read('open')).toHaveText('0');
+    // Half of a ring as thick as the ball: π² · 0.3 · 0.15².
+    const removed = (1 - number(await read('volume').textContent())) / (Math.PI ** 2 * 0.3 * 0.15 ** 2);
+    expect(removed).toBeGreaterThan(0.8);
+    expect(removed).toBeLessThan(1);
   }
 });
 

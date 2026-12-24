@@ -225,6 +225,19 @@ impl ContactRow {
         }
     }
 
+    /// Computes anew how hard the bodies are to move at this contact.
+    ///
+    /// That changes as uneven bodies turn. A splinter turns so far within one step that a push
+    /// with the old value can throw it away.
+    fn refresh_mass(&mut self, bodies: &[SolverBody]) {
+        let (a, b) = (&bodies[self.a], &bodies[self.b]);
+        let [t, u] = self.tangents;
+        let [normal, tangents @ ..] = [self.normal, t, u]
+            .map(|n| invert(a.mobility(self.arm_a, n) + b.mobility(self.arm_b, n)));
+        self.normal_mass = normal;
+        self.tangent_mass = tangents;
+    }
+
     /// Both bodies are fixed or asleep, so there is nothing to solve.
     pub fn is_idle(&self) -> bool {
         self.normal_mass == 0.0
@@ -299,6 +312,17 @@ impl ContactRow {
             a.twist(change, 1.0);
             b.twist(change, -1.0);
         }
+    }
+
+    /// Makes the speeds fit to the contact after the positions have been solved.
+    ///
+    /// The force of the contact is where this starts, and it can only shrink to zero. So bodies
+    /// that press on each other stop moving apart, and nothing gets pulled. The force itself
+    /// belongs to the positions and stays as it was.
+    pub fn settle(&mut self, bodies: &mut [SolverBody], h: f32) {
+        let force = self.lambda;
+        self.solve(bodies, h, None, MAX_PUSH_SPEED);
+        self.lambda = force;
     }
 
     /// Rolling resistance as a separate velocity pass, for the position-based solvers.
@@ -674,6 +698,11 @@ impl RigidSolver {
     /// Advances all bodies by one substep of length `h`.
     pub fn substep(&mut self, joints: &mut RigidConstraints<'_>, config: &PhysicsConfig, h: f32) {
         self.integrate_velocities(config, h);
+        for row in &mut self.rows {
+            if !row.is_idle() {
+                row.refresh_mass(&self.bodies);
+            }
+        }
         if config.solver == SolverKind::SoftStep {
             self.solve_impulses(joints, config, h);
         } else {
@@ -891,8 +920,10 @@ struct Gyro {
 
 /// One implicit step of the gyroscopic torque `-ω × Iω`, which makes uneven bodies tumble.
 ///
-/// The explicit formula gains energy and explodes for fast thin bodies. One Newton step on the
-/// implicit equation, in the body frame where the inertia is constant, cannot.
+/// The explicit formula gains energy and explodes for fast thin bodies. This is one Newton step on
+/// the implicit equation, in the body frame where the inertia is constant. It loses energy, except
+/// for bodies that turn by more than about half a radian per step, where it can overshoot by a
+/// lot. The torque does no work, so the result never keeps more energy than there was.
 pub(crate) fn gyroscopic_step(w: V3, q: &Quat, inertia: &Mat3, h: f32) -> V3 {
     let w = rotate_inv(q, w);
     let l = mat_vec(inertia, w);
@@ -907,7 +938,16 @@ pub(crate) fn gyroscopic_step(w: V3, q: &Quat, inertia: &Mat3, h: f32) -> V3 {
             j[3 * r + c] += h * d[r];
         }
     }
-    rotate(q, sub(w, solve3(&j, residual)))
+    let new = sub(w, solve3(&j, residual));
+    let (before, after) = (dot(w, l), dot(new, mat_vec(inertia, new)));
+    let new = if after <= before {
+        new
+    } else if after.is_finite() {
+        scale(new, (before / after).sqrt())
+    } else {
+        w
+    };
+    rotate(q, new)
 }
 
 /// Speed used to decide whether a body rests: its center plus the rim of its bounding sphere.

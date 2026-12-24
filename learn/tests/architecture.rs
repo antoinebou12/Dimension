@@ -118,10 +118,11 @@ fn every_page_has_a_box_and_shares_the_style_of_the_site() {
             hub.contains(&format!("href=\"learn/{name}/")),
             "no box for {name}"
         );
-        for shared in ["../../mathlib/demo.css", "../../mathlib/theme.js"] {
-            assert!(html.contains(shared), "{name}: {shared}");
+        for shared in ["demo.css", "theme.js", "nav.js"].map(|file| format!("../../mathlib/{file}"))
+        {
+            assert!(html.contains(&shared), "{name}: {shared}");
         }
-        for file in ["demo.css", "theme.js"] {
+        for file in ["demo.css", "theme.js", "nav.js"] {
             read(&format!("mathlib/demo/wasm-demo/{file}"));
         }
         // Links to other algorithms and to files of the page.
@@ -257,6 +258,7 @@ fn every_box_opens_an_existing_demo() {
             html.contains("id=\"theme-toggle-container\"") && html.contains("theme.js\""),
             "{address} has no dark mode button"
         );
+        assert!(html.contains("nav.js\""), "{address} has no bar on top");
     }
 }
 
@@ -295,6 +297,13 @@ fn every_math_demo_has_a_box() {
 #[test]
 fn every_topic_has_a_button() {
     let hub = read("website/index.html");
+    let icons = read("mathlib/demo/wasm-demo/nav.js");
+    for topic in attributes(&hub, "data-icon") {
+        assert!(
+            icons.contains(&format!("    {topic}: '<")),
+            "no icon for {topic}"
+        );
+    }
     let buttons: Vec<_> = attributes(&hub, "href")
         .into_iter()
         .filter_map(|link| link.strip_prefix('#'))

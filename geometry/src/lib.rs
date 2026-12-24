@@ -5,6 +5,7 @@
 //! - **Voxelization** — Surface voxelization, flood fill, marching cubes.
 //! - **Tetrahedralization** — Grid and surface-based tet meshes.
 //! - **CSG** — Boolean operations (union, intersection, difference) on watertight meshes.
+//! - **Cutting** — Splitting a solid along a plane, and into its loose parts.
 //! - **Remeshing** — Isotropic remeshing (split/collapse/flip/smooth).
 //! - **Smoothing** — Laplacian diffusion (uniform, cotangent, implicit).
 
@@ -14,11 +15,13 @@
 pub mod csg;
 pub mod error;
 pub mod half_edge;
+mod hash;
 pub mod inside;
 pub mod mesh;
 pub mod remesh;
 mod shapes;
 pub mod smooth;
+pub mod split;
 pub mod tet;
 mod vec3;
 pub mod voxel;
@@ -33,6 +36,7 @@ pub use inside::{Crossing, InsideTest};
 pub use mesh::TriMesh;
 pub use remesh::{remesh_isotropic, Remesher};
 pub use smooth::{smooth_cotangent, smooth_implicit, smooth_uniform};
+pub use split::{loose_parts, split_by_plane};
 pub use tet::TetMesh;
 pub use voxel::{flood_fill, isosurface, marching_cubes, voxelize_mesh, VoxelGrid};
 

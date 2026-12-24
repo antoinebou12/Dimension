@@ -7,6 +7,8 @@
   <meta name="description" content="Algorithms for physics, collision, robot arms, math and 3D. Each one has its own demo, written in Rust and running as WebAssembly.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="mathlib/demo.css">
+  <script src="mathlib/theme.js"></script>
+  <script src="mathlib/nav.js" data-start></script>
   <style>
     /* The look comes from mathlib/demo.css, which all demo pages share. */
     * { box-sizing: border-box; }
@@ -16,7 +18,10 @@
 
     .topics { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.5rem; }
     .topics a {
-      padding: 0.4rem 0.75rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.4rem 0.75rem 0.4rem 0.6rem;
       font-size: 0.9rem;
       color: var(--text);
       text-decoration: none;
@@ -28,17 +33,19 @@
     .topics a[aria-current] { color: #fff; background: #0d6efd; border-color: #0d6efd; }
 
     .topic { padding: 1.5rem; margin-bottom: 2rem; scroll-margin-top: 100vh; }
-    .topic h2 { font-size: 1.35rem; margin: 0; padding: 0; border: 0; }
+    .topic h2 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.35rem; margin: 0; padding: 0; border: 0; }
+    .topic h2 .icon { width: 1.6rem; height: 1.6rem; color: var(--accent0); }
     .topic > p { font-size: 1rem; margin: 0 0 1.1rem; }
     .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 1.25rem 1rem; list-style: none; margin: 0; padding: 0; }
-    .box { display: block; color: var(--text); text-decoration: none; }
-    .box img { display: block; width: 100%; height: auto; margin-bottom: 0.5rem; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); }
-    .box:hover img, [data-theme="dark"] .box:hover img { border-color: var(--accent0); }
-    .box:hover strong { color: var(--accent0); }
-    /* The pictures are light. This makes them dark and keeps their hues. */
-    [data-theme="dark"] .box img { filter: invert(0.87) hue-rotate(180deg); border-color: #d5d5d5; } /* the filter turns the border around too */
-    .box strong { display: block; font-weight: 600; }
-    .box span { display: block; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }
+    [data-icon] { display: inline-flex; }
+    .page-header .menu-search { flex: 0 1 22rem; margin-left: auto; }
+    .theme-toggle { height: 2.55rem; }
+    .menu-none { margin: 0 0 2rem; }
+    @media (max-width: 40rem) {
+      /* The search gets a line of its own below the title. */
+      .page-header .menu-search { order: 1; flex: 1 0 100%; }
+      .page-header-actions { margin-left: auto; }
+    }
     @media (max-width: 30rem) {
       .topic { padding: 1rem; }
       .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.75rem; }
@@ -48,27 +55,30 @@
 <body>
   <div class="page-header">
     <h1>Dimension</h1>
+    <label class="menu-search"><span data-icon="search"></span><input id="find" type="search" placeholder="Find a demo, for example AVBD" aria-label="Find a demo"></label>
     <div id="theme-toggle-container" class="page-header-actions"></div>
   </div>
   <p class="subtitle">One demo per algorithm, written in Rust and running in your browser.</p>
   <nav class="topics" aria-label="Topics">
-    <a href="#all">All</a>
-    <a href="#collision">Collision</a>
-    <a href="#physics">Physics</a>
-    <a href="#kinematics">Kinematics</a>
-    <a href="#meshes">Meshes</a>
-    <a href="#graphs">Graphs</a>
-    <a href="#learning">Machine learning</a>
-    <a href="#optimization">Optimization</a>
-    <a href="#matrices">Matrices</a>
-    <a href="#solving">Solving equations</a>
-    <a href="#numerical">Numerical</a>
-    <a href="#signals">Signals and noise</a>
-    <a href="#scenes">3D</a>
+    <a href="#all"><span data-icon="all"></span>All</a>
+    <a href="#collision"><span data-icon="collision"></span>Collision</a>
+    <a href="#physics"><span data-icon="physics"></span>Physics</a>
+    <a href="#kinematics"><span data-icon="kinematics"></span>Kinematics</a>
+    <a href="#meshes"><span data-icon="meshes"></span>Meshes</a>
+    <a href="#graphs"><span data-icon="graphs"></span>Graphs</a>
+    <a href="#learning"><span data-icon="learning"></span>Machine learning</a>
+    <a href="#optimization"><span data-icon="optimization"></span>Optimization</a>
+    <a href="#matrices"><span data-icon="matrices"></span>Matrices</a>
+    <a href="#solving"><span data-icon="solving"></span>Solving equations</a>
+    <a href="#numerical"><span data-icon="numerical"></span>Numerical</a>
+    <a href="#signals"><span data-icon="signals"></span>Signals and noise</a>
+    <a href="#scenes"><span data-icon="scenes"></span>3D</a>
   </nav>
 
+  <p class="menu-none" role="status" hidden></p>
+
   <section class="section topic" id="collision" aria-labelledby="collision-title">
-    <h2 id="collision-title">Collision</h2>
+    <h2 id="collision-title"><span data-icon="collision"></span>Collision</h2>
     <p>Which things touch, and where?</p>
     <ul class="boxes" role="list">
       <li><a href="learn/bvh/" class="box"><img src="pictures/bvh.webp" alt="" width="320" height="180" loading="lazy"><strong>Boxes in a tree</strong><span>BVH: skip most of the tests</span></a></li>
@@ -82,13 +92,14 @@
   </section>
 
   <section class="section topic" id="physics" aria-labelledby="physics-title">
-    <h2 id="physics-title">Physics</h2>
+    <h2 id="physics-title"><span data-icon="physics"></span>Physics</h2>
     <p>How does everything move?</p>
     <ul class="boxes" role="list">
       <li><a href="learn/playground/" class="box"><img src="pictures/playground.webp" alt="" width="320" height="180" loading="lazy"><strong>Playground</strong><span>Water, jelly and a wrecking ball</span></a></li>
       <li><a href="learn/solvers/" class="box"><img src="pictures/solvers.webp" alt="" width="320" height="180" loading="lazy"><strong>Rigid solvers</strong><span>Soft step, XPBD and AVBD</span></a></li>
       <li><a href="learn/iterations/" class="box"><img src="pictures/iterations.webp" alt="" width="320" height="180" loading="lazy"><strong>Iterations</strong><span>What more work per step buys</span></a></li>
       <li><a href="learn/soft/" class="box"><img src="pictures/soft.webp" alt="" width="320" height="180" loading="lazy"><strong>Soft bodies</strong><span>VBD, XPBD and NeDO</span></a></li>
+      <li><a href="learn/soft-cutting/" class="box"><img src="pictures/soft-cutting.webp" alt="" width="320" height="180" loading="lazy"><strong>Cutting jelly</strong><span>Slice it while it wobbles</span></a></li>
       <li><a href="learn/nedo/" class="box"><img src="pictures/nedo.webp" alt="" width="320" height="180" loading="lazy"><strong>Neural optimizer</strong><span>NeDO: a network moves a beam</span></a></li>
       <li><a href="learn/fluid/" class="box"><img src="pictures/fluid.webp" alt="" width="320" height="180" loading="lazy"><strong>Water</strong><span>Position based fluids and SPH</span></a></li>
       <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
@@ -96,7 +107,7 @@
   </section>
 
   <section class="section topic" id="kinematics" aria-labelledby="kinematics-title">
-    <h2 id="kinematics-title">Kinematics</h2>
+    <h2 id="kinematics-title"><span data-icon="kinematics"></span>Kinematics</h2>
     <p>Which joint angles put the hand on the target?</p>
     <ul class="boxes" role="list">
       <li><a href="learn/ik/#fabrik" class="box"><img src="pictures/ik-fabrik.webp" alt="" width="320" height="180" loading="lazy"><strong>FABRIK</strong><span>Drags points in and out</span></a></li>
@@ -110,7 +121,7 @@
   </section>
 
   <section class="section topic" id="meshes" aria-labelledby="meshes-title">
-    <h2 id="meshes-title">Meshes</h2>
+    <h2 id="meshes-title"><span data-icon="meshes"></span>Meshes</h2>
     <p>How do you build and repair a shape?</p>
     <ul class="boxes" role="list">
       <li><a href="learn/smoothing/" class="box"><img src="pictures/smoothing.webp" alt="" width="320" height="180" loading="lazy"><strong>Smoothing</strong><span>Take the bumps out</span></a></li>
@@ -120,11 +131,12 @@
       <li><a href="learn/tetrahedra/" class="box"><img src="pictures/tetrahedra.webp" alt="" width="320" height="180" loading="lazy"><strong>Tetrahedra</strong><span>Fill a shape with solids</span></a></li>
       <li><a href="learn/winding/" class="box"><img src="pictures/winding.webp" alt="" width="320" height="180" loading="lazy"><strong>Winding numbers</strong><span>Inside or outside? Count crossings</span></a></li>
       <li><a href="learn/csg/" class="box"><img src="pictures/csg.webp" alt="" width="320" height="180" loading="lazy"><strong>Cut and join</strong><span>Union, intersection, difference</span></a></li>
+      <li><a href="learn/cutting/" class="box"><img src="pictures/cutting.webp" alt="" width="320" height="180" loading="lazy"><strong>Cutting</strong><span>Slice a duck, and the pieces fall</span></a></li>
     </ul>
   </section>
 
   <section class="section topic" id="graphs" aria-labelledby="graphs-title">
-    <h2 id="graphs-title">Graphs</h2>
+    <h2 id="graphs-title"><span data-icon="graphs"></span>Graphs</h2>
     <p>What is the best way through?</p>
     <ul class="boxes" role="list">
       <li><a href="mathlib/graph/#sec-graph" class="box"><img src="pictures/graph-path.webp" alt="" width="320" height="180" loading="lazy"><strong>Shortest path</strong><span>Dijkstra, A* and D* Lite</span></a></li>
@@ -135,7 +147,7 @@
   </section>
 
   <section class="section topic" id="learning" aria-labelledby="learning-title">
-    <h2 id="learning-title">Machine learning</h2>
+    <h2 id="learning-title"><span data-icon="learning"></span>Machine learning</h2>
     <p>What belongs together?</p>
     <ul class="boxes" role="list">
       <li><a href="mathlib/ml/#sec-kmeans" class="box"><img src="pictures/ml.webp" alt="" width="320" height="180" loading="lazy"><strong>K-means</strong><span>Groups around centers</span></a></li>
@@ -148,7 +160,7 @@
   </section>
 
   <section class="section topic" id="optimization" aria-labelledby="optimization-title">
-    <h2 id="optimization-title">Optimization</h2>
+    <h2 id="optimization-title"><span data-icon="optimization"></span>Optimization</h2>
     <p>Where is the lowest point?</p>
     <ul class="boxes" role="list">
       <li><a href="mathlib/optimization/#sec-simplex" class="box"><img src="pictures/simplex.webp" alt="" width="320" height="180" loading="lazy"><strong>Simplex</strong><span>Linear programs</span></a></li>
@@ -160,7 +172,7 @@
   </section>
 
   <section class="section topic" id="matrices" aria-labelledby="matrices-title">
-    <h2 id="matrices-title">Matrices</h2>
+    <h2 id="matrices-title"><span data-icon="matrices"></span>Matrices</h2>
     <p>How are numbers stored and multiplied?</p>
     <ul class="boxes" role="list">
       <li><a href="mathlib/linear/#sec-vector" class="box"><img src="pictures/vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Vectors</strong><span>Sum, dot product and length</span></a></li>
@@ -176,7 +188,7 @@
   </section>
 
   <section class="section topic" id="solving" aria-labelledby="solving-title">
-    <h2 id="solving-title">Solving equations</h2>
+    <h2 id="solving-title"><span data-icon="solving"></span>Solving equations</h2>
     <p>Which x makes A x equal to b?</p>
     <ul class="boxes" role="list">
       <li><a href="mathlib/linear/#sec-solve" class="box"><img src="pictures/solve.webp" alt="" width="320" height="180" loading="lazy"><strong>Any square matrix</strong><span>The general solver</span></a></li>
@@ -189,7 +201,7 @@
   </section>
 
   <section class="section topic" id="numerical" aria-labelledby="numerical-title">
-    <h2 id="numerical-title">Numerical</h2>
+    <h2 id="numerical-title"><span data-icon="numerical"></span>Numerical</h2>
     <p>What if there is no formula?</p>
     <ul class="boxes" role="list">
       <li><a href="mathlib/numerical/#sec-roots" class="box"><img src="pictures/roots.webp" alt="" width="320" height="180" loading="lazy"><strong>Roots</strong><span>Where f(x) is zero</span></a></li>
@@ -201,7 +213,7 @@
   </section>
 
   <section class="section topic" id="signals" aria-labelledby="signals-title">
-    <h2 id="signals-title">Signals and noise</h2>
+    <h2 id="signals-title"><span data-icon="signals"></span>Signals and noise</h2>
     <p>What is a wave made of?</p>
     <ul class="boxes" role="list">
       <li><a href="mathlib/transforms/" class="box"><img src="pictures/transforms.webp" alt="" width="320" height="180" loading="lazy"><strong>Transforms</strong><span>FFT, DCT and wavelets</span></a></li>
@@ -211,7 +223,7 @@
   </section>
 
   <section class="section topic" id="scenes" aria-labelledby="scenes-title">
-    <h2 id="scenes-title">3D</h2>
+    <h2 id="scenes-title"><span data-icon="scenes"></span>3D</h2>
     <p>How does a scene get on the screen?</p>
     <ul class="boxes" role="list">
       <li><a href="render/" class="box"><img src="pictures/render.webp" alt="" width="320" height="180" loading="lazy"><strong>Scene editor</strong><span>Move, turn and resize shapes</span></a></li>
@@ -223,23 +235,43 @@
     </ul>
   </section>
 
-  <script src="mathlib/theme.js"></script>
   <script>
-    // Shows the topic in the address, for example #physics, or all of them.
+    // Shows the topic in the address, for example #physics, or what fits to the search.
     (function () {
       const links = [...document.querySelectorAll(".topics a")];
-      const topics = [...document.querySelectorAll(".topic")];
+      const sections = [...document.querySelectorAll(".topic")];
+      const boxes = dimensionNav.read(document, document.baseURI).flatMap((topic) => topic.boxes);
+      const field = document.getElementById("find");
+      const none = document.querySelector(".menu-none");
+      let found = boxes;
       function show() {
-        const one = topics.find((topic) => "#" + topic.id === location.hash);
-        for (const topic of topics) topic.hidden = Boolean(one) && topic !== one;
+        const words = field.value.trim();
+        const one = sections.find((section) => "#" + section.id === location.hash);
+        found = words ? dimensionNav.search(boxes, words) : boxes;
+        for (const box of boxes) box.element.hidden = !found.includes(box);
+        for (const section of sections) {
+          section.hidden = words ? !section.querySelector("li:not([hidden])") : Boolean(one) && section !== one;
+        }
+        none.hidden = !words || sections.some((section) => !section.hidden);
+        none.textContent = `No demo fits “${words}”. Try a shorter word.`;
         for (const link of links) {
-          const here = link.hash === (one ? "#" + one.id : "#all");
+          const here = !words && link.hash === (one ? "#" + one.id : "#all");
           here ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current");
         }
+      }
+      function choose() {
+        field.value = "";
+        show();
         scrollTo(0, 0);
       }
-      addEventListener("hashchange", show);
-      show();
+      field.addEventListener("input", show);
+      field.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && field.value.trim()) found[0]?.element.querySelector("a").click();
+      });
+      // The same topic again changes no address, but it should still end the search.
+      for (const link of links) link.addEventListener("click", () => link.hash === location.hash && choose());
+      addEventListener("hashchange", choose);
+      choose();
     })();
   </script>
 </body>

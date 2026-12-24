@@ -2,8 +2,9 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use geometry::{
-    csg_difference, flood_fill, isosurface, marching_cubes, remesh_isotropic, smooth_cotangent,
-    smooth_implicit, smooth_uniform, voxelize_mesh, InsideTest, TetMesh, TriMesh,
+    csg_difference, flood_fill, isosurface, loose_parts, marching_cubes, remesh_isotropic,
+    smooth_cotangent, smooth_implicit, smooth_uniform, split_by_plane, voxelize_mesh, InsideTest,
+    TetMesh, TriMesh,
 };
 use std::hint::black_box;
 
@@ -75,6 +76,22 @@ fn algorithms(c: &mut Criterion) {
     });
     c.bench_function("cut/two 4k rings", |b| {
         b.iter(|| csg_difference(&ring, &other).unwrap())
+    });
+    c.bench_function("cut/flat, 4k ring and its loose parts", |b| {
+        b.iter(|| {
+            let sides = split_by_plane(&ring, [1.0, 0.2, 0.1], 0.1).unwrap();
+            sides.map(|side| loose_parts(&side).len())
+        })
+    });
+    let tool = TriMesh::icosphere(0.15, 1);
+    c.bench_function("cut/20 balls in a row", |b| {
+        b.iter(|| {
+            (0..20).fold(TriMesh::cuboid([0.5; 3]), |block, i| {
+                let (z, x) = (0.314 * i as f32).sin_cos();
+                let at = |p: [f32; 3]| [p[0] + 0.3 * x, p[1] + 0.5, p[2] + 0.3 * z];
+                csg_difference(&block, &tool.map_positions(at)).unwrap()
+            })
+        })
     });
 }
 

@@ -68,6 +68,10 @@ name = "csg"
 path = "tests/csg.rs"
 
 [[test]]
+name = "split"
+path = "tests/split.rs"
+
+[[test]]
 name = "remesh"
 path = "tests/remesh.rs"
 

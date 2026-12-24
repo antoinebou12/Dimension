@@ -10,9 +10,9 @@
 //! ```
 
 use crate::{
-    csg_union, flood_fill, marching_cubes, remesh_isotropic, smooth_cotangent, smooth_implicit,
-    smooth_uniform, voxelize_mesh, CsgCut, CsgOp, GeometryError, Remesher, TetMesh, TriMesh,
-    VoxelGrid,
+    csg_union, flood_fill, loose_parts, marching_cubes, remesh_isotropic, smooth_cotangent,
+    smooth_implicit, smooth_uniform, split_by_plane, voxelize_mesh, CsgCut, CsgOp, GeometryError,
+    Remesher, TetMesh, TriMesh, VoxelGrid,
 };
 use wasm_bindgen::prelude::*;
 
@@ -194,6 +194,27 @@ impl WasmTriMesh {
         CsgCut::new(&self.mesh, &other.mesh)
             .map(|cut| MeshCut { cut })
             .map_err(error)
+    }
+
+    /// Cuts along the plane of all points whose dot product with `normal` is `offset`.
+    ///
+    /// Returns the part in front of the plane and the part behind it. One of them has no triangles
+    /// if the plane misses the mesh.
+    #[wasm_bindgen(js_name = splitByPlane)]
+    pub fn split_by_plane(&self, normal: &[f32], offset: f32) -> Result<Vec<WasmTriMesh>, JsError> {
+        split_by_plane(&self.mesh, triple("normal", normal)?, offset)
+            .map(|sides| sides.map(Self::from).into())
+            .map_err(error)
+    }
+
+    /// The parts that do not touch each other, the one with the largest volume first.
+    #[wasm_bindgen(js_name = looseParts)]
+    #[must_use]
+    pub fn loose_parts(&self) -> Vec<WasmTriMesh> {
+        loose_parts(&self.mesh)
+            .into_iter()
+            .map(Self::from)
+            .collect()
     }
 
     /// Marks the voxels that the surface passes through, with `cells` voxels along the longest

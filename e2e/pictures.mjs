@@ -45,6 +45,8 @@ const LEARN = {
   tetrahedra: { zoom: 1.05 },
   winding: { act: slide("Crossing", 99), zoom: 1.05 },
   csg: { act: slide("Step", 4) },
+  cutting: { wait: 6500, zoom: 1.25 },
+  "soft-cutting": { demo: "soft-cut", wait: 6500, zoom: 1.35 },
 };
 
 // Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the

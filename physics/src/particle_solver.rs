@@ -10,12 +10,16 @@ use crate::fluid::FluidSolver;
 use crate::math_util::{V3, cross, dot, len, len_sq, mat_vec, mul_add, scale, sub, turn};
 use crate::particle::Particle;
 use crate::rigid_solver::SolverBody;
+use crate::soft_contact::{Above, DEPTH, SoftContact, above};
+use crate::soft_cut::CutVertex;
 use crate::soft_step::SoftMemory;
 use crate::state::PhysicsState;
 use crate::state::SoftSolverKind;
 
 /// How fast particles that start inside something are moved out, in m/s.
 const MAX_SEPARATION_SPEED: f32 = 1.0;
+/// The same for two soft bodies, in m/s. A faster push only dents them, and they jump back.
+const SOFT_SEPARATION_SPEED: f32 = 0.2;
 
 /// A particle that may touch a rigid body during this step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +36,18 @@ pub(crate) struct ParticleConstraints<'a> {
     pub contacts: &'a [ParticleContact],
     /// Pairs of particles that may collide with each other.
     pub pairs: &'a [(usize, usize)],
+    /// Vertices of soft bodies near a triangle of another one, sorted by vertex.
+    pub soft: &'a [SoftContact],
+}
+
+/// A vertex of a soft body and the triangle it touches in this substep.
+struct Touch {
+    vertex: usize,
+    triangle: [usize; 3],
+    place: Above,
+    /// Accumulated push, and the overlap that may stay for now.
+    push: f32,
+    overlap: f32,
 }
 
 /// Reusable memory of the particle solver.
@@ -56,8 +72,23 @@ pub(crate) struct ParticleSolver {
     /// Overlap of each contact and pair that existed before the substep and may stay for now.
     contact_overlap: Vec<f32>,
     pair_overlap: Vec<f32>,
+    touches: Vec<Touch>,
     dx: Vec<V3>,
     affecting: Vec<u32>,
+}
+
+impl Touch {
+    /// The vertex and the three corners, each with its share of the push.
+    fn parts(&self) -> [(usize, f32); 4] {
+        let ([a, b, c], [u, v, w]) = (self.triangle, self.place.shares);
+        [(self.vertex, 1.0), (a, -u), (b, -v), (c, -w)]
+    }
+
+    /// How far the two sides move apart per unit of push.
+    fn weight(&self, particles: &[Particle]) -> f32 {
+        let parts = self.parts().into_iter();
+        parts.map(|(k, s)| s * s * particles[k].inv_mass).sum()
+    }
 }
 
 impl ParticleSolver {
@@ -84,6 +115,16 @@ impl ParticleSolver {
         }
         self.dx.resize(n, [0.0; 3]);
         self.affecting.resize(n, 0);
+    }
+
+    /// Follows the new numbers of the particles after soft body `body`, whose vertices were
+    /// `range`, was cut.
+    pub fn were_cut(&mut self, body: usize, range: std::ops::Range<usize>, origins: &[CutVertex]) {
+        self.softs.truncate(body);
+        if let Some(old) = self.last_velocity.get(range.clone()) {
+            let new: Vec<V3> = origins.iter().map(|v| v.mix(|i| old[i])).collect();
+            self.last_velocity.splice(range, new);
+        }
     }
 
     /// Slowly separates particles that already overlap something, before anything moves.
@@ -131,6 +172,67 @@ impl ParticleSolver {
             }
             self.pair_overlap.push(left);
         }
+        self.find_touches(&mut state.particles, c.soft, SOFT_SEPARATION_SPEED * h);
+    }
+
+    /// Picks the closest triangle for each vertex, and pushes vertices out that are behind it.
+    fn find_touches(&mut self, particles: &mut [Particle], soft: &[SoftContact], limit: f32) {
+        self.touches.clear();
+        for near in soft.chunk_by(|a, b| a.vertex == b.vertex) {
+            let vertex = near[0].vertex;
+            let p = &particles[vertex];
+            let places = near.iter().filter_map(|c| {
+                let place = above(p.x, c.triangle.map(|k| particles[k].x))?;
+                (place.height > -DEPTH * p.radius).then_some((c.triangle, place))
+            });
+            let closest = places.min_by(|(_, a), (_, b)| a.height.abs().total_cmp(&b.height.abs()));
+            let Some((triangle, place)) = closest else {
+                continue;
+            };
+            let overlap = (-place.height).max(0.0);
+            let touch = Touch {
+                vertex,
+                triangle,
+                place,
+                push: 0.0,
+                overlap: (overlap - limit).max(0.0),
+            };
+            let weight = touch.weight(particles);
+            if weight <= 0.0 {
+                continue;
+            }
+            if overlap > 0.0 {
+                let push = scale(place.normal, overlap.min(limit) / weight);
+                for (k, share) in touch.parts() {
+                    let p = &mut particles[k];
+                    p.x = mul_add(p.x, push, share * p.inv_mass);
+                }
+            }
+            self.touches.push(touch);
+        }
+    }
+
+    fn solve_touches(&mut self, particles: &[Particle], friction: f32) {
+        let mut touches = std::mem::take(&mut self.touches);
+        for touch in &mut touches {
+            let weight = touch.weight(particles);
+            let n = touch.place.normal;
+            let (mut apart, mut slip) = ([0.0; 3], [0.0; 3]);
+            for (k, share) in touch.parts() {
+                apart = mul_add(apart, self.predicted[k], share);
+                slip = mul_add(slip, sub(self.predicted[k], particles[k].x), share);
+            }
+            let depth = -dot(apart, n) - touch.overlap;
+            let Some(normal) = accumulate(&mut touch.push, depth / weight) else {
+                continue;
+            };
+            let drag = friction_step(slip, n, friction * depth.max(0.0));
+            let push = mul_add(scale(n, normal), drag, 1.0 / weight);
+            for (k, share) in touch.parts() {
+                self.displace(k, push, share * particles[k].inv_mass);
+            }
+        }
+        self.touches = touches;
     }
 
     /// Advances all particles by one substep of length `h`. `bodies` get pushed back.
@@ -183,6 +285,7 @@ impl ParticleSolver {
             }
             self.solve_constraints(&state.particles, c.constraints, config.sor_omega);
             self.solve_pairs(&state.particles, c.pairs, config.contact_friction);
+            self.solve_touches(&state.particles, config.contact_friction);
             for (k, contact) in c.contacts.iter().enumerate() {
                 self.solve_contact(state, k, *contact, &mut bodies[contact.body], h);
             }
@@ -200,6 +303,10 @@ impl ParticleSolver {
             }
             p.v = scale(sub(next, p.x), keep / h);
             p.x = next;
+        }
+        for (solver, body) in self.softs.iter().zip(&state.soft_bodies) {
+            let range = body.particle_offset..body.particle_offset + body.num_vertices;
+            solver.damp(body, &mut state.particles[range], h);
         }
         for (solver, fluid) in self.fluids.iter_mut().zip(&state.fluids) {
             let range = fluid.range();

@@ -7,6 +7,8 @@
   <meta name="description" content="Three simple meshes from the geometry crate, drawn with WebGPU.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../mathlib/demo.css">
+  <script src="../mathlib/theme.js"></script>
+  <script src="../mathlib/nav.js"></script>
   <link rel="stylesheet" href="../learn/style.css">
 </head>
 <body>
@@ -21,7 +23,6 @@
     <p class="hint">Drag to turn the view, scroll to zoom.</p>
   </section>
 
-  <script src="../mathlib/theme.js"></script>
   <script type="module">
     import { start3d } from "../learn/js/view3d.js";
     start3d(new URL("./pkg/geometry_wasm.js", location.href).href);

@@ -3,14 +3,15 @@
 use collision::contact::capsule_obb;
 use collision::sdf::Torus;
 use collision::{
-    convex_contact, convex_hull_2d, gjk_distance, obb_obb, point_in_polygon_2d, ray_aabb,
-    ray_capsule, ray_obb, ray_polygon_2d, ray_segment, ray_sphere, ray_triangle,
-    sdf_sphere_contact, Aabb, BspTree, BvhBuildStrategy, BvhTree, Capsule, ConvexHull, Dop14,
-    Frustum, Obb, SdfGrid, Sphere,
+    convex_contact, convex_hull_2d, gjk_distance, obb_obb, point_in_polygon_2d,
+    polyhedron_polyhedron, ray_aabb, ray_capsule, ray_obb, ray_polygon_2d, ray_segment, ray_sphere,
+    ray_triangle, sdf_sphere_contact, Aabb, BspTree, BvhBuildStrategy, BvhTree, Capsule,
+    ConvexHull, Dop14, Frustum, Obb, PlacedPolyhedron, Polyhedron, SdfGrid, Sphere,
 };
 use criterion::{criterion_group, criterion_main, Criterion};
 use mathlib::cg::matrix4f_identity;
 use std::hint::black_box;
+use std::sync::Arc;
 
 fn items_100() -> Vec<(u32, Aabb)> {
     (0..100)
@@ -420,6 +421,36 @@ fn bench_sdf(c: &mut Criterion) {
     group.finish();
 }
 
+/// Convex solids, as the pieces of a cut body use them.
+fn bench_polyhedron(c: &mut Criterion) {
+    // Points on a ball, spread out evenly.
+    let points: Vec<[f32; 3]> = (0..400)
+        .map(|i| {
+            let y = 1.0 - (i as f32 + 0.5) / 200.0;
+            let (sin, cos) = (2.399_963 * i as f32).sin_cos();
+            let r = (1.0 - y * y).sqrt();
+            [r * cos, y, r * sin]
+        })
+        .collect();
+    let mut group = c.benchmark_group("polyhedron");
+    group.bench_function("hull of 400 points with 48 corners", |b| {
+        b.iter(|| Polyhedron::from_points(black_box(&points), 1e-3, 48))
+    });
+    let ball = Arc::new(Polyhedron::from_points(&points, 1e-3, 48).unwrap());
+    let cube = Arc::new(Polyhedron::cuboid([0.5; 3]));
+    let straight = [1.0, 0.0, 0.0, 0.0];
+    let low = PlacedPolyhedron::new(cube.clone(), [0.0; 3], straight);
+    let high = PlacedPolyhedron::new(cube, [0.2, 0.99, 0.1], straight);
+    let round = PlacedPolyhedron::new(ball, [0.2, 1.48, 0.1], straight);
+    group.bench_function("two cubes", |b| {
+        b.iter(|| polyhedron_polyhedron(black_box(&high), black_box(&low), 0.01))
+    });
+    group.bench_function("cube and 48 corners", |b| {
+        b.iter(|| polyhedron_polyhedron(black_box(&round), black_box(&low), 0.01))
+    });
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_bvh_pairs,
@@ -457,5 +488,6 @@ criterion_group!(
     bench_convex_hull_2d,
     bench_point_in_polygon_2d,
     bench_ray_polygon_2d,
+    bench_polyhedron
 );
 criterion_main!(benches);

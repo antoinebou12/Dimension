@@ -8,6 +8,8 @@ use crate::constraint::Constraint;
 use crate::hooks::SubstepHooks;
 use crate::particle_solver::{ParticleConstraints, ParticleContact};
 use crate::rigid_solver::RigidConstraints;
+use crate::soft_contact::SoftContact;
+use crate::soft_cut::CutVertex;
 use crate::solver::Solver;
 use crate::state::PhysicsState;
 
@@ -49,6 +51,7 @@ impl Integrator for PbdIntegrator {
             constraints: &self.particle_constraints,
             contacts: &[],
             pairs: &[],
+            soft: &[],
         };
         let mut joints = RigidConstraints {
             balls: &mut [],
@@ -84,6 +87,8 @@ pub struct XpbdIntegrator {
     pub particle_contacts: Vec<ParticleContact>,
     /// Pairs of particles that may touch each other.
     pub particle_pairs: Vec<(usize, usize)>,
+    /// Vertices of soft bodies that may touch the surface of another one.
+    pub soft_contacts: Vec<SoftContact>,
     /// Substep hooks.
     pub hooks: SubstepHooks,
     solver: Solver,
@@ -126,6 +131,20 @@ impl XpbdIntegrator {
         self.rigid_contacts.clear();
         self.particle_contacts.clear();
         self.particle_pairs.clear();
+        self.soft_contacts.clear();
+    }
+
+    /// Follows the new numbers of the particles after soft body `body` was cut.
+    pub(crate) fn particles_were_cut(
+        &mut self,
+        body: usize,
+        range: std::ops::Range<usize>,
+        origins: &[CutVertex],
+    ) {
+        self.particle_contacts.clear();
+        self.particle_pairs.clear();
+        self.soft_contacts.clear();
+        self.solver.particles_were_cut(body, range, origins);
     }
 }
 
@@ -135,6 +154,7 @@ impl Integrator for XpbdIntegrator {
             constraints: &self.particle_constraints,
             contacts: &self.particle_contacts,
             pairs: &self.particle_pairs,
+            soft: &self.soft_contacts,
         };
         let mut joints = RigidConstraints {
             balls: &mut self.positional_constraints,
