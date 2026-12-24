@@ -1,0 +1,308 @@
+//! [`PhysicsWorld`]: the simplest way to run a simulation.
+
+use crate::body::{CollisionShape, RigidBody};
+use crate::body_constraint::{
+    PositionalConstraint, RevoluteConstraint, RigidMotorConstraint, RigidSpringConstraint,
+};
+use crate::fluid::Fluid;
+use crate::integration::{Integrator, XpbdIntegrator};
+use crate::math_util::{V3, mul_add, rotate_inv};
+use crate::particle::Particle;
+use crate::pipeline::CollisionPipeline;
+use crate::softbody::SoftBody;
+use crate::state::PhysicsState;
+use crate::tet::TetMesh;
+
+/// Most steps [`PhysicsWorld::advance`] takes at once, so a slow frame cannot cause slower ones.
+const MAX_STEPS_PER_CALL: u32 = 4;
+
+/// Collision radius of soft-body vertices per edge length. A vertex that meets the middle of a
+/// square of four vertices is 0.707 edges away from each, so two radii must exceed that.
+const VERTEX_RADIUS: f32 = 0.36;
+
+/// First thing a ray hits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RayHit {
+    /// Index of the body.
+    pub body: usize,
+    /// Distance along the ray, in multiples of the direction's length.
+    pub distance: f32,
+    /// World-space point of the hit.
+    pub point: [f32; 3],
+}
+
+/// A simulation with collision detection built in.
+///
+/// Bodies are referred to by index. All positions, anchors and axes are in world space.
+///
+/// # Examples
+///
+/// ```
+/// use physics::PhysicsWorld;
+///
+/// let mut world = PhysicsWorld::new();
+/// world.add_ground(0.0);
+/// let ball = world.add_sphere([0.0, 3.0, 0.0], 0.5, 1.0);
+/// for _ in 0..180 {
+///     world.step(1.0 / 60.0);
+/// }
+/// let height = world.state.rigid_bodies[ball].x[1];
+/// assert!((height - 0.5).abs() < 0.01);
+/// ```
+#[derive(Default)]
+pub struct PhysicsWorld {
+    /// Bodies, particles and settings.
+    pub state: PhysicsState,
+    /// Joints and the contacts of the last step.
+    pub integrator: XpbdIntegrator,
+    /// Contact detection.
+    pub pipeline: CollisionPipeline,
+    leftover: f32,
+}
+
+impl PhysicsWorld {
+    /// Creates an empty world with the default settings.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a body and returns its index.
+    pub fn add_body(&mut self, body: RigidBody) -> usize {
+        self.state.add_rigid_body(body)
+    }
+
+    /// Adds an infinite horizontal floor at the given height.
+    pub fn add_ground(&mut self, height: f32) -> usize {
+        let floor = RigidBody::kinematic([0.0, height, 0.0], CollisionShape::HalfSpace);
+        self.add_body(floor)
+    }
+
+    /// Adds a ball. A mass of 0 makes it fixed.
+    pub fn add_sphere(&mut self, position: [f32; 3], radius: f32, mass: f32) -> usize {
+        self.add_body(RigidBody::new(
+            position,
+            mass,
+            CollisionShape::Sphere { radius },
+        ))
+    }
+
+    /// Adds a box. A mass of 0 makes it fixed.
+    pub fn add_box(&mut self, position: [f32; 3], half_extents: [f32; 3], mass: f32) -> usize {
+        self.add_body(RigidBody::new(
+            position,
+            mass,
+            CollisionShape::Box { half_extents },
+        ))
+    }
+
+    /// Adds an upright capsule. A mass of 0 makes it fixed.
+    pub fn add_capsule(
+        &mut self,
+        position: [f32; 3],
+        radius: f32,
+        half_height: f32,
+        mass: f32,
+    ) -> usize {
+        self.add_body(RigidBody::new(
+            position,
+            mass,
+            CollisionShape::Capsule {
+                radius,
+                half_height,
+            },
+        ))
+    }
+
+    /// Adds a soft block of `cells` cubes with edge length `spacing`, centered on `position`.
+    ///
+    /// `density` is in kg/m³, `young` (stiffness) in Pa, `poisson` below 0.5. Vertices collide as
+    /// balls, large enough that the lattices of two blocks cannot slip through each other.
+    pub fn add_soft_box(
+        &mut self,
+        position: [f32; 3],
+        cells: [usize; 3],
+        spacing: f32,
+        density: f32,
+        young: f32,
+        poisson: f32,
+    ) -> usize {
+        let (vertices, mesh) = TetMesh::cube(cells[0], cells[1], cells[2], spacing);
+        let offset = self.state.particles.len();
+        let masses = mesh.lumped_masses(vertices.len(), density);
+        let corner: V3 = std::array::from_fn(|i| position[i] - 0.5 * cells[i] as f32 * spacing);
+        let points = vertices.iter().zip(&masses).map(|(v, m)| {
+            Particle::new(mul_add(corner, *v, 1.0), 1.0 / m).with_radius(VERTEX_RADIUS * spacing)
+        });
+        self.state.particles.extend(points);
+        self.state.add_soft_body(SoftBody::from_youngs(
+            offset,
+            vertices.len(),
+            mesh,
+            young,
+            poisson,
+        ))
+    }
+
+    /// Adds a block of liquid with `count` particles per axis, centered on `position`.
+    ///
+    /// `spacing` is the distance between particles and `density` is in kg/m³ (water: 1000).
+    pub fn add_fluid_box(
+        &mut self,
+        position: [f32; 3],
+        count: [usize; 3],
+        spacing: f32,
+        density: f32,
+    ) -> usize {
+        let offset = self.state.particles.len();
+        let inv_mass = 1.0 / (density * spacing.powi(3));
+        for i in 0..count.iter().product() {
+            let cell = [
+                i % count[0],
+                i / count[0] % count[1],
+                i / count[0] / count[1],
+            ];
+            let x = std::array::from_fn(|k| {
+                position[k] + spacing * (cell[k] as f32 - 0.5 * (count[k] as f32 - 1.0))
+            });
+            let particle = Particle::new(x, inv_mass).with_radius(0.5 * spacing);
+            self.state.particles.push(particle);
+        }
+        let number = self.state.particles.len() - offset;
+        self.state.fluids.push(Fluid::new(offset, number, spacing));
+        self.state.fluids.len() - 1
+    }
+
+    /// Adds a floor and four walls: an open box around `center` with the given inner size.
+    ///
+    /// The floor is at `center[1] − half_extents[1]`. Returns the index of the floor; the walls
+    /// at −x, +x, −z and +z follow it.
+    pub fn add_container(&mut self, center: [f32; 3], half_extents: [f32; 3]) -> usize {
+        let [x, y, z] = half_extents;
+        let floor = self.add_ground(center[1] - y);
+        // Quarter turns that point the upper side of a half-space into the box.
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let walls = [
+            ([-x, 0.0, 0.0], [s, 0.0, 0.0, -s]),
+            ([x, 0.0, 0.0], [s, 0.0, 0.0, s]),
+            ([0.0, 0.0, -z], [s, s, 0.0, 0.0]),
+            ([0.0, 0.0, z], [s, -s, 0.0, 0.0]),
+        ];
+        for (offset, q) in walls {
+            let at = std::array::from_fn(|k| center[k] + offset[k]);
+            let wall = RigidBody::kinematic(at, CollisionShape::HalfSpace);
+            self.add_body(wall.with_orientation(q));
+        }
+        floor
+    }
+
+    /// Joins two bodies at a point, like a shoulder. They no longer collide with each other.
+    pub fn add_ball_joint(&mut self, a: usize, b: usize, anchor: [f32; 3]) -> usize {
+        let [r_a, r_b] = self.anchors(a, b, anchor);
+        let joints = &mut self.integrator.positional_constraints;
+        joints.push(PositionalConstraint::new(a, b, r_a, r_b, 0.0));
+        joints.len() - 1
+    }
+
+    /// Joins two bodies along an axis, like a door. They no longer collide with each other.
+    pub fn add_hinge(&mut self, a: usize, b: usize, anchor: [f32; 3], axis: [f32; 3]) -> usize {
+        let [r_a, r_b] = self.anchors(a, b, anchor);
+        let local = rotate_inv(&self.state.rigid_bodies[a].q, axis);
+        let joints = &mut self.integrator.revolute_constraints;
+        joints.push(RevoluteConstraint::new(a, b, r_a, r_b, local, 0.0, 0.0));
+        joints.len() - 1
+    }
+
+    /// Glues two bodies together in their current pose.
+    pub fn add_weld(&mut self, a: usize, b: usize, anchor: [f32; 3]) -> usize {
+        let index = self.add_hinge(a, b, anchor, [0.0, 1.0, 0.0]);
+        let joint = &mut self.integrator.revolute_constraints[index];
+        *joint = joint.clone().locked();
+        index
+    }
+
+    /// Spins body `a` relative to body `b` about an axis.
+    pub fn add_motor(
+        &mut self,
+        a: usize,
+        b: usize,
+        axis: [f32; 3],
+        speed: f32,
+        max_torque: f32,
+    ) -> usize {
+        let local = rotate_inv(&self.state.rigid_bodies[a].q, axis);
+        let motors = &mut self.integrator.rigid_motors;
+        motors.push(RigidMotorConstraint::new(a, b, local, speed, max_torque));
+        motors.len() - 1
+    }
+
+    /// Connects two world-space points of two bodies with a spring at its rest length.
+    pub fn add_spring(
+        &mut self,
+        a: usize,
+        b: usize,
+        anchor_a: [f32; 3],
+        anchor_b: [f32; 3],
+        stiffness: f32,
+        damping: f32,
+    ) -> usize {
+        let bodies = &self.state.rigid_bodies;
+        let (r_a, r_b) = (bodies[a].to_local(anchor_a), bodies[b].to_local(anchor_b));
+        let spring = RigidSpringConstraint::new(a, b, r_a, r_b, 1.0 / stiffness, -1.0);
+        let springs = &mut self.integrator.rigid_springs;
+        springs.push(spring.with_damping(damping));
+        springs.len() - 1
+    }
+
+    fn anchors(&mut self, a: usize, b: usize, anchor: V3) -> [V3; 2] {
+        self.pipeline.ignore_pair(a, b);
+        [a, b].map(|i| self.state.rigid_bodies[i].to_local(anchor))
+    }
+
+    /// Finds contacts and advances the world by `dt` seconds.
+    pub fn step(&mut self, dt: f32) {
+        let i = &mut self.integrator;
+        self.pipeline
+            .update_rigid(&self.state, &mut i.rigid_contacts, dt);
+        self.pipeline.update_particles(
+            &self.state,
+            &mut i.particle_contacts,
+            &mut i.particle_pairs,
+            dt,
+        );
+        self.integrator.step(&mut self.state, dt);
+    }
+
+    /// Advances by the time that passed since the last call, in fixed steps of `config.dt`.
+    ///
+    /// Call it once per rendered frame. Fixed steps make the result independent of the frame
+    /// rate; the remainder is kept for the next call. Returns the number of steps taken.
+    pub fn advance(&mut self, elapsed: f32) -> u32 {
+        let dt = self.state.config.dt;
+        if dt.is_nan() || dt <= 0.0 || !elapsed.is_finite() {
+            return 0;
+        }
+        self.leftover = (self.leftover + elapsed.max(0.0)).min(dt * MAX_STEPS_PER_CALL as f32);
+        let mut steps = 0;
+        // Half an ulp of tolerance: 1/60 + 1/60 must count as two steps of 1/60.
+        while self.leftover >= dt * 0.999 {
+            self.step(dt);
+            self.leftover = (self.leftover - dt).max(0.0);
+            steps += 1;
+        }
+        steps
+    }
+
+    /// Finds the first body that a ray hits.
+    #[must_use]
+    pub fn raycast(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<RayHit> {
+        let hits = self.state.rigid_bodies.iter().enumerate();
+        hits.filter_map(|(i, b)| Some((i, b.world_shape().ray_intersect(origin, direction)?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(body, distance)| RayHit {
+                body,
+                distance,
+                point: mul_add(origin, direction, distance),
+            })
+    }
+}

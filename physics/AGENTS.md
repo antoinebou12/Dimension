@@ -1,31 +1,30 @@
 # physics — Agent summary
 
-PBD/XPBD crate: particles, constraints, contact, rigid bodies, spatial (broad phase), islands (graph coloring, parallel solve).
+Rigid bodies, soft bodies, fluids and particles in one world. User guide: [docs/physics.md](../docs/physics.md).
 
 ## Layout
 
 | Path | Role |
 |------|------|
-| `src/lib.rs` | Crate root, prelude |
-| `src/particle.rs` | Particle (x, v, inv_mass, phase, radius) |
-| `src/constraint.rs` | Constraint trait; DistanceConstraint, PinConstraint, PlaneConstraint |
-| `src/contact.rs` | ContactConstraint (non-penetration) |
-| `src/rigid.rs` | ShapeMatchingConstraint (SVD polar decomp) |
-| `src/state.rs` | PhysicsConfig, PhysicsState |
-| `src/integration.rs` | Integrator trait; PbdIntegrator, ExplicitEulerIntegrator |
-| `src/solver.rs` | step_pbd (substeps, pre-stab, constraint solve, velocity, sleeping); optional batch/parallel |
-| `src/hooks.rs` | SubstepHooks (pre_substep, post_substep) |
-| `src/spatial.rs` | build_bvh, broad_phase_pairs, aabb_overlap |
-| `src/islands.rs` | build_body_graph, build_constraint_graph, compute_islands, constraint_colors, constraint_batches |
-| `src/serialization.rs` | to_json, from_json, to_bytes, from_bytes (feature serde) |
-| `tests/physics.rs` | Integration tests |
-| `benches/physics.rs` | Criterion benchmarks |
-| `demo/` | physics-demo crate (winit + WASM) |
+| `src/world.rs` | `PhysicsWorld`, the entry point: add, step, advance, raycast |
+| `src/pipeline.rs` | Broad and narrow phase; persistent contacts for warm starting |
+| `src/state.rs` | `PhysicsConfig`, `PhysicsState`, `SolverKind`, `SoftSolverKind` |
+| `src/solver.rs` | Step loop: substeps, order of the solvers, coupling |
+| `src/rigid_solver.rs` | Soft step (impulses) |
+| `src/position_solver.rs` | XPBD and AVBD for rigid bodies |
+| `src/particle_solver.rs` | Particles against bodies and each other |
+| `src/vbd.rs`, `src/neohookean.rs`, `src/nedo.rs`, `src/soft_step.rs` | Soft-body solvers, and a step-by-step runner for all three |
+| `src/fluid.rs` | Position Based Fluids |
+| `src/sleep.rs`, `src/islands.rs` | Islands and sleeping |
+| `src/schur_cg.rs` | Conjugate gradient for ball joints |
+| `src/wasm.rs` | JavaScript class `PhysicsWorld` (feature `wasm`) |
+| `assets/tiny-nedo/` | Network weights with license |
+| `tests/stability.rs` | Every scene with all three rigid solvers. Run it after any solver change. |
+| `demo/` | physics-demo crate (winit + WASM); `Action` is the only way input reaches the scene |
 
-## Features
+## Rules
 
-- `simd`, `parallel` (native only), `serde`, `wasm`
-
-## Conventions
-
-- Same as main repo: cargo fmt, clippy, doc on public items, Result for fallible ops.
+- The engine is deterministic: same input, same result. The explainer page relies on it.
+- Half-extents, meters, kilograms, seconds. Quaternions are `[w, x, y, z]`; 3×3 matrices are row-major here, but `collision::Obb` stores its rotation column by column.
+- Changing or adding a solver also means: a case in `SolverKind::ALL` or `SoftSolverKind::ALL`, a description in `learn/wasm-demo/solvers/` or `soft/`, and a visualizer in `learn/wasm-demo/js/demos/`. `learn/tests/architecture.rs` checks that the page names every solver.
+- Then run `cargo test -p physics -p learn`, `cargo fmt` and `cargo clippy`.

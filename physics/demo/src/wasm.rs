@@ -1,11 +1,6 @@
 //! WASM platform: canvas, requestAnimationFrame, physics scene, orbit + pan + zoom, UI and FPS overlay.
 
-use crate::scene::{
-    build_bodies_tree_panel, build_physics_scene, build_spawn_panel, format_bodies_tree,
-    reset_scene, spawn_box_body, spawn_jelly, spawn_sphere, step_physics, total_momentum,
-    PhysicsScene, BODIES_TREE_WINDOW_ID, RESET_BUTTON_ID, SPAWN_BOX_ID, SPAWN_JELLY_ID,
-    SPAWN_SPHERE_ID, SPAWN_WINDOW_ID,
-};
+use crate::scene::{look_at_scene, Action, PhysicsScene, BODIES_TREE_WINDOW_ID, SPAWN_WINDOW_ID};
 use crate::wasm_debug;
 use render::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
 use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
@@ -22,10 +17,7 @@ thread_local! {
     static BODIES_TREE_DUMP: RefCell<String> = RefCell::new(String::new());
     static MOMENTUM_DUMP: RefCell<String> = RefCell::new(String::new());
     static BODY_COUNT_DUMP: RefCell<u32> = RefCell::new(0);
-    static PENDING_SPAWN_SPHERE: RefCell<bool> = RefCell::new(false);
-    static PENDING_SPAWN_BOX: RefCell<bool> = RefCell::new(false);
-    static PENDING_SPAWN_JELLY: RefCell<bool> = RefCell::new(false);
-    static PENDING_RESET: RefCell<bool> = RefCell::new(false);
+    static ACTIONS: RefCell<Vec<Action>> = const { RefCell::new(Vec::new()) };
     // Input state written by DOM handlers, read and applied in the frame loop (no engine borrow in handlers).
     static LAST_POINTER_POS: RefCell<(f32, f32)> = RefCell::new((0.0, 0.0));
     static POINTER_DOWN_PENDING: RefCell<bool> = RefCell::new(false);
@@ -105,7 +97,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
-                let scene = build_physics_scene(eng.world_mut());
+                look_at_scene(eng.camera_mut());
+                let scene = PhysicsScene::new(eng.world_mut());
                 let _ = eng.enable_ui();
                 if let Some(ui) = eng.ui.as_mut() {
                     ui.set_theme(render::Theme::dark());
@@ -298,15 +291,11 @@ fn schedule_frame(
                 gpu_time_ms: None,
                 element_count: 0,
             });
-            let _ = wasm_debug::next_frame();
-            BODIES_TREE_DUMP.with(|c| *c.borrow_mut() = format_bodies_tree(scene));
-            let p = total_momentum(scene);
-            let p_mag = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
-            MOMENTUM_DUMP.with(|c| *c.borrow_mut() = format!("{p_mag:.3}"));
+            let frame = wasm_debug::next_frame();
+            BODIES_TREE_DUMP.with(|c| *c.borrow_mut() = scene.describe().join("\n"));
+            MOMENTUM_DUMP.with(|c| *c.borrow_mut() = format!("{:.3}", scene.momentum()));
 
-            // Update stats overlay via JS (rigid bodies excluding ground + soft bodies)
-            let body_count =
-                scene.state.rigid_bodies.len().saturating_sub(1) + scene.state.soft_bodies.len();
+            let body_count = scene.body_count();
             BODY_COUNT_DUMP.with(|c| *c.borrow_mut() = body_count as u32);
             call_set_stats_overlay(fps, cpu_time_ms, -1.0, body_count as f32);
 
@@ -321,40 +310,24 @@ fn schedule_frame(
                             && w.id != BODIES_TREE_WINDOW_ID
                     });
                     ui.add_window(build_stats_panel(&stats, viewport_w));
-                    ui.add_window(build_bodies_tree_panel(scene, viewport_w));
-                    ui.add_window(build_spawn_panel(scene, viewport_w));
+                    ui.add_window(scene.body_panel());
+                    ui.add_window(scene.button_panel(viewport_w));
                 }
             }
 
-            // Consume pending JS-triggered actions (HTML toolbar buttons)
-            let root = eng.world().root_entity();
-            if PENDING_RESET.with(|c| c.replace(false)) {
-                reset_scene(scene, eng.world_mut());
-            } else {
-                if PENDING_SPAWN_SPHERE.with(|c| c.replace(false)) {
-                    let _ = spawn_sphere(scene, eng.world_mut(), root, [0.0, 2.5, 0.0]);
-                }
-                if PENDING_SPAWN_BOX.with(|c| c.replace(false)) {
-                    let _ = spawn_box_body(scene, eng.world_mut(), root, [0.0, 2.5, 0.0]);
-                }
-                if PENDING_SPAWN_JELLY.with(|c| c.replace(false)) {
-                    let _ = spawn_jelly(scene, eng.world_mut(), root, [0.0, 2.5, 0.0]);
-                }
+            let mut actions = ACTIONS.with(|c| c.take());
+            actions.extend(eng.take_clicked_control().and_then(|c| scene.clicked(c)));
+            for action in actions {
+                let _ = scene.apply(action, eng.world_mut());
             }
-            // Handle canvas UI button clicks
-            if let Some(clicked) = eng.take_clicked_control() {
-                if clicked == SPAWN_SPHERE_ID {
-                    let _ = spawn_sphere(scene, eng.world_mut(), root, [0.0, 2.5, 0.0]);
-                } else if clicked == SPAWN_BOX_ID {
-                    let _ = spawn_box_body(scene, eng.world_mut(), root, [0.0, 2.5, 0.0]);
-                } else if clicked == SPAWN_JELLY_ID {
-                    let _ = spawn_jelly(scene, eng.world_mut(), root, [0.0, 2.5, 0.0]);
-                } else if clicked == RESET_BUTTON_ID {
-                    reset_scene(scene, eng.world_mut());
-                }
+            if wasm_debug::get_debug_physics() && frame % 60 == 0 {
+                wasm_debug::log(&format!(
+                    "[physics] frame {frame}\n{}",
+                    scene.describe().join("\n")
+                ));
             }
-
-            step_physics(scene, eng.world_mut(), DT);
+            // After a pause of the tab, carry on instead of catching up.
+            scene.advance((cpu_time_ms / 1000.0).min(0.1), eng.world_mut());
             let _ = eng.render_frame();
         }
         schedule_frame(&engine_scene, &orbit_state, &frame_timing);
@@ -402,24 +375,9 @@ pub fn get_total_momentum() -> String {
     MOMENTUM_DUMP.with(|c| c.borrow().clone())
 }
 
-/// Spawn a sphere from JS (HTML toolbar). Consumed on next frame.
-pub fn spawn_sphere_js() {
-    PENDING_SPAWN_SPHERE.with(|c| *c.borrow_mut() = true);
-}
-
-/// Spawn a box from JS (HTML toolbar). Consumed on next frame.
-pub fn spawn_box_js() {
-    PENDING_SPAWN_BOX.with(|c| *c.borrow_mut() = true);
-}
-
-/// Spawn a jelly from JS (HTML toolbar). Consumed on next frame.
-pub fn spawn_jelly_js() {
-    PENDING_SPAWN_JELLY.with(|c| *c.borrow_mut() = true);
-}
-
-/// Reset scene from JS (HTML toolbar). Consumed on next frame.
-pub fn reset_scene_js() {
-    PENDING_RESET.with(|c| *c.borrow_mut() = true);
+/// Asks for an action. The next frame carries it out.
+pub fn queue(action: Action) {
+    ACTIONS.with(|c| c.borrow_mut().push(action));
 }
 
 /// Return total body count (rigid excluding ground + soft) for HTML display. Updated each frame.

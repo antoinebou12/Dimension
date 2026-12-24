@@ -616,6 +616,12 @@ export class WasmPca {
      * Project data onto principal components. Returns projected matrix (samples × components).
      */
     transform(data: WasmMatrix): WasmMatrix;
+    /**
+     * Project f32 data onto principal components using GPU matmul. Returns a Promise that resolves
+     * to the projected matrix (samples × components) or null if GPU is not available or fails.
+     * Call after initGpuAsync(). Falls back to sync transform() with f64 data if result is null.
+     */
+    transformF32GpuAsync(data: WasmMatrix32): Promise<any>;
 }
 
 /**
@@ -888,6 +894,12 @@ export class WasmVector {
 }
 
 /**
+ * Element-wise add of two f32 buffers (vectors or flat matrices) on the GPU (async).
+ * Returns a Promise that resolves to Float32Array or null if GPU is not initialized or lengths differ.
+ */
+export function addF32GpuAsync(a: Float32Array, b: Float32Array): Promise<any>;
+
+/**
  * Apply window to signal. Returns windowed signal (signal[i] * window[i]).
  */
 export function applyWindow(signal: Float64Array, window: Float64Array): Float64Array;
@@ -943,6 +955,12 @@ export function diffCentral(f: Function, x: number, h: number): number;
 export function dotF32(a: Float32Array, b: Float32Array): number;
 
 /**
+ * Dot product of two f32 vectors on the GPU (async). Returns a Promise that resolves to
+ * the scalar result or null if GPU is not initialized or the operation fails.
+ */
+export function dotF32GpuAsync(a: Float32Array, b: Float32Array): Promise<any>;
+
+/**
  * Haar DWT forward (even length).
  */
 export function dwtHaarForward(signal: Float64Array): Float64Array;
@@ -984,6 +1002,21 @@ export function fftInverse(spectrum: Float64Array): Float64Array;
 export function gaussLegendreQuad(f: Function, a: number, b: number, n: number): number;
 
 /**
+ * Returns whether the GPU backend is initialized and available for f32 ops.
+ */
+export function gpuAvailable(): boolean;
+
+/**
+ * Returns the last GPU init failure message, if any. Call after initGpuAsync() resolves to false for a clearer error.
+ */
+export function gpuLastError(): string | undefined;
+
+/**
+ * Returns whether f32 matmul actually uses the GPU. When true, async matmul is available.
+ */
+export function gpuMatmulAvailable(): boolean;
+
+/**
  * Hamming window.
  */
 export function hamming(len: number): Float64Array;
@@ -998,6 +1031,24 @@ export function hann(len: number): Float64Array;
  * `h` is clamped to [0, 1]. Returns [r, g, b] in 0..255.
  */
 export function heightToRgb(h: number): Uint8Array;
+
+/**
+ * Run ICP until convergence. Source and target are 3×N (points as columns).
+ * Returns the final 4×4 transform (column-major, 16 elements), final error, and iteration count.
+ */
+export function icpRun(source: WasmMatrix, target: WasmMatrix, epsilon: number, max_iter: number): any;
+
+/**
+ * One ICP step: current transform applied to source, nearest-neighbor, best-fit rigid.
+ * Returns the delta 4×4 (column-major, 16 elements) to apply as T = delta * T, and current error.
+ */
+export function icpStep(source: WasmMatrix, target: WasmMatrix, transform_array: Float64Array): any;
+
+/**
+ * Initializes the GPU backend asynchronously (WebGPU). Resolve with `true` if initialization
+ * succeeded, `false` otherwise. Call this before relying on GPU-accelerated matmul in the demo.
+ */
+export function initGpuAsync(): Promise<any>;
 
 /**
  * Integrates ∫ₐᵇ x² dx by Monte Carlo (uniform sampling). For demo use; ∫₀¹ x² dx = 1/3.
@@ -1031,9 +1082,48 @@ export function lineSearchBacktracking(x: Float64Array, d: Float64Array, f: numb
 export function lmMinimize(x0: Float64Array, m: number, n: number, residual_fn: Function, jacobian_fn: Function, max_iters?: number | null, tol?: number | null): WasmLmResult;
 
 /**
+ * Determinant of 3×3 row-major matrix (9 elements).
+ */
+export function mat3Det(m00: number, m01: number, m02: number, m10: number, m11: number, m12: number, m20: number, m21: number, m22: number): number;
+
+/**
+ * Inverse of 3×3 row-major matrix. Returns null if singular, else array of 9 elements.
+ */
+export function mat3Inverse(m00: number, m01: number, m02: number, m10: number, m11: number, m12: number, m20: number, m21: number, m22: number): Float32Array | undefined;
+
+/**
+ * Multiply two 3×3 row-major matrices. Returns array of 9 elements.
+ */
+export function mat3Mul(a00: number, a01: number, a02: number, a10: number, a11: number, a12: number, a20: number, a21: number, a22: number, b00: number, b01: number, b02: number, b10: number, b11: number, b12: number, b20: number, b21: number, b22: number): Float32Array;
+
+/**
+ * Multiply 3×3 row-major matrix by 3-vector. Returns [x, y, z].
+ */
+export function mat3MulVec(m00: number, m01: number, m02: number, m10: number, m11: number, m12: number, m20: number, m21: number, m22: number, vx: number, vy: number, vz: number): Float32Array;
+
+/**
+ * Multiplies two f32 matrices on the GPU (async readback). Returns a Promise that resolves to
+ * the result matrix or null if GPU is not initialized or the operation fails. Call initGpuAsync()
+ * first. On the browser this uses WebGPU; on native uses the same GPU backend.
+ */
+export function matmulF32GpuAsync(a: WasmMatrix32, b: WasmMatrix32): Promise<any>;
+
+/**
+ * Matrix-vector product A×v on the GPU (async). Returns a Promise that resolves to
+ * the result vector as Float32Array or null if GPU is not initialized or the operation fails.
+ */
+export function matvecF32GpuAsync(a: WasmMatrix32, v: Float32Array): Promise<any>;
+
+/**
  * Newton's method. f: x => f(x), df: x => f'(x).
  */
 export function newtonRoot(f: Function, df: Function, x0: number, tol: number, max_iter: number): WasmRootResult;
+
+/**
+ * Euclidean norm of an f32 vector on the GPU (async). Returns a Promise that resolves to
+ * the scalar result or null if GPU is not initialized or the operation fails.
+ */
+export function normF32GpuAsync(v: Float32Array): Promise<any>;
 
 /**
  * 2D Perlin noise at (x, y). Output is approximately in [-1, 1].
@@ -1058,9 +1148,25 @@ export function psoMinimize(lower: Float64Array, upper: Float64Array, num_partic
 export function psoMinimizeWithHistory(lower: Float64Array, upper: Float64Array, num_particles: number, max_iters: number, cost_fn: Function, seed?: number | null): WasmPsoResultWithHistory;
 
 /**
+ * Rotate vector (vx, vy, vz) by unit quaternion (qw, qx, qy, qz). Returns [x, y, z].
+ */
+export function quatRotateVec(qw: number, qx: number, qy: number, qz: number, vx: number, vy: number, vz: number): Float32Array;
+
+/**
+ * Unit quaternion to 3×3 row-major rotation matrix. Returns 9 elements.
+ */
+export function quatToMat3(qw: number, qx: number, qy: number, qz: number): Float32Array;
+
+/**
  * RK4 ODE integration.
  */
 export function rk4Ode(dydt: Function, y0: Float64Array, t0: number, dt: number, n: number): WasmOdeResult;
+
+/**
+ * Scalar multiply (scale) of an f32 buffer on the GPU (async).
+ * Returns a Promise that resolves to Float32Array or null if GPU is not initialized.
+ */
+export function scaleF32GpuAsync(alpha: number, a: Float32Array): Promise<any>;
 
 /**
  * Secant method. f: x => f(x).
@@ -1081,6 +1187,16 @@ export function trapezoidalQuad(f: Function, a: number, b: number, n: number): n
  * Tukey window. Alpha in [0, 1]: 0=rectangular, 1=Hann.
  */
 export function tukey(len: number, alpha: number): Float64Array;
+
+/**
+ * Cross product a × b. Returns [x, y, z].
+ */
+export function vec3Cross(ax: number, ay: number, az: number, bx: number, by: number, bz: number): Float32Array;
+
+/**
+ * Dot product of two 3-vectors.
+ */
+export function vec3Dot(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number;
 
 /**
  * Wave height at (u, v) in [0, 1]². Returns value in [0, 1].
@@ -1120,6 +1236,7 @@ export interface InitOutput {
     readonly __wbg_wasmsvmrbfresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsvmresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvector_free: (a: number, b: number) => void;
+    readonly addF32GpuAsync: (a: number, b: number, c: number, d: number) => any;
     readonly applyWindow: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly bisectionRoot: (a: any, b: number, c: number, d: number) => number;
     readonly bisectionRootResult: (a: any, b: number, c: number, d: number, e: number) => number;
@@ -1131,29 +1248,43 @@ export interface InitOutput {
     readonly dct2Inverse: (a: number, b: number) => [number, number, number, number];
     readonly diffCentral: (a: any, b: number, c: number) => number;
     readonly dotF32: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly dotF32GpuAsync: (a: number, b: number, c: number, d: number) => any;
     readonly dwtHaarForward: (a: number, b: number) => [number, number];
     readonly dwtHaarInverse: (a: number, b: number) => [number, number];
-    readonly estimatePi: (a: bigint, b: bigint) => number;
     readonly eulerOde: (a: any, b: any, c: number, d: number, e: number) => number;
     readonly fbm2dPerlin: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly fftForwardReal: (a: number, b: number) => [number, number, number, number];
     readonly fftInverse: (a: number, b: number) => [number, number, number, number];
     readonly gaussLegendreQuad: (a: any, b: number, c: number, d: number) => number;
+    readonly gpuAvailable: () => number;
+    readonly gpuLastError: () => [number, number];
     readonly hamming: (a: number) => [number, number];
     readonly hann: (a: number) => [number, number];
     readonly heightToRgb: (a: number) => [number, number];
+    readonly icpRun: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly icpStep: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly integrateXSquared: (a: number, b: number, c: bigint, d: bigint) => number;
     readonly lbfgsbMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any, i: number, j: number, k: number, l: number) => [number, number, number];
     readonly lineSearchBacktracking: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => [number, number, number];
     readonly lmMinimize: (a: number, b: number, c: number, d: number, e: any, f: any, g: number, h: number, i: number) => [number, number, number];
+    readonly mat3Inverse: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly mat3Mul: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number) => [number, number];
+    readonly mat3MulVec: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
+    readonly matmulF32GpuAsync: (a: number, b: number) => any;
+    readonly matvecF32GpuAsync: (a: number, b: number, c: number) => any;
     readonly newtonRoot: (a: any, b: any, c: number, d: number, e: number) => number;
+    readonly normF32GpuAsync: (a: number, b: number) => any;
     readonly psoMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: number) => [number, number, number];
     readonly psoMinimizeWithHistory: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: number) => [number, number, number];
+    readonly quatRotateVec: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly quatToMat3: (a: number, b: number, c: number, d: number) => [number, number];
     readonly rk4Ode: (a: any, b: any, c: number, d: number, e: number) => number;
+    readonly scaleF32GpuAsync: (a: number, b: number, c: number) => any;
     readonly secantRoot: (a: any, b: number, c: number, d: number, e: number) => number;
     readonly simpsonQuad: (a: any, b: number, c: number, d: number) => number;
     readonly trapezoidalQuad: (a: any, b: number, c: number, d: number) => number;
     readonly tukey: (a: number, b: number) => [number, number];
+    readonly vec3Cross: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wasmastarresult_getDist: (a: number) => number;
     readonly wasmastarresult_getPath: (a: number) => [number, number];
     readonly wasmastarresult_getPredecessors: (a: number) => [number, number];
@@ -1260,6 +1391,7 @@ export interface InitOutput {
     readonly wasmpca_nComponents: (a: number) => number;
     readonly wasmpca_new: (a: number, b: number) => number;
     readonly wasmpca_transform: (a: number, b: number) => [number, number, number];
+    readonly wasmpca_transformF32GpuAsync: (a: number, b: number) => any;
     readonly wasmpsoresultwithhistory_getBestPosition: (a: number) => [number, number];
     readonly wasmpsoresultwithhistory_getHistoryCosts: (a: number) => [number, number];
     readonly wasmpsoresultwithhistory_getHistoryPositions: (a: number) => [number, number];
@@ -1301,8 +1433,7 @@ export interface InitOutput {
     readonly wasmvector_sub: (a: number, b: number) => [number, number, number];
     readonly wasmvector_toArray: (a: number) => [number, number];
     readonly wave2d: (a: number, b: number) => number;
-    readonly wave2dParams: (a: number, b: number, c: number, d: number) => number;
-    readonly perlin2d: (a: number, b: number) => number;
+    readonly gpuMatmulAvailable: () => number;
     readonly wasmdstarliteresult_getDist: (a: number) => number;
     readonly wasmkmeans_nClusters: (a: number) => number;
     readonly wasmlbfgsbresult_getBestCost: (a: number) => number;
@@ -1318,21 +1449,28 @@ export interface InitOutput {
     readonly wasmsimplexresult_getObjective: (a: number) => number;
     readonly wasmsvmresult_getBias: (a: number) => number;
     readonly wasmvector_len: (a: number) => number;
-    readonly __wbg_wasmdistance_free: (a: number, b: number) => void;
-    readonly __wbg_wasmsvm_free: (a: number, b: number) => void;
-    readonly __wbg_wasmsvmrbf_free: (a: number, b: number) => void;
+    readonly estimatePi: (a: bigint, b: bigint) => number;
+    readonly perlin2d: (a: number, b: number) => number;
+    readonly mat3Det: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly initGpuAsync: () => any;
+    readonly wave2dParams: (a: number, b: number, c: number, d: number) => number;
+    readonly vec3Dot: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wasmpsoresult_getBestPosition: (a: number) => [number, number];
+    readonly __wbg_wasmpsoresult_free: (a: number, b: number) => void;
+    readonly wasmlmresult_getBestPosition: (a: number) => [number, number];
     readonly __wbg_wasmlmresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmmatrix_free: (a: number, b: number) => void;
-    readonly __wbg_wasmpsoresult_free: (a: number, b: number) => void;
-    readonly wasmpsoresult_getBestPosition: (a: number) => [number, number];
-    readonly wasmlmresult_getBestPosition: (a: number) => [number, number];
-    readonly wasm_bindgen__closure__destroy__h9934fe99a013b987: (a: number, b: number) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h324eba1b66895fda: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h9d6c115563557326: (a: number, b: number, c: any) => void;
+    readonly __wbg_wasmsvmrbf_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsvm_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdistance_free: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___closure__destroy___dyn_core_6a51abefd5362b2___ops__function__FnMut__wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue____Output_______: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke___wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue__wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue_____: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke___wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue_____: (a: number, b: number, c: any) => void;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;

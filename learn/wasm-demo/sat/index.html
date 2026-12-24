@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collision — Separating axes</title>
+  <meta name="description" content="The separating axis theorem (SAT) for two boxes, one axis at a time.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Collision — Separating axes</h1>
+  <p class="subtitle">The separating axis theorem (SAT) for two boxes, one axis at a time. <a href="../../index.html#collision">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Narrow phase</div>
+    <h2><span class="badge">1</span> Look for a gap</h2>
+    <p>Two convex shapes are apart exactly when you can look at them from some direction and see a gap. The <dfn>separating axis theorem</dfn> says that for two boxes 15 directions are enough: the 3 face directions of each box and the 9 combinations of their edges.</p>
+    <p>Each test casts the shadow of both boxes on an axis. One gap is proof that they do not touch, and the search can stop. Without a gap, the axis with the smallest overlap is the shortest way to push the boxes apart. Drag the orange box.</p>
+    <div class="demo" data-demo="sat"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> From the axis to the contact</h2>
+    <p>The winning axis gives the direction of the contact but not the points. If it belongs to a face, the opposite face is clipped against the sides of that face, which leaves up to four points. Four corners keep a crate from wobbling; a single point would not. If it belongs to two edges, the contact is where the edges pass each other.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>collision::obb_sat_axes</code>, <code>collision::obb_obb</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../kdop/">← Tighter bounds</a>
+    <a href="../gjk/">GJK and EPA →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

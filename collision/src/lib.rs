@@ -5,7 +5,12 @@
 //! [`ray_aabb_2d`], [`ray_circle_2d`]), view frustum extraction and AABB culling,
 //! point-cloud AABB and bounding sphere ([`point_cloud_aabb`], [`local_point_cloud_aabb`],
 //! [`point_cloud_bounding_sphere`], [`world_aabb`]), and spatial acceleration
-//! structures (BSP tree, BVH). Optional shapes: sphere, OBB, capsule; 2D [`Circle`].
+//! structures (BSP tree, BVH). Shapes: sphere, OBB, capsule, half-space, k-DOP
+//! ([`KDop`]), signed distance fields ([`Sdf`]); 2D [`Circle`].
+//!
+//! For contacts, [`contact`] and [`obb_obb()`] cover the primitive pairs and return a
+//! [`Manifold`] with up to four points. [`gjk`] handles any pair of convex shapes, and
+//! [`sdf`] handles anything that can report a distance.
 //!
 //! # Examples
 //!
@@ -30,26 +35,53 @@ pub mod bsp;
 pub mod bvh;
 pub mod capsule;
 pub mod circle;
+pub mod contact;
 pub mod convex2d;
 pub mod frustum;
+pub mod gjk;
+pub mod half_space;
+pub mod kdop;
+pub mod manifold;
 pub mod obb;
+pub mod obb_obb;
 pub mod point_cloud;
 pub mod ray;
+pub mod sdf;
 pub mod sphere;
+pub mod vec3;
+#[cfg(feature = "wasm")]
+pub mod wasm;
 
 pub use aabb::Aabb;
 pub use aabb2::{ray_aabb_2d, Aabb2};
 pub use bsp::{BspNode, BspTree};
-pub use bvh::{BvhBuildStrategy, BvhFrustumIter, BvhNode, BvhRayIter, BvhTree};
+pub use bvh::{morton_code, BvhBuildStrategy, BvhFrustumIter, BvhNode, BvhRayIter, BvhTree};
 pub use capsule::ray_capsule;
 pub use capsule::Capsule;
 pub use circle::{ray_circle_2d, Circle};
+pub use contact::{
+    capsule_capsule, capsule_half_space, capsule_obb, obb_half_space, sphere_capsule,
+    sphere_half_space, sphere_obb, sphere_sphere,
+};
 pub use convex2d::{convex_hull_2d, point_in_polygon_2d, ray_polygon_2d};
 pub use frustum::Frustum;
+pub use gjk::{convex_contact, gjk_distance, ConvexHull, GjkResult, Support};
+pub use half_space::HalfSpace;
+pub use kdop::{Dop14, Dop18, Dop26, Dop6, KDop};
+pub use manifold::{Manifold, ManifoldPoint, MAX_MANIFOLD_POINTS};
 pub use obb::Obb;
+pub use obb_obb::{
+    obb_obb, obb_obb_contact, obb_sat_axes, ObbContactManifold, ObbContactPoint, SatAxis,
+};
 pub use point_cloud::{
     local_point_cloud_aabb, local_point_cloud_aabb_ref, point_cloud_aabb, point_cloud_aabb_ref,
     point_cloud_bounding_sphere, world_aabb,
 };
 pub use ray::{ray_aabb, ray_obb, ray_segment, ray_sphere, ray_triangle};
+pub use sdf::{sdf_sphere_contact, Sdf, SdfGrid};
 pub use sphere::Sphere;
+
+/// Compiles the examples in the guide.
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/collision.md")]
+struct GuideExamples;

@@ -20,12 +20,14 @@ done
 mkdir -p website/neural/embedding
 
 cp -r mathlib/demo/wasm-demo/* website/mathlib/
-find website/mathlib -name '*.html' -exec sed -i.bak 's|<base href="/wasm-demo/">|<base href="/mathlib/">|g' {} \;
+find website/mathlib -name '*.html' -exec sed -i.bak 's|<base href="/wasm-demo/">|<base href="./">|g' {} \;
 find website/mathlib -name '*.html.bak' -delete
 
 cp -r render/demo/wasm-demo/* website/render/
 cp -r kinematics/demo/wasm-demo/* website/kinematics/
 cp -r physics/demo/wasm-demo/* website/physics/
+cp -r pointsetregistration/wasm-demo/* website/pointsetregistration/
+cp -r learn/wasm-demo/* website/learn/
 
 cp website/geometry-index.html website/geometry/index.html
 cp -r geometry/demo/wasm-demo/pkg website/geometry/

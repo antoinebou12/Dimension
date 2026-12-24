@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Tetrahedra</title>
+  <meta name="description" content="Fill a shape with small solids, as jelly and other soft bodies need.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Tetrahedra</h1>
+  <p class="subtitle">Fill a shape with small solids, as jelly and other soft bodies need. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Six in a cube</div>
+    <h2><span class="badge">1</span> Cut one cube</h2>
+    <p>A <dfn>tetrahedron</dfn> is the simplest solid: four corners and four sides. A cube splits into exactly six of the same size, all around one diagonal. Every cube is cut the same way, so neighbors fit together without gaps.</p>
+    <div class="demo" data-demo="tetrahedra-cube"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A whole shape</div>
+    <h2><span class="badge">2</span> Fill a duck</h2>
+    <p>Put a grid of cubes around the shape, cut all of them, and keep each tetrahedron whose middle is inside. The surface gets steps, which smaller cubes make finer. <a href="../soft/">Soft bodies</a> move on such a mesh.</p>
+    <div class="demo" data-demo="tetrahedra"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Good or bad</div>
+    <h2><span class="badge">3</span> Squash one</h2>
+    <p>Flat tetrahedra make a simulation inaccurate or unstable, so their quality matters. The measure here compares two balls: three times the size of the inner one divided by the outer one. It is 1 for a regular tetrahedron and goes to 0 when it gets flat.</p>
+    <div class="demo" data-demo="tetrahedra-quality"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Inside or outside</h2>
+    <p>To test a point, send a ray from it and count how the surface is crossed: plus one on the way out, minus one on the way in. The sum is one inside and zero outside. A ray can hit an edge exactly, so a fixed rule gives each edge to only one of its two triangles, and nothing is counted twice.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::TetMesh::tetrahedralize_surface</code>, <code>radius_ratio</code>, <code>min_dihedral_angle</code>, <code>InsideTest</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../marching-cubes/">← Marching cubes</a>
+    <a href="../csg/">Cut and join →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -42,9 +42,19 @@ export function get_hessian_snapshot(): any;
 export function get_ik_solver(): string;
 
 /**
+ * Return the last Jacobian snapshot when solver is Jacobian: object with jacobian (Float64Array), rows, cols, error, or null.
+ */
+export function get_jacobian_snapshot(): any;
+
+/**
  * Return the IK target position as "x,y,z". Updated each frame.
  */
 export function get_target_position(): string;
+
+/**
+ * Load BVH from bytes and replace the active chain on next frame. Returns true if parse/conversion succeeded. Requires `bvh` feature.
+ */
+export function load_bvh_from_bytes(bytes: Uint8Array): boolean;
 
 export function main_js(): void;
 
@@ -100,7 +110,9 @@ export interface InitOutput {
     readonly get_end_effector_index: () => number;
     readonly get_hessian_snapshot: () => any;
     readonly get_ik_solver: () => [number, number];
+    readonly get_jacobian_snapshot: () => any;
     readonly get_target_position: () => [number, number];
+    readonly load_bvh_from_bytes: (a: number, b: number) => number;
     readonly main_js: () => void;
     readonly randomize_target: () => void;
     readonly reset_scene: () => void;
@@ -111,9 +123,9 @@ export interface InitOutput {
     readonly set_ik_solver: (a: number, b: number) => void;
     readonly set_target_to_ee: () => void;
     readonly main: (a: number, b: number) => number;
-    readonly wasm_bindgen__closure__destroy__h12a98130bbdbd912: (a: number, b: number) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h027e5b6af5ffaf77: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__hdbec3385a70c55d6: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___closure__destroy___dyn_core_6a51abefd5362b2___ops__function__FnMut__wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue____Output_______: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke___wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue_____: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke______: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

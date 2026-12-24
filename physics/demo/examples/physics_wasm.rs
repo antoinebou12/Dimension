@@ -1,4 +1,4 @@
-//! WASM demo: XPBD rigid body physics.
+//! WASM demo: rigid bodies, jelly and water.
 //!
 //! Build with: cargo build -p physics-demo --target wasm32-unknown-unknown --example physics_wasm
 //! Then use wasm-bindgen-cli to generate pkg and serve wasm-demo/.
@@ -49,32 +49,50 @@ pub fn get_debug_physics() -> bool {
     physics_demo::get_debug_physics()
 }
 
-/// Spawn a sphere from HTML toolbar. Applied on next frame.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-pub fn spawn_sphere() {
-    physics_demo::spawn_sphere_js();
+macro_rules! action {
+    ($($(#[$doc:meta])* $name:ident => $action:ident),* $(,)?) => {$(
+        $(#[$doc])*
+        #[cfg(target_arch = "wasm32")]
+        #[wasm_bindgen]
+        pub fn $name() {
+            physics_demo::queue(physics_demo::Action::$action);
+        }
+    )*};
 }
 
-/// Spawn a box from HTML toolbar. Applied on next frame.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-pub fn spawn_box_body() {
-    physics_demo::spawn_box_js();
+action! {
+    /// Drops a ball in the next frame.
+    spawn_sphere => Sphere,
+    /// Drops a box in the next frame.
+    spawn_box_body => Box,
+    /// Drops a capsule in the next frame.
+    spawn_capsule => Capsule,
+    /// Drops a soft cube in the next frame.
+    spawn_jelly => Jelly,
+    /// Drops a block of water in the next frame.
+    pour_water => Water,
+    /// Starts the scene again. The chosen solvers stay.
+    reset_scene => Reset,
 }
 
-/// Spawn a jelly (soft body) from HTML toolbar. Applied on next frame.
+/// Chooses the rigid-body solver: "soft-step", "xpbd" or "avbd".
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
-pub fn spawn_jelly() {
-    physics_demo::spawn_jelly_js();
+pub fn set_solver(name: &str) -> Result<(), JsValue> {
+    let kind = physics::SolverKind::from_name(name)
+        .ok_or_else(|| JsError::new(&format!("there is no rigid solver \"{name}\"")))?;
+    physics_demo::queue(physics_demo::Action::Solver(kind));
+    Ok(())
 }
 
-/// Reset the scene from HTML toolbar. Applied on next frame.
+/// Chooses the soft-body solver: "vbd", "xpbd" or "neural".
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
-pub fn reset_scene() {
-    physics_demo::reset_scene_js();
+pub fn set_soft_solver(name: &str) -> Result<(), JsValue> {
+    let kind = physics::SoftSolverKind::from_name(name)
+        .ok_or_else(|| JsError::new(&format!("there is no soft solver \"{name}\"")))?;
+    physics_demo::queue(physics_demo::Action::SoftSolver(kind));
+    Ok(())
 }
 
 /// Return current body count (rigid + soft, excluding ground) for HTML display.

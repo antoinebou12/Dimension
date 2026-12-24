@@ -1,6 +1,6 @@
 //! Native platform: winit, geometry scene, orbit + zoom.
 
-use crate::scene::build_geometry_scene;
+use crate::scene::{build_geometry_scene, look_at_scene};
 use render::backend::Projection;
 use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
 use std::sync::Arc;
@@ -60,7 +60,8 @@ impl ApplicationHandler for GeometryApp {
         engine.camera_mut().projection = Projection::Perspective {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };
-        let _ = build_geometry_scene(engine.world_mut());
+        look_at_scene(engine.camera_mut());
+        build_geometry_scene(engine.world_mut());
         let _ = engine.enable_ui();
         if let Some(ui) = engine.ui.as_mut() {
             ui.set_theme(render::Theme::dark());

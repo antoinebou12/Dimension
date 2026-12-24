@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Cut and join</title>
+  <meta name="description" content="Union, intersection and difference of two solid shapes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Cut and join</h1>
+  <p class="subtitle">Union, intersection and difference of two solid shapes. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Boolean operations</div>
+    <h2><span class="badge">1</span> Combine two shapes</h2>
+    <p>Drill a hole, join two parts, keep only what they share. This is called <dfn>constructive solid geometry</dfn>, or CSG. All three operations need the same work: cut both surfaces where they cross. After that, each one only picks other parts.</p>
+    <div class="demo" data-demo="csg"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Why it is hard</h2>
+    <p>The idea is simple, but rounding is not. If two triangles disagree about where they cross by the smallest amount, the result has a gap. Here a point is named after the edge and the triangle that make it. Both sides ask for the same name and get the same point.</p>
+    <p>Faces in exactly the same plane have no clear crossing at all. So the second shape moves by about a millionth of its size before the cut, and points that end up in the same place are joined afterwards. A <a href="../bvh/">tree of boxes</a> finds the triangles that may cross, so that not every pair needs a test.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::csg_union</code>, <code>csg_intersection</code>, <code>csg_difference</code>, <code>CsgCut</code> for all three from one cut</p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../tetrahedra/">← Tetrahedra</a>
+    <span></span>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

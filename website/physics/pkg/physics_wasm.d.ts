@@ -24,7 +24,12 @@ export function get_total_momentum(): string;
 export function main_js(): void;
 
 /**
- * Reset the scene from HTML toolbar. Applied on next frame.
+ * r" Drops a block of water in the next frame.
+ */
+export function pour_water(): void;
+
+/**
+ * r" Starts the scene again. The chosen solvers stay.
  */
 export function reset_scene(): void;
 
@@ -34,17 +39,32 @@ export function reset_scene(): void;
 export function set_debug_physics(enabled: boolean): void;
 
 /**
- * Spawn a box from HTML toolbar. Applied on next frame.
+ * Chooses the soft-body solver: "vbd", "xpbd" or "neural".
+ */
+export function set_soft_solver(name: string): void;
+
+/**
+ * Chooses the rigid-body solver: "soft-step", "xpbd" or "avbd".
+ */
+export function set_solver(name: string): void;
+
+/**
+ * r" Drops a box in the next frame.
  */
 export function spawn_box_body(): void;
 
 /**
- * Spawn a jelly (soft body) from HTML toolbar. Applied on next frame.
+ * r" Drops a capsule in the next frame.
+ */
+export function spawn_capsule(): void;
+
+/**
+ * r" Drops a soft cube in the next frame.
  */
 export function spawn_jelly(): void;
 
 /**
- * Spawn a sphere from HTML toolbar. Applied on next frame.
+ * r" Drops a ball in the next frame.
  */
 export function spawn_sphere(): void;
 
@@ -57,21 +77,26 @@ export interface InitOutput {
     readonly get_debug_physics: () => number;
     readonly get_total_momentum: () => [number, number];
     readonly main_js: () => void;
+    readonly pour_water: () => void;
     readonly reset_scene: () => void;
     readonly set_debug_physics: (a: number) => void;
+    readonly set_soft_solver: (a: number, b: number) => [number, number];
+    readonly set_solver: (a: number, b: number) => [number, number];
     readonly spawn_box_body: () => void;
+    readonly spawn_capsule: () => void;
     readonly spawn_jelly: () => void;
     readonly spawn_sphere: () => void;
     readonly main: (a: number, b: number) => number;
-    readonly wasm_bindgen__closure__destroy__h10f167144040dd12: (a: number, b: number) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h16ce8a352a8d472c: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__hd056974acd1e2972: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___closure__destroy___dyn_core_6a51abefd5362b2___ops__function__FnMut__wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue____Output_______: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke___wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue_____: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke______: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

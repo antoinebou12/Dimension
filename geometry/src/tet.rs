@@ -1,8 +1,8 @@
 //! Tetrahedral mesh: grid and surface-based tetrahedralization.
 
-use crate::{GeometryError, TriMesh};
-use collision::Aabb;
-use std::f32::consts::PI;
+use crate::vec3::{add, area_normal, cross, dot, length, normalize, scale, sub};
+use crate::{GeometryError, InsideTest, TriMesh};
+use mathlib::math3d::{mat3_det, mat3_inverse};
 
 /// Tetrahedral mesh: vertex positions and tet connectivity.
 ///
@@ -15,30 +15,6 @@ pub struct TetMesh {
     pub dm_inv: Option<Vec<[f32; 9]>>,
     /// Optional rest-pose volumes V₀ (one per tet).
     pub rest_volumes: Option<Vec<f32>>,
-}
-
-fn mat3_det(m: &[f32; 9]) -> f32 {
-    m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6])
-        + m[2] * (m[3] * m[7] - m[4] * m[6])
-}
-
-fn mat3_inverse(m: &[f32; 9]) -> Option<[f32; 9]> {
-    let det = mat3_det(m);
-    if det.abs() < 1e-12 {
-        return None;
-    }
-    let inv_det = 1.0 / det;
-    Some([
-        (m[4] * m[8] - m[5] * m[7]) * inv_det,
-        (m[2] * m[7] - m[1] * m[8]) * inv_det,
-        (m[1] * m[5] - m[2] * m[4]) * inv_det,
-        (m[5] * m[6] - m[3] * m[8]) * inv_det,
-        (m[0] * m[8] - m[2] * m[6]) * inv_det,
-        (m[2] * m[3] - m[0] * m[5]) * inv_det,
-        (m[3] * m[7] - m[4] * m[6]) * inv_det,
-        (m[1] * m[6] - m[0] * m[7]) * inv_det,
-        (m[0] * m[4] - m[1] * m[3]) * inv_det,
-    ])
 }
 
 fn edges_to_mat3(p0: &[f32; 3], p1: &[f32; 3], p2: &[f32; 3], p3: &[f32; 3]) -> [f32; 9] {
@@ -94,7 +70,8 @@ impl TetMesh {
         }
     }
 
-    /// Generates a regular tetrahedral grid (Dompierre 6-tet per hex cell).
+    /// Generates a regular tetrahedral grid: 6 tetrahedra per cube, all around the same diagonal
+    /// (Kuhn). Neighbors share whole sides, so the grid has no gaps.
     ///
     /// Returns `(positions, TetMesh)`.
     #[must_use]
@@ -147,77 +124,45 @@ impl TetMesh {
         (positions, mesh)
     }
 
-    /// Tetrahedralizes the interior of a closed triangle mesh by covering its AABB with a grid and keeping tets whose centroid is inside the mesh.
+    /// Tetrahedralizes the interior of a closed triangle mesh by covering its AABB with a grid and
+    /// keeping tets whose centroid is inside the mesh.
     ///
-    /// Uses a ray-cast point-in-mesh test (parity of ray-triangle intersections). Assumes watertight mesh.
+    /// The surface of the result has steps, and their size shrinks with the cells. Only vertices
+    /// that a tetrahedron uses are returned. Assumes a watertight mesh; [`InsideTest`] decides what
+    /// is inside.
     ///
     /// # Errors
-    /// Returns `GeometryError::EmptyInput` if the mesh has no triangles.
+    /// Returns `GeometryError::EmptyInput` if the mesh has no triangles and
+    /// `GeometryError::InvalidParameter` if a resolution is zero.
     pub fn tetrahedralize_surface(
         mesh: &TriMesh,
         resolution: [usize; 3],
         padding: f32,
     ) -> Result<(Vec<[f32; 3]>, Self), GeometryError> {
-        if mesh.indices.is_empty() {
-            return Err(GeometryError::EmptyInput);
-        }
-        let aabb = mesh_aabb(mesh);
-        let min = [
-            aabb.min[0] - padding,
-            aabb.min[1] - padding,
-            aabb.min[2] - padding,
-        ];
-        let size = [
-            (aabb.max[0] - aabb.min[0] + 2.0 * padding).max(1e-6),
-            (aabb.max[1] - aabb.min[1] + 2.0 * padding).max(1e-6),
-            (aabb.max[2] - aabb.min[2] + 2.0 * padding).max(1e-6),
-        ];
-        let cell_size = (size[0] / resolution[0] as f32)
-            .max(size[1] / resolution[1] as f32)
-            .max(size[2] / resolution[2] as f32);
-        let (positions, full_mesh) = Self::tetrahedralize_grid(
-            resolution[0],
-            resolution[1],
-            resolution[2],
-            cell_size,
-            false,
-        );
-        let origin = min;
-        let positions_shifted: Vec<[f32; 3]> = positions
-            .iter()
-            .map(|p| [origin[0] + p[0], origin[1] + p[1], origin[2] + p[2]])
-            .collect();
-        let mut inside = vec![false; full_mesh.tets.len()];
-        for (idx, tet) in full_mesh.tets.iter().enumerate() {
-            let c = [
-                (positions_shifted[tet[0]][0]
-                    + positions_shifted[tet[1]][0]
-                    + positions_shifted[tet[2]][0]
-                    + positions_shifted[tet[3]][0])
-                    * 0.25,
-                (positions_shifted[tet[0]][1]
-                    + positions_shifted[tet[1]][1]
-                    + positions_shifted[tet[2]][1]
-                    + positions_shifted[tet[3]][1])
-                    * 0.25,
-                (positions_shifted[tet[0]][2]
-                    + positions_shifted[tet[1]][2]
-                    + positions_shifted[tet[2]][2]
-                    + positions_shifted[tet[3]][2])
-                    * 0.25,
-            ];
-            if point_in_mesh(c, mesh) {
-                inside[idx] = true;
+        let (min, cell_size) = crate::voxel::grid_around(mesh, resolution, padding)?;
+        let [nx, ny, nz] = resolution;
+        let (grid, all) = Self::tetrahedralize_grid(nx, ny, nz, cell_size, false);
+        let inside = InsideTest::new(mesh);
+        let mut positions = Vec::new();
+        let mut new_index = vec![usize::MAX; grid.len()];
+        let mut tets = Vec::new();
+        for tet in all.tets {
+            let corners = tet.map(|i| add(min, grid[i]));
+            let sum = corners.into_iter().fold([0.0; 3], add);
+            if !inside.contains(scale(sum, 0.25)) {
+                continue;
             }
+            tets.push([0, 1, 2, 3].map(|k| {
+                let slot = &mut new_index[tet[k]];
+                if *slot == usize::MAX {
+                    *slot = positions.len();
+                    positions.push(corners[k]);
+                }
+                *slot
+            }));
         }
-        let mut new_tets = Vec::new();
-        for (idx, &tet) in full_mesh.tets.iter().enumerate() {
-            if inside[idx] {
-                new_tets.push(tet);
-            }
-        }
-        let mesh_out = Self::from_vertices_and_tets(&positions_shifted, new_tets, true);
-        Ok((positions_shifted, mesh_out))
+        let mesh = Self::from_vertices_and_tets(&positions, tets, true);
+        Ok((positions, mesh))
     }
 
     /// Number of tetrahedra.
@@ -227,158 +172,46 @@ impl TetMesh {
     }
 
     /// Radius ratio (inscribed radius / circumscribed radius * 3) for tet at index `i`; higher is better.
+    ///
+    /// 1 for a regular tetrahedron and 0 for a flat one.
     #[must_use]
     pub fn radius_ratio(&self, positions: &[[f32; 3]], i: usize) -> f32 {
-        let tet = &self.tets[i];
-        let p0 = positions[tet[0]];
-        let p1 = positions[tet[1]];
-        let p2 = positions[tet[2]];
-        let p3 = positions[tet[3]];
-        let vol = tet_volume(p0, p1, p2, p3);
-        if vol <= 0.0 {
-            return 0.0;
+        let p = self.tets[i].map(|v| positions[v]);
+        let [a, b, c] = [1, 2, 3].map(|k| sub(p[k], p[0]));
+        let volume = dot(a, cross(b, c)).abs() / 6.0;
+        let sides: f32 = SIDES
+            .iter()
+            .map(|s| 0.5 * length(area_normal(s.map(|k| p[k]))))
+            .sum();
+        // The center of the outer ball is this vector / (12 · volume) away from the first corner.
+        let outer = add(
+            scale(cross(b, c), dot(a, a)),
+            add(scale(cross(c, a), dot(b, b)), scale(cross(a, b), dot(c, c))),
+        );
+        let divisor = sides * length(outer);
+        if divisor > 0.0 {
+            3.0 * (3.0 * volume) * (12.0 * volume) / divisor
+        } else {
+            0.0
         }
-        let a = edge_len_sq(p0, p1);
-        let b = edge_len_sq(p0, p2);
-        let c = edge_len_sq(p0, p3);
-        let d = edge_len_sq(p1, p2);
-        let e = edge_len_sq(p1, p3);
-        let f = edge_len_sq(p2, p3);
-        let circum_r_sq =
-            (a * (b + c + e + f - a) + d * (b + c + e + f - d) + 2.0 * (b * f + c * e))
-                / (16.0 * vol * vol);
-        if circum_r_sq < 1e-20 {
-            return 0.0;
-        }
-        let in_r = 3.0 * vol
-            / (face_area(p0, p1, p2)
-                + face_area(p0, p1, p3)
-                + face_area(p0, p2, p3)
-                + face_area(p1, p2, p3));
-        3.0 * in_r / (circum_r_sq.sqrt())
     }
 
-    /// Minimum dihedral angle (radians) in the tet at index `i`.
+    /// Minimum dihedral angle (radians) in the tet at index `i`: the smallest angle between two of
+    /// its sides. A regular tetrahedron has 1.23 (70.5°).
     #[must_use]
     pub fn min_dihedral_angle(&self, positions: &[[f32; 3]], i: usize) -> f32 {
-        let tet = &self.tets[i];
-        let p0 = positions[tet[0]];
-        let p1 = positions[tet[1]];
-        let p2 = positions[tet[2]];
-        let p3 = positions[tet[3]];
-        let n012 = face_normal(p0, p1, p2);
-        let n013 = face_normal(p0, p1, p3);
-        let n023 = face_normal(p0, p2, p3);
-        let n123 = face_normal(p1, p2, p3);
-        let mut min_angle = PI;
-        for (na, nb) in [
-            (&n012, &n013),
-            (&n012, &n023),
-            (&n012, &n123),
-            (&n013, &n023),
-            (&n013, &n123),
-            (&n023, &n123),
-        ] {
-            let cos_a = (na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2]).abs();
-            let angle = (1.0_f32 - cos_a).min(1.0).max(-1.0).acos();
-            min_angle = min_angle.min(angle);
+        let p = self.tets[i].map(|v| positions[v]);
+        // All four normals point outward, or all inward.
+        let n = SIDES.map(|s| normalize(area_normal(s.map(|k| p[k]))));
+        let mut smallest = std::f32::consts::PI;
+        for a in 0..4 {
+            for b in a + 1..4 {
+                smallest = smallest.min((-dot(n[a], n[b])).clamp(-1.0, 1.0).acos());
+            }
         }
-        min_angle
+        smallest
     }
 }
 
-fn mesh_aabb(mesh: &TriMesh) -> Aabb {
-    let mut min = [f32::INFINITY; 3];
-    let mut max = [f32::NEG_INFINITY; 3];
-    for p in &mesh.positions {
-        for (i, &v) in p.iter().enumerate() {
-            min[i] = min[i].min(v);
-            max[i] = max[i].max(v);
-        }
-    }
-    Aabb::new(min, max)
-}
-
-fn tet_volume(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3], p3: [f32; 3]) -> f32 {
-    let dm = edges_to_mat3(&p0, &p1, &p2, &p3);
-    mat3_det(&dm).abs() / 6.0
-}
-
-fn edge_len_sq(a: [f32; 3], b: [f32; 3]) -> f32 {
-    let dx = b[0] - a[0];
-    let dy = b[1] - a[1];
-    let dz = b[2] - a[2];
-    dx * dx + dy * dy + dz * dz
-}
-
-fn face_normal(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) -> [f32; 3] {
-    let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-    let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-    let nx = e1[1] * e2[2] - e1[2] * e2[1];
-    let ny = e1[2] * e2[0] - e1[0] * e2[2];
-    let nz = e1[0] * e2[1] - e1[1] * e2[0];
-    let len = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-10);
-    [nx / len, ny / len, nz / len]
-}
-
-fn face_area(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) -> f32 {
-    let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-    let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-    let cross = [
-        e1[1] * e2[2] - e1[2] * e2[1],
-        e1[2] * e2[0] - e1[0] * e2[2],
-        e1[0] * e2[1] - e1[1] * e2[0],
-    ];
-    (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt() * 0.5
-}
-
-fn point_in_mesh(p: [f32; 3], mesh: &TriMesh) -> bool {
-    let ray_dir = [1.0, 0.0, 0.0];
-    let mut hits = 0_u32;
-    for tri in &mesh.indices {
-        let a = mesh.positions[tri[0] as usize];
-        let b = mesh.positions[tri[1] as usize];
-        let c = mesh.positions[tri[2] as usize];
-        if ray_triangle_intersect(p, ray_dir, a, b, c) {
-            hits += 1;
-        }
-    }
-    hits % 2 == 1
-}
-
-fn ray_triangle_intersect(
-    orig: [f32; 3],
-    dir: [f32; 3],
-    v0: [f32; 3],
-    v1: [f32; 3],
-    v2: [f32; 3],
-) -> bool {
-    let e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
-    let e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
-    let h = [
-        dir[1] * e2[2] - dir[2] * e2[1],
-        dir[2] * e2[0] - dir[0] * e2[2],
-        dir[0] * e2[1] - dir[1] * e2[0],
-    ];
-    let a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
-    if a.abs() < 1e-8 {
-        return false;
-    }
-    let f = 1.0 / a;
-    let s = [orig[0] - v0[0], orig[1] - v0[1], orig[2] - v0[2]];
-    let u = f * (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]);
-    if u < 0.0 || u > 1.0 {
-        return false;
-    }
-    let q = [
-        s[1] * e1[2] - s[2] * e1[1],
-        s[2] * e1[0] - s[0] * e1[2],
-        s[0] * e1[1] - s[1] * e1[0],
-    ];
-    let v = f * (dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]);
-    if v < 0.0 || u + v > 1.0 {
-        return false;
-    }
-    let t = f * (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]);
-    t > 1e-6
-}
+/// Corners of the four sides of a tetrahedron, all turned the same way.
+const SIDES: [[usize; 3]; 4] = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];

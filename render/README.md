@@ -14,7 +14,7 @@ Or from repo root: `just run-render`
 
 **WASM web:**
 ```bash
-just render-wasm         # build + serve; open http://localhost:3000/wasm-demo/
+just render-wasm         # build + serve; open http://localhost:3000/render/
 ```
 Or: `just demo-render` (alias). The render WASM build requires **wasm-bindgen** on PATH (e.g. `cargo install wasm-bindgen-cli`). **Rust (stable)**; see `rust-toolchain.toml`. On **Linux/WSL**, a C compiler (**clang** or **build-essential**) may be needed for other build steps; e.g. `sudo apt update && sudo apt install clang`. **wasm-opt** (binaryen) is optional—if not installed, the demo still runs but the WASM is not optimized. Plain compile: `just build-render-wasm`
 

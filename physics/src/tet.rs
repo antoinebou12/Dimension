@@ -3,7 +3,7 @@
 //! [`TetMesh`] stores the connectivity and precomputed inverse rest-shape
 //! matrices (Dm⁻¹) and rest volumes used by Neo-Hookean constraints.
 
-use mathlib::math3d_raw::{mat3_det, mat3_inverse};
+use mathlib::math3d::{mat3_det, mat3_inverse};
 
 /// Tetrahedral mesh: connectivity and rest-pose data.
 ///
@@ -118,7 +118,6 @@ impl TetMesh {
         for iz in 0..nz {
             for it in 0..ny {
                 for ix in 0..nx {
-                    // 8 corners of the hex cell
                     let v0 = idx(ix, it, iz);
                     let v1 = idx(ix + 1, it, iz);
                     let v2 = idx(ix + 1, it + 1, iz);
@@ -128,33 +127,8 @@ impl TetMesh {
                     let v6 = idx(ix + 1, it + 1, iz + 1);
                     let v7 = idx(ix, it + 1, iz + 1);
 
-                    // 6-tet decomposition of a hex cell (consistent diagonal)
-                    tets.push([v0, v1, v3, v4]);
-                    tets.push([v1, v2, v3, v6]);
-                    tets.push([v1, v4, v5, v6]);
-                    tets.push([v3, v4, v6, v7]);
-                    tets.push([v1, v3, v4, v6]);
-                    tets.push([v0, v1, v3, v4]); // duplicate-safe: overridden below
-                }
-            }
-        }
-
-        // Re-do the 6-tet decomposition properly (the last entry above was a copy).
-        // Standard 5-tet or 6-tet subdivisions exist. Use the Dompierre 6-tet:
-        tets.clear();
-        for iz in 0..nz {
-            for it in 0..ny {
-                for ix in 0..nx {
-                    let v0 = idx(ix, it, iz);
-                    let v1 = idx(ix + 1, it, iz);
-                    let v2 = idx(ix + 1, it + 1, iz);
-                    let v3 = idx(ix, it + 1, iz);
-                    let v4 = idx(ix, it, iz + 1);
-                    let v5 = idx(ix + 1, it, iz + 1);
-                    let v6 = idx(ix + 1, it + 1, iz + 1);
-                    let v7 = idx(ix, it + 1, iz + 1);
-
-                    // 6 tetrahedra per hex (BCC diagonal v0-v6)
+                    // Six tetrahedra around the diagonal v0-v6 (Kuhn). Neighboring cells
+                    // split their shared face the same way, so the mesh has no cracks.
                     tets.push([v0, v5, v1, v6]);
                     tets.push([v0, v1, v2, v6]);
                     tets.push([v0, v2, v3, v6]);
@@ -167,6 +141,63 @@ impl TetMesh {
 
         let mesh = Self::from_vertices_and_tets(&positions, tets);
         (positions, mesh)
+    }
+
+    /// Mass of each of the `num_vertices` vertices: a quarter of every tetrahedron around it.
+    #[must_use]
+    pub fn lumped_masses(&self, num_vertices: usize, density: f32) -> Vec<f32> {
+        let mut masses = vec![0.0; num_vertices];
+        for (tet, volume) in self.tets.iter().zip(&self.rest_volumes) {
+            for &v in tet {
+                masses[v] += 0.25 * density * volume;
+            }
+        }
+        masses
+    }
+
+    /// Total signed volume of the mesh with its vertices at `positions`.
+    #[must_use]
+    pub fn volume(&self, positions: &[[f32; 3]]) -> f32 {
+        let tets = self.tets.iter().zip(&self.dm_inv);
+        tets.map(|(t, inverse)| {
+            let [a, b, c, d] = t.map(|v| positions[v]);
+            // The rest pose decides which sign counts as positive.
+            mat3_det(&edges_to_mat3(&a, &b, &c, &d)) * mat3_det(inverse).signum() / 6.0
+        })
+        .sum()
+    }
+
+    /// Triangles of the surface, counterclockwise when seen from outside.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use physics::tet::TetMesh;
+    /// let (_, mesh) = TetMesh::cube(2, 1, 1, 1.0);
+    /// assert_eq!(mesh.surface().len(), 2 * (2 + 2 + 2 + 2 + 1 + 1));
+    /// ```
+    #[must_use]
+    pub fn surface(&self) -> Vec<[usize; 3]> {
+        // An inner face belongs to two tetrahedra; a face that shows up once is on the surface.
+        let mut faces: Vec<([usize; 3], [usize; 3])> = Vec::with_capacity(4 * self.tets.len());
+        for (tet, inverse) in self.tets.iter().zip(&self.dm_inv) {
+            let [a, b, c, d] = *tet;
+            let [c, d] = if mat3_det(inverse) > 0.0 {
+                [c, d]
+            } else {
+                [d, c]
+            };
+            for face in [[a, c, b], [a, b, d], [b, c, d], [a, d, c]] {
+                let mut key = face;
+                key.sort_unstable();
+                faces.push((key, face));
+            }
+        }
+        faces.sort_unstable();
+        let runs = faces.chunk_by(|x, y| x.0 == y.0);
+        runs.filter(|run| run.len() == 1)
+            .map(|run| run[0].1)
+            .collect()
     }
 
     /// Number of tetrahedra.

@@ -21,11 +21,14 @@ default = []
 simd = ["mathlib/simd", "dep:wide"]
 # Parallel BVH build and batch queries. Not available on wasm32 (par-core/chili).
 parallel = ["mathlib/parallel", "dep:par-core"]
+# JavaScript bindings
+wasm = ["dep:wasm-bindgen"]
 
 [dependencies]
 mathlib = { path = "../mathlib", default-features = false }
 wide = { version = "0.7", optional = true, default-features = false }
 par-core = { version = "2.0", optional = true, default-features = false, features = ["chili"] }
+wasm-bindgen = { version = "0.2", optional = true }
 
 [dev-dependencies]
 criterion = "0.5"

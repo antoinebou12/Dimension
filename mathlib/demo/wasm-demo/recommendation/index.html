@@ -3,24 +3,29 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib — Text in 3D (PCA) / Recommendation</title>
+  <title>Text in 3D (PCA) / Recommendation</title>
   <link rel="stylesheet" href="../demo.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
   <style>
     .recommendation-layout { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-start; }
-    .recommendation-viz { flex: 0 0 400px; }
+    .recommendation-viz { flex: 0 1 400px; min-width: 0; }
+    .recommendation-viz canvas { max-width: 100%; height: auto; }
     .recommendation-side { flex: 1; min-width: 260px; }
     .recommendation-side h3 { margin-top: 0; }
     #recommendation-list { list-style: none; padding: 0; margin: 0.5rem 0; max-height: 280px; overflow: auto; }
-    #recommendation-list li { padding: 0.35rem 0.5rem; margin: 2px 0; background: var(--card-bg, #25252a); border-radius: 4px; font-size: 0.9rem; cursor: pointer; }
-    #recommendation-list li:hover { background: var(--card-hover, #2a2a2e); }
-    #recommendation-list li.selected { outline: 2px solid var(--accent, #0a84ff); }
-    #query-input { width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; box-sizing: border-box; }
+    #recommendation-list li { padding: 0.35rem 0.5rem; margin: 2px 0; background: var(--card); border-radius: 4px; font-size: 0.9rem; cursor: pointer; }
+    #recommendation-list li:hover { background: var(--border); }
+    #recommendation-list li.selected { outline: 2px solid var(--accent0); }
+    #query-input { width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--text); font-family: inherit; }
+    .viz-section { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.5rem; }
+    .viz-section .viz-section-title { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; margin: 0 0 0.25rem 0; }
+    .viz-section .readout { font-family: ui-monospace, monospace; font-size: 0.85rem; color: var(--text); }
+    #similarity-heatmap { width: 100%; max-width: 200px; height: 80px; display: block; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
   </style>
 </head>
 <body>
-  <h1>mathlib — Text in 3D (PCA) / Recommendation</h1>
-  <p class="subtitle">Precomputed text embeddings reduced to 3D with PCA; click a point or use query to see similar documents. <a href="../index.html">← Back to hub</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib — Similar texts</h1>
+  <p class="subtitle">Each text is a long list of numbers. PCA squeezes them into 3D, so similar texts lie close together. <a href="../../index.html#learning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <div id="error-callout" class="error-callout" style="display: none;">
     <div class="error-callout-title">Setup required</div>
@@ -40,6 +45,13 @@
         <p>Select by index (0–N) or type a query index to use that document as query:</p>
         <input type="number" id="query-input" min="0" value="0" placeholder="Query index">
         <ul id="recommendation-list"></ul>
+        <div class="viz-section" id="similarity-viz-section" aria-labelledby="similarity-viz-heading">
+          <div class="viz-section-title" id="similarity-viz-heading">Similarity (query vs all)</div>
+          <div class="readout">Embeddings: <span id="viz-embeddings-size">—</span> × <span id="viz-embeddings-dim">—</span></div>
+          <div class="readout">Query index: <span id="viz-query-index">—</span></div>
+          <div class="readout">Top score: <span id="viz-top-score">—</span></div>
+          <canvas id="similarity-heatmap" width="200" height="80" aria-label="Similarity of query document to all documents"></canvas>
+        </div>
       </div>
     </div>
   </section>

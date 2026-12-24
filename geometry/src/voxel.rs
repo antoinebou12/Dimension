@@ -1,8 +1,9 @@
 //! Voxel grid: surface voxelization, flood fill, and marching cubes isosurface extraction.
 
+use crate::vec3::{cross, dot, lerp, sub, V3};
 use crate::{GeometryError, TriMesh};
 use collision::Aabb;
-use std::collections::VecDeque;
+use std::sync::LazyLock;
 
 const MAX_VOXELS: usize = 256 * 256 * 256;
 
@@ -35,24 +36,20 @@ impl VoxelGrid {
         min: [f32; 3],
         cell_size: f32,
     ) -> Result<Self, GeometryError> {
-        let total = nx
-            .checked_mul(ny)
-            .and_then(|n| n.checked_mul(nz))
-            .unwrap_or(MAX_VOXELS + 1);
+        let total = nx.saturating_mul(ny).saturating_mul(nz);
         if total > MAX_VOXELS {
             return Err(GeometryError::VoxelGridTooLarge {
                 requested: total,
                 max: MAX_VOXELS,
             });
         }
-        let cells = vec![false; nx * ny * nz];
         Ok(Self {
             nx,
             ny,
             nz,
             min,
             cell_size,
-            cells,
+            cells: vec![false; total],
         })
     }
 
@@ -66,12 +63,8 @@ impl VoxelGrid {
     /// World position of voxel center at (i, j, k).
     #[must_use]
     pub fn voxel_center(&self, i: usize, j: usize, k: usize) -> [f32; 3] {
-        let half = self.cell_size * 0.5;
-        [
-            self.min[0] + i as f32 * self.cell_size + half,
-            self.min[1] + j as f32 * self.cell_size + half,
-            self.min[2] + k as f32 * self.cell_size + half,
-        ]
+        let at = |low: f32, i: usize| low + (i as f32 + 0.5) * self.cell_size;
+        [at(self.min[0], i), at(self.min[1], j), at(self.min[2], k)]
     }
 
     /// Sets the cell at (i, j, k). No bounds check in release.
@@ -93,62 +86,54 @@ impl VoxelGrid {
     pub fn len(&self) -> usize {
         self.nx * self.ny * self.nz
     }
+
+    /// `true` if the grid has no cells at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Number of solid cells.
+    #[must_use]
+    pub fn count_solid(&self) -> usize {
+        self.cells.iter().filter(|c| **c).count()
+    }
 }
 
 /// Voxelizes the surface of a triangle mesh: marks every voxel that intersects a triangle.
 ///
-/// Uses the mesh AABB plus optional padding to define the grid. Each voxel that overlaps
-/// any triangle (by testing voxel center distance to triangles) is set.
+/// The grid starts at the corner of the mesh bounds plus `padding`. Its voxels are cubes, large
+/// enough that the mesh fits along every axis.
 ///
 /// # Errors
 /// Returns `GeometryError::EmptyInput` if the mesh has no triangles.
 /// Returns `GeometryError::VoxelGridTooLarge` if the grid would exceed the maximum size.
+/// Returns `GeometryError::InvalidParameter` if a resolution is zero.
 pub fn voxelize_mesh(
     mesh: &TriMesh,
     resolution: [usize; 3],
     padding: f32,
 ) -> Result<VoxelGrid, GeometryError> {
-    if mesh.indices.is_empty() {
-        return Err(GeometryError::EmptyInput);
-    }
-    let aabb = mesh_aabb(mesh);
-    let min = [
-        aabb.min[0] - padding,
-        aabb.min[1] - padding,
-        aabb.min[2] - padding,
-    ];
-    let size = [
-        (aabb.max[0] - aabb.min[0] + 2.0 * padding).max(1e-6),
-        (aabb.max[1] - aabb.min[1] + 2.0 * padding).max(1e-6),
-        (aabb.max[2] - aabb.min[2] + 2.0 * padding).max(1e-6),
-    ];
-    let cell_size = (size[0] / resolution[0] as f32)
-        .max(size[1] / resolution[1] as f32)
-        .max(size[2] / resolution[2] as f32);
-    let mut grid = VoxelGrid::new(resolution[0], resolution[1], resolution[2], min, cell_size)?;
-    let half = cell_size * 0.5_f32;
-    let threshold_sq = half * half * 3.0_f32;
-    for tri in &mesh.indices {
-        let i0 = tri[0] as usize;
-        let i1 = tri[1] as usize;
-        let i2 = tri[2] as usize;
-        let p0 = mesh.positions[i0];
-        let p1 = mesh.positions[i1];
-        let p2 = mesh.positions[i2];
-        let tri_aabb = triangle_aabb(p0, p1, p2);
-        let (min_ix, max_ix) =
-            world_to_range(tri_aabb.min[0], tri_aabb.max[0], min[0], cell_size, grid.nx);
-        let (min_it, max_it) =
-            world_to_range(tri_aabb.min[1], tri_aabb.max[1], min[1], cell_size, grid.ny);
-        let (min_iz, max_iz) =
-            world_to_range(tri_aabb.min[2], tri_aabb.max[2], min[2], cell_size, grid.nz);
-        for k in min_iz..=max_iz.min(grid.nz.saturating_sub(1)) {
-            for j in min_it..=max_it.min(grid.ny.saturating_sub(1)) {
-                for i in min_ix..=max_ix.min(grid.nx.saturating_sub(1)) {
-                    let center = grid.voxel_center(i, j, k);
-                    let d_sq = point_triangle_distance_sq(center, p0, p1, p2);
-                    if d_sq <= threshold_sq {
-                        grid.set(i, j, k, true);
+    let (min, cell_size) = grid_around(mesh, resolution, padding)?;
+    let [nx, ny, nz] = resolution;
+    let mut grid = VoxelGrid::new(nx, ny, nz, min, cell_size)?;
+    // A little more than half, so that rounding leaves no gaps between neighbors.
+    let half = 0.500_01 * cell_size;
+    for i in 0..mesh.num_triangles() {
+        let triangle = mesh.triangle(i);
+        let bounds = crate::mesh::triangle_bounds(&triangle);
+        let range = |axis: usize| {
+            let cell = |v: f32| ((v - min[axis]) / cell_size) as usize;
+            // One more on each side, for a triangle that lies exactly between two voxels.
+            cell(bounds.min[axis]).saturating_sub(1)
+                ..(cell(bounds.max[axis]) + 2).min(resolution[axis])
+        };
+        for z in range(2) {
+            for y in range(1) {
+                for x in range(0) {
+                    if !grid.get(x, y, z) {
+                        let hit = triangle_touches_cube(grid.voxel_center(x, y, z), half, triangle);
+                        grid.set(x, y, z, hit);
                     }
                 }
             }
@@ -157,231 +142,291 @@ pub fn voxelize_mesh(
     Ok(grid)
 }
 
-/// Flood-fills from (0,0,0) marking all connected empty cells as exterior; then sets solid = surface and not exterior.
+/// Corner and cell size of a grid of cubes that holds a mesh.
+pub(crate) fn grid_around(
+    mesh: &TriMesh,
+    resolution: [usize; 3],
+    padding: f32,
+) -> Result<([f32; 3], f32), GeometryError> {
+    let bounds = mesh.bounds().filter(|_| !mesh.indices.is_empty());
+    let bounds = bounds.ok_or(GeometryError::EmptyInput)?.expand(padding);
+    if resolution.contains(&0) {
+        return Err(GeometryError::InvalidParameter(
+            "the grid needs at least one cell along every axis".to_string(),
+        ));
+    }
+    let size = |k: usize| (bounds.max[k] - bounds.min[k]).max(1e-6) / resolution[k] as f32;
+    Ok((bounds.min, size(0).max(size(1)).max(size(2))))
+}
+
+/// Separating axis test for a triangle and a cube (Akenine-Möller, 2001).
+fn triangle_touches_cube(center: V3, half: f32, triangle: [V3; 3]) -> bool {
+    let t = triangle.map(|p| sub(p, center));
+    let apart = |axis: V3| {
+        let [a, b, c] = t.map(|p| dot(axis, p));
+        let reach = half * (axis[0].abs() + axis[1].abs() + axis[2].abs());
+        a.min(b).min(c) > reach || a.max(b).max(c) < -reach
+    };
+    const AXES: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let sides = [sub(t[1], t[0]), sub(t[2], t[1]), sub(t[0], t[2])];
+    !(AXES.into_iter().any(apart)
+        || apart(cross(sides[0], sides[1]))
+        || sides
+            .iter()
+            .any(|&s| AXES.iter().any(|&axis| apart(cross(axis, s)))))
+}
+
+/// Makes a hollow shape solid: every empty voxel that cannot be reached from the outside is set.
 ///
-/// Call this after `voxelize_mesh` to get a solid voxelization: interior + surface will be `true`, exterior `false`.
+/// The search starts at all empty voxels on the border of the grid and spreads to empty neighbors.
+/// Call this after [`voxelize_mesh`].
 pub fn flood_fill(grid: &mut VoxelGrid) {
-    if grid.nx == 0 || grid.ny == 0 || grid.nz == 0 {
-        return;
+    let size = [grid.nx, grid.ny, grid.nz];
+    let stride = [1, grid.nx, grid.nx * grid.ny];
+    let mut outside = vec![false; grid.len()];
+    let mut open = Vec::new();
+    for (index, cell) in grid.cells.iter().enumerate() {
+        let at = [0, 1, 2].map(|k| index / stride[k] % size[k]);
+        if !cell && (0..3).any(|k| at[k] == 0 || at[k] + 1 == size[k]) {
+            outside[index] = true;
+            open.push(index);
+        }
     }
-    let mut exterior = vec![false; grid.len()];
-    let mut queue = VecDeque::new();
-    if !grid.get(0, 0, 0) {
-        queue.push_back((0_usize, 0_usize, 0_usize));
-        exterior[grid.index(0, 0, 0)] = true;
-    }
-    while let Some((i, j, k)) = queue.pop_front() {
-        for (di, dj, dk) in [
-            (1i32, 0, 0),
-            (-1, 0, 0),
-            (0, 1, 0),
-            (0, -1, 0),
-            (0, 0, 1),
-            (0, 0, -1),
-        ] {
-            let ni = i as i32 + di;
-            let nj = j as i32 + dj;
-            let nk = k as i32 + dk;
-            if ni >= 0
-                && (ni as usize) < grid.nx
-                && nj >= 0
-                && (nj as usize) < grid.ny
-                && nk >= 0
-                && (nk as usize) < grid.nz
-            {
-                let idx = grid.index(ni as usize, nj as usize, nk as usize);
-                if !grid.cells[idx] && !exterior[idx] {
-                    exterior[idx] = true;
-                    queue.push_back((ni as usize, nj as usize, nk as usize));
+    while let Some(index) = open.pop() {
+        for k in 0..3 {
+            let at = index / stride[k] % size[k];
+            let back = (at > 0).then(|| index - stride[k]);
+            let ahead = (at + 1 < size[k]).then(|| index + stride[k]);
+            for next in back.into_iter().chain(ahead) {
+                if !grid.cells[next] && !outside[next] {
+                    outside[next] = true;
+                    open.push(next);
                 }
             }
         }
     }
-    for idx in 0..grid.len() {
-        grid.cells[idx] = !exterior[idx];
+    for (cell, outside) in grid.cells.iter_mut().zip(outside) {
+        *cell = !outside;
     }
 }
 
-/// Marching cubes isosurface extraction: converts the voxel grid to a triangle mesh.
+/// Marching cubes for voxels: a closed triangle mesh around all solid ones.
 ///
-/// For each cell, corners (i,j,k)..(i+1,j+1,k+1) are evaluated; vertices are placed at
-/// edge midpoints between solid and empty corners. Returns an indexed triangle mesh.
+/// The corners of its cells are the centers of the voxels, and everything outside of the grid
+/// counts as empty. Voxels are only full or empty, so the surface has steps; [`isosurface`] is
+/// smooth, because a distance also tells how far away the surface is.
 #[must_use]
 pub fn marching_cubes(grid: &VoxelGrid) -> TriMesh {
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    let mut indices: Vec<[u32; 3]> = Vec::new();
-    let corner_pos = |g: &VoxelGrid, i: usize, j: usize, k: usize| -> [f32; 3] {
-        [
-            g.min[0] + i as f32 * g.cell_size,
-            g.min[1] + j as f32 * g.cell_size,
-            g.min[2] + k as f32 * g.cell_size,
-        ]
+    let half = 0.5 * grid.cell_size;
+    polygonize(
+        [grid.nx + 2, grid.ny + 2, grid.nz + 2],
+        // The first corner is one voxel outside of the grid.
+        |p| [0, 1, 2].map(|k| grid.min[k] - half + p[k] as f32 * grid.cell_size),
+        |[i, j, k]| {
+            let inside = i > 0 && j > 0 && k > 0 && i <= grid.nx && j <= grid.ny && k <= grid.nz;
+            if inside && grid.get(i - 1, j - 1, k - 1) {
+                -1.0
+            } else {
+                1.0
+            }
+        },
+    )
+}
+
+/// Marching cubes for a function in space: the surface where `field` is zero, as triangles.
+///
+/// `field` is negative inside, like a signed distance, and is asked at the corners of
+/// `cells` equal cells in `bounds`. The mesh is closed unless the shape leaves the bounds.
+///
+/// # Examples
+///
+/// ```
+/// use collision::Aabb;
+/// use geometry::isosurface;
+/// let ball = |p: [f32; 3]| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() - 1.0;
+/// let mesh = isosurface(&Aabb::new([-1.2; 3], [1.2; 3]), [16; 3], ball);
+/// assert!(mesh.is_closed());
+/// assert!((mesh.volume() - 4.19).abs() < 0.1);
+/// ```
+#[must_use]
+pub fn isosurface(bounds: &Aabb, cells: [usize; 3], field: impl Fn([f32; 3]) -> f32) -> TriMesh {
+    let size = [0, 1, 2].map(|k| (bounds.max[k] - bounds.min[k]) / cells[k].max(1) as f32);
+    let place = |p: [usize; 3]| [0, 1, 2].map(|k| bounds.min[k] + p[k] as f32 * size[k]);
+    polygonize(cells.map(|n| n + 1), place, |p| field(place(p)))
+}
+
+/// The two ends of edge `e` of a cell. Bits 0, 1 and 2 of a corner are its x, y and z.
+///
+/// Edges 0 to 3 run along x, 4 to 7 along y and 8 to 11 along z.
+const fn edge_ends(e: usize) -> [usize; 2] {
+    let axis = e / 4;
+    let (low, high) = (e & 1, e >> 1 & 1);
+    let start = match axis {
+        0 => low << 1 | high << 2,
+        1 => low | high << 2,
+        _ => low | high << 1,
     };
-    let half = grid.cell_size * 0.5;
-    for k in 0..grid.nz {
-        for j in 0..grid.ny {
-            for i in 0..grid.nx {
-                let c0 = grid.get(i, j, k);
-                let c1 = i < grid.nx.saturating_sub(1) && grid.get(i + 1, j, k);
-                let c2 = i < grid.nx.saturating_sub(1)
-                    && j < grid.ny.saturating_sub(1)
-                    && grid.get(i + 1, j + 1, k);
-                let c3 = j < grid.ny.saturating_sub(1) && grid.get(i, j + 1, k);
-                let c4 = k < grid.nz.saturating_sub(1) && grid.get(i, j, k + 1);
-                let c5 = i < grid.nx.saturating_sub(1)
-                    && k < grid.nz.saturating_sub(1)
-                    && grid.get(i + 1, j, k + 1);
-                let c6 = i < grid.nx.saturating_sub(1)
-                    && j < grid.ny.saturating_sub(1)
-                    && k < grid.nz.saturating_sub(1)
-                    && grid.get(i + 1, j + 1, k + 1);
-                let c7 = j < grid.ny.saturating_sub(1)
-                    && k < grid.nz.saturating_sub(1)
-                    && grid.get(i, j + 1, k + 1);
-                let cube_index = (if c0 { 1 } else { 0 })
-                    + (if c1 { 2 } else { 0 })
-                    + (if c2 { 4 } else { 0 })
-                    + (if c3 { 8 } else { 0 })
-                    + (if c4 { 16 } else { 0 })
-                    + (if c5 { 32 } else { 0 })
-                    + (if c6 { 64 } else { 0 })
-                    + (if c7 { 128 } else { 0 });
-                if cube_index == 0 || cube_index == 255 {
-                    continue;
-                }
-                let base = [
-                    corner_pos(grid, i, j, k),
-                    corner_pos(grid, i + 1, j, k),
-                    corner_pos(grid, i + 1, j + 1, k),
-                    corner_pos(grid, i, j + 1, k),
-                    corner_pos(grid, i, j, k + 1),
-                    corner_pos(grid, i + 1, j, k + 1),
-                    corner_pos(grid, i + 1, j + 1, k + 1),
-                    corner_pos(grid, i, j + 1, k + 1),
-                ];
-                let center = [
-                    (base[0][0] + base[6][0]) * 0.5,
-                    (base[0][1] + base[6][1]) * 0.5,
-                    (base[0][2] + base[6][2]) * 0.5,
-                ];
-                let n = positions.len() as u32;
-                positions.push(center);
-                positions.push([center[0] + half, center[1], center[2]]);
-                positions.push([center[0], center[1] + half, center[2]]);
-                indices.push([n, n + 1, n + 2]);
+    [start, start | 1 << axis]
+}
+
+/// For each of the 256 ways to fill the corners of a cell: the triangles, as edges to put their
+/// corners on.
+static CASES: LazyLock<Vec<Vec<[usize; 3]>>> = LazyLock::new(|| (0..256).map(case).collect());
+
+/// Corners of the six sides of a cell, counter-clockwise as seen from outside.
+const SIDES: [[usize; 4]; 6] = [
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+];
+
+/// Works out one case instead of looking it up in the usual printed table.
+///
+/// On each side of the cell, the surface is a line that enters a group of solid corners and leaves
+/// it again. This depends on the corners of that side only, so the cell next door draws the same
+/// line and there are no gaps. Together the lines form loops, which are cut into triangles.
+fn case(solid: usize) -> Vec<[usize; 3]> {
+    let is_solid = |c: usize| solid >> c & 1 == 1;
+    let edge = |a: usize, b: usize| (0..12).find(|&e| edge_ends(e) == [a.min(b), a.max(b)]);
+    let mut next = [usize::MAX; 12];
+    for side in SIDES {
+        for start in 0..4 {
+            let corner = |k: usize| side[(start + k) % 4];
+            if is_solid(corner(0)) || !is_solid(corner(1)) {
+                continue;
+            }
+            // The group of solid corners starts at 1. Find where it ends.
+            let end = (2..=4)
+                .find(|&k| !is_solid(corner(k)))
+                .expect("corner 0 is empty");
+            if let (Some(enter), Some(leave)) = (
+                edge(corner(0), corner(1)),
+                edge(corner(end - 1), corner(end)),
+            ) {
+                next[enter] = leave;
             }
         }
     }
-    TriMesh {
-        positions,
-        indices,
-        normals: None,
-    }
-}
-
-fn mesh_aabb(mesh: &TriMesh) -> Aabb {
-    let mut min = [f32::INFINITY; 3];
-    let mut max = [f32::NEG_INFINITY; 3];
-    for p in &mesh.positions {
-        for (i, &v) in p.iter().enumerate() {
-            min[i] = min[i].min(v);
-            max[i] = max[i].max(v);
+    let mut triangles = Vec::new();
+    for start in 0..12 {
+        let mut ring = Vec::new();
+        let mut e = start;
+        while next[e] != usize::MAX {
+            ring.push(e);
+            e = std::mem::replace(&mut next[e], usize::MAX);
+        }
+        if ring.len() >= 3 {
+            triangles.extend(cut_ring(&ring).expect("every ring of a cell can be cut"));
         }
     }
-    Aabb::new(min, max)
+    triangles
 }
 
-fn triangle_aabb(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) -> Aabb {
-    let min = [
-        p0[0].min(p1[0]).min(p2[0]),
-        p0[1].min(p1[1]).min(p2[1]),
-        p0[2].min(p1[2]).min(p2[2]),
-    ];
-    let max = [
-        p0[0].max(p1[0]).max(p2[0]),
-        p0[1].max(p1[1]).max(p2[1]),
-        p0[2].max(p1[2]).max(p2[2]),
-    ];
-    Aabb::new(min, max)
-}
-
-fn world_to_range(
-    w_min: f32,
-    w_max: f32,
-    origin: f32,
-    cell_size: f32,
-    resolution: usize,
-) -> (usize, usize) {
-    let min_i = ((w_min - origin) / cell_size).floor().max(0.0) as usize;
-    let max_i = ((w_max - origin) / cell_size).ceil().min(resolution as f32) as usize;
-    (min_i.min(resolution.saturating_sub(1)), max_i)
-}
-
-fn point_triangle_distance_sq(p: [f32; 3], a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f32 {
-    let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    let ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
-    let n = cross(ab, ac);
-    let len_sq = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
-    if len_sq < 1e-18 {
-        return 0.0;
+/// Cuts a ring of edges into triangles. A cut must not run along a side of the cell, because the
+/// cell next door could have the same cut there.
+fn cut_ring(ring: &[usize]) -> Option<Vec<[usize; 3]>> {
+    let n = ring.len();
+    if n < 3 {
+        return Some(Vec::new());
     }
-    let t = (ap[0] * n[0] + ap[1] * n[1] + ap[2] * n[2]) / len_sq;
-    let proj = [p[0] - n[0] * t, p[1] - n[1] * t, p[2] - n[2] * t];
-    let d1 = dot(
-        proj[0] - a[0],
-        proj[1] - a[1],
-        proj[2] - a[2],
-        ab[0],
-        ab[1],
-        ab[2],
-    );
-    let d2 = dot(
-        proj[0] - a[0],
-        proj[1] - a[1],
-        proj[2] - a[2],
-        ac[0],
-        ac[1],
-        ac[2],
-    );
-    let ab_ab = dot(ab[0], ab[1], ab[2], ab[0], ab[1], ab[2]);
-    let ac_ac = dot(ac[0], ac[1], ac[2], ac[0], ac[1], ac[2]);
-    let ab_ac = dot(ab[0], ab[1], ab[2], ac[0], ac[1], ac[2]);
-    let denom = ab_ab * ac_ac - ab_ac * ab_ac;
-    let (u, v) = if denom < 1e-18 {
-        (0.0, 0.0)
-    } else {
-        let u = (d1 * ac_ac - d2 * ab_ac) / denom;
-        let v = (d2 * ab_ab - d1 * ab_ac) / denom;
-        (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0))
+    let share_side = |a: usize, b: usize| {
+        let on = |s: &[usize; 4], e: usize| edge_ends(e).iter().all(|c| s.contains(c));
+        SIDES.iter().any(|s| on(s, a) && on(s, b))
     };
-    let w = (1.0_f32 - u - v).clamp(0.0, 1.0);
-    let (u, v) = if w <= 0.0 {
-        let u = u.clamp(0.0, 1.0);
-        let v = 1.0 - u;
-        (u, v)
-    } else {
-        (u, v)
-    };
-    let closest = [
-        a[0] + u * ab[0] + v * ac[0],
-        a[1] + u * ab[1] + v * ac[1],
-        a[2] + u * ab[2] + v * ac[2],
-    ];
-    let dx = p[0] - closest[0];
-    let dy = p[1] - closest[1];
-    let dz = p[2] - closest[2];
-    dx * dx + dy * dy + dz * dz
+    (1..n - 1).find_map(|k| {
+        let allowed = |i: usize, j: usize| j - i == 1 || !share_side(ring[i], ring[j]);
+        if !allowed(0, k) || !allowed(k, n - 1) {
+            return None;
+        }
+        let mut out = cut_ring(&ring[..=k])?;
+        out.extend(cut_ring(&ring[k..])?);
+        out.push([ring[0], ring[k], ring[n - 1]]);
+        Some(out)
+    })
 }
 
-fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+/// Marching cubes over `size` corners. `place` gives their position and `value` is negative inside.
+fn polygonize(
+    size: [usize; 3],
+    place: impl Fn([usize; 3]) -> V3,
+    value: impl Fn([usize; 3]) -> f32,
+) -> TriMesh {
+    let [nx, ny, nz] = size;
+    let mut mesh = TriMesh::new();
+    if size.iter().any(|&n| n < 2) {
+        return mesh;
+    }
+    let layer =
+        |k: usize| -> Vec<f32> { (0..nx * ny).map(|c| value([c % nx, c / nx, k])).collect() };
+    // Two layers of corner values, and the vertices on the three edges that start at each corner.
+    let empty = || vec![[u32::MAX; 3]; nx * ny];
+    let (mut values, mut vertices) = ([Vec::new(), layer(0)], [empty(), empty()]);
+    for k in 0..nz - 1 {
+        values.swap(0, 1);
+        values[1] = layer(k + 1);
+        vertices.swap(0, 1);
+        vertices[1] = empty();
+        for j in 0..ny - 1 {
+            for i in 0..nx - 1 {
+                let corner = |c: usize| [i + (c & 1), j + (c >> 1 & 1), c >> 2];
+                let at = |c: usize| {
+                    let [x, y, z] = corner(c);
+                    values[z][y * nx + x]
+                };
+                let solid = (0..8).fold(0, |bits, c| bits | usize::from(at(c) < 0.0) << c);
+                for triangle in &CASES[solid] {
+                    mesh.indices.push(triangle.map(|e| {
+                        let [a, b] = edge_ends(e);
+                        let [x, y, z] = corner(a);
+                        let slot = &mut vertices[z][y * nx + x][e / 4];
+                        if *slot == u32::MAX {
+                            *slot = mesh.positions.len() as u32;
+                            // Not quite at the ends, so that no two vertices are at one place.
+                            let t = (at(a) / (at(a) - at(b))).clamp(1e-3, 1.0 - 1e-3);
+                            let [p, q] = [a, b].map(|c| {
+                                let [x, y, z] = corner(c);
+                                place([x, y, k + z])
+                            });
+                            mesh.positions.push(lerp(p, q, t));
+                        }
+                        *slot
+                    }));
+                }
+            }
+        }
+    }
+    mesh
 }
 
-fn dot(a0: f32, a1: f32, a2: f32, b0: f32, b1: f32, b2: f32) -> f32 {
-    a0 * b0 + a1 * b1 + a2 * b2
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_case_uses_exactly_the_edges_that_the_surface_crosses() {
+        for (solid, triangles) in CASES.iter().enumerate() {
+            for e in 0..12 {
+                let [a, b] = edge_ends(e).map(|c| solid >> c & 1);
+                assert_eq!(
+                    a != b,
+                    triangles.iter().flatten().any(|&t| t == e),
+                    "case {solid}, edge {e}"
+                );
+            }
+        }
+        // One corner needs one triangle, half a cell two.
+        assert_eq!((CASES[1].len(), CASES[0b1111].len()), (1, 2));
+    }
+
+    #[test]
+    fn a_triangle_beside_an_edge_of_the_cube_does_not_touch_it() {
+        let far = [[1.4, 0.0, 0.8], [0.0, 1.4, 0.8], [1.4, 1.4, 0.8]];
+        assert!(triangle_touches_cube([0.0; 3], 1.0, far));
+        // Its box overlaps the cube, but it passes the corner outside.
+        let past = [[2.2, 0.0, 0.9], [0.0, 2.2, 0.9], [2.2, 2.2, 0.9]];
+        assert!(!triangle_touches_cube([0.0; 3], 1.0, past));
+    }
 }

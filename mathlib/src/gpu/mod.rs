@@ -1,9 +1,16 @@
-//! GPU compute backend for f32 matrix multiplication, vector dot product, and norm (WebGPU/wgpu).
+//! GPU compute backend for f32 linear algebra (WebGPU/wgpu).
 //!
 //! Enable with `--features gpu`. When initialized, `Matrix<f32>` × `Matrix<f32>` in
 //! [`crate::operators`] and `Vector<f32>::dot` / `Vector<f32>::norm` will use the GPU
 //! when applicable; otherwise CPU is used. Call [`init_blocking`] (native) or
 //! [`init_async`] (wasm) before relying on GPU acceleration.
+//!
+//! # Operations
+//!
+//! WGSL compute pipelines: matmul (naive and tiled), matvec, dot, norm, element-wise
+//! add/sub/scale/axpy, unary abs/sqrt/div, and sparse matrix–vector (SpMV) for CRS/CCS.
+//! Use [`AutoExecutor`](crate::executor::AutoExecutor) and [`ExecutorThresholds`](crate::executor::ExecutorThresholds)
+//! for automatic CPU/GPU selection by problem size; see `cargo bench --features gpu --bench gpu`.
 //!
 //! # Module layout
 //!

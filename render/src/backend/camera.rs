@@ -130,6 +130,15 @@ impl Camera {
         self.orbit_pitch = self.orbit_pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
     }
 
+    /// Look at `target` from `distance` away. The angles are in radians; a positive pitch looks down.
+    pub fn set_orbit(&mut self, yaw: f32, pitch: f32, distance: f32, target: [f32; 3]) {
+        self.orbit_yaw = 0.0;
+        self.orbit_pitch = 0.0;
+        self.orbit(yaw, pitch);
+        self.orbit_distance = distance;
+        self.orbit_target = target;
+    }
+
     /// Reset orbit to default (yaw 0, pitch 0, distance 2.5, target at origin). Use for a "Reset camera" button.
     pub fn reset_orbit(&mut self) {
         self.orbit_yaw = 0.0;

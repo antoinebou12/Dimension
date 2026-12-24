@@ -171,7 +171,9 @@ pub fn run(demo: RunDemo) -> Result<(), Box<dyn std::error::Error + Send + Sync>
                 };
                 #[cfg(target_arch = "wasm32")]
                 let mapping = {
-                    auto_select_first_entity(&mut eng);
+                    if demo_clone == RunDemo::Default {
+                        auto_select_first_entity(&mut eng);
+                    }
                     None::<HashMap<ControlId, SceneAction>>
                 };
                 *engine_clone.borrow_mut() = (Some(eng), mapping);
@@ -590,7 +592,9 @@ fn schedule_frame(
                         let mapping: Option<
                             HashMap<ControlId, SceneAction>,
                         > = {
-                            auto_select_first_entity(eng);
+                            if pending == RunDemo::Default {
+                                auto_select_first_entity(eng);
+                            }
                             None
                         };
                         mapping

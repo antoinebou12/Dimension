@@ -1,2 +1,9 @@
 [build]
 rustflags = []
+
+# Avoid timeout when downloading from crates.io on slow/unreliable networks
+[http]
+timeout = 120
+
+[net]
+retry = 5

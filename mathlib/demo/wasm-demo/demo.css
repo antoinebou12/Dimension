@@ -63,6 +63,30 @@ h1 {
   margin-bottom: 1.5rem;
 }
 
+/* Page header (demo subpages: title + back link + theme toggle) */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.page-header .page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.page-header h1 {
+  margin: 0;
+}
+
+.hint {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 0.25rem 0 0;
+}
+
 /* In-page nav */
 .demo-nav {
   background: var(--card);
@@ -149,14 +173,21 @@ h1 {
   gap: 0.5rem;
   margin-bottom: 0.5rem;
 }
+.subtitle .theme-toggle-wrap {
+  display: inline-flex;
+  margin: 0 0 0 0.75rem;
+  vertical-align: middle;
+}
 .theme-toggle-wrap label {
   font-size: 0.9rem;
   color: var(--muted);
 }
 .theme-toggle {
+  display: inline-flex;
+  align-items: center;
   font-family: inherit;
   font-size: 0.85rem;
-  padding: 0.3rem 0.6rem;
+  padding: 0.4rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--card);
@@ -283,6 +314,15 @@ pre,
   gap: 0.75rem 1rem;
   align-items: flex-start;
 }
+/* Matrices with their names, side by side. */
+.matrix-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+.matrix-row .matrix-table {
+  margin: 0.35rem 0 0;
+}
 .simplex-out .simplex-block {
   display: flex;
   align-items: flex-start;
@@ -309,6 +349,9 @@ pre,
 
 .plot-wrap canvas {
   display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--canvas-bg);
@@ -330,6 +373,8 @@ pre,
 }
 .camera-frustum-wrap {
   flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 .camera-frustum-wrap .plot-wrap {
   margin-top: 0;
@@ -562,4 +607,30 @@ pre,
   font-size: 0.9rem;
   margin-top: 0.5rem;
   line-height: 1.8;
+}
+
+/* One demo of a page, shown alone (single.js) */
+/* The browser scrolls to the section in the address. The margin keeps the title in view. */
+.single .section {
+  scroll-margin-top: 100vh;
+}
+.section[hidden] {
+  display: none;
+}
+
+.single .section h2 .badge {
+  display: none;
+}
+
+.neighbors {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  font-size: 0.95rem;
+}
+
+.neighbors a,
+.subtitle a {
+  color: var(--accent0);
 }

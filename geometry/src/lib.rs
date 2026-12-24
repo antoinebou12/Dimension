@@ -14,23 +14,27 @@
 pub mod csg;
 pub mod error;
 pub mod half_edge;
+pub mod inside;
 pub mod mesh;
 pub mod remesh;
+mod shapes;
 pub mod smooth;
 pub mod tet;
+mod vec3;
 pub mod voxel;
 
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
-pub use csg::{csg_difference, csg_intersection, csg_union, CsgOp};
+pub use csg::{csg_difference, csg_intersection, csg_union, CsgCut, CsgOp};
 pub use error::GeometryError;
 pub use half_edge::{FaceId, HalfEdge, HalfEdgeId, HalfEdgeMesh, HeFace, HeVertex, VertexId};
+pub use inside::InsideTest;
 pub use mesh::TriMesh;
-pub use remesh::remesh_isotropic;
+pub use remesh::{remesh_isotropic, Remesher};
 pub use smooth::{smooth_cotangent, smooth_implicit, smooth_uniform};
 pub use tet::TetMesh;
-pub use voxel::{flood_fill, marching_cubes, voxelize_mesh, VoxelGrid};
+pub use voxel::{flood_fill, isosurface, marching_cubes, voxelize_mesh, VoxelGrid};
 
 /// Prelude: commonly used types.
 pub mod prelude {

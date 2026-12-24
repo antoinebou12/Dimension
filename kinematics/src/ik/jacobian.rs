@@ -7,14 +7,15 @@
 //! increases when the line search fails to improve, reducing blow-up near singularities.
 //! Relative-improvement stagnation exits early when improvement over consecutive steps is tiny.
 //!
-//! For spherical joints, packed state uses scaled axis (tangent space); the solver
-//! converts world-frame angular increments to parent-local before applying.
+//! Joints that sit at a limit and would have to leave it are held, and the others make up for
+//! them.
 //! Early exit uses a configurable position tolerance, consistent with
 //! [FabrikIk::with_tolerance](super::fabrik::FabrikIk::with_tolerance).
 
 use mathlib::{Vector, Vector3f, damped_least_squares, svd_econ};
 
-use super::chain::{apply_joint_step, build_position_jacobian_and_axes};
+use super::chain::{path_dofs, position_jacobian, restricted, step_within_limits, stepped};
+use super::util;
 use crate::armature::Armature;
 
 /// Relative improvement below this over consecutive steps triggers stagnation exit.
@@ -94,6 +95,10 @@ impl<'a> JacobianIk<'a> {
         let mut stagnant = 0u32;
         let mut small_improvement_count = 0u32;
         let mut current_damping = self.damping;
+        self.armature.update_kinematics();
+        let path = self.armature.path_to(self.end_effector_idx);
+        let target = [0, 1, 2].map(|k| self.target.get(k));
+        util::unlock(self.armature, &path, target);
         for _ in 0..self.max_iters {
             let err = self.step(&mut current_damping);
             if err < self.tolerance {
@@ -145,51 +150,40 @@ impl<'a> JacobianIk<'a> {
             return err;
         }
 
-        let (j_pos, _, _) = build_position_jacobian_and_axes(self.armature, &path, &ee);
+        let j_pos = position_jacobian(&path_dofs(self.armature, &path));
         let mut dx_v = Vector::with_capacity(3);
         dx_v.set(0, dx.get(0) as f64);
         dx_v.set(1, dx.get(1) as f64);
         dx_v.set(2, dx.get(2) as f64);
 
-        let mut d_theta = match damped_least_squares(&j_pos, &dx_v, *current_damping) {
-            Ok(x) => (0..x.rows()).map(|i| x.get(i) as f32).collect::<Vec<f32>>(),
-            Err(_) => {
-                let svd = svd_econ(&j_pos);
-                self.svd_solve(&svd, &dx, *current_damping)
-            }
-        };
-        if d_theta.is_empty() {
+        let step = step_within_limits(self.armature, &path, |blocked| {
+            let j = restricted(&j_pos, blocked, 3);
+            Some(match damped_least_squares(&j, &dx_v, *current_damping) {
+                Ok(x) => x,
+                Err(_) => svd_solve(&svd_econ(&j), &dx, *current_damping),
+            })
+        });
+        let Some(mut step) = step else {
             return err;
-        }
+        };
 
         if let Some(max_d) = self.max_delta_rad {
-            let max_abs = d_theta.iter().map(|&t| t.abs()).fold(0.0f32, f32::max);
-            if max_abs > max_d && max_abs > 1e-9 {
-                let scale = max_d / max_abs;
-                for dt in &mut d_theta {
-                    *dt *= scale;
+            let largest = (0..step.rows()).fold(0.0_f64, |m, i| m.max(step.get(i).abs()));
+            let max_d = f64::from(max_d);
+            if largest > max_d {
+                for i in 0..step.rows() {
+                    step.set(i, step.get(i) * max_d / largest);
                 }
             }
         }
 
-        let dof_mapping = self.armature.path_to_dfs_dof_mapping(&path);
         let theta = self.armature.pack();
         let mut best_err_new = err;
         let mut best_theta_new = theta.clone();
-        let mut theta_new = theta.clone();
         const ALPHAS: [f32; 4] = [1.0, 0.5, 0.25, 0.125];
         for alpha in ALPHAS {
-            theta_new.copy_from_slice(&theta);
-            apply_joint_step(
-                self.armature.tree(),
-                &path,
-                &dof_mapping,
-                alpha,
-                &d_theta,
-                &mut theta_new,
-            );
+            let theta_new = stepped(self.armature, &path, &theta, &step, alpha);
             self.armature.unpack(&theta_new);
-            self.armature.update_kinematics();
             let ee_new = self.armature.end_effector_position(self.end_effector_idx);
             let dx_new = self.delta_to_target(&ee_new);
             let err_new = self.norm3(dx_new.get(0), dx_new.get(1), dx_new.get(2));
@@ -199,7 +193,7 @@ impl<'a> JacobianIk<'a> {
             }
             if err_new < best_err_new {
                 best_err_new = err_new;
-                best_theta_new.copy_from_slice(&theta_new);
+                best_theta_new = theta_new;
             }
         }
         *current_damping = (*current_damping * DAMPING_INCREASE_FACTOR).min(MAX_DAMPING);
@@ -216,39 +210,101 @@ impl<'a> JacobianIk<'a> {
         d
     }
 
-    fn svd_solve(&self, svd: &mathlib::SvdEcon, dx: &Vector3f, damping: f64) -> Vec<f32> {
-        let u = svd.u();
-        let v = svd.v();
-        let sigma = svd.sigma();
-        let k = sigma.rows();
-        let n = v.rows();
-        let mut b = vec![0.0f64; k];
-        for i in 0..3.min(k) {
-            for (j, b_j) in b.iter_mut().enumerate().take(k) {
-                *b_j += u.get(i, j) * dx.get(i) as f64;
-            }
-        }
-        let mut y = vec![0.0f64; k];
-        for (i, y_i) in y.iter_mut().enumerate().take(k) {
-            let s = sigma.get(i);
-            let s_sq = s * s;
-            let denom = s_sq + damping;
-            *y_i = if denom > 1e-20 {
-                (s * b[i]) / denom
-            } else {
-                0.0
-            };
-        }
-        let mut d_theta = vec![0.0f32; n];
-        for (i, d_i) in d_theta.iter_mut().enumerate().take(n) {
-            for (j, y_j) in y.iter().enumerate().take(k) {
-                *d_i += (v.get(i, j) * y_j) as f32;
-            }
-        }
-        d_theta
-    }
-
     fn norm3(&self, x: f32, y: f32, z: f32) -> f32 {
         (x * x + y * y + z * z).sqrt()
+    }
+}
+
+/// Damped pseudoinverse: `V · diag(σ / (σ² + λ²)) · Uᵀ · dx`.
+fn svd_solve(svd: &mathlib::SvdEcon, dx: &Vector3f, damping: f64) -> Vector<f64> {
+    let (u, v, sigma) = (svd.u(), svd.v(), svd.sigma());
+    let mut step = Vector::with_capacity(v.rows());
+    step.resize(v.rows());
+    for k in 0..sigma.rows() {
+        let s = sigma.get(k);
+        let denominator = s * s + damping;
+        if denominator < 1e-20 {
+            continue;
+        }
+        let along: f64 = (0..3).map(|r| u.get(r, k) * f64::from(dx.get(r))).sum();
+        for i in 0..v.rows() {
+            step.set(i, step.get(i) + v.get(i, k) * s * along / denominator);
+        }
+    }
+    step
+}
+
+/// Returns the position Jacobian J (3×n) for the current armature state and target.
+/// Use for visualization (e.g. heatmap) when using the Jacobian solver.
+///
+/// Returns row-major flat data (3×n), rows=3, cols=n, and current position error magnitude.
+/// Returns `None` if the path to the end-effector has zero DOF.
+#[must_use]
+pub fn jacobian_snapshot(
+    armature: &mut Armature,
+    end_effector_idx: usize,
+    target: Vector3f,
+) -> Option<(Vec<f64>, usize, usize, f32)> {
+    armature.update_kinematics();
+    let ee = armature.end_effector_position(end_effector_idx);
+    let path = armature.path_to(end_effector_idx);
+    let dof_total: usize = path
+        .iter()
+        .map(|&i| armature.tree().nodes[i].data.joint.dof_count())
+        .sum();
+    if dof_total == 0 {
+        return None;
+    }
+    let j_pos = position_jacobian(&path_dofs(armature, &path));
+    let rows = 3;
+    let cols = j_pos.cols();
+    let mut flat = Vec::with_capacity(rows * cols);
+    for i in 0..rows {
+        for j in 0..cols {
+            flat.push(j_pos.get(i, j));
+        }
+    }
+    let r = [
+        target.get(0) as f64 - ee.get(0) as f64,
+        target.get(1) as f64 - ee.get(1) as f64,
+        target.get(2) as f64 - ee.get(2) as f64,
+    ];
+    let err = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt() as f32;
+    Some((flat, rows, cols, err))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::armature::{Armature, JointData, JointVariant};
+    use crate::joints::{RevoluteJoint, SphericalJoint};
+    use mathlib::Quat4f;
+    use mathlib::cg::vector3;
+
+    #[test]
+    fn jacobian_snapshot_returns_3xn_and_error() {
+        let root = JointData::new(JointVariant::Spherical(SphericalJoint::new(
+            vector3(0.0, 0.0, 0.0),
+            Quat4f::identity(),
+        )));
+        let mut arm = Armature::new(root);
+        arm.add_child(
+            0,
+            1,
+            JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+                vector3(0.5, 0.0, 0.0),
+                (0.0, 1.0, 0.0),
+                0.1,
+            ))),
+        );
+        let target = vector3(0.6, 0.1, 0.0);
+        let snap = jacobian_snapshot(&mut arm, 1, target);
+        let Some((data, rows, cols, err)) = snap else {
+            panic!("jacobian_snapshot should return Some for this chain");
+        };
+        assert_eq!(rows, 3);
+        assert!(cols >= 1);
+        assert_eq!(data.len(), rows * cols);
+        assert!(err >= 0.0);
     }
 }

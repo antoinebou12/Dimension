@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Marching cubes</title>
+  <meta name="description" content="From a grid of numbers back to a surface of triangles.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Marching cubes</h1>
+  <p class="subtitle">From a grid of numbers back to a surface of triangles. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One cell</div>
+    <h2><span class="badge">1</span> Click the corners</h2>
+    <p><dfn>Marching cubes</dfn> visits one cell of a grid at a time and asks only one question: which of its eight corners are inside the shape? An edge between an inside and an outside corner must cross the surface, so it gets a point. Triangles connect the points. Click a corner to switch it.</p>
+    <div class="demo" data-demo="marching-cell"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A whole shape</div>
+    <h2><span class="badge">2</span> Thousands of cells</h2>
+    <p>Neighbors share their corners, so they put the same points on the edges between them. That is why the surface has no gaps. More cells show more detail, and the number of triangles grows with the square of that.</p>
+    <div class="demo" data-demo="marching-cubes"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> 256 cases without a table</h2>
+    <p>Eight corners give 256 cases. Most programs copy a long printed table for them. This one works them out when it starts: on each side of the cell, a line goes around every group of inside corners. The lines form loops, and the loops are cut into triangles.</p>
+    <p>Each line depends only on the four corners of its side. The cell next door sees the same four corners and draws the same line, so the surface is always closed. The tests check this for all 256 cases.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::isosurface</code> for a function, <code>marching_cubes</code> for voxels</p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../voxels/">← Voxels</a>
+    <a href="../tetrahedra/">Tetrahedra →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

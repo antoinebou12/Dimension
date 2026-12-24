@@ -79,7 +79,8 @@ fn vs_main(in: VertexInput) -> VertexOutput {
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    let n_cross = cross(dpdx(in.view_pos), dpdy(in.view_pos));
+    // On the screen y points down, so this order makes the normal point towards the viewer.
+    let n_cross = cross(dpdy(in.view_pos), dpdx(in.view_pos));
     let n = select(normalize(n_cross), vec3<f32>(0.0, 0.0, 1.0), length(n_cross) < 1e-6);
     if (frame.colormap_mode == 2u) {
         return vec4<f32>((n + vec3<f32>(1.0)) * 0.5, 1.0);
@@ -144,6 +145,17 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         lit = mix(lit, vec4<f32>(1.0, 0.95, 0.7, 1.0), rim * 0.35);
     }
     return tone_map(lit);
+}
+
+/// Lines have no surface, so they are not lit.
+@fragment
+fn fs_line(in: VertexOutput) -> @location(0) vec4<f32> {
+    let color = in.color * in.entity_color;
+    if (in.selected != 0u) {
+        let pulse = 0.6 + 0.4 * sin(frame.selection_time * 4.0);
+        return tone_map(mix(color, vec4<f32>(1.0, 1.0, 0.6, 1.0), pulse * 0.55));
+    }
+    return tone_map(color);
 }
 
 fn tone_map(c: vec4<f32>) -> vec4<f32> {

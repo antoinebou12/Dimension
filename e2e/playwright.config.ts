@@ -1,60 +1,49 @@
 import { defineConfig, devices } from '@playwright/test';
-import path from 'path';
+
+// All tests use the whole website, served from the source folders. One project per part of it:
+// `--project=learn` runs tests/learn.spec.ts.
+const PORT = 3104;
+const PARTS = ['dimension', 'learn', 'mathlib', 'pointsetregistration'];
+// These draw with WebGPU. Without a graphics card, Playwright's Chromium can only check that the
+// page says so. `BROWSER_CHANNEL=msedge` (or `chrome`) uses the browser of this computer, which draws.
+const PARTS_3D = ['physics', 'render', 'kinematics', 'geometry'];
+const channel = process.env.BROWSER_CHANNEL || undefined;
+
+// Playwright downloads its own browser (`npx playwright install chromium`).
+// Set CHROMIUM_PATH to use one that is already on this computer.
+const executablePath = process.env.CHROMIUM_PATH || undefined;
 
 export default defineConfig({
   testDir: './tests',
-  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: 1,
-  reporter: 'html',
+  fullyParallel: true,
+  // The demos compute all the time, so more pages at once would make each of them slow.
+  workers: process.env.CI ? 2 : 4,
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: {
+    ...devices['Desktop Chrome'],
+    baseURL: `http://localhost:${PORT}`,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   projects: [
-    {
-      name: 'render',
+    ...PARTS.map((name) => ({ name, testMatch: `${name}.spec.ts`, use: { launchOptions: { executablePath } } })),
+    ...PARTS_3D.map((name) => ({
+      name,
+      testMatch: `${name}.spec.ts`,
       use: {
-        ...devices['Desktop Chrome'],
-        baseURL: 'http://localhost:3000',
+        channel,
         launchOptions: {
           args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
+          executablePath: channel ? undefined : executablePath,
         },
       },
-      webServer: {
-        command: 'npx serve ../render/demo -l 3000',
-        url: 'http://localhost:3000',
-        cwd: path.dirname(__filename ?? __dirname),
-        reuseExistingServer: !process.env.CI,
-        timeout: 120000,
-      },
-    },
-    {
-      name: 'mathlib',
-      use: {
-        ...devices['Desktop Chrome'],
-        baseURL: 'http://localhost:3001',
-      },
-      webServer: {
-        command: 'npx serve ../mathlib/demo',
-        url: 'http://localhost:3001',
-        reuseExistingServer: !process.env.CI,
-        timeout: 120000,
-      },
-    },
-    {
-      name: 'kinematics',
-      use: {
-        ...devices['Desktop Chrome'],
-        baseURL: 'http://localhost:3002',
-      },
-      webServer: {
-        command: 'npx serve ../kinematics/demo -p 3002',
-        url: 'http://localhost:3002',
-        reuseExistingServer: !process.env.CI,
-        timeout: 120000,
-      },
-    },
+    })),
   ],
+  webServer: {
+    command: `node serve.mjs site ${PORT}`,
+    port: PORT,
+    reuseExistingServer: !process.env.CI,
+  },
 });

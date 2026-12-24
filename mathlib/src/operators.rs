@@ -107,7 +107,7 @@ impl<T: Copy + Default + From<u8> + std::ops::AddAssign + Mul<Output = T> + 'sta
     type Output = Matrix<T>;
 
     fn mul(self, other: &Matrix<T>) -> Matrix<T> {
-        assert!(self.cols() == other.rows());
+        assert_eq!(self.cols(), other.rows());
         #[cfg(feature = "gpu")]
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>()
             && (self.rows() * self.cols() * other.cols()) >= crate::gpu::MIN_ELEMENTS_GPU_MATMUL
@@ -184,7 +184,7 @@ impl<
     type Output = Vector<T>;
 
     fn mul(self, v: &Vector<T>) -> Vector<T> {
-        assert!(self.cols() == v.rows());
+        assert_eq!(self.cols(), v.rows());
         #[cfg(feature = "gpu")]
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>()
             && (self.rows() * self.cols()) >= crate::gpu::MIN_ELEMENTS_GPU_MATVEC
@@ -292,7 +292,7 @@ impl<T: Copy + Default + Add<Output = T> + 'static> Add<&Vector<T>> for &Vector<
     type Output = Vector<T>;
 
     fn add(self, other: &Vector<T>) -> Vector<T> {
-        assert!(self.rows() == other.rows());
+        assert_eq!(self.rows(), other.rows());
         #[cfg(feature = "gpu")]
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>()
             && self.rows() >= crate::gpu::MIN_LEN_GPU_ELEMENTWISE
@@ -317,7 +317,7 @@ impl<T: Copy + Default + Sub<Output = T> + 'static> Sub<&Vector<T>> for &Vector<
     type Output = Vector<T>;
 
     fn sub(self, other: &Vector<T>) -> Vector<T> {
-        assert!(self.rows() == other.rows());
+        assert_eq!(self.rows(), other.rows());
         #[cfg(feature = "gpu")]
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>()
             && self.rows() >= crate::gpu::MIN_LEN_GPU_ELEMENTWISE

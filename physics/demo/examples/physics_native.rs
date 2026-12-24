@@ -1,6 +1,6 @@
-//! Native demo: PBD particles with distance constraints.
+//! Native demo: rigid bodies, jelly and water in a window.
 //!
-//! Controls: Left drag = orbit, Scroll = zoom.
+//! Drag to orbit, Ctrl+drag to pan, scroll to zoom. Keys: S, B, C, J, W drop things, R resets.
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     physics_demo::run_native()

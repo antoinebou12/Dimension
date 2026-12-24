@@ -11,9 +11,10 @@ mod bvh_import;
 pub use scene::{
     apply_kinematics_action, build_armature_controls_panel, build_armature_tree_panel,
     build_kinematics_scene, build_scene_entity_panel, camera_view_forward, format_armature_tree,
-    format_armature_tree_for_chain, randomize_ik_target_for_chain, screen_to_plane_at_point,
-    screen_to_plane_y, screen_to_plane_y0, step_ik, sync_armature_to_world, ArmPreset, ChainIndex,
-    ChainState, IkSolverType, KinematicsAction, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
+    format_armature_tree_for_chain, randomize_ik_target_both, randomize_ik_target_for_chain,
+    screen_to_plane_at_point, screen_to_plane_y, screen_to_plane_y0, step_ik,
+    sync_armature_to_world, update_auto_random_target, ArmPreset, ChainIndex, ChainState,
+    IkSolverType, KinematicsAction, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
     ARMATURE_TREE_WINDOW_ID, SCENE_ENTITY_WINDOW_ID,
 };
 
@@ -153,4 +154,11 @@ pub fn get_debug_kinematics() -> bool {
 #[must_use]
 pub fn get_hessian_snapshot() -> wasm_bindgen::JsValue {
     wasm::get_hessian_snapshot()
+}
+
+/// Return the last Jacobian snapshot when solver is Jacobian: `{ jacobian, rows, cols, error }` or null.
+#[cfg(target_arch = "wasm32")]
+#[must_use]
+pub fn get_jacobian_snapshot() -> wasm_bindgen::JsValue {
+    wasm::get_jacobian_snapshot()
 }

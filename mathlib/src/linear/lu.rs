@@ -157,8 +157,8 @@ impl Lu {
         // Permute b: pb[i] = b[pivot[i]]
         let mut pb = Vector::with_capacity(n);
         pb.set_zero();
-        for i in 0..n {
-            pb.set(i, b.get(self.pivot[i]));
+        for (i, &row) in self.pivot.iter().enumerate().take(n) {
+            pb.set(i, b.get(row));
         }
 
         // Solve L y = pb (forward; L has unit diagonal, stored in lower part of lu)

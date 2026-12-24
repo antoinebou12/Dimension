@@ -46,7 +46,7 @@ impl Rect {
 /// # Examples
 ///
 /// ```
-/// # use crate::ui::layout::{Rect, VerticalLayout};
+/// use render::ui::{Rect, VerticalLayout};
 /// let body = Rect::new(10.0, 50.0, 200.0, 400.0);
 /// let mut layout = VerticalLayout::new(body, 24.0, 4.0);
 /// let row1 = layout.next_rect(150.0);  // width 150

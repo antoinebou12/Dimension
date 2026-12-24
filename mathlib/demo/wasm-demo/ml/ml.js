@@ -6,6 +6,32 @@ import {
   bindExampleSelector, scaleToCanvas,
 } from "../shared.js";
 
+// The examples are lists of points. Random numbers come from a fixed row, so every visit shows the same picture.
+let seed = 7;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/** `count` points around `center`, up to about `spread` away in every direction. */
+function blob(center, spread, count) {
+  return Array.from({ length: count }, () => center.map((c, i) =>
+    c + (random() + random() + random() - 1.5) * (spread[i] ?? spread)));
+}
+
+/** `count` points on an arc from angle `from` to `to` (in turns), a little off the line. */
+function arc([x, y], radius, from, to, count) {
+  return Array.from({ length: count }, (_, i) => {
+    const angle = 2 * Math.PI * (from + ((to - from) * i) / (count - 1));
+    const r = radius + (random() - 0.5) * 0.25;
+    return [x + r * Math.cos(angle), y + r * Math.sin(angle)];
+  });
+}
+
+/** One of each list in turn. K-means starts with the first k points, so they should not be neighbors. */
+const mix = (...lists) => lists[0].flatMap((_, i) => lists.map((list) => list[i]));
+
+/** One row per point. `fromArray` reads its numbers column by column. */
+const toMatrix = (Matrix, points) =>
+  Matrix.fromArray(points.length, points[0].length, points[0].flatMap((_, j) => points.map((p) => p[j])));
+
 function project3dTo2d(points) {
   return points.map((p) => [p[0] + 0.3 * (p[2] || 0), p[1] + 0.2 * (p[2] || 0)]);
 }
@@ -56,37 +82,36 @@ function drawSvmCanvas(r, kernel, predictFn) {
     minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
     minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
   }
-  const pad = 0.3 * Math.max(maxX - minX || 1, maxY - minY || 1) || 1;
-  minX -= pad; maxX += pad; minY -= pad; maxY += pad;
-  const gridRes = 48;
-  const getPred = (x, y) => {
-    if (kernel === "rbf" && predictFn) return predictFn([x, y]);
-    if (kernel === "linear" && r.w && r.bias != null) return r.w[0] * x + r.w[1] * y + r.bias;
-    return 0;
-  };
-  for (let gi = 0; gi < gridRes; gi++) {
-    for (let gj = 0; gj < gridRes; gj++) {
-      const x = minX + (gj / (gridRes - 1)) * (maxX - minX);
-      const y = maxY - (gi / (gridRes - 1)) * (maxY - minY);
-      const pred = getPred(x, y);
+  // One scale for the areas, the line and the points.
+  const scale = 0.8 * Math.min(w / (maxX - minX || 1), h / (maxY - minY || 1));
+  const toX = (px) => (px - w / 2) / scale + (minX + maxX) / 2;
+  const toY = (py) => (h / 2 - py) / scale + (minY + maxY) / 2;
+  const toCanvas = ([x, y]) => [w / 2 + (x - (minX + maxX) / 2) * scale, h / 2 - (y - (minY + maxY) / 2) * scale];
+  const linear = kernel === "linear" && r.w && r.bias != null;
+  const getPred = (x, y) => (linear ? r.w[0] * x + r.w[1] * y + r.bias : predictFn([x, y]));
+  const cell = 4;
+  for (let py = 0; py < h; py += cell) {
+    for (let px = 0; px < w; px += cell) {
+      const pred = getPred(toX(px + cell / 2), toY(py + cell / 2));
       ctxS.fillStyle = pred >= 0 ? "rgba(13,110,253,0.22)" : "rgba(253,126,20,0.22)";
-      ctxS.fillRect((gj / gridRes) * w, (gi / gridRes) * h, Math.ceil(w / gridRes) + 1, Math.ceil(h / gridRes) + 1);
+      ctxS.fillRect(px, py, cell, cell);
     }
   }
-  const allS = r.pointsS.slice();
-  const drawLine = kernel === "linear" && r.w && Math.abs(r.w[1]) > 1e-10;
-  if (drawLine) {
-    allS.push([minX, -(r.w[0] * minX + r.bias) / r.w[1]], [maxX, -(r.w[0] * maxX + r.bias) / r.w[1]]);
-  }
-  const scaledS = scaleToCanvas(allS, w, h, 15);
-  if (drawLine) {
+  if (linear) {
+    // From the point of the line next to the middle, far enough in both directions.
+    const [wx, wy] = r.w;
+    const length = Math.hypot(wx, wy);
+    const [mx, my] = [(minX + maxX) / 2, (minY + maxY) / 2];
+    const off = (wx * mx + wy * my + r.bias) / length ** 2;
+    const far = (w + h) / scale / length;
     ctxS.strokeStyle = "#000";
     ctxS.lineWidth = 2;
     ctxS.beginPath();
-    ctxS.moveTo(scaledS[n][0], scaledS[n][1]);
-    ctxS.lineTo(scaledS[n + 1][0], scaledS[n + 1][1]);
+    ctxS.moveTo(...toCanvas([mx - off * wx - far * wy, my - off * wy + far * wx]));
+    ctxS.lineTo(...toCanvas([mx - off * wx + far * wy, my - off * wy - far * wx]));
     ctxS.stroke();
   }
+  const scaledS = r.pointsS.map(toCanvas);
   for (let i = 0; i < n; i++) {
     ctxS.fillStyle = r.labels[i] === 1 ? "#0d6efd" : "#fd7e14";
     ctxS.strokeStyle = "#212529";
@@ -113,26 +138,15 @@ try {
 
   // —— K-means ——
   const KMEANS_EXAMPLES = [
-    { data: [0, 0, 1, 0, 0.5, 0.5, 5, 5, 6, 5, 5.5, 5.5, 10, 0, 11, 0, 10.5, 0.5], rows: 9, cols: 2, k: 3 },
-    { data: [0, 1, 2, 10, 11, 12, 0, 0, 0, 10, 10, 10], rows: 6, cols: 2, k: 2 },
-    { data: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1], rows: 8, cols: 3, k: 2 },
+    { points: mix(blob([0, 0], 2.2, 14), blob([5, 5], 2.2, 14), blob([10, 0], 2.2, 14)), k: 3 },
+    { points: mix(blob([0, 0], 3, 16), blob([10, 6], 3, 16)), k: 2 },
+    { points: mix(blob([0, 0, 0], 1.5, 14), blob([5, 0, 4], 1.5, 14), blob([1, 5, 2], 1.5, 14)), k: 3 },
   ];
-  const kmeansResults = KMEANS_EXAMPLES.map((ex) => {
-    const dataK = WasmMatrix.fromArray(ex.rows, ex.cols, ex.data);
-    const km = new WasmKmeans(dataK, ex.k, 100);
-    const labelsK = km.getLabels();
-    const centroidsK = km.getCentroids();
-    const cents = [];
-    for (let i = 0; i < ex.k; i++) {
-      if (ex.cols === 3) cents.push([centroidsK.get(i, 0), centroidsK.get(i, 1), centroidsK.get(i, 2)]);
-      else cents.push([centroidsK.get(i, 0), centroidsK.get(i, 1)]);
-    }
-    const pointsK = [];
-    for (let i = 0; i < ex.rows; i++) {
-      if (ex.cols === 3) pointsK.push([dataK.get(i, 0), dataK.get(i, 1), dataK.get(i, 2)]);
-      else pointsK.push([dataK.get(i, 0), dataK.get(i, 1)]);
-    }
-    return { labelsK, cents, pointsK, n: ex.rows, k: ex.k, cols: ex.cols };
+  const kmeansResults = KMEANS_EXAMPLES.map(({ points, k }) => {
+    const km = new WasmKmeans(toMatrix(WasmMatrix, points), k, 100);
+    const centroids = km.getCentroids();
+    const cents = Array.from({ length: k }, (_, i) => points[0].map((_, j) => centroids.get(i, j)));
+    return { labelsK: km.getLabels(), cents, pointsK: points, n: points.length, k, cols: points[0].length };
   });
   function showKmeans(i) {
     const r = kmeansResults[i];
@@ -161,48 +175,53 @@ try {
       ctxK.stroke();
     }
   }
-  bindExampleSelector("kmeans-examples", ["3 blobs 2D", "2 clusters", "Cube 3D"], showKmeans);
+  bindExampleSelector("kmeans-examples", ["3 groups", "2 groups", "3 groups in 3D"], showKmeans);
   showKmeans(0);
 
   // —— PCA ——
   const PCA_EXAMPLES = [
-    (() => { const d = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 4; j++) d.push(i * 0.5 + j); return { data: d, rows: 10, cols: 4 }; })(),
-    (() => { const d = []; for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) d.push(i + j * 2); return { data: d, rows: 8, cols: 3 }; })(),
+    // Long in one direction and flat in the others.
+    blob([0, 0, 0], [6, 2, 0.4], 40).map(([a, b, c]) => [0.8 * a - 0.6 * b, 0.6 * a + 0.8 * b, 0.3 * a + c]),
+    // Two groups in four dimensions.
+    [...blob([0, 0, 0, 0], 2, 20), ...blob([4, 1, 3, 2], 2, 20)],
   ];
   const useGpuTransform = typeof gpuAvailable === "function" && gpuAvailable() && typeof WasmMatrix32 !== "undefined";
   const pcaResults = await Promise.all(PCA_EXAMPLES.map(async (ex) => {
-    const matP = WasmMatrix.fromArray(ex.rows, ex.cols, ex.data);
+    const matP = toMatrix(WasmMatrix, ex);
     const pca = new WasmPca(matP, 2);
     const meanP = pca.getMean().toArray();
     const evP = pca.getExplainedVariance().toArray();
     let proj = null;
     if (useGpuTransform && typeof pca.transformF32GpuAsync === "function") {
-      const mat32 = WasmMatrix32.fromArray(ex.rows, ex.cols, ex.data.map((x) => x));
-      proj = await pca.transformF32GpuAsync(mat32);
+      proj = await pca.transformF32GpuAsync(toMatrix(WasmMatrix32, ex));
     }
     if (proj == null) proj = pca.transform(matP);
     const pointsP = [];
-    for (let i = 0; i < ex.rows; i++) pointsP.push([proj.get(i, 0), proj.get(i, 1)]);
-    return { meanP, evP, pointsP, rows: ex.rows };
+    for (let i = 0; i < ex.length; i++) pointsP.push([proj.get(i, 0), proj.get(i, 1)]);
+    return { meanP, evP, pointsP };
   }));
-  bindExampleSelector("pca-examples", ["Example 1", "Example 2"], (i) => {
+  function showPca(i) {
     const r = pcaResults[i];
     byId("out-pca").textContent =
       "Mean: [" + r.meanP.map((x) => x.toFixed(3)).join(", ") + "]\nExplained variance (2): [" + r.evP.map((x) => x.toFixed(4)).join(", ") + "]";
     drawPcaCanvas(byId("canvas-pca").getContext("2d"), r.pointsP);
-  });
-  byId("out-pca").textContent =
-    "Mean (4): [" + pcaResults[0].meanP.map((x) => x.toFixed(3)).join(", ") + "]\nExplained variance (2): [" + pcaResults[0].evP.map((x) => x.toFixed(4)).join(", ") + "]";
-  drawPcaCanvas(byId("canvas-pca").getContext("2d"), pcaResults[0].pointsP);
+  }
+  bindExampleSelector("pca-examples", ["Tilted cloud (3D)", "Two groups (4D)"], showPca);
+  showPca(0);
 
   // —— SVM ——
+  /** Points of the two classes, +1 and -1. */
+  const classes = (plus, minus) => ({
+    points: [...plus, ...minus],
+    labels: [...plus.map(() => 1), ...minus.map(() => -1)],
+  });
   const SVM_LINEAR_EXAMPLES = [
-    { data: [1, 2, 1, 2, 3, 4, 3, 4, 6, 7, 6, 7, 8, 9, 8, 9], labels: [1, 1, 1, 1, -1, -1, -1, -1], n: 8 },
-    { data: [0, 0, 1, 0, 0, 1, 1, 1, 3, 3, 4, 3, 3, 4, 4, 4], labels: [1, 1, 1, 1, -1, -1, -1, -1], n: 8 },
+    classes(blob([0, 0], 2.2, 14), blob([5, 3], 2.2, 14)),
+    classes(blob([0, 0], [3, 1.4], 14), blob([1, 3.4], [3, 1.4], 14)),
   ];
   const SVM_RBF_EXAMPLES = [
-    { data: [0, 0, 0.5, 0, 0.35, 0.35, -0.5, 0, -0.35, -0.35, 2, 0, 2, 2, 0, 2, -2, 0, -1, -1.5], labels: [1, 1, 1, 1, 1, -1, -1, -1, -1, -1], n: 10, gamma: 0.5 },
-    { data: [0.5, 0, 0.35, 0.35, 0, 0.5, -0.35, 0.35, -0.5, 0, 1.5, 0, 1, 1, 0, 1.5, -1, 0, -1, -1], labels: [1, 1, 1, 1, 1, -1, -1, -1, -1, -1], n: 10, gamma: 0.8 },
+    { ...classes(blob([0, 0], 0.9, 14), arc([0, 0], 2.4, 0, 0.95, 20)), gamma: 0.5 },
+    { ...classes(arc([0, 0], 2, 0, 0.5, 16), arc([2, 0.8], 2, 0.5, 1, 16)), gamma: 0.8 },
   ];
   let svmKernelIndex = 0;
   let svmExampleIndex = 0;
@@ -213,24 +232,20 @@ try {
   function updateSvmDemo() {
     const ex = getSvmExample();
     try {
-      const dataS = WasmMatrix.fromArray(ex.n, 2, ex.data);
+      const dataS = toMatrix(WasmMatrix, ex.points);
       if (svmKernelIndex === 0) {
         const res = WasmSvm.train(dataS, ex.labels);
         const w = res.getWeights().toArray();
         const bias = res.getBias();
         const preds = res.predictAll(dataS);
-        const pointsS = [];
-        for (let i = 0; i < ex.n; i++) pointsS.push([dataS.get(i, 0), dataS.get(i, 1)]);
-        const r = { w, bias, preds, pointsS, labels: ex.labels };
+        const r = { w, bias, preds, pointsS: ex.points, labels: ex.labels };
         byId("out-svm").textContent = "Linear: weights [" + r.w.map((x) => Number(x).toFixed(4)).join(", ") + "], bias " + r.bias.toFixed(4) + "\nPredictions: [" + r.preds.map((x) => Number(x)).join(", ") + "]";
         drawSvmCanvas(r, "linear");
       } else {
         const gamma = ex.gamma || 0.5;
         const res = WasmSvmRbf.train(dataS, ex.labels, gamma);
         const preds = res.predictAll(dataS);
-        const pointsS = [];
-        for (let i = 0; i < ex.n; i++) pointsS.push([dataS.get(i, 0), dataS.get(i, 1)]);
-        const r = { preds, pointsS, labels: ex.labels };
+        const r = { preds, pointsS: ex.points, labels: ex.labels };
         const predFn = (p) => res.predict(p);
         byId("out-svm").textContent = "RBF γ=" + gamma + ", n_sv=" + res.getSupportVectors().rows + "\nPredictions: [" + r.preds.map((x) => Number(x)).join(", ") + "]";
         drawSvmCanvas(r, "rbf", predFn);
@@ -257,37 +272,34 @@ try {
   } else {
     const noiseVal = typeof NOISE_LABEL !== "undefined" && typeof NOISE_LABEL === "function" ? NOISE_LABEL() : 4294967295;
     const DBSCAN_EXAMPLES = [
-      { data: [0, 1, 0, 10, 0, 0, 1, 10], n: 4, eps: 2.0, minPts: 2 },
-      { data: [0, 0, 1, 0, 2, 0, 0, 1, 1, 1, 10, 10], n: 6, eps: 1.5, minPts: 2 },
+      // Two arcs that reach into each other: K-means cannot separate them.
+      { points: [...arc([0, 0], 2, 0, 0.5, 22), ...arc([2, 0.6], 2, 0.5, 1, 22), [-2, -1.6], [4.4, 2.4], [1, 3]], eps: 0.6, minPts: 3 },
+      { points: [...blob([0, 0], 1.6, 18), ...blob([4, 3], 1.6, 18), [4, -1], [0, 4], [2, 1.6]], eps: 0.9, minPts: 3 },
     ];
-    const dbscanResults = DBSCAN_EXAMPLES.map((ex) => {
-      const dataDb = WasmMatrix.fromArray(ex.n, 2, ex.data);
-      const db = new WasmDbscan(dataDb, ex.eps, ex.minPts);
-      const labelsDb = db.getLabels();
-      const pointsDb = [];
-      for (let i = 0; i < ex.n; i++) pointsDb.push([dataDb.get(i, 0), dataDb.get(i, 1)]);
-      return { labelsDb, pointsDb, nClusters: db.nClusters(), n: ex.n, eps: ex.eps, minPts: ex.minPts, noiseVal };
+    const dbscanResults = DBSCAN_EXAMPLES.map(({ points, eps, minPts }) => {
+      const db = new WasmDbscan(toMatrix(WasmMatrix, points), eps, minPts);
+      return { labelsDb: db.getLabels(), pointsDb: points, nClusters: db.nClusters(), n: points.length, eps, minPts, noiseVal };
     });
     function showDbscan(i) {
       const r = dbscanResults[i];
       byId("out-dbscan").textContent =
-        r.n + " points; eps=" + r.eps + ", min_pts=" + r.minPts + "\nlabels: [" + r.labelsDb.join(", ") + "]\nn_clusters: " + r.nClusters;
+        r.n + " points; eps=" + r.eps + ", min_pts=" + r.minPts + "\nlabels: [" + Array.from(r.labelsDb, (l) => (l === r.noiseVal ? "noise" : l)).join(", ") + "]\nn_clusters: " + r.nClusters;
       const scaledDb = scaleToCanvas(r.pointsDb, 320, 280);
       const ctxDb = byId("canvas-dbscan").getContext("2d");
       ctxDb.fillStyle = "#fff";
       ctxDb.fillRect(0, 0, 320, 280);
       for (let j = 0; j < r.n; j++) {
-        const isNoise = r.labelsDb[j] === r.noiseVal || r.labelsDb[j] > 1000;
+        const isNoise = r.labelsDb[j] === r.noiseVal;
         ctxDb.fillStyle = isNoise ? "#fff" : r.labelsDb[j] === 0 ? "#0d6efd" : "#fd7e14";
         ctxDb.strokeStyle = "#333";
         ctxDb.lineWidth = 1;
         ctxDb.beginPath();
-        ctxDb.arc(scaledDb[j][0], scaledDb[j][1], 8, 0, 6.28);
+        ctxDb.arc(scaledDb[j][0], scaledDb[j][1], 5, 0, 6.28);
         if (isNoise) ctxDb.stroke();
         else ctxDb.fill();
       }
     }
-    bindExampleSelector("dbscan-examples", ["Example 1", "Example 2"], showDbscan);
+    bindExampleSelector("dbscan-examples", ["Two arcs", "Two groups"], showDbscan);
     showDbscan(0);
   }
 } catch (e) {

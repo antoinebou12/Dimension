@@ -9,9 +9,9 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly main_js: () => void;
     readonly main: (a: number, b: number) => number;
-    readonly wasm_bindgen__closure__destroy__h51c6dad5d1ef6c55: (a: number, b: number) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h338494b43caf1fe0: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h8672906b4815188c: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___closure__destroy___dyn_core_6a51abefd5362b2___ops__function__FnMut__wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue____Output_______: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke___wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue_____: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke______: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

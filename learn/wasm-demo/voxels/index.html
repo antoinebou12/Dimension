@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Voxels</title>
+  <meta name="description" content="Turn a surface into small cubes and fill its inside with a flood.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Voxels</h1>
+  <p class="subtitle">Turn a surface into small cubes and fill its inside with a flood. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Surface and flood fill</div>
+    <h2><span class="badge">1</span> Fill a duck</h2>
+    <p>A mesh is only a skin. <dfn>Voxels</dfn> are the pixels of 3D: a grid of cubes that are either full or empty, which makes questions about the inside easy. First, every cube that touches a triangle becomes full. Then a <dfn>flood</dfn> from outside finds everything it can reach. The rest must be inside.</p>
+    <div class="demo" data-demo="voxels"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Touch or not</h2>
+    <p>A triangle can pass close to a cube without touching it. To be sure, the code looks for a direction in which both are apart. There are 13 candidates: three for the sides of the cube, one for the triangle, and nine from pairs of edges. The page about <a href="../sat/">separating axes</a> shows the same idea for two boxes.</p>
+    <p>The flood only works if the surface has no holes. Because even a triangle that touches a corner of a cube fills it, the shell of a closed mesh never leaks.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::voxelize_mesh</code>, <code>flood_fill</code>, <code>VoxelGrid</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../remesh/">← Even triangles</a>
+    <a href="../marching-cubes/">Marching cubes →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

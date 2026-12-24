@@ -240,10 +240,11 @@ async fn wgpu_init(
         .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
 
     let caps = surface.get_capabilities(adapter);
+    // The shaders convert their colors for the screen. An sRGB surface would do it a second time.
     let format = caps
         .formats
         .iter()
-        .find(|f: &&wgpu::TextureFormat| f.is_srgb())
+        .find(|f: &&wgpu::TextureFormat| !f.is_srgb())
         .copied()
         .unwrap_or(caps.formats[0]);
 
@@ -254,13 +255,21 @@ async fn wgpu_init(
         .copied()
         .unwrap_or(caps.present_modes[0]);
 
+    // On a web page, the background of the page shows through the canvas. All browsers can do that,
+    // but wgpu does not list it in `caps`.
+    let alpha_mode = if adapter.get_info().backend == wgpu::Backend::BrowserWebGpu {
+        wgpu::CompositeAlphaMode::PreMultiplied
+    } else {
+        caps.alpha_modes[0]
+    };
+
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         format,
         width,
         height,
         present_mode,
-        alpha_mode: caps.alpha_modes[0],
+        alpha_mode,
         view_formats: vec![],
         desired_maximum_frame_latency: 2,
     };

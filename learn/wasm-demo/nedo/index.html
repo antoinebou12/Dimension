@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics — Neural optimizer</title>
+  <meta name="description" content="NeDO, a small network that moves a soft body. Watch it work and look inside.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics — Neural optimizer</h1>
+  <p class="subtitle">NeDO, a small network that moves a soft body. Watch it work and look inside. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">In motion</div>
+    <h2><span class="badge">1</span> A beam moved by a network</h2>
+    <p><dfn>NeDO</dfn>, the neural deformable optimizer, keeps the physics and only learns the choice of the step. The engine computes the exact forces, the network turns them into a movement, and the engine computes the forces again.</p>
+    <div class="demo" data-demo="nedo-live"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Under the microscope</div>
+    <h2><span class="badge">2</span> One step, stage by stage</h2>
+    <p>This is the tiny version from the tinyNeDO project, with 11,238 trained numbers in 22 KB. Pick a stage to see what the network holds at that point, and step through the iterations.</p>
+    <p>All iterations belong to one step of 1/60 s, so the beam hardly moves. The picture draws its movement larger.</p>
+    <div class="demo" data-demo="nedo"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A guess that is checked</h2>
+    <p>A network can be wrong, above all in hard contacts, because it was not trained on them. So the engine compares the energy before and after each guess. If the energy went up, it throws the guess away and does one pass of <a href="../soft/">VBD</a> instead. That pass can only lower the energy, so a bad guess costs time but never makes the body explode.</p>
+    <p>The inputs are divided by their typical size. So the same network works for soft and stiff materials, and for small and large meshes, without being trained again. The mesh is also grouped into clusters, which lets news travel across the body in a few hops instead of one edge at a time.</p>
+    <p>In the paper, the full-size network on a graphics card reaches a much lower residual than VBD in the same time. The tiny one here runs on your processor, where one iteration takes far longer than one of VBD, so VBD stays the default. <a href="../soft/">Soft bodies</a> compares the speed.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::nedo</code>, <code>SoftSolverKind::Neural</code></p>
+    <ul class="sources">
+      <li>Zhou et al., <a href="https://arxiv.org/abs/2612.31513">Neural deformable optimizer</a>, 2026</li>
+      <li><a href="https://github.com/wrong-nebula/tinyNeDO">tinyNeDO</a> (Apache-2.0), the source of the network weights</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../soft/">← Soft bodies</a>
+    <a href="../fluid/">Water →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

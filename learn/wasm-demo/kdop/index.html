@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collision — Tighter bounds</title>
+  <meta name="description" content="k-DOPs with 6, 14, 18 or 26 sides, compared with a sphere and an oriented box.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Collision — Tighter bounds</h1>
+  <p class="subtitle">k-DOPs with 6, 14, 18 or 26 sides, compared with a sphere and an oriented box. <a href="../../index.html#collision">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Bounding volumes</div>
+    <h2><span class="badge">1</span> Wrap two airplanes</h2>
+    <p>A box is quick to test but wraps many shapes loosely, and every bit of empty space causes false alarms. A <dfn>k-DOP</dfn> cuts more off: it squeezes the shape between <i>k</i>/2 pairs of parallel planes with fixed directions. Six planes make the usual box. Adding the corner and edge directions gives 14, 18 or 26. Pick a bar to see that volume.</p>
+    <div class="demo" data-demo="kdop"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Compare intervals</h2>
+    <p>Because all k-DOPs use the same directions, comparing two of them is only a matter of comparing intervals, one pair of numbers per direction. If a single interval does not overlap, the shapes cannot touch.</p>
+    <p>A sphere needs just one test and never changes when the object turns, but it fits long things badly. An oriented box turns with the object, but needs up to 15 tests, as <a href="../sat/">separating axes</a> show.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>collision::KDop</code>, <code>Aabb</code>, <code>Sphere</code>, <code>Obb</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../bvh/">← Boxes in a tree</a>
+    <a href="../sat/">Separating axes →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

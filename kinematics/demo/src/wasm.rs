@@ -8,8 +8,9 @@ use crate::scene::build_chain_from_armature;
 use crate::scene::{
     apply_kinematics_action, build_armature_controls_panel, build_armature_tree_panel, build_chain,
     build_kinematics_scene, build_scene_entity_panel, camera_view_forward, format_armature_tree,
-    randomize_ik_target_for_chain, screen_to_plane_at_point, set_target_to_end_effector_for_chain,
-    step_ik, ArmPreset, ChainIndex, IkSolverType, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
+    look_at_scene, randomize_ik_target_both, screen_to_plane_at_point,
+    set_target_to_end_effector_for_chain, step_ik, update_auto_random_target, ArmPreset,
+    ChainIndex, IkSolverType, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
     ARMATURE_TREE_WINDOW_ID, SCENE_ENTITY_WINDOW_ID,
 };
 use js_sys::Reflect;
@@ -43,6 +44,8 @@ thread_local! {
     static NODE_COUNT_DUMP: RefCell<u32> = RefCell::new(4);
     /// Last Hessian snapshot (data row-major, size n, error); updated each frame when solver is Hessian.
     static HESSIAN_SNAPSHOT: RefCell<Option<(Vec<f64>, usize, f32)>> = RefCell::new(None);
+    /// Last Jacobian snapshot (data row-major 3×n, rows, cols, error); updated each frame when solver is Jacobian.
+    static JACOBIAN_SNAPSHOT: RefCell<Option<(Vec<f64>, usize, usize, f32)>> = RefCell::new(None);
 }
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -182,6 +185,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
+                look_at_scene(eng.camera_mut());
                 let scene = build_kinematics_scene(eng.world_mut());
                 let _ = eng.enable_ui();
                 eng.set_gizmo_mode(GizmoMode::Translate);
@@ -394,10 +398,8 @@ fn setup_listeners(
                         ChainIndex::B => scene.chain_b.ik_target,
                     };
                     if let Some(pos) = screen_to_plane_at_point(eng.camera(), x, y, target) {
-                        match scene.active_chain {
-                            ChainIndex::A => scene.chain_a.ik_target = pos,
-                            ChainIndex::B => scene.chain_b.ik_target = pos,
-                        }
+                        scene.chain_a.ik_target = pos;
+                        scene.chain_b.ik_target = pos;
                         step_ik(scene, eng.world_mut());
                     }
                     *ik_move.borrow_mut() = (true, Some((x64, y64)));
@@ -430,13 +432,11 @@ fn setup_listeners(
                 if ik_pressing && !eng.is_cursor_over_ui() {
                     let forward = camera_view_forward(eng.camera());
                     let step = delta * DEPTH_SCROLL_SENSITIVITY;
-                    let chain = match scene.active_chain {
-                        ChainIndex::A => &mut scene.chain_a,
-                        ChainIndex::B => &mut scene.chain_b,
-                    };
-                    chain.ik_target[0] += forward[0] * step;
-                    chain.ik_target[1] += forward[1] * step;
-                    chain.ik_target[2] += forward[2] * step;
+                    for chain in [&mut scene.chain_a, &mut scene.chain_b] {
+                        chain.ik_target[0] += forward[0] * step;
+                        chain.ik_target[1] += forward[1] * step;
+                        chain.ik_target[2] += forward[2] * step;
+                    }
                     step_ik(scene, eng.world_mut());
                 } else {
                     eng.zoom(-delta * ZOOM_SENSITIVITY);
@@ -636,11 +636,15 @@ fn schedule_frame(
                 if let Some(selected) = eng.selected_entity() {
                     if selected == scene.chain_a.target_entity {
                         if let Some(data) = eng.world().get(selected) {
-                            scene.chain_a.ik_target = data.transform.position;
+                            let pos = data.transform.position;
+                            scene.chain_a.ik_target = pos;
+                            scene.chain_b.ik_target = pos;
                         }
                     } else if selected == scene.chain_b.target_entity {
                         if let Some(data) = eng.world().get(selected) {
-                            scene.chain_b.ik_target = data.transform.position;
+                            let pos = data.transform.position;
+                            scene.chain_a.ik_target = pos;
+                            scene.chain_b.ik_target = pos;
                         }
                     }
                 }
@@ -715,11 +719,7 @@ fn schedule_frame(
                     *g = false;
                     prev
                 }) {
-                    let chain = match active {
-                        ChainIndex::A => &mut scene.chain_a,
-                        ChainIndex::B => &mut scene.chain_b,
-                    };
-                    randomize_ik_target_for_chain(chain);
+                    randomize_ik_target_both(scene);
                 }
                 if PENDING_SET_TARGET_TO_EE.with(|c| {
                     let mut g = c.borrow_mut();
@@ -733,6 +733,7 @@ fn schedule_frame(
                     };
                     set_target_to_end_effector_for_chain(chain);
                 }
+                update_auto_random_target(scene, dt);
                 step_ik(scene, eng.world_mut());
                 // Update dumps for HTML UI getters (active chain).
                 ARMATURE_TREE_DUMP.with(|c| *c.borrow_mut() = format_armature_tree(scene));
@@ -765,27 +766,63 @@ fn schedule_frame(
                 CURRENT_EE_IDX.with(|c| *c.borrow_mut() = chain.end_effector_idx as u32);
                 NODE_COUNT_DUMP
                     .with(|c| *c.borrow_mut() = chain.armature.tree().num_nodes() as u32);
-                // Update Hessian snapshot for viz when active chain solver is Hessian.
+                // Update Hessian snapshot for viz when active chain solver is Hessian or Halley.
                 {
                     let chain_mut = match scene.active_chain {
                         ChainIndex::A => &mut scene.chain_a,
                         ChainIndex::B => &mut scene.chain_b,
                     };
-                    if chain_mut.ik_solver_type == IkSolverType::Hessian {
+                    let snap = match chain_mut.ik_solver_type {
+                        IkSolverType::Hessian => {
+                            let target = mathlib::cg::vector3(
+                                chain_mut.ik_target[0],
+                                chain_mut.ik_target[1],
+                                chain_mut.ik_target[2],
+                            );
+                            kinematics::hessian_snapshot(
+                                &mut chain_mut.armature,
+                                chain_mut.end_effector_idx,
+                                target,
+                            )
+                        }
+                        IkSolverType::Halley => {
+                            let local_target = mathlib::cg::vector3(
+                                chain_mut.ik_target[0] - chain_mut.root_offset[0],
+                                chain_mut.ik_target[1] - chain_mut.root_offset[1],
+                                chain_mut.ik_target[2] - chain_mut.root_offset[2],
+                            );
+                            let target_pose = mathlib::cg::new_translation(&local_target);
+                            kinematics::halley_hessian_snapshot(
+                                &mut chain_mut.armature,
+                                chain_mut.end_effector_idx,
+                                target_pose,
+                            )
+                        }
+                        _ => None,
+                    };
+                    HESSIAN_SNAPSHOT.with(|c| *c.borrow_mut() = snap);
+                }
+                // Update Jacobian snapshot for viz when active chain solver is Jacobian.
+                {
+                    let chain_mut = match scene.active_chain {
+                        ChainIndex::A => &mut scene.chain_a,
+                        ChainIndex::B => &mut scene.chain_b,
+                    };
+                    let snap = if matches!(chain_mut.ik_solver_type, IkSolverType::Jacobian) {
                         let target = mathlib::cg::vector3(
                             chain_mut.ik_target[0],
                             chain_mut.ik_target[1],
                             chain_mut.ik_target[2],
                         );
-                        let snap = kinematics::hessian_snapshot(
+                        kinematics::jacobian_snapshot(
                             &mut chain_mut.armature,
                             chain_mut.end_effector_idx,
                             target,
-                        );
-                        HESSIAN_SNAPSHOT.with(|c| *c.borrow_mut() = snap);
+                        )
                     } else {
-                        HESSIAN_SNAPSHOT.with(|c| *c.borrow_mut() = None);
-                    }
+                        None
+                    };
+                    JACOBIAN_SNAPSHOT.with(|c| *c.borrow_mut() = snap);
                 }
                 ACTIVE_CHAIN_DUMP.with(|c| {
                     *c.borrow_mut() = match scene.active_chain {
@@ -872,7 +909,7 @@ pub fn set_active_chain(name: &str) {
     PENDING_ACTIVE_CHAIN.with(|cell| cell.borrow_mut().replace(c));
 }
 
-/// Set the arm preset for the active chain. Call with `"spherical"`, `"revolute"`, `"mixed"`, or `"snake"`; applied on next frame.
+/// Set the arm preset for the active chain. Call with `"spherical"`, `"revolute"`, `"mixed"`, `"snake"`, `"prismatic"`, or `"mixed_complex"`; applied on next frame.
 pub fn set_arm_preset(name: &str) {
     let preset = if name.eq_ignore_ascii_case("revolute") {
         ArmPreset::Revolute
@@ -880,6 +917,10 @@ pub fn set_arm_preset(name: &str) {
         ArmPreset::MixedArm
     } else if name.eq_ignore_ascii_case("snake") {
         ArmPreset::SphericalSnake
+    } else if name.eq_ignore_ascii_case("prismatic") {
+        ArmPreset::PrismaticReach
+    } else if name.eq_ignore_ascii_case("mixed_complex") {
+        ArmPreset::MixedComplex
     } else {
         ArmPreset::Spherical
     };
@@ -942,6 +983,25 @@ pub fn get_hessian_snapshot() -> JsValue {
     let obj = js_sys::Object::new();
     let _ = Reflect::set(&obj, &"hessian".into(), &arr.into());
     let _ = Reflect::set(&obj, &"size".into(), &(n as u32).into());
+    let _ = Reflect::set(&obj, &"error".into(), &err.into());
+    obj.into()
+}
+
+/// Return the last Jacobian snapshot for the active chain when solver is Jacobian: `{ jacobian: Float64Array (row-major 3×n), rows, cols, error }` or null.
+#[must_use]
+pub fn get_jacobian_snapshot() -> JsValue {
+    let snap = JACOBIAN_SNAPSHOT.with(|c| c.borrow().clone());
+    let Some((data, rows, cols, err)) = snap else {
+        return JsValue::NULL;
+    };
+    let arr = js_sys::Float64Array::new_with_length(data.len() as u32);
+    for (i, &v) in data.iter().enumerate() {
+        arr.set_index(i as u32, v);
+    }
+    let obj = js_sys::Object::new();
+    let _ = Reflect::set(&obj, &"jacobian".into(), &arr.into());
+    let _ = Reflect::set(&obj, &"rows".into(), &(rows as u32).into());
+    let _ = Reflect::set(&obj, &"cols".into(), &(cols as u32).into());
     let _ = Reflect::set(&obj, &"error".into(), &err.into());
     obj.into()
 }

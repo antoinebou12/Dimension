@@ -27,7 +27,8 @@ Quick reference for domain taxonomy and paths. Used by contributors and LLMs.
 | **integration** | Example compilation | — | tests/integration/ | — | — |
 | **parse** | Multi-format parsers | parse/src/ | parse/tests/ | parse/benches/ | — |
 | **kinematics** | Joints, armature, IK; demo at kinematics/demo | kinematics | kinematics/tests | kinematics/benches | kinematics/examples |
-| **physics** | PBD/XPBD, particles, constraints, contact, rigid; demo at physics/demo | physics | physics/tests | physics/benches | physics/examples |
+| **physics** | Rigid bodies, soft bodies, fluids and particles with switchable solvers; demo at physics/demo | physics | physics/tests | physics/benches | physics/examples |
+| **learn** | One explainer page per algorithm of collision, physics, kinematics and geometry; WASM traces | learn | learn/tests, e2e/tests/learn.spec.ts | | learn/wasm-demo |
 
 ## Running by domain
 

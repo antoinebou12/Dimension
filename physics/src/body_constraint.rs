@@ -1,18 +1,20 @@
-//! Rigid-body XPBD constraints: positional (ball joint), angular, contact.
+//! Constraints between two rigid bodies: ball joint, hinge, spring, motor and contact.
 //!
-//! These constraints operate on [`RigidBody`] pairs (or a rigid body and a
-//! particle) and produce both positional and angular corrections.
+//! These types only describe a constraint and remember its impulse from the previous step. The
+//! solving happens in `rigid_solver` (soft-step) and `position_solver` (XPBD and AVBD).
+//!
+//! All multipliers (`lambda_accum`) are **impulses** (N·s) per substep. Dividing by the substep
+//! length gives the force the constraint applies.
 
-use crate::body::RigidBody;
-use mathlib::math3d_raw::{
-    generalized_inverse_mass, generalized_inverse_mass_bilinear, mat3_mul_vec, quat_normalize,
-    quat_rotate_vec, vec3_add, vec3_cross, vec3_dot, vec3_length, vec3_scale, vec3_sub,
-};
+use crate::body::{CollisionShape, RigidBody};
+use crate::math_util::{V3, cross, dot, mul_add, normalize_or, scale};
+use collision::Manifold;
 
-/// Positional (ball-joint) constraint between two rigid bodies.
-///
-/// Keeps the attachment points on both bodies coincident:
-/// `C = (x_A + R_A · r_A) − (x_B + R_B · r_B) = 0`.
+fn unit_axis(axis: V3) -> V3 {
+    normalize_or(axis, [0.0, 1.0, 0.0])
+}
+
+/// Ball joint: keeps one point of body A on one point of body B.
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PositionalConstraint {
@@ -24,11 +26,14 @@ pub struct PositionalConstraint {
     pub r_a: [f32; 3],
     /// Attachment point in body B's local frame.
     pub r_b: [f32; 3],
-    /// XPBD compliance (0 = infinitely stiff).
+    /// Compliance in m/N, the inverse of a spring stiffness (0 = rigid).
     pub compliance: f32,
-    /// Accumulated Lagrange multiplier (per-axis).
+    /// Accumulated impulse on body A (world axes).
     #[cfg_attr(feature = "serde", serde(skip))]
     pub lambda_accum: [f32; 3],
+    /// AVBD stiffness reached so far.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) penalty: [f32; 3],
 }
 
 impl PositionalConstraint {
@@ -48,95 +53,227 @@ impl PositionalConstraint {
             r_b,
             compliance,
             lambda_accum: [0.0; 3],
+            penalty: [0.0; 3],
         }
     }
 
-    /// Reset accumulated multiplier (call at start of each substep).
+    /// Forgets the accumulated impulse.
     pub fn reset_lambda(&mut self) {
         self.lambda_accum = [0.0; 3];
-    }
-
-    /// Solve one iteration of this constraint, mutating `bodies` in place.
-    /// `inv_inertia_cache` should be precomputed from each body's `predicted_q` for this iteration.
-    /// `coupling` is subtracted from the RHS (PGS coupling from other constraints on the same bodies); use `[0.0; 3]` if none.
-    pub fn solve(
-        &mut self,
-        bodies: &mut [RigidBody],
-        inv_inertia_cache: &[[f32; 9]],
-        coupling: [f32; 3],
-    ) {
-        let (a_slice, b_slice) = if self.body_a < self.body_b {
-            let (lo, hi) = bodies.split_at_mut(self.body_b);
-            (&mut lo[self.body_a], &mut hi[0])
-        } else if self.body_a > self.body_b {
-            let (lo, hi) = bodies.split_at_mut(self.body_a);
-            (&mut hi[0], &mut lo[self.body_b])
-        } else {
-            return; // same body — skip
-        };
-
-        let ra_world = quat_rotate_vec(&a_slice.predicted_q, &self.r_a);
-        let rb_world = quat_rotate_vec(&b_slice.predicted_q, &self.r_b);
-
-        let pa = vec3_add(&a_slice.predicted_x, &ra_world);
-        let pb = vec3_add(&b_slice.predicted_x, &rb_world);
-
-        // C = pa - pb (3-vector constraint)
-        let c = vec3_sub(&pa, &pb);
-        let c_len = vec3_length(&c);
-        if c_len < 1e-10 {
-            return;
-        }
-
-        let inv_inertia_a = &inv_inertia_cache[self.body_a];
-        let inv_inertia_b = &inv_inertia_cache[self.body_b];
-
-        // Solve each axis independently
-        for axis in 0..3 {
-            let n = match axis {
-                0 => [1.0, 0.0, 0.0],
-                1 => [0.0, 1.0, 0.0],
-                _ => [0.0, 0.0, 1.0],
-            };
-            let c_val = c[axis];
-
-            let w_a = generalized_inverse_mass(a_slice.inv_mass, inv_inertia_a, &ra_world, &n);
-            let w_b = generalized_inverse_mass(b_slice.inv_mass, inv_inertia_b, &rb_world, &n);
-
-            let w_total = w_a + w_b;
-            if w_total < 1e-20 {
-                continue;
-            }
-
-            let dlambda = (-c_val - self.compliance * self.lambda_accum[axis] - coupling[axis])
-                / (w_total + self.compliance);
-            self.lambda_accum[axis] += dlambda;
-
-            // Position correction
-            let p = vec3_scale(&n, dlambda);
-            if a_slice.inv_mass > 0.0 {
-                a_slice.predicted_x =
-                    vec3_add(&a_slice.predicted_x, &vec3_scale(&p, a_slice.inv_mass));
-                // Angular correction: Δq = 0.5 * [0, I⁻¹(r×p)] ⊗ q
-                let torque = vec3_cross(&ra_world, &p);
-                let ang = mat3_mul_vec(&inv_inertia_a, &torque);
-                apply_angular_correction(&mut a_slice.predicted_q, &ang, 0.5);
-            }
-            if b_slice.inv_mass > 0.0 {
-                b_slice.predicted_x =
-                    vec3_sub(&b_slice.predicted_x, &vec3_scale(&p, b_slice.inv_mass));
-                let torque = vec3_cross(&rb_world, &p);
-                let ang = mat3_mul_vec(&inv_inertia_b, &torque);
-                apply_angular_correction(&mut b_slice.predicted_q, &ang, -0.5);
-            }
-        }
+        self.penalty = [0.0; 3];
     }
 }
 
-/// Contact constraint between two rigid bodies.
+/// Hinge: a ball joint that also keeps one axis of both bodies aligned.
 ///
-/// Enforces non-penetration along the contact normal and Coulomb friction along
-/// two tangent directions (box PGS: normal λ ∈ [0, ∞), tangents ∈ [-μ·λ_n, μ·λ_n]).
+/// The bodies turn freely about the axis. [`with_limits`](Self::with_limits) restricts the angle
+/// and [`locked`](Self::locked) fixes it, which makes a weld. The angle is that of body A
+/// relative to body B, measured from the pose in which the joint is first solved.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct RevoluteConstraint {
+    /// Index of body A.
+    pub body_a: usize,
+    /// Index of body B.
+    pub body_b: usize,
+    /// Attachment point in body A's local frame.
+    pub r_a: [f32; 3],
+    /// Attachment point in body B's local frame.
+    pub r_b: [f32; 3],
+    /// Hinge axis in body A's local frame (unit vector).
+    pub axis: [f32; 3],
+    /// Angle (radians) that a [`locked`](Self::locked) hinge holds.
+    pub rest_angle: f32,
+    /// Allowed angle range (radians), or `None` to turn freely.
+    pub limits: Option<[f32; 2]>,
+    /// Compliance of the attachment point in m/N (0 = rigid).
+    pub compliance: f32,
+    /// The joint breaks when its force (N) or torque (N·m) exceeds this.
+    pub fracture: Option<f32>,
+    /// Orientation of body A relative to body B at angle zero. Captured on first use.
+    pub reference: Option<[f32; 4]>,
+    /// Accumulated impulses: `[x, y, z, swing 1, swing 2, angle]`.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub lambda_accum: [f32; 6],
+    /// AVBD stiffness reached so far.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) penalty: [f32; 6],
+    /// Whether the joint is switched off, for example because it broke.
+    pub disabled: bool,
+}
+
+impl RevoluteConstraint {
+    /// Creates a free hinge.
+    #[must_use]
+    pub fn new(
+        body_a: usize,
+        body_b: usize,
+        r_a: [f32; 3],
+        r_b: [f32; 3],
+        axis: [f32; 3],
+        rest_angle: f32,
+        compliance: f32,
+    ) -> Self {
+        Self {
+            body_a,
+            body_b,
+            r_a,
+            r_b,
+            axis: unit_axis(axis),
+            rest_angle,
+            limits: None,
+            compliance,
+            fracture: None,
+            reference: None,
+            lambda_accum: [0.0; 6],
+            penalty: [0.0; 6],
+            disabled: false,
+        }
+    }
+
+    /// Restricts the angle to `[lower, upper]` radians, within ±π.
+    #[must_use]
+    pub fn with_limits(mut self, lower: f32, upper: f32) -> Self {
+        self.limits = Some([lower, upper]);
+        self
+    }
+
+    /// Holds the angle at `rest_angle`, so the two bodies move as one.
+    #[must_use]
+    pub fn locked(self) -> Self {
+        let angle = self.rest_angle;
+        self.with_limits(angle, angle)
+    }
+
+    /// Makes the joint break above the given force (N) or torque (N·m).
+    #[must_use]
+    pub fn with_fracture(mut self, threshold: f32) -> Self {
+        self.fracture = Some(threshold);
+        self
+    }
+
+    /// Forgets the accumulated impulses.
+    pub fn reset_lambda(&mut self) {
+        self.lambda_accum = [0.0; 6];
+    }
+}
+
+/// Spring that pulls two attachment points toward a rest distance.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct RigidSpringConstraint {
+    /// Index of body A.
+    pub body_a: usize,
+    /// Index of body B.
+    pub body_b: usize,
+    /// Attachment point in body A's local frame.
+    pub r_a: [f32; 3],
+    /// Attachment point in body B's local frame.
+    pub r_b: [f32; 3],
+    /// Rest length. A negative value is replaced by the distance on first use.
+    pub rest_length: f32,
+    /// Compliance in m/N, the inverse of the stiffness (0 = rigid rod).
+    pub compliance: f32,
+    /// Damping in N·s/m. Ignored by a rigid rod.
+    pub damping: f32,
+    /// Accumulated impulse along the spring; negative when it pulls.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub lambda_accum: f32,
+    /// AVBD stiffness reached so far.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) penalty: f32,
+}
+
+impl RigidSpringConstraint {
+    /// Creates a spring. If `rest_length < 0`, uses the distance at the first step.
+    #[must_use]
+    pub fn new(
+        body_a: usize,
+        body_b: usize,
+        r_a: [f32; 3],
+        r_b: [f32; 3],
+        compliance: f32,
+        rest_length: f32,
+    ) -> Self {
+        Self {
+            body_a,
+            body_b,
+            r_a,
+            r_b,
+            rest_length,
+            compliance,
+            damping: 0.0,
+            lambda_accum: 0.0,
+            penalty: 0.0,
+        }
+    }
+
+    /// Sets the damping in N·s/m.
+    #[must_use]
+    pub fn with_damping(mut self, damping: f32) -> Self {
+        self.damping = damping;
+        self
+    }
+
+    /// Forgets the accumulated impulse.
+    pub fn reset_lambda(&mut self) {
+        self.lambda_accum = 0.0;
+    }
+}
+
+/// Motor: drives the relative spin of two bodies about an axis to a target speed.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct RigidMotorConstraint {
+    /// Index of body A.
+    pub body_a: usize,
+    /// Index of body B.
+    pub body_b: usize,
+    /// Motor axis in body A's local frame (unit vector).
+    pub axis: [f32; 3],
+    /// Target angular speed (rad/s) of body A relative to body B.
+    pub target_speed: f32,
+    /// Largest torque (N·m) the motor can apply.
+    pub max_torque: f32,
+    /// Accumulated angular impulse.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub lambda_accum: f32,
+    /// AVBD stiffness reached so far.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) penalty: f32,
+}
+
+impl RigidMotorConstraint {
+    /// Creates a motor. Pair it with a [`RevoluteConstraint`] to drive a hinge.
+    #[must_use]
+    pub fn new(
+        body_a: usize,
+        body_b: usize,
+        axis: [f32; 3],
+        target_speed: f32,
+        max_torque: f32,
+    ) -> Self {
+        Self {
+            body_a,
+            body_b,
+            axis: unit_axis(axis),
+            target_speed,
+            max_torque,
+            lambda_accum: 0.0,
+            penalty: 0.0,
+        }
+    }
+
+    /// Forgets the accumulated impulse.
+    pub fn reset_lambda(&mut self) {
+        self.lambda_accum = 0.0;
+    }
+}
+
+/// One contact point between two rigid bodies, with Coulomb friction.
+///
+/// The normal points **from B toward A**: a positive impulse pushes A along `normal` and B the
+/// other way. The gap is `normal · (point on A − point on B)`, measured again in every substep.
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RigidContactConstraint {
@@ -144,51 +281,60 @@ pub struct RigidContactConstraint {
     pub body_a: usize,
     /// Index of body B.
     pub body_b: usize,
-    /// Contact point offset in body A's local frame.
+    /// Contact point on the surface of A, in A's local frame.
     pub r_a: [f32; 3],
-    /// Contact point offset in body B's local frame.
+    /// Contact point on the surface of B, in B's local frame.
     pub r_b: [f32; 3],
-    /// Contact normal (from A to B, world space).
+    /// Contact normal (from B toward A, world space).
     pub normal: [f32; 3],
     /// First tangent direction (world space, orthonormal with normal and tangent2).
     pub tangent1: [f32; 3],
     /// Second tangent direction (world space).
     pub tangent2: [f32; 3],
-    /// Penetration depth (positive = overlapping).
+    /// Penetration depth when the contact was created (positive = overlapping).
     pub depth: f32,
-    /// Accumulated Lagrange multipliers: [normal, tangent1, tangent2].
+    /// Rounding radius of A at the contact: the sphere or capsule radius, 0 for flat shapes.
+    ///
+    /// A ball that spins keeps touching with its lowest point, so this part of the arm must not
+    /// turn with the body.
+    pub round_a: f32,
+    /// Rounding radius of B at the contact.
+    pub round_b: f32,
+    /// Accumulated impulses: `[normal, tangent1, tangent2]`.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub lambda_accum: [f32; 3],
+    /// AVBD stiffness reached so far.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) penalty: [f32; 3],
+    /// Slip along the tangents that static friction still has to undo.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) slip: [f32; 2],
+    /// Normal impulse one substep before `lambda_accum`.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) steady: f32,
 }
 
-/// Build two orthonormal tangent directions from a contact normal.
-/// Uses a reference axis to avoid degeneracy when normal is aligned with an axis.
+/// Build two orthonormal tangent directions from a unit contact normal.
 #[must_use]
 pub fn tangents_from_normal(normal: &[f32; 3]) -> ([f32; 3], [f32; 3]) {
-    let ref_axis = if normal[0].abs() < 0.9 {
+    let reference = if normal[0].abs() < 0.9 {
         [1.0, 0.0, 0.0]
     } else {
         [0.0, 1.0, 0.0]
     };
-    let t1 = vec3_cross(normal, &ref_axis);
-    let len = vec3_length(&t1);
-    if len < 1e-8 {
-        let alt = [0.0, 0.0, 1.0];
-        let t1_alt = vec3_cross(normal, &alt);
-        let len_alt = vec3_length(&t1_alt);
-        let t1_n = vec3_scale(&t1_alt, 1.0 / len_alt);
-        let t2_alt = vec3_cross(normal, &t1_n);
-        let t2_len_alt = vec3_length(&t2_alt);
-        return (t1_n, vec3_scale(&t2_alt, 1.0 / t2_len_alt));
+    let t1 = normalize_or(cross(*normal, reference), [0.0, 0.0, 1.0]);
+    (t1, cross(*normal, t1))
+}
+
+fn rounding(shape: &CollisionShape) -> f32 {
+    match *shape {
+        CollisionShape::Sphere { radius } | CollisionShape::Capsule { radius, .. } => radius,
+        CollisionShape::Box { .. } | CollisionShape::HalfSpace => 0.0,
     }
-    let t1 = vec3_scale(&t1, 1.0 / len);
-    let t2 = vec3_cross(normal, &t1);
-    let t2_len = vec3_length(&t2);
-    (t1, vec3_scale(&t2, 1.0 / t2_len))
 }
 
 impl RigidContactConstraint {
-    /// Creates a contact constraint with tangents derived from the normal.
+    /// Creates a contact constraint with tangents derived from the normal (B toward A).
     #[must_use]
     pub fn new(
         body_a: usize,
@@ -208,144 +354,62 @@ impl RigidContactConstraint {
             tangent1,
             tangent2,
             depth,
+            round_a: 0.0,
+            round_b: 0.0,
             lambda_accum: [0.0; 3],
+            penalty: [0.0; 3],
+            slip: [0.0; 2],
+            steady: 0.0,
         }
     }
 
-    /// Solve one iteration of this contact constraint (normal + box friction).
-    /// `inv_inertia_cache` should be precomputed from each body's `predicted_q` for this iteration.
-    /// `mu` is the Coulomb friction coefficient (use `config.contact_friction`).
-    /// `coupling` is subtracted from the RHS (PGS coupling from other constraints on the same bodies); use `[0.0; 3]` if none.
-    pub fn solve(
-        &mut self,
-        bodies: &mut [RigidBody],
-        inv_inertia_cache: &[[f32; 9]],
-        mu: f32,
-        coupling: [f32; 3],
-    ) {
-        let (a_slice, b_slice) = if self.body_a < self.body_b {
-            let (lo, hi) = bodies.split_at_mut(self.body_b);
-            (&mut lo[self.body_a], &mut hi[0])
-        } else if self.body_a > self.body_b {
-            let (lo, hi) = bodies.split_at_mut(self.body_a);
-            (&mut hi[0], &mut lo[self.body_b])
-        } else {
-            return;
-        };
-
-        let ra_world = quat_rotate_vec(&a_slice.predicted_q, &self.r_a);
-        let rb_world = quat_rotate_vec(&b_slice.predicted_q, &self.r_b);
-
-        let pa = vec3_add(&a_slice.predicted_x, &ra_world);
-        let pb = vec3_add(&b_slice.predicted_x, &rb_world);
-        let diff = vec3_sub(&pa, &pb);
-        let c_val = vec3_dot(&diff, &self.normal);
-
-        // Only enforce if penetrating (C < 0)
-        if c_val >= 0.0 {
-            return;
-        }
-
-        let inv_inertia_a = &inv_inertia_cache[self.body_a];
-        let inv_inertia_b = &inv_inertia_cache[self.body_b];
-
-        // 3×3 effective mass block A = J M⁻¹ Jᵀ (normal, tangent1, tangent2)
-        let dirs: [&[f32; 3]; 3] = [&self.normal, &self.tangent1, &self.tangent2];
-        let mut a = [[0.0_f32; 3]; 3];
-        for i in 0..3 {
-            for j in 0..3 {
-                a[i][j] = generalized_inverse_mass_bilinear(
-                    a_slice.inv_mass,
-                    inv_inertia_a,
-                    &ra_world,
-                    dirs[i],
-                    dirs[j],
-                ) + generalized_inverse_mass_bilinear(
-                    b_slice.inv_mass,
-                    inv_inertia_b,
-                    &rb_world,
-                    dirs[i],
-                    dirs[j],
-                );
-            }
-        }
-        // Regularization for numerical stability
-        const EPS: f32 = 1e-6;
-        a[0][0] += EPS;
-        a[1][1] += EPS;
-        a[2][2] += EPS;
-
-        // RHS: b[0] = normal residual (negative penetration), b[1], b[2] = relative velocity along tangents; subtract coupling
-        let va = vec3_add(&a_slice.v, &vec3_cross(&a_slice.omega, &ra_world));
-        let vb = vec3_add(&b_slice.v, &vec3_cross(&b_slice.omega, &rb_world));
-        let rel_vel = vec3_sub(&va, &vb);
-        let b = [
-            -c_val - coupling[0],
-            vec3_dot(&rel_vel, &self.tangent1) - coupling[1],
-            vec3_dot(&rel_vel, &self.tangent2) - coupling[2],
-        ];
-
-        // Solve A * x = b (3×3)
-        let a_flat: [f32; 9] = [
-            a[0][0], a[0][1], a[0][2], a[1][0], a[1][1], a[1][2], a[2][0], a[2][1], a[2][2],
-        ];
-        let Some(inv_a) = mathlib::math3d_raw::mat3_inverse(&a_flat) else {
-            return;
-        };
-        let x = mathlib::math3d_raw::mat3_mul_vec(&inv_a, &b);
-
-        let old_lambda = self.lambda_accum;
-        self.lambda_accum[0] = old_lambda[0] + x[0];
-        self.lambda_accum[1] = old_lambda[1] + x[1];
-        self.lambda_accum[2] = old_lambda[2] + x[2];
-
-        // Project: normal ∈ [0, ∞), tangents ∈ [-μ·λ_n, μ·λ_n]
-        if self.lambda_accum[0] < 0.0 {
-            self.lambda_accum[0] = 0.0;
-        }
-        let lambda_n = self.lambda_accum[0];
-        let bound = mu * lambda_n;
-        self.lambda_accum[1] = self.lambda_accum[1].clamp(-bound, bound);
-        self.lambda_accum[2] = self.lambda_accum[2].clamp(-bound, bound);
-
-        let dlambda = [
-            self.lambda_accum[0] - old_lambda[0],
-            self.lambda_accum[1] - old_lambda[1],
-            self.lambda_accum[2] - old_lambda[2],
-        ];
-        let p = vec3_add(
-            &vec3_scale(&self.normal, dlambda[0]),
-            &vec3_add(
-                &vec3_scale(&self.tangent1, dlambda[1]),
-                &vec3_scale(&self.tangent2, dlambda[2]),
-            ),
-        );
-
-        if a_slice.inv_mass > 0.0 {
-            a_slice.predicted_x = vec3_add(&a_slice.predicted_x, &vec3_scale(&p, a_slice.inv_mass));
-            let torque = vec3_cross(&ra_world, &p);
-            let ang = mat3_mul_vec(inv_inertia_a, &torque);
-            apply_angular_correction(&mut a_slice.predicted_q, &ang, 0.5);
-        }
-        if b_slice.inv_mass > 0.0 {
-            b_slice.predicted_x = vec3_sub(&b_slice.predicted_x, &vec3_scale(&p, b_slice.inv_mass));
-            let torque = vec3_cross(&rb_world, &p);
-            let ang = mat3_mul_vec(inv_inertia_b, &torque);
-            apply_angular_correction(&mut b_slice.predicted_q, &ang, -0.5);
-        }
+    /// Turns every point of a collision [`Manifold`] (normal A toward B) into a constraint.
+    pub fn from_manifold<'a>(
+        (index_a, a): (usize, &'a RigidBody),
+        (index_b, b): (usize, &'a RigidBody),
+        manifold: &'a Manifold,
+    ) -> impl Iterator<Item = Self> + 'a {
+        let normal = scale(manifold.normal, -1.0);
+        manifold.points().iter().map(move |p| Self {
+            round_a: rounding(&a.shape),
+            round_b: rounding(&b.shape),
+            ..Self::new(
+                index_a,
+                index_b,
+                a.to_local(p.on_a),
+                b.to_local(p.on_b),
+                normal,
+                -p.separation,
+            )
+        })
     }
-}
 
-/// Apply a small angular correction to a predicted quaternion.
-///
-/// `q ← normalize(q + scale * [0, ang] ⊗ q)`
-fn apply_angular_correction(q: &mut [f32; 4], ang: &[f32; 3], scale: f32) {
-    let dq = [0.0, ang[0] * scale, ang[1] * scale, ang[2] * scale];
-    // quaternion multiply dq * q
-    let r = mathlib::math3d_raw::quat_mul(&dq, q);
-    q[0] += r[0];
-    q[1] += r[1];
-    q[2] += r[2];
-    q[3] += r[3];
-    *q = quat_normalize(q);
+    /// Total accumulated impulse on body A as a world-space vector.
+    #[must_use]
+    pub fn impulse(&self) -> [f32; 3] {
+        let [n, t1, t2] = self.lambda_accum;
+        let p = mul_add(scale(self.normal, n), self.tangent1, t1);
+        mul_add(p, self.tangent2, t2)
+    }
+
+    /// Takes over the impulse of `old`, the same contact one step earlier.
+    ///
+    /// Does nothing when the normal has turned by more than 18°: a box that tips onto another
+    /// face would otherwise get a kick from a force that no longer fits.
+    pub(crate) fn warm_start_from(&mut self, old: &Self) {
+        if dot(self.normal, old.normal) < 0.95 {
+            return;
+        }
+        let [_, t1, t2] = old.lambda_accum;
+        let friction = mul_add(scale(old.tangent1, t1), old.tangent2, t2);
+        self.lambda_accum = [
+            old.lambda_accum[0],
+            dot(friction, self.tangent1),
+            dot(friction, self.tangent2),
+        ];
+        self.penalty = old.penalty;
+        self.steady = old.steady;
+        let slip = mul_add(scale(old.tangent1, old.slip[0]), old.tangent2, old.slip[1]);
+        self.slip = [dot(slip, self.tangent1), dot(slip, self.tangent2)];
+    }
 }

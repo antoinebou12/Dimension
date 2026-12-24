@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collision — Boxes in a tree</title>
+  <meta name="description" content="Bounding volume hierarchy (BVH) with median, SAH and Morton builds.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Collision — Boxes in a tree</h1>
+  <p class="subtitle">Bounding volume hierarchy (BVH) with median, SAH and Morton builds. <a href="../../index.html#collision">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Broad phase</div>
+    <h2><span class="badge">1</span> Ask the tree</h2>
+    <p>Checking every object against every other one gets slow quickly: 1,000 objects make 499,500 pairs. So the first stage only asks a cheap question. Do the boxes around two objects overlap?</p>
+    <p>A <dfn>bounding volume hierarchy</dfn> puts nearby boxes into groups, and groups into bigger groups. If a query misses the box around a group, everything inside is skipped with a single test. Drag the query and watch the tests it makes.</p>
+    <div class="demo" data-demo="bvh"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Three ways to build it</h2>
+    <p><b>Median</b> cuts the objects into halves. <b>SAH</b> (surface area heuristic) tries several cuts and keeps the one whose boxes a random ray is least likely to hit. <b>Morton</b> sorts the objects along a space-filling curve, which needs only one sort.</p>
+    <p>The tree is stored as one flat list in depth-first order. Each node knows where its subtree ends, so skipping a group is a jump forward and no stack is needed. When objects move a little, <code>refit</code> only updates the boxes and keeps the tree.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>collision::BvhTree</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <span></span>
+    <a href="../kdop/">Tighter bounds →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

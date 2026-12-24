@@ -6,9 +6,14 @@
 //! (DH parameters, tool frame), this solver works on the crate's tree armature with a
 //! full 4×4 target pose.
 
-use super::chain::{apply_joint_step, build_geometric_jacobian, hessian_product, world_position};
+use super::chain::{
+    path_dofs, pose_jacobian, pose_jacobian_after, restricted, step_within_limits, stepped,
+};
+use super::util;
 use crate::armature::Armature;
-use mathlib::{Matrix4f, Vector, clamp_twist, damped_least_squares, pose_twist_error};
+use mathlib::{
+    Matrix, Matrix4f, Storage, Vector, clamp_twist, damped_least_squares, pose_twist_error,
+};
 
 /// Halley inverse-kinematics solver for serial chains.
 pub struct HalleyIk<'a> {
@@ -18,9 +23,12 @@ pub struct HalleyIk<'a> {
     max_iters: usize,
     tolerance: f32,
     lambda_sq: f64,
-    max_linear_step: f32,
+    /// `None`: a quarter of the arm's length.
+    max_linear_step: Option<f32>,
     max_angular_step: f32,
     min_step_norm: f32,
+    /// When true, zero the angular error component so the solver focuses only on position.
+    position_only: bool,
 }
 
 impl<'a> HalleyIk<'a> {
@@ -33,9 +41,10 @@ impl<'a> HalleyIk<'a> {
             max_iters: 32,
             tolerance: 1e-4,
             lambda_sq: 1e-8,
-            max_linear_step: 0.05,
+            max_linear_step: None,
             max_angular_step: 0.25,
             min_step_norm: 1e-6,
+            position_only: false,
         }
     }
 
@@ -60,10 +69,11 @@ impl<'a> HalleyIk<'a> {
         self
     }
 
-    /// Sets per-iteration twist clamps (meters and radians).
+    /// Sets how far the tip may move and turn per iteration (meters and radians). The default is
+    /// a quarter of the arm's length and 0.25 rad.
     #[must_use]
     pub fn with_step_limits(mut self, max_linear: f32, max_angular: f32) -> Self {
-        self.max_linear_step = max_linear;
+        self.max_linear_step = Some(max_linear);
         self.max_angular_step = max_angular;
         self
     }
@@ -75,6 +85,14 @@ impl<'a> HalleyIk<'a> {
         self
     }
 
+    /// When true, zero the angular error component so the solver focuses only on position.
+    /// Use when the target has identity rotation (e.g. position-only goals).
+    #[must_use]
+    pub fn with_position_only(mut self, position_only: bool) -> Self {
+        self.position_only = position_only;
+        self
+    }
+
     /// Updates the target pose.
     pub fn set_target(&mut self, target: Matrix4f) {
         self.target = target;
@@ -83,12 +101,23 @@ impl<'a> HalleyIk<'a> {
     /// Runs Halley iterations, returning the final pose error magnitude.
     pub fn solve(&mut self) -> f32 {
         let mut best_err = f32::MAX;
+        self.armature.update_kinematics();
+        if self.position_only {
+            let path = self.armature.path_to(self.end_effector_idx);
+            let target = [0, 1, 2].map(|k| self.target.get(k, 3));
+            util::unlock(self.armature, &path, target);
+        }
         let mut best_state = self.armature.pack();
 
         for _ in 0..self.max_iters {
             self.armature.update_kinematics();
             let current_tf = self.current_transform();
-            let error = pose_twist_error(&current_tf, &self.target);
+            let mut error = pose_twist_error(&current_tf, &self.target);
+            if self.position_only {
+                for i in 3..6 {
+                    error.set(i, 0.0);
+                }
+            }
             let err_norm = twist_norm(&error);
             if err_norm < best_err {
                 best_err = err_norm;
@@ -107,35 +136,38 @@ impl<'a> HalleyIk<'a> {
                 break;
             }
 
-            let ee_pos = world_position(&current_tf);
-            let (jacobian, is_prismatic) = build_geometric_jacobian(self.armature, &path, &ee_pos);
-            if jacobian.cols() == 0 {
-                break;
-            }
+            let dofs = path_dofs(self.armature, &path);
+            let jacobian = pose_jacobian(&dofs);
 
             let mut solve_error = error.clone();
-            clamp_twist(
-                &mut solve_error,
-                self.max_linear_step,
-                self.max_angular_step,
-            );
+            let max_linear = self
+                .max_linear_step
+                .unwrap_or_else(|| 0.25 * util::reach(self.armature, &path));
+            clamp_twist(&mut solve_error, max_linear, self.max_angular_step);
             let error_f64 = to_f64(&solve_error);
 
-            let newton_step = match damped_least_squares(&jacobian, &error_f64, self.lambda_sq) {
-                Ok(step) => step,
-                Err(_) => break,
+            // Without a goal for the orientation, the rows of the angular velocity do not count.
+            // Keeping them with zero error would forbid any rotation of the tip.
+            let rows = if self.position_only { 3 } else { 6 };
+            let goal = Vector::from_slice(&error_f64.data()[..rows]);
+            let solve = |jacobian: &Matrix<f64>| {
+                step_within_limits(self.armature, &path, |blocked| {
+                    let j = restricted(jacobian, blocked, rows);
+                    damped_least_squares(&j, &goal, self.lambda_sq).ok()
+                })
+            };
+            let Some(newton_step) = solve(&jacobian) else {
+                break;
             };
             if vector_norm(&newton_step) < f64::from(self.min_step_norm) {
                 break;
             }
 
-            let mut scaled = newton_step.clone();
-            scale_vector(&mut scaled, 0.5);
-
-            let mut corrected_jacobian = jacobian.clone();
-            hessian_product(&jacobian, &scaled, &is_prismatic, &mut corrected_jacobian);
-            let halley_step = damped_least_squares(&corrected_jacobian, &error_f64, self.lambda_sq)
-                .unwrap_or_else(|_| newton_step.clone());
+            // Halley: solve again with the Jacobian expected halfway through the step.
+            let mut half = newton_step.clone();
+            scale_vector(&mut half, 0.5);
+            let halley_step =
+                solve(&pose_jacobian_after(&dofs, &half)).unwrap_or_else(|| newton_step.clone());
 
             match self.try_step(&halley_step, err_norm) {
                 Some(new_err) => {
@@ -171,24 +203,19 @@ impl<'a> HalleyIk<'a> {
 
     fn try_step(&mut self, delta: &Vector<f64>, current_err: f32) -> Option<f32> {
         let path = self.armature.path_to(self.end_effector_idx);
-        let dof_mapping = self.armature.path_to_dfs_dof_mapping(&path);
         let theta = self.armature.pack();
-        let d_theta: Vec<f32> = (0..delta.rows()).map(|i| delta.get(i) as f32).collect();
         const ALPHAS: [f32; 6] = [1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125];
         for alpha in ALPHAS {
-            let mut theta_new = theta.clone();
-            apply_joint_step(
-                self.armature.tree(),
-                &path,
-                &dof_mapping,
-                alpha,
-                &d_theta,
-                &mut theta_new,
-            );
+            let theta_new = stepped(self.armature, &path, &theta, delta, alpha);
             self.armature.unpack(&theta_new);
-            self.armature.update_kinematics();
             let new_tf = self.current_transform();
-            let new_err = twist_norm(&pose_twist_error(&new_tf, &self.target));
+            let mut new_twist = pose_twist_error(&new_tf, &self.target);
+            if self.position_only {
+                for i in 3..6 {
+                    new_twist.set(i, 0.0);
+                }
+            }
+            let new_err = twist_norm(&new_twist);
             if new_err < current_err {
                 return Some(new_err);
             }
@@ -229,4 +256,44 @@ fn scale_vector(v: &mut Vector<f64>, scale: f64) {
     for i in 0..v.rows() {
         v.set(i, v.get(i) * scale);
     }
+}
+
+/// Returns the Gauss-Newton Hessian H = J^T J from the 6×n geometric Jacobian, the size n,
+/// and the 6D twist error norm. Use for visualization (e.g. heatmap) when using Halley solver.
+///
+/// Returns `None` if the path to the end-effector has zero DOF.
+#[must_use]
+pub fn halley_hessian_snapshot(
+    armature: &mut Armature,
+    end_effector_idx: usize,
+    target: Matrix4f,
+) -> Option<(Vec<f64>, usize, f32)> {
+    armature.update_kinematics();
+    let current_tf = armature.tree().nodes[end_effector_idx]
+        .data
+        .world_transform
+        .clone();
+    let path = armature.path_to(end_effector_idx);
+    let dof_total: usize = path
+        .iter()
+        .map(|&i| armature.tree().nodes[i].data.joint.dof_count())
+        .sum();
+    if dof_total == 0 {
+        return None;
+    }
+    let jacobian = pose_jacobian(&path_dofs(armature, &path));
+    // H = J^T J: J is 6×n, J^T is n×6, H is n×n
+    let n = jacobian.cols();
+    let j_t = jacobian.transpose();
+    let mut h = Matrix::with_storage(n, n, Storage::Column);
+    j_t.mul_into(&jacobian, &mut h);
+    let mut flat = Vec::with_capacity(n * n);
+    for i in 0..n {
+        for j in 0..n {
+            flat.push(h.get(i, j));
+        }
+    }
+    let error = pose_twist_error(&current_tf, &target);
+    let err = twist_norm(&error);
+    Some((flat, n, err))
 }

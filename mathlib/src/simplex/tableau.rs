@@ -4,7 +4,6 @@ use super::{SimplexError, SimplexResult, SimplexStatus};
 use crate::Storage;
 use crate::matrix::Matrix;
 use crate::vector::Vector;
-use std::f64;
 
 const MAX_ITERATIONS: usize = 50_000;
 

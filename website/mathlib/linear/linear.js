@@ -353,7 +353,7 @@ if (window.location.protocol === "file:") {
           outLargeMatrix.textContent = n + "×" + n + " matmul\nWarmup…";
           await yieldToEventLoop();
           const hasGpuBuild = typeof WasmMatrix32 !== "undefined" && typeof gpuAvailable === "function";
-          const matmulF32Cpu = typeof lib.matmulF32Cpu === "function" ? lib.matmulF32Cpu : null;
+          const matmulF32Cpu = WasmMatrix32?.prototype.matmulF32Cpu ? (a, b) => a.matmulF32Cpu(b) : null;
           const matmulF32GpuAsync = typeof lib.matmulF32GpuAsync === "function" ? lib.matmulF32GpuAsync : null;
           const gpuLastError = typeof lib.gpuLastError === "function" ? lib.gpuLastError : null;
 
@@ -780,7 +780,7 @@ if (window.location.protocol === "file:") {
           text += "matvec (" + MATVEC_SIZE + "×" + MATVEC_SIZE + "): CPU " + matvecCpuMs.toFixed(2) + " ms";
           if (matvecGpuMs > 0) text += ", GPU " + matvecGpuMs.toFixed(2) + " ms";
           text += "\n";
-          if (typeof gpuAvailable === "function" && !gpuAvailable()) text += "Init GPU for GPU times.";
+          if (typeof gpuAvailable === "function" && !gpuAvailable()) text += "This browser gives no access to the graphics card.";
           outBasicF32Bench.textContent = text;
         } catch (e) {
           outBasicF32Bench.textContent = "Error: " + (e.message || e);
@@ -891,7 +891,7 @@ if (window.location.protocol === "file:") {
           text += "norm (n=" + n + "): CPU " + normCpuMs.toFixed(2) + " ms";
           if (normGpuMs > 0) text += ", GPU " + normGpuMs.toFixed(2) + " ms";
           text += "\n";
-          if (typeof gpuAvailable === "function" && !gpuAvailable()) text += "Init GPU (Matrix section) for GPU times.";
+          if (typeof gpuAvailable === "function" && !gpuAvailable()) text += "This browser gives no access to the graphics card.";
           outVectorCpuGpu.textContent = text;
         } catch (e) {
           outVectorCpuGpu.textContent = "Error: " + (e.message || e);

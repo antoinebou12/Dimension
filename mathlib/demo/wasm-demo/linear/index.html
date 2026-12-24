@@ -9,21 +9,12 @@
 </head>
 <body>
   <h1>mathlib — Linear algebra</h1>
-  <p class="subtitle">Vectors, matrix multiply, Cholesky, SVD, LU solve. Optional WebGPU comparison for matmul. <a href="../index.html">← Back to hub</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Vectors, matrix multiply, Cholesky, SVD, LU solve. Optional WebGPU comparison for matmul. <a href="../../index.html#matrices">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <div id="error-callout" class="error-callout" style="display: none;">
     <div class="error-callout-title">Setup required</div>
     <pre id="error-message"></pre>
   </div>
-
-  <section class="section" id="sec-vector-cpu-gpu">
-    <div class="section-title">Vector CPU vs GPU</div>
-    <h2><span class="badge">0</span> Vector add, dot, norm (f32)</h2>
-    <p>Run add, dot, and norm on CPU vs GPU (f32). When WebGPU is available, click Init GPU in the Matrix section first, then run the benchmark.</p>
-    <div id="gpu-vector-cpu-gpu-status" class="gpu-status" style="display: none;"><span id="gpu-vector-cpu-gpu-backend">Backend: CPU</span></div>
-    <p>Vector size: <input type="number" id="vector-cpu-gpu-vec-size" value="100000" min="1000" max="100000000" step="1000"> <button type="button" id="vector-cpu-gpu-run">Run CPU vs GPU</button></p>
-    <pre id="out-vector-cpu-gpu">—</pre>
-  </section>
 
   <section class="section" id="sec-storage">
     <div class="section-title">Storage</div>
@@ -57,28 +48,49 @@
     <div class="example-selector" id="matrix-examples"></div>
     <div id="out-matrix">—</div>
     <div id="out-matrix-formula" class="matrix-formula-block"></div>
-    <div id="sec-matrix-large" class="gpu-large-matrix" style="margin-top: 1rem;">
-      <h3>Large matrix (CPU vs GPU)</h3>
-      <p>Compare CPU (f64), CPU (f32), and GPU (f32) when WebGPU is available. Each run uses a warmup then reports the median of several runs. Thresholds for when to use GPU are configured in Rust (<code>ExecutorThresholds</code>).</p>
-      <p>Size: <select id="large-matrix-size"><option value="64">64×64</option><option value="128">128×128</option><option value="256" selected>256×256</option><option value="512">512×512</option><option value="1024">1024×1024</option><option value="2000">2000×2000</option></select>
-      <button type="button" id="large-matrix-run">Run matmul</button></p>
-      <pre id="out-large-matrix">—</pre>
-      <div class="plot-wrap matmul-chart-wrap" id="matmul-plot-wrap" style="display: none;">
-        <canvas id="canvas-matmul" width="720" height="200" aria-label="Bar chart: CPU vs GPU matmul time in ms"></canvas>
-        <div class="plot-caption">CPU (f64) blue, CPU (f32) teal, GPU (f32) orange — median ms. Benchmark runs in a Web Worker so the page stays responsive.</div>
-      </div>
+  </section>
+
+  <section class="section" id="sec-matrix-large">
+    <div class="section-title">Matrices</div>
+    <h2><span class="badge">2a</span> Large matrices: CPU against GPU</h2>
+    <p>How long does A × B take with 64-bit and with 32-bit numbers, and on the graphics card? The time is the median of several runs.</p>
+    <div class="mc-controls">
+      <label for="large-matrix-size">Size</label>
+      <select id="large-matrix-size"><option value="64">64×64</option><option value="128">128×128</option><option value="256" selected>256×256</option><option value="512">512×512</option><option value="1024">1024×1024</option><option value="2000">2000×2000</option></select>
+      <button type="button" id="large-matrix-run">Run</button>
     </div>
+    <pre id="out-large-matrix">—</pre>
+    <div class="plot-wrap matmul-chart-wrap" id="matmul-plot-wrap" style="display: none;">
+      <canvas id="canvas-matmul" width="720" height="200" aria-label="Bar chart: time of one matrix product on CPU and GPU, in milliseconds"></canvas>
+      <div class="plot-caption">Shorter is faster. The runs happen in a Web Worker, so the page stays usable.</div>
+    </div>
+  </section>
+
+  <section class="section" id="sec-vector-cpu-gpu">
+    <div class="section-title">Vectors</div>
+    <h2><span class="badge">2b</span> Long vectors: CPU against GPU</h2>
+    <p>Sending numbers to the graphics card and back takes time. How long must a vector be until that pays off?</p>
+    <div class="mc-controls">
+      <label for="vector-cpu-gpu-vec-size">Numbers per vector</label>
+      <input type="number" id="vector-cpu-gpu-vec-size" value="100000" min="1000" max="100000000" step="1000">
+      <button type="button" id="vector-cpu-gpu-run">Run</button>
+    </div>
+    <pre id="out-vector-cpu-gpu">—</pre>
   </section>
 
   <section class="section" id="sec-basic-f32">
     <div class="section-title">Basic f32 ops</div>
     <h2><span class="badge">3</span> Add, scale, dot, matvec (f32)</h2>
-    <p>Element-wise add, scale, dot product, and matrix×vector using f32. When WebGPU is initialized, these use the same backend as the large matmul above.</p>
+    <p>Element-wise add, scale, dot product, and matrix×vector using f32. When WebGPU is initialized, these run on it.</p>
     <div id="gpu-basic-f32-status" class="gpu-status" style="display: none;"><span id="gpu-basic-f32-backend">Backend: CPU</span></div>
     <div id="out-basic-f32" class="solver-text">—</div>
     <div class="gpu-large-matrix" style="margin-top: 1rem;">
       <h3>Basic f32 CPU vs GPU</h3>
-      <p>Vector size: <input type="number" id="basic-f32-vec-size" value="100000" min="1000" max="10000000" step="1000"> Matvec: 256×256. <button type="button" id="basic-f32-bench-run">Run CPU vs GPU</button></p>
+      <div class="mc-controls">
+        <label for="basic-f32-vec-size">Numbers per vector</label>
+        <input type="number" id="basic-f32-vec-size" value="100000" min="1000" max="10000000" step="1000">
+        <button type="button" id="basic-f32-bench-run">Run</button>
+      </div>
       <p class="solver-text">At small sizes CPU is often faster due to GPU upload/readback cost. Try vector size 1,000,000 or 2,000,000 to see GPU win.</p>
       <pre id="out-basic-f32-bench">—</pre>
     </div>
@@ -96,7 +108,7 @@
     </div>
   </section>
 
-  <section class="section" id="sec-solve">
+  <section class="section" id="sec-solve" data-topic="solving">
     <div class="section-title">Solvers</div>
     <h2><span class="badge">3b</span> Solve Ax = b (general)</h2>
     <p>Square matrix A; solve Ax = b via LU (using <code>WasmMatrix.solve(b)</code>).</p>
@@ -110,7 +122,7 @@
     </div>
   </section>
 
-  <section class="section" id="sec-cholesky">
+  <section class="section" id="sec-cholesky" data-topic="solving">
     <div class="section-title">Solvers</div>
     <h2><span class="badge">4</span> Cholesky solve</h2>
     <p>SPD matrix A, solve Ax = b via Cholesky; show L and solution x.</p>
@@ -124,7 +136,7 @@
     </div>
   </section>
 
-  <section class="section" id="sec-svd">
+  <section class="section" id="sec-svd" data-topic="solving">
     <div class="section-title">Decompositions</div>
     <h2><span class="badge">5</span> SVD</h2>
     <p>Economical SVD; singular values σ and U, V dimensions.</p>
@@ -138,7 +150,7 @@
     </div>
   </section>
 
-  <section class="section" id="sec-lu">
+  <section class="section" id="sec-lu" data-topic="solving">
     <div class="section-title">Solvers</div>
     <h2><span class="badge">6</span> LU solve</h2>
     <p>General square matrix A; solve Ax = b via LU decomposition.</p>
@@ -152,7 +164,7 @@
     </div>
   </section>
 
-  <section class="section" id="sec-damped">
+  <section class="section" id="sec-damped" data-topic="solving">
     <div class="section-title">Solvers</div>
     <h2><span class="badge">6a</span> Damped least squares</h2>
     <p>Rectangular A (m×n); minimize ‖Ax − b‖² + λ²‖x‖². Use the slider to change λ².</p>
@@ -171,7 +183,7 @@
     </div>
   </section>
 
-  <section class="section" id="sec-qr">
+  <section class="section" id="sec-qr" data-topic="solving">
     <div class="section-title">Decompositions</div>
     <h2><span class="badge">6b</span> QR decomposition</h2>
     <p>A = Q R where Q has orthonormal columns and R is upper triangular. For least squares min ‖Ax − b‖.</p>
@@ -197,6 +209,7 @@
   </section>
 
   <script src="../theme.js"></script>
+  <script src="../single.js"></script>
   <script type="module" src="linear.js"></script>
 </body>
 </html>

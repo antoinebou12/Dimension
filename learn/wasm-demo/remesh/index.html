@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Even triangles</title>
+  <meta name="description" content="Isotropic remeshing: same shape, but all triangles have about the same size.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Even triangles</h1>
+  <p class="subtitle">Isotropic remeshing: same shape, but all triangles have about the same size. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Isotropic remeshing</div>
+    <h2><span class="badge">1</span> Repair a mesh</h2>
+    <p>Thin triangles cause trouble: they shade badly, and simulations on them get inaccurate. <dfn>Remeshing</dfn> replaces the triangles but keeps the shape. It repeats four simple passes until all edges are about as long as you want. Press Next to go through them one at a time.</p>
+    <div class="demo" data-demo="remesh"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Four passes</h2>
+    <div class="columns four">
+      <div><h3>1. Split</h3><p>An edge longer than 4/3 of the wanted length gets a new point in its middle.</p></div>
+      <div><h3>2. Collapse</h3><p>The two ends of an edge shorter than 4/5 become one point.</p></div>
+      <div><h3>3. Flip</h3><p>Two triangles swap their shared edge if that brings their corners closer to six neighbors.</p></div>
+      <div><h3>4. Relax</h3><p>Every point moves to the middle of its neighbors, then back onto the original surface.</p></div>
+    </div>
+    <p>Sharp edges, like those of the box, are found first. Points on them only move along the edge, so the box stays a box.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::remesh_isotropic</code>, <code>Remesher</code> for one pass at a time</p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../smoothing/">← Smoothing</a>
+    <a href="../voxels/">Voxels →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

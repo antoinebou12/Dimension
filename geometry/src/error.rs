@@ -14,6 +14,8 @@ pub enum GeometryError {
     NonManifold(String),
     /// Invalid topology (e.g. broken half-edge connectivity).
     InvalidTopology(String),
+    /// A number is outside of its allowed range.
+    InvalidParameter(String),
     /// Voxel grid dimensions exceed the allowed maximum.
     VoxelGridTooLarge {
         /// Requested total number of voxels.
@@ -35,6 +37,7 @@ impl fmt::Display for GeometryError {
             GeometryError::EmptyInput => write!(f, "empty input"),
             GeometryError::NonManifold(msg) => write!(f, "non-manifold: {}", msg),
             GeometryError::InvalidTopology(msg) => write!(f, "invalid topology: {}", msg),
+            GeometryError::InvalidParameter(msg) => write!(f, "invalid parameter: {}", msg),
             GeometryError::VoxelGridTooLarge { requested, max } => {
                 write!(
                     f,

@@ -39,9 +39,7 @@ just wasm-render-build
 just wasm-render-serve
 ```
 
-Then open http://localhost:3000/wasm-demo/ in a browser that supports WebGPU.
-
-**GPU: N/A in the stats overlay:** On WASM, GPU *timing* is disabled (to avoid buffer mapping issues), so the overlay shows "GPU: N/A". This does not mean rendering is CPU-only — the 3D scene still uses wgpu/WebGPU when the browser supports it.
+Then open http://localhost:3000/render/ in a browser that supports WebGPU. Other scenes: `/render/#allshapes`, `/render/#curves` and `/render/#aabb2d`.
 
 To stop the server: press Ctrl+C. Alternatively, run `just demo-render-bg` to serve in the background (after building), then `just demo-render-stop` to stop it.
 

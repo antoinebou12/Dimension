@@ -1,8 +1,9 @@
 //! Hessian IK: exact Hessian Newton method (Erleben & Andrews, MIG 2017).
 //!
 //! Minimizes f(θ) = ½‖g - F(θ)‖² using the exact Hessian H = J^T J - K:r with Newton's method.
-//! The second-order correction is applied symmetrically to (i,j) and (j,i) to match the
-//! analytic Hessian of ½‖r‖² and the MATLAB reference (Andrews, HDM05).
+//! K holds the second derivatives of the tip position: turning joint i also turns the motion
+//! that a joint j further out causes, so K_ij = w_i × J_j. J^T J alone (Gauss-Newton) ignores
+//! this and converges slowly when the target is out of reach.
 //! Includes adaptive regularization for indefinite H, gradient-step fallback, optional
 //! conjugate gradient for the Newton step (useful for large DOF), and line search.
 //!
@@ -11,10 +12,12 @@
 //! implementation is f64 and mathlib's GPU backend is f32-only.
 
 use mathlib::cpu;
-use mathlib::vec3_cross_f64;
 use mathlib::{CholError, Cholesky, Matrix, Storage, Vector, Vector3f, solve_cg};
 
-use super::chain::{apply_joint_step, build_position_jacobian_and_axes};
+use super::chain::{
+    Dof, curvature, path_dofs, position_jacobian, restricted, step_within_limits, stepped,
+};
+use super::util;
 use crate::armature::Armature;
 
 /// Default PCG tolerance when using conjugate gradient for the Newton step.
@@ -71,7 +74,7 @@ impl<'a> HessianIk<'a> {
         self
     }
 
-    /// Sets regularization base for indefinite Hessian (λ = base * ‖r‖²).
+    /// Sets the first shift of an indefinite Hessian, relative to its largest diagonal entry.
     #[must_use]
     pub fn with_regularization(mut self, base: f64) -> Self {
         self.regularization_base = base;
@@ -121,6 +124,9 @@ impl<'a> HessianIk<'a> {
     /// Runs Newton iterations, returning final error magnitude.
     pub fn solve(&mut self) -> f32 {
         let mut best_err = f32::MAX;
+        self.armature.update_kinematics();
+        let path = self.armature.path_to(self.end_effector_idx);
+        util::unlock(self.armature, &path, [0, 1, 2].map(|k| self.target.get(k)));
         let mut best_state = self.armature.pack();
         let mut current_trust_radius: f64 = self.trust_radius.map(f64::from).unwrap_or(0.5);
 
@@ -138,7 +144,6 @@ impl<'a> HessianIk<'a> {
                 break;
             }
 
-            let path = self.armature.path_to(self.end_effector_idx);
             let dof_total: usize = path
                 .iter()
                 .map(|&i| self.armature.tree().nodes[i].data.joint.dof_count())
@@ -147,31 +152,37 @@ impl<'a> HessianIk<'a> {
                 break;
             }
 
-            let (j_pos, axes, is_prismatic) =
-                build_position_jacobian_and_axes(self.armature, &path, &ee);
-
+            let dofs = path_dofs(self.armature, &path);
+            let j_pos = position_jacobian(&dofs);
             let r_vec = Vector::from_slice(&[r[0], r[1], r[2]]);
             let jt_r = &j_pos.transpose() * &r_vec;
-
-            let hess = build_hessian(&j_pos, &axes, &is_prismatic, &r_vec);
-            let p = if self.use_pcg {
-                let max_it = self
-                    .pcg_max_iters
-                    .unwrap_or(dof_total * DEFAULT_PCG_MAX_ITERS_FACTOR);
-                match solve_cg(&hess, &jt_r, self.pcg_tol, max_it) {
-                    Ok(step) => step,
-                    Err(_) => {
-                        match solve_newton_step(&hess, &jt_r, self.regularization_base, &r_vec) {
-                            Ok(step) => step,
-                            Err(_) => jt_r.clone(),
+            let hess = build_hessian(&dofs, &r);
+            let p = step_within_limits(self.armature, &path, |blocked| {
+                // A blocked joint gets the equation 1 · Δθ = 0.
+                let mut h = restricted(&hess, blocked, dof_total);
+                let mut b = jt_r.clone();
+                for i in (0..dof_total).filter(|i| blocked[*i]) {
+                    for k in 0..dof_total {
+                        h.set(i, k, 0.0);
+                    }
+                    h.set(i, i, 1.0);
+                    b.set(i, 0.0);
+                }
+                if self.use_pcg {
+                    let max_it = self
+                        .pcg_max_iters
+                        .unwrap_or(dof_total * DEFAULT_PCG_MAX_ITERS_FACTOR);
+                    if let Ok(step) = solve_cg(&h, &b, self.pcg_tol, max_it) {
+                        // Without a positive definite matrix, CG may walk uphill.
+                        if vector_dot(&step, &b) > 0.0 {
+                            return Some(step);
                         }
                     }
                 }
-            } else {
-                match solve_newton_step(&hess, &jt_r, self.regularization_base, &r_vec) {
-                    Ok(step) => step,
-                    Err(_) => jt_r.clone(),
-                }
+                Some(solve_newton_step(&h, &b, self.regularization_base).unwrap_or(b))
+            });
+            let Some(p) = p else {
+                break;
             };
 
             let mut p_vec = p;
@@ -190,25 +201,13 @@ impl<'a> HessianIk<'a> {
                 }
             }
 
-            let dof_mapping = self.armature.path_to_dfs_dof_mapping(&path);
             let theta = self.armature.pack();
-            let p_f32: Vec<f32> = (0..p_vec.rows()).map(|i| p_vec.get(i) as f32).collect();
-
             const ALPHAS: [f32; 6] = [1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125];
             let mut improved = false;
             let mut alpha_used = 0.0_f32;
             for alpha in ALPHAS {
-                let mut theta_new = theta.clone();
-                apply_joint_step(
-                    self.armature.tree(),
-                    &path,
-                    &dof_mapping,
-                    alpha,
-                    &p_f32,
-                    &mut theta_new,
-                );
+                let theta_new = stepped(self.armature, &path, &theta, &p_vec, alpha);
                 self.armature.unpack(&theta_new);
-                self.armature.update_kinematics();
                 let ee_new = self.armature.end_effector_position(self.end_effector_idx);
                 let r_new = self.residual(&ee_new);
                 let err_new = self.norm3(r_new[0] as f32, r_new[1] as f32, r_new[2] as f32);
@@ -294,14 +293,12 @@ pub fn hessian_snapshot(
     if dof_total == 0 {
         return None;
     }
-    let (j_pos, axes, is_prismatic) = build_position_jacobian_and_axes(armature, &path, &ee);
     let r = [
         target.get(0) as f64 - ee.get(0) as f64,
         target.get(1) as f64 - ee.get(1) as f64,
         target.get(2) as f64 - ee.get(2) as f64,
     ];
-    let r_vec = Vector::from_slice(&r);
-    let hess = build_hessian(&j_pos, &axes, &is_prismatic, &r_vec);
+    let hess = build_hessian(&path_dofs(armature, &path), &r);
     let n = hess.rows();
     let mut flat = Vec::with_capacity(n * n);
     for i in 0..n {
@@ -313,136 +310,45 @@ pub fn hessian_snapshot(
     Some((flat, n, err))
 }
 
-/// H = J^T J − K:r. Correction applied symmetrically to (i,j) and (j,i) so H stays symmetric
-/// (analytic Hessian of ½‖r‖²; matches MATLAB reference Andrews HDM05).
-#[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
-fn build_hessian(
-    j: &Matrix<f64>,
-    axes: &[[f64; 3]],
-    is_prismatic: &[bool],
-    r: &Vector<f64>,
-) -> Matrix<f64> {
-    build_hessian_impl(j, axes, is_prismatic, r)
-}
-
-#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
-fn build_hessian(
-    j: &Matrix<f64>,
-    axes: &[[f64; 3]],
-    is_prismatic: &[bool],
-    r: &Vector<f64>,
-) -> Matrix<f64> {
-    use par_iter::prelude::*;
-    let n = j.cols();
+/// Hessian of ½‖r‖²: `H_ij = J_i · J_j − K_ij · r`. Exact and symmetric.
+fn build_hessian(dofs: &[Dof], r: &[f64; 3]) -> Matrix<f64> {
+    let dot = |a: &[f64; 3], b: &[f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let n = dofs.len();
     let mut h = Matrix::with_storage(n, n, Storage::Column);
-    let rows: Vec<Vec<f64>> = (0..n)
-        .into_par_iter()
-        .map(|i| {
-            let mut row = vec![0.0; n];
-            for k in 0..n {
-                let mut dot = 0.0;
-                for row_idx in 0..3 {
-                    dot += j.get(row_idx, i) * j.get(row_idx, k);
-                }
-                row[k] = dot;
-            }
-            let r_slice: [f64; 3] = [r.get(0), r.get(1), r.get(2)];
-            let ji = [j.get(0, i), j.get(1, i), j.get(2, i)];
-            for jj in 0..n {
-                if is_prismatic[i] || is_prismatic[jj] {
-                    continue;
-                }
-                let w = axes[jj];
-                let k_cross = vec3_cross_f64(&w, &ji);
-                let k_dot_r = cpu::dot_f64(&k_cross, &r_slice);
-                row[jj] -= k_dot_r;
-            }
-            row
-        })
-        .collect();
-    for (i, row) in rows.into_iter().enumerate() {
-        for (k, &v) in row.iter().enumerate() {
-            h.set(i, k, v);
-        }
-    }
-    // Enforce symmetry: use same correction for (j,i) as (i,j) (copy upper triangle to lower).
     for i in 0..n {
-        for jj in (i + 1)..n {
-            h.set(jj, i, h.get(i, jj));
+        for j in i..n {
+            let value = dot(&dofs[i].column, &dofs[j].column) - dot(&curvature(dofs, i, j), r);
+            h.set(i, j, value);
+            h.set(j, i, value);
         }
     }
     h
 }
 
-fn build_hessian_impl(
-    j: &Matrix<f64>,
-    axes: &[[f64; 3]],
-    is_prismatic: &[bool],
-    r: &Vector<f64>,
-) -> Matrix<f64> {
-    let n = j.cols();
-    let mut h = Matrix::with_storage(n, n, Storage::Column);
-    for i in 0..n {
-        for k in 0..n {
-            let mut dot = 0.0;
-            for row in 0..3 {
-                dot += j.get(row, i) * j.get(row, k);
-            }
-            h.set(i, k, dot);
-        }
-    }
-
-    let r_slice: [f64; 3] = [r.get(0), r.get(1), r.get(2)];
-
-    // Second-order correction H_ij -= dot(cross(axis_j, J_col_i), r). Apply the same
-    // value to both (i,j) and (j,i) so H stays symmetric (matches analytic Hessian of ½‖r‖²).
-    for i in 0..n {
-        let ji = [j.get(0, i), j.get(1, i), j.get(2, i)];
-        for jj in 0..n {
-            if is_prismatic[i] || is_prismatic[jj] {
-                continue;
-            }
-            let w = axes[jj];
-            let k_cross = vec3_cross_f64(&w, &ji);
-            let k_dot_r = cpu::dot_f64(&k_cross, &r_slice);
-            let current_ij = h.get(i, jj);
-            h.set(i, jj, current_ij - k_dot_r);
-            if i != jj {
-                let current_ji = h.get(jj, i);
-                h.set(jj, i, current_ji - k_dot_r);
-            }
-        }
-    }
-    h
-}
-
-/// Solve H p = b. Try Cholesky; on NotSPD add λI and retry with increasing λ (iterative regularization).
+/// Solves H p = b. If H is not positive definite, adds λI with growing λ until it is, which
+/// turns the step toward plain descent.
 fn solve_newton_step(
     h: &Matrix<f64>,
     b: &Vector<f64>,
     reg_base: f64,
-    r: &Vector<f64>,
 ) -> Result<Vector<f64>, CholError> {
     match Cholesky::new(h) {
         Ok(c) => return Ok(c.solve(b)),
         Err(CholError::NotSPD) => {}
         Err(e) => return Err(e),
     }
-
-    let r_norm_sq = r.get(0) * r.get(0) + r.get(1) * r.get(1) + r.get(2) * r.get(2);
-    let mut lambda = reg_base * r_norm_sq.max(1e-8);
-    const MAX_REG_ATTEMPTS: usize = 4;
-    const REG_MULTIPLIER: f64 = 4.0;
-
-    for _ in 0..MAX_REG_ATTEMPTS {
-        let n = h.rows();
-        let mut h_reg = h.clone();
+    let n = h.rows();
+    let size = (0..n).fold(1e-8_f64, |m, i| m.max(h.get(i, i).abs()));
+    let mut lambda = reg_base * size;
+    // Gershgorin: λ beyond n times the largest entry always works.
+    while lambda < 10.0 * n as f64 * size {
+        let mut shifted = h.clone();
         for i in 0..n {
-            h_reg.set(i, i, h_reg.get(i, i) + lambda);
+            shifted.set(i, i, h.get(i, i) + lambda);
         }
-        match Cholesky::new(&h_reg) {
+        match Cholesky::new(&shifted) {
             Ok(c) => return Ok(c.solve(b)),
-            Err(CholError::NotSPD) => lambda *= REG_MULTIPLIER,
+            Err(CholError::NotSPD) => lambda *= 4.0,
             Err(e) => return Err(e),
         }
     }
@@ -484,10 +390,7 @@ mod tests {
         );
         arm.update_kinematics();
         let path = arm.path_to(1);
-        let ee = arm.end_effector_position(1);
-        let (j_pos, axes, is_prismatic) = build_position_jacobian_and_axes(&arm, &path, &ee);
-        let r_vec = Vector::from_slice(&[0.01, -0.02, 0.01]);
-        let h = build_hessian_impl(&j_pos, &axes, &is_prismatic, &r_vec);
+        let h = build_hessian(&path_dofs(&arm, &path), &[0.01, -0.02, 0.01]);
         let n = h.rows();
         assert_eq!(n, h.cols());
         for i in 0..n {

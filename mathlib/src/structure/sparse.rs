@@ -375,7 +375,7 @@ impl<
     type Output = Vector<T>;
 
     fn mul(self, v: &Vector<T>) -> Vector<T> {
-        assert!(self.cols() == v.rows());
+        assert_eq!(self.cols(), v.rows());
         #[cfg(feature = "gpu")]
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>() {
             let a: &SparseMatrixCRS<f32> =
@@ -437,7 +437,7 @@ where
     }
 
     fn mul_vector_transpose(&self, x: &Vector<T>) -> Vector<T> {
-        assert!(self.rows() == x.rows());
+        assert_eq!(self.rows(), x.rows());
         let mut out = Vector::with_capacity(self.cols());
         out.set_zero();
         let start = self.base.outer();

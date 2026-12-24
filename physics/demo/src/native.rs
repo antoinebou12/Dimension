@@ -1,10 +1,6 @@
 //! Native platform: winit, physics scene, orbit + pan + zoom, UI and FPS overlay.
 
-use crate::scene::{
-    build_bodies_tree_panel, build_physics_scene, build_spawn_panel, reset_scene, spawn_box_body,
-    spawn_jelly, spawn_sphere, step_physics, PhysicsScene, BODIES_TREE_WINDOW_ID, RESET_BUTTON_ID,
-    SPAWN_BOX_ID, SPAWN_JELLY_ID, SPAWN_SPHERE_ID, SPAWN_WINDOW_ID,
-};
+use crate::scene::{look_at_scene, Action, PhysicsScene, BODIES_TREE_WINDOW_ID, SPAWN_WINDOW_ID};
 use render::backend::Projection;
 use render::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
 use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
@@ -65,7 +61,7 @@ impl ApplicationHandler for PhysicsApp {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("physics-demo — XPBD Rigid Bodies")
+            .with_title("physics-demo — rigid bodies, jelly and water")
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
         FORTE_POOL.populate();
@@ -76,7 +72,8 @@ impl ApplicationHandler for PhysicsApp {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };
 
-        let scene = build_physics_scene(engine.world_mut());
+        look_at_scene(engine.camera_mut());
+        let scene = PhysicsScene::new(engine.world_mut());
 
         let _ = engine.enable_ui();
         if let Some(ui) = engine.ui.as_mut() {
@@ -137,25 +134,14 @@ impl ApplicationHandler for PhysicsApp {
                             && w.id != BODIES_TREE_WINDOW_ID
                     });
                     ui.add_window(stats_window);
-                    ui.add_window(build_bodies_tree_panel(scene, viewport_width));
-                    ui.add_window(build_spawn_panel(scene, viewport_width));
+                    ui.add_window(scene.body_panel());
+                    ui.add_window(scene.button_panel(viewport_width));
                 }
 
-                // Handle button clicks
-                if let Some(clicked) = engine.take_clicked_control() {
-                    let root = engine.world().root_entity();
-                    if clicked == SPAWN_SPHERE_ID {
-                        let _ = spawn_sphere(scene, engine.world_mut(), root, [0.0, 2.5, 0.0]);
-                    } else if clicked == SPAWN_BOX_ID {
-                        let _ = spawn_box_body(scene, engine.world_mut(), root, [0.0, 2.5, 0.0]);
-                    } else if clicked == SPAWN_JELLY_ID {
-                        let _ = spawn_jelly(scene, engine.world_mut(), root, [0.0, 2.5, 0.0]);
-                    } else if clicked == RESET_BUTTON_ID {
-                        reset_scene(scene, engine.world_mut());
-                    }
+                if let Some(action) = engine.take_clicked_control().and_then(|c| scene.clicked(c)) {
+                    let _ = scene.apply(action, engine.world_mut());
                 }
-
-                step_physics(scene, engine.world_mut(), DT);
+                scene.advance(cpu_time_ms / 1000.0, engine.world_mut());
                 let _ = engine.render_frame();
                 window.request_redraw();
             }
@@ -164,27 +150,24 @@ impl ApplicationHandler for PhysicsApp {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed {
-                    match event.logical_key {
-                        Key::Character(ref c) if c.as_str() == "s" || c.as_str() == "S" => {
-                            let root = engine.world().root_entity();
-                            let _ = spawn_sphere(scene, engine.world_mut(), root, [0.0, 2.5, 0.0]);
-                        }
-                        Key::Character(ref c) if c.as_str() == "b" || c.as_str() == "B" => {
-                            let root = engine.world().root_entity();
-                            let _ =
-                                spawn_box_body(scene, engine.world_mut(), root, [0.0, 2.5, 0.0]);
-                        }
-                        Key::Character(ref c) if c.as_str() == "j" || c.as_str() == "J" => {
-                            let root = engine.world().root_entity();
-                            let _ = spawn_jelly(scene, engine.world_mut(), root, [0.0, 2.5, 0.0]);
-                        }
-                        Key::Character(ref c) if c.as_str() == "r" || c.as_str() == "R" => {
-                            reset_scene(scene, engine.world_mut());
-                        }
+                    let action = match &event.logical_key {
                         Key::Named(NamedKey::Escape) => {
                             self.close_requested = true;
+                            None
                         }
-                        _ => {}
+                        Key::Character(c) => match c.to_lowercase().as_str() {
+                            "s" => Some(Action::Sphere),
+                            "b" => Some(Action::Box),
+                            "c" => Some(Action::Capsule),
+                            "j" => Some(Action::Jelly),
+                            "w" => Some(Action::Water),
+                            "r" => Some(Action::Reset),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        let _ = scene.apply(action, engine.world_mut());
                     }
                 }
             }

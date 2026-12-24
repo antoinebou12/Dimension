@@ -7,7 +7,7 @@ Multi-format parser library for the Dimension repository. Supports JSON, BJSON, 
 ```
 parse crate
 ├── json, bjson, toon, xml   (data formats)
-├── obj, mtl, bvh, gltf, ply (3D formats)
+├── obj, mtl, bvh, gltf, vrm, ply (3D formats)
 ├── image                    (PNG, JPEG)
 └── archive                  (ZIP, TAR)
 ```
@@ -26,6 +26,7 @@ All 3D output types use mathlib (`Point3`, `Vector3f`, `Matrix4f`). Shared types
 | `mtl` | Wavefront MTL |
 | `bvh` | BVH (motion capture) |
 | `gltf` | glTF / GLB |
+| `vrm` | VRM (GLB + VRM 0.x / VRMC_vrm 1.0 extensions) |
 | `ply` | PLY |
 | `image` | PNG, JPEG |
 | `archive` | ZIP, TAR |
@@ -47,6 +48,10 @@ let bvh = parse::bvh::parse(bvh_bytes)?;
 
 // PNG
 let img = parse::image::parse_png(png_bytes)?;
+
+// VRM (requires feature "vrm")
+let vrm = parse::vrm::parse(vrm_bytes)?;
+// vrm.meshes, vrm.humanoid (bone name -> node index), vrm.meta
 ```
 
 ## WASM

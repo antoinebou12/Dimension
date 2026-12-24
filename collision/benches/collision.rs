@@ -1,9 +1,12 @@
 //! Criterion benchmarks for collision crate.
 
+use collision::contact::capsule_obb;
+use collision::sdf::Torus;
 use collision::{
-    convex_hull_2d, point_in_polygon_2d, ray_aabb, ray_capsule, ray_obb, ray_polygon_2d,
-    ray_segment, ray_sphere, ray_triangle, Aabb, BspTree, BvhBuildStrategy, BvhTree, Capsule,
-    Frustum, Obb, Sphere,
+    convex_contact, convex_hull_2d, gjk_distance, obb_obb, point_in_polygon_2d, ray_aabb,
+    ray_capsule, ray_obb, ray_polygon_2d, ray_segment, ray_sphere, ray_triangle,
+    sdf_sphere_contact, Aabb, BspTree, BvhBuildStrategy, BvhTree, Capsule, ConvexHull, Dop14,
+    Frustum, Obb, SdfGrid, Sphere,
 };
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use mathlib::cg::matrix4f_identity;
@@ -337,8 +340,92 @@ fn bench_ray_polygon_2d(c: &mut Criterion) {
     });
 }
 
+/// All overlapping pairs of 1000 boxes, and updating the tree when they move a little.
+fn bench_bvh_pairs(c: &mut Criterion) {
+    let items = items_1000();
+    let mut tree = BvhTree::build(&items);
+    c.bench_function("bvh_pairs_1000", |b| {
+        b.iter(|| {
+            let mut pairs = 0;
+            tree.for_each_pair(|_, _| pairs += 1);
+            pairs
+        })
+    });
+    c.bench_function("bvh_refit_1000", |b| {
+        b.iter(|| tree.refit(|&i| items[i as usize].1))
+    });
+}
+
+/// The same overlapping boxes with SAT and with GJK + EPA, and a capsule on a box.
+fn bench_contacts(c: &mut Criterion) {
+    let (sin, cos) = 0.3_f32.sin_cos();
+    let flat = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+    let turned = [cos, 0.0, -sin, 0.0, 1.0, 0.0, sin, 0.0, cos];
+    let floor = Obb::new([0.0; 3], [1.0, 0.5, 1.0], flat);
+    let crate_box = Obb::new([0.2, 0.98, 0.1], [0.5; 3], turned);
+    let pill = Capsule::new([-0.4, 0.7, 0.0], [0.4, 0.7, 0.0], 0.21);
+    let mut group = c.benchmark_group("contact");
+    group.bench_function("box_box_sat", |b| {
+        b.iter(|| obb_obb(black_box(&floor), black_box(&crate_box), 0.01))
+    });
+    group.bench_function("box_box_gjk_epa", |b| {
+        b.iter(|| convex_contact(black_box(&floor), black_box(&crate_box), 0.01))
+    });
+    group.bench_function("capsule_box", |b| {
+        b.iter(|| capsule_obb(black_box(&pill), black_box(&floor), 0.01))
+    });
+    group.finish();
+}
+
+fn bench_gjk_distance(c: &mut Criterion) {
+    let points: Vec<[f32; 3]> = (0..64)
+        .map(|i| {
+            let (height, turn) = (1.0 - (2 * i + 1) as f32 / 64.0, 2.4 * i as f32);
+            let r = (1.0 - height * height).sqrt();
+            [r * turn.cos(), height, r * turn.sin()]
+        })
+        .collect();
+    let hull = ConvexHull::new(&points);
+    let ball = Sphere::new([2.5, 0.4, 0.3], 0.5);
+    c.bench_function("gjk_distance_hull_64", |b| {
+        b.iter(|| gjk_distance(black_box(&hull), black_box(&ball)))
+    });
+}
+
+fn bench_kdop(c: &mut Criterion) {
+    let a = Dop14::from_points(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+    let b = a.translated([0.4, 0.2, 0.1]);
+    c.bench_function("kdop14_overlap", |bench| {
+        bench.iter(|| black_box(&a).intersects(black_box(&b)))
+    });
+}
+
+/// A ball against a ring: the formula, and the same ring sampled on a 32³ grid.
+fn bench_sdf(c: &mut Criterion) {
+    let ring = Torus {
+        center: [0.0; 3],
+        major: 1.0,
+        minor: 0.3,
+    };
+    let grid = SdfGrid::sample(&ring, Aabb::new([-1.5; 3], [1.5; 3]), [32; 3]);
+    let ball = Sphere::new([1.0, 0.45, 0.1], 0.2);
+    let mut group = c.benchmark_group("sdf_sphere_contact");
+    group.bench_function("formula", |b| {
+        b.iter(|| sdf_sphere_contact(black_box(&ball), black_box(&ring), 0.01))
+    });
+    group.bench_function("grid", |b| {
+        b.iter(|| sdf_sphere_contact(black_box(&ball), black_box(&grid), 0.01))
+    });
+    group.finish();
+}
+
 criterion_group!(
     benches,
+    bench_bvh_pairs,
+    bench_contacts,
+    bench_gjk_distance,
+    bench_kdop,
+    bench_sdf,
     bench_ray_aabb,
     bench_ray_triangle,
     bench_ray_segment,

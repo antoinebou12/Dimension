@@ -41,7 +41,7 @@ jobs:
         uses: ./.github/actions/rust-setup
 
       - name: Test parse (all formats)
-        run: cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,ply,image,archive"
+        run: cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,image,archive"
 
   test-features:
     runs-on: ubuntu-latest
@@ -59,6 +59,75 @@ jobs:
 
       - name: Test with full feature
         run: cargo test --features full
+
+  # Collision, physics, kinematics, meshes, and the pages that explain them.
+  test-engines:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [collision, physics, kinematics, geometry, learn]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust setup
+        uses: ./.github/actions/rust-setup
+        with:
+          cache-targets: wasm32-unknown-unknown
+
+      - name: Test
+        run: cargo test -p ${{ matrix.crate }}
+
+      - name: Test the JavaScript classes
+        if: matrix.crate != 'learn'
+        run: cargo test -p ${{ matrix.crate }} --features wasm --test wasm
+
+      - name: Test loaded models
+        if: matrix.crate == 'geometry'
+        run: cargo test -p geometry --features parse --test parse
+
+      - name: Clippy
+        run: cargo clippy -p ${{ matrix.crate }} --all-targets --no-deps -- -D warnings
+
+      - name: Check WASM build
+        run: cargo check -p ${{ matrix.crate }} --target wasm32-unknown-unknown
+
+  algorithm-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust setup
+        uses: ./.github/actions/rust-setup
+        with:
+          cache-targets: wasm32-unknown-unknown
+
+      - name: Build WASM
+        run: |
+          cargo build -p learn --profile release-wasm --target wasm32-unknown-unknown
+          cargo build -p mathlib --lib --features "wasm simd gpu" --release --target wasm32-unknown-unknown
+          cargo build -p pointsetregistration --example pointsetregistration_wasm --release --target wasm32-unknown-unknown
+
+      # The tool must have the same version as the library, which the build just wrote to Cargo.lock.
+      - name: Make the JavaScript bindings
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          built=target/wasm32-unknown-unknown
+          wasm-bindgen $built/release-wasm/learn.wasm --out-dir learn/wasm-demo/pkg --target web --out-name learn
+          wasm-bindgen $built/release/mathlib.wasm --out-dir mathlib/demo/wasm-demo/pkg --target web --out-name mathlib
+          wasm-bindgen $built/release/examples/pointsetregistration_wasm.wasm --out-dir pointsetregistration/wasm-demo/pkg --target web --out-name pointsetregistration_wasm
+
+      - name: Test the pages in Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test --project=dimension --project=learn --project=mathlib --project=pointsetregistration
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: algorithm-pages-report
+          path: e2e/playwright-report/
 
   test-gpu:
     runs-on: ubuntu-latest

@@ -1,8 +1,14 @@
-//! Integrator trait and implementations (PBD, XPBD, explicit Euler).
+//! Integrator trait and implementations.
 
-use crate::body_constraint::{PositionalConstraint, RigidContactConstraint};
+use crate::body_constraint::{
+    PositionalConstraint, RevoluteConstraint, RigidContactConstraint, RigidMotorConstraint,
+    RigidSpringConstraint,
+};
 use crate::constraint::Constraint;
 use crate::hooks::SubstepHooks;
+use crate::particle_solver::{ParticleConstraints, ParticleContact};
+use crate::rigid_solver::RigidConstraints;
+use crate::solver::Solver;
 use crate::state::PhysicsState;
 
 /// Integrator for advancing physics state by a time step.
@@ -16,16 +22,14 @@ pub trait Integrator: Send + Sync {
 pub struct PbdIntegrator {
     particle_constraints: Vec<Box<dyn Constraint>>,
     hooks: SubstepHooks,
+    solver: Solver,
 }
 
 impl PbdIntegrator {
     /// Creates a new PBD integrator.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            particle_constraints: Vec::new(),
-            hooks: SubstepHooks::default(),
-        }
+        Self::default()
     }
 
     /// Add a particle constraint.
@@ -41,40 +45,55 @@ impl PbdIntegrator {
 
 impl Integrator for PbdIntegrator {
     fn step(&mut self, state: &mut PhysicsState, dt: f32) {
-        crate::solver::step_xpbd(
-            state,
-            &self.particle_constraints,
-            &mut [],
-            &mut [],
-            dt,
-            &mut self.hooks,
-        );
+        let particles = ParticleConstraints {
+            constraints: &self.particle_constraints,
+            contacts: &[],
+            pairs: &[],
+        };
+        let mut joints = RigidConstraints {
+            balls: &mut [],
+            hinges: &mut [],
+            springs: &mut [],
+            motors: &mut [],
+            contacts: &mut [],
+        };
+        self.solver
+            .step(state, &particles, &mut joints, dt, &mut self.hooks);
     }
 }
 
-/// Full XPBD integrator: particles, rigid bodies, and soft bodies.
+/// Full integrator: particles, rigid bodies, and soft bodies.
+///
+/// It solves the constraints it is given. [`PhysicsWorld`](crate::PhysicsWorld) also finds the
+/// contacts.
 #[derive(Default)]
 pub struct XpbdIntegrator {
     /// Particle-level constraints.
     pub particle_constraints: Vec<Box<dyn Constraint>>,
     /// Rigid body positional constraints (ball joints, etc.).
     pub positional_constraints: Vec<PositionalConstraint>,
+    /// Revolute constraints (hinge joints with angle).
+    pub revolute_constraints: Vec<RevoluteConstraint>,
+    /// Rigid body spring constraints.
+    pub rigid_springs: Vec<RigidSpringConstraint>,
+    /// Rigid body motor constraints.
+    pub rigid_motors: Vec<RigidMotorConstraint>,
     /// Rigid body contact constraints.
     pub rigid_contacts: Vec<RigidContactConstraint>,
+    /// Particles that may touch a rigid body.
+    pub particle_contacts: Vec<ParticleContact>,
+    /// Pairs of particles that may touch each other.
+    pub particle_pairs: Vec<(usize, usize)>,
     /// Substep hooks.
     pub hooks: SubstepHooks,
+    solver: Solver,
 }
 
 impl XpbdIntegrator {
-    /// Creates a new XPBD integrator.
+    /// Creates an integrator without constraints.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            particle_constraints: Vec::new(),
-            positional_constraints: Vec::new(),
-            rigid_contacts: Vec::new(),
-            hooks: SubstepHooks::default(),
-        }
+        Self::default()
     }
 
     /// Add a particle constraint.
@@ -87,24 +106,50 @@ impl XpbdIntegrator {
         self.positional_constraints.push(c);
     }
 
+    /// Add a revolute constraint.
+    pub fn add_revolute_constraint(&mut self, c: RevoluteConstraint) {
+        self.revolute_constraints.push(c);
+    }
+
+    /// Add a rigid body spring constraint.
+    pub fn add_rigid_spring(&mut self, c: RigidSpringConstraint) {
+        self.rigid_springs.push(c);
+    }
+
+    /// Add a rigid body motor constraint.
+    pub fn add_rigid_motor(&mut self, c: RigidMotorConstraint) {
+        self.rigid_motors.push(c);
+    }
+
     /// Clear transient contact constraints.
     pub fn clear_contacts(&mut self) {
         self.rigid_contacts.clear();
+        self.particle_contacts.clear();
+        self.particle_pairs.clear();
     }
 }
 
 impl Integrator for XpbdIntegrator {
     fn step(&mut self, state: &mut PhysicsState, dt: f32) {
-        crate::solver::step_xpbd(
-            state,
-            &self.particle_constraints,
-            &mut self.positional_constraints,
-            &mut self.rigid_contacts,
-            dt,
-            &mut self.hooks,
-        );
+        let particles = ParticleConstraints {
+            constraints: &self.particle_constraints,
+            contacts: &self.particle_contacts,
+            pairs: &self.particle_pairs,
+        };
+        let mut joints = RigidConstraints {
+            balls: &mut self.positional_constraints,
+            hinges: &mut self.revolute_constraints,
+            springs: &mut self.rigid_springs,
+            motors: &mut self.rigid_motors,
+            contacts: &mut self.rigid_contacts,
+        };
+        self.solver
+            .step(state, &particles, &mut joints, dt, &mut self.hooks);
     }
 }
+
+/// Alias for the main integrator.
+pub type VbdIntegrator = XpbdIntegrator;
 
 /// Explicit (semi-implicit) Euler integrator.
 #[derive(Clone, Debug, Default)]

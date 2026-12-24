@@ -1,20 +1,36 @@
-//! Example: create a simple mesh and show voxelization pipeline (voxel module will fill in).
+//! Turns a ring into voxels, fills it, and makes a surface and tetrahedra from it.
+//!
+//! Run with `cargo run -p geometry --example voxelize`.
 
-use geometry::TriMesh;
+use geometry::{flood_fill, marching_cubes, voxelize_mesh, GeometryError, TetMesh, TriMesh};
 
-fn main() {
-    let positions = vec![
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.5, 1.0, 0.0],
-        [0.5, 0.5, 1.0],
-    ];
-    let indices = vec![[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]];
-    let mesh = TriMesh::from_positions_and_indices(positions, indices).unwrap();
+fn main() -> Result<(), GeometryError> {
+    let ring = TriMesh::torus(1.0, 0.4, 48, 24);
     println!(
-        "Mesh: {} vertices, {} triangles",
-        mesh.num_vertices(),
-        mesh.num_triangles()
+        "ring: {} triangles, volume {:.3}",
+        ring.num_triangles(),
+        ring.volume()
     );
-    // When voxel module is ready: voxelize_mesh(&mesh, resolution), flood_fill(), marching_cubes()
+
+    let mut grid = voxelize_mesh(&ring, [40, 14, 40], 0.1)?;
+    println!("surface: {} voxels", grid.count_solid());
+    flood_fill(&mut grid);
+    println!("filled: {} voxels", grid.count_solid());
+
+    let surface = marching_cubes(&grid);
+    println!(
+        "marching cubes: {} triangles, volume {:.3}, closed: {}",
+        surface.num_triangles(),
+        surface.volume(),
+        surface.is_closed()
+    );
+
+    let (positions, solid) = TetMesh::tetrahedralize_surface(&ring, [40, 12, 40], 0.0)?;
+    let volume: f32 = solid.rest_volumes.iter().flatten().sum();
+    println!(
+        "{} tetrahedra on {} points, volume {volume:.3}",
+        solid.num_tets(),
+        positions.len()
+    );
+    Ok(())
 }

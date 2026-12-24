@@ -1,320 +1,242 @@
-//! Shared helpers for building Jacobians/Hessians along a serial chain.
+//! Derivatives of the tip of a chain with respect to its joints.
+//!
+//! Turning a joint about a world axis `w` through `p` moves the tip `e` with velocity
+//! `w × (e − p)`; sliding along `w` moves it with velocity `w`. These are the columns of the
+//! Jacobian. A spherical joint counts as three turns about its own x, y and z axis, one after
+//! the other.
 
-use mathlib::Vector;
+use mathlib::cg::vector3;
 use mathlib::math3d::Vector3f;
-use mathlib::{Matrix, Matrix4f, Storage, transform_vector, vec3_cross_f64, vector3_cross};
+use mathlib::{Matrix, Matrix4f, Quat4f, Storage, Vector, vec3_cross_f64};
 
-use crate::armature::{Armature, JointData, JointVariant};
+use crate::armature::{Armature, JointVariant};
 
-/// Applies a joint-space step to theta using path-to-DFS mapping and world-to-local
-/// conversion for spherical joints. Shared by JacobianIk, HessianIk, and HalleyIk.
-#[allow(clippy::module_name_repetitions)]
-pub fn apply_joint_step(
-    tree: &mathlib::graph::Tree<JointData>,
-    path: &[usize],
-    dof_mapping: &[usize],
-    alpha: f32,
-    d_theta: &[f32],
-    theta_new: &mut [f32],
-) {
-    let mut path_dof_offset = 0;
-    for (path_node_idx, &node_idx) in path.iter().enumerate() {
-        let dof = tree.nodes[node_idx].data.joint.dof_count();
-        if dof == 0 {
-            continue;
+/// One degree of freedom of a chain.
+#[derive(Clone, Copy, Debug)]
+pub struct Dof {
+    /// Velocity of the tip: a column of the position Jacobian.
+    pub column: [f64; 3],
+    /// Axis in world coordinates.
+    pub axis: [f64; 3],
+    /// Slides along the axis instead of turning about it.
+    pub slides: bool,
+}
+
+/// Lists the degrees of freedom from the root to the last node of `path`.
+pub fn path_dofs(armature: &Armature, path: &[usize]) -> Vec<Dof> {
+    let nodes = &armature.tree().nodes;
+    let Some(tip) = path.last().map(|n| origin(&nodes[*n].data.world_transform)) else {
+        return Vec::new();
+    };
+    let mut dofs = Vec::new();
+    for &idx in path {
+        let node = &nodes[idx];
+        let world = &node.data.world_transform;
+        let from = origin(world);
+        let arm = [0, 1, 2].map(|k| tip[k] - from[k]);
+        let mut turn = |x: f32, y: f32, z: f32| {
+            let axis = direction(world, [x, y, z]);
+            dofs.push(Dof {
+                column: vec3_cross_f64(&axis, &arm),
+                axis,
+                slides: false,
+            });
+        };
+        let slide = |x: f32, y: f32, z: f32| {
+            // The offset is applied before the joint's own rotation, so the parent's frame counts.
+            let axis = match node.parent {
+                Some(p) => direction(&nodes[p].data.world_transform, [x, y, z]),
+                None => [x, y, z].map(f64::from),
+            };
+            Dof {
+                column: axis,
+                axis,
+                slides: true,
+            }
+        };
+        match &node.data.joint {
+            JointVariant::Revolute(j) => turn(j.axis.0, j.axis.1, j.axis.2),
+            JointVariant::Revolute2d(_) => turn(0.0, 0.0, 1.0),
+            JointVariant::Spherical(_) => {
+                turn(1.0, 0.0, 0.0);
+                turn(0.0, 1.0, 0.0);
+                turn(0.0, 0.0, 1.0);
+            }
+            JointVariant::Prismatic(j) => dofs.push(slide(j.axis.0, j.axis.1, j.axis.2)),
+            JointVariant::Prismatic2d(j) => dofs.push(slide(j.axis.0, j.axis.1, 0.0)),
+            JointVariant::Fixed(_) | JointVariant::Fixed2d(_) => {}
         }
-        let dfs_start = dof_mapping[path_dof_offset];
-        if dof == 3 && path_node_idx > 0 {
-            let parent_idx = path[path_node_idx - 1];
-            let parent_world = &tree.nodes[parent_idx].data.world_transform;
-            let parent_r_t = parent_world.transpose();
-            let mut d_world = Vector3f::with_capacity(3);
-            d_world.set(0, d_theta[path_dof_offset]);
-            d_world.set(1, d_theta[path_dof_offset + 1]);
-            d_world.set(2, d_theta[path_dof_offset + 2]);
-            let d_local = transform_vector(&parent_r_t, &d_world);
-            for d in 0..3 {
-                if dfs_start + d < theta_new.len() {
-                    theta_new[dfs_start + d] += alpha * d_local.get(d);
-                }
+    }
+    dofs
+}
+
+fn origin(m: &Matrix4f) -> [f64; 3] {
+    [0, 1, 2].map(|k| f64::from(m.get(k, 3)))
+}
+
+fn direction(m: &Matrix4f, v: [f32; 3]) -> [f64; 3] {
+    [0, 1, 2].map(|r| {
+        let sum = m.get(r, 0) * v[0] + m.get(r, 1) * v[1] + m.get(r, 2) * v[2];
+        f64::from(sum)
+    })
+}
+
+/// Position Jacobian (3 rows, one column per degree of freedom).
+pub fn position_jacobian(dofs: &[Dof]) -> Matrix<f64> {
+    let mut jac = Matrix::with_storage(3, dofs.len(), Storage::Column);
+    for (col, dof) in dofs.iter().enumerate() {
+        for (row, value) in dof.column.iter().enumerate() {
+            jac.set(row, col, *value);
+        }
+    }
+    jac
+}
+
+/// Pose Jacobian (6 rows): velocity of the tip, then its angular velocity.
+pub fn pose_jacobian(dofs: &[Dof]) -> Matrix<f64> {
+    let mut jac = Matrix::with_storage(6, dofs.len(), Storage::Column);
+    for (col, dof) in dofs.iter().enumerate() {
+        for row in 0..3 {
+            jac.set(row, col, dof.column[row]);
+            jac.set(row + 3, col, if dof.slides { 0.0 } else { dof.axis[row] });
+        }
+    }
+    jac
+}
+
+/// Second derivative of the tip position with respect to two degrees of freedom.
+///
+/// The one closer to the root carries the motion of the other along: `w × column`.
+pub fn curvature(dofs: &[Dof], i: usize, j: usize) -> [f64; 3] {
+    let (near, far) = (&dofs[i.min(j)], &dofs[i.max(j)]);
+    if near.slides {
+        [0.0; 3]
+    } else {
+        vec3_cross_f64(&near.axis, &far.column)
+    }
+}
+
+/// Pose Jacobian after a step, to first order in the step.
+pub fn pose_jacobian_after(dofs: &[Dof], step: &Vector<f64>) -> Matrix<f64> {
+    let mut jac = pose_jacobian(dofs);
+    for k in 0..dofs.len() {
+        for i in 0..dofs.len() {
+            let bend = curvature(dofs, i, k);
+            // Turning about an ancestor also turns the axis of joint k.
+            let tilt = if i < k && !dofs[i].slides && !dofs[k].slides {
+                vec3_cross_f64(&dofs[i].axis, &dofs[k].axis)
+            } else {
+                [0.0; 3]
+            };
+            for row in 0..3 {
+                jac.set(row, k, jac.get(row, k) + step.get(i) * bend[row]);
+                jac.set(row + 3, k, jac.get(row + 3, k) + step.get(i) * tilt[row]);
+            }
+        }
+    }
+    jac
+}
+
+/// Joint state, in the order of [`Armature::pack`], after moving the joints of `path` by
+/// `alpha · step`. Limits are applied by [`Armature::unpack`].
+pub fn stepped(
+    armature: &Armature,
+    path: &[usize],
+    theta: &[f32],
+    step: &Vector<f64>,
+    alpha: f32,
+) -> Vec<f32> {
+    let mut out = theta.to_vec();
+    let mapping = armature.path_to_dfs_dof_mapping(path);
+    let mut at = 0;
+    for &idx in path {
+        let joint = &armature.tree().nodes[idx].data.joint;
+        let dof = joint.dof_count();
+        let by = |k: usize| alpha * step.get(at + k) as f32;
+        if let JointVariant::Spherical(_) = joint {
+            let start = mapping[at];
+            let v = &theta[start..start + 3];
+            let mut q = turn(vector3(v[0], v[1], v[2]));
+            for (k, axis) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+                .iter()
+                .enumerate()
+            {
+                let [x, y, z] = axis.map(|c: f32| c * by(k));
+                q = q * turn(vector3(x, y, z));
+            }
+            let v = q.normalize().to_scaled_axis();
+            for k in 0..3 {
+                out[start + k] = v.get(k);
             }
         } else {
-            for d in 0..dof {
-                if dfs_start + d < theta_new.len() && path_dof_offset + d < d_theta.len() {
-                    theta_new[dfs_start + d] += alpha * d_theta[path_dof_offset + d];
-                }
+            for k in 0..dof {
+                out[mapping[at + k]] += by(k);
             }
         }
-        path_dof_offset += dof;
+        at += dof;
     }
-}
-
-/// World-space origin extracted from a transform matrix.
-#[must_use]
-pub fn world_position(transform: &Matrix4f) -> Vector3f {
-    let mut out = Vector3f::with_capacity(3);
-    out.set(0, transform.get(0, 3));
-    out.set(1, transform.get(1, 3));
-    out.set(2, transform.get(2, 3));
     out
 }
 
-/// World-space direction (ignores translation) for a local axis.
-#[must_use]
-pub fn world_direction(transform: &Matrix4f, axis: &Vector3f) -> Vector3f {
-    transform_vector(transform, axis)
-}
-
-/// Builds the 6×N geometric Jacobian (linear rows first, angular rows second) and a
-/// parallel vector indicating whether each DOF is prismatic.
-#[must_use]
-pub fn build_geometric_jacobian(
-    armature: &Armature,
-    path: &[usize],
-    end_effector_pos: &Vector3f,
-) -> (Matrix<f64>, Vec<bool>) {
-    let dof_total: usize = path
-        .iter()
-        .map(|&i| armature.tree().nodes[i].data.joint.dof_count())
-        .sum();
-    let mut jac = Matrix::with_storage(6, dof_total, Storage::Column);
-    jac.set_zero();
-    let mut is_prismatic = Vec::with_capacity(dof_total);
-    let mut col = 0;
-
-    for &idx in path {
-        let node = &armature.tree().nodes[idx];
-        let joint_pos = world_position(&node.data.world_transform);
-        let r = diff(end_effector_pos, &joint_pos);
-        match &node.data.joint {
-            JointVariant::Revolute(rev) => {
-                let axis_local = vector_from_tuple(rev.axis);
-                let axis_world = world_direction(&node.data.world_transform, &axis_local);
-                let col_vec = vector3_cross(&axis_world, &r);
-                set_column(&mut jac, col, &col_vec, &axis_world);
-                is_prismatic.push(false);
-                col += 1;
-            }
-            JointVariant::Prismatic(prism) => {
-                let axis_local = vector_from_tuple(prism.axis);
-                let axis_world = world_direction(&node.data.world_transform, &axis_local);
-                set_prismatic_column(&mut jac, col, &axis_world);
-                is_prismatic.push(true);
-                col += 1;
-            }
-            JointVariant::Spherical(_) => {
-                for &(ax, ay, az) in &[(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)] {
-                    let axis_local = vector3(ax, ay, az);
-                    let axis_world = world_direction(&node.data.world_transform, &axis_local);
-                    let col_vec = vector3_cross(&axis_world, &r);
-                    set_column(&mut jac, col, &col_vec, &axis_world);
-                    is_prismatic.push(false);
-                    col += 1;
-                }
-            }
-            JointVariant::Revolute2d(_) => {
-                let axis = vector3(0.0, 0.0, 1.0);
-                let axis_world = world_direction(&node.data.world_transform, &axis);
-                let col_vec = vector3_cross(&axis_world, &r);
-                set_column(&mut jac, col, &col_vec, &axis_world);
-                is_prismatic.push(false);
-                col += 1;
-            }
-            JointVariant::Prismatic2d(prism) => {
-                let axis = vector3(prism.axis.0, prism.axis.1, 0.0);
-                let axis_world = world_direction(&node.data.world_transform, &axis);
-                set_prismatic_column(&mut jac, col, &axis_world);
-                is_prismatic.push(true);
-                col += 1;
-            }
-            JointVariant::Fixed(_) | JointVariant::Fixed2d(_) => {}
-        }
+fn turn(scaled_axis: Vector3f) -> Quat4f {
+    let angle = scaled_axis.norm();
+    if angle < 1e-12 {
+        return Quat4f::identity();
     }
-
-    (jac, is_prismatic)
+    Quat4f::from_axis_angle(&(1.0 / angle * &scaled_axis), angle)
 }
 
-/// Builds the 3×N position Jacobian, world-space axes per DOF (for Hessian K term), and
-/// whether each DOF is prismatic. Used by HessianIk (Erleben & Andrews, MIG 2017).
+/// Solves for a step that does not push joints beyond their limits.
 ///
-/// - J_col = axis_world × (ee_pos - joint_pos) for revolute/spherical; axis_world for prismatic.
-/// - axes[j] = world-space axis for DOF j (zero for prismatic when computing K; stored for consistency).
-#[must_use]
-pub fn build_position_jacobian_and_axes(
+/// `solve` gets the degrees of freedom that may not move and returns a step. Joints that sit at
+/// a limit and want to leave their range are blocked, and the others make up for them.
+pub fn step_within_limits(
     armature: &Armature,
     path: &[usize],
-    end_effector_pos: &Vector3f,
-) -> (Matrix<f64>, Vec<[f64; 3]>, Vec<bool>) {
-    let dof_total: usize = path
-        .iter()
-        .map(|&i| armature.tree().nodes[i].data.joint.dof_count())
-        .sum();
-    let mut jac = Matrix::with_storage(3, dof_total, Storage::Column);
-    jac.set_zero();
-    let mut axes = Vec::with_capacity(dof_total);
-    let mut is_prismatic = Vec::with_capacity(dof_total);
-    let mut col = 0;
-
+    mut solve: impl FnMut(&[bool]) -> Option<Vector<f64>>,
+) -> Option<Vector<f64>> {
+    // Room to move down and up. Only hinges have limits.
+    let mut room = Vec::new();
     for &idx in path {
-        let node = &armature.tree().nodes[idx];
-        let joint_pos = world_position(&node.data.world_transform);
-        let r = diff(end_effector_pos, &joint_pos);
-        match &node.data.joint {
-            JointVariant::Revolute(rev) => {
-                let axis_local = vector_from_tuple(rev.axis);
-                let axis_world = world_direction(&node.data.world_transform, &axis_local);
-                let col_vec = vector3_cross(&axis_world, &r);
-                set_position_column(&mut jac, col, &col_vec);
-                axes.push([
-                    axis_world.get(0) as f64,
-                    axis_world.get(1) as f64,
-                    axis_world.get(2) as f64,
-                ]);
-                is_prismatic.push(false);
-                col += 1;
+        let joint = &armature.tree().nodes[idx].data.joint;
+        let hinge = match joint {
+            JointVariant::Revolute(j) => Some((j.angle, j.angle_min, j.angle_max)),
+            JointVariant::Revolute2d(j) => Some((j.angle, j.angle_min, j.angle_max)),
+            _ => None,
+        };
+        let free = (f32::INFINITY, f32::INFINITY);
+        room.extend(match hinge {
+            Some((a, min, max)) => vec![(
+                min.map_or(f32::INFINITY, |m| a - m),
+                max.map_or(f32::INFINITY, |m| m - a),
+            )],
+            None => vec![free; joint.dof_count()],
+        });
+    }
+    let mut blocked = vec![false; room.len()];
+    loop {
+        let step = solve(&blocked)?;
+        let mut changed = false;
+        for (i, (down, up)) in room.iter().enumerate() {
+            let s = step.get(i);
+            if !blocked[i] && ((*down <= 1e-6 && s < 0.0) || (*up <= 1e-6 && s > 0.0)) {
+                blocked[i] = true;
+                changed = true;
             }
-            JointVariant::Prismatic(prism) => {
-                let axis_local = vector_from_tuple(prism.axis);
-                let axis_world = world_direction(&node.data.world_transform, &axis_local);
-                set_position_column(&mut jac, col, &axis_world);
-                axes.push([0.0, 0.0, 0.0]);
-                is_prismatic.push(true);
-                col += 1;
-            }
-            JointVariant::Spherical(_) => {
-                for &(ax, ay, az) in &[(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)] {
-                    let axis_local = vector3(ax, ay, az);
-                    let axis_world = world_direction(&node.data.world_transform, &axis_local);
-                    let col_vec = vector3_cross(&axis_world, &r);
-                    set_position_column(&mut jac, col, &col_vec);
-                    axes.push([
-                        axis_world.get(0) as f64,
-                        axis_world.get(1) as f64,
-                        axis_world.get(2) as f64,
-                    ]);
-                    is_prismatic.push(false);
-                    col += 1;
-                }
-            }
-            JointVariant::Revolute2d(_) => {
-                let axis = vector3(0.0, 0.0, 1.0);
-                let axis_world = world_direction(&node.data.world_transform, &axis);
-                let col_vec = vector3_cross(&axis_world, &r);
-                set_position_column(&mut jac, col, &col_vec);
-                axes.push([
-                    axis_world.get(0) as f64,
-                    axis_world.get(1) as f64,
-                    axis_world.get(2) as f64,
-                ]);
-                is_prismatic.push(false);
-                col += 1;
-            }
-            JointVariant::Prismatic2d(prism) => {
-                let axis = vector3(prism.axis.0, prism.axis.1, 0.0);
-                let axis_world = world_direction(&node.data.world_transform, &axis);
-                set_position_column(&mut jac, col, &axis_world);
-                axes.push([0.0, 0.0, 0.0]);
-                is_prismatic.push(true);
-                col += 1;
-            }
-            JointVariant::Fixed(_) | JointVariant::Fixed2d(_) => {}
+        }
+        if !changed {
+            return Some(step);
         }
     }
-
-    (jac, axes, is_prismatic)
 }
 
-fn set_position_column(jac: &mut Matrix<f64>, col: usize, v: &Vector3f) {
-    for row in 0..3 {
-        jac.set(row, col, v.get(row) as f64);
+/// Copy of `jac` without the columns of blocked joints and with its first `rows` rows only.
+pub fn restricted(jac: &Matrix<f64>, blocked: &[bool], rows: usize) -> Matrix<f64> {
+    let mut out = Matrix::with_storage(rows, jac.cols(), Storage::Column);
+    for (col, blocked) in blocked.iter().enumerate() {
+        for row in 0..rows {
+            out.set(row, col, if *blocked { 0.0 } else { jac.get(row, col) });
+        }
     }
-}
-
-fn diff(a: &Vector3f, b: &Vector3f) -> Vector3f {
-    let mut out = Vector3f::with_capacity(3);
-    out.set(0, a.get(0) - b.get(0));
-    out.set(1, a.get(1) - b.get(1));
-    out.set(2, a.get(2) - b.get(2));
     out
-}
-
-fn vector_from_tuple(axis: (f32, f32, f32)) -> Vector3f {
-    vector3(axis.0, axis.1, axis.2)
-}
-
-fn vector3(x: f32, y: f32, z: f32) -> Vector3f {
-    let mut v = Vector3f::with_capacity(3);
-    v.set(0, x);
-    v.set(1, y);
-    v.set(2, z);
-    v
-}
-
-fn set_column(jac: &mut Matrix<f64>, col: usize, linear: &Vector3f, angular: &Vector3f) {
-    for row in 0..3 {
-        jac.set(row, col, linear.get(row) as f64);
-        jac.set(row + 3, col, angular.get(row) as f64);
-    }
-}
-
-fn set_prismatic_column(jac: &mut Matrix<f64>, col: usize, axis_world: &Vector3f) {
-    for row in 0..3 {
-        jac.set(row, col, axis_world.get(row) as f64);
-        jac.set(row + 3, col, 0.0);
-    }
-}
-
-/// Adds the Hessian product `H * step` into `out`, starting from `jacobian`.
-pub fn hessian_product(
-    jacobian: &Matrix<f64>,
-    step: &Vector<f64>,
-    is_prismatic: &[bool],
-    out: &mut Matrix<f64>,
-) {
-    out.copy_from(jacobian);
-    let dof = jacobian.cols();
-    assert_eq!(dof, step.rows());
-    assert_eq!(is_prismatic.len(), dof);
-
-    for k in 0..dof {
-        let jvk = column_segment(jacobian, k, 0);
-        let jwk = column_segment(jacobian, k, 3);
-
-        for i in 0..k {
-            if !is_prismatic[i] {
-                let jwi = column_segment(jacobian, i, 3);
-                if !is_prismatic[k] {
-                    let rot = vec3_cross_f64(&jwi, &jwk);
-                    add_segment(out, k, 3, &(scale(&rot, step.get(i))));
-                }
-                let trans = vec3_cross_f64(&jwi, &jvk);
-                add_segment(out, k, 0, &(scale(&trans, step.get(i))));
-                add_segment(out, i, 0, &(scale(&trans, step.get(k))));
-            }
-        }
-
-        if !is_prismatic[k] {
-            let diag = vec3_cross_f64(&jwk, &jvk);
-            add_segment(out, k, 0, &(scale(&diag, step.get(k))));
-        }
-    }
-}
-
-fn column_segment(matrix: &Matrix<f64>, col: usize, row_offset: usize) -> [f64; 3] {
-    [
-        matrix.get(row_offset, col),
-        matrix.get(row_offset + 1, col),
-        matrix.get(row_offset + 2, col),
-    ]
-}
-
-fn add_segment(matrix: &mut Matrix<f64>, col: usize, row_offset: usize, value: &[f64; 3]) {
-    for (r, &v) in value.iter().enumerate() {
-        let current = matrix.get(row_offset + r, col);
-        matrix.set(row_offset + r, col, current + v);
-    }
-}
-
-fn scale(v: &[f64; 3], s: f64) -> [f64; 3] {
-    [v[0] * s, v[1] * s, v[2] * s]
 }

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D — Point cloud alignment</title>
+  <meta name="description" content="ICP moves one set of 3D points onto another, step by step.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../mathlib/demo.css">
+  <link rel="stylesheet" href="../learn/style.css">
+</head>
+<body>
+  <h1>3D — Point cloud alignment</h1>
+  <p class="subtitle">ICP moves one set of points onto another. <a href="../index.html#scenes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <p>Two scans of the same thing never lie exactly on top of each other. <dfn>Iterative closest point</dfn> (ICP) finds the turn and the shift between them. It does not know which points belong together, so it guesses, moves, and guesses again.</p>
+    <div class="demo" id="icp"></div>
+  </section>
+
+  <section class="section">
+    <h2>How it works</h2>
+    <p><b>Find partners.</b> Each orange point takes the closest blue point as its partner.</p>
+    <p><b>Move.</b> Of all turns and shifts, one brings the partners closest together. It comes directly from the SVD of a 3 × 3 matrix, without trial and error.</p>
+    <p><b>Repeat</b> until nothing changes. ICP only finds the way if the start is roughly right: turn the scan far enough and it settles in a wrong place.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>pointsetregistration::IcpDemoState</code></p>
+  </section>
+
+  <script src="../mathlib/theme.js"></script>
+  <script type="module" src="icp.js"></script>
+</body>
+</html>

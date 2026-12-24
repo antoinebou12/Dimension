@@ -67,6 +67,56 @@ fn armature_2d_forward_kinematics() {
 }
 
 #[test]
+fn fk_two_link_revolute_known_angles() {
+    // Two-link revolute chain: root at origin, link 1 along X, link 2 along X from link 1 tip.
+    // Joint 0: revolute about Y, angle 0 -> link 1 at (1,0,0).
+    // Joint 1: revolute about Y, angle 0 -> link 2 tip at (2,0,0).
+    // Set joint 0 to 90° (std::f32::consts::FRAC_PI_2): link 1 tip at (0,0,-1).
+    // Set joint 1 to 0: end-effector at (0,0,-2).
+    let root = JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+        vec3(0.0, 0.0, 0.0),
+        (0.0, 1.0, 0.0),
+        std::f32::consts::FRAC_PI_2,
+    )));
+    let mut arm = Armature::new(root);
+    arm.add_child(
+        0,
+        1,
+        JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+            vec3(1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            0.0,
+        ))),
+    );
+    arm.add_child(
+        1,
+        2,
+        JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+            vec3(1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            0.0,
+        ))),
+    );
+    arm.update_kinematics();
+    let ee = arm.end_effector_position(2);
+    assert!(
+        (ee.get(0) - 0.0).abs() < 1e-4,
+        "ee.x should be ~0, got {}",
+        ee.get(0)
+    );
+    assert!(
+        (ee.get(1) - 0.0).abs() < 1e-4,
+        "ee.y should be ~0, got {}",
+        ee.get(1)
+    );
+    assert!(
+        (ee.get(2) + 2.0).abs() < 1e-4,
+        "ee.z should be ~-2, got {}",
+        ee.get(2)
+    );
+}
+
+#[test]
 fn jacobian_ik_reaches_target() {
     // Single-link arm: one revolute at origin, link length 1. Can reach any point on unit circle.
     let root = JointData::new(JointVariant::Revolute2d(Revolute2dJoint::at(0.0, 0.0, 0.0)));
@@ -400,7 +450,8 @@ fn ccd_ik_spherical_reaches_target() {
 
 #[test]
 fn fabrik_sqp_ik_reaches_target() {
-    // 3-link revolute chain; target within reach. FabrikSqp should reach target.
+    // 3-link revolute chain that moves in the plane y = 0. The target is 0.2 off that plane, so
+    // 0.2 is the best possible error.
     let root = JointData::new(JointVariant::Revolute(RevoluteJoint::new(
         vec3(0.0, 0.0, 0.0),
         (0.0, 1.0, 0.0),
@@ -427,8 +478,8 @@ fn fabrik_sqp_ik_reaches_target() {
         .with_tolerance(1e-4)
         .solve();
     assert!(
-        err < 0.2,
-        "FabrikSqp IK error {} should be < 0.2 for revolute chain",
+        (err - 0.2).abs() < 1e-3,
+        "FabrikSqp IK error {} should be 0.2 for revolute chain",
         err
     );
     arm.update_kinematics();

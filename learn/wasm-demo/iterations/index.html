@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics — Iterations and substeps</title>
+  <meta name="description" content="What more work per step buys, for each rigid solver.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics — Iterations and substeps</h1>
+  <p class="subtitle">What more work per step buys, for each rigid solver. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Rigid bodies</div>
+    <h2><span class="badge">1</span> Give the solver more passes</h2>
+    <p>All three solvers repeat their pass over the rules, because fixing one contact disturbs its neighbors. More iterations bring them closer to the exact answer. The alternative is to cut the step into smaller <dfn>substeps</dfn> and do less work in each.</p>
+    <div class="demo" data-demo="iterations"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Why substeps usually win</h2>
+    <p>For the same number of passes, many substeps usually win by a wide margin. In a shorter step gravity adds less error, and that error shrinks with the square of the step length. The bars compare the ways to spend the same budget.</p>
+    <p>AVBD is the exception. Its rules get stiffer from iteration to iteration, so it needs several of them, and its defaults are 2 substeps with 12 iterations each.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::PhysicsConfig</code></p>
+    <ul class="sources">
+      <li>Macklin et al., <a href="https://mmacklin.com/smallsteps.pdf">Small steps in physics simulation</a>, 2019</li>
+      <li>Catto, <a href="https://box2d.org/posts/2024/02/solver2d/">Solver2D</a>, 2024</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../solvers/">← Rigid solvers</a>
+    <a href="../soft/">Soft bodies →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

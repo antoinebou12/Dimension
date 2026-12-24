@@ -1,52 +1,82 @@
-//! Convert BVH motion-capture data to kinematics Armature (hierarchy from offsets).
-//!
-//! Enabled with the `bvh` feature. Uses fixed joints for each BVH joint so the
-//! skeleton matches the BVH hierarchy and link lengths; scale factor 0.01 (cm → m).
+//! Turns the skeleton of a BVH motion capture file into an [`Armature`] that the solvers can move.
 
-#[cfg(feature = "bvh")]
-use kinematics::{Armature, FixedJoint, JointData, JointVariant};
-#[cfg(feature = "bvh")]
+use kinematics::{Armature, FixedJoint, JointData, JointVariant, SphericalJoint};
 use mathlib::cg::vector3;
+use mathlib::{Quat4f, Vector3f};
+use parse::bvh::{BvhData, BvhJoint};
 
-/// Scale factor from BVH units (often cm) to demo scale (m).
+/// Meters per BVH unit. Most files use centimeters.
 const BVH_SCALE: f32 = 0.01;
 
-/// Builds a kinematics `Armature` from parsed BVH data (hierarchy only; T-pose from offsets).
+fn joint_data(joint: &BvhJoint) -> JointData {
+    let [x, y, z] = [0, 1, 2].map(|i| joint.offset.get(i) * BVH_SCALE);
+    let offset: Vector3f = vector3(x, y, z);
+    // The end of a hand or foot has no motion of its own.
+    JointData::new(if joint.end_site {
+        JointVariant::Fixed(FixedJoint::new(offset, (0.0, 0.0, 0.0)))
+    } else {
+        JointVariant::Spherical(SphericalJoint::new(offset, Quat4f::identity()))
+    })
+}
+
+/// Builds an armature with one ball joint per BVH joint, in the rest pose of the file.
 ///
-/// Each BVH joint becomes a fixed joint with the joint's offset (scaled by `BVH_SCALE`).
-/// End sites are included as zero-length links so the chain length is correct.
-#[cfg(feature = "bvh")]
+/// Returns `None` if there are no joints or a joint comes before its parent.
 #[must_use]
-pub fn armature_from_bvh(bvh: &parse::bvh::BvhData) -> Option<Armature> {
-    let joints = &bvh.joints;
-    if joints.is_empty() {
-        return None;
-    }
-    let root_offset = &joints[0].offset;
-    let root_trans = vector3(
-        root_offset.get(0) * BVH_SCALE,
-        root_offset.get(1) * BVH_SCALE,
-        root_offset.get(2) * BVH_SCALE,
-    );
-    let root = JointData::new(JointVariant::Fixed(FixedJoint::new(
-        root_trans,
-        (0.0, 0.0, 0.0),
-    )));
-    let mut armature = Armature::new(root);
-    for (i, bvh_joint) in joints.iter().enumerate().skip(1) {
-        let parent = bvh_joint.parent as usize;
-        if parent >= i {
-            return None;
-        }
-        let off = &bvh_joint.offset;
-        let trans = vector3(
-            off.get(0) * BVH_SCALE,
-            off.get(1) * BVH_SCALE,
-            off.get(2) * BVH_SCALE,
-        );
-        let data = JointData::new(JointVariant::Fixed(FixedJoint::new(trans, (0.0, 0.0, 0.0))));
-        armature.add_child(parent, i, data);
+pub fn armature_from_bvh(bvh: &BvhData) -> Option<Armature> {
+    let (root, others) = bvh.joints.split_first()?;
+    let mut armature = Armature::new(joint_data(root));
+    for (i, joint) in (1..).zip(others) {
+        let parent = usize::try_from(joint.parent).ok().filter(|&p| p < i)?;
+        armature.add_child(parent, i, joint_data(joint));
     }
     armature.update_kinematics();
     Some(armature)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kinematics::FabrikIk;
+
+    const ARM: &str = "HIERARCHY
+ROOT Shoulder
+{
+  OFFSET 0 0 0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Elbow
+  {
+    OFFSET 0 100 0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    End Site
+    {
+      OFFSET 0 100 0
+    }
+  }
+}
+MOTION
+Frames: 1
+Frame Time: 0.033333
+0 0 0 0 0 0 0 0 0
+";
+
+    #[test]
+    fn a_loaded_arm_reaches_a_target() {
+        let bvh = parse::bvh::parse_str(ARM).unwrap();
+        let mut arm = armature_from_bvh(&bvh).unwrap();
+        let hand = arm.tree().num_nodes() - 1;
+        assert!((arm.end_effector_position(hand).get(1) - 2.0).abs() < 1e-5);
+
+        let target = vector3(1.0, 0.8, 0.3);
+        FabrikIk::new(&mut arm, hand, target.clone()).solve();
+        let left = &arm.end_effector_position(hand) - &target;
+        assert!(left.norm() < 1e-2, "{} m away", left.norm());
+    }
+
+    #[test]
+    fn a_file_without_joints_gives_no_arm() {
+        let mut bvh = parse::bvh::parse_str(ARM).unwrap();
+        bvh.joints.clear();
+        assert!(armature_from_bvh(&bvh).is_none());
+    }
 }

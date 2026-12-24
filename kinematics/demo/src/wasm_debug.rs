@@ -61,6 +61,7 @@ pub fn set_debug_kinematics(enabled: bool) {
 }
 
 /// Return whether debug logging is enabled.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[must_use]
 pub fn get_debug_kinematics() -> bool {
     #[cfg(target_arch = "wasm32")]

@@ -1,6 +1,6 @@
 //! WASM platform: canvas, requestAnimationFrame, geometry scene, orbit + zoom.
 
-use crate::scene::build_geometry_scene;
+use crate::scene::{build_geometry_scene, look_at_scene};
 use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -82,7 +82,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
-                let _ = build_geometry_scene(eng.world_mut());
+                look_at_scene(eng.camera_mut());
+                build_geometry_scene(eng.world_mut());
                 let _ = eng.enable_ui();
                 if let Some(ui) = eng.ui.as_mut() {
                     ui.set_theme(render::Theme::dark());

@@ -20,7 +20,7 @@ path = "src/lib.rs"
 default = []
 simd = ["mathlib/simd", "collision/simd"]
 parallel = ["mathlib/parallel", "dep:par-core", "dep:par-iter"]
-wasm = ["dep:wasm-bindgen", "mathlib/wasm"]
+wasm = ["dep:wasm-bindgen"]
 gpu = ["dep:wgpu"]
 parse = ["dep:parse"]
 
@@ -35,6 +35,16 @@ parse = { path = "../parse", optional = true, default-features = false }
 
 [dev-dependencies]
 criterion = "0.5"
+
+[[test]]
+name = "parse"
+path = "tests/parse.rs"
+required-features = ["parse"]
+
+[[test]]
+name = "wasm"
+path = "tests/wasm.rs"
+required-features = ["wasm"]
 
 [[bench]]
 name = "geometry"

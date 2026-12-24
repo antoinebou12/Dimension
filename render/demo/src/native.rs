@@ -245,8 +245,7 @@ impl ApplicationHandler for RenderApp {
                             }
                         }
                     }
-                    let is_click = self.mouse_down_pos.zip(self.cursor_position).map_or(
-                        false,
+                    let is_click = self.mouse_down_pos.zip(self.cursor_position).is_some_and(
                         |((dx, dy), (x, y))| {
                             let dist_sq = (x - dx).powi(2) + (y - dy).powi(2);
                             dist_sq <= PICK_CLICK_THRESHOLD_PX * PICK_CLICK_THRESHOLD_PX

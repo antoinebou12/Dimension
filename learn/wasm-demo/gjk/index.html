@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collision — GJK and EPA</title>
+  <meta name="description" content="Distance and depth of any two convex shapes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Collision — GJK and EPA</h1>
+  <p class="subtitle">Distance and depth of any two convex shapes. <a href="../../index.html#collision">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Narrow phase</div>
+    <h2><span class="badge">1</span> Walk toward the origin</h2>
+    <p>For most convex shapes there is no short list of axes. <dfn>GJK</dfn> needs only one thing from a shape: its farthest point in a direction. It works on the <dfn>Minkowski difference</dfn>, the set of all points of A minus all points of B. That set contains the origin exactly when the shapes overlap, and otherwise its distance to the origin is the distance between the shapes.</p>
+    <p>GJK never builds that set. It keeps a few of its corners and walks toward the origin. Drag the shapes apart and together, and follow the steps on the right.</p>
+    <div class="demo" data-demo="gjk"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> How deep is the overlap?</h2>
+    <p>If the origin is inside, GJK stops, because it cannot tell how deep the overlap is. Then <dfn>EPA</dfn> takes over. It starts with the small polygon that GJK found, looks for the side closest to the origin, and pushes that side outward. When it cannot be pushed any farther, it is the true border, and its distance is the depth.</p>
+    <p>Balls and capsules are treated as a point or a segment with a rounding radius. As long as only the rounding overlaps, GJK alone finds the contact.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>collision::gjk_distance</code>, <code>collision::convex_contact</code></p>
+    <ul class="sources">
+      <li>Gilbert, Johnson, Keerthi, <a href="https://doi.org/10.1109/56.2083">A fast procedure for computing the distance between complex objects</a>, 1988</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../sat/">← Separating axes</a>
+    <a href="../contacts/">Simple shapes →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

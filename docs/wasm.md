@@ -28,6 +28,10 @@ From the repo root you can use:
 - `just test-wasm` — runs the wasm **test target** (native host, not in Node)
 - `just build-wasm-simd` — wasm + SIMD
 
+## SIMD
+
+[.cargo/config.toml](../.cargo/config.toml) turns on `simd128` for every wasm32 build, so the compiler computes four numbers at a time where it can. The feature `simd` adds the hand-written loops based on `wide`, which need this setting too. Browsers have it since Chrome 91, Firefox 89 and Safari 16.4. If you set `RUSTFLAGS` yourself, it replaces this file: add `-C target-feature=+simd128` to it.
+
 ## Running WASM tests (Node)
 
 Integration tests under `mathlib/tests/wasm/` are compiled and run on the **native** host by default:
@@ -43,7 +47,7 @@ To run the same tests in a Node.js environment (wasm-bindgen-test), you would us
 When built with the `gpu` feature, mathlib can use WebGPU (via wgpu) for f32 matrix multiplication, matrix-vector product, vector dot product, norm, element-wise add/sub/mul/div, scalar scale, axpy, abs, sqrt, and sparse SpMV on the GPU.
 
 - **Native:** Call `mathlib::gpu::init_blocking()` once before using `Matrix<f32> * Matrix<f32>`, `Matrix<f32> * Vector<f32>`, `s * Matrix<f32>`, `s * Vector<f32>`, `SparseMatrixCRS<f32> * Vector<f32>`, `Vector<f32>::dot`, `Vector<f32>::norm`, `A + B`, or `A - B`. If initialization succeeds, those operations will use the GPU when applicable (matmul and matvec require column-major; dot/norm work for vectors up to 65536 elements).
-- **WASM:** The demo and JS must call `initGpuAsync()` (returns a Promise) and await it before relying on GPU. Async GPU bindings include `matmulF32GpuAsync`, `dotF32GpuAsync`, `normF32GpuAsync`, `matvecF32GpuAsync`, and **PCA transform** via `WasmPca.prototype.transformF32GpuAsync(data: WasmMatrix32)` (returns a Promise resolving to the projected matrix or `null` if GPU is unavailable; fall back to sync `transform()` with f64 data). SVD and PCA **fit** remain CPU-only; full GPU SVD is future work. The synchronous `*` operator and dot/norm use CPU on wasm; use the async variants for GPU-accelerated results. The demo shows a "Backend: CPU" / "Backend: GPU" label and an "Init GPU" button when built with `wasm gpu`.
+- **WASM:** The demo and JS must call `initGpuAsync()` (returns a Promise) and await it before relying on GPU. Async GPU bindings include `matmulF32GpuAsync`, `dotF32GpuAsync`, `normF32GpuAsync`, `matvecF32GpuAsync`, and **PCA transform** via `WasmPca.prototype.transformF32GpuAsync(data: WasmMatrix32)` (returns a Promise resolving to the projected matrix or `null` if GPU is unavailable; fall back to sync `transform()` with f64 data). SVD and PCA **fit** remain CPU-only; full GPU SVD is future work. The synchronous `*` operator and dot/norm use CPU on wasm; use the async variants for GPU-accelerated results. The demos start the GPU by themselves when built with `wasm gpu`.
 
 Build with GPU for the web demo:
 

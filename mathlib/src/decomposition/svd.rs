@@ -39,10 +39,19 @@ use crate::matrix::Matrix;
 use crate::types::Storage;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 fn sign_svd(a: f64, b: f64) -> f64 {
     if b > 0.0 { a.abs() } else { -a.abs() }
+}
+
+/// Applies a Givens rotation to columns `p` and `q` of `m`.
+fn rotate_columns(m: &mut Matrix<f64>, p: usize, q: usize, c: f64, s: f64) {
+    for row in 0..m.rows() {
+        let (x, y) = (m.get(row, p), m.get(row, q));
+        m.set(row, p, x * c + y * s);
+        m.set(row, q, y * c - x * s);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -246,8 +255,108 @@ impl Svd {
             self.u.set(i, i, self.u.get(i, i) + 1.0);
         }
 
+        self.diagonalize(&mut rv1, anorm);
         self.reorder();
         info!("svd decompose ok");
+    }
+
+    /// Second phase of Golub–Reinsch: drives the superdiagonal `rv1` of the bidiagonal matrix to
+    /// zero with implicitly shifted QR sweeps, which leaves the singular values in `sigma`.
+    fn diagonalize(&mut self, rv1: &mut Vector<f64>, anorm: f64) {
+        const MAX_SWEEPS: usize = 60;
+        let tiny = f64::EPSILON * anorm;
+        for k in (0..self.u.cols()).rev() {
+            for sweep in 0..=MAX_SWEEPS {
+                // Find the start `l` of the unreduced block that ends at `k`.
+                let mut l = k;
+                let mut cancel = false;
+                while l > 0 && rv1.get(l).abs() > tiny {
+                    if self.sigma.get(l - 1).abs() <= tiny {
+                        cancel = true;
+                        break;
+                    }
+                    l -= 1;
+                }
+                if cancel {
+                    self.cancel_superdiagonal(rv1, l, k, tiny);
+                }
+                if l == k {
+                    if self.sigma.get(k) < 0.0 {
+                        self.sigma.set(k, -self.sigma.get(k));
+                        for j in 0..self.v.rows() {
+                            self.v.set(j, k, -self.v.get(j, k));
+                        }
+                    }
+                    break;
+                }
+                if sweep == MAX_SWEEPS {
+                    warn!(k, "svd: singular value did not converge");
+                    break;
+                }
+                self.qr_sweep(rv1, l, k);
+            }
+        }
+    }
+
+    /// Zeroes `rv1[l]` when `sigma[l - 1]` vanished, so the problem splits into two blocks.
+    fn cancel_superdiagonal(&mut self, rv1: &mut Vector<f64>, l: usize, k: usize, tiny: f64) {
+        let (mut c, mut s) = (0.0, 1.0);
+        for i in l..=k {
+            let f = s * rv1.get(i);
+            rv1.set(i, c * rv1.get(i));
+            if f.abs() <= tiny {
+                break;
+            }
+            let g = self.sigma.get(i);
+            let h = f.hypot(g);
+            self.sigma.set(i, h);
+            c = g / h;
+            s = -f / h;
+            rotate_columns(&mut self.u, l - 1, i, c, s);
+        }
+    }
+
+    /// One implicitly shifted QR sweep over the block `l..=k`.
+    fn qr_sweep(&mut self, rv1: &mut Vector<f64>, l: usize, k: usize) {
+        // Wilkinson-style shift from the bottom 2×2 minor.
+        let z = self.sigma.get(k);
+        let mut x = self.sigma.get(l);
+        let y = self.sigma.get(k - 1);
+        let (g, h) = (rv1.get(k - 1), rv1.get(k));
+        let f = ((y - z) * (y + z) + (g - h) * (g + h)) / (2.0 * h * y);
+        let g = f.hypot(1.0).copysign(f);
+        let mut f = ((x - z) * (x + z) + h * (y / (f + g) - h)) / x;
+
+        // Chase the bulge down the diagonal with alternating right and left rotations.
+        let (mut c, mut s) = (1.0, 1.0);
+        for j in l..k {
+            let i = j + 1;
+            let mut g = rv1.get(i);
+            let mut y = self.sigma.get(i);
+            let mut h = s * g;
+            g *= c;
+            let mut z = f.hypot(h);
+            rv1.set(j, z);
+            c = f / z;
+            s = h / z;
+            f = x * c + g * s;
+            g = g * c - x * s;
+            h = y * s;
+            y *= c;
+            rotate_columns(&mut self.v, j, i, c, s);
+            z = f.hypot(h);
+            self.sigma.set(j, z);
+            if z != 0.0 {
+                c = f / z;
+                s = h / z;
+            }
+            f = c * g + s * y;
+            x = c * y - s * g;
+            rotate_columns(&mut self.u, j, i, c, s);
+        }
+        rv1.set(l, 0.0);
+        rv1.set(k, f);
+        self.sigma.set(k, x);
     }
 
     fn reorder(&mut self) {

@@ -118,7 +118,7 @@ The `ui` module provides a GPU-rendered 2D UI layer with semi-transparent panels
 
 Per-frame statistics (FPS, CPU time, optional GPU time, element count) are collected by the platform and stored on the engine via `engine.set_last_frame_stats(stats)`; the engine fills `element_count` from the active world.
 
-- **WASM**: The default demo ([render/demo/wasm-demo/index.html](../render/demo/wasm-demo/index.html)) shows a stats overlay in the top-right (HTML div) updated each frame from Rust. No in-engine text required.
+- **WASM**: The default demo ([render/demo/wasm-demo/index.html](../render/demo/wasm-demo/index.html)) shows the number of things and the frames per second below the picture. Rust calls `window.set_stats_overlay` each frame. The canvas is transparent, so the page decides the background.
 - **Native**: The default run shows an in-engine **Stats** window (built with [`build_stats_panel`]) with FPS, CPU ms, GPU ms, and element count. The platform replaces the stats window each frame using `STATS_WINDOW_ID` and `engine.last_frame_stats()`. GPU time is only available when the backend supports timestamp queries; the platform must call `engine.poll_device()` after each `render_frame()` so that timestamp readback callbacks run and [`engine.last_gpu_time_ms()`] can update.
 - **API**: [`FrameStats`], `engine.last_frame_stats()`, `engine.set_last_frame_stats()`, [`build_stats_panel`], `STATS_WINDOW_ID`.
 
@@ -154,7 +154,7 @@ From repo root (see [justfile](../justfile)):
 
 - **Native**: `just build-render`, `just run-render` (or `cargo run -p render-demo --example render_native` from repo root). Run `cargo run -p render-demo --example curves_native` for the curves demo.
 - **SDL3** (optional): `cargo run -p render-demo --example sdl3_quad --features sdl3`. Requires SDL3 installed (e.g. vcpkg: `vcpkg install sdl3:x64-windows`; set `SDL3_DIR` or `VCPKG_ROOT`).
-- **WASM**: `just render-wasm` (build + serve). Open http://localhost:3000/wasm-demo/. Requires **wasm-bindgen** on PATH (e.g. `cargo install wasm-bindgen-cli`) and **Rust (stable, see rust-toolchain.toml)**; on **Linux/WSL**, a C compiler (**clang** or **build-essential**) may be required. **wasm-opt** (binaryen) is optional.
+- **WASM**: `just render-wasm` (build + serve). Open http://localhost:3000/render/. Requires **wasm-bindgen** on PATH (e.g. `cargo install wasm-bindgen-cli`) and **Rust (stable, see rust-toolchain.toml)**; on **Linux/WSL**, a C compiler (**clang** or **build-essential**) may be required. **wasm-opt** (binaryen) is optional.
 
 See [render/README.md](../render/README.md) and [render/demo/README.md](../render/demo/README.md) for exact commands and examples.
 

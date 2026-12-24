@@ -66,10 +66,9 @@ impl Revolute2dJoint {
     }
 
     fn clamped_angle(&self) -> f32 {
-        match (self.angle_min, self.angle_max) {
-            (Some(lo), Some(hi)) => self.angle.clamp(lo, hi),
-            _ => self.angle,
-        }
+        let min = self.angle_min.unwrap_or(f32::NEG_INFINITY);
+        let max = self.angle_max.unwrap_or(f32::INFINITY);
+        self.angle.max(min).min(max)
     }
 
     fn rotation_matrix_z(&self) -> Matrix4f {
@@ -110,9 +109,7 @@ impl Joint for Revolute2dJoint {
         );
         if !data.is_empty() {
             self.angle = data[0];
-            if let (Some(lo), Some(hi)) = (self.angle_min, self.angle_max) {
-                self.angle = self.angle.clamp(lo, hi);
-            }
+            self.angle = self.clamped_angle();
         }
     }
 }

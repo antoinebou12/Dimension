@@ -2,11 +2,21 @@
 //!
 //! Renders two chains side-by-side (joint spheres, link segments, IK target cubes). Each chain
 //! has its own armature, solver (FABRIK / Jacobian / CCD / Halley), and arm preset.
+//!
+//! # Visualization sequence
+//!
+//! 1. **Input**: Mouse (right-drag, scroll for depth), gizmo (selected target entity), UI (random target, auto random),
+//!    or "Set target to EE" sets or updates the IK target. Mouse and gizmo always set both
+//!    `chain_a.ik_target` and `chain_b.ik_target` to the same position so both chains solve to the same point.
+//! 2. **Target**: `chain_a.ik_target` and `chain_b.ik_target` (shared when using Random target both or gizmo).
+//! 3. **Solve**: `step_ik` → `step_chain_ik` per chain (each uses its own solver).
+//! 4. **Sync**: `sync_armature_to_world` updates joint/link/target entity transforms from armature and `ik_target`.
+//! 5. **Render**: Engine renders the scene.
 
 use std::collections::HashMap;
 
 use kinematics::ik::{CcdIk, FabrikIk, FabrikSqpIk, HalleyIk, HessianIk, JacobianIk};
-use kinematics::joints::SphericalJoint;
+use kinematics::joints::{PrismaticJoint, SphericalJoint};
 use kinematics::{Armature, FixedJoint, JointData, JointVariant, RevoluteJoint};
 use mathlib::cg::vector3;
 use mathlib::cg::{
@@ -16,6 +26,7 @@ use mathlib::cg::{
 use mathlib::math3d::matrix4f_inverse;
 use mathlib::math3d::{transform_vector, vector3_cross, Matrix4f, Vector3f};
 use mathlib::Quat4f;
+use render::demo::SHAPE_COLORS;
 use render::scene::{CurvePoint, EntityId, Primitive, Primitive3D, Transform, World};
 use render::ui::{Button, ControlId, Label, Rect, Window};
 
@@ -54,6 +65,19 @@ pub enum IkSolverType {
     Hessian,
 }
 
+/// Returns the short display name for the solver (for UI labels).
+#[must_use]
+pub fn solver_display_name(t: IkSolverType) -> &'static str {
+    match t {
+        IkSolverType::Fabrik => "FABRIK",
+        IkSolverType::FabrikSqp => "FABRIK+SQP",
+        IkSolverType::Jacobian => "Jacobian",
+        IkSolverType::Ccd => "CCD",
+        IkSolverType::Halley => "Halley",
+        IkSolverType::Hessian => "Hessian",
+    }
+}
+
 /// Arm configuration preset: joint types for the demo armature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmPreset {
@@ -65,6 +89,10 @@ pub enum ArmPreset {
     MixedArm,
     /// 7 nodes: all spherical, shorter links (0.2 each), highly redundant.
     SphericalSnake,
+    /// 5 nodes: fixed root, prismatic (X), revolute, revolute, fixed EE (4 DOF; use Jacobian or FABRIK).
+    PrismaticReach,
+    /// 6 nodes: spherical, revolute, prismatic (X), spherical, revolute, fixed EE (9 DOF; mixed complex).
+    MixedComplex,
     /// Loaded from BVH file (feature-gated).
     #[cfg(feature = "bvh")]
     Bvh,
@@ -79,6 +107,8 @@ pub enum KinematicsAction {
     SelectEntity(EntityId),
     /// Randomize the IK target position within reach for a chain.
     RandomTarget(ChainIndex),
+    /// Randomize the IK target for chain A and set both chains to that target (same point, both solve).
+    RandomTargetBoth,
     /// Set the IK solver type for a chain.
     SetSolverType(ChainIndex, IkSolverType),
     /// Set the arm preset for a chain and rebuild that chain.
@@ -91,6 +121,8 @@ pub enum KinematicsAction {
     ResetScene,
     /// Toggle visibility of joint rotation-limit cones.
     ToggleShowJointCones,
+    /// Toggle periodic random target for both chains (rhythm mode).
+    ToggleAutoRandomTarget,
     /// Replace the given chain with an armature loaded from BVH (native: opens file dialog). Requires `bvh` feature.
     #[cfg(feature = "bvh")]
     LoadBvh(ChainIndex),
@@ -122,6 +154,12 @@ pub struct KinematicsScene {
     pub ik_target_plane_y: f32,
     /// When true, show semi-transparent cones for each joint's possible rotation range.
     pub show_joint_cones: bool,
+    /// When true, periodically set a new random target for both chains (rhythm mode).
+    pub auto_random_target_enabled: bool,
+    /// Interval in seconds between auto random target updates.
+    pub auto_random_interval_secs: f32,
+    /// Accumulated time since last auto random target; reset when threshold reached.
+    pub auto_random_accumulator_secs: f32,
 }
 
 /// Builds one kinematic chain: armature from preset, render entities, colors and root offset.
@@ -216,6 +254,76 @@ pub fn build_chain(
                     )))
                 })
                 .collect();
+            (root, child_joints)
+        }
+        ArmPreset::PrismaticReach => {
+            // 5 nodes: fixed root, prismatic (X), revolute (Y), revolute (Y), fixed EE
+            let root = JointData::new(JointVariant::Fixed(FixedJoint::default()));
+            let axis_x = (1.0_f32, 0.0, 0.0);
+            let axis_y = (0.0_f32, 1.0, 0.0);
+            let child_joints = vec![
+                JointData::new(JointVariant::Prismatic(PrismaticJoint::new(
+                    vector3(0.2, 0.0, 0.0),
+                    axis_x,
+                    (0.0, 0.0, 0.0),
+                    0.0,
+                ))),
+                JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+                    vector3(0.4, 0.0, 0.0),
+                    axis_y,
+                    0.0,
+                ))),
+                JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+                    vector3(0.3, 0.0, 0.0),
+                    axis_y,
+                    0.0,
+                ))),
+                JointData::new(JointVariant::Fixed(FixedJoint::new(
+                    vector3(0.1, 0.0, 0.0),
+                    (0.0, 0.0, 0.0),
+                ))),
+            ];
+            (root, child_joints)
+        }
+        ArmPreset::MixedComplex => {
+            // 6 nodes: spherical root, revolute (Y), prismatic (X), spherical, revolute (Y), fixed EE
+            let root = JointData::new(JointVariant::Spherical(SphericalJoint::new(
+                vector3(0.0, 0.0, 0.0),
+                Quat4f::identity(),
+            )));
+            let l1 = 0.35_f32;
+            let l2 = 0.25;
+            let l3 = 0.2;
+            let l4 = 0.25;
+            let l5 = 0.15;
+            let axis_x = (1.0_f32, 0.0, 0.0);
+            let axis_y = (0.0_f32, 1.0, 0.0);
+            let child_joints = vec![
+                JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+                    vector3(l1, 0.0, 0.0),
+                    axis_y,
+                    0.0,
+                ))),
+                JointData::new(JointVariant::Prismatic(PrismaticJoint::new(
+                    vector3(l2, 0.0, 0.0),
+                    axis_x,
+                    (0.0, 0.0, 0.0),
+                    0.0,
+                ))),
+                JointData::new(JointVariant::Spherical(SphericalJoint::new(
+                    vector3(l3, 0.0, 0.0),
+                    Quat4f::identity(),
+                ))),
+                JointData::new(JointVariant::Revolute(RevoluteJoint::new(
+                    vector3(l4, 0.0, 0.0),
+                    axis_y,
+                    0.0,
+                ))),
+                JointData::new(JointVariant::Fixed(FixedJoint::new(
+                    vector3(l5, 0.0, 0.0),
+                    (0.0, 0.0, 0.0),
+                ))),
+            ];
             (root, child_joints)
         }
         #[cfg(feature = "bvh")]
@@ -316,27 +424,33 @@ pub fn build_chain(
     }
 }
 
-/// Builds the dual-chain kinematics scene. Chain A: left (blue), Chain B: right (green).
+/// Shows both arms, from the front and a bit above.
+pub fn look_at_scene(camera: &mut render::backend::Camera) {
+    camera.set_orbit(0.3, 0.35, 3.0, [0.55, 0.05, 0.0]);
+}
+
+/// Builds the dual-chain kinematics scene. Both chains use the same arm preset (MixedArm) and
+/// symmetric positions; Chain A: FABRIK, Chain B: Jacobian, for solver comparison.
 #[must_use]
 pub fn build_kinematics_scene(world: &mut World) -> KinematicsScene {
     let chain_a = build_chain(
         world,
         ArmPreset::MixedArm,
         [-0.8, 0.0, 0.0],
-        [0.3, 0.5, 1.0, 1.0],
-        [1.0, 0.5, 0.2, 1.0],
+        SHAPE_COLORS[0],
+        SHAPE_COLORS[1],
         IkSolverType::Fabrik,
     );
     let chain_b = build_chain(
         world,
-        ArmPreset::SphericalSnake,
+        ArmPreset::MixedArm,
         [0.8, 0.0, 0.0],
-        [0.2, 0.8, 0.4, 1.0],
-        [0.9, 0.25, 0.2, 1.0],
-        IkSolverType::Ccd,
+        SHAPE_COLORS[2],
+        SHAPE_COLORS[3],
+        IkSolverType::Jacobian,
     );
     crate::wasm_debug::log_always(
-        "[kinematics] dual-chain init: A=MixedArm+FABRIK @ -0.8, B=SphericalSnake+CCD @ 0.8",
+        "[kinematics] dual-chain init: same preset MixedArm, A=FABRIK @ -0.8, B=Jacobian @ 0.8",
     );
     KinematicsScene {
         chain_a,
@@ -344,6 +458,9 @@ pub fn build_kinematics_scene(world: &mut World) -> KinematicsScene {
         active_chain: ChainIndex::A,
         ik_target_plane_y: 0.5,
         show_joint_cones: false,
+        auto_random_target_enabled: false,
+        auto_random_interval_secs: 2.5,
+        auto_random_accumulator_secs: 0.0,
     }
 }
 
@@ -884,6 +1001,7 @@ fn step_chain_ik(chain: &mut ChainState) {
         IkSolverType::Halley => {
             let target_pose = new_translation(&target);
             HalleyIk::new(&mut chain.armature, chain.end_effector_idx, target_pose)
+                .with_position_only(true)
                 .with_max_iters(iters)
                 .solve()
         }
@@ -979,8 +1097,8 @@ pub fn build_armature_tree_panel(scene: &KinematicsScene, _viewport_width: f32) 
     window.title_bar_height = 20.0;
     let body = window.body_rect();
     let mut y = body.y + 4.0;
-    let mut next_id = ARMATURE_TREE_WINDOW_ID.0 + 1;
-    for (idx, node) in tree.nodes.iter().take(n).enumerate() {
+    let ids = ARMATURE_TREE_WINDOW_ID.0 + 1..;
+    for (id, (idx, node)) in ids.zip(tree.nodes.iter().take(n).enumerate()) {
         let (type_name, angle_opt, limits_opt) = joint_label(&node.data.joint);
         let text = match (angle_opt, limits_opt) {
             (Some(a), Some((lo, hi))) => {
@@ -991,8 +1109,7 @@ pub fn build_armature_tree_panel(scene: &KinematicsScene, _viewport_width: f32) 
         };
         let r = Rect::new(body.x + 4.0, y, body.w - 8.0, ROW_H);
         y += ROW_H + 2.0;
-        window.add_label(Label::new(ControlId(next_id), r, text));
-        next_id += 1;
+        window.add_label(Label::new(ControlId(id), r, text));
     }
     window
 }
@@ -1078,6 +1195,19 @@ pub fn build_armature_controls_panel(
     next_id += 1;
     y += ROW_H + 2.0;
 
+    // Chain A / B solver labels (both chains visible)
+    window.add_label(Label::new(
+        ControlId(next_id),
+        Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H),
+        format!(
+            "Chain A: {} | Chain B: {}",
+            solver_display_name(scene.chain_a.ik_solver_type),
+            solver_display_name(scene.chain_b.ik_solver_type)
+        ),
+    ));
+    next_id += 1;
+    y += ROW_H + 2.0;
+
     // Solver: FABRIK | Jacobian | CCD | Halley (6D pose)
     window.add_label(Label::new(
         ControlId(next_id),
@@ -1145,6 +1275,8 @@ pub fn build_armature_controls_panel(
         (ArmPreset::Revolute, "Rev"),
         (ArmPreset::MixedArm, "Mixed"),
         (ArmPreset::SphericalSnake, "Snake"),
+        (ArmPreset::PrismaticReach, "Prism"),
+        (ArmPreset::MixedComplex, "Mixed+"),
         #[cfg(feature = "bvh")]
         (ArmPreset::Bvh, "BVH"),
     ];
@@ -1199,11 +1331,11 @@ pub fn build_armature_controls_panel(
         random_cid,
         Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
     ));
-    mapping.insert(random_cid, KinematicsAction::RandomTarget(active));
+    mapping.insert(random_cid, KinematicsAction::RandomTargetBoth);
     window.add_label(Label::new(
         ControlId(next_id),
         Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
-        "Random target".to_string(),
+        "Random target (both)".to_string(),
     ));
     next_id += 1;
     y += ROW_H + 2.0;
@@ -1238,6 +1370,29 @@ pub fn build_armature_controls_panel(
         ControlId(next_id),
         Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
         cones_label.to_string(),
+    ));
+    next_id += 1;
+    y += ROW_H + 2.0;
+
+    let auto_random_cid = ControlId(next_id);
+    next_id += 1;
+    window.add_button(Button::new(
+        auto_random_cid,
+        Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
+    ));
+    mapping.insert(auto_random_cid, KinematicsAction::ToggleAutoRandomTarget);
+    let auto_random_label = if scene.auto_random_target_enabled {
+        format!(
+            "Auto random (on, every {:.1}s)",
+            scene.auto_random_interval_secs
+        )
+    } else {
+        "Auto random (off)".to_string()
+    };
+    window.add_label(Label::new(
+        ControlId(next_id),
+        Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
+        auto_random_label,
     ));
     next_id += 1;
     y += ROW_H + 2.0;
@@ -1349,6 +1504,25 @@ pub fn randomize_ik_target_for_chain(chain: &mut ChainState) {
     ));
 }
 
+/// Randomize the IK target for chain A and set both chains to that target (same point, both solve).
+pub fn randomize_ik_target_both(scene: &mut KinematicsScene) {
+    randomize_ik_target_for_chain(&mut scene.chain_a);
+    scene.chain_b.ik_target = scene.chain_a.ik_target;
+}
+
+/// Update auto random target: when enabled, after `auto_random_interval_secs` accumulate a new
+/// random target for both chains. Call each frame with `dt_secs` (delta time in seconds).
+pub fn update_auto_random_target(scene: &mut KinematicsScene, dt_secs: f32) {
+    if !scene.auto_random_target_enabled {
+        return;
+    }
+    scene.auto_random_accumulator_secs += dt_secs;
+    if scene.auto_random_accumulator_secs >= scene.auto_random_interval_secs {
+        randomize_ik_target_both(scene);
+        scene.auto_random_accumulator_secs = 0.0;
+    }
+}
+
 /// Set the IK target to the current end-effector position for the given chain (world-space).
 pub fn set_target_to_end_effector_for_chain(chain: &mut ChainState) {
     chain.armature.update_kinematics();
@@ -1378,6 +1552,7 @@ pub fn apply_kinematics_action(
         KinematicsAction::SetEndEffector(c, idx) => format!("SetEndEffector({:?}, {})", c, idx),
         KinematicsAction::SelectEntity(id) => format!("SelectEntity({:?})", id),
         KinematicsAction::RandomTarget(c) => format!("RandomTarget({:?})", c),
+        KinematicsAction::RandomTargetBoth => "RandomTargetBoth".to_string(),
         KinematicsAction::SetSolverType(c, t) => {
             let name = match t {
                 IkSolverType::Fabrik => "Fabrik",
@@ -1394,6 +1569,7 @@ pub fn apply_kinematics_action(
         KinematicsAction::SetTargetToEndEffector(c) => format!("SetTargetToEndEffector({:?})", c),
         KinematicsAction::ResetScene => "ResetScene".to_string(),
         KinematicsAction::ToggleShowJointCones => "ToggleShowJointCones".to_string(),
+        KinematicsAction::ToggleAutoRandomTarget => "ToggleAutoRandomTarget".to_string(),
         #[cfg(feature = "bvh")]
         KinematicsAction::LoadBvh(c) => format!("LoadBvh({:?})", c),
     };
@@ -1417,6 +1593,9 @@ pub fn apply_kinematics_action(
                 ChainIndex::B => &mut scene.chain_b,
             };
             randomize_ik_target_for_chain(chain);
+        }
+        KinematicsAction::RandomTargetBoth => {
+            randomize_ik_target_both(scene);
         }
         KinematicsAction::SetSolverType(chain_idx, t) => {
             let chain = match chain_idx {
@@ -1490,6 +1669,10 @@ pub fn apply_kinematics_action(
         }
         KinematicsAction::ToggleShowJointCones => {
             scene.show_joint_cones = !scene.show_joint_cones;
+        }
+        KinematicsAction::ToggleAutoRandomTarget => {
+            scene.auto_random_target_enabled = !scene.auto_random_target_enabled;
+            scene.auto_random_accumulator_secs = 0.0;
         }
         #[cfg(feature = "bvh")]
         KinematicsAction::LoadBvh(chain_idx) => {

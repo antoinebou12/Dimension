@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics — Water</title>
+  <meta name="description" content="Position based fluids, with the density measure of SPH.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics — Water</h1>
+  <p class="subtitle">Position based fluids, with the density measure of SPH. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Fluids</div>
+    <h2><span class="badge">1</span> Let the dam break</h2>
+    <p>Water is a crowd of particles with one rule: do not get denser. Each particle measures its density by adding up its neighbors, weighted by a bell-shaped <dfn>kernel</dfn> that fades to zero with distance. This way of measuring comes from <dfn>SPH</dfn>, smoothed particle hydrodynamics.</p>
+    <p>The tank is cut open in the middle. Click a particle to see its neighbors.</p>
+    <div class="demo" data-demo="fluid"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Push apart until it fits</h2>
+    <p>Classic SPH turns density into pressure and pressure into force, which needs tiny steps to stay stable. <dfn>Position based fluids</dfn> move the particles apart directly until the density is right, much like XPBD.</p>
+    <p>One loop runs per substep. Move the particles, find neighbors with a grid whose cells are as large as the kernel, then repeat: measure the density, compute how hard each particle has to push, move them. Finally, <dfn>viscosity</dfn> evens out the velocities of neighbors a little, which keeps the water from looking like loose sand.</p>
+    <p>Boxes and soft bodies are pushed by the same particles that they push away. That is why the light crate floats, without any rule for floating.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Fluid</code></p>
+    <ul class="sources">
+      <li>Macklin, Müller, <a href="https://mmacklin.com/pbf_sig_preprint.pdf">Position based fluids</a>, 2013</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../nedo/">← Neural optimizer</a>
+    <a href="../ik/">Inverse kinematics →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

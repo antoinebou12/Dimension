@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics — Playground</title>
+  <meta name="description" content="Rigid bodies, water and jelly in one world. Grab anything with the pointer.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics — Playground</h1>
+  <p class="subtitle">Rigid bodies, water and jelly in one world. Grab anything with the pointer. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Everything together</div>
+    <h2><span class="badge">1</span> Pick a scene and a solver</h2>
+    <p>Sixty times a second, a physics engine finds what touches, works out the forces, and moves everything. This is the Rust engine of the Dimension library, compiled to WebAssembly.</p>
+    <div class="demo" data-demo="playground"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">JavaScript</div>
+    <h2><span class="badge">2</span> Use it in your page</h2>
+    <p>The classes behind these demos are ready for your own page. This is a complete simulation:</p>
+<pre><code>import init, { PhysicsWorld } from "./pkg/learn.js";
+await init();
+
+const world = new PhysicsWorld();
+world.addGround(0);
+const crate = world.addBox([0, 3, 0], [0.5, 0.5, 0.5], 1);
+world.addFluidBox([2, 1, 0], [8, 8, 8], 0.1, 1000);
+world.solver = "avbd";       // or "soft-step", "xpbd"
+world.softSolver = "vbd";    // or "xpbd", "neural"
+
+let last = performance.now();
+requestAnimationFrame(function frame(now) {
+  world.advance((now - last) / 1000);   // fixed steps, any frame rate
+  last = now;
+  const [x, y, z, qw, qx, qy, qz] = world.transforms().subarray(7 * crate);
+  // draw your crate here
+  requestAnimationFrame(frame);
+});</code></pre>
+    <p style="margin-top: 0.75rem">The same module contains <code>Bvh</code>, <code>Dop</code>, <code>Shape</code> with all contact tests, and <code>WasmArmature</code> for arms. Build it with <code>just build-learn-wasm</code>. Wrong input throws an <code>Error</code> with an explanation.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::PhysicsWorld</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../sdf/">← Distance fields</a>
+    <a href="../solvers/">Rigid solvers →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -28,6 +28,7 @@ obj = []
 mtl = []
 bvh = []
 gltf = ["dep:gltf"]
+vrm = ["gltf", "gltf/extensions", "serde", "dep:serde_json"]
 ply = ["dep:ply-rs"]
 stl = []
 msh = []
@@ -55,6 +56,7 @@ par-iter = { version = "2.0", optional = true, default-features = false }
 par-core = { version = "2.0", optional = true, default-features = false }
 wasm-bindgen = { version = "0.2", optional = true }
 serde = { version = "1", optional = true, features = ["derive"] }
+serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
 criterion = "0.5"
@@ -102,6 +104,11 @@ required-features = ["mtl"]
 name = "gltf"
 path = "tests/gltf.rs"
 required-features = ["gltf"]
+
+[[test]]
+name = "vrm"
+path = "tests/vrm.rs"
+required-features = ["vrm"]
 
 [[test]]
 name = "ply"

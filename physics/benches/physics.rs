@@ -1,9 +1,14 @@
 //! Criterion benchmarks for the physics crate (solver iterations, body count).
+//!
+//! Run with: `cargo bench -p physics` or `just bench-physics`.
+//! Groups: `solver` (particle chains), `MatrixFreePGS_Solve` (rigid contacts),
+//! `rigid_bilateral` (PGS vs CG), `VBD_vs_AVBD` (VBD vs AVBD chain).
 
 use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
 use physics::{
     CollisionShape, DistanceConstraint, Integrator, Particle, PbdIntegrator, PhysicsState,
-    PinConstraint, PositionalConstraint, RigidBilateralSolver, RigidBody, XpbdIntegrator,
+    PinConstraint, PositionalConstraint, RigidBilateralSolver, RigidBody, SolverKind,
+    XpbdIntegrator,
 };
 
 fn bench_solver_step(c: &mut Criterion) {
@@ -126,7 +131,6 @@ fn bench_rigid_bilateral_pgs_vs_cg(c: &mut Criterion) {
     group.sample_size(40);
 
     for n_joints in [5, 15, 30] {
-        let n_joints = n_joints;
         group.bench_with_input(
             BenchmarkId::new("PGS", format!("{}Joints", n_joints)),
             &n_joints,
@@ -192,10 +196,81 @@ fn bench_rigid_bilateral_pgs_vs_cg(c: &mut Criterion) {
     group.finish();
 }
 
+fn bench_vbd_vs_avbd(c: &mut Criterion) {
+    // Compare VBD (default) vs AVBD (SolverKind::Avbd) for rigid body chains.
+    let mut group = c.benchmark_group("VBD_vs_AVBD");
+    group.sample_size(50);
+
+    for n_joints in [10, 25, 50] {
+        group.bench_with_input(
+            BenchmarkId::new("VBD", format!("{}Joints", n_joints)),
+            &n_joints,
+            |b, &n_joints| {
+                let mut state = PhysicsState::new();
+                state.config.gravity = [0.0, -9.81, 0.0];
+                state.config.substeps = 2;
+                state.config.solver_iterations = 6;
+                state.config.solver = SolverKind::SoftStep;
+                for i in 0..=n_joints {
+                    state.add_rigid_body(RigidBody::new(
+                        [i as f32 * 0.3, 2.0, 0.0],
+                        1.0,
+                        CollisionShape::Sphere { radius: 0.15 },
+                    ));
+                }
+                let mut integrator = XpbdIntegrator::new();
+                for i in 0..n_joints {
+                    integrator.add_positional_constraint(PositionalConstraint::new(
+                        i,
+                        i + 1,
+                        [0.15, 0.0, 0.0],
+                        [-0.15, 0.0, 0.0],
+                        0.0,
+                    ));
+                }
+                b.iter(|| integrator.step(black_box(&mut state), 1.0 / 60.0));
+            },
+        );
+
+        group.bench_with_input(
+            BenchmarkId::new("AVBD", format!("{}Joints", n_joints)),
+            &n_joints,
+            |b, &n_joints| {
+                let mut state = PhysicsState::new();
+                state.config.gravity = [0.0, -9.81, 0.0];
+                state.config.substeps = 2;
+                state.config.solver_iterations = 6;
+                state.config.solver = SolverKind::Avbd;
+                state.config.avbd_penalty = 1e5;
+                for i in 0..=n_joints {
+                    state.add_rigid_body(RigidBody::new(
+                        [i as f32 * 0.3, 2.0, 0.0],
+                        1.0,
+                        CollisionShape::Sphere { radius: 0.15 },
+                    ));
+                }
+                let mut integrator = XpbdIntegrator::new();
+                for i in 0..n_joints {
+                    integrator.add_positional_constraint(PositionalConstraint::new(
+                        i,
+                        i + 1,
+                        [0.15, 0.0, 0.0],
+                        [-0.15, 0.0, 0.0],
+                        0.0,
+                    ));
+                }
+                b.iter(|| integrator.step(black_box(&mut state), 1.0 / 60.0));
+            },
+        );
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_solver_step,
     bench_matrix_free_pgs_contacts,
-    bench_rigid_bilateral_pgs_vs_cg
+    bench_rigid_bilateral_pgs_vs_cg,
+    bench_vbd_vs_avbd
 );
 criterion_main!(benches);

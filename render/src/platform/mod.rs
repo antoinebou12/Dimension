@@ -28,7 +28,7 @@ pub enum RunDemo {
     Curves,
     /// All 3D primitives: cube, tetrahedron, cylinder, sphere, cone, capsule, line, Bézier, Hermite, B-spline.
     AllShapes,
-    /// 2D-only: two circles (Aabb2/Circle collision), AABB outlines; orthographic camera; per-frame update.
+    /// 2D-only: two circles (Aabb2/Circle collision), AABB outlines; per-frame update.
     Aabb2d,
 }
 

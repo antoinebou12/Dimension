@@ -57,6 +57,17 @@ fn ik_bench_armature() -> Armature {
     arm
 }
 
+/// FK-only benchmark: 6-link chain, no IK. Matches chain size used by IK benchmarks.
+fn bench_fk_6link(c: &mut Criterion) {
+    let mut arm = ik_bench_armature();
+    c.bench_function("fk_6link", |b| {
+        b.iter(|| {
+            arm.update_kinematics();
+            black_box(arm.end_effector_position(6));
+        })
+    });
+}
+
 fn bench_ik_fabrik(c: &mut Criterion) {
     let target = vector3(2.0, 0.5, 0.2);
     c.bench_function("ik_fabrik_6link", |b| {
@@ -153,6 +164,7 @@ fn bench_ik_batch_jacobian(c: &mut Criterion) {
 criterion_group!(
     benches,
     bench_update_kinematics,
+    bench_fk_6link,
     bench_ik_fabrik,
     bench_ik_fabrik_sqp,
     bench_ik_jacobian,

@@ -1,10 +1,19 @@
 # physics-demo
 
-3D demo of PBD physics: particles and rigid bodies (winit + WASM).
+Rigid bodies, jelly and water in a basin, drawn with the **render** crate. Runs in a window (winit) and in the browser (WASM and WebGPU).
+
+- **Native**: `just run-physics-demo`
+- **Web**: `just wasm-physics-demo`, then open <http://localhost:3000/physics/>
 
 ## Controls
 
-- **Left-drag** — Orbit camera around the scene.
-- **Ctrl + drag** — Pan camera (move view target in the view plane).
-- **Mouse wheel** — Zoom in/out.
-- **Drop object** (UI button) — Spawn a new body above the ground; it falls and collides with the plane and other bodies. Spawning is capped at 64 bodies.
+| Input | Action |
+|---|---|
+| Drag, Ctrl + drag, wheel | Orbit, pan, zoom |
+| S, B, C (native) | Drop a ball, box or capsule |
+| J, W (native) | Drop jelly, pour water |
+| R, Esc (native) | Start again, quit |
+
+The buttons do the same, and switch the solvers for rigid and soft bodies. The scene holds up to 64 loose bodies, 4 jellies and 3 blocks of water.
+
+To see what the solvers do, run `just wasm-learn-demo` and open a box of the group *Physics*.

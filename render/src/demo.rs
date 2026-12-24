@@ -4,6 +4,7 @@
 //! Also provides shared scene presets ([`build_demo_scene`]) and string-to-primitive parsing
 //! ([`parse_primitive_name`]) used by native, SDL3, and WASM demos.
 
+use crate::backend::Projection;
 use crate::engine::{Engine, FrameStats};
 use crate::platform::RunDemo;
 use crate::scene::{CurvePoint, EntityId, Primitive, Primitive2D, Primitive3D, Transform};
@@ -20,6 +21,21 @@ pub const MATERIAL_WINDOW_ID: ControlId = ControlId(0xFF00_0001);
 
 /// ControlId reserved for the Scene window (entity tree, Remove, primitives). Used to rebuild the panel after RemoveSelected.
 pub const SCENE_WINDOW_ID: ControlId = ControlId(0);
+
+/// Colors of the shapes in the demo scenes, in order: blue, orange, green, red, violet and yellow.
+///
+/// They are linear, as the shader expects: a value `c` shows up on the screen as `c^(1/2.2)`, so
+/// these are #408cff, #ff8c33, #33bf8c, #f26680, #a680f2 and #f2cc4d. The demo page has the same.
+pub const SHAPE_COLORS: [[f32; 4]; 6] = [
+    [0.048, 0.267, 1.0, 1.0],
+    [1.0, 0.267, 0.029, 1.0],
+    [0.029, 0.530, 0.267, 1.0],
+    [0.891, 0.133, 0.220, 1.0],
+    [0.389, 0.220, 0.891, 1.0],
+    [0.891, 0.612, 0.072, 1.0],
+];
+/// Light gray, for curves next to solid shapes.
+const CURVE_COLOR: [f32; 4] = [0.7, 0.75, 0.8, 1.0];
 
 /// Entity IDs for the Aabb2d demo (two circles + four AABBs, each AABB = 4 line segments).
 /// Used by the platform to update the scene each frame.
@@ -40,6 +56,7 @@ pub struct Aabb2dIds {
 }
 
 /// Placeholder line segment for AABB edge (updated each frame).
+/// Unit line along x. The demo moves, turns and stretches it, so all box edges share one mesh.
 fn aabb2d_segment_placeholder() -> Primitive {
     Primitive::ThreeD(Primitive3D::LineSegment {
         start: CurvePoint([0.0, 0.0, 0.0]),
@@ -52,6 +69,19 @@ fn aabb2d_segment_placeholder() -> Primitive {
 #[must_use]
 pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds> {
     let root = engine.world().root_entity();
+    let (yaw, pitch, distance, target) = match demo {
+        RunDemo::Default => (0.45, 0.35, 5.2, [0.0, -0.1, 0.0]),
+        RunDemo::Curves => (0.0, 0.0, 3.4, [0.5, 1.05, 0.0]),
+        RunDemo::AllShapes => (0.35, 0.3, 7.6, [0.25, -0.1, 0.0]),
+        RunDemo::Aabb2d => (0.0, 0.0, 8.0, [0.0; 3]),
+    };
+    // Entities of the previous scene may have had the same ids.
+    engine.set_selected_entity(None);
+    let camera = engine.camera_mut();
+    camera.projection = Projection::Perspective {
+        fov_y_rad: std::f32::consts::FRAC_PI_4,
+    };
+    camera.set_orbit(yaw, pitch, distance, target);
     match demo {
         RunDemo::Default => {
             let a = engine.world_mut().spawn(root);
@@ -75,9 +105,9 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
             engine
                 .world_mut()
                 .set_transform(c, Transform::with_position(-1.5, -0.3, 0.0));
-            engine.world_mut().set_material(a, Some("procedural"));
-            engine.world_mut().set_material(b, Some("flat"));
-            engine.world_mut().set_material(c, Some("flat"));
+            for (entity, color) in [a, b, c].into_iter().zip(SHAPE_COLORS) {
+                engine.world_mut().set_color(entity, color);
+            }
             return None;
         }
         RunDemo::Curves => {
@@ -120,14 +150,19 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
                 bspline_ent,
                 Primitive::ThreeD(Primitive3D::BSpline {
                     control_points: [
-                        CurvePoint([0.0, BSPLINE_Y, 0.0]),
-                        CurvePoint([0.33, BSPLINE_Y, 0.0]),
-                        CurvePoint([0.66, BSPLINE_Y, 0.0]),
-                        CurvePoint([1.0, BSPLINE_Y, 0.0]),
+                        CurvePoint([-0.8, BSPLINE_Y - 0.4, 0.0]),
+                        CurvePoint([0.0, BSPLINE_Y + 0.5, 0.0]),
+                        CurvePoint([1.0, BSPLINE_Y - 0.5, 0.0]),
+                        CurvePoint([1.8, BSPLINE_Y + 0.4, 0.0]),
                     ],
                 }),
             );
-            engine.set_selected_entity(Some(line_ent));
+            for (entity, color) in [line_ent, bez_ent, herm_ent, bspline_ent]
+                .into_iter()
+                .zip(SHAPE_COLORS)
+            {
+                engine.world_mut().set_color(entity, color);
+            }
             return None;
         }
         RunDemo::AllShapes => {
@@ -146,9 +181,7 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
                 engine
                     .world_mut()
                     .set_transform(e, Transform::with_position(xs[i], 0.4, 0.0));
-                engine
-                    .world_mut()
-                    .set_material(e, Some(if i == 0 { "procedural" } else { "flat" }));
+                engine.world_mut().set_color(e, SHAPE_COLORS[i]);
             }
             let cy = -1.0;
             let cx = [-1.2, -0.4, 0.4, 1.2];
@@ -196,33 +229,22 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
                 bspline_ent,
                 Primitive::ThreeD(Primitive3D::BSpline {
                     control_points: [
-                        CurvePoint([0.0, 0.0, 0.0]),
-                        CurvePoint([0.15, 0.0, 0.0]),
-                        CurvePoint([0.35, 0.0, 0.0]),
-                        CurvePoint([0.5, 0.0, 0.0]),
+                        CurvePoint([-0.4, -0.2, 0.0]),
+                        CurvePoint([0.0, 0.25, 0.0]),
+                        CurvePoint([0.5, -0.25, 0.0]),
+                        CurvePoint([0.9, 0.2, 0.0]),
                     ],
                 }),
             );
             engine
                 .world_mut()
                 .set_transform(bspline_ent, Transform::with_position(cx[3], cy, 0.0));
-            engine.world_mut().set_material(line_ent, None::<String>);
-            engine.world_mut().set_material(bez_ent, None::<String>);
-            engine.world_mut().set_material(herm_ent, None::<String>);
-            engine.world_mut().set_material(bspline_ent, None::<String>);
-            engine.set_selected_entity(Some(line_ent));
+            for entity in [line_ent, bez_ent, herm_ent, bspline_ent] {
+                engine.world_mut().set_color(entity, CURVE_COLOR);
+            }
             return None;
         }
         RunDemo::Aabb2d => {
-            use crate::backend::Projection;
-
-            let cam = engine.camera_mut();
-            cam.projection = Projection::Orthographic;
-            cam.orbit_yaw = 0.0;
-            cam.orbit_pitch = 0.0;
-            cam.orbit_distance = 8.0;
-            cam.orbit_target = [0.0, 0.0, 0.0];
-
             let ball1 = engine.world_mut().spawn(root);
             engine
                 .world_mut()

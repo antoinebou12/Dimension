@@ -6,7 +6,7 @@
 //! - **Coloring**: vertex coloring of the constraint graph so same-color constraints are independent.
 
 use crate::constraint::Constraint;
-use mathlib::{connected_components_undirected, greedy_vertex_coloring, Graph};
+use mathlib::{Graph, connected_components_undirected, greedy_vertex_coloring};
 
 /// Builds the body graph: `n` nodes (particles), undirected edge between two particles
 /// if some constraint involves both.
@@ -93,7 +93,11 @@ pub fn constraint_batches(
     particle_to_island: &[usize],
 ) -> Vec<Vec<usize>> {
     let num_colors = colors.iter().copied().max().map_or(0, |c| c + 1);
-    let num_islands = particle_to_island.iter().copied().max().map_or(0, |i| i + 1);
+    let num_islands = particle_to_island
+        .iter()
+        .copied()
+        .max()
+        .map_or(0, |i| i + 1);
     let mut batches: Vec<Vec<usize>> = Vec::new();
     for color in 0..num_colors {
         for island_id in 0..num_islands {

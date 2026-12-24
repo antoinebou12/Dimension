@@ -1,78 +1,96 @@
 # geometry — Mesh processing for Dimension
 
-**geometry** is a crate in the Dimension repo for mesh processing: half-edge representation, voxelization, tetrahedralization, CSG boolean operations, isotropic remeshing, and Laplacian smoothing. It depends on **mathlib** for linear algebra and **collision** for AABB/BVH; it integrates with **parse** for mesh I/O (STL, MSH) and **render** for the demo.
+**geometry** works on triangle meshes: smoothing, remeshing, voxels, marching cubes, tetrahedra, and union, intersection and difference of solid shapes. It uses **mathlib** for sparse matrices and **collision** for boxes and bounding volume hierarchies.
 
-For project context see [AGENTS.md](../AGENTS.md).
+Each algorithm has a page that shows it step by step, running this crate in the browser:
+
+| Page | Functions |
+|---|---|
+| [Smoothing](../learn/wasm-demo/smoothing/index.html) | `smooth_uniform`, `smooth_cotangent`, `smooth_implicit` |
+| [Even triangles](../learn/wasm-demo/remesh/index.html) | `remesh_isotropic`, `Remesher` |
+| [Voxels](../learn/wasm-demo/voxels/index.html) | `voxelize_mesh`, `flood_fill` |
+| [Marching cubes](../learn/wasm-demo/marching-cubes/index.html) | `isosurface`, `marching_cubes` |
+| [Tetrahedra](../learn/wasm-demo/tetrahedra/index.html) | `TetMesh`, `InsideTest` |
+| [Cut and join](../learn/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
+
+They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
+
+## Usage
+
+```rust
+use geometry::{csg_difference, remesh_isotropic, smooth_implicit, TetMesh, TriMesh};
+
+// Drill a hole, make the triangles even, round the edges a little.
+let block = TriMesh::cuboid([1.0, 0.5, 1.0]);
+let part = csg_difference(&block, &TriMesh::cylinder(0.4, 2.0, 64))?;
+let mut part = remesh_isotropic(&part, 0.1, 6)?;
+smooth_implicit(&mut part, 1.0, 1)?;
+assert!(part.is_closed());
+
+// Fill it with tetrahedra for a soft body.
+let (positions, solid) = TetMesh::tetrahedralize_surface(&part, [24, 12, 24], 0.0)?;
+```
+
+In JavaScript (feature `wasm`), a mesh is an object and every operation returns a new one:
+
+```js
+const drilled = TriMesh.cuboid([1, 0.5, 1]).subtract(TriMesh.cylinder(0.4, 2, 64));
+const even = drilled.remesh(0.1, 6).smooth("implicit", 1, 1);
+draw(even.positions, even.indices); // Float32Array, Uint32Array
+```
+
+## Algorithms
+
+**Smoothing** (`smooth.rs`). All three pull each vertex toward an average of its neighbors, and shrink a closed shape a little. Vertices on a border stay where they are.
+
+| Function | Weights | Step |
+|---|---|---|
+| `smooth_uniform` | All the same, so vertices also slide along the surface | Explicit, up to 1 |
+| `smooth_cotangent` | Cotangents of the opposite angles, so flat areas stay as they are | Explicit, up to 2/3 for triangles of any shape |
+| `smooth_implicit` | The same | Backward Euler with conjugate gradients, any size |
+
+**Remeshing** (`remesh.rs`) follows Botsch and Kobbelt (2004): split edges longer than 4/3 of the target, collapse those shorter than 4/5, flip edges toward six neighbors, relax along the surface and project back onto the original. Each round splits an edge only once, so that the other passes can repair thin triangles before they multiply. Borders and edges sharper than 45° stay.
+
+**Voxels** (`voxel.rs`). `voxelize_mesh` marks every voxel that a triangle touches, with an exact test of 13 separating axes. `flood_fill` then makes everything solid that cannot be reached from the border of the grid.
+
+**Marching cubes** (`voxel.rs`). `isosurface` takes a function that is negative inside, for example one from `collision::sdf`. `marching_cubes` takes voxels. The 256 cases are worked out at the first use, side by side, so neighbors always agree and the surface is closed.
+
+**Tetrahedra** (`tet.rs`). `tetrahedralize_surface` cuts a grid of cubes into six tetrahedra each and keeps those whose middle is inside. `radius_ratio` and `min_dihedral_angle` measure their quality. `InsideTest` answers whether a point is inside a mesh, with signed crossings of a ray.
+
+**Union, intersection, difference** (`csg.rs`). `CsgCut` cuts both meshes along the lines where they cross, and one test per part tells whether it is inside of the other mesh. Each operation picks other parts. Both meshes must be closed, otherwise the result is `GeometryError::NonManifold`. To avoid faces in the same plane, the second mesh is moved by a millionth of the size during the cut, so results are exact to about 1/100 000 of the size.
 
 ## Layout
 
 | Path | Role |
 |------|------|
-| `geometry/src/mesh.rs` | [`TriMesh`](geometry/src/mesh.rs): positions, indices, normals; conversions to/from parse and render. |
-| `geometry/src/half_edge.rs` | Half-edge mesh: vertices, half-edges, faces; `vertex_neighbors`, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops`. |
-| `geometry/src/voxel.rs` | [`VoxelGrid`](geometry/src/voxel.rs); `voxelize_mesh`, `flood_fill`, `marching_cubes`. |
-| `geometry/src/tet.rs` | [`TetMesh`](geometry/src/tet.rs); `tetrahedralize_grid`, `tetrahedralize_surface`; quality metrics. |
-| `geometry/src/csg.rs` | CSG: `csg_union`, `csg_intersection`, `csg_difference` (watertight input). |
-| `geometry/src/remesh.rs` | `remesh_isotropic` (split/collapse/flip/smooth). |
-| `geometry/src/smooth.rs` | `smooth_uniform`, `smooth_cotangent`, `smooth_implicit`. |
-| `geometry/src/error.rs` | [`GeometryError`](geometry/src/error.rs). |
-| `geometry/src/wasm.rs` | WASM bindings (feature `wasm`). |
-
-## Dependencies
-
-- **mathlib** — Vectors, 3D math, optional sparse solve for implicit smoothing.
-- **collision** — AABB for voxel bounds, BVH for ray queries in voxelization.
-- **parse** (optional, feature `parse`) — Mesh I/O; [`TriMesh`] converts to/from `parse::mesh::Mesh`.
-- **physics** — Can consume geometry-generated tet meshes via conversion from `geometry::TetMesh`.
+| `geometry/src/mesh.rs` | `TriMesh`: positions, indices, normals; volume, area, bounds, open edges; conversion from parse and to render |
+| `geometry/src/shapes.rs` | Box, ball, ring and cylinder |
+| `geometry/src/half_edge.rs` | `HalfEdgeMesh`: neighbors, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops` |
+| `geometry/src/inside.rs` | `InsideTest` |
+| `geometry/src/{smooth,remesh,voxel,tet,csg}.rs` | The algorithms above |
+| `geometry/src/error.rs` | `GeometryError` |
+| `geometry/src/wasm.rs` | JavaScript classes (feature `wasm`) |
 
 ## Features
 
 | Feature | Purpose |
 |---------|---------|
-| `default` | No optional deps. |
-| `simd` | SIMD via mathlib (vertex ops, distance). |
-| `parallel` | Parallel voxelization, remeshing, marching cubes (not on `wasm32`). |
-| `wasm` | WASM bindings (wasm-bindgen). |
-| `gpu` | WebGPU compute for voxelization / marching cubes (optional). |
-| `parse` | Conversion from `parse::mesh::Mesh` to [`TriMesh`]. |
-
-## Usage
-
-```rust
-use geometry::{TriMesh, voxelize_mesh, flood_fill, marching_cubes, remesh_isotropic, smooth_uniform};
-
-// Build a triangle mesh
-let positions = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1.0, 0.0]];
-let indices = vec![[0, 1, 2]];
-let mesh = TriMesh::from_positions_and_indices(positions, indices).unwrap();
-
-// Voxelize and extract isosurface
-let mut grid = voxelize_mesh(&mesh, [32, 32, 32], 0.01).unwrap();
-flood_fill(&mut grid);
-let out = marching_cubes(&grid);
-
-// Remesh and smooth
-let remeshed = remesh_isotropic(&mesh, 0.1, 3).unwrap();
-let mut smoothed = remeshed.clone();
-smooth_uniform(&mut smoothed, 5, 0.5).unwrap();
-```
+| `default` | No optional deps |
+| `simd` | SIMD in mathlib and collision |
+| `parallel` | Threads in mathlib (not on `wasm32`) |
+| `wasm` | JavaScript classes (wasm-bindgen) |
+| `gpu` | Reserved: adds wgpu, but no algorithm uses it yet |
+| `parse` | Conversion from `parse::mesh::Mesh` to `TriMesh` |
 
 ## Error type
 
-[`GeometryError`]: `DegenerateMesh`, `EmptyInput`, `NonManifold`, `InvalidTopology`, `VoxelGridTooLarge`, `TetQualityFailed`. See `geometry::GeometryError`.
+`GeometryError`: `EmptyInput`, `InvalidParameter`, `NonManifold`, `DegenerateMesh`, `InvalidTopology`, `VoxelGridTooLarge`, `TetQualityFailed`.
 
 ## Tests and build
 
-- **Tests**: `cargo test -p geometry` (unit tests in modules; integration in `geometry/tests/`).
-- **Benchmarks**: `cargo bench -p geometry`.
-- **Examples**: `geometry/examples/` (voxelize, csg_demo, remesh_demo).
-- **Demo**: `geometry/demo/` — native (winit) and WASM demos using the render Engine.
+- **Tests**: `cargo test -p geometry` and, for the JavaScript classes, `cargo test -p geometry --features wasm --test wasm`; for loaded models, `cargo test -p geometry --features parse --test parse`. They check properties and not stored results: surfaces are closed, volumes add up, flat areas stay flat.
+- **Benchmarks**: `cargo bench -p geometry`
+- **Examples**: `cargo run -p geometry --example csg_demo` (also `remesh_demo` and `voxelize`)
+- **3D demo**: `geometry/demo/`, three shapes with the render engine: `just run-geometry-demo` or `just build-geometry-demo-wasm`
 
-From repo root:
-
-- `just build-geometry` — build geometry crate
-- `just test-geometry` — run tests
-- `just bench-geometry` — run benchmarks
-- `just build-geometry-wasm` — WASM build
-- `just run-geometry-demo` — native demo
-- `just build-geometry-demo-wasm` — WASM demo build
+From the repo root there are also `just build-geometry`, `just test-geometry`, `just bench-geometry` and `just build-geometry-wasm`.

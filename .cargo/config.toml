@@ -1,0 +1,4 @@
+# Compute four numbers at a time on the web as well. Every browser with WebGPU has SIMD, and so do
+# Chrome 91, Firefox 89 and Safari 16.4 or newer. Without this, `wide` falls back to one by one.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

@@ -2,9 +2,10 @@
 
 use crate::scene::{
     apply_kinematics_action, build_armature_controls_panel, build_armature_tree_panel,
-    build_kinematics_scene, build_scene_entity_panel, camera_view_forward,
-    screen_to_plane_at_point, step_ik, sync_armature_to_world, ChainIndex, KinematicsAction,
-    KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID, ARMATURE_TREE_WINDOW_ID, SCENE_ENTITY_WINDOW_ID,
+    build_kinematics_scene, build_scene_entity_panel, camera_view_forward, look_at_scene,
+    screen_to_plane_at_point, step_ik, sync_armature_to_world, update_auto_random_target,
+    ChainIndex, KinematicsAction, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
+    ARMATURE_TREE_WINDOW_ID, SCENE_ENTITY_WINDOW_ID,
 };
 use render::backend::Projection;
 use render::input_constants::PAN_SENSITIVITY;
@@ -89,6 +90,7 @@ impl ApplicationHandler for KinematicsApp {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };
 
+        look_at_scene(engine.camera_mut());
         let scene = build_kinematics_scene(engine.world_mut());
 
         let _ = engine.enable_ui();
@@ -121,6 +123,10 @@ impl ApplicationHandler for KinematicsApp {
             WindowEvent::CloseRequested => self.close_requested = true,
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
+                let dt_secs = self
+                    .last_frame_time
+                    .map(|prev| now.duration_since(prev).as_secs_f32().min(0.1))
+                    .unwrap_or(0.0);
                 let (cpu_time_ms, _fps) = if let Some(prev) = self.last_frame_time {
                     let elapsed = now.duration_since(prev).as_secs_f32();
                     let cpu_ms = elapsed * 1000.0;
@@ -175,16 +181,16 @@ impl ApplicationHandler for KinematicsApp {
                 }
 
                 if let Some(selected) = engine.selected_entity() {
-                    if selected == scene.chain_a.target_entity {
+                    let targets = [scene.chain_a.target_entity, scene.chain_b.target_entity];
+                    if targets.contains(&selected) {
                         if let Some(data) = engine.world().get(selected) {
-                            scene.chain_a.ik_target = data.transform.position;
-                        }
-                    } else if selected == scene.chain_b.target_entity {
-                        if let Some(data) = engine.world().get(selected) {
-                            scene.chain_b.ik_target = data.transform.position;
+                            let pos = data.transform.position;
+                            scene.chain_a.ik_target = pos;
+                            scene.chain_b.ik_target = pos;
                         }
                     }
                 }
+                update_auto_random_target(scene, dt_secs);
                 sync_armature_to_world(scene, engine.world_mut());
                 step_ik(scene, engine.world_mut());
                 let _ = engine.render_frame();
@@ -246,10 +252,8 @@ impl ApplicationHandler for KinematicsApp {
                     if let Some(pos) =
                         screen_to_plane_at_point(engine.camera(), x as f32, y as f32, target)
                     {
-                        match scene.active_chain {
-                            ChainIndex::A => scene.chain_a.ik_target = pos,
-                            ChainIndex::B => scene.chain_b.ik_target = pos,
-                        }
+                        scene.chain_a.ik_target = pos;
+                        scene.chain_b.ik_target = pos;
                         step_ik(scene, engine.world_mut());
                     }
                     self.last_cursor = Some((x, y));
@@ -284,13 +288,11 @@ impl ApplicationHandler for KinematicsApp {
                 if self.ik_target_pressing && !engine.is_cursor_over_ui() {
                     let forward = camera_view_forward(engine.camera());
                     let step = scroll * DEPTH_SCROLL_SENSITIVITY;
-                    let chain = match scene.active_chain {
-                        ChainIndex::A => &mut scene.chain_a,
-                        ChainIndex::B => &mut scene.chain_b,
-                    };
-                    chain.ik_target[0] += forward[0] * step;
-                    chain.ik_target[1] += forward[1] * step;
-                    chain.ik_target[2] += forward[2] * step;
+                    for chain in [&mut scene.chain_a, &mut scene.chain_b] {
+                        chain.ik_target[0] += forward[0] * step;
+                        chain.ik_target[1] += forward[1] * step;
+                        chain.ik_target[2] += forward[2] * step;
+                    }
                     step_ik(scene, engine.world_mut());
                 } else {
                     engine.zoom(-scroll);

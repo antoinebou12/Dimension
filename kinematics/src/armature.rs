@@ -71,15 +71,84 @@ impl JointVariant {
         dispatch_joint!(self, unpack, data)
     }
 
-    /// Optional angle limits (min, max) in radians for revolute joints. Returns `None` for non-revolute or when unconstrained.
+    /// Smallest and largest angle of a hinge in radians. `None` for other joints and for hinges
+    /// without limits; a missing side is infinite.
     #[must_use]
     pub fn angle_limits(&self) -> Option<(f32, f32)> {
+        let (min, max) = match self {
+            Self::Revolute(r) => (r.angle_min, r.angle_max),
+            Self::Revolute2d(r) => (r.angle_min, r.angle_max),
+            _ => return None,
+        };
+        if min.is_none() && max.is_none() {
+            return None;
+        }
+        Some((
+            min.unwrap_or(f32::NEG_INFINITY),
+            max.unwrap_or(f32::INFINITY),
+        ))
+    }
+
+    /// Moves the angle of a hinge into its limits.
+    pub fn clamp_to_limits(&mut self) {
+        let Some((min, max)) = self.angle_limits() else {
+            return;
+        };
         match self {
-            Self::Revolute(r) => r.angle_min.zip(r.angle_max),
-            Self::Revolute2d(r) => r.angle_min.zip(r.angle_max),
-            _ => None,
+            Self::Revolute(r) => r.angle = r.angle.max(min).min(max),
+            Self::Revolute2d(r) => r.angle = r.angle.max(min).min(max),
+            _ => {}
         }
     }
+
+    /// Rotation (row by row) and translation of [`local_transform`](Self::local_transform),
+    /// without allocating for the common joints.
+    fn local_pose(&self) -> ([f32; 9], [f32; 3]) {
+        let at = |t: &Vector3f| [t.get(0), t.get(1), t.get(2)];
+        let within = |angle: f32| match self.angle_limits() {
+            Some((min, max)) => angle.max(min).min(max),
+            None => angle,
+        };
+        match self {
+            Self::Revolute(j) => {
+                let axis = [j.axis.0, j.axis.1, j.axis.2];
+                (about(axis, within(j.angle)), at(&j.translation))
+            }
+            Self::Revolute2d(j) => (about([0.0, 0.0, 1.0], within(j.angle)), at(&j.translation)),
+            Self::Spherical(j) => {
+                let (w, v) = (j.quat.w, [j.quat.x, j.quat.y, j.quat.z]);
+                (rodrigues(v, 2.0 * w, 2.0), at(&j.translation))
+            }
+            _ => {
+                let m = self.local_transform();
+                (
+                    std::array::from_fn(|i| m.get(i / 3, i % 3)),
+                    std::array::from_fn(|i| m.get(i, 3)),
+                )
+            }
+        }
+    }
+}
+
+/// Rotation matrix about a unit axis.
+fn about(axis: [f32; 3], angle: f32) -> [f32; 9] {
+    let (sin, cos) = angle.sin_cos();
+    rodrigues(axis, sin, 1.0 - cos)
+}
+
+/// `I + s [v]ₓ + c [v]ₓ²`, which covers axis with angle and unit quaternions.
+fn rodrigues([x, y, z]: [f32; 3], s: f32, c: f32) -> [f32; 9] {
+    [
+        1.0 - c * (y * y + z * z),
+        c * x * y - s * z,
+        c * x * z + s * y,
+        c * x * y + s * z,
+        1.0 - c * (x * x + z * z),
+        c * y * z - s * x,
+        c * x * z - s * y,
+        c * y * z + s * x,
+        1.0 - c * (x * x + y * y),
+    ]
 }
 
 /// Data stored per node in the armature.
@@ -140,6 +209,8 @@ pub struct Armature {
     pub tree: Tree<JointData>,
     /// DFS preorder for consistent traversal.
     dfs_order: Vec<usize>,
+    /// Marks nodes during [`Self::update_kinematics_from`].
+    updated: Vec<bool>,
 }
 
 impl Armature {
@@ -153,7 +224,11 @@ impl Armature {
             data: root_data,
         };
         let dfs_order = tree.dfs_preorder();
-        Self { tree, dfs_order }
+        Self {
+            tree,
+            dfs_order,
+            updated: vec![false],
+        }
     }
 
     /// Adds a child joint to a parent.
@@ -169,26 +244,57 @@ impl Armature {
         }
         self.tree.nodes[child_idx].data = data;
         self.dfs_order = self.tree.dfs_preorder();
+        self.updated.resize(self.tree.nodes.len(), false);
     }
 
-    /// Updates all world transforms via forward kinematics (parent * local).
+    /// Updates all world transforms (forward kinematics: world = parent · local).
     pub fn update_kinematics(&mut self) {
-        let order = self.tree.dfs_preorder();
-        for &idx in &order {
-            let (parent_m, local) = {
-                let node = &self.tree.nodes[idx];
-                let local = node.data.joint.local_transform();
-                let parent_m = node
-                    .parent
-                    .map(|p| self.tree.nodes[p].data.world_transform.clone());
-                (parent_m, local)
-            };
-            let world = match parent_m {
-                Some(p) => &p * &local,
-                None => local,
-            };
-            self.tree.nodes[idx].data.world_transform = world;
+        if let Some(&root) = self.dfs_order.first() {
+            self.update_kinematics_from(root);
         }
+    }
+
+    /// Updates the world transforms of `node` and everything below it.
+    ///
+    /// Call this after changing a single joint. The rest of the arm must be up to date.
+    pub fn update_kinematics_from(&mut self, node: usize) {
+        let Some(start) = self.dfs_order.iter().position(|n| *n == node) else {
+            return;
+        };
+        // In preorder, everything below a node follows it directly.
+        for k in start..self.dfs_order.len() {
+            let idx = self.dfs_order[k];
+            let parent = self.tree.nodes[idx].parent;
+            if k > start && !parent.is_some_and(|p| self.updated[p]) {
+                break;
+            }
+            self.updated[idx] = true;
+            let (r, t) = self.tree.nodes[idx].data.joint.local_pose();
+            let mut rows = [[0.0_f32; 4]; 3];
+            match parent.map(|p| &self.tree.nodes[p].data.world_transform) {
+                Some(m) => {
+                    for (i, row) in rows.iter_mut().enumerate() {
+                        let [a, b, c] = [m.get(i, 0), m.get(i, 1), m.get(i, 2)];
+                        for j in 0..3 {
+                            row[j] = a * r[j] + b * r[3 + j] + c * r[6 + j];
+                        }
+                        row[3] = a * t[0] + b * t[1] + c * t[2] + m.get(i, 3);
+                    }
+                }
+                None => {
+                    for (i, row) in rows.iter_mut().enumerate() {
+                        *row = [r[3 * i], r[3 * i + 1], r[3 * i + 2], t[i]];
+                    }
+                }
+            }
+            let world = &mut self.tree.nodes[idx].data.world_transform;
+            for (i, row) in rows.iter().enumerate() {
+                for (j, value) in row.iter().enumerate() {
+                    world.set(i, j, *value);
+                }
+            }
+        }
+        self.updated.fill(false);
     }
 
     /// Extracts end-effector position (translation part of world transform).
@@ -268,8 +374,67 @@ impl Armature {
         &self.tree
     }
 
-    /// Returns mutable tree.
+    /// Returns the tree for changing joint data.
+    ///
+    /// Use [`Self::add_child`] to change the structure: the traversal order is cached there.
     pub fn tree_mut(&mut self) -> &mut Tree<JointData> {
         &mut self.tree
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mathlib::Quat4f;
+    use mathlib::cg::vector3;
+
+    #[test]
+    fn fast_poses_equal_the_joint_matrices() {
+        let t = || vector3(0.4, -0.3, 0.9);
+        let joints = [
+            JointVariant::Fixed(FixedJoint::default()),
+            JointVariant::Revolute(RevoluteJoint::new(t(), (0.6, 0.0, 0.8), 1.3)),
+            JointVariant::Revolute(
+                RevoluteJoint::new(t(), (0.0, 1.0, 0.0), 1.3).with_angle_limits(-0.5, 0.5),
+            ),
+            JointVariant::Revolute2d(Revolute2dJoint::at(0.3, 0.2, -2.0)),
+            JointVariant::Spherical(SphericalJoint::new(
+                t(),
+                Quat4f::from_euler_angles(0.3, -1.2, 2.2),
+            )),
+            JointVariant::Prismatic2d(Prismatic2dJoint::at(0.3, 0.2, (0.6, 0.8), 0.7)),
+        ];
+        for joint in joints {
+            let want = joint.local_transform();
+            let (r, t) = joint.local_pose();
+            for i in 0..3 {
+                for j in 0..3 {
+                    assert!((r[3 * i + j] - want.get(i, j)).abs() < 1e-5, "{joint:?}");
+                }
+                assert!((t[i] - want.get(i, 3)).abs() < 1e-5, "{joint:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn partial_updates_only_need_the_changed_branch() {
+        let hinge = |x| JointData::new(JointVariant::Revolute2d(Revolute2dJoint::at(x, 0.0, 0.2)));
+        let mut arm = Armature::new(hinge(0.0));
+        arm.add_child(0, 1, hinge(1.0));
+        arm.add_child(1, 2, hinge(1.0));
+        arm.add_child(0, 3, hinge(1.0));
+        arm.add_child(3, 4, hinge(1.0));
+        arm.update_kinematics();
+        let JointVariant::Revolute2d(j) = &mut arm.tree_mut().nodes[1].data.joint else {
+            unreachable!()
+        };
+        j.angle = 1.0;
+        let mut whole = arm.clone();
+        whole.update_kinematics();
+        arm.update_kinematics_from(1);
+        for i in 0..5 {
+            let error = &arm.end_effector_position(i) - &whole.end_effector_position(i);
+            assert!(error.norm() < 1e-6, "node {i}");
+        }
     }
 }

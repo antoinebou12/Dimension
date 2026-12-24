@@ -53,8 +53,7 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | Simplex | Linear programming (standard form): `simplex_solve(c, A, b)` → `SimplexResult` (solution vector, objective, status); `SimplexError`, `SimplexStatus`. |
 | `Schur` | Real Schur A = Q T Q^T; `schur(a)` (API; full impl planned). |
 | `Qz` | Generalised Schur (A, B) → (AA, BB, Q, Z); `qz(a, b)` (API; full impl planned). |
-| `Vector3f`, `Matrix3f`, `Matrix4f` | Type aliases for 3D; `matrix4f_inverse`, `matrix3f_inverse`, `matrix4_mul_vector3`, `make_rotation`, `vector3_cross`, `rotation_matrix_to_euler_xyz`, `wrap_angle_to_pi`, `euler_angles_close_to`. |
-| `math3d_raw` | Raw array-based 3D math for physics: `[f32; 9]` row-major matrices, `[f32; 3]` vectors, `[f32; 4]` quaternions. `mat3_det`, `mat3_inverse`, `mat3_mul`, `quat_rotate_vec`, `vec3_cross`, `generalized_inverse_mass`, etc. |
+| `Vector3f`, `Matrix3f`, `Matrix4f` | Type aliases and raw array API in `math3d`: `matrix4f_inverse`, `matrix4_mul_vector3`, `make_rotation`, `vector3_cross`, `rotation_matrix_to_euler_xyz`; raw `[f32; 9]` / `[f32; 3]` / `[f32; 4]`: `mat3_det`, `mat3_inverse`, `mat3_mul`, `quat_rotate_vec`, `vec3_cross`, `generalized_inverse_mass`, etc. |
 | `Cube` | N-dimensional tensor; see `mathlib::cube`. |
 | `SparseCube`, `Quadruplet`, `SparseCubeBase` | Sparse 3rd-order tensor in COO format; `from_quadruplets`, `to_dense`, `nnz`. |
 | Clustering | `dbscan`, `kmeans`; `DbscanResult`, `KmeansResult`, `NOISE` (noise label). |
@@ -74,9 +73,12 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | Monte Carlo | `estimate_pi`, `integrate_1d`; π by unit circle in [-1,1]², 1D definite integral by uniform sampling. Deterministic RNG (no extra dependency). |
 | colormap | `Rgb`, `Rgba`, `Hsv`; conversions `rgba_to_rgb`, `rgb_to_rgba`, `rgb_to_hsv`, `hsv_to_rgb`, `rgb_to_hex`, `hex_to_rgb`, `rgba_to_hex`, `hex_to_rgba`; palettes `height_to_rgb`, `height_to_rgba` (elevation); presets `scalar_to_rgb_viridis`, `scalar_to_rgb_magma`, `scalar_to_rgb_inferno`, `scalar_to_rgb_plasma`, `scalar_to_rgb_preset` (t in [0,1]). |
 | `Pca`, `pca` | Principal component analysis (source: `decomposition`); see `mathlib::pca`. |
+| ICP | Iterative Closest Point (source: `decomposition::icp`): `nearest_neighbor`, `best_fit_rigid`, `icp_run`, `icp_step`, `transform_points3`. Point sets as 3×N matrices (points as columns). |
 | `pso`, `PsoResult`, `PsoOptions` | Particle swarm optimization (source: `aargmin`); see `mathlib::pso`. |
 | Transforms | FFT, DCT, Haar wavelets, convolution, spectral windows (`hann`, `hamming`, `blackman`). Pure Rust, wasm-compatible. |
 | Lane/SIMD | `LaneCount`, `SimdLane`, `as_f64x4_chunks`, `as_f32x4_chunks` (optional; requires `simd` feature). f32/f64 SIMD for dot, add, sub, scalar_mul, squared_diff_sum, matvec_col_major. |
+| **GPU (wgpu)** | Feature `gpu`. WGSL compute: matmul (tiled), matvec, dot, norm, add, sub, scale, axpy, abs, sqrt, div, SpMV (CRS/CCS). `init_blocking` (native) / `init_async` (wasm). `try_matmul_f32`, `try_matvec_f32`, `try_dot_f32`, `try_norm_f32`, `try_add_f32`, `try_scale_f32`, `try_axpy_f32`, `try_spmv_f32`. [`AutoExecutor`](crate::executor::AutoExecutor) and [`ExecutorThresholds`](crate::executor::ExecutorThresholds) for CPU/GPU selection by size. See [`mathlib::gpu`](crate::gpu) and `cargo bench --features gpu --bench gpu`. |
+| **math3d_raw** | Raw array 3D math for physics and low-level use: `[f32; 9]` row-major matrices, `[f32; 3]` vectors, `[f32; 4]` quaternions. `mat3_det`, `mat3_inverse`, `quat_rotate_vec`, `vec3_cross`, `generalized_inverse_mass`, `generalized_inverse_mass_bilinear`, etc. Used by the Dimension **physics** crate for constraint solves. See [`mathlib::math3d_raw`](crate::math3d_raw). |
 
 Additional sparse formats (CCS, CDS, BCRS, JDS, SKS) are available in `sparse_formats`. CCS SpMV uses GPU when available (via `try_spmv_ccs_f32`).
 
@@ -311,7 +313,7 @@ Then set `RUST_LOG` (e.g. `RUST_LOG=info,mathlib=debug`) to control verbosity. F
 
 ### WASM and browser demo
 
-A browser demo in [mathlib/demo/wasm-demo/](../mathlib/demo/wasm-demo/) showcases vectors, matrix multiply (with optional GPU backend when built with `wasm gpu`), K-means, PCA, SVM, distance metrics, Cholesky, SVD, simplex LP, camera matrices, DBSCAN, LU solve, graph pathfinding (Dijkstra, A*, D* Lite), line search, PSO, and noise. The demo is built in CI and deployed to **GitHub Pages** on push to `main`/`master`; enable **Settings → Pages → GitHub Actions** to get a live URL. **Build** (from repo root): `just wasm-build` — builds with wasm-pack and copies `pkg/` into `wasm-demo/pkg/`. For GPU support use `just wasm-build-gpu`. **Serve**: from repo root run `just wasm-serve` (or from `mathlib/` run `npx serve .`), then open **/wasm-demo/** (use the URL shown by the server) in a browser. For full instructions and Windows copy notes, see [mathlib/demo/wasm-demo/README.md](../mathlib/demo/wasm-demo/README.md) and [wasm.md](wasm.md).
+A browser demo in [mathlib/demo/wasm-demo/](../mathlib/demo/wasm-demo/) showcases vectors, matrix multiply (with optional GPU backend when built with `wasm gpu`), K-means, PCA, SVM, distance metrics, Cholesky, SVD, simplex LP, camera matrices, DBSCAN, LU solve, graph pathfinding (Dijkstra, A*, D* Lite), line search, PSO, and noise. The demo is built in CI and deployed to **GitHub Pages** on push to `main`/`master`; enable **Settings → Pages → GitHub Actions** to get a live URL. **Build** (from repo root): `just wasm-build` — builds with wasm-pack and copies `pkg/` into `wasm-demo/pkg/`. For GPU support use `just wasm-build-gpu`. **Serve**: from repo root run `just wasm-serve`, then open http://localhost:3000/mathlib/. For full instructions and Windows copy notes, see [mathlib/demo/wasm-demo/README.md](../mathlib/demo/wasm-demo/README.md) and [wasm.md](wasm.md).
 
 ## Performance notes
 

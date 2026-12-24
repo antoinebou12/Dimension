@@ -13,13 +13,13 @@ Quick reference for development setup, CI, and optional tooling.
 ## WASM demo
 
 - **Build**: From repo root, `just wasm-build` (builds pkg and copies into `mathlib/demo/wasm-demo/pkg/`).
-- **Serve**: From repo root, `just wasm-serve` (or `just demo` to build then serve). Open **/wasm-demo/** (use the URL shown by the server).
+- **Serve**: From repo root, `just wasm-serve` (or `just demo` to build then serve). Open http://localhost:3000/mathlib/.
 - **GitHub Pages**: The wasm-demo is built in CI and deployed to GitHub Pages on push to `main`/`master` (workflow: [.github/workflows/pages.yml](../.github/workflows/pages.yml)). Enable **Settings → Pages → Build and deployment → GitHub Actions** in the repo so the deploy workflow can run; otherwise the build-and-deploy job will fail with "Get Pages site failed".
 - **Details**: See [mathlib/demo/wasm-demo/README.md](../mathlib/demo/wasm-demo/README.md), [wasm.md](wasm.md), and the [WASM and browser demo](DOCS.md#wasm-and-browser-demo) section in DOCS.md.
 
 ## Render WASM demo
 
-- **Build + serve**: From repo root, `just demo-render` (or `just render-wasm`). Opens http://localhost:3000/wasm-demo/. Requires **Rust (stable**, see `rust-toolchain.toml`) and **wasm-bindgen** on PATH (e.g. `cargo install wasm-bindgen-cli`). On **Linux/WSL**, a C compiler (**clang** or **build-essential**) may be required. **wasm-opt** (binaryen) is optional; without it the demo still runs but the WASM is not optimized.
+- **Build + serve**: From repo root, `just demo-render` (or `just render-wasm`). Open http://localhost:3000/render/. Requires **Rust (stable**, see `rust-toolchain.toml`) and **wasm-bindgen** on PATH (e.g. `cargo install wasm-bindgen-cli`). On **Linux/WSL**, a C compiler (**clang** or **build-essential**) may be required. **wasm-opt** (binaryen) is optional; without it the demo still runs but the WASM is not optimized.
 - **Troubleshooting**: "wasm-bindgen not found" → `cargo install wasm-bindgen-cli`. "Missing manifest in toolchain 'stable'" (Windows) or rustup rename/conflict errors (Linux) → `rustup toolchain uninstall stable` then `rustup install stable`. On WSL with a shared Windows home, use Rust from one environment only.
 
 ## Running by domain

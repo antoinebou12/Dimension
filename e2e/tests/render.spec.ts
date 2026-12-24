@@ -1,16 +1,38 @@
 import { test, expect } from '@playwright/test';
+import { colors, open3d } from './3d';
 
-test.describe('render WASM demo', () => {
-  test('triangle renders on canvas, no error UI, screenshot', async ({ page }) => {
-    await page.goto('/wasm-demo/', { waitUntil: 'networkidle', timeout: 20000 });
-    const canvas = page.locator('#canvas');
-    await expect(canvas).toBeVisible({ timeout: 20000 });
-    await expect(canvas).toHaveAttribute('width', /^\d+$/);
-    await expect(canvas).toHaveAttribute('height', /^\d+$/);
-    const error = page.locator('#error');
-    await expect(error).not.toHaveClass(/visible/);
-    await expect(canvas).toHaveScreenshot('render-triangle.png', {
-      maxDiffPixelRatio: 0.05,
-    });
-  });
+test('render: each scene has its own address, name and picture', async ({ page }) => {
+  const { problems } = await open3d(page, '/render/');
+  for (const [address, name] of [['#allshapes', 'All shapes'], ['#curves', 'Curves'], ['#aabb2d', 'Boxes around circles'], ['', 'Scene editor']]) {
+    await page.evaluate((address) => (location.hash = address), address);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(name);
+    await expect(page.locator('#how')).not.toBeEmpty();
+    await expect(page.locator('#add')).toBeVisible({ visible: address === '' });
+    await expect.poll(() => colors(page), { message: name }).toBeGreaterThan(4);
+  }
+  expect(problems).toEqual([]);
+});
+
+test('render: a shape can be added, changed and removed', async ({ page }) => {
+  const { problems } = await open3d(page, '/render/');
+  const count = page.locator('[data-stat="count"]');
+  const before = Number(await count.textContent());
+  await page.getByLabel('Shape').selectOption('sphere');
+  await page.getByRole('button', { name: 'Add it' }).click();
+  await expect(count).toHaveText(String(before + 1));
+
+  await page.getByText('List of all things').click();
+  await page.locator('#list button').last().click();
+  await expect(page.locator('#list [aria-current]')).toHaveCount(1);
+  await page.getByText('Exact numbers and material').click();
+  const x = page.getByLabel('Position x');
+  await x.fill('1.5');
+  await x.press('Enter');
+  await page.getByRole('button', { name: 'Turn', exact: true }).click();
+  await expect(x).toHaveValue('1.5');
+
+  await page.getByRole('button', { name: 'Remove the selected one' }).click();
+  await expect(count).toHaveText(String(before));
+  await expect(page.getByRole('button', { name: 'Remove the selected one' })).toBeDisabled();
+  expect(problems).toEqual([]);
 });

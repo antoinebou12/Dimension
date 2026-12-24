@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Smoothing</title>
+  <meta name="description" content="Take the bumps out of a surface with three kinds of averages.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Smoothing</h1>
+  <p class="subtitle">Take the bumps out of a surface with three kinds of averages. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Three ways to smooth</div>
+    <h2><span class="badge">1</span> Remove the bumps</h2>
+    <p>A scanned surface is full of small bumps. <dfn>Laplacian smoothing</dfn> removes them with one simple rule: move every point toward the average of its neighbors, and repeat. Watch the volume too, because every step also makes the shape a little smaller.</p>
+    <div class="demo" data-demo="smoothing"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Why weights help</div>
+    <h2><span class="badge">2</span> Pull one point</h2>
+    <p>With a plain average, neighbors that crowd on one side win. Points then slide along the surface even where it is flat. <dfn>Cotangent weights</dfn> cancel this. A neighbor counts by the two angles that look at its edge, as cot α + cot β. Drag the points.</p>
+    <div class="demo" data-demo="smoothing-weights"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Now or later</h2>
+    <p>The first two methods are <b>explicit</b>: they look at where the neighbors are now. A step that is too large jumps past the goal, and the next one jumps even further. So they need many small ones.</p>
+    <p>The third is <b>implicit</b>: it looks at where the neighbors will be after the step. That gives one large system of equations, <i>(I − t L) x′ = x</i>, with a few numbers per row. <a href="../../mathlib/linear/#sec-sparse">Sparse matrices</a> and conjugate gradients solve it quickly.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::smooth_uniform</code>, <code>smooth_cotangent</code>, <code>smooth_implicit</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../ik/">← Inverse kinematics</a>
+    <a href="../remesh/">Even triangles →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

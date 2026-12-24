@@ -79,6 +79,38 @@ try {
   const ctx = canvas.getContext("2d");
   const queryInput = byId("query-input");
   const listEl = byId("recommendation-list");
+  const heatmapCanvas = byId("similarity-heatmap");
+  const heatmapCtx = heatmapCanvas ? heatmapCanvas.getContext("2d") : null;
+
+  function drawSimilarityHeatmap(similarities, width, height) {
+    if (!heatmapCtx || !similarities.length) return;
+    const n = similarities.length;
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const v = similarities[i];
+      if (Number.isFinite(v)) {
+        min = Math.min(min, v);
+        max = Math.max(max, v);
+      }
+    }
+    if (min > max) min = max = 0;
+    const range = max - min || 1;
+    const cols = Math.min(width, n);
+    const cellW = width / cols;
+    const sampleStep = n > cols ? n / cols : 1;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue("--canvas-bg")?.trim() || "#1a1a1e";
+    heatmapCtx.fillStyle = bg;
+    heatmapCtx.fillRect(0, 0, width, height);
+    for (let c = 0; c < cols; c++) {
+      const srcIdx = Math.min(Math.floor(c * sampleStep), n - 1);
+      const v = similarities[srcIdx];
+      const t = Number.isFinite(v) ? (v - min) / range : 0.5;
+      const gray = Math.round(255 * (1 - t));
+      heatmapCtx.fillStyle = `rgb(${gray},${gray},${gray})`;
+      heatmapCtx.fillRect(c * cellW, 0, Math.ceil(cellW) + 1, height);
+    }
+  }
 
   function render() {
     draw3DScatter(ctx, points3, selectedIndex, canvas.width, canvas.height);
@@ -95,6 +127,26 @@ try {
       });
       listEl.appendChild(li);
     });
+
+    const vizSizeEl = document.getElementById("viz-embeddings-size");
+    const vizDimEl = document.getElementById("viz-embeddings-dim");
+    const vizQueryEl = document.getElementById("viz-query-index");
+    const vizScoreEl = document.getElementById("viz-top-score");
+    if (vizSizeEl) vizSizeEl.textContent = String(n);
+    if (vizDimEl) vizDimEl.textContent = String(dim);
+    if (vizQueryEl) vizQueryEl.textContent = String(selectedIndex);
+    if (vizScoreEl) vizScoreEl.textContent = top.length ? top[0].score.toFixed(3) : "—";
+
+    const similarities = embeddings.map((emb) =>
+      cosineSimilarity(embeddings[selectedIndex], emb)
+    );
+    if (heatmapCanvas) {
+      drawSimilarityHeatmap(
+        similarities,
+        heatmapCanvas.width,
+        heatmapCanvas.height
+      );
+    }
   }
 
   queryInput.addEventListener("change", () => {

@@ -1,6 +1,9 @@
 //! Indexed triangle mesh type and conversions.
 
+use crate::vec3::{area_normal, cross, dot, length};
 use crate::GeometryError;
+use collision::Aabb;
+use std::collections::HashMap;
 
 /// Lightweight indexed triangle mesh used throughout the geometry crate.
 ///
@@ -78,6 +81,115 @@ impl TriMesh {
         self.indices.len()
     }
 
+    /// Corners of triangle `i`.
+    #[must_use]
+    pub fn triangle(&self, i: usize) -> [[f32; 3]; 3] {
+        self.indices[i].map(|v| self.positions[v as usize])
+    }
+
+    /// Smallest box around all vertices, or `None` without vertices.
+    #[must_use]
+    pub fn bounds(&self) -> Option<Aabb> {
+        let first = *self.positions.first()?;
+        let mut bounds = Aabb::new(first, first);
+        for p in &self.positions {
+            for k in 0..3 {
+                bounds.min[k] = bounds.min[k].min(p[k]);
+                bounds.max[k] = bounds.max[k].max(p[k]);
+            }
+        }
+        Some(bounds)
+    }
+
+    /// Area of the surface.
+    #[must_use]
+    pub fn area(&self) -> f32 {
+        let double = |i| f64::from(length(area_normal(self.triangle(i))));
+        (0.5 * (0..self.indices.len()).map(double).sum::<f64>()) as f32
+    }
+
+    /// Volume inside a closed mesh. It is negative if the faces point inward.
+    ///
+    /// Adds up the signed volumes of the tetrahedra between each triangle and the origin.
+    #[must_use]
+    pub fn volume(&self) -> f32 {
+        let six = |i| {
+            let [a, b, c] = self.triangle(i);
+            f64::from(dot(a, cross(b, c)))
+        };
+        ((0..self.indices.len()).map(six).sum::<f64>() / 6.0) as f32
+    }
+
+    /// Joins vertices at exactly the same position and leaves out unused ones. Triangles that lose
+    /// a corner this way are removed.
+    #[must_use]
+    pub fn welded(&self) -> Self {
+        let mut used = vec![false; self.positions.len()];
+        for &v in self.indices.iter().flatten() {
+            used[v as usize] = true;
+        }
+        let mut seen: HashMap<[u32; 3], u32> = HashMap::new();
+        let mut positions = Vec::new();
+        let new_index: Vec<u32> = self
+            .positions
+            .iter()
+            .zip(used)
+            .map(|(p, used)| {
+                if !used {
+                    return u32::MAX;
+                }
+                // Adding zero turns -0.0 into 0.0, which is the same place.
+                *seen
+                    .entry(p.map(|v| (v + 0.0).to_bits()))
+                    .or_insert_with(|| {
+                        positions.push(*p);
+                        positions.len() as u32 - 1
+                    })
+            })
+            .collect();
+        let indices = self
+            .indices
+            .iter()
+            .map(|t| t.map(|v| new_index[v as usize]))
+            .filter(|[a, b, c]| a != b && b != c && a != c)
+            .collect();
+        Self {
+            positions,
+            indices,
+            normals: None,
+        }
+    }
+
+    /// Number of triangle sides without a partner that runs the other way. A closed surface, such
+    /// as the border of a solid, has none.
+    #[must_use]
+    pub fn open_edges(&self) -> usize {
+        let mut balance: HashMap<(u32, u32), i32> = HashMap::new();
+        for t in &self.welded().indices {
+            for k in 0..3 {
+                let (a, b) = (t[k], t[(k + 1) % 3]);
+                *balance.entry((a.min(b), a.max(b))).or_default() += if a < b { 1 } else { -1 };
+            }
+        }
+        balance.values().map(|n| n.unsigned_abs() as usize).sum()
+    }
+
+    /// `true` if the mesh is the border of a solid.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        !self.indices.is_empty() && self.open_edges() == 0
+    }
+
+    /// The same triangles with moved vertices. Drops the normals, because they no longer fit.
+    #[must_use]
+    pub fn map_positions(&self, f: impl FnMut([f32; 3]) -> [f32; 3]) -> Self {
+        Self {
+            positions: self.positions.iter().copied().map(f).collect(),
+            indices: self.indices.clone(),
+            normals: None,
+        }
+    }
+
     /// Computes vertex normals by averaging face normals.
     ///
     /// Overwrites `normals` if already present. Does not normalize (caller may normalize).
@@ -122,17 +234,16 @@ impl TriMesh {
     /// Expands to one vertex per triangle corner; each vertex has position, uv (0,0), and
     /// color (white). Use this in the demo crate to build render `Vertex` buffers.
     #[must_use]
+    #[allow(clippy::type_complexity)]
     pub fn to_render_vertices(&self) -> (Vec<[f32; 3]>, Vec<[f32; 2]>, Vec<[f32; 4]>, Vec<u32>) {
         let mut positions = Vec::with_capacity(self.indices.len() * 3);
         let mut uvs = Vec::with_capacity(self.indices.len() * 3);
         let mut colors = Vec::with_capacity(self.indices.len() * 3);
         let mut indices = Vec::with_capacity(self.indices.len() * 3);
-        let _normals = self.normals.as_deref();
         let white = [1.0_f32, 1.0, 1.0, 1.0];
         for (idx, tri) in self.indices.iter().enumerate() {
-            for k in 0..3 {
-                let i = tri[k] as usize;
-                positions.push(self.positions[i]);
+            for (k, &i) in tri.iter().enumerate() {
+                positions.push(self.positions[i as usize]);
                 uvs.push([0.0, 0.0]);
                 colors.push(white);
                 indices.push((idx * 3 + k) as u32);
@@ -150,7 +261,7 @@ impl TryFrom<&parse::mesh::Mesh> for TriMesh {
         if m.vertices.is_empty() {
             return Err(GeometryError::EmptyInput);
         }
-        if m.vertices.len() % 3 != 0 {
+        if !m.vertices.len().is_multiple_of(3) {
             return Err(GeometryError::InvalidTopology(
                 "parse::Mesh vertex count not multiple of 3".to_string(),
             ));
@@ -189,8 +300,7 @@ impl TryFrom<TriMesh> for parse::mesh::Mesh {
         let mut vertices = Vec::with_capacity(m.indices.len() * 3);
         let normals = m.normals.as_deref();
         for tri in &m.indices {
-            for k in 0..3 {
-                let i = tri[k] as usize;
+            for i in tri.map(|v| v as usize) {
                 let pos = m.positions[i];
                 let normal = normals
                     .and_then(|n| n.get(i).copied())
@@ -209,4 +319,10 @@ impl TryFrom<TriMesh> for parse::mesh::Mesh {
             material: None,
         })
     }
+}
+
+/// Smallest box around a triangle.
+pub(crate) fn triangle_bounds(t: &[[f32; 3]; 3]) -> Aabb {
+    let pick = |f: fn(f32, f32) -> f32| [0, 1, 2].map(|k| f(f(t[0][k], t[1][k]), t[2][k]));
+    Aabb::new(pick(f32::min), pick(f32::max))
 }

@@ -10,10 +10,29 @@
 //! current (deformed) vertex positions and Dm⁻¹ was precomputed at rest.
 
 use crate::particle::Particle;
-use mathlib::math3d_raw::{
-    mat3_adjugate, mat3_det, mat3_frobenius_norm, mat3_mul, mat3_mul_vec, vec3_add, vec3_length_sq,
-    vec3_neg, vec3_scale,
+use mathlib::math3d::{
+    mat3_adjugate, mat3_det, mat3_frobenius_norm, mat3_mul, mat3_mul_vec, mat3_transpose, vec3_add,
+    vec3_length, vec3_length_sq, vec3_neg, vec3_scale,
 };
+
+/// Maximum position correction per vertex per constraint solve.
+/// Prevents runaway soft body positions when the deformation gradient is large
+/// (gradients can be huge even with clamped delta_lambda). Chosen to allow
+/// normal convergence in tests while capping explosive growth.
+const MAX_TET_CORRECTION: f32 = 0.2;
+
+/// Clamp each per-vertex correction so its magnitude does not exceed [`MAX_TET_CORRECTION`].
+fn clamp_tet_dx(dx: &mut [[f32; 3]; 4]) {
+    for d in dx.iter_mut() {
+        let len = vec3_length(d);
+        if len > MAX_TET_CORRECTION {
+            let scale = MAX_TET_CORRECTION / len;
+            d[0] *= scale;
+            d[1] *= scale;
+            d[2] *= scale;
+        }
+    }
+}
 
 /// Result of solving one Neo-Hookean constraint on a tetrahedron.
 ///
@@ -35,6 +54,12 @@ pub fn deformation_gradient(
     tet: &[usize; 4],
     dm_inv: &[f32; 9],
 ) -> [f32; 9] {
+    debug_assert!(
+        tet.iter().all(|&i| i < predicted.len()),
+        "tet indices must be < predicted.len() (got tet={:?}, len={})",
+        tet,
+        predicted.len()
+    );
     let p0 = predicted[tet[0]];
     let p1 = predicted[tet[1]];
     let p2 = predicted[tet[2]];
@@ -129,19 +154,19 @@ pub fn solve_hydrostatic(
     lambda_accum: &mut f32,
 ) -> TetSolveResult {
     let f = deformation_gradient(predicted, tet, dm_inv);
-    let j = mat3_det(&f).max(1e-6); // clamp to avoid inversion singularity
+    let j = mat3_det(&f);
 
     // C = det(F) - (1 + alpha_nh)
     let c_val = j - (1.0 + alpha_nh);
 
-    // ∂det(F)/∂F = adj(F)  (adjugate / cofactor transpose)
-    // ∇_{x_k} C = adj(F) · row_{k-1}(Dm⁻¹)
-    let adj = mat3_adjugate(&f);
+    // ∂det(F)/∂F = cof(F) = adj(F)ᵀ, so ∇_{x_k} C = cof(F) · row_{k-1}(Dm⁻¹).
+    // The transpose matters as soon as the body turns: F is symmetric only without rotation.
+    let cof = mat3_transpose(&mat3_adjugate(&f));
 
     // row k of dm_inv (row-major): dm_inv[k*3 .. k*3+3]
-    let grad1 = mat3_mul_vec(&adj, &[dm_inv[0], dm_inv[1], dm_inv[2]]);
-    let grad2 = mat3_mul_vec(&adj, &[dm_inv[3], dm_inv[4], dm_inv[5]]);
-    let grad3 = mat3_mul_vec(&adj, &[dm_inv[6], dm_inv[7], dm_inv[8]]);
+    let grad1 = mat3_mul_vec(&cof, &[dm_inv[0], dm_inv[1], dm_inv[2]]);
+    let grad2 = mat3_mul_vec(&cof, &[dm_inv[3], dm_inv[4], dm_inv[5]]);
+    let grad3 = mat3_mul_vec(&cof, &[dm_inv[6], dm_inv[7], dm_inv[8]]);
     let grad0 = vec3_neg(&vec3_add(&grad1, &vec3_add(&grad2, &grad3)));
 
     let grads = [grad0, grad1, grad2, grad3];
@@ -188,14 +213,16 @@ fn xpbd_solve_tet(
             dx[k] = vec3_scale(&grads[k], w * dl_clamped);
         }
     }
-
+    clamp_tet_dx(&mut dx);
     TetSolveResult { dx }
 }
 
 /// Solve both Neo-Hookean constraints (deviatoric + hydrostatic) for one tet
 /// and apply the results directly to `predicted`.
 ///
-/// This is the main entry point used by the solver loop.
+/// The built-in solver uses [Vertex Block Descent](crate::vbd) for the same energy instead. This
+/// XPBD version is for custom solver loops.
+#[allow(clippy::too_many_arguments)]
 pub fn solve_neohookean_tet(
     particles: &[Particle],
     predicted: &mut [[f32; 3]],
@@ -208,6 +235,8 @@ pub fn solve_neohookean_tet(
     lambda_dev: &mut f32,
     lambda_hydro: &mut f32,
 ) {
+    // See `crate::vbd`: this shift makes small deformations match linear elasticity.
+    let lambda = lambda + mu;
     let compliance_dev = if mu * rest_volume * dt_sq > 1e-20 {
         1.0 / (mu * rest_volume * dt_sq)
     } else {

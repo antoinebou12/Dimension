@@ -2,7 +2,7 @@
 
 use physics::{
     CollisionShape, Integrator, PhysicsState, PositionalConstraint, RigidBilateralSolver,
-    RigidBody, RigidContactConstraint, XpbdIntegrator,
+    RigidBody, RigidContactConstraint, SolverKind, XpbdIntegrator,
 };
 
 #[test]
@@ -241,5 +241,99 @@ fn ball_joint_cg_solver() {
     assert!(
         dist < 0.5,
         "CG ball joint should keep attachment points together, got dist={dist}"
+    );
+}
+
+#[test]
+fn avbd_ball_joint_tighter() {
+    // AVBD mode: persisted λ and penalty should keep positional constraint tight
+    let mut state = PhysicsState::new();
+    state.config.gravity = [0.0, 0.0, 0.0];
+    state.config.substeps = 4;
+    state.config.solver_iterations = 8;
+    state.config.solver = SolverKind::Avbd;
+    state.config.avbd_penalty = 1e5;
+
+    state.add_rigid_body(RigidBody::new(
+        [0.0, 0.0, 0.0],
+        1.0,
+        CollisionShape::Sphere { radius: 0.5 },
+    ));
+    state.add_rigid_body(RigidBody::new(
+        [2.0, 0.0, 0.0],
+        1.0,
+        CollisionShape::Sphere { radius: 0.5 },
+    ));
+
+    let mut integrator = XpbdIntegrator::new();
+    integrator.add_positional_constraint(PositionalConstraint::new(
+        0,
+        1,
+        [0.5, 0.0, 0.0],
+        [-0.5, 0.0, 0.0],
+        0.0,
+    ));
+
+    for _ in 0..120 {
+        integrator.step(&mut state, 1.0 / 60.0);
+    }
+
+    let pa = [
+        state.rigid_bodies[0].x[0] + 0.5,
+        state.rigid_bodies[0].x[1],
+        state.rigid_bodies[0].x[2],
+    ];
+    let pb = [
+        state.rigid_bodies[1].x[0] - 0.5,
+        state.rigid_bodies[1].x[1],
+        state.rigid_bodies[1].x[2],
+    ];
+    let dist = ((pa[0] - pb[0]).powi(2) + (pa[1] - pb[1]).powi(2) + (pa[2] - pb[2]).powi(2)).sqrt();
+    assert!(
+        dist < 0.15,
+        "AVBD ball joint should keep attachment points close, got dist={dist}"
+    );
+}
+
+#[test]
+fn contact_max_correction_bounds_displacement() {
+    // With contact_max_correction > 0, contact solve clamps correction; simulation should stay stable
+    let mut state = PhysicsState::new();
+    state.config.gravity = [0.0, -9.81, 0.0];
+    state.config.contact_friction = 0.0;
+    state.config.substeps = 2;
+    state.config.solver_iterations = 4;
+    state.config.contact_max_correction = 0.05;
+
+    state.rigid_bodies.push(RigidBody::kinematic(
+        [0.0, 0.0, 0.0],
+        CollisionShape::Box {
+            half_extents: [10.0, 0.1, 10.0],
+        },
+    ));
+    state.rigid_bodies.push(RigidBody::new(
+        [0.0, 0.8, 0.0],
+        1.0,
+        CollisionShape::Sphere { radius: 0.5 },
+    ));
+
+    let mut integrator = XpbdIntegrator::new();
+    integrator.rigid_contacts.push(RigidContactConstraint::new(
+        1,
+        0,
+        [0.0, -0.5, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        0.2,
+    ));
+
+    for _ in 0..30 {
+        integrator.step(&mut state, 1.0 / 60.0);
+    }
+    // Body should rest near ground without blowing up
+    assert!(
+        state.rigid_bodies[1].x[1].is_finite() && state.rigid_bodies[1].x[1] < 2.0,
+        "contact with max_correction should stay stable, y = {}",
+        state.rigid_bodies[1].x[1]
     );
 }

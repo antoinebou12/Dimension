@@ -15,12 +15,17 @@ pub mod joints;
 pub mod wasm;
 
 pub use armature::{Armature, JointData, JointVariant};
-pub use ik::HalleyIk;
 pub use ik::{
-    CcdIk, FabrikIk, FabrikSqpIk, HessianIk, JacobianIk, hessian_snapshot, solve_batch_halley,
-    solve_batch_hessian, solve_batch_jacobian,
+    CcdIk, FabrikIk, FabrikPass, FabrikSqpIk, HalleyIk, HessianIk, IkMethod, JacobianIk,
+    JointConeConstraint, halley_hessian_snapshot, hessian_snapshot, jacobian_snapshot,
+    solve_batch_halley, solve_batch_hessian, solve_batch_jacobian,
 };
 pub use joints::{
     Fixed2dJoint, FixedJoint, Joint, Prismatic2dJoint, PrismaticJoint, Revolute2dJoint,
     RevoluteJoint, SphericalJoint,
 };
+
+/// Compiles the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

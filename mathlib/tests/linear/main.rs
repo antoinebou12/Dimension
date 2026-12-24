@@ -1,6 +1,7 @@
-//! Integration tests for linear algebra: Cholesky, LU, QZ, Schur, solve, decomposition (PCA, SVD), simplex.
+//! Integration tests for linear algebra: Cholesky, LU, QZ, Schur, solve, decomposition (PCA, SVD, ICP), simplex.
 
 mod chol;
+mod icp;
 mod lu;
 mod pca;
 mod pinv_norms;

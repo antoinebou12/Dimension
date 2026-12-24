@@ -1,6 +1,6 @@
 # Dimension — unified WASM demos website
 
-Single static site that serves all WASM demos (mathlib, render, kinematics, physics, geometry) from one origin.
+Single static site that serves all WASM demos from one origin: one box per algorithm on the start page, one address per demo.
 
 ## Build and serve (local)
 
@@ -8,14 +8,12 @@ From **repo root**:
 
 ```bash
 just website-build        # Build all WASM demos and populate website/
-just website-build-gpu    # Same, but with GPU-enabled mathlib (WebGPU init, async matmul, etc.)
 just website-build-simd   # Same as website-build, but render demo built with SIMD (can improve frame rate)
 just website-serve        # Serve website/ (e.g. http://localhost:3000)
+just website-dev          # Serve the source folders instead: edit a page, then reload
 ```
 
-Then open the hub at `/` and demos at `/mathlib/`, `/render/`, `/kinematics/`, `/physics/`, `/geometry/`.
-
-**"GPU bindings not available":** That message refers to the **mathlib** Linear/GPU page (WebGPU compute for matmul, dot, etc.), not the render demo. To fix it, use `just website-build-gpu` instead of `just website-build`, then open the mathlib demo and click **"Init GPU"** on the Linear page.
+Then open <http://localhost:3000/>. How the pages fit together, and how to add a demo: [docs/website.md](../docs/website.md).
 
 ## Docker
 

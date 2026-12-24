@@ -3,65 +3,243 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dimension — WASM demos</title>
+  <title>Dimension — All demos</title>
+  <meta name="description" content="Algorithms for physics, collision, robot arms, math and 3D. Each one has its own demo, written in Rust and running as WebAssembly.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="mathlib/demo.css">
   <style>
+    /* The look comes from mathlib/demo.css, which all demo pages share. */
     * { box-sizing: border-box; }
-    :root {
-      --bg: #1a1a1e;
-      --card: #25252a;
-      --text: #e0e0e0;
-      --muted: #888;
-      --accent: #0a84ff;
-      --border: #333;
-      --radius: 8px;
-    }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--bg);
+    [hidden] { display: none !important; }
+    body { max-width: 72rem; }
+    :focus-visible { outline: 3px solid var(--accent1); outline-offset: 2px; }
+
+    .topics { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.5rem; }
+    .topics a {
+      padding: 0.4rem 0.75rem;
+      font-size: 0.9rem;
       color: var(--text);
-      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-      padding: 2rem;
-    }
-    h1 { font-size: 1.75rem; margin-bottom: 0.25rem; }
-    .subtitle { color: var(--muted); margin-bottom: 2rem; }
-    .demo-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 1rem;
-      list-style: none;
-      padding: 0;
-      margin: 0;
-    }
-    .demo-grid a {
-      display: block;
-      padding: 1.25rem;
+      text-decoration: none;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      color: inherit;
-      text-decoration: none;
-      transition: border-color 0.15s, background 0.15s;
+      border-radius: 6px;
     }
-    .demo-grid a:hover {
-      border-color: var(--accent);
-      background: #2a2a2e;
+    .topics a:hover { border-color: var(--accent0); }
+    .topics a[aria-current] { color: #fff; background: #0d6efd; border-color: #0d6efd; }
+
+    .topic { padding: 1.5rem; margin-bottom: 2rem; scroll-margin-top: 100vh; }
+    .topic h2 { font-size: 1.35rem; margin: 0; padding: 0; border: 0; }
+    .topic > p { font-size: 1rem; margin: 0 0 1.1rem; }
+    .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 1.25rem 1rem; list-style: none; margin: 0; padding: 0; }
+    .box { display: block; color: var(--text); text-decoration: none; }
+    .box img { display: block; width: 100%; height: auto; margin-bottom: 0.5rem; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); }
+    .box:hover img, [data-theme="dark"] .box:hover img { border-color: var(--accent0); }
+    .box:hover strong { color: var(--accent0); }
+    /* The pictures are light. This makes them dark and keeps their hues. */
+    [data-theme="dark"] .box img { filter: invert(0.87) hue-rotate(180deg); border-color: #d5d5d5; } /* the filter turns the border around too */
+    .box strong { display: block; font-weight: 600; }
+    .box span { display: block; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }
+    @media (max-width: 30rem) {
+      .topic { padding: 1rem; }
+      .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.75rem; }
     }
-    .demo-grid a strong { display: block; margin-bottom: 0.35rem; color: #fff; }
-    .demo-grid a span { font-size: 0.9rem; color: var(--muted); }
   </style>
 </head>
 <body>
-  <h1>Dimension — WASM demos</h1>
-  <p class="subtitle">Linear algebra, 3D rendering, kinematics, physics, geometry, and neural — all in WebAssembly.</p>
-  <ul class="demo-grid" role="list">
-    <li><a href="mathlib/"><strong>Mathlib</strong><span>Linear algebra, ML, graph, optimization, noise, transforms, camera</span></a></li>
-    <li><a href="render/"><strong>Render</strong><span>3D cube, tetrahedron, cylinder with gizmo and picking</span></a></li>
-    <li><a href="kinematics/"><strong>Kinematics</strong><span>3-joint arm with FABRIK, Halley</span></a></li>
-    <li><a href="physics/"><strong>Physics</strong><span>PBD particles</span></a></li>
-    <li><a href="geometry/"><strong>Geometry</strong><span>Mesh demos</span></a></li>
-    <li><a href="neural/embedding/"><strong>Embedding</strong><span>Text embeddings in 3D (PCA). Click points, see similar documents.</span></a></li>
-    <li><a href="neural/"><strong>Neural</strong><span>Embedding hub: text, image, graph</span></a></li>
-  </ul>
+  <div class="page-header">
+    <h1>Dimension</h1>
+    <div id="theme-toggle-container" class="page-header-actions"></div>
+  </div>
+  <p class="subtitle">One demo per algorithm, written in Rust and running in your browser.</p>
+  <nav class="topics" aria-label="Topics">
+    <a href="#all">All</a>
+    <a href="#collision">Collision</a>
+    <a href="#physics">Physics</a>
+    <a href="#kinematics">Kinematics</a>
+    <a href="#meshes">Meshes</a>
+    <a href="#graphs">Graphs</a>
+    <a href="#learning">Machine learning</a>
+    <a href="#optimization">Optimization</a>
+    <a href="#matrices">Matrices</a>
+    <a href="#solving">Solving equations</a>
+    <a href="#numerical">Numerical</a>
+    <a href="#signals">Signals and noise</a>
+    <a href="#scenes">3D</a>
+  </nav>
+
+  <section class="section topic" id="collision" aria-labelledby="collision-title">
+    <h2 id="collision-title">Collision</h2>
+    <p>Which things touch, and where?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/bvh/" class="box"><img src="pictures/bvh.webp" alt="" width="320" height="180" loading="lazy"><strong>Boxes in a tree</strong><span>BVH: skip most of the tests</span></a></li>
+      <li><a href="learn/kdop/" class="box"><img src="pictures/kdop.webp" alt="" width="320" height="180" loading="lazy"><strong>Tighter bounds</strong><span>k-DOP, ball and turned box</span></a></li>
+      <li><a href="learn/sat/" class="box"><img src="pictures/sat.webp" alt="" width="320" height="180" loading="lazy"><strong>Separating axes</strong><span>SAT for two boxes</span></a></li>
+      <li><a href="learn/gjk/" class="box"><img src="pictures/gjk.webp" alt="" width="320" height="180" loading="lazy"><strong>GJK and EPA</strong><span>Distance and depth</span></a></li>
+      <li><a href="learn/contacts/" class="box"><img src="pictures/contacts.webp" alt="" width="320" height="180" loading="lazy"><strong>Simple shapes</strong><span>Balls, capsules and boxes</span></a></li>
+      <li><a href="learn/sdf/" class="box"><img src="pictures/sdf.webp" alt="" width="320" height="180" loading="lazy"><strong>Distance fields</strong><span>SDF and sphere tracing</span></a></li>
+      <li><a href="render/#aabb2d" class="box"><img src="pictures/aabb2d.webp" alt="" width="320" height="180" loading="lazy"><strong>Boxes around circles</strong><span>AABB in 2D, in motion</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="physics" aria-labelledby="physics-title">
+    <h2 id="physics-title">Physics</h2>
+    <p>How does everything move?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/playground/" class="box"><img src="pictures/playground.webp" alt="" width="320" height="180" loading="lazy"><strong>Playground</strong><span>Water, jelly and a wrecking ball</span></a></li>
+      <li><a href="learn/solvers/" class="box"><img src="pictures/solvers.webp" alt="" width="320" height="180" loading="lazy"><strong>Rigid solvers</strong><span>Soft step, XPBD and AVBD</span></a></li>
+      <li><a href="learn/iterations/" class="box"><img src="pictures/iterations.webp" alt="" width="320" height="180" loading="lazy"><strong>Iterations</strong><span>What more work per step buys</span></a></li>
+      <li><a href="learn/soft/" class="box"><img src="pictures/soft.webp" alt="" width="320" height="180" loading="lazy"><strong>Soft bodies</strong><span>VBD, XPBD and NeDO</span></a></li>
+      <li><a href="learn/nedo/" class="box"><img src="pictures/nedo.webp" alt="" width="320" height="180" loading="lazy"><strong>Neural optimizer</strong><span>NeDO: a network moves a beam</span></a></li>
+      <li><a href="learn/fluid/" class="box"><img src="pictures/fluid.webp" alt="" width="320" height="180" loading="lazy"><strong>Water</strong><span>Position based fluids and SPH</span></a></li>
+      <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="kinematics" aria-labelledby="kinematics-title">
+    <h2 id="kinematics-title">Kinematics</h2>
+    <p>Which joint angles put the hand on the target?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/ik/#fabrik" class="box"><img src="pictures/ik-fabrik.webp" alt="" width="320" height="180" loading="lazy"><strong>FABRIK</strong><span>Drags points in and out</span></a></li>
+      <li><a href="learn/ik/#fabrik-sqp" class="box"><img src="pictures/ik-fabrik-sqp.webp" alt="" width="320" height="180" loading="lazy"><strong>FABRIK + SQP</strong><span>Then exact joint limits</span></a></li>
+      <li><a href="learn/ik/#ccd" class="box"><img src="pictures/ik-ccd.webp" alt="" width="320" height="180" loading="lazy"><strong>CCD</strong><span>Turns one joint at a time</span></a></li>
+      <li><a href="learn/ik/#jacobian" class="box"><img src="pictures/ik-jacobian.webp" alt="" width="320" height="180" loading="lazy"><strong>Jacobian</strong><span>All joints together</span></a></li>
+      <li><a href="learn/ik/#halley" class="box"><img src="pictures/ik-halley.webp" alt="" width="320" height="180" loading="lazy"><strong>Halley</strong><span>Uses how the Jacobian changes</span></a></li>
+      <li><a href="learn/ik/#hessian" class="box"><img src="pictures/ik-hessian.webp" alt="" width="320" height="180" loading="lazy"><strong>Hessian</strong><span>Newton with exact curvature</span></a></li>
+      <li><a href="kinematics/" class="box"><img src="pictures/kinematics.webp" alt="" width="320" height="180" loading="lazy"><strong>Robot arms</strong><span>Two arms in 3D</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="meshes" aria-labelledby="meshes-title">
+    <h2 id="meshes-title">Meshes</h2>
+    <p>How do you build and repair a shape?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/smoothing/" class="box"><img src="pictures/smoothing.webp" alt="" width="320" height="180" loading="lazy"><strong>Smoothing</strong><span>Take the bumps out</span></a></li>
+      <li><a href="learn/remesh/" class="box"><img src="pictures/remesh.webp" alt="" width="320" height="180" loading="lazy"><strong>Even triangles</strong><span>Split, collapse, flip and relax</span></a></li>
+      <li><a href="learn/voxels/" class="box"><img src="pictures/voxels.webp" alt="" width="320" height="180" loading="lazy"><strong>Voxels</strong><span>Small cubes and a flood</span></a></li>
+      <li><a href="learn/marching-cubes/" class="box"><img src="pictures/marching-cubes.webp" alt="" width="320" height="180" loading="lazy"><strong>Marching cubes</strong><span>From numbers to a surface</span></a></li>
+      <li><a href="learn/tetrahedra/" class="box"><img src="pictures/tetrahedra.webp" alt="" width="320" height="180" loading="lazy"><strong>Tetrahedra</strong><span>Fill a shape with solids</span></a></li>
+      <li><a href="learn/csg/" class="box"><img src="pictures/csg.webp" alt="" width="320" height="180" loading="lazy"><strong>Cut and join</strong><span>Union, intersection, difference</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="graphs" aria-labelledby="graphs-title">
+    <h2 id="graphs-title">Graphs</h2>
+    <p>What is the best way through?</p>
+    <ul class="boxes" role="list">
+      <li><a href="mathlib/graph/#sec-graph" class="box"><img src="pictures/graph-path.webp" alt="" width="320" height="180" loading="lazy"><strong>Shortest path</strong><span>Dijkstra, A* and D* Lite</span></a></li>
+      <li><a href="mathlib/graph/#sec-grid-pathfinding" class="box"><img src="pictures/graph.webp" alt="" width="320" height="180" loading="lazy"><strong>Path on a grid</strong><span>A* around walls</span></a></li>
+      <li><a href="mathlib/graph/#sec-graph-coloring" class="box"><img src="pictures/graph-coloring.webp" alt="" width="320" height="180" loading="lazy"><strong>Coloring</strong><span>Neighbors never match</span></a></li>
+      <li><a href="mathlib/graph/#sec-graph-tree" class="box"><img src="pictures/graph-tree.webp" alt="" width="320" height="180" loading="lazy"><strong>BFS and DFS</strong><span>Wide first or deep first</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="learning" aria-labelledby="learning-title">
+    <h2 id="learning-title">Machine learning</h2>
+    <p>What belongs together?</p>
+    <ul class="boxes" role="list">
+      <li><a href="mathlib/ml/#sec-kmeans" class="box"><img src="pictures/ml.webp" alt="" width="320" height="180" loading="lazy"><strong>K-means</strong><span>Groups around centers</span></a></li>
+      <li><a href="mathlib/ml/#sec-dbscan" class="box"><img src="pictures/ml-dbscan.webp" alt="" width="320" height="180" loading="lazy"><strong>DBSCAN</strong><span>Groups by density</span></a></li>
+      <li><a href="mathlib/ml/#sec-pca" class="box"><img src="pictures/ml-pca.webp" alt="" width="320" height="180" loading="lazy"><strong>PCA</strong><span>The directions that matter</span></a></li>
+      <li><a href="mathlib/ml/#sec-svm" class="box"><img src="pictures/ml-svm.webp" alt="" width="320" height="180" loading="lazy"><strong>SVM</strong><span>The widest gap between two groups</span></a></li>
+      <li><a href="mathlib/recommendation/" class="box"><img src="pictures/recommendation.webp" alt="" width="320" height="180" loading="lazy"><strong>Similar texts</strong><span>Text as points in 3D</span></a></li>
+      <li><a href="mathlib/distance/" class="box"><img src="pictures/distance.webp" alt="" width="320" height="180" loading="lazy"><strong>Distance</strong><span>Euclidean, Manhattan, cosine</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="optimization" aria-labelledby="optimization-title">
+    <h2 id="optimization-title">Optimization</h2>
+    <p>Where is the lowest point?</p>
+    <ul class="boxes" role="list">
+      <li><a href="mathlib/optimization/#sec-simplex" class="box"><img src="pictures/simplex.webp" alt="" width="320" height="180" loading="lazy"><strong>Simplex</strong><span>Linear programs</span></a></li>
+      <li><a href="mathlib/optimization/#sec-linesearch" class="box"><img src="pictures/linesearch.webp" alt="" width="320" height="180" loading="lazy"><strong>Line search</strong><span>How far to go downhill</span></a></li>
+      <li><a href="mathlib/optimization/#sec-pso" class="box"><img src="pictures/optimization.webp" alt="" width="320" height="180" loading="lazy"><strong>Particle swarm</strong><span>Many searchers at once</span></a></li>
+      <li><a href="mathlib/optimization/#sec-lm" class="box"><img src="pictures/lm.webp" alt="" width="320" height="180" loading="lazy"><strong>Least squares</strong><span>Fit a curve (Levenberg-Marquardt)</span></a></li>
+      <li><a href="mathlib/optimization/#sec-lbfgsb" class="box"><img src="pictures/lbfgsb.webp" alt="" width="320" height="180" loading="lazy"><strong>L-BFGS-B</strong><span>Downhill inside a box</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="matrices" aria-labelledby="matrices-title">
+    <h2 id="matrices-title">Matrices</h2>
+    <p>How are numbers stored and multiplied?</p>
+    <ul class="boxes" role="list">
+      <li><a href="mathlib/linear/#sec-vector" class="box"><img src="pictures/vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Vectors</strong><span>Sum, dot product and length</span></a></li>
+      <li><a href="mathlib/linear/#sec-matrix" class="box"><img src="pictures/matrix.webp" alt="" width="320" height="180" loading="lazy"><strong>Matrix product</strong><span>A × B, small and large</span></a></li>
+      <li><a href="mathlib/linear/#sec-matrix-vector" class="box"><img src="pictures/matrix-vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Matrix × vector</strong><span>Mix the columns</span></a></li>
+      <li><a href="mathlib/linear/#sec-storage" class="box"><img src="pictures/storage.webp" alt="" width="320" height="180" loading="lazy"><strong>Storage order</strong><span>By column or by row</span></a></li>
+      <li><a href="mathlib/linear/#sec-sparse" class="box"><img src="pictures/linear.webp" alt="" width="320" height="180" loading="lazy"><strong>Sparse matrices</strong><span>CSR, CCS and COO</span></a></li>
+      <li><a href="mathlib/linear/#sec-basic-f32" class="box"><img src="pictures/basic-f32.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast 32-bit math</strong><span>Add, scale and dot</span></a></li>
+      <li><a href="mathlib/gpu/" class="box"><img src="pictures/gpu.webp" alt="" width="320" height="180" loading="lazy"><strong>On the GPU</strong><span>The same with WebGPU</span></a></li>
+      <li><a href="mathlib/linear/#sec-matrix-large" class="box"><img src="pictures/speed-matrix.webp" alt="" width="320" height="180" loading="lazy"><strong>Large matrices</strong><span>CPU against GPU</span></a></li>
+      <li><a href="mathlib/linear/#sec-vector-cpu-gpu" class="box"><img src="pictures/speed-vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Long vectors</strong><span>CPU against GPU</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="solving" aria-labelledby="solving-title">
+    <h2 id="solving-title">Solving equations</h2>
+    <p>Which x makes A x equal to b?</p>
+    <ul class="boxes" role="list">
+      <li><a href="mathlib/linear/#sec-solve" class="box"><img src="pictures/solve.webp" alt="" width="320" height="180" loading="lazy"><strong>Any square matrix</strong><span>The general solver</span></a></li>
+      <li><a href="mathlib/linear/#sec-lu" class="box"><img src="pictures/lu.webp" alt="" width="320" height="180" loading="lazy"><strong>LU</strong><span>Two triangles</span></a></li>
+      <li><a href="mathlib/linear/#sec-cholesky" class="box"><img src="pictures/cholesky.webp" alt="" width="320" height="180" loading="lazy"><strong>Cholesky</strong><span>Half the work if symmetric</span></a></li>
+      <li><a href="mathlib/linear/#sec-qr" class="box"><img src="pictures/qr.webp" alt="" width="320" height="180" loading="lazy"><strong>QR</strong><span>Right angles and a triangle</span></a></li>
+      <li><a href="mathlib/linear/#sec-svd" class="box"><img src="pictures/svd.webp" alt="" width="320" height="180" loading="lazy"><strong>SVD</strong><span>Turn, stretch, turn</span></a></li>
+      <li><a href="mathlib/linear/#sec-damped" class="box"><img src="pictures/damped.webp" alt="" width="320" height="180" loading="lazy"><strong>Damped least squares</strong><span>Calm answers for hard cases</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="numerical" aria-labelledby="numerical-title">
+    <h2 id="numerical-title">Numerical</h2>
+    <p>What if there is no formula?</p>
+    <ul class="boxes" role="list">
+      <li><a href="mathlib/numerical/#sec-roots" class="box"><img src="pictures/roots.webp" alt="" width="320" height="180" loading="lazy"><strong>Roots</strong><span>Where f(x) is zero</span></a></li>
+      <li><a href="mathlib/numerical/#sec-quadrature" class="box"><img src="pictures/quadrature.webp" alt="" width="320" height="180" loading="lazy"><strong>Integration</strong><span>Area under a curve</span></a></li>
+      <li><a href="mathlib/numerical/#sec-diff" class="box"><img src="pictures/derivative.webp" alt="" width="320" height="180" loading="lazy"><strong>Derivative</strong><span>Slope from nearby values</span></a></li>
+      <li><a href="mathlib/numerical/#sec-ode" class="box"><img src="pictures/numerical.webp" alt="" width="320" height="180" loading="lazy"><strong>Differential equations</strong><span>Euler and RK4</span></a></li>
+      <li><a href="mathlib/monte_carlo/" class="box"><img src="pictures/monte_carlo.webp" alt="" width="320" height="180" loading="lazy"><strong>Monte Carlo</strong><span>π by chance</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="signals" aria-labelledby="signals-title">
+    <h2 id="signals-title">Signals and noise</h2>
+    <p>What is a wave made of?</p>
+    <ul class="boxes" role="list">
+      <li><a href="mathlib/transforms/" class="box"><img src="pictures/transforms.webp" alt="" width="320" height="180" loading="lazy"><strong>Transforms</strong><span>FFT, DCT and wavelets</span></a></li>
+      <li><a href="mathlib/noise/" class="box"><img src="pictures/noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Noise</strong><span>Waves, Perlin and FBM</span></a></li>
+      <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>Terrain from noise</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="scenes" aria-labelledby="scenes-title">
+    <h2 id="scenes-title">3D</h2>
+    <p>How does a scene get on the screen?</p>
+    <ul class="boxes" role="list">
+      <li><a href="render/" class="box"><img src="pictures/render.webp" alt="" width="320" height="180" loading="lazy"><strong>Scene editor</strong><span>Move, turn and resize shapes</span></a></li>
+      <li><a href="render/#allshapes" class="box"><img src="pictures/allshapes.webp" alt="" width="320" height="180" loading="lazy"><strong>All shapes</strong><span>Cube, ball, cone and more</span></a></li>
+      <li><a href="render/#curves" class="box"><img src="pictures/curves.webp" alt="" width="320" height="180" loading="lazy"><strong>Curves</strong><span>Bézier, Hermite and B-spline</span></a></li>
+      <li><a href="mathlib/camera/" class="box"><img src="pictures/camera.webp" alt="" width="320" height="180" loading="lazy"><strong>Camera</strong><span>Perspective and look-at</span></a></li>
+      <li><a href="pointsetregistration/" class="box"><img src="pictures/icp.webp" alt="" width="320" height="180" loading="lazy"><strong>Point cloud alignment</strong><span>ICP: match two scans</span></a></li>
+      <li><a href="geometry/" class="box"><img src="pictures/geometry.webp" alt="" width="320" height="180" loading="lazy"><strong>Three shapes</strong><span>A cube, a ball and a pyramid</span></a></li>
+    </ul>
+  </section>
+
+  <script src="mathlib/theme.js"></script>
+  <script>
+    // Shows the topic in the address, for example #physics, or all of them.
+    (function () {
+      const links = [...document.querySelectorAll(".topics a")];
+      const topics = [...document.querySelectorAll(".topic")];
+      function show() {
+        const one = topics.find((topic) => "#" + topic.id === location.hash);
+        for (const topic of topics) topic.hidden = Boolean(one) && topic !== one;
+        for (const link of links) {
+          const here = link.hash === (one ? "#" + one.id : "#all");
+          here ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current");
+        }
+        scrollTo(0, 0);
+      }
+      addEventListener("hashchange", show);
+      show();
+    })();
+  </script>
 </body>
 </html>

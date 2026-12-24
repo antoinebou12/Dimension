@@ -1,5 +1,6 @@
 //! Capsule: line segment plus radius; ray intersection.
 
+use crate::vec3::{closest_on_segment, dot, len_sq, sub};
 use crate::Aabb;
 
 /// Ray–capsule intersection. Returns the smallest non-negative `t` or `None`.
@@ -42,81 +43,41 @@ impl Capsule {
         Aabb::new(min, max)
     }
 
-    /// Ray–capsule intersection: treat capsule as segment plus radius (distance from segment).
-    /// Returns smallest non-negative `t` or `None`.
+    /// Ray–capsule intersection. Returns the smallest non-negative `t` or `None`.
+    ///
+    /// Returns `Some(0.0)` when the origin is inside. The ray is tested against the infinite
+    /// cylinder first; if that hit lies past an end of the segment, the cap sphere decides.
     #[must_use]
     pub fn ray_intersect(&self, origin: &[f32; 3], dir: &[f32; 3]) -> Option<f32> {
-        let t_seg = crate::ray::ray_segment(origin, dir, &self.a, &self.b)?;
-        let hit = [
-            origin[0] + t_seg * dir[0],
-            origin[1] + t_seg * dir[1],
-            origin[2] + t_seg * dir[2],
-        ];
-        let pa = [hit[0] - self.a[0], hit[1] - self.a[1], hit[2] - self.a[2]];
-        let ba = [
-            self.b[0] - self.a[0],
-            self.b[1] - self.a[1],
-            self.b[2] - self.a[2],
-        ];
-        let ba_len_sq = ba[0] * ba[0] + ba[1] * ba[1] + ba[2] * ba[2];
-        let eps = 1e-10;
-        if ba_len_sq < eps {
-            let ca = [
-                origin[0] - self.a[0],
-                origin[1] - self.a[1],
-                origin[2] - self.a[2],
-            ];
-            let dist_sq = ca[0] * ca[0] + ca[1] * ca[1] + ca[2] * ca[2];
-            let r_sq = self.radius * self.radius;
-            if dist_sq <= r_sq {
-                return Some(0.0);
-            }
-            return None;
+        let r_sq = self.radius * self.radius;
+        let (closest, _) = closest_on_segment(*origin, self.a, self.b);
+        if len_sq(sub(*origin, closest)) <= r_sq {
+            return Some(0.0);
         }
-        let h = (pa[0] * ba[0] + pa[1] * ba[1] + pa[2] * ba[2]) / ba_len_sq;
-        let h = h.clamp(0.0, 1.0);
-        let closest = [
-            self.a[0] + h * ba[0],
-            self.a[1] + h * ba[1],
-            self.a[2] + h * ba[2],
-        ];
-        let to_closest = [
-            closest[0] - origin[0],
-            closest[1] - origin[1],
-            closest[2] - origin[2],
-        ];
-        let dir_len_sq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-        if dir_len_sq < eps {
-            let d_sq = to_closest[0] * to_closest[0]
-                + to_closest[1] * to_closest[1]
-                + to_closest[2] * to_closest[2];
-            if d_sq <= self.radius * self.radius {
-                return Some(0.0);
+        let ba = sub(self.b, self.a);
+        let oa = sub(*origin, self.a);
+        let baba = len_sq(ba);
+        let bard = dot(ba, *dir);
+        let baoa = dot(ba, oa);
+        let a = baba * len_sq(*dir) - bard * bard;
+        // Skip the cylinder when the ray runs along the axis or the segment has no length.
+        if a > 1e-12 * baba {
+            let b = baba * dot(*dir, oa) - baoa * bard;
+            let c = baba * len_sq(oa) - baoa * baoa - r_sq * baba;
+            let h = b * b - a * c;
+            if h < 0.0 {
+                return None;
             }
-            return None;
-        }
-        let proj =
-            (to_closest[0] * dir[0] + to_closest[1] * dir[1] + to_closest[2] * dir[2]) / dir_len_sq;
-        if proj < 0.0 {
-            let d_sq = to_closest[0] * to_closest[0]
-                + to_closest[1] * to_closest[1]
-                + to_closest[2] * to_closest[2];
-            if d_sq <= self.radius * self.radius {
-                return Some(0.0);
+            let t = (-b - h.sqrt()) / a;
+            let y = baoa + t * bard;
+            if y > 0.0 && y < baba {
+                return (t >= 0.0).then_some(t);
             }
-            return None;
         }
-        let t = proj;
-        let pt = [
-            origin[0] + t * dir[0] - closest[0],
-            origin[1] + t * dir[1] - closest[1],
-            origin[2] + t * dir[2] - closest[2],
-        ];
-        let dist_sq = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
-        if dist_sq <= self.radius * self.radius {
-            Some(t)
-        } else {
-            None
+        let cap = |center| crate::Sphere::new(center, self.radius).ray_intersect(origin, dir);
+        match (cap(self.a), cap(self.b)) {
+            (Some(x), Some(y)) => Some(x.min(y)),
+            (x, y) => x.or(y),
         }
     }
 }

@@ -21,7 +21,7 @@ parallel = ["dep:par-iter", "mathlib/parallel"]
 # SIMD acceleration (works on wasm)
 simd = ["mathlib/simd"]
 # WASM bindings
-wasm = ["dep:wasm-bindgen", "mathlib/wasm"]
+wasm = ["dep:wasm-bindgen"]
 
 [dependencies]
 mathlib = { path = "../mathlib" }
@@ -45,6 +45,10 @@ path = "benches/kinematics.rs"
 [[test]]
 name = "kinematics"
 path = "tests/kinematics.rs"
+
+[[test]]
+name = "solvers"
+path = "tests/solvers.rs"
 
 [[test]]
 name = "wasm"

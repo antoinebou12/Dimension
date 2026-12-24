@@ -85,10 +85,7 @@ fn bench_pick_entity_100(c: &mut Criterion) {
 
 fn bench_gizmo_mesh_translate(c: &mut Criterion) {
     c.bench_function("gizmo_mesh_translate", |b| {
-        b.iter(|| {
-            let (v, i) = gizmo_mesh(black_box(GizmoMode::Translate), black_box(0.5));
-            black_box((v, i));
-        })
+        b.iter(|| gizmo_mesh(black_box(GizmoMode::Translate), black_box(0.5)))
     });
 }
 

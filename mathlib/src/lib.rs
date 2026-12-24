@@ -79,9 +79,9 @@ pub mod prelude {
     pub use crate::math3d::{
         Matrix3f, Matrix4f, OrthonormalBasis, Point3, Vector3f, Vector4f, center,
         euler_angles_close_to, from_homogeneous_point, from_homogeneous_vector, make_rotation,
-        matrix3f_inverse, matrix4_mul_vector3, matrix4f_inverse, point_to_homogeneous,
-        rotation_matrix_to_euler_xyz, transform_vector, vec3_cross_f64, vector_to_homogeneous,
-        vector3_cross, wrap_angle_to_pi,
+        matrix3f_inverse, matrix4_mul_vector3, matrix4f_inverse, matrix4f_mul,
+        point_to_homogeneous, rotation_matrix_to_euler_xyz, transform_vector, vec3_cross_f64,
+        vector_to_homogeneous, vector3_cross, wrap_angle_to_pi,
     };
     pub use crate::matrix::Matrix;
     pub use crate::solve::{damped_least_squares, solve};
@@ -114,9 +114,9 @@ pub mod hash;
 pub mod linear;
 pub mod math;
 pub mod noise;
-pub use math::{
-    cg, curve, dual_quaternion, easing, math3d, math3d_raw, quantize, quaternion, trig,
-};
+#[allow(deprecated)] // Still offered here for old code.
+pub use math::math3d_raw;
+pub use math::{cg, curve, dual_quaternion, easing, math3d, quantize, quaternion, trig};
 pub mod argmin;
 pub mod decomposition;
 pub mod differentiation;
@@ -159,6 +159,9 @@ pub use cg::{
 pub use chol::{CholError, Cholesky, chol};
 pub use clustering::{DbscanResult, KmeansResult, NOISE, dbscan, kmeans};
 pub use cube::Cube;
+pub use decomposition::icp::{
+    best_fit_rigid, icp_run, icp_step, nearest_neighbor, transform_points3,
+};
 pub use decomposition::pca::{Pca, pca};
 pub use decomposition::procrustes_orthogonal;
 pub use decomposition::svd::{Svd, SvdEcon, pinv, svd_econ};
@@ -193,7 +196,7 @@ pub use math::twist::{clamp_twist, pose_twist_error};
 pub use math3d::{
     Matrix3f, Matrix4f, OrthonormalBasis, Point3, Vector3f, Vector4f, center,
     euler_angles_close_to, from_homogeneous_point, from_homogeneous_vector, make_rotation,
-    matrix3f_inverse, matrix4_mul_vector3, matrix4f_inverse, point_to_homogeneous,
+    matrix3f_inverse, matrix4_mul_vector3, matrix4f_inverse, matrix4f_mul, point_to_homogeneous,
     rotation_matrix_to_euler_xyz, transform_vector, vec3_cross_f64, vector_to_homogeneous,
     vector3_cross, wrap_angle_to_pi,
 };

@@ -1,0 +1,21 @@
+[package]
+name = "learn"
+version = "0.1.0"
+authors = ["Dimension"]
+description = "One WASM module with the collision, physics, kinematics and geometry crates, and step-by-step traces of their algorithms"
+license = "MIT"
+repository = "https://github.com/dimension/dimension"
+readme = "README.md"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+collision = { path = "../collision", features = ["wasm"] }
+geometry = { path = "../geometry", features = ["wasm"] }
+kinematics = { path = "../kinematics", features = ["wasm"] }
+physics = { path = "../physics", features = ["wasm"] }
+wasm-bindgen = "0.2"

@@ -183,12 +183,8 @@ impl Constraint for PlaneConstraint {
         1
     }
 
-    fn particle_index(&self, k: usize) -> usize {
-        if k == 0 {
-            self.particle_index
-        } else {
-            self.particle_index
-        }
+    fn particle_index(&self, _k: usize) -> usize {
+        self.particle_index
     }
 
     fn solve(
@@ -199,7 +195,7 @@ impl Constraint for PlaneConstraint {
         n_affecting: &mut [u32],
     ) {
         let i = self.particle_index;
-        if particles.get(i).map_or(true, |p| p.inv_mass <= 0.0) {
+        if particles.get(i).is_none_or(|p| p.inv_mass <= 0.0) {
             return;
         }
         let p = predicted[i];

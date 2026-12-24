@@ -33,7 +33,7 @@ pub const GIZMO_Y_COLOR: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
 pub const GIZMO_Z_COLOR: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
 /// Default gizmo size (length of each axis).
-pub const GIZMO_DEFAULT_SIZE: f32 = 0.5;
+pub const GIZMO_DEFAULT_SIZE: f32 = 0.9;
 
 /// RGB axis colors for rotation ring vertex color (vec3) — bright red, green, blue.
 fn gizmo_x_color_rgb() -> [f32; 3] {

@@ -25,7 +25,7 @@ Shared utilities live in [shared.js](shared.js). Each domain page loads WASM on 
 
 ## Build
 
-From **repo root**: `just wasm-build` — builds with wasm-pack and copies `pkg/` into `wasm-demo/pkg/`. For GPU (Large matrix, vector dot/norm, matvec): use `just wasm-build-gpu`; then open the Linear page and click **"Init GPU"** first. Async GPU bindings: `matmulF32GpuAsync`, `dotF32GpuAsync`, `normF32GpuAsync`, `matvecF32GpuAsync`. If you see "GPU bindings not available (build with just wasm-build-gpu)", that means the pkg was built without the `gpu` feature — run `just wasm-build-gpu` (or for the unified site, `just website-build-gpu`) and click "Init GPU" in the browser.
+From **repo root**: `just wasm-build` — builds with wasm-pack and copies `pkg/` into `wasm-demo/pkg/`. For GPU (Large matrix, vector dot/norm, matvec): use `just wasm-build-gpu`; the page **GPU** and the speed tests start it by themselves. Async GPU bindings: `matmulF32GpuAsync`, `dotF32GpuAsync`, `normF32GpuAsync`, `matvecF32GpuAsync`. If you see "GPU bindings not available (build with just wasm-build-gpu)", that means the pkg was built without the `gpu` feature — run `just wasm-build-gpu` (or for the unified site, `just website-build-gpu`) and click "Init GPU" in the browser.
 
 From **mathlib** directory:
 
@@ -40,10 +40,10 @@ wasm-pack build --target web --features wasm
 
 Browsers need HTTP for ES modules and WASM.
 
-**From mathlib/demo**: `npx serve .` then open **/wasm-demo/** (use the URL shown by the server).
+From the repo root, run `just wasm-serve` and open <http://localhost:3000/mathlib/>. This serves the whole website from the source folders, so a changed page shows up on reload.
 
-**Or** from mathlib: `npx serve demo` then open **/wasm-demo/** (use the URL shown by the server).
+A section in the address shows one demo alone, for example `/mathlib/ml/#sec-kmeans` (`single.js`). Each section has a box on the start page.
 
 ### Load performance (streaming)
 
-The server must serve `.wasm` with `Content-Type: application/wasm`. Most static servers (including `npx serve`) do this by default.
+The server must serve `.wasm` with `Content-Type: application/wasm`. Most static servers do this by default.

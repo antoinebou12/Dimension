@@ -107,23 +107,25 @@ impl Constraint for ShapeMatchingConstraint {
         let svd = svd_econ(&a);
         let u = svd.u();
         let v = svd.v();
-        let mut q = Matrix::with_storage(3, 3, Storage::Column);
-        for i in 0..3 {
-            for j in 0..3 {
-                let mut sum = 0.0f64;
-                for k in 0..3 {
-                    sum += u.get(i, k) * v.get(j, k);
+        let rotation = |last: f64| {
+            let mut q = Matrix::with_storage(3, 3, Storage::Column);
+            for i in 0..3 {
+                for j in 0..3 {
+                    let sum = u.get(i, 0) * v.get(j, 0)
+                        + u.get(i, 1) * v.get(j, 1)
+                        + last * u.get(i, 2) * v.get(j, 2);
+                    q.set(i, j, sum);
                 }
-                q.set(i, j, sum);
             }
-        }
+            q
+        };
+        let mut q = rotation(1.0);
         let det = q.get(0, 0) * (q.get(1, 1) * q.get(2, 2) - q.get(1, 2) * q.get(2, 1))
             - q.get(0, 1) * (q.get(1, 0) * q.get(2, 2) - q.get(1, 2) * q.get(2, 0))
             + q.get(0, 2) * (q.get(1, 0) * q.get(2, 1) - q.get(1, 1) * q.get(2, 0));
         if det < 0.0 {
-            for i in 0..3 {
-                q.set(i, 2, -q.get(i, 2));
-            }
+            // A reflection: turn the direction with the smallest singular value around.
+            q = rotation(-1.0);
         }
 
         for (k, &idx) in self.indices.iter().enumerate() {
@@ -135,9 +137,18 @@ impl Constraint for ShapeMatchingConstraint {
             }
             let r = self.rest[k];
             let target = [
-                (q.get(0, 0) * f64::from(r[0]) + q.get(0, 1) * f64::from(r[1]) + q.get(0, 2) * f64::from(r[2]) + f64::from(c[0])) as f32,
-                (q.get(1, 0) * f64::from(r[0]) + q.get(1, 1) * f64::from(r[1]) + q.get(1, 2) * f64::from(r[2]) + f64::from(c[1])) as f32,
-                (q.get(2, 0) * f64::from(r[0]) + q.get(2, 1) * f64::from(r[1]) + q.get(2, 2) * f64::from(r[2]) + f64::from(c[2])) as f32,
+                (q.get(0, 0) * f64::from(r[0])
+                    + q.get(0, 1) * f64::from(r[1])
+                    + q.get(0, 2) * f64::from(r[2])
+                    + f64::from(c[0])) as f32,
+                (q.get(1, 0) * f64::from(r[0])
+                    + q.get(1, 1) * f64::from(r[1])
+                    + q.get(1, 2) * f64::from(r[2])
+                    + f64::from(c[1])) as f32,
+                (q.get(2, 0) * f64::from(r[0])
+                    + q.get(2, 1) * f64::from(r[1])
+                    + q.get(2, 2) * f64::from(r[2])
+                    + f64::from(c[2])) as f32,
             ];
             let p = predicted[idx];
             dx[idx][0] += target[0] - p[0];

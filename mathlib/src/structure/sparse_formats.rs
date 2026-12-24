@@ -141,7 +141,7 @@ where
     }
 
     fn mul_vector(&self, x: &Vector<T>) -> Vector<T> {
-        assert!(self.cols() == x.rows());
+        assert_eq!(self.cols(), x.rows());
         #[cfg(feature = "gpu")]
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>() {
             let ccs: &SparseMatrixCCS<f32> =
@@ -166,7 +166,7 @@ where
     }
 
     fn mul_vector_transpose(&self, x: &Vector<T>) -> Vector<T> {
-        assert!(self.rows() == x.rows());
+        assert_eq!(self.rows(), x.rows());
         let mut out = Vector::with_capacity(self.cols());
         out.set_zero();
         let col_ptr = self.col_pointers.data();
@@ -313,7 +313,7 @@ where
     }
 
     fn mul_vector(&self, x: &Vector<T>) -> Vector<T> {
-        assert!(self.cols() == x.rows());
+        assert_eq!(self.cols(), x.rows());
         let mut out = Vector::with_capacity(self.rows());
         out.set_zero();
         let n = self.rows;
@@ -338,7 +338,7 @@ where
     }
 
     fn mul_vector_transpose(&self, x: &Vector<T>) -> Vector<T> {
-        assert!(self.rows() == x.rows());
+        assert_eq!(self.rows(), x.rows());
         let mut out = Vector::with_capacity(self.cols());
         out.set_zero();
         let n = self.rows;
@@ -481,7 +481,7 @@ where
     }
 
     fn mul_vector(&self, x: &Vector<T>) -> Vector<T> {
-        assert!(self.cols() == x.rows());
+        assert_eq!(self.cols(), x.rows());
         let mut out = Vector::with_capacity(self.rows());
         out.set_zero();
 
@@ -520,7 +520,7 @@ where
     }
 
     fn mul_vector_transpose(&self, x: &Vector<T>) -> Vector<T> {
-        assert!(self.rows() == x.rows());
+        assert_eq!(self.rows(), x.rows());
         let mut out = Vector::with_capacity(self.cols());
         out.set_zero();
 
@@ -622,7 +622,7 @@ where
             }
             row_nnz.push((i, count));
         }
-        row_nnz.sort_by(|a, b| b.1.cmp(&a.1));
+        row_nnz.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
 
         let mut permutation = DenseStorageDynamic::with_capacity(rows);
         permutation.resize(rows);

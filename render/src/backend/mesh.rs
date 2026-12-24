@@ -109,7 +109,7 @@ where
     for i in 0..=n {
         let t = (i as f32) / (n as f32);
         let pos = sample(t);
-        vertices.push(vertex(pos[0], pos[1], pos[2], 0.0, 0.0, CURVE_LINE_COLOR));
+        vertices.push(vertex(pos[0], pos[1], pos[2], 0.0, 0.0, WHITE));
     }
     let mut indices = Vec::with_capacity(2 * (n as usize));
     for i in 0..n {
@@ -138,9 +138,6 @@ fn vertex_from_vec3(v: &mathlib::math3d::Vector3f, u: f32, vv: f32, color: [f32;
 }
 
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
-
-/// Bright color for line/curve primitives so they stand out on dark backgrounds.
-const CURVE_LINE_COLOR: [f32; 4] = [0.2, 0.9, 1.0, 1.0];
 
 // ---------- 2D meshes (z = 0) ----------
 
@@ -455,109 +452,94 @@ fn cone_3d() -> (Vec<Vertex>, Vec<u16>) {
     (vertices, indices)
 }
 
+/// Capsule along z: a cylinder with a half ball on each end.
 fn capsule_3d() -> (Vec<Vertex>, Vec<u16>) {
-    let n = DEFAULT_CONE_SEGMENTS.max(3);
+    let around = DEFAULT_CONE_SEGMENTS.max(3);
+    let cap = (around / 4).max(2);
     let r = DEFAULT_CYLINDER_RADIUS;
     let half_h = DEFAULT_CAPSULE_HALF_HEIGHT;
-    let two_pi = core::f32::consts::TAU;
-    let n_lat = (n / 2).max(2);
-    let mut vertices = Vec::new();
-    let mut indices = Vec::new();
 
-    let z_bottom = -half_h - r;
-    let z_top = half_h + r;
-
-    let ring_len = (n + 1) as usize;
-    let mut base = 0u16;
-
-    for i in 0..=n {
-        let t = (i as f32 / n as f32) * two_pi;
-        let x = r * cos_scalar(t);
-        let y = r * sin_scalar(t);
-        let u = i as f32 / n as f32;
-        vertices.push(vertex(x, y, -half_h, u, 0.0, WHITE));
-        vertices.push(vertex(x, y, half_h, u, 1.0, WHITE));
+    // Rings from the lower pole to the upper one. The side is the strip between the two half balls.
+    let mut rings = Vec::new();
+    for i in 0..=cap {
+        let angle = i as f32 / cap as f32 * core::f32::consts::FRAC_PI_2;
+        rings.push((-half_h - r * cos_scalar(angle), r * sin_scalar(angle)));
     }
-    for i in 0..(n as usize) {
-        let a = base + (i * 2) as u16;
-        let b = a + 1;
-        let c = base + (i * 2 + 2) as u16;
-        let d = c + 1;
-        indices.extend([a, b, c, c, b, d]);
+    for i in 0..=cap {
+        let angle = i as f32 / cap as f32 * core::f32::consts::FRAC_PI_2;
+        rings.push((half_h + r * sin_scalar(angle), r * cos_scalar(angle)));
     }
-    base += (ring_len * 2) as u16;
 
-    let bottom_center = base;
-    vertices.push(vertex(0.0, 0.0, z_bottom, 0.5, 0.5, WHITE));
-    base += 1;
-    for lat in 1..n_lat {
-        let v = lat as f32 / n_lat as f32;
-        let phi = core::f32::consts::FRAC_PI_2 * (1.0 - v);
-        let dz = r * cos_scalar(phi);
-        let ring_r = r * sin_scalar(phi);
-        for long in 0..=n {
-            let u = long as f32 / n as f32;
-            let theta = u * two_pi;
-            let x = ring_r * cos_scalar(theta);
-            let y = ring_r * sin_scalar(theta);
-            vertices.push(vertex(x, y, z_bottom + dz, u, v, WHITE));
+    let ring_len = around as u16 + 1;
+    let mut vertices = Vec::with_capacity(rings.len() * ring_len as usize);
+    for (row, &(z, radius)) in rings.iter().enumerate() {
+        let v = row as f32 / (rings.len() - 1) as f32;
+        for i in 0..=around {
+            let u = i as f32 / around as f32;
+            let angle = u * core::f32::consts::TAU;
+            let (x, y) = (radius * cos_scalar(angle), radius * sin_scalar(angle));
+            vertices.push(vertex(x, y, z, u, v, WHITE));
         }
     }
-    let bottom_first_ring = base;
-    let n_lat_usize = (n_lat - 1) as usize;
-    for lat in 0..n_lat_usize {
-        for long in 0..(n as usize) {
-            let a = base + (lat * ring_len + long) as u16;
-            let b = a + 1;
-            let c = a + ring_len as u16;
-            let d = c + 1;
-            indices.extend([a, c, b, b, c, d]);
+    let mut indices = Vec::with_capacity(6 * (rings.len() - 1) * around as usize);
+    for row in 0..rings.len() as u16 - 1 {
+        for i in 0..around as u16 {
+            let a = row * ring_len + i;
+            let (b, c, d) = (a + 1, a + ring_len, a + ring_len + 1);
+            indices.extend([a, b, c, b, d, c]);
         }
     }
-    for i in 0..(n as usize) {
-        let next = (i + 1) % ring_len;
-        indices.extend([
-            bottom_center,
-            bottom_first_ring + next as u16,
-            bottom_first_ring + i as u16,
-        ]);
-    }
-    base += (n_lat_usize * ring_len) as u16;
-
-    let top_center = base;
-    vertices.push(vertex(0.0, 0.0, z_top, 0.5, 0.5, WHITE));
-    base += 1;
-    for lat in 1..n_lat {
-        let v = lat as f32 / n_lat as f32;
-        let phi = -core::f32::consts::FRAC_PI_2 * v;
-        let dz = r * cos_scalar(phi);
-        let ring_r = r * sin_scalar(phi);
-        for long in 0..=n {
-            let u = long as f32 / n as f32;
-            let theta = u * two_pi;
-            let x = ring_r * cos_scalar(theta);
-            let y = ring_r * sin_scalar(theta);
-            vertices.push(vertex(x, y, z_top + dz, u, v, WHITE));
-        }
-    }
-    let top_first_ring = base;
-    for lat in 0..n_lat_usize {
-        for long in 0..(n as usize) {
-            let a = base + (lat * ring_len + long) as u16;
-            let b = a + 1;
-            let c = a + ring_len as u16;
-            let d = c + 1;
-            indices.extend([a, c, b, b, c, d]);
-        }
-    }
-    for i in 0..(n as usize) {
-        let next = (i + 1) % ring_len;
-        indices.extend([
-            top_center,
-            top_first_ring + i as u16,
-            top_first_ring + next as u16,
-        ]);
-    }
-
     (vertices, indices)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Twice the area that the triangles cover, and the volume that they enclose.
+    fn area_and_volume((vertices, indices): &(Vec<Vertex>, Vec<u16>)) -> (f32, f32) {
+        let at = |i: u16| vertices[i as usize].position;
+        let (mut area, mut volume) = (0.0, 0.0);
+        for t in indices.chunks(3) {
+            let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+            let u: [f32; 3] = std::array::from_fn(|i| b[i] - a[i]);
+            let v: [f32; 3] = std::array::from_fn(|i| c[i] - a[i]);
+            let n: [f32; 3] = std::array::from_fn(|i| {
+                u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3]
+            });
+            area += n.iter().map(|x| x * x).sum::<f32>().sqrt() / 2.0;
+            volume += (0..3).map(|i| a[i] * n[i]).sum::<f32>() / 6.0;
+        }
+        (area, volume)
+    }
+
+    #[test]
+    fn capsule_is_a_cylinder_with_two_half_balls() {
+        let mesh = capsule_3d();
+        let (r, h) = (DEFAULT_CYLINDER_RADIUS, DEFAULT_CAPSULE_HALF_HEIGHT);
+        for v in &mesh.0 {
+            // Distance to the segment in the middle of the capsule.
+            let [x, y, z] = v.position;
+            let distance = x.hypot(y).hypot(z - z.clamp(-h, h));
+            assert!((distance - r).abs() < 1e-5, "{:?}", v.position);
+        }
+        let pi = core::f32::consts::PI;
+        let (area, volume) = area_and_volume(&mesh);
+        let exact_area = 2.0 * pi * r * (2.0 * h) + 4.0 * pi * r * r;
+        let exact_volume = pi * r * r * (2.0 * h) + 4.0 / 3.0 * pi * r.powi(3);
+        // Flat triangles stay a little inside. The volume is only right without holes, and only
+        // positive if all triangles face outward.
+        assert!((0.97..1.0).contains(&(area / exact_area)), "{area}");
+        assert!((0.97..1.0).contains(&(volume / exact_volume)), "{volume}");
+    }
+
+    #[test]
+    fn curves_have_no_color_of_their_own() {
+        let line = Primitive::ThreeD(Primitive3D::LineSegment {
+            start: crate::scene::CurvePoint([0.0; 3]),
+            end: crate::scene::CurvePoint([1.0, 0.0, 0.0]),
+        });
+        let (vertices, _) = primitive_mesh(&line);
+        assert!(vertices.iter().all(|v| v.color == WHITE));
+    }
 }

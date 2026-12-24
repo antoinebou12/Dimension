@@ -135,6 +135,14 @@ name = "wasm_transforms"
 path = "examples/wasm/wasm_transforms.rs"
 required-features = ["wasm"]
 [[example]]
+name = "wasm_det"
+path = "examples/wasm/wasm_det.rs"
+required-features = ["wasm"]
+[[example]]
+name = "wasm_icp"
+path = "examples/wasm/wasm_icp.rs"
+required-features = ["wasm"]
+[[example]]
 name = "gpu_large_matrix"
 path = "examples/gpu/gpu_large_matrix.rs"
 required-features = ["gpu"]

@@ -59,6 +59,7 @@ mathlib/wasm-demo/pkg/
 !geometry/demo/wasm-demo/**/*.html
 !geometry/demo/wasm-demo/**/*.css
 !geometry/demo/wasm-demo/**/*.js
+!pointsetregistration/wasm-demo/**/*.html
 !website/neural/**/*.html
 !website/neural/**/*.css
 !website/neural/**/*.js
@@ -68,6 +69,8 @@ render/demo/wasm-demo/pkg/
 kinematics/demo/wasm-demo/pkg/
 physics/demo/wasm-demo/pkg/
 geometry/demo/wasm-demo/pkg/
+pointsetregistration/wasm-demo/pkg/
+website/pointsetregistration/
 
 # Coverage (tarpaulin, cargo-llvm-cov, grcov)
 coverage/
@@ -151,3 +154,8 @@ dist/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Algorithm pages: keep the pages, ignore the generated WASM bundle
+!learn/wasm-demo/**/*.html
+/learn/wasm-demo/pkg/
+/website/learn/

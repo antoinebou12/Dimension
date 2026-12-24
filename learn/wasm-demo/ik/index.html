@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematics — Inverse kinematics</title>
+  <meta name="description" content="FABRIK, FABRIK + SQP, CCD, Jacobian, Halley and Hessian.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Kinematics — Inverse kinematics</h1>
+  <p class="subtitle">FABRIK, FABRIK + SQP, CCD, Jacobian, Halley and Hessian. <a href="../../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Arms</div>
+    <h2><span class="badge">1</span> Reach for the target</h2>
+    <p>Animated characters and robot arms ask the opposite question of physics. We know where the hand should be, but which angles put it there? Drag the target, pick a method, and step through what it does.</p>
+    <div class="demo" data-demo="ik"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Six methods</h2>
+    <dl class="methods">
+      <div data-method="fabrik"><dt>FABRIK</dt><dd>Forgets the angles and drags points: from the target inward, then from the root back outward. A few cheap passes give a natural pose.</dd></div>
+      <div data-method="fabrik-sqp"><dt>FABRIK + SQP</dt><dd>Uses FABRIK for a good start, then a least-squares solver that respects joint limits exactly.</dd></div>
+      <div data-method="ccd"><dt>CCD</dt><dd>Turns one joint at a time so that the tip points at the target. Hard to break, but it tends to curl the last joints.</dd></div>
+      <div data-method="jacobian"><dt>Jacobian</dt><dd>Asks how the tip moves when each joint turns a little, and combines the joints so that the tip heads for the target. Damping keeps it calm near stretched poses.</dd></div>
+      <div data-method="halley"><dt>Halley</dt><dd>Also uses how the Jacobian itself changes. It needs very few iterations, and each one costs more.</dd></div>
+      <div data-method="hessian"><dt>Hessian</dt><dd>Newton’s method with exact curvature. Very precise close to the solution.</dd></div>
+    </dl>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>kinematics::IkMethod</code></p>
+    <ul class="sources">
+      <li>Aristidou, Lasenby, <a href="https://doi.org/10.1016/j.gmod.2011.05.003">FABRIK: a fast, iterative solver for the inverse kinematics problem</a>, 2011</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../fluid/">← Water</a>
+    <a href="../smoothing/">Smoothing →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

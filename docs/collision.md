@@ -1,8 +1,8 @@
 # collision — Spatial queries and culling
 
-**collision** is a top-level crate in the Dimension repo for collision detection and spatial queries: AABB (3D and 2D), ray casting (ray–AABB, ray–triangle, ray–segment, ray–sphere, ray–OBB, ray–capsule; 2D: ray_aabb_2d, ray_circle_2d), view frustum extraction and AABB culling, point-cloud AABB and bounding sphere, world_aabb transform, and spatial acceleration structures (BSP tree, BVH). Optional shapes: sphere, OBB, capsule; 2D: Aabb2, Circle, convex_hull_2d, point_in_polygon_2d.
+**collision** is a top-level crate in the Dimension repo for collision detection and spatial queries: AABB (3D and 2D), ray casting (ray–AABB, ray–triangle, ray–segment, ray–sphere, ray–OBB, ray–capsule; 2D: ray_aabb_2d, ray_circle_2d), view frustum extraction and AABB culling, point-cloud AABB and bounding sphere, world_aabb transform, and spatial acceleration structures (BSP tree, BVH). Contacts between spheres, capsules, boxes, half-spaces, convex hulls and distance fields, as manifolds with up to four points. Bounds: AABB, sphere and k-DOP (6, 14, 18 or 26 sides). Shapes: sphere, OBB, capsule, `ConvexHull`, `HalfSpace`, `Sdf`; 2D: Aabb2, Circle, convex_hull_2d, point_in_polygon_2d.
 
-For project context see [AGENTS.md](../AGENTS.md). Implementation plan: [collision-crate-plan.md](collision-crate-plan.md).
+For project context see [AGENTS.md](../AGENTS.md).
 
 ## Layout
 
@@ -13,10 +13,18 @@ For project context see [AGENTS.md](../AGENTS.md). Implementation plan: [collisi
 | `collision/src/ray.rs` | ray_triangle (Möller–Trumbore), ray_segment; re-exports ray_aabb. |
 | `collision/src/frustum.rs` | Frustum from view–projection matrix; intersects_aabb (positive-vertex test; SIMD when `simd`). |
 | `collision/src/bsp.rs` | BSP tree over `(T, Aabb)`; build, intersect_frustum, intersect_ray. |
-| `collision/src/bvh.rs` | BVH over `(T, Aabb)`; build (median, SAH, or Morton via `BvhBuildStrategy`), build_with_strategy, intersect_frustum, intersect_ray, intersect_frustum_iter, intersect_ray_iter. |
+| `collision/src/bvh.rs` | BVH over `(T, Aabb)`; build (median, SAH, or Morton via `BvhBuildStrategy`), overlapping_pairs, intersect_aabb, closest_hit, refit, sah_cost, intersect_frustum, intersect_ray, and iterators. One flat array in depth-first order; each node knows where to jump if it is missed. |
 | `collision/src/sphere.rs` | Sphere (center, radius); aabb, intersects_aabb, ray_intersect. |
 | `collision/src/obb.rs` | OBB (center, half-extents, rotation); aabb, ray_intersect. |
 | `collision/src/capsule.rs` | Capsule (segment + radius); aabb, ray_intersect; ray_capsule. |
+| `collision/src/manifold.rs` | `Manifold`: normal and up to four `ManifoldPoint`s with their gap; keeps the points that hold best. |
+| `collision/src/contact.rs` | Closed-form contacts: sphere, capsule, OBB and half-space pairs. |
+| `collision/src/obb_obb.rs` | `obb_obb`: 15 separating axes, then clipping. `obb_sat_axes` lists each axis with its gap. |
+| `collision/src/gjk.rs` | `gjk_distance`, `convex_contact` (GJK + EPA) for anything that implements `Support`; `gjk_trace` and `epa_trace` return every step. |
+| `collision/src/kdop.rs` | `KDop`: bounds with 6, 14, 18 or 26 sides; union, overlap, ray, faces, volume. |
+| `collision/src/sdf.rs` | `Sdf` trait, `union`, `difference`, `smooth_union`, `rounded`, `SdfGrid`, `sdf_sphere_contact`. |
+| `collision/src/half_space.rs` | `HalfSpace`: ground and walls. |
+| `collision/src/wasm.rs` | `Shape`, `Bvh` and `Dop` for JavaScript (feature `wasm`). |
 | `collision/src/circle.rs` | Circle (2D center, radius); aabb, contains_point, ray_intersect; ray_circle_2d. |
 | `collision/src/convex2d.rs` | convex_hull_2d (Graham scan), point_in_polygon_2d (ray-cast), ray_polygon_2d (convex). |
 | `collision/src/point_cloud.rs` | point_cloud_aabb, local_point_cloud_aabb, world_aabb, point_cloud_bounding_sphere (uses mathlib transform_point). |
@@ -33,6 +41,7 @@ For project context see [AGENTS.md](../AGENTS.md). Implementation plan: [collisi
 | `default` | Scalar only. |
 | `simd` | SIMD paths (AABB union, ray_aabb slab, Aabb2 union, frustum `intersects_aabb`, point-cloud min/max with `wide`). |
 | `parallel` | Parallel BVH build via par-core/chili; enables mathlib/parallel. Not on `wasm32` (build script rejects). `BvhTree<T>` requires `T: Send + Sync` when this feature is enabled. |
+| `wasm` | JavaScript classes. The [learn](../learn/README.md) module includes them. |
 
 ## BSP vs BVH
 
@@ -57,6 +66,8 @@ let frustum = Frustum::from_view_proj(&view_proj);
 let visible = frustum.intersects_aabb(&aabb);
 
 // BSP
+let other_aabb = Aabb::new([2.0, 0.0, 0.0], [3.0, 1.0, 1.0]);
+let (origin, dir) = ([-1.0, 0.5, 0.5], [1.0, 0.0, 0.0]);
 let items = vec![(0u32, aabb), (1u32, other_aabb)];
 let tree = BspTree::build(&items);
 let hit = tree.intersect_ray(&origin, &dir);
@@ -67,6 +78,30 @@ use collision::{BvhBuildStrategy, BvhTree};
 let bvh = BvhTree::build_with_strategy(&items, BvhBuildStrategy::Sah);
 let _first_hit = bvh.intersect_ray_iter(&origin, &dir).next();
 ```
+
+Contacts and distances:
+
+```rust
+use collision::{gjk_distance, obb_obb, ConvexHull, Obb, Sphere};
+
+let flat = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+let box_a = Obb::new([0.0, 0.0, 0.0], [0.5; 3], flat);
+let box_b = Obb::new([0.2, 0.99, 0.0], [0.5; 3], flat);
+
+// Points up to 0.01 m apart are reported too, with a positive gap.
+if let Some(manifold) = obb_obb(&box_a, &box_b, 0.01) {
+    for point in manifold.points() {
+        println!("{:?}", point);
+    }
+}
+
+let points = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+let sphere = Sphere::new([3.0, 0.0, 0.0], 0.5);
+let gap = gjk_distance(&ConvexHull::new(&points), &sphere).distance;
+assert!((gap - 1.5).abs() < 1e-3);
+```
+
+Every one of these algorithms has an interactive page: `just wasm-learn-demo`, then the group *Collision* on <http://localhost:3000>.
 
 ## Tests and benchmarks
 

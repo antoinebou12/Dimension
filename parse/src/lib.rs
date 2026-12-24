@@ -12,6 +12,7 @@
 //! | `mtl` | Wavefront MTL |
 //! | `bvh` | BVH (motion capture) |
 //! | `gltf` | glTF / GLB |
+//! | `vrm` | VRM (GLB + VRM 0.x / VRMC_vrm 1.0 extensions) |
 //! | `ply` | PLY |
 //! | `stl` | STL (binary and ASCII) |
 //! | `msh` | Gmsh MSH (nodes + tet elements) |
@@ -151,6 +152,9 @@ pub mod bvh;
 
 #[cfg(feature = "gltf")]
 pub mod gltf;
+
+#[cfg(feature = "vrm")]
+pub mod vrm;
 
 #[cfg(feature = "ply")]
 pub mod ply;

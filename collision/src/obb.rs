@@ -1,5 +1,6 @@
 //! Oriented bounding box (OBB): center, half-extents, and rotation (3x3 column-major).
 
+use crate::vec3::{add, col, dot, scale, sub};
 use crate::Aabb;
 
 /// Oriented bounding box: center, half-extents along local axes, and 3x3 rotation (column-major).
@@ -22,6 +23,73 @@ impl Obb {
             half_extents,
             rotation,
         }
+    }
+
+    /// Creates an OBB from center, half-extents, and a unit quaternion `[w, x, y, z]`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use collision::Obb;
+    /// let half_turn = std::f32::consts::FRAC_1_SQRT_2;
+    /// let b = Obb::from_quat([0.0; 3], [2.0, 1.0, 1.0], [half_turn, 0.0, 0.0, half_turn]);
+    /// assert!((b.aabb().max[1] - 2.0).abs() < 1e-5); // the long side now points along Y
+    /// ```
+    #[must_use]
+    pub fn from_quat(center: [f32; 3], half_extents: [f32; 3], q: [f32; 4]) -> Self {
+        let [w, x, y, z] = q;
+        Self::new(
+            center,
+            half_extents,
+            [
+                1.0 - 2.0 * (y * y + z * z),
+                2.0 * (x * y + w * z),
+                2.0 * (x * z - w * y),
+                2.0 * (x * y - w * z),
+                1.0 - 2.0 * (x * x + z * z),
+                2.0 * (y * z + w * x),
+                2.0 * (x * z + w * y),
+                2.0 * (y * z - w * x),
+                1.0 - 2.0 * (x * x + y * y),
+            ],
+        )
+    }
+
+    /// Rotates a local direction into world space.
+    #[must_use]
+    pub fn rotate(&self, v: [f32; 3]) -> [f32; 3] {
+        let m = &self.rotation;
+        add(
+            add(scale(col(m, 0), v[0]), scale(col(m, 1), v[1])),
+            scale(col(m, 2), v[2]),
+        )
+    }
+
+    /// Transforms a local point into world space.
+    #[must_use]
+    pub fn to_world(&self, p: [f32; 3]) -> [f32; 3] {
+        add(self.center, self.rotate(p))
+    }
+
+    /// Transforms a world point into the box's local frame.
+    #[must_use]
+    pub fn to_local(&self, p: [f32; 3]) -> [f32; 3] {
+        let d = sub(p, self.center);
+        std::array::from_fn(|i| dot(col(&self.rotation, i), d))
+    }
+
+    /// The eight corners in world space. Bit `i` of the index selects the positive side of axis `i`.
+    #[must_use]
+    pub fn corners(&self) -> [[f32; 3]; 8] {
+        std::array::from_fn(|k| {
+            self.to_world(std::array::from_fn(|i| {
+                if k >> i & 1 == 1 {
+                    self.half_extents[i]
+                } else {
+                    -self.half_extents[i]
+                }
+            }))
+        })
     }
 
     /// Returns an AABB that bounds this OBB in world space (conservative).

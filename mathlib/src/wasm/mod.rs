@@ -24,6 +24,7 @@
 //! - **Noise**: `wave2d`, `wave2dParams`, `perlin2d`, `fbm2dPerlin`
 //! - **Colormap**: `heightToRgb` (elevation-style palette)
 //! - **Dual quaternion**: [`WasmDualQuat`] (rigid transforms)
+//! - **3D raw**: `mat3Det`, `mat3Inverse`, `mat3Mul`, `quatRotateVec`, `vec3Cross`, etc.
 
 mod argmin;
 mod camera;
@@ -35,6 +36,8 @@ mod dual_quaternion;
 #[cfg(feature = "gpu")]
 mod gpu;
 mod graph;
+mod icp;
+mod math3d;
 mod matrix;
 mod monte_carlo;
 mod noise;
@@ -61,6 +64,11 @@ pub use distance::WasmDistance;
 pub use dual_quaternion::WasmDualQuat;
 pub use graph::{
     WasmAstarResult, WasmBfsResult, WasmDStarLiteResult, WasmDijkstraResult, WasmGraph,
+};
+pub use icp::{icp_run_wasm, icp_step_wasm};
+pub use math3d::{
+    mat3_det_wasm, mat3_inverse_wasm, mat3_mul_vec_wasm, mat3_mul_wasm, quat_rotate_vec_wasm,
+    quat_to_mat3_wasm, vec3_cross_wasm, vec3_dot_wasm,
 };
 pub use matrix::{WasmMatrix, WasmMatrix32, WasmSvd};
 pub use monte_carlo::{estimate_pi_wasm, integrate_x_squared_wasm};

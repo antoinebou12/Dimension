@@ -129,9 +129,9 @@ export interface InitOutput {
     readonly set_gizmo_mode: (a: number, b: number) => void;
     readonly set_selected_entity: (a: number) => void;
     readonly main: (a: number, b: number) => number;
-    readonly wasm_bindgen__closure__destroy__h49c2c8e30cc92599: (a: number, b: number) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h338494b43caf1fe0: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h0f7c82f2acc0248f: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___closure__destroy___dyn_core_6a51abefd5362b2___ops__function__FnMut__wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue____Output_______: (a: number, b: number) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke___wasm_bindgen_5d1a9ca2d6c4a5cc___JsValue_____: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_5d1a9ca2d6c4a5cc___convert__closures_____invoke______: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

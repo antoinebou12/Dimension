@@ -6,7 +6,8 @@ Forward and inverse kinematics for articulated structures, built on [mathlib](..
 
 - **Joint types** (in `src/joints/`): fixed, revolute, prismatic, spherical
 - **Armature**: Tree of joints with forward kinematics, pack/unpack state
-- **IK solvers**: Jacobian (SVD + line search), FABRIK (revolute and spherical chains)
+- **IK solvers**: six methods behind one interface, `IkMethod`: FABRIK, FABRIK + SQP, CCD, Jacobian, Halley, Hessian
+- **Joint limits**, for revolute joints also with only one side
 - **WASM bindings**: `wasm-pack build --target web --features wasm`; `WasmArmature` for chains, IK
 - **Optional SIMD/parallel**: `--features simd`, `--features parallel` (parallel not on wasm32)
 
@@ -30,6 +31,22 @@ arm.add_child(0, 1, JointData::new(JointVariant::Revolute(RevoluteJoint::new(
 ))));
 arm.update_kinematics();
 let ee = arm.end_effector_position(1);
+```
+
+Move the tip to a target with any method:
+
+```rust
+use kinematics::{Armature, IkMethod, JointData, JointVariant, Revolute2dJoint};
+use mathlib::cg::vector3;
+
+let hinge = |x| JointData::new(JointVariant::Revolute2d(Revolute2dJoint::at(x, 0.0, 0.3)));
+let mut arm = Armature::new(hinge(0.0));
+arm.add_child(0, 1, hinge(1.0));
+arm.add_child(1, 2, hinge(1.0));
+
+let left = IkMethod::Fabrik.solve(&mut arm, 2, vector3(0.5, 1.2, 0.0), 60);
+assert!(left < 0.01); // distance to the target
+// or IkMethod::from_name("ccd"), or loop over IkMethod::ALL
 ```
 
 ## Build, test, bench
@@ -61,14 +78,19 @@ await init();
 const arm = new WasmArmature(4, 1.0);  // 4 links, length 1
 arm.updateKinematics();
 const pos = arm.getEndEffectorPosition(3);  // Float32Array [x, y, z]
-const err = arm.solveJacobianIk(3, 2.5, 0.5, 0, 30);  // target, max iters
+const left = arm.solve("fabrik", 3, 2.5, 0, 0.5, 30);  // method, tip, target, max iterations
+WasmArmature.methods();                      // names of all methods
 ```
+
+`traceFabrik` and `traceCcd` return every step of a solve. The page `learn/wasm-demo/ik/` draws them: `just wasm-learn-demo`.
 
 ## IK solver comparison
 
 | Solver      | Goal        | Chain types | WASM   | When to use |
 |------------|-------------|-------------|--------|-------------|
 | **FabrikIk** | Position    | Revolute, spherical (any) | Yes | Position-only; simple API; few iterations. |
+| **FabrikSqpIk** | Position   | Any         | Yes    | FABRIK for the start, then least squares that respects joint limits. |
+| **CcdIk**     | Position    | Any         | Yes    | One joint at a time; hard to break, but curls the last joints. |
 | **JacobianIk** | Position  | Any         | Yes    | Position-only; SVD pseudoinverse + line search. |
 | **HessianIk** | Position    | Any         | Yes    | Position-only; exact Hessian Newton (Erleben & Andrews, MIG 2017). |
 | **HalleyIk**   | 6D pose   | Serial      | Yes    | Position + orientation; best with good initial guess (QuIK-style). |

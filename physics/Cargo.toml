@@ -20,7 +20,7 @@ default = []
 simd = ["mathlib/simd", "collision/simd"]
 parallel = ["mathlib/parallel", "dep:par-core", "dep:par-iter"]
 serde = ["dep:serde", "dep:serde_json", "dep:bincode"]
-wasm = ["dep:wasm-bindgen", "mathlib/wasm"]
+wasm = ["dep:wasm-bindgen"]
 
 [dependencies]
 mathlib = { path = "../mathlib", default-features = false }

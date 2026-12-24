@@ -1,6 +1,17 @@
 # Unified website (WASM demos)
 
-The Dimension **unified website** is a single static site that serves all WASM demos (mathlib, render, kinematics, physics, geometry, neural) from one origin. The hub is at `/`; demos live at `/mathlib/`, `/render/`, `/kinematics/`, `/physics/`, `/geometry/`, `/neural/`, and the **embedding demo** at `/neural/embedding/`.
+The Dimension **unified website** is a single static site with all WASM demos. The start page (`/`) has one panel per topic (Collision, Physics, Kinematics, Meshes, Graphs, Machine learning, Optimization, Matrices, Solving equations, Numerical, Signals and noise, 3D) and one box per demo. The buttons on top show one topic alone, for example `/#physics`.
+
+Every demo has its own address:
+
+| Address | Demos |
+|---|---|
+| `/learn/<name>/` | Collision, physics, kinematics and mesh algorithms, such as `/learn/bvh/` ([learn/README.md](../learn/README.md)) |
+| `/mathlib/<page>/#sec-<name>` | Math. A page like `/mathlib/ml/` holds several demos; with a section in the address (`#sec-kmeans`) it shows only that one (`single.js`) |
+| `/render/`, `/render/#allshapes`, `#curves`, `#aabb2d` | 3D scenes |
+| `/physics/`, `/kinematics/`, `/geometry/`, `/pointsetregistration/` | One 3D demo each |
+
+All pages share the look of `mathlib/demo.css`; the algorithm pages and 3D demos add `learn/style.css`. 3D pages start with `learn/js/view3d.js`, which connects the controls: `<button data-call="spawn_sphere">` calls the WASM function of that name.
 
 ## Build
 
@@ -8,8 +19,7 @@ From **repo root**:
 
 | Command | Description |
 |---------|-------------|
-| `just website-build` | Build all WASM demos and populate `website/` (mathlib, render, kinematics, physics, geometry, neural). |
-| `just website-build-gpu` | Same, but with GPU-enabled mathlib (WebGPU init, async matmul, etc.). |
+| `just website-build` | Build all WASM demos and populate `website/` (mathlib with its GPU part, learn, render, kinematics, physics, geometry, pointsetregistration). |
 | `just website-build-simd` | Same as website-build, but render and kinematics demos built with SIMD (can improve frame rate). |
 
 Each build populates the `website/` directory with the built demos. No separate copy step is needed.
@@ -22,9 +32,19 @@ From **repo root**:
 just website-serve
 ```
 
-This runs a static server (e.g. `npx serve`) from `website/`, typically on **port 3000**. Open the hub at `http://localhost:3000/` and demos at `/mathlib/`, `/render/`, `/kinematics/`, `/physics/`, `/geometry/`, `/neural/`, `/neural/embedding/`.
+This runs a static server (e.g. `npx serve`) from `website/`, typically on **port 3000**. Open <http://localhost:3000/>.
 
-**"GPU bindings not available":** That message refers to the **mathlib** Linear/GPU page (WebGPU compute), not the render demo. Use `just website-build-gpu` and then click **"Init GPU"** on the mathlib Linear page.
+While you edit pages, use `just website-dev` instead. It serves the same addresses straight from the source folders, so a reload shows your change. Only a changed Rust file needs a new build, for example `just build-learn-wasm`.
+
+## Start page
+
+`website/index.html` is written by hand. To add a demo:
+
+1. Give it a page with its own address, or a `<section class="section" id="sec-…">` on a mathlib page. Its link "← All demos" leads to `index.html#<topic>`.
+2. Add a box to its topic in `website/index.html`.
+3. Add it to the table in `e2e/pictures.mjs` and run `just website-pictures`, which takes the pictures in `website/pictures/` from the running demos.
+
+`cargo test -p learn --test architecture` fails if a demo has no box, a box has no picture, or a link leads nowhere.
 
 ## Docker
 
@@ -43,6 +63,6 @@ The same `website/` tree is deployed to **GitHub Pages** on push to `main`/`mast
 
 For **project** Pages (URL contains `/<repo>/`), the site is served under that path. If you need a base path (e.g. `/<repo>/`) for assets and links, the workflow or a post-build step can be extended to set it; the default workflow assumes the artifact is served at the site root.
 
-## Embedding demo
+## Text embeddings
 
-The **embedding demo** (`/neural/embedding/`) is a top-level entry on the hub. It shows text embeddings reduced to 3D with PCA; you can click points or pick a query index to see similar documents. It uses mathlib for PCA and shares data with the mathlib **Recommendation** demo at `/mathlib/recommendation/`. To regenerate the shared data, run the neural example `precompute_demo_embeddings` (precompute feature) and write output to `mathlib/demo/wasm-demo/recommendation/data.json`. See [neural.md](neural.md) for the neural crate and embedding features.
+The demo "Similar texts" (`/mathlib/recommendation/`) shows text embeddings reduced to 3D with PCA. The old addresses `/neural/` and `/neural/embedding/` lead there. To make its data again, run the neural example `precompute_demo_embeddings` (precompute feature) and write the output to `mathlib/demo/wasm-demo/recommendation/data.json`. See [neural.md](neural.md).

@@ -147,8 +147,9 @@ async function runBenchmark(n, numRuns) {
     gpuAvailable = lib.gpuAvailable;
     initGpuAsync = lib.initGpuAsync;
     gpuMatmulAvailable = lib.gpuMatmulAvailable;
-    matmulF32Cpu = lib.matmulF32Cpu;
-    matmulF32CpuWithProgress = lib.matmulF32CpuWithProgress;
+    // These two are methods of the matrix.
+    matmulF32Cpu = WasmMatrix32?.prototype.matmulF32Cpu ? (a, b) => a.matmulF32Cpu(b) : null;
+    matmulF32CpuWithProgress = WasmMatrix32?.prototype.matmulF32CpuWithProgress ? (a, b, report) => a.matmulF32CpuWithProgress(b, report) : null;
     matmulF32GpuAsync = lib.matmulF32GpuAsync;
     gpuLastError = lib.gpuLastError;
     initialized = true;

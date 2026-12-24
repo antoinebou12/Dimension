@@ -149,3 +149,10 @@ pub fn get_debug_kinematics() -> bool {
 pub fn get_hessian_snapshot() -> JsValue {
     kinematics_demo::get_hessian_snapshot()
 }
+
+/// Return the last Jacobian snapshot when solver is Jacobian: object with jacobian (Float64Array), rows, cols, error, or null.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn get_jacobian_snapshot() -> JsValue {
+    kinematics_demo::get_jacobian_snapshot()
+}

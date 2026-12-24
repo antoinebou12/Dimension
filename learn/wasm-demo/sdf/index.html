@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collision — Distance fields</title>
+  <meta name="description" content="Signed distance fields (SDF), sphere tracing and melting shapes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Collision — Distance fields</h1>
+  <p class="subtitle">Signed distance fields (SDF), sphere tracing and melting shapes. <a href="../../index.html#collision">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Narrow phase</div>
+    <h2><span class="badge">1</span> Ask for the distance</h2>
+    <p>A <dfn>signed distance field</dfn> describes a shape by a function. Give it a point, and it returns how far the surface is, negative if you are inside. That one number answers most collision questions. The direction in which it grows fastest is the surface normal, and a ball touches when the distance at its center is less than its radius.</p>
+    <p>It also makes shapes easy to combine. The smaller of two distances is the union, and a small change to that formula melts the shapes together.</p>
+    <div class="demo" data-demo="sdf"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Rays and grids</h2>
+    <p>The circles show <dfn>sphere tracing</dfn>. Nothing is closer than the distance at the current point, so a ray may safely jump that far. The picture on the right is drawn this way, one ray per pixel. Rays that pass close to an edge need the most steps.</p>
+    <p>A complicated shape can be sampled on a grid once. After that every lookup costs eight reads, however complicated the shape was. The price is memory, and corners that get rounder as the grid gets coarser.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>collision::Sdf</code>, <code>collision::SdfGrid</code>, <code>collision::sdf_sphere_contact</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../contacts/">← Simple shapes</a>
+    <a href="../playground/">Playground →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

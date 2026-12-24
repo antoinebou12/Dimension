@@ -36,6 +36,9 @@ fo = "fo"    # e.g. CSS class fragments in binaries
 Nd = "Nd"    # NdArray, NdArrayDevice (Burn backend)
 consts = "consts"   # std::f32::consts / std::f64::consts (Rust API)
 Comput = "Comput"  # SIAM J. Sci. Comput. (abbreviation for Computing)
+violentUssageName = "violentUssageName"         # spelled like this in the VRM format
+sexualUssageName = "sexualUssageName"
+commercialUssageName = "commercialUssageName"
 
 # Case insensitive, matches inside word.
 [default.extend-words]

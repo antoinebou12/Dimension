@@ -104,6 +104,19 @@ const GRID_CUBE_UNIFORM_SIZE: usize = std::mem::size_of::<GridCubeUniforms>();
 /// Grid cube uniform buffer size for bind group (WGSL layout with alignment = 176).
 const GRID_CUBE_UNIFORM_SIZE_WGSL: usize = 176;
 
+/// Color behind the scene. A canvas on a web page stays transparent, so that the page decides.
+fn background(alpha_mode: wgpu::CompositeAlphaMode) -> wgpu::Color {
+    if alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied {
+        return wgpu::Color::TRANSPARENT;
+    }
+    wgpu::Color {
+        r: 0.1,
+        g: 0.1,
+        b: 0.15,
+        a: 1.0,
+    }
+}
+
 /// Create depth texture for scene pass. Returns `None` if width or height is zero.
 fn create_depth_texture(
     device: &wgpu::Device,
@@ -780,7 +793,7 @@ impl GpuRenderer {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some("fs_main"),
+                entry_point: Some("fs_line"),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: config.format,
                     blend: Some(wgpu::BlendState::REPLACE),
@@ -2152,12 +2165,7 @@ impl GpuRenderer {
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.1,
-                            g: 0.1,
-                            b: 0.15,
-                            a: 1.0,
-                        }),
+                        load: wgpu::LoadOp::Clear(background(self.config.alpha_mode)),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -2468,8 +2476,9 @@ impl GpuRenderer {
                         })],
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                             view: target_views.depth_view(),
+                            // Empty depth: a shape must not hide its own handles.
                             depth_ops: Some(wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
+                                load: wgpu::LoadOp::Clear(1.0),
                                 store: wgpu::StoreOp::Store,
                             }),
                             stencil_ops: None,

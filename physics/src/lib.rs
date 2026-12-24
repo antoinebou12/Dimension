@@ -1,55 +1,91 @@
-//! Position-based dynamics (PBD/XPBD) physics for real-time applications.
+//! Real-time physics: rigid bodies, soft bodies and particles that collide with each other.
 //!
-//! Supports three body types:
-//!
-//! - **Particles** — point masses connected by constraints (distance, pin)
-//! - **Rigid bodies** — orientation-based with quaternion, inertia, collision shapes
-//! - **Soft bodies** — tetrahedral meshes with Neo-Hookean elasticity constraints
-//!
-//! All body types share one unified XPBD solver loop with compliance-based
-//! stiffness, constraint averaging, and sleeping.
-//!
-//! # Examples
+//! Start with [`PhysicsWorld`]. It owns the bodies, finds the contacts and steps everything:
 //!
 //! ```
-//! use physics::{Particle, PhysicsState, PbdIntegrator, Integrator};
+//! use physics::PhysicsWorld;
 //!
-//! let mut state = PhysicsState::with_particles(vec![
-//!     Particle::new([0.0, 0.0, 0.0], 1.0),
-//!     Particle::new([1.0, 0.0, 0.0], 1.0),
-//! ]);
-//! state.config.gravity = [0.0, 0.0, 0.0]; // disable gravity for this test
-//! let mut integrator = PbdIntegrator::new();
-//! integrator.step(&mut state, 1.0 / 60.0);
+//! let mut world = PhysicsWorld::new();
+//! world.add_ground(0.0);
+//! let crate_box = world.add_box([0.0, 2.0, 0.0], [0.5; 3], 1.0);
+//! for _ in 0..120 {
+//!     world.step(1.0 / 60.0);
+//! }
+//! assert!((world.state.rigid_bodies[crate_box].x[1] - 0.5).abs() < 0.01);
 //! ```
+//!
+//! | Kind | Solver | Module |
+//! |------|--------|--------|
+//! | Rigid bodies | soft-step impulses, XPBD or AVBD ([`SolverKind`]) | [`solver`] |
+//! | Soft bodies | VBD, XPBD or a neural optimizer ([`SoftSolverKind`]) | [`soft_step`] |
+//! | Fluids | Position Based Fluids | [`fluid`] |
+//! | Particles | position-based dynamics with a [`Constraint`] trait | [`constraint`] |
+//!
+//! To manage constraints and contacts yourself, use [`XpbdIntegrator`] with a [`PhysicsState`].
 
 pub mod body;
 pub mod body_constraint;
 pub mod constraint;
 pub mod contact;
+pub mod fluid;
 pub mod hooks;
 pub mod integration;
+pub mod islands;
+mod math_util;
+pub mod nedo;
 pub mod neohookean;
 pub mod particle;
-pub mod schur_cg;
+mod particle_solver;
+pub mod pipeline;
+mod position_solver;
+pub mod rigid;
+mod rigid_solver;
+mod schur_cg;
+mod sleep;
+pub mod soft_step;
 pub mod softbody;
 pub mod solver;
 pub mod spatial;
 pub mod state;
 pub mod tet;
+pub mod vbd;
+pub mod world;
 
 #[cfg(feature = "serde")]
 pub mod serialization;
+#[cfg(feature = "wasm")]
+pub mod wasm;
 
 // Re-exports
-pub use body::{CollisionShape, RigidBody};
-pub use body_constraint::{PositionalConstraint, RigidContactConstraint};
+pub use body::{CollisionShape, RigidBody, WorldShape};
+pub use body_constraint::{
+    PositionalConstraint, RevoluteConstraint, RigidContactConstraint, RigidMotorConstraint,
+    RigidSpringConstraint,
+};
 pub use constraint::{Constraint, DistanceConstraint, PinConstraint, PlaneConstraint};
 pub use contact::ContactConstraint;
+pub use fluid::Fluid;
 pub use hooks::SubstepHooks;
-pub use integration::{ExplicitEulerIntegrator, Integrator, PbdIntegrator, XpbdIntegrator};
+pub use integration::{
+    ExplicitEulerIntegrator, Integrator, PbdIntegrator, VbdIntegrator, XpbdIntegrator,
+};
 pub use neohookean::TetSolveResult;
 pub use particle::Particle;
+pub use particle_solver::ParticleContact;
+pub use pipeline::{CollisionPipeline, collide};
+pub use rigid::ShapeMatchingConstraint;
+pub use soft_step::SoftStep;
 pub use softbody::SoftBody;
-pub use state::{PhysicsConfig, PhysicsState, RigidBilateralSolver};
+pub use state::{PhysicsConfig, PhysicsState, RigidBilateralSolver, SoftSolverKind, SolverKind};
 pub use tet::TetMesh;
+pub use world::{PhysicsWorld, RayHit};
+
+/// Compiles the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
+/// Compiles the examples in the guide.
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/physics.md")]
+struct GuideExamples;

@@ -1,0 +1,337 @@
+//! Checks how the parts of the repository fit together. They only read files.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+fn read(path: &str) -> String {
+    fs::read_to_string(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// Crates of this repository that a crate needs outside of its own tests and benches.
+fn dependencies(krate: &str) -> BTreeSet<String> {
+    let manifest = read(&format!("{krate}/Cargo.toml"));
+    let mut found = BTreeSet::new();
+    let mut section = "";
+    for line in manifest.lines() {
+        if line.starts_with('[') {
+            section = line;
+        } else if section.ends_with("dependencies]")
+            && !section.contains("dev-")
+            && line.contains("path = \"..")
+        {
+            found.insert(line.split([' ', '=']).next().unwrap().to_owned());
+        }
+    }
+    found
+}
+
+/// Values of an HTML attribute, in order.
+fn attributes<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+    let start = format!("{name}=\"");
+    html.split(&start)
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap())
+        .collect()
+}
+
+#[test]
+fn library_crates_only_depend_on_lower_layers() {
+    let allowed: [(&str, &[&str]); 7] = [
+        ("mathlib", &[]),
+        ("collision", &["mathlib"]),
+        ("kinematics", &["mathlib"]),
+        ("parse", &["mathlib"]),
+        ("physics", &["mathlib", "collision"]),
+        ("geometry", &["mathlib", "collision", "parse"]),
+        ("render", &["mathlib", "collision", "parse"]),
+    ];
+    for (krate, lower) in allowed {
+        for dependency in dependencies(krate) {
+            assert!(
+                lower.contains(&dependency.as_str()),
+                "{krate} must not depend on {dependency}"
+            );
+        }
+    }
+}
+
+#[test]
+fn engines_work_without_a_renderer_or_a_browser() {
+    for krate in ["collision", "physics", "kinematics", "geometry"] {
+        let manifest = read(&format!("{krate}/Cargo.toml"));
+        let only_on_request = ["wasm-bindgen", "wgpu"];
+        for line in manifest
+            .lines()
+            .filter(|l| only_on_request.iter().any(|name| l.starts_with(name)))
+        {
+            assert!(line.contains("optional = true"), "{krate}: {line}");
+        }
+    }
+}
+
+/// Name and HTML of each algorithm page in `learn/wasm-demo`.
+fn pages() -> Vec<(String, String)> {
+    let mut found: Vec<_> = fs::read_dir(root().join("learn/wasm-demo"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.join("index.html").is_file())
+        .map(|path| {
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            let html = read(&format!("learn/wasm-demo/{name}/index.html"));
+            (name, html)
+        })
+        .collect();
+    found.sort();
+    assert!(!found.is_empty());
+    found
+}
+
+#[test]
+fn every_demo_has_a_module_and_a_page() {
+    let pages = pages();
+    let shown: BTreeSet<_> = pages
+        .iter()
+        .flat_map(|(_, html)| attributes(html, "data-demo"))
+        .map(|name| format!("{name}.js"))
+        .collect();
+    let files: BTreeSet<_> = fs::read_dir(root().join("learn/wasm-demo/js/demos"))
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(files, shown);
+    for file in files {
+        let source = read(&format!("learn/wasm-demo/js/demos/{file}"));
+        assert!(source.contains("export function mount("), "{file}");
+    }
+}
+
+#[test]
+fn every_page_has_a_box_and_shares_the_style_of_the_site() {
+    let hub = read("website/index.html");
+    for (name, html) in pages() {
+        assert!(
+            hub.contains(&format!("href=\"learn/{name}/")),
+            "no box for {name}"
+        );
+        for shared in ["../../mathlib/demo.css", "../../mathlib/theme.js"] {
+            assert!(html.contains(shared), "{name}: {shared}");
+        }
+        for file in ["demo.css", "theme.js"] {
+            read(&format!("mathlib/demo/wasm-demo/{file}"));
+        }
+        // Links to other algorithms and to files of the page.
+        for link in attributes(&html, "href")
+            .into_iter()
+            .chain(attributes(&html, "src"))
+        {
+            let Some(link) = link.strip_prefix("../").filter(|l| !l.starts_with("../")) else {
+                continue;
+            };
+            let target = root()
+                .join("learn/wasm-demo")
+                .join(link.split('#').next().unwrap());
+            assert!(target.exists(), "{name}: {link}");
+        }
+    }
+}
+
+#[test]
+fn every_box_has_its_picture() {
+    for picture in attributes(&read("website/index.html"), "src") {
+        if picture.starts_with("pictures/") {
+            assert!(root().join("website").join(picture).is_file(), "{picture}");
+        }
+    }
+}
+
+#[test]
+fn every_mesh_algorithm_has_a_page() {
+    let text: String = pages().into_iter().map(|(_, html)| html).collect();
+    let library = read("geometry/src/lib.rs");
+    let exported: Vec<_> = library
+        .split("pub use ")
+        .skip(1)
+        .flat_map(|line| {
+            line.split(';')
+                .next()
+                .unwrap()
+                .split([':', '{', '}', ',', ' ', '\n'])
+        })
+        .filter(|name| name.contains('_') && !name.starts_with("half_edge"))
+        .collect();
+    assert!(exported.len() >= 10, "{exported:?}");
+    for name in exported {
+        assert!(text.contains(name), "no page mentions geometry::{name}");
+    }
+}
+
+#[test]
+fn the_pages_explain_every_solver() {
+    let text: String = pages().into_iter().map(|(_, html)| html).collect();
+    let text = text.to_lowercase();
+    let solvers = physics::SolverKind::ALL.map(|k| k.name());
+    let soft = physics::SoftSolverKind::ALL.map(|k| k.name());
+    let arms = kinematics::IkMethod::ALL.map(|k| k.name());
+    for name in solvers.iter().chain(&soft).chain(&arms) {
+        let known = [
+            name.to_string(),
+            name.replace('-', " "),
+            name.replace('-', " + "),
+        ];
+        assert!(
+            known.iter().any(|n| text.contains(n)),
+            "no page mentions {name}"
+        );
+    }
+    let hub = read("website/index.html");
+    for method in arms {
+        assert!(
+            hub.contains(&format!("href=\"learn/ik/#{method}\"")),
+            "no box for {method}"
+        );
+    }
+}
+
+#[test]
+fn every_published_demo_is_copied_and_linked() {
+    let hub = read("website/index.html");
+    let populate = read(".github/scripts/website-populate.sh");
+    for demo in read(".github/website-demos.txt").lines() {
+        let demo = demo.trim();
+        if demo.is_empty() || demo.starts_with('#') {
+            continue;
+        }
+        // An old address may lead to the page that took its place.
+        let linked = hub.contains(&format!("href=\"{demo}/"))
+            || read(&format!("website/{demo}/index.html")).contains("http-equiv=\"refresh\"");
+        assert!(linked, "hub: {demo}");
+        assert!(
+            populate.contains(&format!("website/{demo}")),
+            "copy: {demo}"
+        );
+    }
+}
+
+/// Folder of the sources behind an address of the website, for example `mathlib/graph/`.
+fn source_of(address: &str) -> String {
+    let (demo, rest) = address.split_once('/').unwrap();
+    let folder = ["demo/wasm-demo", "wasm-demo"]
+        .map(|part| format!("{demo}/{part}"))
+        .into_iter()
+        .find(|folder| root().join(folder).join(rest).join("index.html").is_file());
+    match folder {
+        Some(folder) => format!("{folder}/{rest}index.html"),
+        None => format!("website/{demo}-index.html"),
+    }
+}
+
+#[test]
+fn every_box_opens_an_existing_demo() {
+    let hub = read("website/index.html");
+    let addresses: Vec<_> = attributes(&hub, "href")
+        .into_iter()
+        .filter(|link| link.contains("/") && !link.ends_with(".css"))
+        .collect();
+    let different: BTreeSet<_> = addresses.iter().collect();
+    assert_eq!(
+        addresses.len(),
+        different.len(),
+        "two boxes lead to one demo"
+    );
+    for address in addresses {
+        let (page, section) = address.split_once('#').unwrap_or((address, ""));
+        let html = read(&source_of(page));
+        if section.starts_with("sec-") {
+            assert!(html.contains(&format!("id=\"{section}\"")), "{address}");
+        }
+        assert!(
+            html.contains("← All demos</a>"),
+            "{address} does not lead back"
+        );
+        assert!(
+            html.contains("id=\"theme-toggle-container\"") && html.contains("theme.js\""),
+            "{address} has no dark mode button"
+        );
+    }
+}
+
+#[test]
+fn every_math_demo_has_a_box() {
+    let hub = read("website/index.html");
+    for entry in fs::read_dir(root().join("mathlib/demo/wasm-demo")).unwrap() {
+        let page = entry.unwrap().path();
+        if !page.join("index.html").is_file() {
+            continue;
+        }
+        let name = page.file_name().unwrap().to_str().unwrap();
+        let html = read(&format!("mathlib/demo/wasm-demo/{name}/index.html"));
+        let sections: Vec<_> = attributes(&html, "id")
+            .into_iter()
+            .filter(|id| id.starts_with("sec-"))
+            .collect();
+        if sections.len() < 2 {
+            assert!(
+                hub.contains(&format!("href=\"mathlib/{name}/\"")),
+                "no box for {name}"
+            );
+            continue;
+        }
+        assert!(
+            html.contains("../single.js"),
+            "{name} cannot show one demo alone"
+        );
+        for section in sections {
+            let address = format!("href=\"mathlib/{name}/#{section}\"");
+            assert!(hub.contains(&address), "no box for {name}/#{section}");
+        }
+    }
+}
+
+#[test]
+fn every_topic_has_a_button() {
+    let hub = read("website/index.html");
+    let buttons: Vec<_> = attributes(&hub, "href")
+        .into_iter()
+        .filter_map(|link| link.strip_prefix('#'))
+        .filter(|id| *id != "all")
+        .collect();
+    let topics: Vec<_> = hub
+        .split("<section ")
+        .skip(1)
+        .map(|section| attributes(section, "id")[0])
+        .collect();
+    assert_eq!(buttons, topics);
+}
+
+/// `.gitignore` drops HTML files unless a rule keeps them, and a dropped page only breaks the
+/// published website.
+#[test]
+fn git_keeps_every_page() {
+    let hub = read("website/index.html");
+    let mut files: BTreeSet<_> = attributes(&hub, "href")
+        .into_iter()
+        .filter(|link| link.contains('/') && !link.ends_with(".css"))
+        .map(|link| source_of(link.split('#').next().unwrap()))
+        .collect();
+    files.extend(
+        attributes(&hub, "src")
+            .into_iter()
+            .filter(|link| link.starts_with("pictures/"))
+            .map(|picture| format!("website/{picture}")),
+    );
+    assert!(files.len() > 80, "{}", files.len());
+    let git = std::process::Command::new("git")
+        .current_dir(root())
+        .arg("check-ignore")
+        .args(&files)
+        .output();
+    // Without git, for example in a container that has only the files, there is nothing to check.
+    let Ok(output) = git else { return };
+    let ignored = String::from_utf8_lossy(&output.stdout);
+    assert!(ignored.is_empty(), ".gitignore drops {ignored}");
+}

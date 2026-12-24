@@ -1,0 +1,400 @@
+//! Substep solver for particles and soft bodies, including their contacts with rigid bodies.
+//!
+//! Every substep predicts positions, corrects them, and reads the velocities back from the
+//! motion (position-based dynamics). Soft-body vertices are corrected by [`crate::vbd`], loose
+//! particles by their [`Constraint`]s, one constraint after the other.
+
+use crate::body::{RigidBody, WorldShape};
+use crate::constraint::Constraint;
+use crate::fluid::FluidSolver;
+use crate::math_util::{V3, cross, dot, len, len_sq, mat_vec, mul_add, scale, sub, turn};
+use crate::particle::Particle;
+use crate::rigid_solver::SolverBody;
+use crate::soft_step::SoftMemory;
+use crate::state::PhysicsState;
+use crate::state::SoftSolverKind;
+
+/// How fast particles that start inside something are moved out, in m/s.
+const MAX_SEPARATION_SPEED: f32 = 1.0;
+
+/// A particle that may touch a rigid body during this step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ParticleContact {
+    /// Index into `PhysicsState::particles`.
+    pub particle: usize,
+    /// Index into `PhysicsState::rigid_bodies`.
+    pub body: usize,
+}
+
+/// Everything that can move a particle.
+pub(crate) struct ParticleConstraints<'a> {
+    pub constraints: &'a [Box<dyn Constraint>],
+    pub contacts: &'a [ParticleContact],
+    /// Pairs of particles that may collide with each other.
+    pub pairs: &'a [(usize, usize)],
+}
+
+/// Reusable memory of the particle solver.
+#[derive(Default)]
+pub(crate) struct ParticleSolver {
+    softs: Vec<SoftMemory>,
+    fluids: Vec<FluidSolver>,
+    /// Fluid particles slide along everything.
+    slippery: Vec<bool>,
+    predicted: Vec<V3>,
+    /// Where each particle would go without any constraint.
+    goal: Vec<V3>,
+    /// Velocities one substep ago, to estimate the acceleration.
+    last_velocity: Vec<V3>,
+    /// Positions one and two iterations ago, for the Chebyshev acceleration.
+    history: [Vec<V3>; 2],
+    /// Particles held by a constraint or contact in this substep.
+    held: Vec<bool>,
+    /// Accumulated normal push (mass times displacement) of each contact and each pair.
+    contact_push: Vec<f32>,
+    pair_push: Vec<f32>,
+    /// Overlap of each contact and pair that existed before the substep and may stay for now.
+    contact_overlap: Vec<f32>,
+    pair_overlap: Vec<f32>,
+    dx: Vec<V3>,
+    affecting: Vec<u32>,
+}
+
+impl ParticleSolver {
+    pub fn begin(&mut self, state: &PhysicsState) {
+        let n = state.particles.len();
+        self.softs.truncate(state.soft_bodies.len());
+        for (i, body) in state.soft_bodies.iter().enumerate() {
+            match self.softs.get_mut(i) {
+                Some(solver) if solver.fits(body) => {}
+                Some(solver) => *solver = SoftMemory::new(body),
+                None => self.softs.push(SoftMemory::new(body)),
+            }
+        }
+        let known = self.last_velocity.len().min(n);
+        self.last_velocity.truncate(n);
+        self.last_velocity
+            .extend(state.particles[known..].iter().map(|p| p.v));
+        self.fluids
+            .resize_with(state.fluids.len(), FluidSolver::default);
+        self.slippery.clear();
+        self.slippery.resize(n, false);
+        for fluid in &state.fluids {
+            self.slippery[fluid.range()].fill(true);
+        }
+        self.dx.resize(n, [0.0; 3]);
+        self.affecting.resize(n, 0);
+    }
+
+    /// Slowly separates particles that already overlap something, before anything moves.
+    ///
+    /// Velocities are read back from the motion, so removing an old overlap in the main solve
+    /// would fling the particle away. Here positions change and velocities do not.
+    pub fn separate(
+        &mut self,
+        state: &mut PhysicsState,
+        c: &ParticleConstraints<'_>,
+        bodies: &mut [SolverBody],
+        h: f32,
+    ) {
+        let limit = MAX_SEPARATION_SPEED * h;
+        self.contact_overlap.clear();
+        for contact in c.contacts {
+            let s = &mut bodies[contact.body];
+            let p = &mut state.particles[contact.particle];
+            let shape = WorldShape::new(&state.rigid_bodies[contact.body].shape, s.x, &s.q);
+            let (distance, n) = shape.closest(p.x);
+            let overlap = (p.radius - distance).max(0.0);
+            let weight = p.inv_mass + s.inv_mass;
+            let mut left = 0.0;
+            if overlap > 0.0 && weight > 0.0 {
+                let push = overlap.min(limit);
+                p.x = mul_add(p.x, n, push * p.inv_mass / weight);
+                s.x = mul_add(s.x, n, -push * s.inv_mass / weight);
+                left = overlap - push;
+            }
+            self.contact_overlap.push(left);
+        }
+        self.pair_overlap.clear();
+        for &(i, j) in c.pairs {
+            let (a, b) = (&state.particles[i], &state.particles[j]);
+            let d = sub(a.x, b.x);
+            let distance = len(d);
+            let overlap = (a.radius + b.radius - distance).max(0.0);
+            let (wa, wb) = (a.inv_mass, b.inv_mass);
+            let mut left = 0.0;
+            if overlap > 0.0 && wa + wb > 0.0 && distance > 1e-9 {
+                let push = overlap.min(limit) / (distance * (wa + wb));
+                state.particles[i].x = mul_add(state.particles[i].x, d, push * wa);
+                state.particles[j].x = mul_add(state.particles[j].x, d, -push * wb);
+                left = (overlap - limit).max(0.0);
+            }
+            self.pair_overlap.push(left);
+        }
+    }
+
+    /// Advances all particles by one substep of length `h`. `bodies` get pushed back.
+    pub fn substep(
+        &mut self,
+        state: &mut PhysicsState,
+        c: &ParticleConstraints<'_>,
+        bodies: &mut [SolverBody],
+        h: f32,
+    ) {
+        if state.particles.is_empty() {
+            return;
+        }
+        self.predict(state, h);
+        self.contact_push.clear();
+        self.contact_push.resize(c.contacts.len(), 0.0);
+        self.pair_push.clear();
+        self.pair_push.resize(c.pairs.len(), 0.0);
+        for (solver, body) in self.softs.iter_mut().zip(&state.soft_bodies) {
+            solver.begin(body);
+        }
+        for (solver, fluid) in self.fluids.iter_mut().zip(&state.fluids) {
+            solver.find_neighbors(fluid, &self.predicted[fluid.range()]);
+        }
+        let config = &state.config;
+        let mut omega = 1.0;
+        for iteration in 0..config.solver_iterations.max(1) {
+            for (solver, body) in self.softs.iter_mut().zip(&state.soft_bodies) {
+                let range = body.particle_offset..body.particle_offset + body.num_vertices;
+                solver.iterate(
+                    config.soft_solver,
+                    body,
+                    &state.particles[range.clone()],
+                    &self.goal[range.clone()],
+                    &mut self.predicted[range],
+                    h,
+                );
+            }
+            if config.use_acceleration && config.soft_solver == SoftSolverKind::Vbd {
+                omega = chebyshev_weight(iteration, config.acceleration_rho, omega);
+                self.accelerate(state, omega, iteration);
+            }
+            for (solver, fluid) in self.fluids.iter_mut().zip(&state.fluids) {
+                let range = fluid.range();
+                solver.solve_density(
+                    fluid,
+                    &state.particles[range.clone()],
+                    &mut self.predicted[range],
+                );
+            }
+            self.solve_constraints(&state.particles, c.constraints, config.sor_omega);
+            self.solve_pairs(&state.particles, c.pairs, config.contact_friction);
+            for (k, contact) in c.contacts.iter().enumerate() {
+                self.solve_contact(state, k, *contact, &mut bodies[contact.body], h);
+            }
+        }
+
+        let keep = 1.0 / (1.0 + h * state.config.damping.max(0.0));
+        for (i, p) in state.particles.iter_mut().enumerate() {
+            self.last_velocity[i] = p.v;
+            if p.is_kinematic() {
+                continue;
+            }
+            let mut next = self.predicted[i];
+            if state.config.dim2 {
+                next[2] = p.x[2];
+            }
+            p.v = scale(sub(next, p.x), keep / h);
+            p.x = next;
+        }
+        for (solver, fluid) in self.fluids.iter_mut().zip(&state.fluids) {
+            let range = fluid.range();
+            solver.apply_viscosity(
+                fluid,
+                &mut state.particles[range.clone()],
+                &self.predicted[range],
+            );
+        }
+    }
+
+    fn predict(&mut self, state: &PhysicsState, h: f32) {
+        let gravity = state.config.gravity_vector();
+        let strength = len_sq(gravity);
+        self.goal.clear();
+        self.predicted.clear();
+        self.held.clear();
+        self.held.resize(state.particles.len(), false);
+        for p in &state.particles {
+            let drift = mul_add(p.x, p.v, h);
+            let fall = if p.is_kinematic() { 0.0 } else { h * h };
+            self.goal.push(mul_add(drift, gravity, fall));
+        }
+        self.predicted.extend_from_slice(&self.goal);
+
+        // Start soft vertices where they probably end up. Gravity counts only as far as the
+        // vertex really accelerated in the last substep: a resting body starts at rest and a
+        // falling one starts falling, so few sweeps are enough for both.
+        // XPBD measures inertia from its starting point, so it always starts at the goal.
+        if strength > 0.0 && state.config.soft_solver != SoftSolverKind::Xpbd {
+            for body in &state.soft_bodies {
+                for i in body.particle_offset..body.particle_offset + body.num_vertices {
+                    let p = &state.particles[i];
+                    if p.is_kinematic() {
+                        continue;
+                    }
+                    let change = sub(p.v, self.last_velocity[i]);
+                    let share = (dot(change, gravity) / (h * strength)).clamp(0.0, 1.0);
+                    self.predicted[i] = mul_add(mul_add(p.x, p.v, h), gravity, share * h * h);
+                }
+            }
+        }
+    }
+
+    fn solve_constraints(
+        &mut self,
+        particles: &[Particle],
+        constraints: &[Box<dyn Constraint>],
+        sor: f32,
+    ) {
+        for c in constraints {
+            c.solve(
+                particles,
+                &self.predicted,
+                &mut self.dx,
+                &mut self.affecting,
+            );
+            // Apply at once, so the next constraint already sees the corrected positions.
+            for k in 0..c.num_particles() {
+                let i = c.particle_index(k);
+                if self.affecting[i] == 0 {
+                    continue;
+                }
+                if particles[i].inv_mass > 0.0 {
+                    let share = sor / self.affecting[i] as f32;
+                    self.predicted[i] = mul_add(self.predicted[i], self.dx[i], share);
+                    self.held[i] = true;
+                }
+                self.dx[i] = [0.0; 3];
+                self.affecting[i] = 0;
+            }
+        }
+    }
+
+    fn solve_pairs(&mut self, particles: &[Particle], pairs: &[(usize, usize)], friction: f32) {
+        for (k, &(i, j)) in pairs.iter().enumerate() {
+            let (a, b) = (&particles[i], &particles[j]);
+            let weight = a.inv_mass + b.inv_mass;
+            let d = sub(self.predicted[i], self.predicted[j]);
+            let distance = len(d);
+            let depth = a.radius + b.radius - self.pair_overlap[k] - distance;
+            if weight <= 0.0 || distance < 1e-9 {
+                continue;
+            }
+            let Some(normal) = accumulate(&mut self.pair_push[k], depth / weight) else {
+                continue;
+            };
+            let n = scale(d, 1.0 / distance);
+            let slip = sub(sub(self.predicted[i], a.x), sub(self.predicted[j], b.x));
+            let slides = self.slippery[i] || self.slippery[j];
+            let friction = if slides { 0.0 } else { friction };
+            let drag = friction_step(slip, n, friction * depth.max(0.0));
+            let push = mul_add(scale(n, normal), drag, 1.0 / weight);
+            self.displace(i, push, a.inv_mass);
+            self.displace(j, push, -b.inv_mass);
+        }
+    }
+
+    /// Moves particle `i` by `push · w` through an outside force.
+    ///
+    /// The goal moves along. Otherwise the next soft-body sweep would pull the vertex back and
+    /// the momentum that the other side received would be lost.
+    fn displace(&mut self, i: usize, push: V3, w: f32) {
+        self.predicted[i] = mul_add(self.predicted[i], push, w);
+        self.goal[i] = mul_add(self.goal[i], push, w);
+        self.held[i] = true;
+    }
+
+    /// Pushes a particle out of a rigid body and gives the body the opposite impulse.
+    fn solve_contact(
+        &mut self,
+        state: &PhysicsState,
+        index: usize,
+        contact: ParticleContact,
+        s: &mut SolverBody,
+        h: f32,
+    ) {
+        let i = contact.particle;
+        let (p, body): (&Particle, &RigidBody) =
+            (&state.particles[i], &state.rigid_bodies[contact.body]);
+        let (distance, n) = WorldShape::new(&body.shape, s.x, &s.q).closest(self.predicted[i]);
+        let depth = p.radius - self.contact_overlap[index] - distance;
+        let arm = sub(mul_add(self.predicted[i], n, -distance), s.x);
+        let weight = p.inv_mass + s.mobility(arm, n);
+        if weight <= 0.0 {
+            return;
+        }
+        let Some(normal) = accumulate(&mut self.contact_push[index], depth / weight) else {
+            return;
+        };
+        let friction = if self.slippery[i] {
+            0.0
+        } else {
+            state.config.contact_friction * body.friction.max(0.0).sqrt()
+        };
+        let slip = sub(sub(self.predicted[i], p.x), scale(s.velocity_at(arm), h));
+        let drag = friction_step(slip, n, friction * depth.max(0.0));
+        // Mass times displacement: `w · push` moves the particle, the body gets the rest.
+        let push = mul_add(scale(n, normal), drag, 1.0 / weight);
+        self.displace(i, push, p.inv_mass);
+        if s.inv_mass > 0.0 {
+            s.push(push, arm, -1.0 / h);
+            s.x = mul_add(s.x, push, -s.inv_mass);
+            let twist = mat_vec(&s.inv_inertia, cross(arm, push));
+            s.q = turn(&s.q, scale(twist, -1.0));
+        }
+    }
+
+    /// Chebyshev semi-iteration: extrapolates along the last two iterates.
+    fn accelerate(&mut self, state: &PhysicsState, omega: f32, iteration: u32) {
+        let [last, before] = &mut self.history;
+        if iteration > 0 && omega > 1.0 {
+            for body in &state.soft_bodies {
+                for i in body.particle_offset..body.particle_offset + body.num_vertices {
+                    // Extrapolating a vertex that is in contact would push it into the obstacle.
+                    if !self.held[i] && state.particles[i].inv_mass > 0.0 {
+                        let step = sub(self.predicted[i], before[i]);
+                        self.predicted[i] = mul_add(before[i], step, omega);
+                    }
+                }
+            }
+        }
+        std::mem::swap(last, before);
+        last.clone_from(&self.predicted);
+        if iteration == 0 {
+            before.clone_from(last);
+        }
+    }
+}
+
+/// Weight of iteration `n` (from 0) for a sweep that shrinks the error by `rho`.
+fn chebyshev_weight(n: u32, rho: f32, last: f32) -> f32 {
+    match n {
+        0 => 1.0,
+        1 => 2.0 / (2.0 - rho * rho),
+        _ => 4.0 / (4.0 - rho * rho * last),
+    }
+}
+
+/// Adds `change` to a push that may never become negative (contacts do not pull).
+///
+/// Returns the change that was really applied, or `None` if there is none.
+fn accumulate(push: &mut f32, change: f32) -> Option<f32> {
+    let old = *push;
+    *push = (old + change).max(0.0);
+    let applied = *push - old;
+    (applied != 0.0).then_some(applied)
+}
+
+/// Displacement that undoes the tangential part of `slip`, up to the length `max`.
+fn friction_step(slip: V3, n: V3, max: f32) -> V3 {
+    let tangential = mul_add(slip, n, -dot(slip, n));
+    let size = len(tangential);
+    if size <= 1e-12 {
+        return [0.0; 3];
+    }
+    scale(tangential, -(max / size).min(1.0))
+}

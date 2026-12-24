@@ -3,4 +3,6 @@ render
 kinematics
 physics
 geometry
+pointsetregistration
 neural
+learn

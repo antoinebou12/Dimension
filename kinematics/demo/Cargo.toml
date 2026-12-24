@@ -10,7 +10,8 @@ keywords = ["kinematics", "ik", "demo", "wgpu", "winit", "wasm"]
 categories = ["graphics", "games", "wasm"]
 
 [features]
-default = []
+default = ["bvh"]
+# Load skeletons from BVH motion capture files.
 bvh = ["dep:parse"]
 simd = ["kinematics/simd"]
 

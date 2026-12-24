@@ -22,6 +22,8 @@ _set_physics_demo := "cd physics/demo && " + _rust
 _set_render_demo := "cd render/demo && " + _rust
 _set_geometry := "cd geometry && " + _rust
 _set_geometry_demo := "cd geometry/demo && " + _rust
+_set_pointsetregistration := "cd pointsetregistration && " + _rust
+_set_learn := "cd learn && " + _rust
 
 # Default: build sequential (no extra features)
 build:
@@ -125,10 +127,12 @@ _build-demo-wasm demo_dir example_name:
     cd {{ demo_dir }} && {{ _rust }} cargo build --release --target wasm32-unknown-unknown --example {{ example_name }}
     cd {{ demo_dir }} && wasm-bindgen ../../target/wasm32-unknown-unknown/release/examples/{{ example_name }}.wasm --out-dir wasm-demo/pkg --target web --out-name {{ example_name }}
 
-# Private: serve demo dir. Usage: just _serve-demo <demo_dir>
+# Private: serve the website from the source folders and name the address of one demo. The demos share
+# their style and scripts, so none of them works from its own folder alone.
 [private]
-_serve-demo demo_dir:
-    bash -c 'cd {{ demo_dir }} && npx serve --no-clipboard .'
+_serve-demo name:
+    @echo "Open http://localhost:3000/{{ name }}/"
+    node e2e/serve.mjs site 3000
 
 # Private: copy wasm-demo/pkg to demo pkg/. Usage: just _copy-demo-pkg <demo_dir>
 [private]
@@ -153,10 +157,8 @@ build-kinematics-demo-wasm-simd: build-wasm _wasm-render-deps
     cd kinematics/demo && {{ _rust }} cargo build --release --target wasm32-unknown-unknown --example kinematics_wasm --features simd
     cd kinematics/demo && wasm-bindgen ../../target/wasm32-unknown-unknown/release/examples/kinematics_wasm.wasm --out-dir wasm-demo/pkg --target web --out-name kinematics_wasm
 
-    cd kinematics/demo && wasm-bindgen ../../target/wasm32-unknown-unknown/release/examples/kinematics_wasm.wasm --out-dir wasm-demo/pkg --target web --out-name kinematics_wasm
-
 wasm-kinematics-demo: build-kinematics-demo-wasm
-    just _serve-demo kinematics/demo
+    just _serve-demo kinematics
 
 demo-kinematics-build: build-kinematics-demo-wasm
     just _copy-demo-pkg kinematics/demo
@@ -198,7 +200,32 @@ build-physics-demo-wasm: build-wasm _wasm-render-deps
     just _build-demo-wasm physics/demo physics_wasm
 
 wasm-physics-demo: build-physics-demo-wasm
-    just _serve-demo physics/demo
+    just _serve-demo physics
+
+# Point set registration demo (ICP)
+build-pointsetregistration-wasm: build-wasm
+    just _build-demo-wasm pointsetregistration pointsetregistration_wasm
+
+wasm-pointsetregistration: build-pointsetregistration-wasm
+    just _serve-demo pointsetregistration
+
+test-pointsetregistration:
+    {{_set_pointsetregistration}} cargo test
+
+bench-pointsetregistration:
+    {{_set_pointsetregistration}} cargo bench
+
+# Algorithm pages (learn/): every core algorithm of collision, physics and kinematics, live in the browser
+test-learn:
+    {{_set_learn}} cargo test
+
+build-learn-wasm: _wasm-render-deps
+    {{_set_learn}} cargo build --profile release-wasm --target wasm32-unknown-unknown
+    wasm-bindgen target/wasm32-unknown-unknown/release-wasm/learn.wasm --out-dir learn/wasm-demo/pkg --target web --out-name learn
+
+# Build and serve at http://localhost:3000
+wasm-learn-demo: build-learn-wasm
+    node e2e/serve.mjs site 3000
 
 # Geometry crate
 build-geometry: build
@@ -224,7 +251,7 @@ build-geometry-demo-wasm: build-geometry-wasm _wasm-render-deps
     just _build-demo-wasm geometry/demo geometry_wasm
 
 wasm-geometry-demo: build-geometry-demo-wasm
-    just _serve-demo geometry/demo
+    just _serve-demo geometry
 
 # Kinematics crate
 build-kinematics: build
@@ -281,7 +308,7 @@ check-wasm-gpu:
 test-wasm-gpu:
     {{_set_cargo}} cargo test --features "wasm simd gpu" wasm
 
-# WASM: build pkg/ for web, copy into wasm-demo/pkg, then serve (demo at /wasm-demo/)
+# WASM: build pkg/ for web, copy into wasm-demo/pkg, then serve (demo at /mathlib/)
 # wasm-pack uses release profile + wasm-opt -Oz (see Cargo.toml). If wasm-pack fails, use wasm-build-manual
 [private]
 _require_wasm_pack:
@@ -304,18 +331,11 @@ wasm-build-manual:
     {{_set_cargo}} wasm-bindgen target/wasm32-unknown-unknown/release/mathlib.wasm --out-dir pkg --target web --out-name mathlib
     {{_set_cargo}} cp -r pkg demo/wasm-demo/
 
-# On Windows, use PowerShell so npx is found (Node's Windows PATH); on Unix/WSL use bash so npx is on PATH (e.g. nvm).
-[windows]
+# Run 'just wasm-build' first.
 wasm-serve:
-    # Run 'just wasm-build' first. Then open /wasm-demo/
-    powershell -NoProfile -Command "Set-Location mathlib/demo; npx serve ."
+    just _serve-demo mathlib
 
-[unix]
-wasm-serve:
-    # Run 'just wasm-build' first. Then open /wasm-demo/
-    bash -c 'cd mathlib/demo && npx serve --no-clipboard .'
-
-# Mathlib WASM: build + serve (open /wasm-demo/). Use "just wasm gpu" for GPU build
+# Mathlib WASM: build + serve (open http://localhost:3000/mathlib/). Use "just wasm gpu" for GPU build
 wasm gpu='':
     if [ -n "{{ gpu }}" ]; then just wasm-build-gpu; else just wasm-build; fi
     just wasm-serve
@@ -369,14 +389,9 @@ _wasm-render-build-simd: build-wasm-simd _wasm-render-deps
     {{_set_render_demo}} cargo build --release --target wasm32-unknown-unknown --example render_wasm --features simd
     {{_set_render_demo}} wasm-bindgen ../../target/wasm32-unknown-unknown/release/examples/render_wasm.wasm --out-dir wasm-demo/pkg --target web --out-name render_wasm
 
-# Serve render wasm-demo. Use "just wasm-render-serve" to serve only, or "just render-wasm" to build + serve.
-[windows]
+# Serve the render demo. Use "just wasm-render-serve" to serve only, or "just render-wasm" to build + serve.
 _wasm-render-serve:
-    powershell -NoProfile -Command "Set-Location render/demo; npx serve ."
-
-[unix]
-_wasm-render-serve:
-    bash -c 'cd render/demo && npx serve --no-clipboard .'
+    just _serve-demo render
 
 # Public alias: build only (no serve). Use wasm-render-serve to serve, or render-wasm to build + serve.
 wasm-render-build: _wasm-render-build
@@ -387,7 +402,7 @@ wasm-render-build-simd: _wasm-render-build-simd
 # Public alias: serve render wasm-demo (run after building with render-wasm or wasm-render-build).
 wasm-render-serve: _wasm-render-serve
 
-# Render WASM: build + serve (open http://localhost:3000/wasm-demo/)
+# Render WASM: build + serve (open http://localhost:3000/render/)
 render-wasm: _wasm-render-build _wasm-render-serve
 
 # Alias for discoverability (same as render-wasm).
@@ -398,30 +413,30 @@ demo-render: render-wasm
 # Serve render wasm-demo in background. Run wasm-render-build or demo-render first. Use demo-render-stop to stop.
 [unix]
 demo-render-bg:
-    cd render/demo && nohup npx serve --no-clipboard . > /dev/null 2>&1 & echo "$$!" > .serve.pid && echo "Serving at http://localhost:3000/wasm-demo/. PID: $$(cat .serve.pid). Run 'just demo-render-stop' to stop."
+    nohup node e2e/serve.mjs site 3000 > /dev/null 2>&1 & echo "$!" > render/demo/.serve.pid && echo "Serving at http://localhost:3000/render/. PID: $(cat render/demo/.serve.pid). Run 'just demo-render-stop' to stop."
 
 [windows]
 demo-render-bg:
-    powershell -NoProfile -Command "Set-Location render/demo; $$p = Start-Process -NoNewWindow -PassThru npx -ArgumentList 'serve','.'; $$p.Id | Out-File -FilePath .serve.pid -Encoding ascii; Write-Host ('Serving at http://localhost:3000/wasm-demo/. PID: ' + $$p.Id + '. Run just demo-render-stop to stop.')"
+    powershell -NoProfile -Command '$p = Start-Process -WindowStyle Hidden -PassThru node -ArgumentList "e2e/serve.mjs","site","3000"; $p.Id | Out-File -FilePath render/demo/.serve.pid -Encoding ascii; Write-Host "Serving at http://localhost:3000/render/. PID: $($p.Id). Run just demo-render-stop to stop."'
 
 # Stop the render demo server (when run with demo-render-bg).
 [unix]
 demo-render-stop:
-    -kill $$(cat render/demo/.serve.pid 2>/dev/null) 2>/dev/null; rm -f render/demo/.serve.pid
+    -kill $(cat render/demo/.serve.pid 2>/dev/null) 2>/dev/null; rm -f render/demo/.serve.pid
     @echo "Stopped (or server was not running)."
 
 [windows]
 demo-render-stop:
-    powershell -NoProfile -Command "if (Test-Path render/demo/.serve.pid) { $$pid = Get-Content render/demo/.serve.pid; Stop-Process -Id $$pid -ErrorAction SilentlyContinue; Remove-Item render/demo/.serve.pid }; Write-Host 'Stopped (or server was not running).'"
+    powershell -NoProfile -Command 'if (Test-Path render/demo/.serve.pid) { Stop-Process -Id (Get-Content render/demo/.serve.pid) -ErrorAction SilentlyContinue; Remove-Item render/demo/.serve.pid }; Write-Host "Stopped (or server was not running)."'
 
 # Unified website: all WASM demos in website/ (hub at /, demos at /mathlib/, /render/, etc.)
-website-build: wasm-build _wasm-render-build build-kinematics-demo-wasm build-physics-demo-wasm build-geometry-demo-wasm _website-populate
+website-build: wasm-build-gpu _wasm-render-build build-kinematics-demo-wasm build-physics-demo-wasm build-pointsetregistration-wasm build-geometry-demo-wasm build-learn-wasm _website-populate
 
-# Website build with GPU-enabled mathlib (initGpuAsync, matmulF32GpuAsync, etc.)
-website-build-gpu: wasm-build-gpu _wasm-render-build build-kinematics-demo-wasm build-physics-demo-wasm build-geometry-demo-wasm _website-populate
+# Same as website-build, which always includes the GPU part of mathlib.
+website-build-gpu: website-build
 
 # Website build with SIMD-enabled render and kinematics demos (can improve frame rate and Hessian path)
-website-build-simd: wasm-build _wasm-render-build-simd build-kinematics-demo-wasm-simd build-physics-demo-wasm build-geometry-demo-wasm _website-populate
+website-build-simd: wasm-build-gpu _wasm-render-build-simd build-kinematics-demo-wasm-simd build-physics-demo-wasm build-pointsetregistration-wasm build-geometry-demo-wasm build-learn-wasm _website-populate
 
 # Full Pages pipeline locally: clean → build → fix base path → verify (default repo Dimension for local testing).
 website-pages repo="Dimension":
@@ -439,6 +454,16 @@ website-serve:
 [windows]
 website-serve:
     powershell -NoProfile -Command "Set-Location website; npx serve ."
+
+# Serve the whole website straight from the source folders: edit a page, then reload. Each demo needs
+# its WASM built once (e.g. `just build-learn-wasm`). Another port: just website-dev 3001
+website-dev port="3000":
+    node e2e/serve.mjs site {{port}}
+
+# Take the pictures for the boxes on the start page again (needs the WASM of all demos; the 3D ones also
+# need Edge or Chrome with a graphics card)
+website-pictures: _e2e-install
+    node e2e/pictures.mjs
 
 # Require Docker on PATH (used by website-docker-*)
 [private]
@@ -468,7 +493,7 @@ test-render: test
 bench-render: bench
     {{_set_render}} cargo bench
 
-# E2E (Playwright): build unified website (all demos), serve from website/, run e2e tests
+# E2E (Playwright): build all demos, then test the website straight from the source folders
 [private]
 _e2e-install:
     cd e2e && npm install && npx playwright install chromium
@@ -480,8 +505,12 @@ e2e: website-build _e2e-install
 e2e-ui: website-build _e2e-install
     cd e2e && npx playwright test --ui
 
-# E2E kinematics/demo only (still needs full website so server has /kinematics/)
-e2e-kinematics: website-build _e2e-install
+# E2E algorithm pages only (needs just that one WASM build)
+e2e-learn: build-learn-wasm _e2e-install
+    cd e2e && npx playwright test --project=learn
+
+# E2E 3D arms only. BROWSER_CHANNEL=msedge (or chrome) draws them; without a graphics card they are skipped.
+e2e-kinematics: build-kinematics-demo-wasm _e2e-install
     cd e2e && npx playwright test --project=kinematics
 
 # Run GitHub Actions locally with act (requires Docker). If act not found, run: just act-install
@@ -544,10 +573,10 @@ build-parse: build
     {{_set_parse}} cargo build
 
 test-parse:
-    {{_set_parse}} cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,ply,image,archive"
+    {{_set_parse}} cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,image,archive"
 
 bench-parse:
-    {{_set_parse}} cargo bench --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,ply,image,archive"
+    {{_set_parse}} cargo bench --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,image,archive"
 
 check-parse:
     {{_set_parse}} cargo check

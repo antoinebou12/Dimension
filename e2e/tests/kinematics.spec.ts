@@ -1,28 +1,65 @@
 import { test, expect } from '@playwright/test';
+import { colors, open3d } from './3d';
 
-test.describe('kinematics WASM demo', () => {
-  test('canvas is visible and no error UI after load', async ({ page }) => {
-    await page.goto('/wasm-demo/');
-    const canvas = page.locator('#canvas');
-    await expect(canvas).toBeVisible();
-    await expect(canvas).toHaveAttribute('width', '800');
-    await expect(canvas).toHaveAttribute('height', '600');
-    const error = page.locator('#error');
-    await expect(error).not.toHaveClass(/visible/);
-    await expect(canvas).toHaveScreenshot('kinematics-demo.png', {
-      maxDiffPixelRatio: 0.05,
-    });
-  });
+test('kinematics: every solver brings the hand to the target', async ({ page }) => {
+  const { problems } = await open3d(page, '/kinematics/');
+  expect(await colors(page)).toBeGreaterThan(3);
+  const distance = async () => Number(await page.locator('#distance').textContent());
+  const solvers = page.getByRole('group', { name: 'Solver of this arm' }).getByRole('button');
+  await expect(solvers).toHaveCount(6);
+  for (const solver of await solvers.all()) {
+    await solver.click();
+    await page.getByRole('button', { name: 'Target to the hand' }).click();
+    await expect.poll(distance, { message: (await solver.textContent())! }).toBeLessThan(0.1);
+  }
+  expect(problems).toEqual([]);
+});
 
-  test('hint text is shown', async ({ page }) => {
-    await page.goto('/wasm-demo/');
-    const hint = page.locator('#hint');
-    await expect(hint).toBeVisible();
-    await expect(hint).toContainText(/orbit|IK|zoom/i);
-  });
+test('kinematics: the matrix and the list of joints open', async ({ page }) => {
+  await open3d(page, '/kinematics/');
+  await page.getByText('Matrix of the solver', { exact: true }).click();
+  await page.getByRole('button', { name: 'CCD' }).click();
+  await expect(page.locator('#matrix-note')).toContainText('has no matrix');
+  await page.getByRole('button', { name: 'Jacobian' }).click();
+  await expect(page.locator('#matrix-note')).toContainText('one column per joint movement');
+  await expect(page.locator('#matrix')).toBeVisible();
+  await page.getByText('Joints and your own skeleton').click();
+  await expect(page.locator('pre.tree')).toContainText(/\w/);
+  for (const arm of ['snake', 'prismatic', 'spherical']) await page.getByLabel('Its joints').selectOption(arm);
+  await page.getByRole('button', { name: 'Start again' }).click();
+});
 
-  test('page title is set', async ({ page }) => {
-    await page.goto('/wasm-demo/');
-    await expect(page).toHaveTitle(/kinematics-demo|3-joint arm|IK/i);
-  });
+test('kinematics: a skeleton can be loaded', async ({ page }) => {
+  await open3d(page, '/kinematics/');
+  await page.getByText('Joints and your own skeleton').click();
+  const file = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  const input = page.getByLabel('Load a skeleton');
+  await input.setInputFiles(file('broken.bvh', 'not a skeleton'));
+  await expect(page.locator('#bvh-note')).toHaveText('broken.bvh could not be read as BVH.');
+  await input.setInputFiles(file('arm.bvh', `HIERARCHY
+ROOT Hip
+{
+  OFFSET 0 0 0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Knee
+  {
+    OFFSET 0 60 0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    End Site
+    {
+      OFFSET 0 60 0
+    }
+  }
+}
+MOTION
+Frames: 1
+Frame Time: 0.033333
+0 0 0 0 0 0 0 0 0
+`));
+  await expect(page.locator('#bvh-note')).toHaveText('arm.bvh is loaded.');
+
+  // The solver moves it like the other arms.
+  const distance = async () => Number(await page.locator('#distance').textContent());
+  await page.getByRole('button', { name: 'Move the targets' }).click();
+  await expect.poll(distance).toBeLessThan(0.05);
 });

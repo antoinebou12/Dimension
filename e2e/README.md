@@ -1,31 +1,41 @@
 # E2E tests (Playwright)
 
-Browser end-to-end tests for WASM demos. Requires Node.js and Playwright browsers.
+Browser end-to-end tests for the website and its WASM demos. Requires Node.js and Playwright browsers.
 
 ## What the tests do
 
-- **Render** (`tests/render.spec.ts`): Opens the render WASM demo at `/wasm-demo/`, checks the canvas is visible with width/height, ensures the error div is not shown, and takes a screenshot for visual regression.
-- **Kinematics** (`tests/kinematics.spec.ts`): Opens the kinematics-demo WASM at `/wasm-demo/`, checks the canvas (800×600) is visible and the error div is not shown, verifies the hint text (orbit / IK / zoom), and that the page title matches the demo.
+All tests use the whole website at <http://localhost:3104>. The configuration starts a small file server for it (`serve.mjs`, no packages needed), which reads the source folders, so there is nothing to copy first.
+
+| Project | Pages | Checks |
+|---|---|---|
+| `dimension` | Start page | Topics and their boxes, every link and picture, a way back from every demo, dark mode, phone width of all pages |
+| `learn` | `/learn/bvh/` and so on | Every demo starts and draws, beams move, controls change the numbers, no errors |
+| `mathlib` | `/mathlib/graph/` and so on | One demo per address, and the results of K-means, DBSCAN, SVM, SVD and more |
+| `pointsetregistration` | `/pointsetregistration/` | ICP brings both scans together |
+| `physics`, `render`, `kinematics`, `geometry` | 3D demos | Pictures, buttons, solvers, loading a skeleton (needs WebGPU, skipped without it) |
+
+The 3D demos draw with WebGPU, which needs a graphics card. Playwright's own Chromium has no access to it on most computers, so use the Edge or Chrome that you have:
+
+```bash
+BROWSER_CHANNEL=msedge npx playwright test --project=physics --project=render --project=kinematics --project=geometry
+```
 
 ## Commands (from repo root)
 
-- **All projects** (render, mathlib, kinematics/demo): `just e2e`
-- **Kinematics-demo only**: `just e2e-kinematics`
-- **Debug with UI**: `just e2e-ui`
+- **Everything**: `just e2e` (builds all demos first)
+- **Algorithm pages only**: `just e2e-learn`
+- **3D arms only**: `just e2e-kinematics`
+- **With the Playwright window**: `just e2e-ui`
 
-## Projects
-
-| Project      | App              | URL (when running)   |
-|-------------|------------------|-----------------------|
-| `render`    | render WASM quad | http://localhost:3000/wasm-demo/ |
-| `mathlib`   | mathlib demos    | http://localhost:3001/wasm-demo/ |
-| `kinematics`| kinematics WASM  | http://localhost:3002/wasm-demo/ |
-
-## Run a single project
+If the WASM is already built, run one project directly:
 
 ```bash
-cd e2e && npm install && npx playwright test --project=kinematics
+cd e2e && npm install && npx playwright test --project=learn
 ```
+
+`pictures.mjs` is not a test. It takes the pictures for the boxes on the start page (`just website-pictures`).
+
+To use a Chromium that is already on your computer, set `CHROMIUM_PATH` to its program file.
 
 Install browsers once: `npx playwright install` (or `npx playwright install chromium` for Chromium only). In headless/Docker environments, install [Playwright system dependencies](https://playwright.dev/docs/ci#docker) if the browser fails to launch (e.g. missing `libatk-1.0`, `libX11`, etc.).
 
@@ -38,4 +48,4 @@ The [Playwright MCP server](https://github.com/microsoft/playwright-mcp) lets an
    npx -y @playwright/mcp@latest
    ```
 2. **Serve a WASM demo** from the repo root, e.g. `just wasm-kinematics-demo` or `just wasm-render-serve`.
-3. **Use the MCP browser tools** to open the demo URL (e.g. `http://localhost:3000/wasm-demo/` or `http://localhost:3002/wasm-demo/`) and take snapshots or interact. This does not replace the automated e2e tests; it complements them for manual verification.
+3. **Use the MCP browser tools** to open the demo URL (e.g. `http://localhost:3000/kinematics/`) and take snapshots or interact. This does not replace the automated e2e tests; it complements them for manual verification.

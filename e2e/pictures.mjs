@@ -1,0 +1,291 @@
+// Takes the pictures for the boxes of the start page (website/index.html) from the running demos.
+// Usage: node e2e/pictures.mjs [name ...]      (all pictures without a name)
+//
+// Needs the WASM of the demos. CHROMIUM_PATH works as for the tests.
+
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { constants, setPriority } from "node:os";
+import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
+
+const PORT = 3190;
+const OUT = fileURLToPath(new URL("../website/pictures/", import.meta.url));
+const [WIDTH, HEIGHT] = [640, 360];
+
+// Demos of learn/: which canvases to put side by side, what to do first, how long to wait, and how
+// much to enlarge the middle.
+const slide = (name, value) => async (demo) => {
+  const slider = demo.getByRole("slider", { name }).first();
+  await slider.fill(String(Math.min(value, Number(await slider.getAttribute("max")))));
+};
+const LEARN = {
+  bvh: { act: slide("Test", 14) },
+  kdop: { zoom: 1.25 },
+  sat: { act: slide("Axis", 2), zoom: 1.1 },
+  gjk: { act: async (demo) => demo.getByRole("button", { name: "Show an overlap" }).click(), wait: 1500, zoom: 1.5 },
+  contacts: { zoom: 1.25 },
+  sdf: { canvas: 1 },
+  playground: { wait: 1600 },
+  solvers: { count: 3, zoom: 1.8 },
+  iterations: { count: 3, act: slide("Iterations", 5), zoom: 1.65 },
+  soft: { demo: "soft-live", count: 3, wait: 500, zoom: 1.4 },
+  nedo: { demo: "nedo-live", wait: 700 },
+  fluid: { wait: 1700 },
+  "ik-fabrik": { page: "ik/#fabrik", act: slide("Step", 1), zoom: 1.45 },
+  "ik-fabrik-sqp": { page: "ik/#fabrik-sqp", act: slide("Step", 6), zoom: 1.45 },
+  "ik-ccd": { page: "ik/#ccd", act: slide("Step", 2), zoom: 1.45 },
+  "ik-jacobian": { page: "ik/#jacobian", act: slide("Step", 2), zoom: 1.45 },
+  "ik-halley": { page: "ik/#halley", act: slide("Step", 1), zoom: 1.45 },
+  "ik-hessian": { page: "ik/#hessian", act: slide("Step", 3), zoom: 1.45 },
+  smoothing: { act: slide("Step", 0), zoom: 1.05 },
+  remesh: { act: slide("Pass", 4), zoom: 1.05 },
+  voxels: { act: slide("Step", 99), zoom: 1.05 },
+  "marching-cubes": { demo: "marching-cell", zoom: 0.95 },
+  tetrahedra: { zoom: 1.05 },
+  csg: { act: slide("Step", 4) },
+};
+
+// Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the
+// picture, otherwise all of it is shown.
+const MATH = {
+  "graph-path": { page: "graph/#sec-graph", canvas: "canvas-graph", click: "8-node" },
+  graph: { page: "graph/#sec-grid-pathfinding", canvas: "canvas-grid-path", cover: true },
+  "graph-coloring": { page: "graph/#sec-graph-coloring", canvas: "canvas-coloring", click: "Star 5" },
+  "graph-tree": { page: "graph/#sec-graph-tree", canvas: "canvas-tree", click: "Tree 7" },
+  ml: { page: "ml/#sec-kmeans", canvas: "canvas-kmeans" },
+  "ml-dbscan": { page: "ml/#sec-dbscan", canvas: "canvas-dbscan", click: "Two arcs" },
+  "ml-pca": { page: "ml/#sec-pca", canvas: "canvas-pca" },
+  "ml-svm": { page: "ml/#sec-svm", canvas: "canvas-svm", cover: true },
+  simplex: { page: "optimization/#sec-simplex", output: "out-simplex" },
+  linesearch: { page: "optimization/#sec-linesearch", canvas: "canvas-linesearch", click: "Styblinski–Tang" },
+  optimization: { page: "optimization/#sec-pso", canvas: "canvas-pso", cover: true },
+  lm: { page: "optimization/#sec-lm", canvas: "canvas-lm", click: "Line fit + noise" },
+  lbfgsb: { page: "optimization/#sec-lbfgsb", canvas: "canvas-lbfgsb", click: "Rosenbrock", cover: true },
+  vector: { page: "linear/#sec-vector", output: "out-vector" },
+  matrix: { page: "linear/#sec-matrix", output: "out-matrix" },
+  "matrix-vector": { page: "linear/#sec-matrix-vector", output: "out-matrix-vector", click: "Rotate 90°" },
+  storage: { page: "linear/#sec-storage", canvas: "canvas-storage" },
+  linear: { page: "linear/#sec-sparse", canvas: "canvas-sparse-csr" },
+  "basic-f32": { page: "linear/#sec-basic-f32", output: "out-basic-f32" },
+  solve: { page: "linear/#sec-solve", output: "out-solve" },
+  lu: { page: "linear/#sec-lu", output: "out-lu", click: "Example 3 (3×3)" },
+  cholesky: { page: "linear/#sec-cholesky", output: "out-cholesky", click: "Example 3 (4×4)" },
+  qr: { page: "linear/#sec-qr", output: "out-qr", click: "QR 3×3" },
+  svd: { page: "linear/#sec-svd", output: "out-svd" },
+  damped: { page: "linear/#sec-damped", canvas: "canvas-damped-linefit", click: "Line fit (t=1,2,3)" },
+  roots: { page: "numerical/#sec-roots", canvas: "canvas-roots", click: "cos(x) − x" },
+  quadrature: { page: "numerical/#sec-quadrature", canvas: "canvas-quad", click: "sin(x) on [0,π]" },
+  derivative: { page: "numerical/#sec-diff", canvas: "canvas-diff" },
+  numerical: { page: "numerical/#sec-ode", canvas: "canvas-ode" },
+  transforms: { page: "transforms/", canvas: "canvas-transforms-output" },
+  noise: { page: "noise/", canvas: "canvas-noise", cover: true },
+  viz: { page: "viz/", canvas: "canvas-viz", cover: true },
+  monte_carlo: { page: "monte_carlo/", canvas: "canvas-mc", cover: true },
+  distance: { page: "distance/", canvas: "canvas-distance", click: "Ex 5", cover: true },
+  camera: { page: "camera/", canvas: "canvas-frustum" },
+  recommendation: { page: "recommendation/", canvas: "canvas-recommendation" },
+};
+
+const ICP = { icp: {} };
+
+// 3D demos and the GPU demo. They need a browser with a graphics card; without one, their pictures stay as they are.
+const click = (...names) => async (page) => {
+  for (const name of names) await page.getByRole("button", { name, exact: true }).click();
+};
+const SCENES = {
+  physics: { page: "physics/", act: click("Box", "Ball", "Water", "Water", "Capsule"), wait: 3500 },
+  kinematics: { page: "kinematics/", wide: 320 },
+  render: { page: "render/" },
+  allshapes: { page: "render/#allshapes" },
+  curves: { page: "render/#curves", wide: 260 },
+  aabb2d: { page: "render/#aabb2d", wide: 260, wait: 2500 },
+  geometry: { page: "geometry/" },
+  gpu: { page: "mathlib/gpu/", output: "out-gpu" },
+  "speed-matrix": { page: "mathlib/linear/#sec-matrix-large", output: "canvas-matmul", act: click("Run"), wait: 6000 },
+  "speed-vector": { page: "mathlib/linear/#sec-vector-cpu-gpu", output: "out-vector-cpu-gpu", act: click("Run"), wait: 6000 },
+};
+
+/** Runs in the page: draws the canvases into one picture. */
+function compose(canvases, { width, height, cover, zoom = 1 }) {
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [width, height];
+  const c = out.getContext("2d");
+  c.fillStyle = "#ffffff";
+  c.fillRect(0, 0, width, height);
+  const cell = width / canvases.length;
+  canvases.forEach((canvas, i) => {
+    const pick = cover ? Math.max : Math.min;
+    const scale = zoom * pick(cell / canvas.width, height / canvas.height);
+    const [w, h] = [canvas.width * scale, canvas.height * scale];
+    c.save();
+    c.beginPath();
+    c.rect(i * cell, 0, cell, height);
+    c.clip();
+    c.drawImage(canvas, i * cell + (cell - w) / 2, (height - h) / 2, w, h);
+    c.restore();
+  });
+  return out.toDataURL("image/webp", 0.86);
+}
+
+/** Runs in the page: puts a photo into the middle of a picture. `crop` leaves out its empty border. */
+async function frame({ photo, width, height, crop }) {
+  const image = new Image();
+  image.src = `data:image/png;base64,${photo}`;
+  await image.decode();
+  const out = document.createElement("canvas");
+  [out.width, out.height] = [width, height];
+  const c = out.getContext("2d");
+  c.fillStyle = "#ffffff";
+  c.fillRect(0, 0, width, height);
+  let [left, top, wide, high] = [0, 0, image.width, image.height];
+  if (crop) {
+    // Leave out the empty border.
+    const probe = document.createElement("canvas");
+    [probe.width, probe.height] = [wide, high];
+    const context = probe.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, wide, high);
+    const xs = [];
+    const ys = [];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] + data[i + 1] + data[i + 2] > 740) continue;
+      xs.push((i / 4) % wide);
+      ys.push(Math.floor(i / 4 / wide));
+    }
+    const range = (all) => all.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
+    const [[x0, x1], [y0, y1]] = [range(xs), range(ys)];
+    [left, top, wide, high] = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+  }
+  const margin = crop ? 24 : 0;
+  const scale = Math.min((width - 2 * margin) / wide, (height - 2 * margin) / high, 2.5);
+  const [w, h] = [wide * scale, high * scale];
+  c.drawImage(image, left, top, wide, high, (width - w) / 2, (height - h) / 2, w, h);
+  return out.toDataURL("image/webp", 0.86);
+}
+
+/** A browser that can draw with WebGPU, or null. */
+async function withGraphics() {
+  for (const channel of ["msedge", "chrome"]) {
+    try {
+      const found = await chromium.launch({ channel, args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
+      const page = await found.newPage();
+      await page.goto(`http://localhost:${PORT}/`);
+      if (await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter()))) {
+        await page.close();
+        return found;
+      }
+      await found.close();
+    } catch {
+      // Not installed: try the next one.
+    }
+  }
+  return null;
+}
+
+/** Runs `work` for all items, a few at a time. One broken page does not stop the others. */
+async function each(items, work) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+      page.on("pageerror", (e) => console.error(item[0], e.message));
+      try {
+        await work(page, ...item);
+      } catch (error) {
+        process.exitCode = 1;
+        console.error(`${item[0]}: ${error.message.split("\n")[0]}`);
+      } finally {
+        await page.close();
+      }
+    }
+  }));
+}
+
+setPriority(constants.priority.PRIORITY_LOW);
+const wanted = process.argv.slice(2);
+const chosen = (table) => Object.entries(table).filter(([name]) => !wanted.length || wanted.includes(name));
+const server = spawn(process.execPath, [fileURLToPath(new URL("serve.mjs", import.meta.url)), "site", String(PORT)]);
+await new Promise((ready, failed) => {
+  server.stdout.once("data", ready);
+  server.once("exit", () => failed(new Error(`port ${PORT} is in use`)));
+});
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  mkdirSync(OUT, { recursive: true });
+  const save = async (name, locator, options) => {
+    const url = await locator.evaluateAll(compose, { width: WIDTH, height: HEIGHT, ...options });
+    store(name, url);
+  };
+  const store = (name, url) => {
+    const bytes = Buffer.from(url.split(",")[1], "base64");
+    writeFileSync(`${OUT}${name}.webp`, bytes);
+    console.log(name, `${(bytes.length / 1024).toFixed(1)} KB`);
+  };
+  /** Tables and text: a photo of the element in the middle of the picture. */
+  const saveOutput = async (page, name, element) => {
+    await element.evaluate((el) => {
+      el.style.cssText += "; width: max-content; max-width: 460px; padding: 10px; background: #fff; border: 0";
+    });
+    const photo = (await element.screenshot({ scale: "device" })).toString("base64");
+    store(name, await page.evaluate(frame, { photo, width: WIDTH, height: HEIGHT, crop: true }));
+  };
+  /** 3D: a photo of the canvas, because its pixels cannot be read later. */
+  const saveScene = async (gpu, name, { page: path, output, act, wait = 1200, wide = WIDTH }) => {
+    const page = await gpu.newPage({ viewport: { width: 1100, height: 900 } });
+    // Lines are one pixel wide, so scenes made of lines need a small canvas to stay visible.
+    await page.addInitScript((wide) => addEventListener("DOMContentLoaded", () => {
+      const size = `width: ${wide}px !important; height: ${(wide * 9) / 16}px !important`;
+      document.head.insertAdjacentHTML("beforeend", `<style>#canvas.stage { ${size}; border: 0; border-radius: 0 }</style>`);
+    }), wide);
+    await page.goto(`http://localhost:${PORT}/${path}`);
+    await page.waitForTimeout(1500);
+    await act?.(page);
+    await page.waitForTimeout(wait);
+    if (output) {
+      await saveOutput(page, name, page.locator(`#${output}`));
+    } else {
+      const photo = (await page.locator("#canvas").screenshot({ scale: "css" })).toString("base64");
+      store(name, await page.evaluate(frame, { photo, width: WIDTH, height: HEIGHT }));
+    }
+    await page.close();
+  };
+  await each(chosen(LEARN), async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
+    await page.goto(`http://localhost:${PORT}/learn/${path}`);
+    const root = page.locator(`[data-demo="${demo}"]`);
+    await root.and(page.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 });
+    await page.addStyleTag({ content: `.demo .stage { width: ${Math.floor(WIDTH / count)}px !important; height: ${HEIGHT}px !important; border: 0 }` });
+    await act?.(root);
+    await page.waitForTimeout(wait);
+    const stages = root.locator("canvas.stage");
+    await save(name, count > 1 ? stages : stages.nth(canvas), { cover: true, zoom });
+  });
+  await each(chosen(ICP), async (page, name) => {
+    await page.goto(`http://localhost:${PORT}/pointsetregistration/`);
+    await page.locator('#icp[data-state="ready"]').waitFor({ timeout: 30_000 });
+    await page.getByRole("slider", { name: "Step" }).fill("3");
+    await page.waitForTimeout(200);
+    await save(name, page.locator("#icp canvas"), { cover: true, zoom: 1.2 });
+  });
+  await each(chosen(MATH), async (page, name, { page: path, canvas, output, click, cover = false }) => {
+    await page.goto(`http://localhost:${PORT}/mathlib/${path}`);
+    await page.waitForTimeout(1200);
+    if (click) {
+      await page.locator("button:visible").filter({ hasText: click }).first().click();
+      await page.waitForTimeout(300);
+    }
+    if (canvas) await save(name, page.locator(`#${canvas}`), { cover });
+    else await saveOutput(page, name, page.locator(`#${output}`));
+  });
+  const scenes = chosen(SCENES);
+  const gpu = scenes.length ? await withGraphics() : null;
+  if (gpu) {
+    await Promise.all(scenes.map(([name, scene]) => saveScene(gpu, name, scene)));
+    await gpu.close();
+  } else if (scenes.length) {
+    console.log("No browser with a graphics card (Edge or Chrome): the pictures of the 3D demos stay as they are.");
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
