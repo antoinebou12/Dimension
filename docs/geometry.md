@@ -10,7 +10,8 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Even triangles](../learn/wasm-demo/remesh/index.html) | `remesh_isotropic`, `Remesher` |
 | [Voxels](../learn/wasm-demo/voxels/index.html) | `voxelize_mesh`, `flood_fill` |
 | [Marching cubes](../learn/wasm-demo/marching-cubes/index.html) | `isosurface`, `marching_cubes` |
-| [Tetrahedra](../learn/wasm-demo/tetrahedra/index.html) | `TetMesh`, `InsideTest` |
+| [Tetrahedra](../learn/wasm-demo/tetrahedra/index.html) | `TetMesh` |
+| [Winding numbers](../learn/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
 | [Cut and join](../learn/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
 
 They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
@@ -55,7 +56,9 @@ draw(even.positions, even.indices); // Float32Array, Uint32Array
 
 **Marching cubes** (`voxel.rs`). `isosurface` takes a function that is negative inside, for example one from `collision::sdf`. `marching_cubes` takes voxels. The 256 cases are worked out at the first use, side by side, so neighbors always agree and the surface is closed.
 
-**Tetrahedra** (`tet.rs`). `tetrahedralize_surface` cuts a grid of cubes into six tetrahedra each and keeps those whose middle is inside. `radius_ratio` and `min_dihedral_angle` measure their quality. `InsideTest` answers whether a point is inside a mesh, with signed crossings of a ray.
+**Tetrahedra** (`tet.rs`). `tetrahedralize_surface` cuts a grid of cubes into six tetrahedra each and keeps those whose middle is inside. `radius_ratio` and `min_dihedral_angle` measure their quality.
+
+**Winding numbers** (`inside.rs`). `InsideTest` answers whether a point is inside a mesh. `winding` sends a ray along +X and adds 1 for every face it leaves through and -1 for every face it enters through; `crossings` lists them. The result is 0 outside and 1 inside. Where parts of a mesh overlap it is higher, and below 0 inside of a part that is turned inside out. `contains` counts everything except 0 as inside. All of this needs a closed mesh. `average_winding` is the generalized winding number of Jacobson et al. (2013): it adds up the solid angles of all triangles, so it also works next to a hole, where it is a fraction, but it visits every triangle.
 
 **Union, intersection, difference** (`csg.rs`). `CsgCut` cuts both meshes along the lines where they cross, and one test per part tells whether it is inside of the other mesh. Each operation picks other parts. Both meshes must be closed, otherwise the result is `GeometryError::NonManifold`. To avoid faces in the same plane, the second mesh is moved by a millionth of the size during the cut, so results are exact to about 1/100 000 of the size.
 
@@ -66,7 +69,7 @@ draw(even.positions, even.indices); // Float32Array, Uint32Array
 | `geometry/src/mesh.rs` | `TriMesh`: positions, indices, normals; volume, area, bounds, open edges; conversion from parse and to render |
 | `geometry/src/shapes.rs` | Box, ball, ring and cylinder |
 | `geometry/src/half_edge.rs` | `HalfEdgeMesh`: neighbors, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops` |
-| `geometry/src/inside.rs` | `InsideTest` |
+| `geometry/src/inside.rs` | `InsideTest`, `Crossing` |
 | `geometry/src/{smooth,remesh,voxel,tet,csg}.rs` | The algorithms above |
 | `geometry/src/error.rs` | `GeometryError` |
 | `geometry/src/wasm.rs` | JavaScript classes (feature `wasm`) |

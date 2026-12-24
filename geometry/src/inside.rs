@@ -1,12 +1,26 @@
-//! Tells whether a point is inside a closed mesh.
+//! Tells whether a point is inside a mesh, by its winding number.
 
 use crate::TriMesh;
+
+/// One place where a ray along +X goes through the surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crossing {
+    /// Index of the triangle in the mesh.
+    pub triangle: u32,
+    /// Where on the X axis.
+    pub x: f64,
+    /// 1 if the ray leaves through the front of the triangle, -1 if it enters.
+    pub turn: i32,
+}
 
 /// Answers many "is this point inside the mesh?" questions.
 ///
 /// It sends a ray along +X and adds up the faces it leaves through, minus those it enters through.
 /// Seen along the ray, every edge is compared in the same way by both of its triangles, so a ray
 /// through an edge or a corner still counts exactly one of them.
+///
+/// The sum is the winding number: how many times the surface wraps around the point. Parts of a
+/// mesh may overlap or face inward, and then it can be any whole number.
 ///
 /// # Examples
 ///
@@ -16,6 +30,10 @@ use crate::TriMesh;
 /// let test = InsideTest::new(&ball);
 /// assert!(test.contains([0.0, 0.0, 0.0]));
 /// assert!(!test.contains([0.0, 1.1, 0.0]));
+///
+/// // From the left, the ray enters the ball and leaves it again.
+/// let turns: i32 = test.crossings([-2.0, 0.0, 0.0]).map(|c| c.turn).sum();
+/// assert_eq!((turns, test.winding([0.0; 3])), (0, 1));
 /// ```
 #[derive(Clone, Debug)]
 pub struct InsideTest {
@@ -73,17 +91,28 @@ impl InsideTest {
         (((v - self.low[k]) * self.per_cell[k]).max(0.0) as usize).min(self.side - 1)
     }
 
-    /// `true` if `point` is inside. The answer for a point on the surface is arbitrary.
+    /// `true` if `point` is inside, which means that its winding number is not zero. The answer for
+    /// a point on the surface is arbitrary.
     #[must_use]
     pub fn contains(&self, point: [f32; 3]) -> bool {
         self.winding(point.map(f64::from)) != 0
     }
 
     /// How many times the surface wraps around the point: 1 inside a mesh with outward faces.
-    pub(crate) fn winding(&self, [x, y, z]: [f64; 3]) -> i32 {
-        let mut total = 0;
-        for &i in &self.cells[self.cell(1, z) * self.side + self.cell(0, y)] {
-            let t = &self.triangles[i as usize];
+    ///
+    /// The mesh must be closed. Next to a hole, the answer depends on what the ray hits; see
+    /// [`average_winding`](Self::average_winding).
+    #[must_use]
+    pub fn winding(&self, point: [f64; 3]) -> i32 {
+        self.crossings(point).map(|c| c.turn).sum()
+    }
+
+    /// Every place where a ray from `point` along +X goes through the surface, in no particular
+    /// order. Their turns add up to the [`winding`](Self::winding) number.
+    pub fn crossings(&self, [x, y, z]: [f64; 3]) -> impl Iterator<Item = Crossing> + '_ {
+        let near = &self.cells[self.cell(1, z) * self.side + self.cell(0, y)];
+        near.iter().filter_map(move |&triangle| {
+            let t = &self.triangles[triangle as usize];
             let mut turn = 0;
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
@@ -97,25 +126,67 @@ impl InsideTest {
                 }
             }
             if turn == 0 {
-                continue;
+                return None;
             }
-            let [a, b, c] = t;
-            let (u, v) = (
-                [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-                [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
-            );
-            let n = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
+            let [a, b, c] = *t;
+            let n = cross(sub(b, a), sub(c, a));
             // The plane of the triangle at the height of the point.
-            if n[0] != 0.0 && a[0] - (n[1] * (y - a[1]) + n[2] * (z - a[2])) / n[0] > x {
-                total += turn;
-            }
-        }
-        total
+            let at = a[0] - (n[1] * (y - a[1]) + n[2] * (z - a[2])) / n[0];
+            (n[0] != 0.0 && at > x).then_some(Crossing {
+                triangle,
+                x: at,
+                turn,
+            })
+        })
     }
+
+    /// The winding number as the average over rays in all directions, which also works for a mesh
+    /// with holes. There it is a fraction that fades from 1 to 0 through the hole.
+    ///
+    /// Each triangle adds the part of the view that it covers from `point`, its solid angle. This
+    /// visits every triangle, so for a closed mesh [`winding`](Self::winding) is much faster.
+    ///
+    /// Jacobson et al., *Robust inside-outside segmentation using generalized winding numbers*,
+    /// 2013, with the solid angle of Van Oosterom and Strackee, 1983.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use geometry::{InsideTest, TriMesh};
+    /// let mut ball = TriMesh::icosphere(1.0, 3);
+    /// let half = |t: &[u32; 3]| t.iter().all(|v| ball.positions[*v as usize][1] < 1e-6);
+    /// ball.indices = ball.indices.iter().copied().filter(half).collect();
+    /// // From the middle of a bowl, half of the view is covered.
+    /// let bowl = InsideTest::new(&ball).average_winding([0.0; 3]);
+    /// assert!((bowl - 0.5).abs() < 0.05);
+    /// ```
+    #[must_use]
+    pub fn average_winding(&self, point: [f64; 3]) -> f64 {
+        let covered = |t: &[[f64; 3]; 3]| {
+            let [a, b, c] = t.map(|p| sub(p, point));
+            let [la, lb, lc] = [a, b, c].map(|v| dot(v, v).sqrt());
+            let volume = dot(a, cross(b, c));
+            let rest = la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(c, a) * lb;
+            2.0 * volume.atan2(rest)
+        };
+        self.triangles.iter().map(covered).sum::<f64>() / (4.0 * std::f64::consts::PI)
+    }
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 #[cfg(test)]
@@ -148,5 +219,74 @@ mod tests {
         let ring = InsideTest::new(&TriMesh::torus(1.0, 0.3, 24, 12));
         assert!(!ring.contains([0.0, 0.0, 0.0]));
         assert!(ring.contains([1.0, 0.0, 0.0]) && ring.contains([-0.71, 0.0, 0.71]));
+    }
+
+    /// One mesh from two, where the second one may face inward.
+    fn joined(a: &TriMesh, b: &TriMesh, inward: bool) -> TriMesh {
+        let mut mesh = a.clone();
+        let first = a.positions.len() as u32;
+        mesh.positions.extend(&b.positions);
+        mesh.indices.extend(b.indices.iter().map(|t| {
+            let [i, j, k] = t.map(|v| v + first);
+            if inward {
+                [i, k, j]
+            } else {
+                [i, j, k]
+            }
+        }));
+        mesh
+    }
+
+    fn ball_at(x: f32) -> TriMesh {
+        TriMesh::icosphere(1.0, 3).map_positions(|p| [p[0] + x, p[1], p[2]])
+    }
+
+    #[test]
+    fn overlapping_and_inward_parts_add_up() {
+        let points = [-2.5, -1.0, 0.1, 1.0, 2.5].map(|x| [x, 0.05, 0.02]);
+        for (inward, want) in [(false, [0, 1, 2, 1, 0]), (true, [0, 1, 0, -1, 0])] {
+            let test = InsideTest::new(&joined(&ball_at(-0.7), &ball_at(0.7), inward));
+            assert_eq!(points.map(|p| test.winding(p)), want);
+            for p in points {
+                let average = test.average_winding(p);
+                assert!((average - f64::from(test.winding(p))).abs() < 1e-9, "{p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn crossings_lie_on_their_triangles_and_alternate() {
+        let mesh = TriMesh::torus(1.0, 0.3, 48, 24);
+        let test = InsideTest::new(&mesh);
+        let mut found: Vec<_> = test.crossings([-3.0, 0.05, 0.02]).collect();
+        found.sort_by(|a, b| a.x.total_cmp(&b.x));
+        let turns: Vec<_> = found.iter().map(|c| c.turn).collect();
+        assert_eq!(turns, [-1, 1, -1, 1]);
+        for c in found {
+            let t = mesh.triangle(c.triangle as usize);
+            let range =
+                |f: fn(f32, f32) -> f32| f64::from(t.iter().map(|p| p[0]).reduce(f).unwrap());
+            assert!(
+                c.x > range(f32::min) - 1e-6 && c.x < range(f32::max) + 1e-6,
+                "{c:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hole_makes_rays_disagree_but_not_the_average() {
+        // A ball without its right side: the ray along +X leaves through the hole.
+        let mut open = TriMesh::icosphere(1.0, 4);
+        let positions = open.positions.clone();
+        open.indices
+            .retain(|t| t.iter().all(|v| positions[*v as usize][0] < 0.5));
+        let turned = open.map_positions(|p| [-p[0], p[1], -p[2]]);
+        let [ahead, behind] = [&open, &turned].map(InsideTest::new);
+        let middle = [0.01, 0.02, 0.03];
+        assert_eq!((ahead.winding(middle), behind.winding(middle)), (0, 1));
+        // The hole starts at 60 degrees from the axis, which is a quarter of the view.
+        let average = ahead.average_winding([0.0; 3]);
+        assert!((average - 0.75).abs() < 0.03, "{average}");
+        assert!((average - behind.average_winding([0.0; 3])).abs() < 1e-6);
     }
 }

@@ -13,6 +13,7 @@ pub mod fluid;
 pub mod mesh;
 pub mod soft;
 pub mod stats;
+pub mod winding;
 
 pub use collision::wasm::{Bvh, Dop, Shape};
 pub use geometry::wasm::{MeshCut, Tetrahedra, Voxels, WasmRemesher, WasmTriMesh};

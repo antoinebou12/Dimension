@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Winding numbers</title>
+  <meta name="description" content="Winding numbers tell whether a point is inside a mesh: count how a ray crosses the surface.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Winding numbers</h1>
+  <p class="subtitle">Is this point inside the shape? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Inside or outside</div>
+    <h2><span class="badge">1</span> Pick a point</h2>
+    <p>The <dfn>winding number</dfn> tells how many times a surface goes around a point. To find it, send a ray from the point and look at every crossing. Add 1 where the ray leaves the shape, and take 1 away where it enters. What is left is 0 outside and 1 inside.</p>
+    <p>Parts of a mesh may also overlap, and then the number is higher. A part that is turned inside out counts backwards.</p>
+    <div class="demo" data-demo="winding"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Three rules</div>
+    <h2><span class="badge">2</span> What counts as inside?</h2>
+    <p>With numbers other than 0 and 1, you have to choose. Here a box overlaps with a ball on the left, and with a ball on the right that is inside out. The three pictures show the same mesh, and only the strong colors count as inside.</p>
+    <div class="demo" data-demo="winding-rules"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Fast, and right at the edges</h2>
+    <p>All rays go along the X axis. Seen from there, the mesh is flat, so a grid can list the triangles behind each of its cells. A ray looks at one cell and skips the rest. For a ray in another direction, this page turns the mesh instead.</p>
+    <p>A ray may hit an edge exactly, and must not count both of its triangles, or none. So both triangles compare the ray with that edge in the same way, from its lower end to its upper end. One of them always gets the crossing.</p>
+    <p>A hole breaks the count, as the open ball shows. The <dfn>generalized winding number</dfn> takes the average over all directions. No rays are needed for that: each triangle adds the part of the view that it covers, and the sum fades from 1 to 0 through the hole. The price is a look at every triangle.</p>
+    <p><a href="../csg/">Cut and join</a> asks for one winding number per part to decide which parts to keep, and <a href="../tetrahedra/">Tetrahedra</a> asks for one per tetrahedron.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::InsideTest</code> with <code>winding</code>, <code>crossings</code>, <code>contains</code> and <code>average_winding</code></p>
+    <ul class="sources">
+      <li>Arriens, <a href="https://solidean.com/blog/2026/winding-numbers/">Winding numbers and mesh Boolean operations</a>, Solidean, 2026. The shapes on this page follow its pictures.</li>
+      <li>Jacobson, Kavan, Sorkine-Hornung, <a href="https://igl.ethz.ch/projects/winding-number/">Robust inside-outside segmentation using generalized winding numbers</a>, 2013</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../tetrahedra/">← Tetrahedra</a>
+    <a href="../csg/">Cut and join →</a>
+  </nav>
+
+  <script src="../../mathlib/theme.js"></script>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
