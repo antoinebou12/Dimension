@@ -56,7 +56,7 @@ Rigid bodies, `PhysicsConfig::solver`. `with_solver` also sets substeps and iter
 |---|---|---|---|---|
 | `SoftStep` (default) | velocities (sequential impulses with soft constraints) | piles, swinging, speed | heavy on light bodies sink in a little | 4 × 2 |
 | `Xpbd` | positions | simplicity | long chains, heavy loads, loses energy | 10 × 2 |
-| `Avbd` | one body at a time (augmented vertex block descent) | heavy on light bodies | loses energy when things swing | 2 × 12 |
+| `Avbd` | one body at a time (augmented vertex block descent) | heavy on light bodies | loses energy when things swing; a tower twice as high needs four times the iterations | 2 × 24 |
 
 Soft bodies, `PhysicsConfig::soft_solver`:
 

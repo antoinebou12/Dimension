@@ -191,7 +191,8 @@ impl PhysicsConfig {
         (self.substeps, self.solver_iterations) = match solver {
             SolverKind::SoftStep => (4, 2),
             SolverKind::Xpbd => (10, 2),
-            SolverKind::Avbd => (2, 12),
+            // Each sweep passes a force on by about one body: 12 hold a tower of 10 boxes, 24 one of 15.
+            SolverKind::Avbd => (2, 24),
         };
         self
     }

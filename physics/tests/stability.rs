@@ -61,20 +61,30 @@ fn every_shape_comes_to_rest_on_the_ground(kind: SolverKind) {
 }
 
 fn a_tall_stack_stands_still(kind: SolverKind) {
+    // Computers round differently. If a tiny difference at the start grew, the stack would only
+    // stand on some of them.
+    for uneven in [0.0, 1e-5, 1e-4] {
+        a_tall_stack_with_an_uneven_start_stands_still(kind, uneven);
+    }
+}
+
+fn a_tall_stack_with_an_uneven_start_stands_still(kind: SolverKind, uneven: f32) {
     let mut w = world(kind);
     w.add_ground(0.0);
     w.state.config.sleep_threshold = 0.0; // Sleeping would hide a slow collapse.
     // XPBD starts from zero force in every substep, so it supports fewer boxes.
     let count = if kind == SolverKind::Xpbd { 6 } else { 15 };
     let boxes: Vec<usize> = (0..count)
-        .map(|i| w.add_box([0.0, 0.5 + i as f32, 0.0], [0.5; 3], 1.0))
+        .map(|i| {
+            let at = i as f32;
+            let (x, z) = (uneven * (1.7 * at).sin(), uneven * (2.3 * at).cos());
+            w.add_box([x, 0.5 + at, z], [0.5; 3], 1.0)
+        })
         .collect();
     run(&mut w, 10.0);
-    // AVBD lets go of 1 % of each contact force per substep, so its contacts sink in by about 2 mm.
-    let limit = if kind == SolverKind::Avbd { 0.04 } else { 0.03 };
     for (i, b) in boxes.iter().map(|&b| &w.state.rigid_bodies[b]).enumerate() {
         let want = [0.0, 0.5 + i as f32, 0.0];
-        assert!(distance(b.x, want) < limit, "box {i} is at {:?}", b.x);
+        assert!(distance(b.x, want) < 0.03, "box {i} is at {:?}", b.x);
         assert!(tilt(b) < 0.01, "box {i} leans by {}", tilt(b));
         assert!(length(b.v) < 0.04, "box {i} moves at {:?}", b.v);
     }
