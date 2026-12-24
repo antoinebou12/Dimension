@@ -17,7 +17,7 @@ test('render: a shape can be added, changed and removed', async ({ page }) => {
   const { problems } = await open3d(page, '/render/');
   const count = page.locator('[data-stat="count"]');
   const before = Number(await count.textContent());
-  await page.getByLabel('Shape').selectOption('sphere');
+  await page.getByLabel('Shape', { exact: true }).selectOption('sphere');
   await page.getByRole('button', { name: 'Add it' }).click();
   await expect(count).toHaveText(String(before + 1));
 

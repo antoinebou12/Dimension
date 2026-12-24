@@ -114,10 +114,23 @@ impl PhysicsWorld {
         ))
     }
 
+    /// Adds a body made from a closed mesh with outward faces and a density in kg/m³.
+    ///
+    /// Returns `None` if the mesh is flat, inside out or empty; see [`RigidBody::from_mesh`].
+    pub fn add_mesh(
+        &mut self,
+        positions: &[[f32; 3]],
+        triangles: &[[u32; 3]],
+        density: f32,
+    ) -> Option<usize> {
+        let body = RigidBody::from_mesh(positions, triangles, density)?;
+        Some(self.add_body(body))
+    }
+
     /// Adds a soft block of `cells` cubes with edge length `spacing`, centered on `position`.
     ///
-    /// `density` is in kg/m³, `young` (stiffness) in Pa, `poisson` below 0.5. Vertices collide as
-    /// balls, large enough that the lattices of two blocks cannot slip through each other.
+    /// `density` is in kg/m³, `young` (stiffness) in Pa, `poisson` below 0.5. Against everything
+    /// but other soft bodies, the vertices collide as balls that nothing small can slip between.
     pub fn add_soft_box(
         &mut self,
         position: [f32; 3],
@@ -270,6 +283,8 @@ impl PhysicsWorld {
             &mut i.particle_pairs,
             dt,
         );
+        self.pipeline
+            .update_soft(&self.state, &mut i.soft_contacts, dt);
         self.integrator.step(&mut self.state, dt);
     }
 

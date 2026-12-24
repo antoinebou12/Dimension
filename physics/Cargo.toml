@@ -19,13 +19,13 @@ path = "src/lib.rs"
 default = []
 simd = ["mathlib/simd", "collision/simd"]
 parallel = ["mathlib/parallel", "dep:par-core", "dep:par-iter"]
-serde = ["dep:serde", "dep:serde_json", "dep:bincode"]
+serde = ["dep:serde", "dep:serde_json", "dep:bincode", "collision/serde"]
 wasm = ["dep:wasm-bindgen"]
 
 [dependencies]
 mathlib = { path = "../mathlib", default-features = false }
 collision = { path = "../collision", default-features = false }
-serde = { version = "1", optional = true, features = ["derive"] }
+serde = { version = "1", optional = true, features = ["derive", "rc"] }
 serde_json = { version = "1", optional = true }
 bincode = { version = "1", optional = true }
 par-core = { version = "2.0", optional = true, default-features = false, features = ["chili"] }

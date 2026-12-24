@@ -1,9 +1,15 @@
 /**
- * Theme (light/dark) toggle for mathlib WASM demo.
- * Applies saved theme on load and injects a toggle button into #theme-toggle-container.
+ * Light and dark colors for all demo pages.
+ * Load it in the head, so that a dark page never flashes white. It applies the saved theme and
+ * puts a button into #theme-toggle-container.
  */
 (function () {
   const STORAGE_KEY = "mathlib-demo-theme";
+  // The button shows what a click leads to.
+  const ICONS = {
+    dark: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
+    light: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+  };
 
   function getTheme() {
     try {
@@ -30,16 +36,17 @@
 
   function renderToggle(container) {
     if (!container) return;
-    const theme = getTheme();
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "theme-toggle";
     btn.setAttribute("aria-label", "Toggle dark mode");
-    btn.textContent = theme === "dark" ? "Light" : "Dark";
+    const draw = function (theme) {
+      btn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[theme] + "</svg>";
+      btn.title = theme === "dark" ? "Light colors" : "Dark colors";
+    };
+    draw(getTheme());
     btn.addEventListener("click", function () {
-      const next = getTheme() === "dark" ? "light" : "dark";
-      setTheme(next);
-      btn.textContent = next === "dark" ? "Light" : "Dark";
+      draw(setTheme(getTheme() === "dark" ? "light" : "dark"));
     });
     container.appendChild(btn);
   }

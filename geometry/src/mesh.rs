@@ -1,9 +1,9 @@
 //! Indexed triangle mesh type and conversions.
 
+use crate::hash::FastMap;
 use crate::vec3::{area_normal, cross, dot, length};
 use crate::GeometryError;
 use collision::Aabb;
-use std::collections::HashMap;
 
 /// Lightweight indexed triangle mesh used throughout the geometry crate.
 ///
@@ -128,7 +128,7 @@ impl TriMesh {
         for &v in self.indices.iter().flatten() {
             used[v as usize] = true;
         }
-        let mut seen: HashMap<[u32; 3], u32> = HashMap::new();
+        let mut seen: FastMap<[u32; 3], u32> = FastMap::default();
         let mut positions = Vec::new();
         let new_index: Vec<u32> = self
             .positions
@@ -164,7 +164,7 @@ impl TriMesh {
     /// as the border of a solid, has none.
     #[must_use]
     pub fn open_edges(&self) -> usize {
-        let mut balance: HashMap<(u32, u32), i32> = HashMap::new();
+        let mut balance: FastMap<(u32, u32), i32> = FastMap::default();
         for t in &self.welded().indices {
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);

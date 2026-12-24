@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes — Cutting</title>
+  <meta name="description" content="Slice a duck, a block or a ring, and watch every piece fall as a body of its own.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes — Cutting</h1>
+  <p class="subtitle">Slice a solid, and every piece falls as a body of its own. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Cut and drop</div>
+    <h2><span class="badge">1</span> Drag across the shape</h2>
+    <p>Your line and your eye make a plane, and the solid is cut along it. The pieces have flat, closed faces, and together they have the same volume as before. The <a href="../solvers/">solver</a> then moves them. It starts with AVBD. You can also <a href="../soft-cutting/">cut jelly</a>.</p>
+    <div class="demo" data-demo="cutting"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> One cut, step by step</h2>
+    <p>Most of the work is the same as in <a href="../csg/">Cut and join</a>. What is new here is how the pieces become bodies.</p>
+    <div class="demo" data-demo="one-cut"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many cuts</div>
+    <h2><span class="badge">3</span> 50 cuts in a row</h2>
+    <p>A ball runs around a circle in a block, as in a milling machine. The groove gets a few more thin triangles with each cut, so this is a hard test.</p>
+    <div class="demo" data-demo="many-cuts"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Rounding</div>
+    <h2><span class="badge">4</span> How a cut stays closed</h2>
+    <div class="columns">
+      <div>
+        <h3>Exact decisions</h3>
+        <p>Is this corner in front of that triangle? Every cut is made of such questions. If rounding got a single one wrong, two neighbors would disagree and leave a hole. So all corners are put on a very fine grid of whole numbers, and close calls are computed without any rounding.</p>
+      </div>
+      <div>
+        <h3>Cleaning up</h3>
+        <p>New corners have to be rounded in the end. That can turn a triangle that is thinner than a hair on its back. After each cut, corners that are almost in the same place are joined, and folded triangles are opened again.</p>
+      </div>
+      <div>
+        <h3>Checking the result</h3>
+        <p>Along the line of the cut, the surface must change from inside to outside. If it does not, the cut is tried again with a shift of a millionth of the size. If that does not help, you get an error and never a mesh with a hole.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Pieces as bodies</div>
+    <h2><span class="badge">5</span> What the physics engine sees</h2>
+    <p>The mass, the center and the inertia come from the triangles of the real piece. Collisions use the smallest shape around it without dents, its <dfn>convex hull</dfn>. Turn on “Show what collides” to see it. This is fast and stable, but nothing can fall through the hole of a whole ring. After a cut through the ring, each part has its own hull again.</p>
+    <p>A piece keeps the motion that it had as a part of the body, so a cut adds no energy. Only “Push apart” does, with the same push for both sides.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Learn more</div>
+    <ul class="sources">
+      <li><a href="https://solidean.com">Solidean</a> is a commercial engine for such cuts. It computes everything with whole numbers. The scene with 50 cuts follows its milling example. Its engine is not open source and has no version for the web, so this page does not use it: all cuts here are made by the Dimension library.</li>
+      <li>Trettner, Nehring-Wirxel, Kobbelt: <cite>EMBER: Exact Mesh Booleans via Efficient and Robust Local Arrangements</cite>, SIGGRAPH 2022</li>
+      <li>Giles, Diaz, Yuksel: <cite>Augmented Vertex Block Descent</cite>, SIGGRAPH 2025, the solver for the pieces</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::split_by_plane</code>, <code>geometry::loose_parts</code>, <code>geometry::CsgCut</code>, <code>physics::RigidBody::from_mesh</code> and <code>piece</code>, <code>collision::Polyhedron</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../csg/">← Cut and join</a>
+    <a href="../soft-cutting/">Cutting jelly →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

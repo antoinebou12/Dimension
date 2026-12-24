@@ -6,9 +6,9 @@
 //!
 //! The half-edges of face `f` are always `3 * f`, `3 * f + 1` and `3 * f + 2`.
 
+use crate::hash::FastMap;
 use crate::vec3::lerp;
 use crate::{GeometryError, TriMesh};
-use std::collections::HashMap;
 
 /// Index of a vertex in the half-edge mesh.
 pub type VertexId = usize;
@@ -106,8 +106,8 @@ impl HalfEdgeMesh {
             half_edges: Vec::with_capacity(3 * mesh.indices.len()),
             faces: Vec::with_capacity(mesh.indices.len()),
         };
-        let mut by_ends: HashMap<(VertexId, VertexId), HalfEdgeId> =
-            HashMap::with_capacity(3 * mesh.indices.len());
+        let mut by_ends: FastMap<(VertexId, VertexId), HalfEdgeId> =
+            FastMap::with_capacity_and_hasher(3 * mesh.indices.len(), Default::default());
         for t in &mesh.indices {
             let first = out.push_face(t.map(|v| v as usize));
             for h in first..first + 3 {

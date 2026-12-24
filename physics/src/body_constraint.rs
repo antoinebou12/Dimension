@@ -329,7 +329,9 @@ pub fn tangents_from_normal(normal: &[f32; 3]) -> ([f32; 3], [f32; 3]) {
 fn rounding(shape: &CollisionShape) -> f32 {
     match *shape {
         CollisionShape::Sphere { radius } | CollisionShape::Capsule { radius, .. } => radius,
-        CollisionShape::Box { .. } | CollisionShape::HalfSpace => 0.0,
+        CollisionShape::Box { .. } | CollisionShape::Polyhedron(_) | CollisionShape::HalfSpace => {
+            0.0
+        }
     }
 }
 

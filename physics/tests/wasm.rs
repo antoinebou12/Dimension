@@ -1,5 +1,6 @@
 //! The JavaScript bindings, called from Rust. Run with `cargo test -p physics --features wasm`.
 
+use collision::Polyhedron;
 use physics::wasm::PhysicsWorld;
 
 const DT: f32 = 1.0 / 60.0;
@@ -105,6 +106,52 @@ fn soft_bodies_and_fluids_report_their_particles() {
 }
 
 #[test]
+fn a_cut_jelly_reports_its_pieces() {
+    let mut world = PhysicsWorld::new();
+    let jelly = world
+        .add_soft_box(&[0.0, 1.0, 0.0], &[3, 3, 3], 0.2, 500.0, 1e4, 0.3)
+        .unwrap();
+    world.set_soft_damping(jelly, 5.0).unwrap();
+    assert_eq!(world.soft_cut_faces(jelly).unwrap(), [0; 6 * 2 * 9]);
+    let whole = world.soft_volume(jelly).unwrap()[1];
+    let pieces = world.cut_soft_body(jelly, &[1.0, 0.3, 0.0], 0.35).unwrap();
+    assert_eq!(pieces, [0, 1]);
+    let (mut volume, mut next) = (0.0, 0);
+    for piece in pieces.into_iter().map(|i| i as usize) {
+        let range = world.soft_range(piece).unwrap();
+        assert_eq!(range[0], next);
+        next += range[1];
+        let surface = world.soft_surface(piece).unwrap();
+        let cut = world.soft_cut_faces(piece).unwrap();
+        assert_eq!(cut.len(), surface.len() / 3);
+        assert!(cut.contains(&0) && cut.contains(&1));
+        let corners = world.soft_tetrahedra(piece).unwrap();
+        assert!(corners.iter().all(|i| (range[0]..next).contains(i)));
+        volume += world.soft_volume(piece).unwrap()[1];
+    }
+    assert_eq!(world.particles().len(), 3 * next as usize);
+    // A push of 1 m/s for the whole mass of the second piece.
+    let mass = 500.0 * world.soft_volume(1).unwrap()[1];
+    world.set_gravity(&[0.0; 3]).unwrap();
+    let middle = |world: &PhysicsWorld| {
+        let [first, count] = world.soft_range(1).unwrap()[..] else {
+            panic!("two numbers");
+        };
+        let all = world.particles();
+        (first..first + count)
+            .map(|i| all[3 * i as usize])
+            .sum::<f32>()
+            / count as f32
+    };
+    let before = middle(&world);
+    world.push_soft_body(1, &[mass, 0.0, 0.0]).unwrap();
+    settle(&mut world, 30);
+    let way = middle(&world) - before;
+    assert!((0.4..0.7).contains(&way), "{way} m in half a second");
+    assert!((volume - whole).abs() < 1e-4 * whole);
+}
+
+#[test]
 fn a_dragged_body_follows_the_pointer() {
     let mut world = PhysicsWorld::new();
     world.add_ground(0.0);
@@ -136,4 +183,52 @@ fn rays_find_the_first_body() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// Corners and triangles of a box between two points, as JavaScript passes them.
+fn block(low: [f32; 3], high: [f32; 3]) -> (Vec<f32>, Vec<u32>) {
+    let solid = Polyhedron::cuboid(std::array::from_fn(|k| (high[k] - low[k]) / 2.0));
+    let middle: [f32; 3] = std::array::from_fn(|k| (high[k] + low[k]) / 2.0);
+    let positions = solid
+        .vertices()
+        .iter()
+        .flat_map(|p| std::array::from_fn::<f32, 3, _>(|k| p[k] + middle[k]))
+        .collect();
+    let mut indices = Vec::new();
+    for face in solid.faces() {
+        let c = face.corners;
+        for k in 1..c.len() - 1 {
+            indices.extend([c[0], c[k], c[k + 1]]);
+        }
+    }
+    (positions, indices)
+}
+
+#[test]
+fn a_mesh_becomes_a_body_and_then_two_pieces() {
+    let mut world = PhysicsWorld::new();
+    let (positions, indices) = block([-1.0, 0.0, -0.5], [1.0, 1.0, 0.5]);
+    let body = world.add_mesh(&positions, &indices, 100.0).unwrap();
+    let at = |world: &PhysicsWorld, body: usize| {
+        let t = world.transforms();
+        [t[7 * body], t[7 * body + 1], t[7 * body + 2]]
+    };
+    let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
+    assert!(near(at(&world, body), [0.0, 0.5, 0.0]), "center of mass");
+    // A box has 12 edges with two ends each.
+    assert_eq!(world.solid_edges(body).len(), 12 * 6);
+
+    // The pieces are given relative to the center of mass.
+    let (positions, indices) = block([-1.0, -0.5, -0.5], [-0.5, 0.5, 0.5]);
+    let small = world.add_piece(body, &positions, &indices, 100.0).unwrap();
+    let (positions, indices) = block([-0.5, -0.5, -0.5], [1.0, 0.5, 0.5]);
+    world
+        .become_piece(body, &positions, &indices, 100.0)
+        .unwrap();
+    assert_eq!(world.body_count(), 2);
+    assert!(near(at(&world, small), [-0.75, 0.5, 0.0]));
+    assert!(near(at(&world, body), [0.25, 0.5, 0.0]));
+
+    let ball = world.add_sphere(&[5.0, 0.0, 0.0], 0.5, 1.0).unwrap();
+    assert!(world.solid_edges(ball).is_empty());
 }

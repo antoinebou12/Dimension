@@ -18,19 +18,6 @@
     return h2.textContent.trim();
   };
 
-  const nav = document.createElement("nav");
-  nav.className = "neighbors";
-  nav.setAttribute("aria-label", "More demos");
-  document.body.insertBefore(nav, sections.at(-1).nextElementSibling);
-  const link = (section, text) => {
-    const a = document.createElement(section ? "a" : "span");
-    if (section) {
-      a.href = `#${section.id}`;
-      a.textContent = text(nameOf(section));
-    }
-    return a;
-  };
-
   function show() {
     const at = sections.findIndex((section) => `#${section.id}` === location.hash);
     const one = at >= 0;
@@ -39,7 +26,6 @@
     const name = one ? nameOf(sections[at]) : "";
     heading.textContent = one ? `${headingText} — ${name}` : headingText;
     document.title = one ? `${title.split(" (")[0]} — ${name}` : title;
-    nav.replaceChildren(...(one ? [link(sections[at - 1], (n) => `← ${n}`), link(sections[at + 1], (n) => `${n} →`)] : []));
     if (back) back.hash = (one && sections[at].dataset.topic) || topic;
     if (one) scrollTo(0, 0);
   }

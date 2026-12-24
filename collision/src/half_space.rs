@@ -4,6 +4,7 @@ use crate::vec3::dot;
 
 /// Solid half-space `{ p : normal · p <= offset }`.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct HalfSpace {
     /// Unit normal pointing out of the solid side.
     pub normal: [f32; 3],

@@ -11,6 +11,8 @@ Every demo has its own address:
 | `/render/`, `/render/#allshapes`, `#curves`, `#aabb2d` | 3D scenes |
 | `/physics/`, `/kinematics/`, `/geometry/`, `/pointsetregistration/` | One 3D demo each |
 
+Every demo has a bar on top (`mathlib/nav.js`): back to all demos, a menu with the boxes of each topic, a search (or press `/`), the previous and the next demo, and dark colors. It reads all of that from the start page, so there is only one list. Icons are lines in `nav.js`; a topic uses the one with the name of its section.
+
 All pages share the look of `mathlib/demo.css`; the algorithm pages and 3D demos add `learn/style.css`. 3D pages start with `learn/js/view3d.js`, which connects the controls: `<button data-call="spawn_sphere">` calls the WASM function of that name.
 
 ## Build
@@ -40,7 +42,7 @@ While you edit pages, use `just website-dev` instead. It serves the same address
 
 `website/index.html` is written by hand. To add a demo:
 
-1. Give it a page with its own address, or a `<section class="section" id="sec-…">` on a mathlib page. Its link "← All demos" leads to `index.html#<topic>`.
+1. Give it a page with its own address, or a `<section class="section" id="sec-…">` on a mathlib page. Load `mathlib/theme.js` and `mathlib/nav.js` in its head. Its link "← All demos" leads to `index.html#<topic>`; the bar takes its place.
 2. Add a box to its topic in `website/index.html`.
 3. Add it to the table in `e2e/pictures.mjs` and run `just website-pictures`, which takes the pictures in `website/pictures/` from the running demos.
 

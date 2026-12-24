@@ -12,10 +12,12 @@ use crate::body::{CollisionShape, RigidBody, WorldShape};
 use crate::body_constraint::RigidContactConstraint;
 use crate::math_util::{V3, len, len_sq, mul_add, rotate_inv, sub};
 use crate::particle_solver::ParticleContact;
+use crate::soft_contact::{SoftContact, SoftContactFinder};
 use crate::state::PhysicsState;
 use collision::{
-    Aabb, BvhTree, Manifold, capsule_capsule, capsule_half_space, capsule_obb, obb_half_space,
-    obb_obb, sphere_capsule, sphere_half_space, sphere_obb, sphere_sphere,
+    Aabb, BvhTree, Manifold, PlacedPolyhedron, capsule_capsule, capsule_half_space, capsule_obb,
+    capsule_polyhedron, obb_half_space, obb_obb, polyhedron_half_space, polyhedron_polyhedron,
+    sphere_capsule, sphere_half_space, sphere_obb, sphere_polyhedron, sphere_sphere,
 };
 use std::collections::HashSet;
 
@@ -24,7 +26,7 @@ use std::collections::HashSet;
 /// The normal points from `a` toward `b`. Two half-spaces never collide.
 #[must_use]
 pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> {
-    use WorldShape::{Box, Capsule, HalfSpace, Sphere};
+    use WorldShape::{Box, Capsule, HalfSpace, Polyhedron, Sphere};
     match (a, b) {
         (Sphere(a), Sphere(b)) => sphere_sphere(a, b, margin),
         (Sphere(a), Capsule(b)) => sphere_capsule(a, b, margin),
@@ -35,6 +37,11 @@ pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> 
         (Capsule(a), HalfSpace(b)) => capsule_half_space(a, b, margin),
         (Box(a), Box(b)) => obb_obb(a, b, margin),
         (Box(a), HalfSpace(b)) => obb_half_space(a, b, margin),
+        (Sphere(a), Polyhedron(b)) => sphere_polyhedron(a, b, margin),
+        (Capsule(a), Polyhedron(b)) => capsule_polyhedron(a, b, margin),
+        (Box(a), Polyhedron(b)) => polyhedron_polyhedron(&PlacedPolyhedron::from_obb(a), b, margin),
+        (Polyhedron(a), Polyhedron(b)) => polyhedron_polyhedron(a, b, margin),
+        (Polyhedron(a), HalfSpace(b)) => polyhedron_half_space(a, b, margin),
         (HalfSpace(_), HalfSpace(_)) => None,
         // The remaining pairs are listed above the other way round.
         _ => collide(b, a, margin).map(Manifold::flipped),
@@ -46,6 +53,7 @@ pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> 
 pub struct CollisionPipeline {
     ignored: HashSet<(usize, usize)>,
     pairs: Vec<(usize, usize)>,
+    soft: SoftContactFinder,
 }
 
 impl CollisionPipeline {
@@ -151,7 +159,8 @@ impl CollisionPipeline {
 
     /// Finds which particles may touch rigid bodies or each other in the coming step.
     ///
-    /// Only particles with a radius collide. Vertices of the same soft body ignore each other.
+    /// Only particles with a radius collide. Vertices of soft bodies ignore each other here; see
+    /// [`update_soft`](Self::update_soft).
     pub fn update_particles(
         &self,
         state: &PhysicsState,
@@ -218,7 +227,8 @@ impl CollisionPipeline {
         }
 
         let mut add = |i: usize, j: usize| {
-            if owner[i] == usize::MAX || owner[i] != owner[j] {
+            let soft = |k: usize| owner[k] < first_fluid;
+            if owner[i] == usize::MAX || (owner[i] != owner[j] && !(soft(i) && soft(j))) {
                 pairs.push((i.min(j), i.max(j)));
             }
         };
@@ -230,6 +240,11 @@ impl CollisionPipeline {
             trees[1].for_each_pair(&mut add);
         }
         pairs.sort_unstable();
+    }
+
+    /// Finds which vertices of soft bodies may touch the surface of another soft body.
+    pub fn update_soft(&mut self, state: &PhysicsState, contacts: &mut Vec<SoftContact>, dt: f32) {
+        self.soft.update(state, contacts, dt);
     }
 }
 

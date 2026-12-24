@@ -49,7 +49,7 @@ export const sequential = (t) => mix(colors["seq-0"], colors["seq-1"], clamp(t, 
 export const diverging = (t) =>
   mix(colors.mid, t < 0 ? colors.low : colors.high, Math.min(1, Math.abs(t)));
 
-const LIGHT = normalize([0.35, 0.85, 0.45]);
+export const LIGHT = normalize([0.35, 0.85, 0.45]);
 const BOX_FACES = [
   [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
   [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],

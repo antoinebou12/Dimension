@@ -8,7 +8,14 @@
 //!   by `Δλ = −(C + α λ) / (J M⁻¹ Jᵀ h² + α)`. A compliance `α` of zero means rigid.
 //! - **AVBD** (Giles, Diaz and Yuksel 2025) visits one body at a time and solves a 6×6 system for
 //!   all constraints on it: `(M/h² + Σ k J Jᵀ) Δx = −M/h² (x − y) + Σ J (λ − k C)`. After each
-//!   sweep the force `λ` absorbs `k C` and the stiffness `k` grows where the error persists.
+//!   sweep the force `λ` absorbs `k C` and the stiffness `k` grows where the error persists. A
+//!   contact that has opened drops its force at once.
+//!
+//! Contacts are gentler than joints in AVBD. A joint pulls both ways, so any stiffness only holds
+//! it better. A contact can open and close from one sweep to the next, and if it is very stiff it
+//! still kicks after it has opened. So its stiffness stays close to what the inertia of the two
+//! bodies resists. At the end of a substep, one pass over the speeds at all contacts takes out
+//! the motion that only came from correcting positions.
 
 use crate::math_util::{
     Quat, V3, add, clamp_length2, conjugate, cross, dot, len, mat_vec, mul_add, rotate,
@@ -23,14 +30,21 @@ use mathlib::math3d::quat_mul;
 /// Shares of the forces and stiffnesses that AVBD keeps from substep to substep (α γ and γ).
 const FORCE_DECAY: f32 = 0.999;
 const STIFFNESS_DECAY: f32 = 0.99;
-/// AVBD warm starts a contact with at most this multiple of its force one substep earlier.
-const SPIKE: f32 = 2.0;
+/// The same share for the force of a contact. With more, a stack sways for long; with less, it
+/// sinks between two substeps.
+const CONTACT_FORCE_DECAY: f32 = 0.99;
+/// A contact that is open wider than this (in meters) carries no force in AVBD. The force from the
+/// sweep before only fades slowly. Without this limit, a light piece that is pinched between heavy
+/// ones is still pushed after it has slipped out, and flies away.
+const OPEN_GAP: f32 = 1e-3;
 /// Without post-stabilization, AVBD removes this share of old errors per substep (1 − α).
 const AVBD_CORRECTION: f32 = 0.05;
 /// AVBD stiffness of a new constraint, as a multiple of what the two bodies' inertia resists.
 const START_STIFFNESS: f32 = 1.0;
 /// Upper limit on the same scale. Far stiffer rows turn rounding errors into large forces.
 const MAX_STIFFNESS: f32 = 1e2;
+/// The limit for contacts. Twice as much still holds, but ten times lets a crowd of bodies jump.
+const MAX_CONTACT_STIFFNESS: f32 = 3.0;
 
 /// Position of a body at the start of the substep and where it is headed.
 #[derive(Clone, Copy)]
@@ -258,6 +272,9 @@ impl Block {
             }
         }
         if let Some(friction) = self.friction {
+            if rows[0].error > OPEN_GAP {
+                return ([0.0; 6], [0.0; 6]);
+            }
             let wanted = [force[1], force[2]];
             let limited = clamp_length2(wanted, friction * force[0]);
             if limited != wanted {
@@ -319,10 +336,12 @@ impl PositionSolver {
         self.carry_slip(joints, contacts, bodies);
         self.write_back(joints, contacts, h);
         for c in contacts.iter_mut().filter(|c| !c.is_idle()) {
-            if config.solver == SolverKind::Xpbd {
+            if config.solver == SolverKind::Avbd {
+                c.settle(bodies, h);
+            } else {
                 c.remove_push_velocity(bodies);
+                c.resist_rolling(bodies);
             }
-            c.resist_rolling(bodies);
             c.rolling_lambda = [0.0; 3];
         }
     }
@@ -407,10 +426,9 @@ impl PositionSolver {
         for (i, c) in contacts.iter().enumerate() {
             let mut block = Block::new(Source::Contact(i), c.a, c.b, 3);
             // An impact force lasts for one substep. Starting the next one with it would throw the
-            // body away again, so a force that suddenly jumped up is not trusted yet.
-            let trusted = SPIKE * c.steady;
-            let share = if c.lambda[0] > trusted {
-                trusted / c.lambda[0]
+            // body away again, so a force counts only as far as the substep before had it too.
+            let share = if c.lambda[0] > c.steady {
+                c.steady / c.lambda[0]
             } else {
                 1.0
             };
@@ -610,12 +628,23 @@ impl PositionSolver {
             };
             for &k in &self.around[self.starts[i]..self.starts[i + 1]] {
                 let block = &self.blocks[k];
-                let rows = scene.rows(block, &bodies[block.a], &bodies[block.b]);
+                let (a, b) = (&bodies[block.a], &bodies[block.b]);
                 let offset = if stabilize {
                     &block.leftover
                 } else {
                     &block.offset
                 };
+                if let Source::Contact(c) = block.source {
+                    // Most contacts are only close to touching. Without a normal force they have no
+                    // friction either. The stabilization also needs forces that have just ended.
+                    let gap = scene.contacts[c].separation(a, b);
+                    let ends = block.lambda[0] <= block.stiffness[0] * (gap - offset[0]);
+                    let held = stabilize && block.lambda[0] > 0.0;
+                    if (gap > OPEN_GAP || ends) && !held {
+                        continue;
+                    }
+                }
+                let rows = scene.rows(block, a, b);
                 let (force, stiffness) = block.forces(&rows, offset);
                 for (j, row) in rows.iter().enumerate().take(block.rows) {
                     let jacobian = if block.a == i {
@@ -634,7 +663,8 @@ impl PositionSolver {
                     let k = f64::from(stiffness[j]);
                     for r in 0..6 {
                         rhs[r] += f * jacobian[r];
-                        for c in 0..6 {
+                        // The matrix is symmetric, and its lower half is enough to solve it.
+                        for c in 0..=r {
                             lhs[r][c] += k * jacobian[r] * jacobian[c];
                         }
                     }
@@ -819,10 +849,14 @@ impl Block {
             return;
         }
         let natural = 1.0 / (mobility * h * h);
-        self.max_stiffness[i] = MAX_STIFFNESS * natural;
+        let (limit, decay) = match self.source {
+            Source::Contact(_) => (MAX_CONTACT_STIFFNESS, CONTACT_FORCE_DECAY),
+            _ => (MAX_STIFFNESS, FORCE_DECAY),
+        };
+        self.max_stiffness[i] = limit * natural;
         self.stiffness[i] = (STIFFNESS_DECAY * self.stiffness[i])
             .clamp(START_STIFFNESS * natural, self.max_stiffness[i]);
-        self.lambda[i] *= FORCE_DECAY;
+        self.lambda[i] *= decay;
     }
 
     /// Infinity if row `i` may push in this direction (0 = negative, 1 = positive), else zero.

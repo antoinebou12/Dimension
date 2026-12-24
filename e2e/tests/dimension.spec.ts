@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** Topics in order, with the number of their boxes. */
 const TOPICS = {
-  Collision: 7, Physics: 7, Kinematics: 7, Meshes: 7, Graphs: 4, 'Machine learning': 6, Optimization: 5,
+  Collision: 7, Physics: 8, Kinematics: 7, Meshes: 8, Graphs: 4, 'Machine learning': 6, Optimization: 5,
   Matrices: 9, 'Solving equations': 6, Numerical: 5, 'Signals and noise': 3, '3D': 6,
 } as const;
 
@@ -67,6 +67,66 @@ test('every box has its own address and leads back to its topic', async ({ page 
       titles.set(title, box.name);
     }
   }
+});
+
+test('the search finds a demo in any topic', async ({ page }) => {
+  await page.goto('/#graphs');
+  const field = page.getByRole('searchbox', { name: 'Find a demo' });
+  await field.fill('avbd');
+  await expect(topic(page, 'Physics').getByRole('listitem')).toHaveCount(1);
+  await expect(topic(page, 'Graphs')).toBeHidden();
+  await field.fill('nothing like this');
+  await expect(page.getByRole('region')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('No demo fits');
+  // A click on the topic that is already in the address ends the search too.
+  await button(page, 'Graphs').click();
+  await expect(field).toHaveValue('');
+  await expect(page.getByRole('region')).toHaveCount(1);
+  await field.fill('cutting jelly');
+  await field.press('Enter');
+  await expect(page).toHaveURL(/learn\/soft-cutting\/$/);
+});
+
+test('the bar leads to any demo, to the next one and back', async ({ page }) => {
+  const all = await boxes(page);
+  await page.goto('/learn/bvh/');
+  const menu = page.getByRole('dialog', { name: 'All demos' });
+  await expect(menu).toBeHidden();
+
+  // The menu opens at the topic of this demo and marks it.
+  await page.getByRole('button', { name: 'choose another demo' }).click();
+  await expect(menu.getByRole('button', { name: 'Collision' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu.getByRole('link', { name: 'Boxes in a tree' })).toHaveAttribute('aria-current', 'page');
+  await menu.getByRole('button', { name: 'Graphs' }).click();
+  await expect(menu.getByRole('listitem')).toHaveCount(TOPICS.Graphs);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  // The search opens with a key. Enter takes the best match: a name wins over a description.
+  await page.keyboard.press('/');
+  await page.keyboard.type('water');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/learn\/fluid\/$/);
+
+  // Next goes through all demos in the order of the start page. Kinematics shares one page.
+  const first = all.findIndex((box) => box.address.includes('learn/ik/'));
+  await page.goto(all[first].address);
+  for (const box of all.slice(first + 1, first + 4)) {
+    await page.getByRole('link', { name: `Next: ${box.name}` }).click();
+    await expect(page).toHaveURL(box.address);
+    await expect(page.getByRole('button', { name: `Kinematics, ${box.name}:` })).toBeVisible();
+  }
+  await page.getByRole('link', { name: 'All demos' }).click();
+  await expect(page).toHaveURL(/#kinematics$/);
+  await expect(page.getByRole('region')).toHaveCount(1);
+});
+
+test('without the start page, a demo still has its link back', async ({ page }) => {
+  await page.route((url) => ['/', '/index.html'].includes(url.pathname), (route) => route.fulfill({ status: 404 }));
+  await page.goto('/learn/bvh/');
+  await expect(page.getByRole('link', { name: 'All demos' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Toggle dark mode' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'choose another demo' })).toBeHidden();
 });
 
 test('every picture loads', async ({ page }) => {

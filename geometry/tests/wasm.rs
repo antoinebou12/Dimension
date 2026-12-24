@@ -41,6 +41,26 @@ fn one_cut_gives_all_results() {
 }
 
 #[test]
+fn a_flat_cut_gives_both_sides_and_their_parts() {
+    // The plane goes through both sides of the ring, and leaves half of it on each side.
+    let ring = WasmTriMesh::ring(1.0, 0.25, 32, 12);
+    let [front, back] = &ring.split_by_plane(&[1.0, 0.0, 0.0], 0.0).unwrap()[..] else {
+        panic!("there are two sides");
+    };
+    near(front.volume(), 0.5 * ring.volume(), 1e-3);
+    near(back.volume(), 0.5 * ring.volume(), 1e-3);
+    // A flat ring that stands on its edge, cut near the bottom, stands on two feet.
+    let upright = ring.turned(&[0.5_f32.sqrt(), 0.5_f32.sqrt(), 0.0, 0.0]);
+    let upright = upright.unwrap();
+    let above = &upright.split_by_plane(&[0.0, 1.0, 0.0], 0.0).unwrap()[0];
+    let top = &above.split_by_plane(&[0.0, 1.0, 0.0], 0.5).unwrap();
+    assert_eq!(
+        (top[0].loose_parts().len(), top[1].loose_parts().len()),
+        (1, 2)
+    );
+}
+
+#[test]
 fn voxels_and_tetrahedra_fit_around_a_long_shape() {
     let bar = WasmTriMesh::cuboid(&[2.0, 0.5, 0.5]).unwrap();
     let voxels = bar.voxels(16).unwrap();

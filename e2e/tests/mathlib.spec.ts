@@ -41,9 +41,10 @@ for (const [path, sections] of Object.entries(SECTIONS)) {
 
 test('the links below a demo lead through the page', async ({ page }) => {
   await page.goto('/mathlib/ml/#sec-kmeans');
-  await page.getByRole('link', { name: /^PCA/ }).click();
-  await expect(page.locator('#sec-pca')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('PCA');
+  const more = page.getByRole('navigation', { name: 'More algorithms' });
+  await more.getByRole('link', { name: 'Next DBSCAN' }).click();
+  await expect(page.locator('#sec-dbscan')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('DBSCAN');
   await page.goBack();
   await expect(page.locator('#sec-kmeans')).toBeVisible();
 });

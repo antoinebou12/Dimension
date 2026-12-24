@@ -28,6 +28,8 @@ pub(crate) struct SoftMemory {
     vbd: SoftSolver,
     /// XPBD multipliers of each tetrahedron: shape and volume.
     multipliers: Vec<[f32; 2]>,
+    /// Pairs of vertices that share an edge, for the damping.
+    edges: Vec<[usize; 2]>,
     /// Created on first use.
     neural: Option<Box<NeuralMemory>>,
 }
@@ -42,8 +44,16 @@ struct NeuralMemory {
     push: Vec<V3>,
     /// Whether the last step was the first one of this substep.
     first: bool,
+    /// The tetrahedra differ a lot in size, as they do after a cut.
+    uneven: bool,
     /// Guesses that made things worse and were replaced.
     rejected: usize,
+}
+
+/// Whether some tetrahedra have less than a tenth of the volume of the largest one.
+fn is_uneven(body: &SoftBody) -> bool {
+    let volumes = body.mesh.rest_volumes.iter().copied();
+    volumes.clone().fold(f32::MAX, f32::min) < 0.1 * volumes.fold(0.0, f32::max)
 }
 
 impl NeuralMemory {
@@ -53,6 +63,7 @@ impl NeuralMemory {
             last_step: Vec::new(),
             push: vec![[0.0; 3]; body.num_vertices],
             first: true,
+            uneven: is_uneven(body),
             rejected: 0,
         }
     }
@@ -89,12 +100,17 @@ impl NeuralMemory {
         }
     }
 
-    /// Tells the network that its last step was replaced by another one, which ended at `x`.
-    fn replace_step(&mut self, x: &[V3]) {
-        self.rejected += 1;
+    /// Tells the network that another solver went on from its last step and ended at `x`.
+    fn continued(&mut self, x: &[V3]) {
         for ((_, after), x) in self.last_step.iter_mut().zip(x) {
             *after = *x;
         }
+    }
+
+    /// Tells the network that its last step was replaced by another one, which ended at `x`.
+    fn replace_step(&mut self, x: &[V3]) {
+        self.rejected += 1;
+        self.continued(x);
         let steps = self.last_step.iter().map(|(before, x)| sub(*x, *before));
         self.nedo.follow(steps.collect());
     }
@@ -102,9 +118,17 @@ impl NeuralMemory {
 
 impl SoftMemory {
     pub fn new(body: &SoftBody) -> Self {
+        let corners = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+        let tets = body.mesh.tets.iter();
+        let mut edges: Vec<[usize; 2]> = tets
+            .flat_map(|t| corners.map(|[j, k]| [t[j].min(t[k]), t[j].max(t[k])]))
+            .collect();
+        edges.sort_unstable();
+        edges.dedup();
         Self {
             vbd: SoftSolver::new(body),
             multipliers: Vec::new(),
+            edges,
             neural: None,
         }
     }
@@ -119,6 +143,28 @@ impl SoftMemory {
         self.multipliers.resize(body.mesh.tets.len(), [0.0; 2]);
         if let Some(neural) = &mut self.neural {
             neural.last_step.clear();
+        }
+    }
+
+    /// Calms vibrations: the ends of each edge lose some of the speed along the edge.
+    ///
+    /// Each pair of pushes is equal, opposite and in line, so the momentum and the spin of the
+    /// body stay the same.
+    pub fn damp(&self, body: &SoftBody, particles: &mut [Particle], h: f32) {
+        if body.damping <= 0.0 {
+            return;
+        }
+        let share = 1.0 - (-body.damping * h).exp();
+        for &[i, j] in &self.edges {
+            let (a, b) = (&particles[i], &particles[j]);
+            let edge = sub(b.x, a.x);
+            let weight = (a.inv_mass + b.inv_mass) * len_sq(edge);
+            if weight > 0.0 {
+                let push = share * dot(sub(b.v, a.v), edge) / weight;
+                let (wa, wb) = (a.inv_mass, b.inv_mass);
+                particles[i].v = mul_add(particles[i].v, edge, push * wa);
+                particles[j].v = mul_add(particles[j].v, edge, -push * wb);
+            }
         }
     }
 
@@ -168,6 +214,11 @@ impl SoftMemory {
                     x.copy_from_slice(&start);
                     self.vbd.sweep(body, particles, goal, x, h);
                     neural.replace_step(x);
+                } else if neural.uneven {
+                    // The network learned on even meshes. On splinters it leaves errors that hardly
+                    // count in the energy of the whole body, but that throw single vertices.
+                    self.vbd.sweep(body, particles, goal, x, h);
+                    neural.continued(x);
                 }
             }
         }

@@ -5,8 +5,8 @@
 //! [`ray_aabb_2d`], [`ray_circle_2d`]), view frustum extraction and AABB culling,
 //! point-cloud AABB and bounding sphere ([`point_cloud_aabb`], [`local_point_cloud_aabb`],
 //! [`point_cloud_bounding_sphere`], [`world_aabb`]), and spatial acceleration
-//! structures (BSP tree, BVH). Shapes: sphere, OBB, capsule, half-space, k-DOP
-//! ([`KDop`]), signed distance fields ([`Sdf`]); 2D [`Circle`].
+//! structures (BSP tree, BVH). Shapes: sphere, OBB, capsule, half-space, convex solids
+//! ([`Polyhedron`]), k-DOP ([`KDop`]), signed distance fields ([`Sdf`]); 2D [`Circle`].
 //!
 //! For contacts, [`contact`] and [`obb_obb()`] cover the primitive pairs and return a
 //! [`Manifold`] with up to four points. [`gjk`] handles any pair of convex shapes, and
@@ -45,6 +45,7 @@ pub mod manifold;
 pub mod obb;
 pub mod obb_obb;
 pub mod point_cloud;
+pub mod polyhedron;
 pub mod ray;
 pub mod sdf;
 pub mod sphere;
@@ -76,6 +77,10 @@ pub use obb_obb::{
 pub use point_cloud::{
     local_point_cloud_aabb, local_point_cloud_aabb_ref, point_cloud_aabb, point_cloud_aabb_ref,
     point_cloud_bounding_sphere, world_aabb,
+};
+pub use polyhedron::{
+    capsule_polyhedron, polyhedron_half_space, polyhedron_polyhedron, sphere_polyhedron, Face,
+    MassProperties, PlacedPolyhedron, Polyhedron,
 };
 pub use ray::{ray_aabb, ray_obb, ray_segment, ray_sphere, ray_triangle};
 pub use sdf::{sdf_sphere_contact, Sdf, SdfGrid};

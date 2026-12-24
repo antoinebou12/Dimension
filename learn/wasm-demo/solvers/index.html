@@ -7,6 +7,8 @@
   <meta name="description" content="Soft step, XPBD and AVBD, side by side on the same scene.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
   <link rel="stylesheet" href="../style.css">
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
@@ -37,7 +39,7 @@
       </div>
       <div>
         <h3><i class="key" style="background: var(--s3)"></i>AVBD</h3>
-        <p>Works on <b>one body at a time</b>. For each body it finds the pose that suits all its rules best while the others hold still, a small 6 × 6 system. Rules that stay violated get stiffer and remember how much force they needed.</p>
+        <p>Works on <b>one body at a time</b>. For each body it finds the pose that suits all its rules best while the others hold still, a small 6 × 6 system. Every rule remembers how much force it needed, and a joint that stays violated gets stiffer. Contacts may only get a little stiffer: they open and close all the time, and a very stiff one still kicks after it has opened.</p>
         <p><b>Good at</b> heavy loads on light bodies. <b>Weak at</b> keeping things swinging, since each step loses some energy.</p>
       </div>
     </div>
@@ -59,7 +61,6 @@
     <a href="../iterations/">Iterations and substeps →</a>
   </nav>
 
-  <script src="../../mathlib/theme.js"></script>
   <script type="module" src="../js/main.js"></script>
 </body>
 </html>

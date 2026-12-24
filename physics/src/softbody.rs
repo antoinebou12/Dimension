@@ -36,6 +36,18 @@ pub struct SoftBody {
     pub lambda: f32,
     /// Phase identifier for collision grouping.
     pub phase: u32,
+    /// How fast vibrations inside the body die down, in 1/s (default 0).
+    ///
+    /// The ends of each edge lose this share of the speed with which they move toward or away
+    /// from each other. Moving and turning as a whole is not slowed down.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub damping: f32,
+    /// Triangles of the surface that cuts have made, each with its vertices in ascending order.
+    ///
+    /// [`PhysicsWorld::cut_soft_body`](crate::PhysicsWorld::cut_soft_body) keeps them up to date.
+    /// They let you draw the inside in another color.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub cut_faces: Vec<[usize; 3]>,
 }
 
 impl SoftBody {
@@ -63,6 +75,8 @@ impl SoftBody {
             mu,
             lambda,
             phase: 0,
+            damping: 0.0,
+            cut_faces: Vec::new(),
         }
     }
 
@@ -83,6 +97,13 @@ impl SoftBody {
     #[must_use]
     pub fn with_phase(mut self, phase: u32) -> Self {
         self.phase = phase;
+        self
+    }
+
+    /// Sets the internal damping, see [`damping`](Self::damping).
+    #[must_use]
+    pub fn with_damping(mut self, damping: f32) -> Self {
+        self.damping = damping;
         self
     }
 

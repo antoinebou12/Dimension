@@ -7,6 +7,8 @@
   <meta name="description" content="What more work per step buys, for each rigid solver.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
   <link rel="stylesheet" href="../style.css">
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
@@ -25,7 +27,8 @@
     <div class="section-title">How it works</div>
     <h2><span class="badge">2</span> Why substeps usually win</h2>
     <p>For the same number of passes, many substeps usually win by a wide margin. In a shorter step gravity adds less error, and that error shrinks with the square of the step length. The bars compare the ways to spend the same budget.</p>
-    <p>AVBD is the exception. Its rules get stiffer from iteration to iteration, so it needs several of them, and its defaults are 2 substeps with 12 iterations each.</p>
+    <p>AVBD is the exception. What it learns in one iteration, the size of each force and for joints also a higher stiffness, only helps in the next one. So it needs several of them, and its defaults are 2 substeps with 24 iterations each.</p>
+    <p>Tall towers show it best. One iteration passes a force on by about one body, so a tower that is twice as high needs four times as many: 12 iterations hold 10 boxes, and 24 hold 15.</p>
   </section>
 
   <section class="section">
@@ -42,7 +45,6 @@
     <a href="../soft/">Soft bodies →</a>
   </nav>
 
-  <script src="../../mathlib/theme.js"></script>
   <script type="module" src="../js/main.js"></script>
 </body>
 </html>

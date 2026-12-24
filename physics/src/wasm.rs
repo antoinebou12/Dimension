@@ -19,8 +19,11 @@
 //! many values pack them into one typed array, which is much faster than one object per body.
 //! Invalid input throws an `Error`; it never stops the module.
 
+use std::collections::HashSet;
+
 use crate::body::{CollisionShape, RigidBody};
 use crate::math_util::{add, mul_add, scale};
+use crate::softbody::SoftBody;
 use crate::state::{SoftSolverKind, SolverKind};
 use wasm_bindgen::prelude::*;
 
@@ -52,6 +55,23 @@ fn positive(what: &str, v: f32) -> Result<f32, JsError> {
     Err(JsError::new(&format!("{what} must be positive, got {v}")))
 }
 
+/// Corners and triangles of a mesh.
+type Mesh<'a> = (&'a [[f32; 3]], &'a [[u32; 3]]);
+
+fn mesh<'a>(positions: &'a [f32], indices: &'a [u32]) -> Result<Mesh<'a>, JsError> {
+    let ((points, rest), (triangles, more)) = (positions.as_chunks(), indices.as_chunks());
+    if !rest.is_empty() || !more.is_empty() {
+        return Err(JsError::new(
+            "a mesh needs three numbers per corner and triangle",
+        ));
+    }
+    Ok((points, triangles))
+}
+
+fn no_solid() -> JsError {
+    JsError::new("the mesh is not a solid: it is flat, inside out or empty")
+}
+
 /// A physics world for JavaScript. See the [module documentation](self) for an example.
 #[wasm_bindgen]
 #[derive(Default)]
@@ -60,6 +80,23 @@ pub struct PhysicsWorld {
 }
 
 impl PhysicsWorld {
+    fn piece(
+        &self,
+        body: usize,
+        positions: &[f32],
+        indices: &[u32],
+        density: f32,
+    ) -> Result<RigidBody, JsError> {
+        let (points, triangles) = mesh(positions, indices)?;
+        let bodies = &self.inner.state.rigid_bodies;
+        let whole = bodies
+            .get(body)
+            .ok_or_else(|| JsError::new(&format!("there is no body {body}")))?;
+        whole
+            .piece(points, triangles, positive("density", density)?)
+            .ok_or_else(no_solid)
+    }
+
     /// The Rust world behind this object.
     #[must_use]
     pub fn inner(&self) -> &crate::PhysicsWorld {
@@ -78,6 +115,16 @@ impl PhysicsWorld {
             .rigid_bodies
             .get_mut(index)
             .ok_or_else(|| JsError::new(&format!("body {index} does not exist, there are {count}")))
+    }
+
+    fn soft(&self, index: usize) -> Result<&SoftBody, JsError> {
+        let bodies = &self.inner.state.soft_bodies;
+        let count = bodies.len();
+        bodies.get(index).ok_or_else(|| {
+            JsError::new(&format!(
+                "soft body {index} does not exist, there are {count}"
+            ))
+        })
     }
 
     fn pair(&mut self, a: usize, b: usize) -> Result<(), JsError> {
@@ -127,6 +174,74 @@ impl PhysicsWorld {
         Ok(self.inner.add_box(x, half, mass))
     }
 
+    /// Adds a body made from a closed mesh with outward faces and a density in kg/m³.
+    ///
+    /// Its position is the center of mass, so draw the vertices relative to that.
+    #[wasm_bindgen(js_name = addMesh)]
+    pub fn add_mesh(
+        &mut self,
+        positions: &[f32],
+        indices: &[u32],
+        density: f32,
+    ) -> Result<usize, JsError> {
+        let (points, triangles) = mesh(positions, indices)?;
+        self.inner
+            .add_mesh(points, triangles, positive("density", density)?)
+            .ok_or_else(no_solid)
+    }
+
+    /// Cuts a piece out of a body and adds it as a new one. It keeps the motion it had.
+    ///
+    /// The mesh is given relative to the center of mass and the axes of `body`, which stays as it
+    /// is. Call [`PhysicsWorld::become_piece`] for the last piece.
+    #[wasm_bindgen(js_name = addPiece)]
+    pub fn add_piece(
+        &mut self,
+        body: usize,
+        positions: &[f32],
+        indices: &[u32],
+        density: f32,
+    ) -> Result<usize, JsError> {
+        let piece = self.piece(body, positions, indices, density)?;
+        Ok(self.inner.add_body(piece))
+    }
+
+    /// Like [`PhysicsWorld::add_piece`], but the piece takes the place of the body.
+    #[wasm_bindgen(js_name = becomePiece)]
+    pub fn become_piece(
+        &mut self,
+        body: usize,
+        positions: &[f32],
+        indices: &[u32],
+        density: f32,
+    ) -> Result<(), JsError> {
+        let piece = self.piece(body, positions, indices, density)?;
+        self.inner.state.rigid_bodies[body] = piece;
+        Ok(())
+    }
+
+    /// Edges of the convex solid that a body collides as, six numbers per edge, relative to its
+    /// center of mass and its axes. Empty for other shapes.
+    #[wasm_bindgen(js_name = solidEdges)]
+    #[must_use]
+    pub fn solid_edges(&self, body: usize) -> Vec<f32> {
+        let shape = self.inner.state.rigid_bodies.get(body).map(|b| &b.shape);
+        let Some(CollisionShape::Polyhedron(solid)) = shape else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for face in solid.faces() {
+            for (k, &p) in face.corners.iter().enumerate() {
+                let q = face.corners[(k + 1) % face.corners.len()];
+                // Both faces at an edge have it, in opposite directions.
+                if p < q {
+                    out.extend([p, q].map(|v| solid.vertices()[v as usize]).as_flattened());
+                }
+            }
+        }
+        out
+    }
+
     /// Adds a ball. A mass of 0 makes it fixed.
     #[wasm_bindgen(js_name = addSphere)]
     pub fn add_sphere(
@@ -174,6 +289,37 @@ impl PhysicsWorld {
         Ok(self
             .inner
             .add_soft_box(x, cells, spacing, density, young, poisson))
+    }
+
+    /// Cuts a soft body along the plane `normal · x = offset`. Returns the numbers of all pieces.
+    ///
+    /// The largest piece keeps `index`. All particles may get new numbers, so ask again for
+    /// `softRange`, `softSurface` and `fluidRange`.
+    #[wasm_bindgen(js_name = cutSoftBody)]
+    pub fn cut_soft_body(
+        &mut self,
+        index: usize,
+        normal: &[f32],
+        offset: f32,
+    ) -> Result<Vec<u32>, JsError> {
+        let normal = vector("normal", normal)?;
+        let pieces = self.inner.cut_soft_body(index, normal, offset)?;
+        Ok(pieces.into_iter().map(|i| i as u32).collect())
+    }
+
+    /// Pushes all free vertices of a soft body by `impulse` (in N s) together.
+    #[wasm_bindgen(js_name = pushSoftBody)]
+    pub fn push_soft_body(&mut self, index: usize, impulse: &[f32]) -> Result<(), JsError> {
+        let impulse = vector("impulse", impulse)?;
+        let body = self.soft(index)?;
+        let range = body.particle_offset..body.particle_offset + body.num_vertices;
+        let particles = &mut self.inner.state.particles[range];
+        let free = || particles.iter().filter(|p| p.inv_mass > 0.0);
+        let mass: f32 = free().map(|p| 1.0 / p.inv_mass).sum();
+        for p in particles.iter_mut().filter(|p| p.inv_mass > 0.0) {
+            p.v = mul_add(p.v, impulse, 1.0 / mass);
+        }
+        Ok(())
     }
 
     /// Adds a block of liquid with `count` particles per axis. Water has a density of 1000.
@@ -446,7 +592,7 @@ impl PhysicsWorld {
     /// Four numbers per body: the kind and its sizes.
     ///
     /// 0 = floor or wall; 1 = ball `[radius]`; 2 = capsule `[radius, halfHeight]`;
-    /// 3 = box `[halfX, halfY, halfZ]`.
+    /// 3 = box `[halfX, halfY, halfZ]`; 4 = convex solid `[radius of the ball around it]`.
     #[must_use]
     pub fn shapes(&self) -> Vec<f32> {
         let bodies = self.inner.state.rigid_bodies.iter();
@@ -461,6 +607,7 @@ impl PhysicsWorld {
                 CollisionShape::Box {
                     half_extents: [x, y, z],
                 } => [3.0, x, y, z],
+                CollisionShape::Polyhedron(ref solid) => [4.0, solid.radius(), 0.0, 0.0],
             })
             .collect()
     }
@@ -482,18 +629,62 @@ impl PhysicsWorld {
     /// First particle and number of particles of a soft body.
     #[wasm_bindgen(js_name = softRange)]
     pub fn soft_range(&self, index: usize) -> Result<Vec<u32>, JsError> {
-        let body = self.inner.state.soft_bodies.get(index);
-        let body = body.ok_or_else(|| JsError::new("no such soft body"))?;
+        let body = self.soft(index)?;
         Ok(vec![body.particle_offset as u32, body.num_vertices as u32])
     }
 
     /// Surface triangles of a soft body, as particle indices, counterclockwise from outside.
     #[wasm_bindgen(js_name = softSurface)]
     pub fn soft_surface(&self, index: usize) -> Result<Vec<u32>, JsError> {
-        let body = self.inner.state.soft_bodies.get(index);
-        let body = body.ok_or_else(|| JsError::new("no such soft body"))?;
+        let body = self.soft(index)?;
         let triangles = body.mesh.surface().into_iter().flatten();
         Ok(triangles.map(|i| body.global_index(i) as u32).collect())
+    }
+
+    /// For each triangle of `softSurface`, 1 if a cut has made it and 0 if it was always outside.
+    #[wasm_bindgen(js_name = softCutFaces)]
+    pub fn soft_cut_faces(&self, index: usize) -> Result<Vec<u8>, JsError> {
+        let body = self.soft(index)?;
+        let cut: HashSet<_> = body.cut_faces.iter().copied().collect();
+        let faces = body.mesh.surface().into_iter();
+        Ok(faces
+            .map(|mut face| {
+                face.sort_unstable();
+                u8::from(cut.contains(&face))
+            })
+            .collect())
+    }
+
+    /// Corners of the tetrahedra of a soft body as particle indices, four for each.
+    #[wasm_bindgen(js_name = softTetrahedra)]
+    pub fn soft_tetrahedra(&self, index: usize) -> Result<Vec<u32>, JsError> {
+        let body = self.soft(index)?;
+        let corners = body.mesh.tets.iter().flatten();
+        Ok(corners.map(|&i| body.global_index(i) as u32).collect())
+    }
+
+    /// Volume of a soft body now, and its volume at rest.
+    #[wasm_bindgen(js_name = softVolume)]
+    pub fn soft_volume(&self, index: usize) -> Result<Vec<f32>, JsError> {
+        let body = self.soft(index)?;
+        let range = body.particle_offset..body.particle_offset + body.num_vertices;
+        let points: Vec<_> = self.inner.state.particles[range]
+            .iter()
+            .map(|p| p.x)
+            .collect();
+        let rest = body.mesh.rest_volumes.iter().sum();
+        Ok(vec![body.mesh.volume(&points), rest])
+    }
+
+    /// How fast vibrations inside a soft body die down, in 1/s. The pieces of a cut inherit it.
+    #[wasm_bindgen(js_name = setSoftDamping)]
+    pub fn set_soft_damping(&mut self, index: usize, damping: f32) -> Result<(), JsError> {
+        self.soft(index)?;
+        if !(damping.is_finite() && damping >= 0.0) {
+            return Err(JsError::new("damping must be zero or a positive number"));
+        }
+        self.inner.state.soft_bodies[index].damping = damping;
+        Ok(())
     }
 
     /// First particle and number of particles of a fluid.

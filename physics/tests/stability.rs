@@ -61,13 +61,25 @@ fn every_shape_comes_to_rest_on_the_ground(kind: SolverKind) {
 }
 
 fn a_tall_stack_stands_still(kind: SolverKind) {
+    // Computers round differently. If a tiny difference at the start grew, the stack would only
+    // stand on some of them.
+    for uneven in [0.0, 1e-5, 1e-4] {
+        a_tall_stack_with_an_uneven_start_stands_still(kind, uneven);
+    }
+}
+
+fn a_tall_stack_with_an_uneven_start_stands_still(kind: SolverKind, uneven: f32) {
     let mut w = world(kind);
     w.add_ground(0.0);
     w.state.config.sleep_threshold = 0.0; // Sleeping would hide a slow collapse.
     // XPBD starts from zero force in every substep, so it supports fewer boxes.
     let count = if kind == SolverKind::Xpbd { 6 } else { 15 };
     let boxes: Vec<usize> = (0..count)
-        .map(|i| w.add_box([0.0, 0.5 + i as f32, 0.0], [0.5; 3], 1.0))
+        .map(|i| {
+            let at = i as f32;
+            let (x, z) = (uneven * (1.7 * at).sin(), uneven * (2.3 * at).cos());
+            w.add_box([x, 0.5 + at, z], [0.5; 3], 1.0)
+        })
         .collect();
     run(&mut w, 10.0);
     for (i, b) in boxes.iter().map(|&b| &w.state.rigid_bodies[b]).enumerate() {
@@ -349,6 +361,32 @@ fn a_free_tumbling_body_conserves_angular_momentum(kind: SolverKind) {
     assert!(flipped, "the body never flipped");
 }
 
+/// Splinters of a cut body can turn by several radians in one step.
+fn a_fast_thin_body_gains_no_energy(kind: SolverKind) {
+    for (i, half_extents) in [[0.5, 0.01, 0.02], [0.05, 0.001, 0.03], [0.3, 0.29, 0.002]]
+        .into_iter()
+        .enumerate()
+    {
+        for speed in [100.0, 500.0, 3000.0] {
+            let mut w = world(kind);
+            w.state.config.gravity = [0.0; 3];
+            w.state.config.sleep_threshold = 0.0;
+            let spin = [0.6, 0.5, 0.62].map(|part| speed * part);
+            let body = RigidBody::new([0.0; 3], 0.01, CollisionShape::Box { half_extents });
+            w.add_body(body.with_velocity([0.0; 3], spin));
+            let start = w.state.kinetic_energy();
+            for _ in 0..300 {
+                w.step(DT);
+                let now = w.state.kinetic_energy();
+                assert!(
+                    now <= 1.01 * start,
+                    "shape {i} at {speed}: {start} J to {now} J"
+                );
+            }
+        }
+    }
+}
+
 fn a_collision_conserves_momentum(kind: SolverKind) {
     let mut w = world(kind);
     w.state.config.gravity = [0.0; 3];
@@ -421,6 +459,16 @@ fn deep_overlap_is_resolved_gently(kind: SolverKind) {
 }
 
 fn a_crowd_of_mixed_shapes_settles_above_the_ground(kind: SolverKind) {
+    // Slightly different starts, because a single pile may just be lucky.
+    let awake: usize = (0..4).map(|start| crowd(kind, 0.01 * start as f32)).sum();
+    assert!(
+        awake < 4 * 10,
+        "{awake} bodies in four piles are still awake"
+    );
+}
+
+/// Drops 60 bodies and returns how many of them are still awake after 15 seconds.
+fn crowd(kind: SolverKind, uneven: f32) -> usize {
     let mut w = world(kind);
     w.add_ground(0.0);
     for i in 0..60_usize {
@@ -429,6 +477,7 @@ fn a_crowd_of_mixed_shapes_settles_above_the_ground(kind: SolverKind) {
             1.0 + (i / 8) as f32 * 1.1,
             ((i / 4) % 2) as f32 * 0.9 + 0.05 * (i % 3) as f32,
         ];
+        let at = at.map(|v| v + uneven * (7.0 * v + i as f32).sin());
         match i % 3 {
             0 => w.add_box(at, [0.3, 0.25, 0.35], 1.0),
             1 => w.add_sphere(at, 0.3, 1.0),
@@ -447,8 +496,7 @@ fn a_crowd_of_mixed_shapes_settles_above_the_ground(kind: SolverKind) {
     for (i, b) in w.state.rigid_bodies.iter().enumerate().skip(1) {
         assert!(b.x[1] > 0.19, "body {i} sank to {:?}", b.x);
     }
-    let awake = w.state.rigid_bodies.iter().filter(|b| !b.sleeping).count();
-    assert!(awake < 10, "{awake} bodies are still awake");
+    w.state.rigid_bodies.iter().filter(|b| !b.sleeping).count()
 }
 
 fn the_same_scene_gives_the_same_result_twice(kind: SolverKind) {
@@ -516,6 +564,7 @@ with_every_solver! {
     a_spring_swings_with_the_right_period,
     an_overloaded_joint_breaks,
     a_free_tumbling_body_conserves_angular_momentum,
+    a_fast_thin_body_gains_no_energy,
     a_collision_conserves_momentum,
     a_sleeping_island_wakes_when_hit,
     a_moving_platform_carries_its_load,

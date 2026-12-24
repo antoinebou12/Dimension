@@ -21,6 +21,33 @@ println!("{:?}", world.state.rigid_bodies[crate_box].x);
 
 `PhysicsWorld` finds contacts, wakes and sleeps bodies, and steps everything. To manage constraints yourself, use `XpbdIntegrator` with a `PhysicsState`.
 
+## Bodies from meshes, and cutting them
+
+`PhysicsWorld::add_mesh` takes any closed mesh. Mass, center and inertia are those of the real shape. For collisions the body is the convex hull of its vertices with at most 48 corners, so nothing falls through the hole of a ring. `RigidBody::piece` makes a body out of a part of another one. The part keeps the motion it had, so momentum and energy stay the same:
+
+```rust,ignore
+let sides = geometry::split_by_plane(&mesh, normal, offset)?; // in the frame of the body
+let body = &world.state.rigid_bodies[i];
+let pieces = sides.map(|m| body.piece(&m.positions, &m.indices, density));
+```
+
+A piece without a volume is `None`. If a side has more than one part, pass it through `geometry::loose_parts` first. In JavaScript, call `addPiece` for all parts but one, and then `becomePiece` for the last. The page [Cutting](../learn/wasm-demo/cutting/index.html) does exactly this.
+
+## Cutting soft bodies
+
+```rust
+use physics::PhysicsWorld;
+
+let mut world = PhysicsWorld::new();
+let jelly = world.add_soft_box([0.0, 1.0, 0.0], [4, 4, 4], 0.25, 800.0, 6e4, 0.35);
+world.state.soft_bodies[jelly].damping = 10.0; // wobbles fade within a few tenths of a second
+let pieces = world.cut_soft_body(jelly, [1.0, 0.2, 0.0], 0.1)?;
+assert_eq!(pieces.len(), 2);
+# Ok::<(), physics::SoftCutError>(())
+```
+
+The plane goes through the tetrahedra, and each connected part becomes a soft body with the same volume, mass, speed and stress as before. The largest one keeps its index. Vertices close to the plane count as lying on it, so no splinters appear, and crumbs that are too small to collide with anything are not cut off. Particles get new numbers: ask again for `particle_offset` (`softRange` and `softSurface` in JavaScript), and make particle constraints on the body only after the last cut. `SoftBody::cut_faces` lists the triangles that cuts have made, so you can draw the inside in another color. The page [Cutting jelly](../learn/wasm-demo/soft-cutting/index.html) shows every step.
+
 ## Solvers
 
 Rigid bodies, `PhysicsConfig::solver`. `with_solver` also sets substeps and iterations that suit the method.
@@ -29,7 +56,7 @@ Rigid bodies, `PhysicsConfig::solver`. `with_solver` also sets substeps and iter
 |---|---|---|---|---|
 | `SoftStep` (default) | velocities (sequential impulses with soft constraints) | piles, swinging, speed | heavy on light bodies sink in a little | 4 × 2 |
 | `Xpbd` | positions | simplicity | long chains, heavy loads, loses energy | 10 × 2 |
-| `Avbd` | one body at a time (augmented vertex block descent) | heavy on light bodies | loses energy when things swing | 2 × 12 |
+| `Avbd` | one body at a time (augmented vertex block descent) | heavy on light bodies | loses energy when things swing; a tower twice as high needs four times the iterations | 2 × 24 |
 
 Soft bodies, `PhysicsConfig::soft_solver`:
 
@@ -37,7 +64,7 @@ Soft bodies, `PhysicsConfig::soft_solver`:
 |---|---|
 | `Vbd` (default) | Vertex block descent: exact 3 × 3 solve per vertex. |
 | `Xpbd` | Shape and volume rule per tetrahedron. Its residual stops falling early. |
-| `Neural` | tinyNeDO, a network with 11,238 parameters that proposes the step from the exact forces. A step that raises the energy is replaced by a VBD sweep. **Experimental:** much slower than VBD on a CPU. Use 8 or more iterations. |
+| `Neural` | tinyNeDO, a network with 11,238 parameters that proposes the step from the exact forces. A step that raises the energy is replaced by a VBD sweep, and on uneven meshes, as cuts make them, one sweep follows every step. **Experimental:** much slower than VBD on a CPU. Use 8 or more iterations. |
 
 Fluids use Position Based Fluids (`Fluid`). `solver_iterations` is also the number of density iterations.
 
@@ -53,6 +80,7 @@ Fluids use Position Based Fluids (`Fluid`). `solver_iterations` is also the numb
 | `body`, `body_constraint` | `RigidBody`, `CollisionShape`; ball joint, hinge, motor, spring, contact |
 | `solver` | Step loop that calls the rigid, soft, fluid and particle solvers |
 | `soft_step`, `vbd`, `neohookean`, `nedo` | Soft-body solvers and their material |
+| `soft_cut`, `soft_contact` | Cutting soft bodies, and contacts between them |
 | `fluid` | Density solver, kernels, viscosity |
 | `constraint`, `contact`, `rigid` | Particle constraints: distance, pin, plane, contact, shape matching |
 | `wasm` | `PhysicsWorld` for JavaScript (feature `wasm`) |

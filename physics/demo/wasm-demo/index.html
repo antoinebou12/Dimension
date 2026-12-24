@@ -7,6 +7,8 @@
   <meta name="description" content="Rigid bodies, jelly and water in 3D. The solvers can be switched while it runs.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../mathlib/demo.css">
+  <script src="../mathlib/theme.js"></script>
+  <script src="../mathlib/nav.js"></script>
   <link rel="stylesheet" href="../learn/style.css">
 </head>
 <body>
@@ -61,7 +63,6 @@
     <p>One <code>PhysicsWorld</code> moves everything, and the parts push each other: water carries a ball, a box squeezes the jelly. Each solver has its own page: <a href="../learn/solvers/">rigid solvers</a>, <a href="../learn/soft/">soft bodies</a>, <a href="../learn/nedo/">NeDO</a> and <a href="../learn/fluid/">water</a>.</p>
   </section>
 
-  <script src="../mathlib/theme.js"></script>
   <script type="module">
     import { start3d } from "../learn/js/view3d.js";
     start3d(new URL("./pkg/physics_wasm.js", location.href).href);

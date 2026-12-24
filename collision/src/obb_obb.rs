@@ -7,7 +7,7 @@
 //! If it is an edge pair, the contact is the closest point between those two edges.
 
 use crate::vec3::{closest_segment_segment, col, cross, dot, len, mul_add, neg, scale, sub, V3};
-use crate::{Manifold, Obb};
+use crate::{convex_contact, Manifold, Obb};
 
 /// Single contact point in a manifold: offsets in each body's local frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -128,11 +128,13 @@ pub fn obb_obb(a: &Obb, b: &Obb, margin: f32) -> Option<Manifold> {
             return Some(edge_contact(a, b, (i - 6) / 3, (i - 6) % 3, edge));
         }
     }
-    if face.0 < 3 {
+    let patch = if face.0 < 3 {
         face_contact(a, face.0, face.1.axis, b, margin)
     } else {
         face_contact(b, face.0 - 3, neg(face.1.axis), a, margin).map(Manifold::flipped)
-    }
+    };
+    // Boxes that are still apart can be closest at a corner that is not above the face.
+    patch.or_else(|| convex_contact(a, b, margin))
 }
 
 /// Clips the face of `other` that looks at `reference` against that reference face.
@@ -332,6 +334,15 @@ mod tests {
             }
             assert!(obb_obb(&a, &b, 0.0).is_none(), "case {k} still overlaps");
         }
+    }
+
+    #[test]
+    fn speculative_margin_sees_a_corner_beside_the_face() {
+        let a = Obb::new([0.0; 3], [1.0; 3], ID);
+        let b = Obb::new([2.03, 2.03, 0.0], [1.0; 3], ID);
+        let m = obb_obb(&a, &b, 0.1).unwrap();
+        assert!((m.depth() + 0.03 * 2.0_f32.sqrt()).abs() < 1e-4, "{m:?}");
+        assert!(obb_obb(&a, &b, 0.04).is_none());
     }
 
     #[test]

@@ -17,8 +17,12 @@ Rigid bodies, soft bodies, fluids and particles in one world. User guide: [docs/
 | `src/fluid.rs` | Position Based Fluids |
 | `src/sleep.rs`, `src/islands.rs` | Islands and sleeping |
 | `src/schur_cg.rs` | Conjugate gradient for ball joints |
+| `src/soft_cut.rs` | Cuts soft bodies along a plane: `TetMesh::split_by_plane`, `PhysicsWorld::cut_soft_body` |
+| `src/soft_contact.rs` | Contacts between soft bodies: vertices of one against triangles of the other |
 | `src/wasm.rs` | JavaScript class `PhysicsWorld` (feature `wasm`) |
 | `assets/tiny-nedo/` | Network weights with license |
+| `tests/solids.rs` | Bodies from meshes, cutting them, and piles of the pieces |
+| `tests/soft_cut.rs` | Cutting soft bodies with all three soft solvers |
 | `tests/stability.rs` | Every scene with all three rigid solvers. Run it after any solver change. |
 | `demo/` | physics-demo crate (winit + WASM); `Action` is the only way input reaches the scene |
 
