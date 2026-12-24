@@ -130,7 +130,7 @@ impl WorldShape {
                 if gap <= 0.0 {
                     Some(0.0)
                 } else {
-                    (speed < 0.0).then(|| -gap / speed)
+                    (speed < 0.0).then_some(-gap / speed)
                 }
             }
         }

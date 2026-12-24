@@ -125,7 +125,7 @@ coverage-open: coverage
 [private]
 _build-demo-wasm demo_dir example_name:
     cd {{ demo_dir }} && {{ _rust }} cargo build --release --target wasm32-unknown-unknown --example {{ example_name }}
-    cd {{ demo_dir }} && wasm-bindgen ../../target/wasm32-unknown-unknown/release/examples/{{ example_name }}.wasm --out-dir wasm-demo/pkg --target web --out-name {{ example_name }}
+    wasm-bindgen target/wasm32-unknown-unknown/release/examples/{{ example_name }}.wasm --out-dir {{ demo_dir }}/wasm-demo/pkg --target web --out-name {{ example_name }}
 
 # Private: serve the website from the source folders and name the address of one demo. The demos share
 # their style and scripts, so none of them works from its own folder alone.

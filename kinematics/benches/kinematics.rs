@@ -6,11 +6,12 @@
 //!   cargo bench -p kinematics --features simd
 //!   cargo bench -p kinematics --features parallel
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use kinematics::ik::{FabrikIk, FabrikSqpIk, HessianIk, JacobianIk};
 use kinematics::joints::RevoluteJoint;
 use kinematics::{Armature, JointData, JointVariant};
 use mathlib::cg::vector3;
+use std::hint::black_box;
 
 fn bench_update_kinematics(c: &mut Criterion) {
     let root = JointData::new(JointVariant::Revolute(RevoluteJoint::default()));

@@ -30,7 +30,10 @@ pub fn list_zip(data: &[u8]) -> Result<Vec<ZipEntry>, ParseError> {
         let file = archive
             .by_index(i)
             .map_err(|e| ParseError::Io(e.to_string()))?;
-        let name = file.name().to_string();
+        let name = file
+            .name()
+            .map_err(|e| ParseError::Io(e.to_string()))?
+            .into_owned();
         let is_dir = file.is_dir();
         let size = if file.size() > 0 {
             Some(file.size())

@@ -8,8 +8,9 @@ use collision::{
     sdf_sphere_contact, Aabb, BspTree, BvhBuildStrategy, BvhTree, Capsule, ConvexHull, Dop14,
     Frustum, Obb, SdfGrid, Sphere,
 };
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use mathlib::cg::matrix4f_identity;
+use std::hint::black_box;
 
 fn items_100() -> Vec<(u32, Aabb)> {
     (0..100)
