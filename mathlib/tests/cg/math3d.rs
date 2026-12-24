@@ -180,14 +180,9 @@ fn raw_mat3_inverse_roundtrip() {
     let m = [2.0, 0.5, 0.0, 0.5, 2.0, 0.0, 0.0, 0.0, 1.0];
     let inv = mat3_inverse(&m).unwrap();
     let prod = mat3_mul(&m, &inv);
-    for i in 0..9 {
+    for (i, value) in prod.iter().enumerate() {
         let expected = if i == 0 || i == 4 || i == 8 { 1.0 } else { 0.0 };
-        assert!(
-            (prod[i] - expected).abs() < 1e-5,
-            "prod[{}] = {}",
-            i,
-            prod[i]
-        );
+        assert!((value - expected).abs() < 1e-5, "prod[{i}] = {value}");
     }
 }
 
@@ -319,9 +314,9 @@ fn raw_quat_normalize_zero() {
 #[test]
 fn raw_quat_to_mat3_identity() {
     let r = quat_to_mat3(&QUAT_IDENTITY);
-    for i in 0..9 {
+    for (i, value) in r.iter().enumerate() {
         let expected = if i == 0 || i == 4 || i == 8 { 1.0 } else { 0.0 };
-        assert!((r[i] - expected).abs() < 1e-5);
+        assert!((value - expected).abs() < 1e-5);
     }
 }
 

@@ -1,25 +1,24 @@
 # Build unified website and deploy to GitHub Pages.
+# Pull requests only build it, so that a broken website is found before the merge.
 # Enable in repo: Settings → Pages → Build and deployment → GitHub Actions.
 name: GitHub Pages
 
 on:
   push:
     branches: [main, master]
+  pull_request:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "pages"
+  group: "pages-${{ github.ref }}"
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    environment: github-pages
+  build:
     runs-on: ubuntu-latest
-    # Sequence: checkout → setup Rust → cache/install tools → prepare Pages artifact (clean → build → fix → verify) → deploy
+    # Sequence: checkout → setup Rust → cache/install tools → prepare Pages artifact (clean → build → fix → verify) → upload
     steps:
       - uses: actions/checkout@v6
       - name: Rust setup
@@ -39,15 +38,24 @@ jobs:
       - name: Prepare Pages artifact
         run: bash ./.github/scripts/prepare-pages-artifact.sh
 
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: website
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: build
+    environment: github-pages
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    steps:
       # Pages must be enabled in repo: Settings → Pages → Build and deployment → GitHub Actions.
       # enablement: true would require a PAT; GITHUB_TOKEN cannot create a Pages site.
       - name: Setup Pages
-        uses: actions/configure-pages@v4
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: website
+        uses: actions/configure-pages@v5
 
       - name: Deploy to GitHub Pages
         id: deploy

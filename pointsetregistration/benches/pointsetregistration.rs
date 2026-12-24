@@ -1,7 +1,8 @@
 //! Benchmarks for ICP demo: step and run with varying point counts.
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use pointsetregistration::IcpDemoState;
+use std::hint::black_box;
 
 fn make_cloud_3xn(n: usize, translate: (f64, f64, f64)) -> Vec<f64> {
     let mut data = Vec::with_capacity(3 * n);
