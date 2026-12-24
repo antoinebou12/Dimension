@@ -43,6 +43,7 @@ const LEARN = {
   voxels: { act: slide("Step", 99), zoom: 1.05 },
   "marching-cubes": { demo: "marching-cell", zoom: 0.95 },
   tetrahedra: { zoom: 1.05 },
+  winding: { act: slide("Crossing", 99), zoom: 1.05 },
   csg: { act: slide("Step", 4) },
 };
 

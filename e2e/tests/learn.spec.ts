@@ -10,6 +10,7 @@ const DEMOS = {
   smoothing: 'smoothing', 'smoothing-weights': 'smoothing', remesh: 'remesh', voxels: 'voxels',
   'marching-cell': 'marching-cubes', 'marching-cubes': 'marching-cubes', csg: 'csg',
   'tetrahedra-cube': 'tetrahedra', tetrahedra: 'tetrahedra', 'tetrahedra-quality': 'tetrahedra',
+  winding: 'winding', 'winding-rules': 'winding',
 } as const;
 type Demo = keyof typeof DEMOS;
 const NAMES = Object.keys(DEMOS) as Demo[];
@@ -293,6 +294,66 @@ test('tetrahedra: they fill the duck, and a regular one is the best', async ({ p
   await one.demo.getByRole('button', { name: 'Make it regular' }).click();
   await expect(one.read('ratio')).toHaveText('1.00');
   await expect(one.read('angle')).toHaveText(/^7[01]°$/);
+});
+
+test('winding: every direction gives the same number for a closed mesh', async ({ page }) => {
+  const { demo, read } = await open(page, 'winding');
+  const angle = demo.getByRole('slider', { name: 'Direction of the ray' });
+  for (const [shape, want] of [['Ring', 1], ['Two balls', 2], ['Hollow box', 0], ['Inward ball', -1]] as const) {
+    await demo.getByRole('button', { name: shape }).click();
+    for (const degrees of ['-170', '-75', '0', '33', '120']) {
+      await set(angle, degrees);
+      expect(number(await read('number').textContent()), `${shape} ${degrees}`).toBe(want);
+      expect(number(await read('average').textContent()), `${shape} ${degrees}`).toBeCloseTo(want, 2);
+    }
+    await expect(read('inside')).toHaveText(want ? 'inside' : 'outside');
+  }
+});
+
+test('winding: a hole makes the rays disagree, but not the average', async ({ page }) => {
+  const { demo, read } = await open(page, 'winding');
+  await demo.getByRole('button', { name: 'Open ball' }).click();
+  const angle = demo.getByRole('slider', { name: 'Direction of the ray' });
+  await set(angle, '90');
+  await expect(read('number')).toHaveText('0 for this ray');
+  const average = await read('average').textContent();
+  await set(angle, '-90');
+  await expect(read('number')).toHaveText('1 for this ray');
+  await expect(read('average')).toHaveText(average!);
+  expect(number(average)).toBeGreaterThan(0.5);
+  expect(number(average)).toBeLessThan(0.9);
+});
+
+test('winding: a click picks a point and a drag moves it', async ({ page }) => {
+  const { demo, read } = await open(page, 'winding');
+  await set(demo.getByRole('slider', { name: 'Crossing' }), '3');
+  await expect(read('inside')).toHaveText('inside');
+  // The middle of the picture is the hole of the ring.
+  const stage = (await demo.locator('canvas').boundingBox())!;
+  const [x, y] = [stage.x + stage.width / 2, stage.y + stage.height / 2];
+  await page.mouse.click(x, y);
+  await expect(read('inside')).toHaveText('outside');
+  await expect(read('number')).toHaveText('0');
+  await demo.getByRole('button', { name: 'Two balls' }).click();
+  await page.mouse.click(x, y);
+  await expect(read('number')).toHaveText('2');
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - stage.height * 0.42, { steps: 6 });
+  await page.mouse.up();
+  await expect(read('number')).toHaveText('0');
+});
+
+test('winding: the rules keep different parts', async ({ page }) => {
+  const { demo } = await open(page, 'winding-rules');
+  const kept = async () => (await demo.locator('[data-value="kept"]').allTextContents()).map(number);
+  const [all, positive, odd] = await kept();
+  expect(all).toBe(100);
+  expect(positive).toBeLessThan(all);
+  expect(odd).toBeLessThan(all);
+  // More overlap leaves less with the even-odd rule.
+  await set(demo.getByLabel('Move the ball on the left'), '0.45');
+  expect((await kept())[2]).toBeLessThan(odd);
 });
 
 test('csg: the results are closed and their volumes fit together', async ({ page }) => {

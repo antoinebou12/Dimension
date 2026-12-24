@@ -13,11 +13,11 @@ just e2e-learn          # the pages in a browser
 | Collision | `bvh`, `kdop`, `sat`, `gjk` (with EPA), `contacts`, `sdf` |
 | Physics | `playground`, `solvers` (soft step, XPBD, AVBD), `iterations`, `soft` (VBD, XPBD, NeDO), `nedo`, `fluid` |
 | Kinematics | `ik`, with one address per method: `ik/#fabrik`, `#fabrik-sqp`, `#ccd`, `#jacobian`, `#halley`, `#hessian` |
-| Meshes | `smoothing`, `remesh`, `voxels`, `marching-cubes`, `tetrahedra`, `csg` |
+| Meshes | `smoothing`, `remesh`, `voxels`, `marching-cubes`, `tetrahedra`, `winding`, `csg` |
 
 ## How it is built
 
-- `src/` holds only what the engines do not offer: traces of a query (`broadphase.rs`), distance fields (`field.rs`), a soft beam and its steps under a microscope (`soft.rs`), water neighbors (`fluid.rs`), a duck and measures of its triangles (`mesh.rs`) and error measures (`stats.rs`). It re-exports the JavaScript classes of the engines.
+- `src/` holds only what the engines do not offer: traces of a query (`broadphase.rs`), distance fields (`field.rs`), a soft beam and its steps under a microscope (`soft.rs`), water neighbors (`fluid.rs`), a duck and measures of its triangles (`mesh.rs`), winding numbers along rays and through a slice (`winding.rs`) and error measures (`stats.rs`). It re-exports the JavaScript classes of the engines.
 - `wasm-demo/<name>/index.html` is the text of one page. Each `<div data-demo="name">` loads `js/demos/name.js` when it scrolls into view.
 - The look and the dark mode come from `mathlib/demo/wasm-demo/demo.css` and `theme.js`, like on all demo pages. `style.css` adds what only these pages need.
 - A demo exports `mount(root, wasm)` and returns `{ frame(dt), redraw() }`. `js/view.js` draws in 2D and 3D, `js/chart.js` draws charts, and `js/ui.js` has the controls.

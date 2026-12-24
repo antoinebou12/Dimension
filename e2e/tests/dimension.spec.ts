@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** Topics in order, with the number of their boxes. */
 const TOPICS = {
-  Collision: 7, Physics: 7, Kinematics: 7, Meshes: 6, Graphs: 4, 'Machine learning': 6, Optimization: 5,
+  Collision: 7, Physics: 7, Kinematics: 7, Meshes: 7, Graphs: 4, 'Machine learning': 6, Optimization: 5,
   Matrices: 9, 'Solving equations': 6, Numerical: 5, 'Signals and noise': 3, '3D': 6,
 } as const;
 

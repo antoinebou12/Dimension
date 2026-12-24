@@ -26,6 +26,7 @@
     <h2><span class="badge">2</span> Why it is hard</h2>
     <p>The idea is simple, but rounding is not. If two triangles disagree about where they cross by the smallest amount, the result has a gap. Here a point is named after the edge and the triangle that make it. Both sides ask for the same name and get the same point.</p>
     <p>Faces in exactly the same plane have no clear crossing at all. So the second shape moves by about a millionth of its size before the cut, and points that end up in the same place are joined afterwards. A <a href="../bvh/">tree of boxes</a> finds the triangles that may cross, so that not every pair needs a test.</p>
+    <p>The <a href="../winding/">winding number</a> of one point per part tells whether that part is inside of the other shape.</p>
   </section>
 
   <section class="section">
@@ -34,7 +35,7 @@
   </section>
 
   <nav class="neighbors" aria-label="More algorithms">
-    <a href="../tetrahedra/">← Tetrahedra</a>
+    <a href="../winding/">← Winding numbers</a>
     <span></span>
   </nav>
 

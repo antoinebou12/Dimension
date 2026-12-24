@@ -29,7 +29,7 @@ pub mod wasm;
 pub use csg::{csg_difference, csg_intersection, csg_union, CsgCut, CsgOp};
 pub use error::GeometryError;
 pub use half_edge::{FaceId, HalfEdge, HalfEdgeId, HalfEdgeMesh, HeFace, HeVertex, VertexId};
-pub use inside::InsideTest;
+pub use inside::{Crossing, InsideTest};
 pub use mesh::TriMesh;
 pub use remesh::{remesh_isotropic, Remesher};
 pub use smooth::{smooth_cotangent, smooth_implicit, smooth_uniform};
