@@ -4,12 +4,13 @@
 //! Groups: `solver` (particle chains), `MatrixFreePGS_Solve` (rigid contacts),
 //! `rigid_bilateral` (PGS vs CG), `VBD_vs_AVBD` (VBD vs AVBD chain).
 
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use physics::{
     CollisionShape, DistanceConstraint, Integrator, Particle, PbdIntegrator, PhysicsState,
     PinConstraint, PositionalConstraint, RigidBilateralSolver, RigidBody, SolverKind,
     XpbdIntegrator,
 };
+use std::hint::black_box;
 
 fn bench_solver_step(c: &mut Criterion) {
     let mut group = c.benchmark_group("solver");

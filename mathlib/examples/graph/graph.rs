@@ -48,8 +48,8 @@ fn main() {
 
     let dres: DijkstraResult = dijkstra(&g, 0);
     println!("\nDijkstra from 0:");
-    for u in 0..g.num_nodes() {
-        println!("  dist[{}] = {}", u, dres.dist[u]);
+    for (u, dist) in dres.dist.iter().enumerate() {
+        println!("  dist[{}] = {}", u, dist);
     }
     let path_to_4 = path_from_prev(&dres.prev, 0, 4);
     println!("  Path 0 -> 4: {:?}", path_to_4);

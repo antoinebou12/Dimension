@@ -1,8 +1,9 @@
 //! Serialization benchmarks: protobuf encode/decode throughput.
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use network::protocol::proto::{EntityState, Transform, Vec3, WorldSnapshot};
 use network::serialize::binary;
+use std::hint::black_box;
 
 fn bench_vec3_encode(c: &mut Criterion) {
     let v = Vec3 {

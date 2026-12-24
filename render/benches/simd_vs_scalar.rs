@@ -1,6 +1,6 @@
 //! Benchmark: mathlib SIMD vs scalar for matrix prep; render frame prep (CPU-side).
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use mathlib::cg::{
     from_euler_angles, matrix4f_identity, new_nonuniform_scaling, new_translation, vector3,
 };
@@ -11,6 +11,7 @@ use render::gizmo::{gizmo_mesh, GizmoMode};
 use render::pick_entity;
 use render::scene::{CurvePoint, Primitive, Primitive2D, Primitive3D};
 use render::{Camera, World};
+use std::hint::black_box;
 
 fn bench_model_matrix_scalar(c: &mut Criterion) {
     c.bench_function("model_matrix_scalar", |b| {
