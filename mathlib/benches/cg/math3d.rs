@@ -2,10 +2,9 @@
 
 use criterion::{Criterion, criterion_group};
 use mathlib::math3d::{
-    MAT3_IDENTITY, QUAT_IDENTITY, mat3_adjugate, mat3_det, mat3_frobenius_norm, mat3_inverse,
-    mat3_ldl_solve, mat3_mul, mat3_mul_vec, mat3_transpose, quat_mul, quat_normalize,
-    quat_rotate_vec, quat_to_mat3, vec3_add, vec3_cross, vec3_dot, vec3_length, vec3_scale,
-    vec3_sub,
+    MAT3_IDENTITY, mat3_adjugate, mat3_det, mat3_frobenius_norm, mat3_inverse, mat3_ldl_solve,
+    mat3_mul, mat3_mul_vec, mat3_transpose, quat_mul, quat_normalize, quat_rotate_vec,
+    quat_to_mat3, vec3_add, vec3_cross, vec3_dot, vec3_length, vec3_scale, vec3_sub,
 };
 use mathlib::{
     Matrix4f, Point3, Vector3f, center, from_homogeneous_point, from_homogeneous_vector,
