@@ -276,3 +276,8 @@ pub mod tensor {
 
 #[cfg(feature = "wasm")]
 pub mod wasm;
+
+/// Compiles the examples in the guide.
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/DOCS.md")]
+struct GuideExamples;

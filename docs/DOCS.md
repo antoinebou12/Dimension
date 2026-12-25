@@ -45,7 +45,7 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | `Vector<T>` | Column vector (rows×1); `dot`, `norm`, `resize`. |
 | `SubMatrix` | Non-owning view into a matrix block `(i, j, rows, cols)`; get/set, `transpose()` → new Matrix, assign, `AddAssign`, `Into<Matrix>`. |
 | `SparseMatrixCRS`, `SparseMatrixBase` | CRS sparse format; triplets, `(i,j)` access, sparse × vector, `set_identity`. |
-| `Svd` | Holds U, V, sigma (vector); `decompose()`, `get_u()`, `get_v()`, `get_sigma()`. Source: `decomposition`. |
+| `Svd` | Holds U, V, sigma (vector); `decompose()`, `u()`, `v()`, `sigma()`. Source: `decomposition`. |
 | `SvdEcon` | Economical SVD: U (m×k), V (n×k), sigma (k) with k = min(m, n); `svd_econ(a)`. |
 | `Cholesky` | Cholesky factor L (A = L L^T); `Cholesky::new(a)`, `solve(b)`, `chol(a)`. |
 | `Lu` | LU with pivoting; `Lu::new(a)`, `lu.solve(b)`. |
@@ -104,98 +104,117 @@ Use `use mathlib::*` or import the types and rely on `+`, `-`, `*` with referenc
 ### Matrix and vector
 
 ```rust
-use mathlib::{Matrix, Vector, Storage};
+use mathlib::{Matrix, Storage, Vector};
 
 let mut a = Matrix::<f64>::with_storage(2, 2, Storage::Column);
-a.set(0, 0, 1.0);
-a.set(1, 1, 1.0);
+a.set_identity();
+a.set(0, 1, 3.0);
 
 let v = Vector::from_slice(&[1.0, 2.0]);
-let n = v.norm();
 let w = &a * &v;
+assert_eq!(w.as_slice(), [7.0, 2.0]);
+let n = w.norm();
+
+// From a slice: column by column, or row by row with Storage::Row
+let b = Matrix::from_vec(&[1.0, 0.0, 3.0, 1.0], 2, 2, Storage::Column);
+assert_eq!(b.as_slice(), a.as_slice());
 ```
 
 ### 3D
 
 ```rust
-use mathlib::{Matrix4f, Vector3f, make_rotation, matrix4f_inverse, matrix4_mul_vector3};
+use mathlib::{from_euler_angles, matrix4_mul_vector3, matrix4f_inverse, new_translation, vector3};
 
-let r = make_rotation(0.1, 0.2, 0.3);
-let inv = matrix4f_inverse(&m4);
-let v = Vector3f::from_slice(&[1.0, 0.0, 0.0]);
-let out = matrix4_mul_vector3(&m4, &v);
+// Rotate first (angles in radians), then translate
+let m = &new_translation(&vector3(1.0, 2.0, 3.0)) * &from_euler_angles(0.1, 0.2, 0.3);
+
+let p = vector3(1.0, 0.0, 0.0);
+let moved = matrix4_mul_vector3(&m, &p);
+
+// matrix4f_inverse is for rotation + translation only, without scale
+let back = matrix4_mul_vector3(&matrix4f_inverse(&m), &moved);
+assert!((&back - &p).norm() < 1e-6);
 ```
 
 ### SVD (see `mathlib::Svd`)
 
 ```rust
-use mathlib::{Matrix, Svd};
+use mathlib::{Matrix, Storage, Svd};
 
-let m = Matrix::<f64>::from_vec(2, 2, vec![1.0, 0.0, 0.0, 2.0]);
-let mut svd = Svd::new(m);
+let a = Matrix::from_vec(&[3.0, 0.0, 0.0, 2.0], 2, 2, Storage::Column);
+let mut svd = Svd::new(&a);
 svd.decompose();
-let u = svd.get_u();
-let sigma = svd.get_sigma();
+let (u, sigma, v) = (svd.u(), svd.sigma(), svd.v()); // a = u * diag(sigma) * v^T
+assert!((sigma.get(0) - 3.0).abs() < 1e-12);
 ```
 
 ### Clustering (see `mathlib::clustering`)
 
 ```rust
-use mathlib::{kmeans, dbscan, Matrix};
+use mathlib::{dbscan, kmeans, Matrix, Storage, NOISE};
 
-// K-means: rows = points, cols = dimensions
-let data = Matrix::<f64>::from_vec(100, 3, vec![/* ... */]);
-let result = kmeans(&data, 5, None); // max_iters None = 300
-// result.centroids(), result.labels()
+// Rows are points, columns are coordinates
+let points = [
+    0.0, 0.0,
+    0.0, 1.0,
+    1.0, 0.0,
+    10.0, 10.0,
+    10.0, 11.0,
+    11.0, 10.0,
+    20.0, 0.0, // far from all others
+];
+let data = Matrix::from_vec(&points, 7, 2, Storage::Row);
 
-// DBSCAN: rows = points; eps, min_pts
-let result = dbscan(&data, 0.5, 5);
-// result.labels() (NOISE for outliers)
+// K-means: every point joins one of the 2 clusters
+let result = kmeans(&data, 2, None); // max_iters None = 300
+assert_eq!(result.labels(), [0, 0, 0, 1, 1, 1, 1]);
+let centers = result.centroids(); // one row per cluster
+
+// DBSCAN: finds the number of clusters itself, and leaves outliers out
+let result = dbscan(&data, 1.5, 3); // eps, min_pts
+assert_eq!(result.labels(), [0, 0, 0, 1, 1, 1, NOISE]);
 ```
 
 ### Distance (see `mathlib::distance`)
 
 ```rust
-use mathlib::{euclidean, cosine_similarity, euclidean_rows, Vector, Matrix};
+use mathlib::{cosine_similarity, euclidean, euclidean_rows, Matrix, Storage, Vector};
 
-let a = Vector::from_slice(&[1.0, 0.0, 0.0]);
-let b = Vector::from_slice(&[0.0, 1.0, 0.0]);
-let d = euclidean(&a, &b);
-let sim = cosine_similarity(&a, &b);
+let a = Vector::from_slice(&[3.0, 0.0, 0.0]);
+let b = Vector::from_slice(&[0.0, 4.0, 0.0]);
+assert_eq!(euclidean(&a, &b), 5.0);
+assert_eq!(cosine_similarity(&a, &b), 0.0);
 
-// Row-wise: distance between row i and row j of a matrix
-let m = Matrix::<f64>::from_vec(10, 3, vec![/* ... */]);
-let d_01 = euclidean_rows(&m, 0, 1);
+// Between row i and row j of a matrix
+let m = Matrix::from_vec(&[3.0, 0.0, 0.0, 0.0, 4.0, 0.0], 2, 3, Storage::Row);
+assert_eq!(euclidean_rows(&m, 0, 1), 5.0);
 ```
 
 ### Graph pathfinding (see `mathlib::graph`)
 
 ```rust
-use mathlib::{Graph, dijkstra, astar, dstar_lite, DStarLite};
+use mathlib::{astar, dijkstra, DStarLite, Graph};
 
-// Build a directed weighted graph (adjacency list)
-let mut g = Graph::new(4);
+// A directed graph with weights: 0 → 1 → 2 is shorter than 0 → 2
+let mut g = Graph::new(3);
 g.add_edge(0, 1, 1.0);
 g.add_edge(1, 2, 2.0);
-g.add_edge(2, 3, 1.0);
+g.add_edge(0, 2, 5.0);
 
-// Dijkstra: single-source shortest path
+// Dijkstra: shortest paths from one node to all others
 let res = dijkstra(&g, 0);
-// res.dist[i], res.prev[i]
+assert_eq!(res.dist, [0.0, 1.0, 3.0]);
+assert_eq!(res.prev, [None, Some(0), Some(1)]);
 
-// A*: shortest path from start to goal with heuristic
-let h = |u: usize, goal: usize| 0.0_f64; // or an admissible heuristic
-let res = astar(&g, 0, 3, h);
-// res.path, res.dist
+// A*: shortest path from start to goal. The heuristic must not overestimate; 0 is always safe
+let res = astar(&g, 0, 2, |node, goal| 0.0);
+assert_eq!((res.path, res.dist), (vec![0, 1, 2], 3.0));
 
-// D* Lite style: replan after edge updates
-let mut g2 = Graph::new(3);
-g2.add_edge(0, 1, 1.0);
-g2.add_edge(1, 2, 1.0);
-let mut dl = DStarLite::new(&mut g2, 0, 2);
-let path1 = dl.replan();
+// D* Lite style: plan again after an edge changes
+let mut dl = DStarLite::new(&mut g, 0, 2);
+assert_eq!(dl.replan().path, [0, 1, 2]);
 dl.update_edge(0, 1, 10.0);
-let path2 = dl.replan();
+assert_eq!(dl.replan().path, [0, 2]);
 ```
 
 With the `parallel` feature, `dijkstra` and `astar` use Rayon for neighbor iteration.
@@ -203,14 +222,15 @@ With the `parallel` feature, `dijkstra` and `astar` use Rayon for neighbor itera
 ### PSO (see `mathlib::pso`)
 
 ```rust
-use mathlib::{pso, PsoOptions, PsoResult};
+use mathlib::{pso, PsoOptions};
 
 // Minimize sphere: sum of squares
 let cost = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
 let low = vec![-5.0, -5.0, -5.0];
 let high = vec![5.0, 5.0, 5.0];
 let result = pso((low, high), 40, cost, 100, Some(PsoOptions::default()));
-// result.best_position, result.best_cost, result.iterations
+assert!(result.best_cost < 1e-3);
+println!("{:?} after {} iterations", result.best_position, result.iterations);
 ```
 
 With the `parallel` feature, cost evaluation over particles is parallelized; slice math (add/sub/scalar_mul) uses SIMD when the `simd` feature is enabled.
@@ -218,24 +238,22 @@ With the `parallel` feature, cost evaluation over particles is parallelized; sli
 ### Easing (see `mathlib::easing`)
 
 ```rust
-use mathlib::easing::{linear, lerp, ease_in_out_cubic, hermite, bspline};
-use mathlib::cg::vector3;
-use mathlib::Quat4f;
+use mathlib::easing::{bspline, ease_in_out_cubic, hermite, lerp};
+use mathlib::{vector3, Quat4f};
 
-// Scalar easing: t in [0, 1]
-let eased = ease_in_out_cubic(0.5);  // smooth start and end
+// Scalar easing: t in [0, 1], smooth start and end
+assert_eq!(ease_in_out_cubic(0.25), 0.0625);
 
 // Linear interpolation between values
-let mid = lerp(0.0, 100.0, 0.5);  // 50.0
+assert_eq!(lerp(0.0, 100.0, 0.5), 50.0);
 
-// Hermite: p0, p1, tangent at 0, tangent at 1, t
-let v = hermite(0.0, 1.0, 0.0, 0.0, 0.5);  // linear segment
+// Hermite: p0, p1, tangent at 0, tangent at 1, t. Zero tangents give a smooth step
+assert_eq!(hermite(0.0, 1.0, 0.0, 0.0, 0.25), 0.15625);
 
 // B-spline: 4 control points, t in [0, 1]
-let pts = [0.0f64, 1.0, 2.0, 3.0];
-let pt = bspline(&pts, 0.5);
+let pt = bspline(&[0.0, 1.0, 2.0, 3.0], 0.5);
 
-// Quaternion slerp (spherical interpolation)
+// Quaternion slerp (spherical interpolation): halfway through a quarter turn
 let axis = vector3(0.0, 1.0, 0.0);
 let q0 = Quat4f::from_axis_angle(&axis, 0.0);
 let q1 = Quat4f::from_axis_angle(&axis, std::f32::consts::FRAC_PI_2);
@@ -246,16 +264,16 @@ Run `cargo run -p mathlib --example easing` for a sample output.
 
 ### Genetic (CMA-ES) — see `mathlib::genetic`
 
-```rust
-use mathlib::{CmaEsBuilder, CmaEsResult};
+```rust,ignore
+use mathlib::CmaEsBuilder;
 
 // Minimize sphere: Σ xᵢ²
-fn sphere(x: &[f64]) -> f64 { x.iter().map(|v| v * v).sum() }
-let dim = 6;
-let mean = vec![1.0; dim];
-let mut opt = CmaEsBuilder::new(dim, mean, 0.3).max_generations(150).seed(42).build();
-let result: CmaEsResult = opt.optimize(sphere);
-// result.solution, result.fitness, result.generations
+let sphere = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
+let mean = vec![1.0; 6]; // where to start, one value per dimension
+let mut opt = CmaEsBuilder::new(6, mean, 0.3).max_generations(150).seed(42).build();
+let result = opt.optimize(sphere);
+assert!(result.fitness < 1e-3);
+println!("{:?} after {} generations", result.solution, result.generations);
 ```
 
 Requires the `genetic` feature. Run with `cargo run -p mathlib -F genetic --example cmaes`.
@@ -263,14 +281,15 @@ Requires the `genetic` feature. Run with `cargo run -p mathlib -F genetic --exam
 ### Transforms (see `mathlib::transforms`)
 
 ```rust
-use mathlib::{fft_forward, fft_forward_real, fft_inverse, dct2_forward, dct2_inverse};
-use mathlib::{dwt_haar_forward, dwt_haar_inverse, conv_1d, conv_1d_same, conv_2d};
-use mathlib::{hann, hamming, blackman, tukey, apply_window, Complex64, Matrix, Storage};
+use mathlib::{apply_window, conv_1d, conv_1d_same, dct2_forward, dct2_inverse, hann};
+use mathlib::{dwt_haar_forward, dwt_haar_inverse, fft_forward_real, fft_inverse};
 
-// FFT: power-of-2 length required
 let signal: Vec<f64> = (0..256).map(|i| (i as f64 * 0.1).sin()).collect();
+
+// FFT: the length must be a power of 2. The inverse returns complex numbers
 let spectrum = fft_forward_real(&signal)?;
-let reconstructed = fft_inverse(&spectrum)?;
+let restored: Vec<f64> = fft_inverse(&spectrum)?.iter().map(|c| c.re).collect();
+assert!((restored[10] - signal[10]).abs() < 1e-12);
 
 // DCT-II
 let coeffs = dct2_forward(&signal)?;
@@ -280,16 +299,16 @@ let restored = dct2_inverse(&coeffs)?;
 let coeffs = dwt_haar_forward(&signal);
 let restored = dwt_haar_inverse(&coeffs);
 
-// Convolution
-let out = conv_1d(&signal, &[1.0, 1.0, 1.0]);
-let out_same = conv_1d_same(&signal, &[1.0, 0.0, 1.0]);
+// Convolution; conv_2d does the same for matrices
+let kernel = [0.25, 0.5, 0.25];
+assert_eq!(conv_1d(&signal, &kernel).len(), 258);
+assert_eq!(conv_1d_same(&signal, &kernel).len(), 256);
 
-// Spectral windows (reduce leakage before FFT)
-let w = hann(256);
-let w_tukey = tukey(256, 0.5); // alpha 0.5 = tapered cosine
+// Windows reduce leakage before an FFT; also hamming(n), blackman(n) and tukey(n, alpha)
 let mut windowed = vec![0.0; 256];
-apply_window(&signal, &w, &mut windowed);
+apply_window(&signal, &hann(256), &mut windowed);
 let spectrum = fft_forward_real(&windowed)?;
+# Ok::<(), mathlib::TransformsError>(())
 ```
 
 All transforms are pure Rust with no external dependencies. Compatible with wasm32. Convolution uses parallel iteration when the `parallel` feature is enabled (native only).
