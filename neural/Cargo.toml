@@ -4,7 +4,7 @@
 name = "neural"
 version = "0.1.0"
 authors = ["Dimension"]
-repository = "https://github.com/dimension/dimension"
+repository = "https://github.com/antoinebou12/Dimension"
 description = "Embedding and vectorization: text, image, graph, point cloud; optional PDF extraction"
 keywords = ["embedding", "neural", "fastembed", "onnx", "text", "image", "graph"]
 readme = "README.md"

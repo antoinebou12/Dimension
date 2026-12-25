@@ -89,14 +89,16 @@ Each folder is a Rust crate. All of them except `learn` work without the website
 
 ## Use it in your project
 
-The crates are at version 0.1 and not on crates.io, and the interface can still change. Clone this repository next to your project, and point to the crates you need:
+The crates are at version 0.1 and not on crates.io, and the interface can still change. Point Cargo to this repository, and name the crates you need:
 
 ```toml
 [dependencies]
-mathlib = { path = "../Dimension/mathlib" }
-physics = { path = "../Dimension/physics" }
-geometry = { path = "../Dimension/geometry" }
+mathlib = { git = "https://github.com/antoinebou12/Dimension" }
+physics = { git = "https://github.com/antoinebou12/Dimension" }
+geometry = { git = "https://github.com/antoinebou12/Dimension" }
 ```
+
+Cargo keeps the commit it found in `Cargo.lock`, and `cargo update` moves to the newest one. To choose a commit yourself, add `rev = "..."` to each line.
 
 > [!WARNING]
 > `cargo add mathlib` gives you a different project that has the same name on crates.io.

@@ -6,7 +6,7 @@ authors = ["Dimension"]
 description = "3D demo of rigid bodies, jelly and water with switchable solvers, winit + WASM"
 readme = "README.md"
 license = "MIT"
-repository = "https://github.com/dimension/dimension"
+repository = "https://github.com/antoinebou12/Dimension"
 keywords = ["physics", "fluid", "demo", "wgpu", "wasm"]
 categories = ["graphics", "games", "wasm"]
 

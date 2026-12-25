@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-We release patches for security issues. Currently supported versions are listed in the [releases](https://github.com/dimension/dimension/releases) page.
+We release patches for security issues. Currently supported versions are listed in the [releases](https://github.com/antoinebou12/Dimension/releases) page.
 
 ## Reporting a vulnerability
 

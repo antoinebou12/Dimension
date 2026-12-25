@@ -1,6 +1,6 @@
 # pointsetregistration — ICP demo crate
 
-**pointsetregistration** provides demo state and WASM bindings for iterative closest point (ICP) alignment of two 3D point clouds. The core algorithm (nearest-neighbor correspondence, SVD-based best-fit rigid, iteration) is in **mathlib** ([`mathlib::decomposition::icp`](https://docs.rs/mathlib)); this crate wraps it in [`IcpDemoState`] for the browser demo and native use.
+**pointsetregistration** provides demo state and WASM bindings for iterative closest point (ICP) alignment of two 3D point clouds. The core algorithm (nearest-neighbor correspondence, SVD-based best-fit rigid, iteration) is in **mathlib** ([`mathlib::decomposition::icp`](../mathlib/src/decomposition/icp.rs)); this crate wraps it in [`IcpDemoState`] for the browser demo and native use.
 
 ## Layout
 
