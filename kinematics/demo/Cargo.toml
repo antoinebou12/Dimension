@@ -5,7 +5,7 @@ edition = "2021"
 authors = ["Dimension"]
 description = "3D demo of kinematics: 3-joint arm with IK (winit + WASM)"
 license = "MIT"
-repository = "https://github.com/dimension/dimension"
+repository = "https://github.com/antoinebou12/Dimension"
 keywords = ["kinematics", "ik", "demo", "wgpu", "winit", "wasm"]
 categories = ["graphics", "games", "wasm"]
 

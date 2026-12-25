@@ -8,7 +8,7 @@
 //!
 //! - **Native**: `cargo run -p pointsetregistration --example icp_native`
 //! - **WASM**: build with `just build-pointsetregistration-wasm` and run the demo with
-//!   `just wasm-pointsetregistration` (see [AGENTS.md](https://github.com/dimension/dimension/blob/main/AGENTS.md)).
+//!   `just wasm-pointsetregistration` (see [AGENTS.md](https://github.com/antoinebou12/Dimension/blob/main/AGENTS.md)).
 
 pub mod state;
 

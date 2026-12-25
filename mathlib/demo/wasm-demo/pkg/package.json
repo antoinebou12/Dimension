@@ -9,7 +9,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/dimension/dimension"
+    "url": "https://github.com/antoinebou12/Dimension"
   },
   "files": [
     "mathlib_bg.wasm",
