@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: Attention</title>
+  <meta name="description" content="Attention, the core of a language model, one step at a time: queries, keys and values, softmax, the causal mask and rotary positions.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: Attention</h1>
+  <p class="subtitle">How does a word find the words that matter for it? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One head</div>
+    <h2><span class="badge">1</span> Red fish eats green plants</h2>
+    <p>Which color belongs to “plants”? In <dfn>attention</dfn>, each word asks the others. Its <dfn>query</dfn> says what it looks for, here a color. The <dfn>key</dfn> of a word says what it offers, and its <dfn>value</dfn> is what it passes on. If a query and a key fit together, the word gets much of that value.</p>
+    <p>Look at the row of “plants”. Without positions, it finds “red” and “green” equally good, and the first number of its answer is about 0: half red, half green. Turn on “Turn by position”, and the word directly before it wins.</p>
+    <div class="demo" data-demo="attention-steps"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Softmax</div>
+    <h2><span class="badge">2</span> From scores to shares</h2>
+    <p>Scores can be any numbers. <dfn>Softmax</dfn> makes shares from them, which are never negative and add up to 1. Only the differences count: add 1 to all scores, and the shares stay the same. The <dfn>temperature</dfn> divides the scores first. At a low temperature the best one takes nearly everything, at a high one all get about the same.</p>
+    <div class="demo" data-demo="attention-softmax"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Positions</div>
+    <h2><span class="badge">3</span> Arrows that turn with the position</h2>
+    <p>Attention alone does not know the order of the words. <dfn>Rotary positions</dfn> (RoPE) fix this: take the numbers of a query or a key in pairs, draw each pair as an arrow, and turn it by its position times a fixed angle. The first pair turns fast, the last one very slowly.</p>
+    <p>Press “Move both words”. All arrows turn, but query and key turn together, so the green angle between them stays, and so does the score. It only depends on the distance of the two words. Drag the green dot to change the distance.</p>
+    <div class="demo" data-demo="attention-rotary"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Five small steps</h2>
+    <p>Let <var>x</var> be the vector of a word: a row of numbers that says what the model knows about it. Three matrices turn it into a query, a key and a value. In a real model, the training finds these matrices. In the first demo, they are picked by hand.</p>
+    <div class="formulas">
+      <div class="formula"><var>q</var> = <var>x</var> · <var>W</var><sub><var>Q</var></sub> &emsp; <var>k</var> = <var>x</var> · <var>W</var><sub><var>K</var></sub> &emsp; <var>v</var> = <var>x</var> · <var>W</var><sub><var>V</var></sub></div>
+      <div class="formula">score of the words <var>i</var> and <var>j</var> = <var>q</var><sub><var>i</var></sub> · <var>k</var><sub><var>j</var></sub> / √<var>d</var></div>
+      <div class="formula">weight<sub><var>ij</var></sub> = softmax of all scores of the word <var>i</var></div>
+      <div class="formula">answer<sub><var>i</var></sub> = sum over <var>j</var> of weight<sub><var>ij</var></sub> · <var>v</var><sub><var>j</var></sub></div>
+    </div>
+    <p>The <b>dot product</b> <var>q</var> · <var>k</var> multiplies the numbers in pairs and adds them up. It is large if both arrows point the same way.</p>
+    <p>Why divide by <b>√<var>d</var></b>? If the numbers of <var>q</var> and <var>k</var> are random with an average square of 1, their dot product has a typical size of √<var>d</var>. With 256 numbers this is 16, and softmax would give nearly everything to one word. Then the training gets no useful slopes. The division keeps the size at about 1.</p>
+    <p>The <b>causal mask</b> is for models that write from left to right. A word must not look at later words, because it has to guess them. A score of −∞ becomes a share of 0.</p>
+    <h3>Several heads</h3>
+    <p>One head can only look for one kind of thing at a time. So a model has several heads with their own matrices. Each works with a part of the numbers. Their answers are put side by side, and one more matrix mixes them. The <a href="../language-model/">small language model</a> has eight heads, and you can see where each one looks.</p>
+    <h3>Why only the distance counts</h3>
+    <p>If the query turns by <var>m</var> · <var>θ</var> and the key by <var>n</var> · <var>θ</var>, the angle between them changes by the difference, (<var>m</var> − <var>n</var>) · <var>θ</var>. A dot product only sees the lengths and this angle. For a vector of <var>d</var> numbers, pair number <var>i</var> (from 0) turns by <var>θ</var> = 10000<sup>−2<var>i</var> / <var>d</var></sup> for each position. The fast pairs tell neighbors apart, and the slow ones tell near from far.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::attention</code> with <code>attention</code>, <code>multi_head</code>, <code>softmax</code>, <code>rotary_speeds</code> and <code>rotate</code></p>
+    <ul class="sources">
+      <li>Vaswani et al., <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>, 2017, with the formula and the reason for √<var>d</var></li>
+      <li>Su et al., <a href="https://arxiv.org/abs/2104.09864">RoFormer: Enhanced Transformer with Rotary Position Embedding</a>, 2021</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

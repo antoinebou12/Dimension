@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dimension — All demos</title>
+  <title>Dimension: All demos</title>
   <meta name="description" content="Algorithms for physics, collision, robot arms, math and 3D. Each one has its own demo, written in Rust and running as WebAssembly.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="mathlib/demo.css">
@@ -63,16 +63,24 @@
     <a href="#all"><span data-icon="all"></span>All</a>
     <a href="#collision"><span data-icon="collision"></span>Collision</a>
     <a href="#physics"><span data-icon="physics"></span>Physics</a>
+    <a href="#fields"><span data-icon="fields"></span>Fields and waves</a>
     <a href="#kinematics"><span data-icon="kinematics"></span>Kinematics</a>
     <a href="#meshes"><span data-icon="meshes"></span>Meshes</a>
     <a href="#graphs"><span data-icon="graphs"></span>Graphs</a>
+    <a href="#structures"><span data-icon="structures"></span>Data structures</a>
+    <a href="#networks"><span data-icon="networks"></span>Networks</a>
     <a href="#learning"><span data-icon="learning"></span>Machine learning</a>
+    <a href="#language"><span data-icon="language"></span>Language</a>
     <a href="#optimization"><span data-icon="optimization"></span>Optimization</a>
     <a href="#matrices"><span data-icon="matrices"></span>Matrices</a>
     <a href="#solving"><span data-icon="solving"></span>Solving equations</a>
     <a href="#numerical"><span data-icon="numerical"></span>Numerical</a>
+    <a href="#chance"><span data-icon="chance"></span>Chance</a>
     <a href="#signals"><span data-icon="signals"></span>Signals and noise</a>
+    <a href="#images"><span data-icon="images"></span>Images</a>
+    <a href="#rendering"><span data-icon="rendering"></span>Rendering</a>
     <a href="#scenes"><span data-icon="scenes"></span>3D</a>
+    <a href="#circuits"><span data-icon="circuits"></span>Circuits and machines</a>
   </nav>
 
   <p class="menu-none" role="status" hidden></p>
@@ -103,6 +111,20 @@
       <li><a href="learn/nedo/" class="box"><img src="pictures/nedo.webp" alt="" width="320" height="180" loading="lazy"><strong>Neural optimizer</strong><span>NeDO: a network moves a beam</span></a></li>
       <li><a href="learn/fluid/" class="box"><img src="pictures/fluid.webp" alt="" width="320" height="180" loading="lazy"><strong>Water</strong><span>Position based fluids and SPH</span></a></li>
       <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
+      <li><a href="learn/truss/" class="box"><img src="pictures/truss.webp" alt="" width="320" height="180" loading="lazy"><strong>Forces in bridges</strong><span>Pulled and pushed bars</span></a></li>
+      <li><a href="learn/integrators/" class="box"><img src="pictures/integrators.webp" alt="" width="320" height="180" loading="lazy"><strong>Steps of time</strong><span>Euler, leapfrog and Runge-Kutta</span></a></li>
+      <li><a href="learn/adhesion/" class="box"><img src="pictures/adhesion.webp" alt="" width="320" height="180" loading="lazy"><strong>Adhesion</strong><span>Why tape peels from one corner</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="fields" aria-labelledby="fields-title">
+    <h2 id="fields-title"><span data-icon="fields"></span>Fields and waves</h2>
+    <p>What pulls without touching?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/electric-field/" class="box"><img src="pictures/electric-field.webp" alt="" width="320" height="180" loading="lazy"><strong>Electric field</strong><span>Charges, field lines and Gauss</span></a></li>
+      <li><a href="learn/magnetic-field/" class="box"><img src="pictures/magnetic-field.webp" alt="" width="320" height="180" loading="lazy"><strong>Magnetic field</strong><span>Wires, coils and a proton</span></a></li>
+      <li><a href="learn/waves/" class="box"><img src="pictures/waves.webp" alt="" width="320" height="180" loading="lazy"><strong>Waves</strong><span>Interference, refraction and tones</span></a></li>
+      <li><a href="learn/diffusion/" class="box"><img src="pictures/diffusion.webp" alt="" width="320" height="180" loading="lazy"><strong>Heat and Poisson</strong><span>Diffusion, solvers and photo montage</span></a></li>
     </ul>
   </section>
 
@@ -143,6 +165,35 @@
       <li><a href="mathlib/graph/#sec-grid-pathfinding" class="box"><img src="pictures/graph.webp" alt="" width="320" height="180" loading="lazy"><strong>Path on a grid</strong><span>A* around walls</span></a></li>
       <li><a href="mathlib/graph/#sec-graph-coloring" class="box"><img src="pictures/graph-coloring.webp" alt="" width="320" height="180" loading="lazy"><strong>Coloring</strong><span>Neighbors never match</span></a></li>
       <li><a href="mathlib/graph/#sec-graph-tree" class="box"><img src="pictures/graph-tree.webp" alt="" width="320" height="180" loading="lazy"><strong>BFS and DFS</strong><span>Wide first or deep first</span></a></li>
+      <li><a href="learn/pagerank/" class="box"><img src="pictures/pagerank.webp" alt="" width="320" height="180" loading="lazy"><strong>PageRank</strong><span>Rank web pages by their links</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="structures" aria-labelledby="structures-title">
+    <h2 id="structures-title"><span data-icon="structures"></span>Data structures</h2>
+    <p>Where do you put it to find it fast?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/morton/" class="box"><img src="pictures/morton.webp" alt="" width="320" height="180" loading="lazy"><strong>Morton codes</strong><span>A map in one line</span></a></li>
+      <li><a href="learn/sorting/" class="box"><img src="pictures/sorting.webp" alt="" width="320" height="180" loading="lazy"><strong>Sorting</strong><span>Five algorithms in a race</span></a></li>
+      <li><a href="learn/balanced-tree/" class="box"><img src="pictures/balanced-tree.webp" alt="" width="320" height="180" loading="lazy"><strong>Balanced trees</strong><span>AVL: rotate to stay low</span></a></li>
+      <li><a href="learn/b-tree/" class="box"><img src="pictures/b-tree.webp" alt="" width="320" height="180" loading="lazy"><strong>B-trees</strong><span>The index of a database</span></a></li>
+      <li><a href="learn/hash-table/" class="box"><img src="pictures/hash-table.webp" alt="" width="320" height="180" loading="lazy"><strong>Hash tables</strong><span>Find a key without searching</span></a></li>
+      <li><a href="learn/cache/" class="box"><img src="pictures/cache.webp" alt="" width="320" height="180" loading="lazy"><strong>Memory cache</strong><span>Why the order of reads matters</span></a></li>
+      <li><a href="learn/compression/" class="box"><img src="pictures/compression.webp" alt="" width="320" height="180" loading="lazy"><strong>Compression</strong><span>Huffman, LZ77 and run lengths</span></a></li>
+      <li><a href="learn/string-search/" class="box"><img src="pictures/string-search.webp" alt="" width="320" height="180" loading="lazy"><strong>String search</strong><span>Skip most of the letters</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="networks" aria-labelledby="networks-title">
+    <h2 id="networks-title"><span data-icon="networks"></span>Networks</h2>
+    <p>How do computers talk and agree?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/packets/" class="box"><img src="pictures/packets.webp" alt="" width="320" height="180" loading="lazy"><strong>Packets</strong><span>What really goes over the cable</span></a></li>
+      <li><a href="learn/routing/" class="box"><img src="pictures/routing.webp" alt="" width="320" height="180" loading="lazy"><strong>Routing</strong><span>How a packet finds its way</span></a></li>
+      <li><a href="learn/tcp/" class="box"><img src="pictures/tcp.webp" alt="" width="320" height="180" loading="lazy"><strong>TCP</strong><span>Reliable data over unreliable networks</span></a></li>
+      <li><a href="learn/sha256/" class="box"><img src="pictures/sha256.webp" alt="" width="320" height="180" loading="lazy"><strong>SHA-256</strong><span>A short fingerprint for any data</span></a></li>
+      <li><a href="learn/blockchain/" class="box"><img src="pictures/blockchain.webp" alt="" width="320" height="180" loading="lazy"><strong>Blockchain</strong><span>Why nobody can change old blocks</span></a></li>
+      <li><a href="learn/raft/" class="box"><img src="pictures/raft.webp" alt="" width="320" height="180" loading="lazy"><strong>Raft</strong><span>Five computers agree on one list</span></a></li>
     </ul>
   </section>
 
@@ -156,6 +207,19 @@
       <li><a href="mathlib/ml/#sec-svm" class="box"><img src="pictures/ml-svm.webp" alt="" width="320" height="180" loading="lazy"><strong>SVM</strong><span>The widest gap between two groups</span></a></li>
       <li><a href="mathlib/recommendation/" class="box"><img src="pictures/recommendation.webp" alt="" width="320" height="180" loading="lazy"><strong>Similar texts</strong><span>Text as points in 3D</span></a></li>
       <li><a href="mathlib/distance/" class="box"><img src="pictures/distance.webp" alt="" width="320" height="180" loading="lazy"><strong>Distance</strong><span>Euclidean, Manhattan, cosine</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="language" aria-labelledby="language-title">
+    <h2 id="language-title"><span data-icon="language"></span>Language</h2>
+    <p>How does a computer read?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/bm25/" class="box"><img src="pictures/bm25.webp" alt="" width="320" height="180" loading="lazy"><strong>BM25</strong><span>Find the best text, fast</span></a></li>
+      <li><a href="learn/tokenizer/" class="box"><img src="pictures/tokenizer.webp" alt="" width="320" height="180" loading="lazy"><strong>Tokenizer</strong><span>Cut any text into numbers</span></a></li>
+      <li><a href="learn/word-vectors/" class="box"><img src="pictures/word-vectors.webp" alt="" width="320" height="180" loading="lazy"><strong>Word vectors</strong><span>Similar words get similar arrows</span></a></li>
+      <li><a href="learn/attention/" class="box"><img src="pictures/attention.webp" alt="" width="320" height="180" loading="lazy"><strong>Attention</strong><span>Words look at other words</span></a></li>
+      <li><a href="learn/language-model/" class="box"><img src="pictures/language-model.webp" alt="" width="320" height="180" loading="lazy"><strong>Language model</strong><span>A small GPT learns to write</span></a></li>
+      <li><a href="learn/text-tools/" class="box"><img src="pictures/text-tools.webp" alt="" width="320" height="180" loading="lazy"><strong>Text tools</strong><span>Typos, spam and word counts</span></a></li>
     </ul>
   </section>
 
@@ -212,6 +276,15 @@
     </ul>
   </section>
 
+  <section class="section topic" id="chance" aria-labelledby="chance-title">
+    <h2 id="chance-title"><span data-icon="chance"></span>Chance</h2>
+    <p>What can a sample tell you?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/statistics/" class="box"><img src="pictures/statistics.webp" alt="" width="320" height="180" loading="lazy"><strong>Statistics</strong><span>What a small sample tells</span></a></li>
+      <li><a href="learn/markov/" class="box"><img src="pictures/markov.webp" alt="" width="320" height="180" loading="lazy"><strong>Markov chains</strong><span>Tomorrow only depends on today</span></a></li>
+    </ul>
+  </section>
+
   <section class="section topic" id="signals" aria-labelledby="signals-title">
     <h2 id="signals-title"><span data-icon="signals"></span>Signals and noise</h2>
     <p>What is a wave made of?</p>
@@ -219,6 +292,26 @@
       <li><a href="mathlib/transforms/" class="box"><img src="pictures/transforms.webp" alt="" width="320" height="180" loading="lazy"><strong>Transforms</strong><span>FFT, DCT and wavelets</span></a></li>
       <li><a href="mathlib/noise/" class="box"><img src="pictures/noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Noise</strong><span>Waves, Perlin and FBM</span></a></li>
       <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>Terrain from noise</span></a></li>
+      <li><a href="learn/filters/" class="box"><img src="pictures/filters.webp" alt="" width="320" height="180" loading="lazy"><strong>Digital sound</strong><span>Sample a wave, then filter it</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="images" aria-labelledby="images-title">
+    <h2 id="images-title"><span data-icon="images"></span>Images</h2>
+    <p>How does a picture fit into a file?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/jpeg/" class="box"><img src="pictures/jpeg.webp" alt="" width="320" height="180" loading="lazy"><strong>JPEG</strong><span>Throw away what nobody sees</span></a></li>
+      <li><a href="learn/edges/" class="box"><img src="pictures/edges.webp" alt="" width="320" height="180" loading="lazy"><strong>Filters and edges</strong><span>Blur, median, Sobel and Canny</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="rendering" aria-labelledby="rendering-title">
+    <h2 id="rendering-title"><span data-icon="rendering"></span>Rendering</h2>
+    <p>Where does the light go?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/path-tracing/" class="box"><img src="pictures/path-tracing.webp" alt="" width="320" height="180" loading="lazy"><strong>Path tracing</strong><span>Random paths make a real picture</span></a></li>
+      <li><a href="learn/rasterizer/" class="box"><img src="pictures/rasterizer.webp" alt="" width="320" height="180" loading="lazy"><strong>Triangles to pixels</strong><span>Edge functions, z-buffer and textures</span></a></li>
+      <li><a href="learn/microfacet/" class="box"><img src="pictures/microfacet.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough mirrors</strong><span>GGX: from chrome to chalk</span></a></li>
     </ul>
   </section>
 
@@ -232,6 +325,16 @@
       <li><a href="mathlib/camera/" class="box"><img src="pictures/camera.webp" alt="" width="320" height="180" loading="lazy"><strong>Camera</strong><span>Perspective and look-at</span></a></li>
       <li><a href="pointsetregistration/" class="box"><img src="pictures/icp.webp" alt="" width="320" height="180" loading="lazy"><strong>Point cloud alignment</strong><span>ICP: match two scans</span></a></li>
       <li><a href="geometry/" class="box"><img src="pictures/geometry.webp" alt="" width="320" height="180" loading="lazy"><strong>Three shapes</strong><span>A cube, a ball and a pyramid</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="circuits" aria-labelledby="circuits-title">
+    <h2 id="circuits-title"><span data-icon="circuits"></span>Circuits and machines</h2>
+    <p>What makes a machine go?</p>
+    <ul class="boxes" role="list">
+      <li><a href="learn/circuit/" class="box"><img src="pictures/circuit.webp" alt="" width="320" height="180" loading="lazy"><strong>Circuit simulation</strong><span>Watch the current in slow motion</span></a></li>
+      <li><a href="learn/plc/" class="box"><img src="pictures/plc.webp" alt="" width="320" height="180" loading="lazy"><strong>Ladder logic</strong><span>Program a motor and a conveyor</span></a></li>
+      <li><a href="learn/drawing/" class="box"><img src="pictures/drawing.webp" alt="" width="320" height="180" loading="lazy"><strong>Technical drawing</strong><span>Three views with hidden lines</span></a></li>
     </ul>
   </section>
 

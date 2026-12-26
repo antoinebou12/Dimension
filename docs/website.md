@@ -1,12 +1,12 @@
 # Unified website (WASM demos)
 
-The Dimension **unified website** is a single static site with all WASM demos. The start page (`/`) has one panel per topic (Collision, Physics, Kinematics, Meshes, Graphs, Machine learning, Optimization, Matrices, Solving equations, Numerical, Signals and noise, 3D) and one box per demo. The buttons on top show one topic alone, for example `/#physics`.
+The Dimension **unified website** is a single static site with all WASM demos. The start page (`/`) has one panel per topic (collision, physics, fields and waves, robot arms, meshes, graphs, data structures, networks, machine learning, language, optimization, matrices, equations, numerical methods, chance, signals, images, rendering, 3D, circuits and machines) and one box per demo. The buttons on top show one topic alone, for example `/#physics`.
 
 Every demo has its own address:
 
 | Address | Demos |
 |---|---|
-| `/learn/<name>/` | Collision, physics, kinematics and mesh algorithms, such as `/learn/bvh/` ([learn/README.md](../learn/README.md)) |
+| `/learn/<name>/` | All algorithms with a page of their own, such as `/learn/bvh/` or `/learn/jpeg/` ([learn/README.md](../learn/README.md)) |
 | `/mathlib/<page>/#sec-<name>` | Math. A page like `/mathlib/ml/` holds several demos; with a section in the address (`#sec-kmeans`) it shows only that one (`single.js`) |
 | `/render/`, `/render/#allshapes`, `#curves`, `#aabb2d` | 3D scenes |
 | `/physics/`, `/kinematics/`, `/geometry/`, `/pointsetregistration/` | One 3D demo each |

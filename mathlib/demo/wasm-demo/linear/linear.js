@@ -1083,7 +1083,7 @@ if (window.location.protocol === "file:") {
         sparseColMajor.push(sparseGrid[i][j]);
     const outSparse = byId("out-sparse-matrix");
     if (outSparse) {
-      outSparse.innerHTML = "<div class=\"matrix-block\"><strong>Matrix (3×3) — zeros gray, non-zeros colored:</strong>" +
+      outSparse.innerHTML = "<div class=\"matrix-block\"><strong>Matrix (3×3), with zeros in gray:</strong>" +
         renderMatrixHTMLWithColors(sparseRows, sparseCols, sparseColMajor, { colorBy: "value", decimals: 0 }) + "</div>";
     }
     drawSparseCSRDiagram("canvas-sparse-csr", 340, 220, 3, 3, SPARSE_TRIPLETS);

@@ -1,6 +1,6 @@
 //! Checks how the parts of the repository fit together. They only read files.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -41,7 +41,8 @@ fn attributes<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
 
 #[test]
 fn library_crates_only_depend_on_lower_layers() {
-    let allowed: [(&str, &[&str]); 7] = [
+    let allowed: [(&str, &[&str]); 8] = [
+        ("algorithms", &[]),
         ("mathlib", &[]),
         ("collision", &["mathlib"]),
         ("kinematics", &["mathlib"]),
@@ -58,6 +59,14 @@ fn library_crates_only_depend_on_lower_layers() {
             );
         }
     }
+}
+
+#[test]
+fn the_algorithms_need_no_other_library() {
+    let manifest = read("algorithms/Cargo.toml");
+    let (_, rest) = manifest.split_once("[dependencies]").unwrap();
+    let dependencies = rest.split("\n[").next().unwrap().trim();
+    assert!(dependencies.is_empty(), "{dependencies}");
 }
 
 #[test]
@@ -260,6 +269,28 @@ fn every_box_opens_an_existing_demo() {
         );
         assert!(html.contains("nav.js\""), "{address} has no bar on top");
     }
+}
+
+#[test]
+fn every_page_has_a_title_of_its_own() {
+    let mut titles = BTreeMap::new();
+    for address in attributes(&read("website/index.html"), "href") {
+        let page = address.split('#').next().unwrap();
+        if !page.ends_with('/') {
+            continue;
+        }
+        let source = source_of(page);
+        let html = read(&source);
+        let title = html.split("<title>").nth(1).expect(&source);
+        let title = title.split("</title>").next().unwrap().to_owned();
+        assert!(!title.contains('—'), "{source}: {title}");
+        let other = titles.insert(title, source.clone());
+        assert!(
+            other.as_ref().is_none_or(|other| *other == source),
+            "{source} has the title of {other:?}"
+        );
+    }
+    assert!(titles.len() > 50, "{} titles", titles.len());
 }
 
 #[test]

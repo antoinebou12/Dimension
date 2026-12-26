@@ -94,6 +94,7 @@ export function mount(root, { PhysicsWorld, fluidKernel, fluidNeighbors }) {
     view.clear();
     view.wireBox([-POOL[0], 0, -POOL[2]], [POOL[0], 2 * POOL[1] - 0.3, POOL[2]], colors.shape, 1.5, { lift: -50 });
     painter.draw(view, {
+      particles: flat,
       fluidColor: () => (i) => {
         if (cut.checked && flat[3 * (start + i) + 2] > CUT) return null;
         const base = speeds ? sequential(speeds[i] / 3) : sequential(0.1 + 1.6 * (density[i] - 0.45));

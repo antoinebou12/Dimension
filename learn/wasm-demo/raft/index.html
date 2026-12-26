@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: Raft</title>
+  <meta name="description" content="How five computers agree on one list with Raft, although some of them stop and the network breaks.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: Raft</h1>
+  <p class="subtitle">How do computers agree when some of them fail? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Agreement</div>
+    <h2><span class="badge">1</span> One leader, and always a majority</h2>
+    <p>Five computers keep the same list of values, called the <dfn>log</dfn>. One of them is the <dfn>leader</dfn>. It takes new values and sends them to the others, the <dfn>followers</dfn>. A value is <dfn>committed</dfn> when three of the five have it. From then on, it can never get lost, as long as the computers keep what is on their disks.</p>
+    <p>The ring around each computer is a clock. The <dfn>heartbeats</dfn> of the leader start it again and again. Press “Stop the leader” and watch: the first clock that runs out makes its computer a <dfn>candidate</dfn>, which starts a new <dfn>term</dfn> and asks for votes.</p>
+    <p>Then press “Cut the network”. The old leader is now on the smaller side. It still takes values, but they stay open, because it never reaches three computers. Repair the network, and see how these open entries disappear and all logs become equal again. Click a computer to stop it or to start it.</p>
+    <div class="demo" data-demo="raft"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Two majorities always share a computer</h2>
+    <p>Three of five and any other three of five have at least one computer in common. All rules of Raft build on this fact:</p>
+    <pre>my clock runs out:
+  term = term + 1
+  vote for me, ask all
+someone asks for my vote:
+  yes, if I have not voted
+  in this term, and their
+  log is not older than mine
+3 of 5 votes:
+  I am the leader
+entries from the leader:
+  they fit to my log: add
+  otherwise: ask for older
+my entry is on 3 of 5:
+  commit it</pre>
+    <p>Each computer has one vote in each term, so there can only be one leader in a term. A committed entry is on three computers. A new leader needs three votes, and at least one of them comes from a computer that has the entry. This one refuses a candidate with an older log. So every new leader has all committed entries.</p>
+    <p>All computers wait for a random time between 150 and 300 milliseconds. So mostly one clock runs out first, and its computer wins before the others start. If two start at once, they may split the votes, and nobody wins. Then the next clock starts a new term.</p>
+    <p>A small detail is important: a leader only counts copies of entries from its own term. Older entries get committed together with the first new one. Without this rule, a committed entry could disappear after several failures. The paper shows an example in its figure 8.</p>
+    <h3>What is missing here</h3>
+    <p>The logs grow forever. A real system stores a <dfn>snapshot</dfn> of the result from time to time and cuts the log. The number of computers is fixed too, while the paper also explains how to add and remove some. And Raft only helps against computers that stop, not against computers that lie. This is a simulation, but the state of each computer is a pure state machine: it gets a message and returns messages. So the same code could run on a real network.</p>
+    <p>Miners of a <a href="../blockchain/">blockchain</a> solve a similar problem without knowing each other, but much slower, and an entry never becomes completely safe.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::distributed::raft</code> with <code>Node::receive</code>, <code>Node::tick</code>, <code>Node::propose</code> and <code>Cluster</code></p>
+    <ul class="sources">
+      <li>Ongaro and Ousterhout, <a href="https://raft.github.io/raft.pdf">In Search of an Understandable Consensus Algorithm (Extended Version)</a>, 2014</li>
+      <li><a href="https://raft.github.io/">The Raft Consensus Algorithm</a>, with another animation and a list of programs that use it</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

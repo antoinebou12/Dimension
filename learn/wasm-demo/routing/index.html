@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: Routing</title>
+  <meta name="description" content="How a router finds the way for a packet with the longest prefix, and how routers tell each other about the network.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: Routing</h1>
+  <p class="subtitle">How does a packet find its way? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One router</div>
+    <h2><span class="badge">1</span> The longest prefix wins</h2>
+    <p>A <dfn>router</dfn> has several cables and must pick one for each packet. It cannot know every address, so it only knows <dfn>prefixes</dfn>, which are the first bits of many addresses. For example, 192.0.2.0/24 stands for all 256 addresses that start with the same 24 bits.</p>
+    <p>Several prefixes can fit to one address. The longest one knows most about the place, so it wins. Press “Play” to walk through the table bit by bit, from the left to the right. The last route on the way is the answer. Try other addresses, and add or remove routes.</p>
+    <div class="demo" data-demo="routing"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many routers</div>
+    <h2><span class="badge">2</span> How news travels</h2>
+    <p>Nobody could type all tables of a large network by hand. Routers learn them from their neighbors. With <dfn>distance vector</dfn> routing, each router tells its neighbors how far it is to every destination. A neighbor adds the cost of the link and takes the shortest offer. The small numbers on the links are their costs.</p>
+    <p>Now press “Cut A–B”. Router A is gone, but B hears from C: “I can reach A in 2 steps”. That way went through B itself. So the routers believe each other's old news, and the distances count up until they reach 16, which means “out of reach”. This is called <dfn>counting to infinity</dfn>. With <dfn>poisoned reverse</dfn>, two routers cannot fool each other, but a ring of routers still can. With <dfn>link state</dfn> routing, all know it after three rounds. You can also click a link in the picture.</p>
+    <div class="demo" data-demo="routing-news"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A tree of bits</h2>
+    <p>The table is a <dfn>trie</dfn>. That is a tree where the way from the root to a node spells the prefix. The search follows the bits of the address and remembers the last route that it passed:</p>
+    <pre>best = none
+node = root
+while there is a node:
+  if node has a route:
+    best = that route
+  node = child for the next bit
+return best</pre>
+    <p>That takes at most 32 steps for IPv4, no matter how many routes there are. In the picture, most nodes only have one child. Real routers save this work: they skip such chains, or they look at several bits at once.</p>
+    <h3>Two ways to learn the routes</h3>
+    <p>Distance vector routing is the algorithm of Bellman and Ford, where each router does its own part. The rule is d(A) = min over all neighbors n of cost(n) + dₙ(A). A router never sees the whole network. The protocol RIP works like this.</p>
+    <p>Link state routing gives a map to everyone. When a link changes, both of its ends send an announcement, and each router passes it on once. Then every router looks for the shortest ways on its own map with the algorithm of Dijkstra, which the page <a href="../../mathlib/graph/#sec-graph">Shortest path</a> shows. The protocol OSPF works like this. At the start it needs more messages than distance vectors, but bad news travels as fast as good news.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::networks::routing</code> with <code>RoutingTable</code>, <code>Prefix</code> and <code>parse_address</code>, <code>algorithms::networks::distance_vector</code> with <code>DistanceVector</code>, and <code>algorithms::networks::link_state</code> with <code>LinkState</code></p>
+    <ul class="sources">
+      <li>Fuller and Li, <a href="https://www.rfc-editor.org/rfc/rfc4632">Classless Inter-domain Routing (CIDR)</a>, RFC 4632, 2006</li>
+      <li>Hedrick, <a href="https://www.rfc-editor.org/rfc/rfc1058">Routing Information Protocol</a>, RFC 1058, 1988, with counting to infinity in section 2.2</li>
+      <li>Moy, <a href="https://www.rfc-editor.org/rfc/rfc2328">OSPF Version 2</a>, RFC 2328, 1998</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

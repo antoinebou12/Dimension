@@ -19,6 +19,9 @@ alwaysApply: true
 | `render/examples/` | WASM and native demos. |
 | `render/benches/` | SIMD vs scalar matrix prep. |
 | `render/tests/` | Native and WASM tests. |
+| `algorithms/src/` | Classic algorithms without dependencies, one short file each. |
+| `learn/` | The pages that explain them: bindings in `src/`, pages in `wasm-demo/`. |
+| `python/` | The Python module `dimension`. |
 
 ## Commands (from repo root)
 
@@ -30,12 +33,15 @@ cd mathlib && cargo doc --open
 
 Optional: use [just](https://github.com/casey/just) from the repo root — e.g. `just build`, `just test`, `just bench` (see [justfile](justfile)). For WASM: `just build-wasm`, `just test-wasm` (no `parallel` on `wasm32`).
 
+Algorithms and their pages: `just test-algorithms`, `just test-learn`, `just e2e-learn`. Python module: `just build-python`, `just test-python`.
+
 Render crate: `just build-render`, `just run-render`, `just build-render-wasm`, `just test-render`, `just bench-render`.
 
 ## Conventions
 
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md): run `cargo fmt`, `cargo clippy`, and `cargo test` inside `mathlib/` before submitting changes.
 - For complex edits, use sequential thinking; refer to [AGENTS.md](AGENTS.md#workflow-for-complex-tasks) workflow.
+- A new algorithm needs a page that explains it, see [learn/README.md](learn/README.md#adding-an-algorithm).
 - Add or update tests when changing behavior; update docs (e.g. [docs/DOCS.md](docs/DOCS.md) or doc comments) when changing public APIs.
 - Solvers and decompositions return `Result`; indexing may panic in debug if out of bounds.
 

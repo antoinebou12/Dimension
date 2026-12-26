@@ -39,6 +39,11 @@ Comput = "Comput"  # SIAM J. Sci. Comput. (abbreviation for Computing)
 violentUssageName = "violentUssageName"         # spelled like this in the VRM format
 sexualUssageName = "sexualUssageName"
 commercialUssageName = "commercialUssageName"
+# Wrong on purpose: the spelling demo corrects these.
+teh = "teh"
+thre = "thre"
+brigde = "brigde"
+Traiger = "Traiger"   # author of a paper about caches
 
 # Case insensitive, matches inside word.
 [default.extend-words]

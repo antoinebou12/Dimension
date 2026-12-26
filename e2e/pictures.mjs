@@ -47,6 +47,57 @@ const LEARN = {
   csg: { act: slide("Step", 4) },
   cutting: { wait: 6500, zoom: 1.25 },
   "soft-cutting": { demo: "soft-cut", wait: 6500, zoom: 1.35 },
+  morton: { act: slide("Position", 63), zoom: 1.85 },
+  "path-tracing": { wait: 25000, zoom: 1.75 },
+  rasterizer: { zoom: 1.15 },
+  microfacet: { wait: 2500, zoom: 1.8 },
+  jpeg: { count: 2, act: slide("Quality", 15), wait: 800, zoom: 1.35 },
+  edges: { demo: "edges-canny", count: 2, act: slide("Step", 0), zoom: 1.5 },
+  statistics: { wait: 7000 },
+  markov: { wait: 1500, zoom: 0.95 },
+  pagerank: { act: slide("Round", 30) },
+  filters: { act: slide("Tone", 7000) },
+  circuit: { wait: 1500, zoom: 0.95 },
+  plc: { wait: 2500, zoom: 1.2 },
+  drawing: { zoom: 1.15 },
+  packets: {
+    act: async (demo) => {
+      await demo.getByRole("button", { name: "TCP", exact: true }).click();
+      await demo.getByLabel("Text", { exact: true }).fill("Hello, network! Here are a few more words.");
+      await slide("Field", 15)(demo);
+    },
+  },
+  routing: { act: slide("Bit", 99) },
+  tcp: { act: slide("Time", 287) },
+  sha256: { demo: "sha256-avalanche", act: slide("Round", 99) },
+  blockchain: { page: "blockchain/#proof", demo: "blockchain-merkle", act: slide("Step", 4) },
+  raft: {
+    act: async (demo) => {
+      await demo.page().waitForTimeout(5000);
+      await demo.getByRole("button", { name: "Cut the network" }).click();
+    },
+    wait: 9500,
+  },
+  truss: { zoom: 0.98 },
+integrators: { demo: "integrators-comet", act: slide("Step", 101) },
+"electric-field": {},
+"magnetic-field": {},
+waves: { wait: 7000 },
+diffusion: { demo: "diffusion-blend", canvas: 3 },
+  sorting: { act: slide("Step", 150), zoom: 1.05 },
+  "balanced-tree": { count: 2, act: slide("Picture", 99) },
+  "b-tree": { act: slide("Change", 99) },
+  "hash-table": { act: slide("Step", 99) },
+  cache: { act: async (demo) => { await demo.getByRole("button", { name: "Columns" }).click(); await slide("Read", 70)(demo); } },
+  compression: { demo: "compression-huffman", act: slide("Step", 99) },
+  "string-search": { act: async (demo) => { await demo.getByRole("button", { name: "Horspool" }).first().click(); await demo.getByLabel("Text to search in").fill("a hash table is fast, a tree keeps the order, and a list is simple. a stack is small, and a queue is fair. so which one is a good structure for this question? it depends on what you ask, how often you ask, and how much data you have"); await slide("Step", 99)(demo); } },
+  bm25: { demo: "bm25-index", act: slide("Step", 99) },
+  tokenizer: { demo: "tokenizer-train", act: slide("Step", 99) },
+  "word-vectors": { demo: "word-vectors-train", wait: 9500 },
+  attention: { demo: "attention-steps", act: slide("Step", 5) },
+  "language-model": { demo: "language-model-train", wait: 8000 },
+  "text-tools": { demo: "text-tools-distance", act: slide("Step", 99) },
+  adhesion: { wait: 900, zoom: 1.15 },
 };
 
 // Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the
@@ -256,6 +307,8 @@ try {
   await each(chosen(LEARN), async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
     await page.goto(`http://localhost:${PORT}/learn/${path}`);
     const root = page.locator(`[data-demo="${demo}"]`);
+    // A demo starts when it scrolls into view.
+    await root.scrollIntoViewIfNeeded();
     await root.and(page.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 });
     await page.addStyleTag({ content: `.demo .stage { width: ${Math.floor(WIDTH / count)}px !important; height: ${HEIGHT}px !important; border: 0 }` });
     await act?.(root);

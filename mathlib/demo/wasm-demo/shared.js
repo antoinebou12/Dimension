@@ -24,7 +24,7 @@ export function getCanvasThemeColors() {
 export const needHttp =
   "This page must be served over HTTP. Do not open the HTML file directly (file://).\n\nFrom the mathlib folder run:  npx serve .\nThen open:  /wasm-demo/";
 export const needBuild =
-  "Cannot load pkg/mathlib.js — build first (from repo root):  just wasm-build\nThen refresh.";
+  "Cannot load pkg/mathlib.js. Build it first (from repo root):  just wasm-build\nThen refresh.";
 export const needRebuild =
   "This demo requires a rebuild. From repo root run:  just wasm-build\nThen refresh the page.";
 

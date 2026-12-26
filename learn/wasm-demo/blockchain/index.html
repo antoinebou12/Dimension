@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: Blockchain</title>
+  <meta name="description" content="How Bitcoin blocks work at the lowest level: linked hashes, mining by trying numbers, Merkle proofs, and forks.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: Blockchain</h1>
+  <p class="subtitle">How can strangers keep one list that nobody can change later? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The chain</div>
+    <h2><span class="badge">1</span> Change the past, and do all the work again</h2>
+    <p>Each <dfn>block</dfn> holds some data and the <a href="../sha256/">hash</a> of the block before. A block only counts if its own hash starts with enough zero bits. Nobody can compute such a hash directly. So <dfn>miners</dfn> try one number after the other, until one fits. This is called <dfn>proof of work</dfn>.</p>
+    <p>Your browser just mined these four blocks. Change a letter in block 1 or 2: its hash changes, so the next block points to a hash that no longer exists. Then mine the broken blocks again. Add one zero bit, and the work doubles.</p>
+    <div class="demo" data-demo="blockchain"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A real block</div>
+    <h2><span class="badge">2</span> The first 80 bytes of Bitcoin</h2>
+    <p>This is the <dfn>header</dfn> of the first Bitcoin block, from January 2009. Every node of the network knows these 80 bytes. Step through the six fields. Then our code hashes them twice with SHA-256, and compares the result with the <dfn>target</dfn>. The first byte that differs decides, and it is marked in green or red.</p>
+    <p>Add 1 to the nonce or to the time, and see the hash jump to a random place. Real blocks today need far more zero bits than this one.</p>
+    <div class="demo" data-demo="blockchain-genesis"></div>
+  </section>
+
+  <section class="section graph-section" id="proof">
+    <div class="section-title">Merkle tree</div>
+    <h2><span class="badge">3</span> Prove one entry without all the others</h2>
+    <p>A block can hold thousands of entries, but its header only has one hash for all of them. It is the top of a <dfn>Merkle tree</dfn>: entries are hashed in pairs, then the pairs in pairs, until one hash is left, the <dfn>root</dfn>. To prove that an entry is inside, you only need the hashes next to its way up. Play the steps, and click another entry.</p>
+    <p>With a lie about the entry, the way does not end at the root. If a row has an odd number of hashes, Bitcoin uses the last one twice. Write the last entry twice, and the root stays the same. This was a real problem: a damaged copy of a block had the same hash as the good one, so computers that had refused the copy also refused the good block. Bitcoin now finds such equal pairs.</p>
+    <div class="demo" data-demo="blockchain-merkle"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Forks</div>
+    <h2><span class="badge">4</span> The most work wins</h2>
+    <p>News needs time to travel. If two miners find a block at almost the same time, there are two correct chains, which is called a <dfn>fork</dfn>. Each miner goes on with the block that it saw first. As soon as one chain has more work, all switch to it, and the block on the other side is lost.</p>
+    <p>Watch the slanted lines, which are the news on their way. A fork starts when a block appears before the news arrives. Then move the delay to 5% and see how rare forks become. That is why Bitcoin aims at ten minutes between two blocks.</p>
+    <div class="demo" data-demo="blockchain-fork"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> A lottery that is easy to check</h2>
+    <p>The hash is a random number from 0 to 2²⁵⁶ for everyone who does not know the answer. It must not be larger than the target, so the chance of one try is about target / 2²⁵⁶:</p>
+    <pre>nonce = 0
+repeat:
+  h = hash(hash(header))
+  if h ≤ target: done
+  nonce = nonce + 1
+
+work = 2²⁵⁶ / (target + 1)</pre>
+    <p>Even the first Bitcoin block needed billions of tries on average, but checking it takes only one. The <dfn>work</dfn> of a chain is the sum over all its blocks. A node always follows the valid chain with the most work, not simply the longest one, because many easy blocks could be longer.</p>
+    <p>The network changes the target every 2016 blocks, so that a block takes about ten minutes, no matter how many computers take part. The header stores it in a short form with four bytes: one for the length and three for the first digits.</p>
+    <p>An attacker who wants to change an old block has to mine it and all blocks after it, while the others go on. With less than half of the power, the chance to catch up shrinks fast with each new block. But the hashes only protect the order of the data. They do not say whether the data is true.</p>
+    <h3>What is missing here</h3>
+    <p>This page explains the chain, the hashes and the work. It has no network, no coins and no signatures. It also does not judge what a blockchain is good for: all this trying costs a lot of energy, and a normal database is the better choice when somebody can be trusted.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::distributed::blockchain</code> with <code>BlockHeader</code>, <code>Target</code>, <code>mine</code> and <code>Chain</code>, <code>algorithms::distributed::merkle</code> with <code>root</code>, <code>prove</code> and <code>verify</code>, and <code>algorithms::distributed::forks</code> with <code>MiningRace</code></p>
+    <ul class="sources">
+      <li>Nakamoto, <a href="https://bitcoin.org/bitcoin.pdf">Bitcoin: A Peer-to-Peer Electronic Cash System</a>, 2008</li>
+      <li><a href="https://developer.bitcoin.org/reference/block_chain.html">Block chain</a> in the Bitcoin developer reference, with all fields of the header and the short form of the target</li>
+      <li>Bitcoin Core, <a href="https://github.com/bitcoin/bitcoin/blob/master/src/consensus/merkle.cpp">merkle.cpp</a>, with a comment on CVE-2012-2459, the problem with the repeated last hash</li>
+      <li>Decker and Wattenhofer, <a href="https://doi.org/10.1109/P2P.2013.6688704">Information propagation in the Bitcoin network</a>, 2013, on delays and forks</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

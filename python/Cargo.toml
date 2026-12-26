@@ -1,0 +1,26 @@
+[package]
+name = "dimension-python"
+version = "0.1.0"
+edition = "2024"
+authors = ["Dimension"]
+description = "The Python module `dimension`: algorithms and mathlib, callable from Python"
+license = "MIT"
+readme = "README.md"
+rust-version = "1.93"
+publish = false
+
+[lib]
+name = "dimension"
+crate-type = ["cdylib"]
+# The tests are in Python, in the folder tests.
+test = false
+doctest = false
+# rustdoc would mix up this library with the workspace of the same name.
+doc = false
+
+[dependencies]
+algorithms = { path = "../algorithms" }
+mathlib = { path = "../mathlib" }
+# One build works for Python 3.11 and all later versions. `experimental-inspect` writes the types
+# for editors.
+pyo3 = { version = "0.30", features = ["abi3-py311", "experimental-inspect"] }

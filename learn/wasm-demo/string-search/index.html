@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: String search</title>
+  <meta name="description" content="Find a word in a long text: trying every place, Knuth-Morris-Pratt, Horspool and Rabin-Karp, with every comparison shown and counted.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: String search</h1>
+  <p class="subtitle">Can you find a word without reading the whole text? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Slide</div>
+    <h2><span class="badge">1</span> Four ways to move the word</h2>
+    <p>The word slides along the text until all its letters fit. The simple way tries every place. In a normal text, the first letter is almost always wrong, so this is not bad. Choose “Worst case” to see its problem: now almost all letters fit at every place, and it compares them again and again.</p>
+    <p><dfn>Knuth-Morris-Pratt</dfn>, or KMP, never goes back in the text. When a letter does not fit, it knows the letters before it, because they were the same as in the word. So it knows how far the word can move. Try it with “DNA”: the light green letters are known to fit, so it does not compare them again.</p>
+    <p><dfn>Horspool</dfn> compares from the end of the word. If the letter of the text there is not in the word at all, the word can jump over it with its full length. Look at the letters without color at the end: it never looked at them. <dfn>Rabin-Karp</dfn> compares one number for each place, a <a href="../hash-table/">hash</a> of the letters, and looks at the letters only if the numbers are equal. The chart does not count the work for these numbers.</p>
+    <div class="demo" data-demo="string-search"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Tables</div>
+    <h2><span class="badge">2</span> Learn from the word first</h2>
+    <p>Two of the algorithms look at the word before they start, and write down a small table. For Knuth-Morris-Pratt, it says how many of the last letters fit again at the start of the word. For Horspool, it says how far the word moves for each letter above its end. Type another word and see how the tables change. A word that repeats itself has larger numbers in the first table.</p>
+    <p>The chart shows how many letters each algorithm compares for one letter of the text, with random letters. For Horspool, a longer word is easier to find than a short one, because the jumps are longer. This is even better with 26 letters. With only 2 letters, both are always near the end of the word, so the jumps stay short and a longer word does not help.</p>
+    <div class="demo" data-demo="string-search-tables"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Never ask the same question twice</h2>
+    <pre>text   GATAGATAGATT
+word   GATAGATT
+              ↑ does not fit
+
+GAT is known, and the word starts
+with GAT, so move by 4:
+
+text   GATAGATAGATT
+word       GATAGATT
+              ↑ go on here</pre>
+    <p>For Knuth-Morris-Pratt, the table says for each beginning of the word: how many letters at its end are also its start? In GATAGAT, it is three. This depends only on the word, so it is computed once. Each comparison then moves either the place in the text or the word forward. So there are at most two comparisons for each letter of the text.</p>
+    <p>For Horspool, the table says for each letter: how far is it from the end of the word, at its last place before the end? The word moves by this number, so that this letter is below the same letter of the text. For all other letters, it is the full length. Horspool is a simple form of the Boyer-Moore algorithm, which has a second table. Its worst case is as bad as the one of the simple way.</p>
+    <p>For Rabin-Karp, the letters are the digits of one large number. When the word moves by one, the first digit goes out and a new one comes in, so the next number takes only a few calculations. This is most useful to search for many words of the same length at once.</p>
+    <p>All four work on bytes, not on letters. In UTF-8, letters like é have two or more bytes, but the search still finds the right place, because no letter looks like the middle of another one. The places are counted in bytes.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::string_search</code> with <code>naive</code>, <code>knuth_morris_pratt</code>, <code>horspool</code>, <code>rabin_karp</code>, <code>borders</code>, <code>skips</code> and <code>search_watched</code>, which reports every comparison</p>
+    <ul class="sources">
+      <li>Knuth, Morris and Pratt, <a href="https://doi.org/10.1137/0206024">Fast pattern matching in strings</a>, 1977</li>
+      <li>Boyer and Moore, <a href="https://doi.org/10.1145/359842.359859">A fast string searching algorithm</a>, 1977</li>
+      <li>Horspool, <a href="https://doi.org/10.1002/spe.4380100608">Practical fast searching in strings</a>, 1980</li>
+      <li>Karp and Rabin, <a href="https://doi.org/10.1147/rd.312.0249">Efficient randomized pattern-matching algorithms</a>, 1987</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

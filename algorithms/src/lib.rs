@@ -1,0 +1,49 @@
+//! Classic algorithms of engineering, written from scratch.
+//!
+//! The crate has no dependencies and no `unsafe` code. Each module covers one topic, and each
+//! algorithm stands alone, so a project can take just the part that it needs. Data goes in and out
+//! as slices, vectors and small structs, without traits to implement first.
+//!
+//! | Module | What is inside |
+//! |---|---|
+//! | [`rendering`] | Path tracing, triangle rasterization, microfacet reflection |
+//! | [`images`] | JPEG encoder, filters and edges |
+//! | [`sound`] | Sampling, quantization and digital filters |
+//! | [`mechanics`] | Trusses in equilibrium, integrators for motion, adhesion |
+//! | [`fields`] | Electric and magnetic fields, waves, heat |
+//! | [`chance`] | Random numbers, distributions, confidence intervals, regression |
+//! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
+//! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
+//! | [`networks`] | IP packets, routing tables, congestion control |
+//! | [`distributed`] | SHA-256, Merkle trees, a blockchain, Raft |
+//! | [`circuits`] | Circuit simulation, programmable controllers, technical drawings |
+//! | [`linear`] | A small solver for the modules above |
+//!
+//! Each algorithm has a page that shows how it works, in the folder `learn/wasm-demo` of the
+//! repository.
+//!
+//! # Security
+//!
+//! The cryptography is here to be read. It gives the right answers, but it has no protection
+//! against attackers who measure time or memory. Use an audited library to protect real data.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+/// Runs the example of the README as a test.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
+pub mod chance;
+pub mod circuits;
+pub mod distributed;
+pub mod fields;
+pub mod images;
+pub mod language;
+pub mod linear;
+pub mod mechanics;
+pub mod networks;
+pub mod rendering;
+pub mod sound;
+pub mod structures;

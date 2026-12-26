@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: TCP</title>
+  <meta name="description" content="How TCP sends data safely over a network that loses packets, and how several senders share one link without talking to each other.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: TCP</h1>
+  <p class="subtitle">How can a network that loses data be reliable? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One connection</div>
+    <h2><span class="badge">1</span> Number it, wait for an answer, send it again</h2>
+    <p>Routers may drop packets at any time. <dfn>TCP</dfn> still delivers everything in order. It cuts the data into <dfn>segments</dfn> with numbers. For every segment, the receiver answers with the number that it is waiting for. If an answer says 5, all segments before 5 have arrived.</p>
+    <p>The sender does not wait for each answer. It has a <dfn>window</dfn>, which is the number of segments that may be on the way at the same time. Watch what happens after a loss: the same answer comes again and again. After three repeats, the sender knows enough and repeats the missing segment. If no answers come at all, a clock runs down, which is a <dfn>timeout</dfn>.</p>
+    <p>Set the losses to zero and move the other two sliders. In one round trip, the sender can only send one window. So a small window or a long way makes the connection slow, no matter how fast the cable is.</p>
+    <div class="demo" data-demo="tcp"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many connections</div>
+    <h2><span class="badge">2</span> Share a link without talking about it</h2>
+    <p>Nobody tells a sender how fast the network is. So it tries: the window grows by one segment in each round trip, until a queue somewhere is full and a segment gets dropped. Then the window becomes half as large. This gives the line the shape of saw teeth. It is called <dfn>congestion control</dfn>.</p>
+    <p>The second sender starts after 8 seconds and finds a link that is already full. Watch how both parts become equal, although the two never talk to each other. Then place the first sender three times as far away. It gets a smaller part, because it can only react once per round trip.</p>
+    <div class="demo" data-demo="tcp-sharing"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three rules for the window</h2>
+    <p>TCP Reno starts with one segment and grows fast. This part is called <dfn>slow start</dfn>, because it was slower than what came before it. When the window reaches half of the size where the last loss happened, it grows slowly:</p>
+    <pre>new answer, small window:
+  window = window + 1
+new answer, large window:
+  window = window + 1 / window
+the same answer three more times:
+  half = window / 2
+  send the missing segment again
+  window = half
+timeout:
+  half = window / 2
+  window = 1
+  wait twice as long next time</pre>
+    <p>Adding a little and dividing by two is fair. Imagine windows of 30 and 10. After a loss, they are 15 and 5, so the difference went from 20 to 10. Adding the same number to both does not change the difference. After a few losses, it is almost gone.</p>
+    <p>The timeout has to fit the network. The sender measures the round trip and waits for its average plus four times its usual change. A segment that was sent twice does not count, because nobody knows which copy the answer belongs to.</p>
+    <h3>What is simpler here</h3>
+    <p>This is a simulation with a list of events, not a real connection. Segments have numbers, while real TCP counts bytes. Connections do not open or close, each segment gets its own answer, and answers never wait in a queue. Modern systems use newer rules, such as CUBIC and BBR, and the receiver can also list what it got after a gap.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::networks::tcp</code> with <code>Sender</code>, <code>Receiver</code>, <code>Simulation</code> and <code>fairness</code></p>
+    <ul class="sources">
+      <li>Jacobson, <a href="https://doi.org/10.1145/52324.52356">Congestion avoidance and control</a>, 1988</li>
+      <li>Allman, Paxson and Blanton, <a href="https://www.rfc-editor.org/rfc/rfc5681">TCP Congestion Control</a>, RFC 5681, 2009</li>
+      <li>Paxson, Allman, Chu and Sargent, <a href="https://www.rfc-editor.org/rfc/rfc6298">Computing TCP's Retransmission Timer</a>, RFC 6298, 2011</li>
+      <li>Chiu and Jain, <a href="https://doi.org/10.1016/0169-7552(89)90019-6">Analysis of the increase and decrease algorithms for congestion avoidance in computer networks</a>, 1989, on why it is fair</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

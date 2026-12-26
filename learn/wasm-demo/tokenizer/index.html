@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: Tokenizer</title>
+  <meta name="description" content="Byte pair encoding step by step: how a text becomes the numbers that a language model reads, for every language and for emoji.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: Tokenizer</h1>
+  <p class="subtitle">How does a text become numbers? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Training</div>
+    <h2><span class="badge">1</span> Join what is often together</h2>
+    <p>A language model works with numbers, so somebody must cut a text into pieces and number them. Such a piece is a <dfn>token</dfn>. Single letters make long lists of numbers, and whole words miss every new word. <dfn>Byte pair encoding</dfn> finds a good size in between. Count which two neighbors are together most often, make them one token, and start again.</p>
+    <p>Watch how the frequent words grow together. The text gets shorter, and the list of tokens gets longer.</p>
+    <div class="demo" data-demo="tokenizer-train"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Use</div>
+    <h2><span class="badge">2</span> Every text has tokens</h2>
+    <p>The colored tokens are learned pieces, and the gray ones are single bytes. This tokenizer has only read English, so English texts need few tokens. Other languages work too, because every text is a row of bytes in the end. They just need more tokens. Most emoji have four bytes or more.</p>
+    <div class="demo" data-demo="tokenizer-encode"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Train, encode, decode</h2>
+    <p>A <dfn>byte</dfn> is a number from 0 to 255, and computers store every text as bytes. An English letter needs one byte, other letters need two to four. So the first 256 tokens are the bytes, and no text can surprise the tokenizer. Each training step adds one token:</p>
+    <pre>tokens = bytes of the text
+repeat
+  count every pair of neighbors
+  the most frequent pair becomes a new token
+  replace the pair everywhere in the text</pre>
+    <p>To <b>encode</b> a new text, join the pairs in the order of the training: the first learned pair first. The order matters, because later tokens are made of earlier ones.</p>
+    <p>A simple program looks through the whole text for each join, and long texts get slow. This one keeps the tokens in a <dfn>linked list</dfn>, where each token knows its neighbors, and the possible joins in a <dfn>heap</dfn>, which always gives the earliest one. One join changes only two neighbors. For <var>n</var> bytes, the work is about <var>n</var> · log <var>n</var> and not <var>n</var>².</p>
+    <p>To <b>decode</b>, put the bytes of all tokens one after the other. This always gives back exactly the same text.</p>
+    <p>The method was made for <a href="../compression/">compression</a>, in 1994. Large language models use tens or hundreds of thousands of tokens. Many of them first cut the text into words, so that a token never spans two of them. This page leaves that out.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::tokenizer</code> with <code>Tokenizer</code> (<code>train</code>, <code>encode</code>, <code>decode</code>), <code>Training</code> for single steps, and <code>Letters</code>, which gives every letter a number</p>
+    <ul class="sources">
+      <li>Gage, <a href="https://en.wikipedia.org/wiki/Byte-pair_encoding">Byte pair encoding</a>, 1994, with the example “aaabdaaabac” (Wikipedia)</li>
+      <li>Sennrich, Haddow and Birch, <a href="https://aclanthology.org/P16-1162/">Neural Machine Translation of Rare Words with Subword Units</a>, 2016, which brought the method to language models</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

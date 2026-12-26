@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Circuits and machines: Circuit simulation</title>
+  <meta name="description" content="Watch charges move through a divider, a filter, a ringing coil, a bridge and a rectifier, and see how each part writes its numbers into a system of equations.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Circuits and machines: Circuit simulation</h1>
+  <p class="subtitle">How does a computer know the voltage at each point of a circuit? <a href="../../index.html#circuits">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Slow motion</div>
+    <h2><span class="badge">1</span> Watch the current</h2>
+    <p>The dots move with the current, and the color of a wire shows its voltage. In this circuit, a source switches between 5 V and 0 V, a hundred times per second. You see it about 500 times slower. The coil and the capacitor pass the energy back and forth, so the voltage rings before it settles.</p>
+    <p>Change the parts while the circuit runs. The table shows that the currents fit together: what flows into a node also flows out.</p>
+    <div class="demo" data-demo="circuit"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Equations</div>
+    <h2><span class="badge">2</span> Each part leaves a stamp</h2>
+    <p>The unknowns are the voltages of all nodes, and the currents of the sources and coils. Each part adds a few numbers to the matrix, its <dfn>stamp</dfn>. The program does not need to understand the whole circuit. It goes through the list of parts once, and then solves the equations. The cells that change in this step are orange.</p>
+    <div class="demo" data-demo="circuit-matrix"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Modified nodal analysis</h2>
+    <p>Kirchhoff's rule says that the currents at each node add up to 0. A resistor between the nodes a and b carries the current (v<sub>a</sub> − v<sub>b</sub>) / R, so each node gives one linear equation for the voltages. A battery has no such formula. Its current becomes an extra unknown, and its voltage gives the extra equation. This is the “modified” part of <dfn>modified nodal analysis</dfn>, which SPICE and most other simulators use.</p>
+    <p>A capacitor needs time: its current is C times the change of its voltage. The code goes forward in short steps h. During one step, the change is (new − old) / h, so the capacitor behaves like a resistor with h / C ohms and a source that knows the old voltage. A coil works in the same way. The demo uses the <dfn>trapezoidal rule</dfn>, which takes the mean of the currents before and after the step. With half of the step, its error is a quarter.</p>
+    <p>A diode is not linear. The code replaces its curve by the tangent at a guess, solves the equations, and takes the result as the next guess, until nothing changes. This is <dfn>Newton's method</dfn>.</p>
+    <p>The equations are solved with <a href="../../mathlib/linear/#sec-lu">Gaussian elimination</a>. Real circuits have thousands of nodes, and almost all cells are 0. For them, a simulator uses sparse matrices.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::circuits::nodal</code> with <code>Circuit</code> (<code>step</code>, <code>settle</code>, <code>model</code>) and <code>Equations::stamp</code>, and <code>algorithms::linear::solve_in_place</code></p>
+    <ul class="sources">
+      <li>Ho, Ruehli and Brennan, <a href="https://doi.org/10.1109/TCS.1975.1084079">The Modified Nodal Approach to Network Analysis</a>, 1975</li>
+      <li>Nagel and Pederson, <a href="https://www2.eecs.berkeley.edu/Pubs/TechRpts/1973/22871.html">SPICE (Simulation Program with Integrated Circuit Emphasis)</a>, 1973</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,8 +1,9 @@
 //! The WASM module behind the pages that explain one algorithm each.
 //!
 //! It re-exports the JavaScript classes of [`collision`], [`physics`], [`kinematics`] and
-//! [`geometry`], and adds what only a visualizer needs: the order in which a query visits a tree,
-//! slices through a distance field, or a soft-body step that runs one iteration at a time.
+//! [`geometry`], binds the functions of [`algorithms`] by topic, and adds what only a visualizer
+//! needs: the order in which a query visits a tree, slices through a distance field, or a
+//! soft-body step that runs one iteration at a time.
 //! Everything calls the real library code, so a page cannot show something the library does not do.
 //!
 //! Build it with `just build-learn-wasm`; the pages are in `learn/wasm-demo`.
@@ -13,6 +14,7 @@ pub mod fluid;
 pub mod mesh;
 pub mod soft;
 pub mod stats;
+pub mod topics;
 pub mod winding;
 
 pub use collision::wasm::{Bvh, Dop, Shape};

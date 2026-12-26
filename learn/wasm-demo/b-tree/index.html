@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: B-trees</title>
+  <meta name="description" content="How the index of a database finds one of a million keys with three reads: a B+ tree with pages of 4096 bytes, page splits, range searches and the real bytes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: B-trees</h1>
+  <p class="subtitle">How does a database find one row in a million? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Pages</div>
+    <h2><span class="badge">1</span> A tree that grows at the top</h2>
+    <p>A database keeps its data on a disk, and a disk always reads a whole block at once. So the database divides everything into <dfn>pages</dfn> of the same size. A <dfn>B+ tree</dfn> is a search tree in which each node is one page with many keys. The bottom row has all keys in order. These pages are the <dfn>leaves</dfn>. The pages above are only signposts: they say which way to go.</p>
+    <p>Watch what happens when a page is full. It splits into two halves, and the page above gets a new signpost. If the page at the top is full too, a new one grows above it. So all leaves are always on the same level.</p>
+    <p>Now press “Find”: the search reads one page per level. Then press “Find all in between”: the leaves have links to the next leaf, so the search goes down only once.</p>
+    <div class="demo" data-demo="b-tree"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A million keys</div>
+    <h2><span class="badge">2</span> Three reads instead of fourteen</h2>
+    <p>This demo puts a million random keys into two trees: a B+ tree with pages of 4096 bytes, and a <a href="../balanced-tree/">balanced binary tree</a>. Then it searches for 200 keys and counts the pages of 4096 bytes that it has to read. The nodes of the binary tree are in pages too, but the next node is almost always in another page.</p>
+    <p>Below the chart is a real page of the tree, byte by byte. In the second picture, the numbers have base 16, so each byte has two digits. Click into the first picture, or use the slider, to see other parts. The gray part is free room for new keys.</p>
+    <div class="demo" data-demo="b-tree-disk"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Many keys per page, few levels</h2>
+    <pre>byte    content
+0       0 leaf, 1 signposts
+1       unused
+2–3     number of keys
+4–7     next leaf or first page
+8 …     keys, 4 bytes each
+2052 …  values or other pages</pre>
+    <p>For a page with signposts, bytes 4 to 7 and the other pages are the numbers of the pages below.</p>
+    <p>A page has room for 510 keys. So a page with signposts leads to up to 511 other pages. One level is enough for 510 keys, two levels for 260 000, and three levels for 133 million. When the pages are only half full, three levels are still enough for more than 16 million keys. Inside a page, a binary search finds the key without another read.</p>
+    <p>If a page gets less than half full because you remove keys, it takes a key from a neighbor. If the neighbor has none to give, the two become one page. This is the opposite of a split.</p>
+    <p>In the page above, a leaf stores a number for each key. In a database, this could be the place of the row on the disk. Real databases do more: they keep the upper pages in memory, write changes to a log first, so that a power failure does no harm, and let many people read and write at the same time.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>BPlusTree</code> in <code>algorithms::structures::b_plus_tree</code>, with <code>insert</code>, <code>get</code>, <code>remove</code>, <code>range</code> and <code>path</code>, which returns the pages that a search reads. All pages are in one <code>Vec&lt;u8&gt;</code>.</p>
+    <ul class="sources">
+      <li>Bayer and McCreight, <a href="https://doi.org/10.1007/BF00288683">Organization and maintenance of large ordered indexes</a>, 1972, the first B-tree</li>
+      <li>Comer, <a href="https://doi.org/10.1145/356770.356776">The ubiquitous B-tree</a>, 1979, which also explains the B+ tree</li>
+      <li>SQLite, <a href="https://www.sqlite.org/fileformat2.html#b_tree_pages">Database file format</a>, the pages of a real database, byte by byte</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

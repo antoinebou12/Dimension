@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Balanced trees</title>
+  <meta name="description" content="An AVL tree rotates its nodes to stay low, so a search needs only a few steps. See each rotation next to a tree that does not rotate.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Balanced trees</h1>
+  <p class="subtitle">How do you find one of a million names in 20 steps? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Rotate</div>
+    <h2><span class="badge">1</span> A tree that keeps itself low</h2>
+    <p>In a <dfn>search tree</dfn>, all smaller numbers are on the left of a number and all larger ones are on the right. So a search starts at the top and takes one step down per level. Here, both trees get the numbers 10, 20, 30 and so on. The second tree becomes a long line, and a search has to walk through all of it.</p>
+    <p>The first tree is an <dfn>AVL tree</dfn>. It never lets one side of a number get two levels higher than the other side. If that happens, it does a <dfn>rotation</dfn>: the number goes down and its neighbor takes its place. Use “Back” and “Next” to look at one rotation, or insert your own numbers. A click on a number puts it into the field.</p>
+    <div class="demo" data-demo="balanced-tree"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many numbers</div>
+    <h2><span class="badge">2</span> The order of the numbers must not matter</h2>
+    <p>With numbers in random order, a tree without rotations is not bad. It is only about twice as high as it has to be. Now press “Sorted”. This is a common case: names from a list, times, or numbers of orders. The plain tree gets one level for each number, and the AVL tree stays low.</p>
+    <div class="demo" data-demo="balanced-tree-size"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One rotation, and nothing gets out of order</h2>
+    <pre>    y                x
+   / \              / \
+  x   C     →      A   y
+ / \                  / \
+A   B                B   C</pre>
+    <p>The letters A, B and C are whole parts of the tree. Before and after the rotation, the order from left to right is the same: A, x, B, y, C. So it is still a search tree. But A is now one level higher, and C is one level lower. Only two links to children change, and one link from above.</p>
+    <p>If the part in the middle, B, is the high one, a single rotation does not help, because B stays at the same level. Then the tree first turns x and the top of B, and after that y. You can see such a double rotation if you insert 55 into the tree above.</p>
+    <p>Each node stores its height. After a change, the tree goes back up on the way that it came down, updates the heights, and rotates where it must. A new number needs two rotations at most. When you remove a number, there can be one or two on each level.</p>
+    <p>How high can an AVL tree get? The thinnest one with height h has a thinnest one of height h − 1 on one side and one of height h − 2 on the other. Such numbers grow like the Fibonacci numbers, and this gives at most about 1.44 · log₂ n levels for n numbers.</p>
+    <p>The tree does not store links as addresses in memory. All nodes are in one list, and a link is the index of a node with 4 bytes. If a number goes away, its place is used again for the next one.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>SearchTree</code> in <code>algorithms::structures::search_tree</code>, with <code>insert</code>, <code>get</code>, <code>remove</code>, <code>range</code> and <code>insert_watched</code>, which reports each rotation. For data on a disk, see <a href="../b-tree/">B-trees</a>. If you never need the order, a <a href="../hash-table/">hash table</a> is faster.</p>
+    <ul class="sources">
+      <li>Adelson-Velsky and Landis, <a href="https://zhjwpku.com/assets/pdf/AED2-10-avl-paper.pdf">An algorithm for the organization of information</a>, 1962</li>
+      <li>Morin, <a href="https://opendatastructures.org/">Open Data Structures</a>, a free book with other balanced trees</li>
+      <li>Sedgewick and Wayne, <a href="https://algs4.cs.princeton.edu/33balanced/">Balanced search trees</a>, a free online chapter</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

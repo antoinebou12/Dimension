@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Sorting</title>
+  <meta name="description" content="Insertion sort, heapsort, merge sort, quicksort and radix sort race on the same list, with every step counted and the real time measured.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Sorting</h1>
+  <p class="subtitle">What is the fastest way to put a list in order? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Race</div>
+    <h2><span class="badge">1</span> Five algorithms, one list</h2>
+    <p>Each step compares two bars or moves one bar. All five algorithms get the same bars and make their steps at the same time. Watch who is done first, and look at the chart for the total.</p>
+    <p>The order at the start matters. Press “Sorted”: now insertion sort and merge sort are done almost at once. Press “Reversed”, and insertion sort is by far the last. Radix sort always needs the same number of steps, and it never compares two bars. Some algorithms copy a bar before they put it in its place, so for a moment you can see it twice.</p>
+    <div class="demo" data-demo="sorting"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Speed</div>
+    <h2><span class="badge">2</span> The time in your browser</h2>
+    <p>Counting steps is not the whole story, because some steps take longer than others. This demo runs the same code on your computer and measures the time. The chart shows the time for one item. If a line is flat, a list with twice as many items takes twice as long. If it goes up, long lists are slow.</p>
+    <p>For random lists with a few items, insertion sort is a good choice. After that, its line goes up steeply. The gray line is the sorting function of the Rust library. Its authors optimized it for many years, so it is a good goal.</p>
+    <div class="demo" data-demo="sorting-speed"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Divide the work, or do not compare at all</h2>
+    <dl class="methods">
+      <div><dt>Insertion sort</dt><dd>Takes the next item and moves it to the left until the item before it is not larger. This is how many people sort cards in their hand.</dd></div>
+      <div><dt>Heapsort</dt><dd>Builds a <dfn>heap</dfn>: a tree where each item is at least as large as the two below it. So the largest one is on top. It goes to the end of the list, and the heap is repaired.</dd></div>
+      <div><dt>Merge sort</dt><dd>Sorts the left half and the right half first. Then it <dfn>merges</dfn> them: it always takes the smaller one of the two next items.</dd></div>
+      <div><dt>Quicksort</dt><dd>Picks one item, the <dfn>pivot</dfn>. Smaller items go to the left and larger ones to the right. Then it does the same with both parts.</dd></div>
+      <div><dt>Radix sort</dt><dd>Puts numbers on 256 piles by their last byte, collects them, and repeats that with the byte before. Each pass keeps the order of the pass before.</dd></div>
+    </dl>
+    <p style="margin-top: 0.75rem">Insertion sort compares each item with half of the items before it, which gives about n²/4 comparisons for a random list of n items. The next three cut the list into halves again and again. A list with n items can be cut log₂ n times, so they need about n · log₂ n comparisons. For a million items, that is 20 million instead of 250 billion.</p>
+    <p>No algorithm that compares items can need fewer than about n · log₂ n comparisons for every list. There are 1 · 2 · 3 · … · n possible orders, and each comparison rules out only half of them in the worst case. Radix sort gets around this limit because it looks at the digits.</p>
+    <p>The quicksort here gives parts with 16 items or fewer to insertion sort, because that is faster. If the pivots are bad too often, heapsort takes over. So no list can make it slow.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::sorting</code> with <code>insertion_sort</code>, <code>heapsort</code>, <code>merge_sort</code>, <code>quicksort</code>, <code>radix_sort</code> and <code>sort_watched</code>, which reports every step</p>
+    <ul class="sources">
+      <li>Hoare, <a href="https://doi.org/10.1093/comjnl/5.1.10">Quicksort</a>, 1962</li>
+      <li>Musser, <a href="https://doi.org/10.1002/(SICI)1097-024X(199708)27:8%3C983::AID-SPE117%3E3.0.CO;2-%23">Introspective sorting and selection algorithms</a>, 1997, about the change to heapsort</li>
+      <li>McIlroy, <a href="https://www.cs.dartmouth.edu/~doug/mdmspe.pdf">A killer adversary for quicksort</a>, 1999, which the tests use</li>
+      <li>Sedgewick and Wayne, <a href="https://algs4.cs.princeton.edu/20sorting/">Algorithms: Sorting</a>, a free online chapter</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

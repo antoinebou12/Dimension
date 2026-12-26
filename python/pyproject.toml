@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.17,<2"]
+build-backend = "maturin"
+
+[project]
+name = "dimension"
+description = "Classic engineering algorithms and linear algebra, written in Rust"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dynamic = ["version"]
+
+[tool.maturin]
+# Like `release`, but a panic in Rust becomes an exception and does not end Python.
+profile = "python"

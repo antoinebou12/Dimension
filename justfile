@@ -24,6 +24,7 @@ _set_geometry := "cd geometry && " + _rust
 _set_geometry_demo := "cd geometry/demo && " + _rust
 _set_pointsetregistration := "cd pointsetregistration && " + _rust
 _set_learn := "cd learn && " + _rust
+_set_algorithms := "cd algorithms && " + _rust
 
 # Default: build sequential (no extra features)
 build:
@@ -226,6 +227,20 @@ build-learn-wasm: _wasm-render-deps
 # Build and serve at http://localhost:3000
 wasm-learn-demo: build-learn-wasm
     node e2e/serve.mjs site 3000
+
+# Classic engineering algorithms without dependencies
+test-algorithms:
+    {{_set_algorithms}} cargo test
+
+bench-algorithms:
+    {{_set_algorithms}} cargo bench
+
+# Python module `dimension` (needs uv, https://docs.astral.sh/uv/). Builds it into python/.venv.
+build-python:
+    cd python && uv venv --allow-existing && uv pip install --reinstall . --config-setting build-args=--generate-stubs
+
+test-python: build-python
+    cd python && uv run --no-project python -m unittest discover -s tests
 
 # Geometry crate
 build-geometry: build

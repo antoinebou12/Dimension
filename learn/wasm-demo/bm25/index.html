@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: BM25</title>
+  <meta name="description" content="Full-text search with an inverted index and BM25: search a small collection of texts and see where every point comes from.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: BM25</h1>
+  <p class="subtitle">How does a search box know which text is best? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Search</div>
+    <h2><span class="badge">1</span> Points for every word</h2>
+    <p>Type some words. Each text gets points for each word that it contains, and the bars show them in the color of the word. <dfn>BM25</dfn> is the usual formula for these points in full-text search, for example in the search library Lucene. A rare word gives more points than a common one, more copies of a word give a bit more, and a long text gets a bit less.</p>
+    <p>Look at the text “Fish market”, which says “fish” nine times. Press “Count × rarity” and it wins, because plain counting falls for it. With BM25, a text with both words is better.</p>
+    <div class="demo" data-demo="bm25-search"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The two settings</div>
+    <h2><span class="badge">2</span> The tenth copy says little</h2>
+    <p>Drag the green dots. On the left, the plain count grows without end, but the curve of BM25 becomes flat. The setting <var>k</var><sub>1</sub> says how soon: at 0, only the first copy counts. On the right, the same copies are worth less in a longer text, because a long text has more words of every kind. The setting <var>b</var> says how much less: at 0, the length does not matter.</p>
+    <div class="demo" data-demo="bm25-curves"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Speed</div>
+    <h2><span class="badge">3</span> Do not read the texts</h2>
+    <p>Nobody reads all texts for each search. An <dfn>inverted index</dfn> stores a list for each word: which texts have it, and how often. A search opens only the lists of its words and adds up the points. At the end, a small <dfn>heap</dfn> keeps the best three texts, so the computer never sorts all of them.</p>
+    <div class="demo" data-demo="bm25-index"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Rarity times weight</h2>
+    <p>Take one word of the search. Its points have two factors:</p>
+    <div class="formulas">
+      <div class="formula">rarity = ln(1 + <span class="fraction"><span><var>N</var> − <var>n</var> + 0.5</span><span><var>n</var> + 0.5</span></span>)</div>
+      <div class="formula">weight = <span class="fraction"><span><var>f</var> · (<var>k</var><sub>1</sub> + 1)</span><span><var>f</var> + <var>k</var><sub>1</sub> · (1 − <var>b</var> + <var>b</var> · <var>L</var> / <var>A</var>)</span></span></div>
+    </div>
+    <p>The <b>rarity</b> compares the texts without the word with the texts that have it. A word that is nearly everywhere gets almost 0. The original formula has no “1 +”, and then very common words get negative points. The search library Lucene added the 1, and this page uses its version.</p>
+    <p>For the <b>weight</b>, first think of a text of average length. Then <var>L</var> / <var>A</var> = 1, and the weight is <var>f</var> · (<var>k</var><sub>1</sub> + 1) / (<var>f</var> + <var>k</var><sub>1</sub>). For one copy this is 1. For very many copies it comes close to <var>k</var><sub>1</sub> + 1, but never reaches it. A longer text makes the lower part of the fraction larger, so its copies count less.</p>
+    <p>The formula for the weight comes from Robertson and Zaragoza. The simple version, <dfn>TF-IDF</dfn>, multiplies the count of the word with ln(<var>N</var> / <var>n</var>). It has no limit for the copies and does not look at the length.</p>
+    <pre>for each word of the search
+  for each (text, count) in the list of the word
+    points[text] += rarity(word) × weight(count, length[text])
+for each text with points
+  if it beats the worst of the best k, take its place</pre>
+    <p>The search only compares letters. “Cat” does not find “cats”, and “car” does not find “bicycle”. Real search engines often cut off word endings, and many add <a href="../word-vectors/">word vectors</a> to find words that mean something similar.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::bm25</code> with <code>SearchIndex</code> (<code>add</code>, <code>search</code>, <code>explain</code>, <code>list</code>), <code>Scoring</code> (<code>rarity</code>, <code>weight</code>), <code>words</code> and <code>best</code></p>
+    <ul class="sources">
+      <li>Robertson and Zaragoza, <a href="https://doi.org/10.1561/1500000019">The Probabilistic Relevance Framework: BM25 and Beyond</a>, 2009</li>
+      <li>Apache Lucene, <a href="https://lucene.apache.org/core/9_9_0/core/org/apache/lucene/search/similarities/BM25Similarity.html">BM25Similarity</a>, with the rarity that is never negative and the usual settings 1.2 and 0.75</li>
+      <li>Elastic, <a href="https://www.elastic.co/blog/practical-bm25-part-2-the-bm25-algorithm-and-its-variables">Practical BM25: the algorithm and its variables</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: SHA-256</title>
+  <meta name="description" content="SHA-256 step by step: how a text of any length becomes a fingerprint of 256 bits, and why one changed letter changes everything.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: SHA-256</h1>
+  <p class="subtitle">How can 32 bytes stand for a whole book? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> Mix the text 64 times</h2>
+    <p>A <dfn>hash function</dfn> turns data of any length into a short fingerprint, called the <dfn>hash</dfn>. The same data always gives the same hash. But nobody knows a practical way to find data for a given hash, or two texts with the same one. SHA-256 is such a function, and its hashes have 256 bits.</p>
+    <p>Type a text and watch. First, the text is filled up to blocks of 64 bytes. Then each block becomes 64 <dfn>words</dfn> of 32 bits, one for each <dfn>round</dfn>. A round mixes one word into the eight words a to h. The small squares are bits, and a filled one is a 1.</p>
+    <div class="demo" data-demo="sha256"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Avalanche</div>
+    <h2><span class="badge">2</span> One letter changes everything</h2>
+    <p>The two texts differ in one letter, which is a single bit here. Play the rounds and watch the right picture. The difference starts small, then it spreads to all words. At the end, about half of all bits differ, as if the texts had nothing in common. This is the <dfn>avalanche effect</dfn>.</p>
+    <p>Edit both texts, or let the button pick a letter. The last two numbers come from a larger test: they turn around each bit of the first text, one at a time, and count the changed bits of the hash.</p>
+    <div class="demo" data-demo="sha256-avalanche"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Turn, choose, add</h2>
+    <p>The rounds only use simple steps: turn the bits of a word in a circle, combine them bit by bit, and add without the carry at the top. Here ⋙ means turning to the right, and ⊕ gives a 1 where two bits differ:</p>
+    <pre>S₁ = e⋙6 ⊕ e⋙11 ⊕ e⋙25
+S₀ = a⋙2 ⊕ a⋙13 ⊕ a⋙22
+choose = where e has a 1: f
+         where it has a 0: g
+most = what two of a, b, c say
+t = h + S₁ + choose + K + W
+new e = d + t
+new a = t + S₀ + most</pre>
+    <p>Each step alone is easy to undo. Together they are hard, because every round mixes sums, whose carries go from bit to bit, with choices, which depend on other bits. The constants K come from the cube roots of the first 64 primes: they are the first 32 bits behind the point. Everyone can compute them again, so it would be hard to hide a trick in them.</p>
+    <p>The end of the last block holds the length of the text. The result of one block is the start for the next one, so a file of any size only needs these eight words of memory.</p>
+    <h3>For learning only</h3>
+    <p>This code shows how SHA-256 works. Real security needs a library that experts have <dfn>audited</dfn>, which means tested for mistakes and leaks. Also, never store passwords with plain SHA-256: it is so fast that an attacker can try billions of them. There are slow functions for that purpose.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::distributed::sha256</code> with <code>digest</code>, <code>Sha256</code>, <code>padding</code>, <code>message_schedule</code>, <code>round</code> and <code>compress</code></p>
+    <ul class="sources">
+      <li>National Institute of Standards and Technology, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">Secure Hash Standard</a>, FIPS 180-4, 2015</li>
+      <li>Eastlake and Hansen, <a href="https://www.rfc-editor.org/rfc/rfc6234">US Secure Hash Algorithms</a>, RFC 6234, 2011, with code in C</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

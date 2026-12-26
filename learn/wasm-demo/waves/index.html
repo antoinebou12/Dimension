@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fields and waves: Waves</title>
+  <meta name="description" content="A tank of water with two sources, slits, a lens and a moving source. Measure where waves add up, how they turn, and which tones are in a string.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Fields and waves: Waves</h1>
+  <p class="subtitle">How can two waves add up to nothing? <a href="../../index.html#fields">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Water</div>
+    <h2><span class="badge">1</span> A tank from above</h2>
+    <p>You look down on water, 30 cm wide and 16 cm high, in slow motion. Waves pass through each other and their heights add up. This is called <dfn>interference</dfn>: two crests make a higher one, and a crest and a trough cancel. The curve on the right shows how strong the waves are on average, and the orange dots show where a formula expects the strong bands.</p>
+    <p>Try the other scenes. In slower water, waves turn. This is <dfn>refraction</dfn>, and it is how a lens works. A source that moves makes short waves in front of it and long ones behind it, which is the <dfn>Doppler effect</dfn>. You can also draw your own walls.</p>
+    <div class="demo" data-demo="waves"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Strings</div>
+    <h2><span class="badge">2</span> Many tones in one string</h2>
+    <p>A string can swing as a whole, in two halves, in three thirds, and so on. Each of these is a <dfn>standing wave</dfn> with its own tone, and tone 3 swings three times as fast as tone 1. If you pluck a string, you hear many of them together. Drag the string to pluck it. If your finger is at one third, tones 3, 6 and 9 are missing.</p>
+    <div class="demo" data-demo="waves-string"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Look at your neighbors</h2>
+    <p>The tank is a grid with one height <i>u</i> per square millimeter. A point that is lower than its neighbors gets pulled up, and a point that is higher gets pulled down. This is the <dfn>wave equation</dfn>. The pull changes the speed of the point, so the program needs the heights of the last two steps:</p>
+    <pre>edges = left + right + up + down
+pull  = (4 edges + corners − 20 u) / 6
+u_new = 2 u − u_old + (c h / d)² · pull</pre>
+    <p>Here <i>c</i> is the speed of the waves, <i>h</i> the length of a step and <i>d</i> the size of a cell. A wave must not run too far in one step, or the numbers explode. With this pull, the limit is 0.87 cells per step, and the tank uses 0.8. The corners matter too: without them, waves along the grid are slower than diagonal ones, and the bright bands end up about 2% off.</p>
+    <p>A cell with <i>c</i> = 0 is a wall, and a slower cell is shallow water or glass. Outside of the picture, 50 more cells on each side brake the waves a little more with each cell. This works like a beach, and hardly anything comes back.</p>
+    <p>The numbers are measured in the tank. For the bands, the program takes the mean of <i>u</i>² on the dashed line. The first bright band is where the ways from the two sources differ by one wavelength. The law of Snell compares the angles and speeds behind and before the edge, and the law of Doppler needs the speed <i>v</i> and the frequency <i>f</i> of the source:</p>
+    <pre>sin(behind) / sin(before) = c₂ / c₁
+wavelength in front = (c − v) / f</pre>
+    <p>In this tank all waves have the same speed. In real water, it also depends a little on the wavelength.</p>
+    <p>The string uses the same rule in one dimension. There, exactly one point per step is allowed, and then the rule is not an approximation: the string is right at all points. How the Fourier transform splits a signal into its tones is on the page <a href="../../mathlib/transforms/">Transforms</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::fields::waves</code> with <code>Tank</code>, <code>TightString</code>, <code>bright_places</code>, <code>refracted_angle</code>, <code>doppler_wavelength</code>, <code>peaks</code> and <code>wavelength</code></p>
+    <ul class="sources">
+      <li>H. P. Langtangen and S. Linge, <a href="https://hplgit.github.io/fdm-book/doc/pub/wave/pdf/wave-4print.pdf">Finite difference methods for wave equations</a> (PDF)</li>
+      <li><a href="https://en.wikipedia.org/wiki/Nine-point_stencil">Nine-point stencil</a> on Wikipedia, about the corners</li>
+      <li><a href="https://en.wikipedia.org/wiki/Ripple_tank">Ripple tank</a> on Wikipedia, the same experiments with real water</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

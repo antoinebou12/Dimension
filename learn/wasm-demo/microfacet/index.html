@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Rough mirrors</title>
+  <meta name="description" content="Physically based reflection sees each surface as many tiny mirrors. Roughness and metalness are enough for gold, plastic and chalk.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Rough mirrors</h1>
+  <p class="subtitle">Why does gold look different from yellow plastic? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Material</div>
+    <h2><span class="badge">1</span> Three numbers for a material</h2>
+    <p>Games and films describe most surfaces with a color, a <dfn>roughness</dfn> and a <dfn>metalness</dfn>. Make the ball rougher, and watch how the bright spot of the lamp gets wide and dim. A metal reflects light in its own color. Plastic reflects only 4% if you look straight at it, always in white, and the rest gets its color inside of the material. Click the small balls to compare them, and drag the large one to move the lamp.</p>
+    <div class="demo" data-demo="microfacet"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Tiny mirrors</div>
+    <h2><span class="badge">2</span> Look closer</h2>
+    <p>The model says that a surface is made of mirrors that are too small to see. They are called <dfn>microfacets</dfn>, and roughness makes their slopes steeper. Drag the round dot to move the light. Some of it hits a second mirror, and the formula gives up on this light, so less than 100% comes back. The curve on the right is long where the surface looks bright: a rough surface looks brightest from a flatter direction than a perfect mirror.</p>
+    <div class="demo" data-demo="microfacet-lobe"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three factors</h2>
+    <p>A mirror sends light from the direction l into the direction v only if it points exactly between both. This direction is h, the <dfn>half vector</dfn>. So count the mirrors that point there:</p>
+    <pre>reflection = D(h) · G(l, v) · F(v · h) / (4 (n · l) (n · v))
+
+D  how many mirrors point along h        a² / (π ((n · h)² (a² − 1) + 1)²)
+G  how many of them are not hidden       1 / (1 + Λ(l) + Λ(v))
+F  how well one mirror reflects          f + (1 − f) (1 − v · h)⁵</pre>
+    <p>D is the distribution of Trowbridge and Reitz, better known as <dfn>GGX</dfn>. The slopes in the left picture are random numbers from it. Its width a is the square of the roughness. Compared to a bell curve, it has more steep mirrors, which gives highlights a soft glow. G is Smith's formula for mirrors that hide others from the light or from the eye. F is Schlick's short form of Fresnel's equations: f is the reflection when you look straight at the surface, and along the surface, everything becomes a mirror.</p>
+    <p>For the sky, the light comes from everywhere. So the program picks random mirrors, and only ones that the eye can see. This is <dfn>sampling of visible normals</dfn>. There is a neat trick for it: stretch the rough surface until it is a half ball, pick a mirror there, and squeeze it back. Then almost everything in the formula cancels out, and a few samples are enough.</p>
+    <p>A good test is the <dfn>white furnace</dfn>: put a perfectly white thing into even, white light. No surface may send back more light than it gets. The first number under the second demo is this test, with perfect mirrors. The missing part is the light that hits more than one mirror. For the roughest surface and light from above, more than half is missing, so good renderers add this light again.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::microfacet</code> with <code>Surface</code>, <code>distribution</code>, <code>visible_from</code>, <code>visible_from_both</code>, <code>schlick</code>, <code>sample_mirror</code>, <code>chance_of</code>, <code>sample_slope</code> and <code>Profile</code></p>
+    <ul class="sources">
+      <li>Walter, Marschner, Li and Torrance, <a href="https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.html">Microfacet models for refraction through rough surfaces</a>, 2007</li>
+      <li>Heitz, <a href="https://jcgt.org/published/0003/02/03/">Understanding the masking-shadowing function in microfacet-based BRDFs</a>, 2014</li>
+      <li>Dupuy and Benyoub, <a href="https://arxiv.org/abs/2306.05044">Sampling visible GGX normals with spherical caps</a>, 2023</li>
+      <li>Burley, <a href="https://media.disneyanimation.com/uploads/production/publication_asset/48/asset/s2012_pbs_disney_brdf_notes_v3.pdf">Physically based shading at Disney</a>, 2012, about roughness and metalness</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

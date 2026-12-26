@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: Word vectors</title>
+  <meta name="description" content="Words as arrows: word2vec learns in your browser which words are similar, only from their neighbors.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: Word vectors</h1>
+  <p class="subtitle">How does a computer know that a dog is like a cat? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Training</div>
+    <h2><span class="badge">1</span> Similar neighbors, similar arrows</h2>
+    <p>Every word gets an arrow: a row of 16 numbers, random at first. Then the computer reads sentences and moves the arrows. It never learns what a word means. It only sees which words are close to each other in a sentence. Words with the same neighbors, like “dog” and “cat”, end up with nearly the same direction.</p>
+    <p>The sentences come from four simple rules, for example “the”, an animal, “sleeps” or “runs”, “in the”, a place. So the groups are much clearer than in real texts. Click a word to see which ones are most similar.</p>
+    <div class="demo" data-demo="word-vectors-train"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">2</span> Pull and push</h2>
+    <p>The training takes two words that are neighbors in a sentence, like “dog” and “runs”, and pulls their arrows together. If it only pulled, all arrows would soon point the same way. So it also picks some <dfn>random words</dfn> and pushes them away. Drag the tips of the arrows, or press “Keep going”.</p>
+    <div class="demo" data-demo="word-vectors-pair"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Counting</div>
+    <h2><span class="badge">3</span> The table behind the arrows</h2>
+    <p>The same is possible without training. Count for each word which neighbors it has, and compare each count with what chance would give. Each row of the table is already an arrow, just a long one. Look at the rows of “cat”, “dog”, “horse” and “cow”: they are nearly the same.</p>
+    <div class="demo" data-demo="word-vectors-counts"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Tell neighbors from strangers</h2>
+    <p>This training is called <dfn>skip-gram with negative sampling</dfn> and is part of the program word2vec. It asks one question again and again: are these two words real neighbors? The answer is a probability, computed from the dot product of both arrows:</p>
+    <div class="formulas">
+      <div class="formula"><var>p</var> = <var>σ</var>(<var>a</var> · <var>b</var>) = <span class="fraction"><span>1</span><span>1 + e<sup>−<var>a</var> · <var>b</var></sup></span></span></div>
+    </div>
+    <p>For a real pair, <var>p</var> should be 1, and for a random word 0. The error tells how far to move. Each arrow moves in the direction of the other one, or against it:</p>
+    <div class="formulas">
+      <div class="formula"><var>b</var> ← <var>b</var> + <var>η</var> · (1 − <var>p</var>) · <var>a</var> &emsp; for the real neighbor</div>
+      <div class="formula"><var>r</var> ← <var>r</var> − <var>η</var> · <var>p</var> · <var>a</var> &emsp; for a random word</div>
+    </div>
+    <p>Here <var>η</var> is the step size. The word <var>a</var> gets the sum of the same pulls and pushes. Every word has two arrows, one for its role in the middle and one as a neighbor. The picture shows the first one. Random words are drawn by their count to the power of 3/4, so that rare words get a turn, too. The paper also skips some of the very common words like “the” to save time. With 33 words, this page does not need that.</p>
+    <p>The arrows have 16 numbers, but a screen has two directions. The picture is a <dfn>projection</dfn>: it looks at the arrows from the side where they are spread out the most.</p>
+    <h3>Compared with chance</h3>
+    <p>“The” is a neighbor of nearly every word, so its counts say little. The table divides each count by what you would expect if all words were mixed at random. The logarithm of this is called <dfn>pointwise mutual information</dfn>. Negative values become 0.</p>
+    <p>Real word vectors have a few hundred numbers and learn from billions of words. The page about <a href="../../mathlib/recommendation/">recommendations</a> searches in ready vectors for whole texts, and a <a href="../language-model/">language model</a> learns its own arrows as its first layer.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::word_vectors</code> with <code>SkipGram</code>, <code>compare</code>, <code>cosine</code>, <code>nearest</code>, <code>count_neighbors</code>, <code>positive_mutual_information</code> and <code>widest_view</code></p>
+    <ul class="sources">
+      <li>Mikolov et al., <a href="https://arxiv.org/abs/1310.4546">Distributed Representations of Words and Phrases and their Compositionality</a>, 2013, with negative sampling</li>
+      <li>Jurafsky and Martin, <a href="https://web.stanford.edu/~jurafsky/slp3/">Speech and Language Processing</a>, with a chapter about embeddings</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

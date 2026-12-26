@@ -1,0 +1,25 @@
+[package]
+name = "algorithms"
+version = "0.1.0"
+edition = "2024"
+authors = ["Dimension"]
+description = "Classic engineering algorithms from scratch: rendering, images, sound, mechanics, fields, statistics, data structures, networks, distributed systems and circuits, without dependencies"
+license = "MIT"
+repository = "https://github.com/antoinebou12/Dimension"
+readme = "README.md"
+keywords = ["algorithms", "education", "data-structures", "graphics", "networking"]
+categories = ["algorithms", "science"]
+rust-version = "1.93"
+
+# Nothing here on purpose: every algorithm is written out, so that you can read it and reuse it.
+[dependencies]
+
+[lib]
+bench = false
+
+[dev-dependencies]
+criterion = "0.8"
+
+[[bench]]
+name = "algorithms"
+harness = false

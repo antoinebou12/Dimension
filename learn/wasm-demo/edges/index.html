@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Images: Filters and edges</title>
+  <meta name="description" content="Image filters compute each pixel from its neighbors. Blur, median and Sobel filters, and the edge detector of Canny step by step.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Images: Filters and edges</h1>
+  <p class="subtitle">How does a computer find the outline of things in a picture? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Filters</div>
+    <h2><span class="badge">1</span> Each pixel asks its neighbors</h2>
+    <p>A <dfn>filter</dfn> slides a small square over the picture. Each new pixel is a mixture of the old pixels under the square, and the weights of this mixture are called the <dfn>kernel</dfn>. The Gaussian blur smears the black and white dots, but it cannot remove them. The median takes the middle value instead, and the dots are gone. Click a pixel on the left to see its numbers.</p>
+    <div class="demo" data-demo="edges"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Edges</div>
+    <h2><span class="badge">2</span> From a picture to thin lines</h2>
+    <p>An <dfn>edge</dfn> is a place where the brightness changes fast. The detector of John Canny finds edges in five steps. Go through them on the left. Then move the high threshold up and watch how whole lines disappear at once, because a line needs at least one strong pixel.</p>
+    <div class="demo" data-demo="edges-canny"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A weighted sum, and a chain of decisions</h2>
+    <p>For a kernel K, the new pixel is a sum over the square around it. This is called a <dfn>convolution</dfn>. Strictly speaking, a convolution also turns the kernel by 180°, which changes nothing for a symmetric one.</p>
+    <pre>new(x, y) = Σ K(i, j) · old(x + i, y + j)</pre>
+    <p>The kernel of a Gaussian blur is a column times a row. So one pass across and one pass down give the same result. A square of 9 × 9 pixels then needs 18 multiplications for each pixel instead of 81. Such a kernel is called <dfn>separable</dfn>.</p>
+    <p>The two <dfn>Sobel</dfn> kernels compare the pixels on both sides. With the change to the right gx and the change down gy, the strength of an edge is √(gx² + gy²), and the direction (gx, gy) points across the edge.</p>
+    <pre>smooth   = blur(picture)
+gx, gy   = sobel(smooth) / 8             change of brightness per pixel
+strength = √(gx² + gy²)
+thin     = strength where it is larger than both neighbors across the edge
+strong   = thin ≥ high,  weak = low ≤ thin &lt; high
+edges    = strong, and every weak pixel that a chain connects to a strong one</pre>
+    <p>One threshold alone does not work well. A high one breaks lines into pieces, and a low one keeps the noise. Two thresholds together keep long lines complete. This step is called <dfn>hysteresis</dfn>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::filters</code> with <code>filter</code>, <code>filter_twice</code>, <code>box_line</code>, <code>gaussian_line</code>, <code>median</code> and <code>SOBEL</code>, and <code>algorithms::images::edges</code> with <code>find_edges</code>, <code>Gradient</code>, <code>thin_lines</code> and <code>link_edges</code></p>
+    <ul class="sources">
+      <li>Canny, <a href="https://doi.org/10.1109/TPAMI.1986.4767851">A computational approach to edge detection</a>, 1986</li>
+      <li>Fisher and others, <a href="https://homepages.inf.ed.ac.uk/rbf/HIPR2/filtops.htm">Digital filters</a> and <a href="https://homepages.inf.ed.ac.uk/rbf/HIPR2/canny.htm">Canny edge detector</a>, with example pictures</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

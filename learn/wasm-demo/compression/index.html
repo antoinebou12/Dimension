@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Compression</title>
+  <meta name="description" content="How simple compression works: watch a Huffman tree grow, see how LZ77 copies repeated words, and compare the coders on texts, pictures and random bytes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Compression</h1>
+  <p class="subtitle">How can a file get smaller without losing anything? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Huffman codes</div>
+    <h2><span class="badge">1</span> Short codes for frequent letters</h2>
+    <p>Normally, each letter of a text takes 8 bits. <dfn>Huffman coding</dfn> gives frequent letters shorter codes and rare letters longer ones. To find the best codes, it counts the letters. Then it joins the two rarest ones into a group, again and again, until only one group is left. So rare letters end up deep in the tree.</p>
+    <p>Watch the tree grow, or go step by step with “Next”. The level of a letter in the tree is the length of its code. Then type your own text. The more often one letter comes, the shorter its code gets.</p>
+    <p>The <dfn>entropy</dfn> is the limit: no code for single letters needs fewer bits on average if it knows only how frequent they are. Huffman codes need at most one bit per letter more. A real file also has to store the table of the codes, so a very short text does not get smaller.</p>
+    <div class="demo" data-demo="compression-huffman"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">LZ77</div>
+    <h2><span class="badge">2</span> Do not write the same thing twice</h2>
+    <p>The second idea looks at whole pieces. If the next letters were already there before, <dfn>LZ77</dfn> does not write them again. It writes two numbers: how far to go back, and how many letters to copy from there. The name comes from Lempel and Ziv, who published it in 1977.</p>
+    <p>Follow the steps, then move the pointer over a blue part to see where it comes from. Change the text and watch the size. A short copy would take more room than the letters, so a copy has at least 4 letters here. Try “One letter” too: a copy can even be longer than the way back.</p>
+    <div class="demo" data-demo="compression-lz77"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Comparison</div>
+    <h2><span class="badge">3</span> Every coder needs a pattern</h2>
+    <p>Now four coders get the same file. <dfn>Run-length encoding</dfn> is the simplest one: it writes “190, 64 times” instead of 64 equal bytes. The last one uses LZ77 first and then Huffman codes for the result. This is the idea of ZIP files and PNG pictures. Their real format, called DEFLATE, is more clever: it has separate codes for lengths and distances, so its files are smaller than the ones here.</p>
+    <p>Each picture shows the bytes of a file as gray squares. In a well packed file, you see no pattern any more. Choose “Random bytes” to see all of them fail. Then damage a byte: a single wrong byte can change many letters after it.</p>
+    <div class="demo" data-demo="compression-compare"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Count, look back, pack</h2>
+    <pre>H = −Σ pᵢ · log₂ pᵢ   (the entropy)
+
+letter  share  best length  code
+  a      1/2        1        0
+  b      1/4        2        10
+  c      1/8        3        110
+  d      1/8        3        111</pre>
+    <p>A letter with share p says log₂(1/p) bits: if it is half of the text, one bit is enough. The entropy H is the average of that. When all shares are 1/2, 1/4, 1/8 and so on, as in this table, Huffman codes reach the limit exactly.</p>
+    <p>No code is the start of another code. So the decoder needs no separators: it reads bits until they are a complete code. It also has to know the codes. Many trees give codes of the same lengths, so both sides agree on one of them: the codes of each length are simply numbered in order. These are <dfn>canonical</dfn> codes. Then the file only has to store the length of each code.</p>
+    <p>LZ77 must find earlier copies fast. It keeps, for each group of four letters, a list of the places where this group was before. So it compares the text only at these places and takes the longest match. It looks back at most 32 768 bytes. The decoder is much simpler, because it only copies.</p>
+    <p>A file from somewhere else can be damaged, or somebody can have changed it on purpose. So the decoders check every number before they use it. A copy that goes back before the start of the text gives an error.</p>
+    <p>All methods on this page are <dfn>lossless</dfn>: you get back every byte. For photos, <a href="../jpeg/">JPEG</a> uses run lengths and Huffman codes too, but first it throws away details that nobody sees.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::compression</code> with <code>entropy</code>, and the modules <code>run_length</code>, <code>huffman</code> and <code>lz77</code>. Each one has <code>encode</code> and <code>decode</code>.</p>
+    <ul class="sources">
+      <li>Huffman, <a href="https://doi.org/10.1109/JRPROC.1952.273898">A method for the construction of minimum-redundancy codes</a>, 1952</li>
+      <li>Ziv and Lempel, <a href="https://doi.org/10.1109/TIT.1977.1055714">A universal algorithm for sequential data compression</a>, 1977</li>
+      <li>Shannon, <a href="https://doi.org/10.1002/j.1538-7305.1948.tb01338.x">A mathematical theory of communication</a>, 1948, about entropy</li>
+      <li>Deutsch, <a href="https://www.rfc-editor.org/rfc/rfc1951.html">DEFLATE compressed data format specification</a>, 1996, the format inside ZIP and PNG</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

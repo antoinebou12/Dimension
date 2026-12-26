@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signals and noise: Digital sound</title>
+  <meta name="description" content="Turn a wave into numbers, hear what goes wrong above half of the sampling rate, and drag a filter while you look at its poles and zeros.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Signals and noise: Digital sound</h1>
+  <p class="subtitle">How do numbers store a sound, and how do you take a tone out again? <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Samples</div>
+    <h2><span class="badge">1</span> Dots on a wave</h2>
+    <p>A computer stores a sound as <dfn>samples</dfn>: it measures the height of the wave at fixed times, here 8,000 times in a second. The tone rises. Up to 4,000 Hz, the dots describe the blue wave and no other one. Above this limit, a slower orange wave goes through the same dots, and this one is what you hear. The effect is called <dfn>aliasing</dfn>. Listen to the rising tone: half of the time, it falls.</p>
+    <p>Each sample is also rounded to a step. With 4 bits there are 16 steps, and the dots miss the wave a little. This error sounds like noise. Each extra bit makes the noise about 6 decibels quieter. The chart compares the measured distance with the rule.</p>
+    <div class="demo" data-demo="filters"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Filters</div>
+    <h2><span class="badge">2</span> Drag the corner</h2>
+    <p>A <dfn>filter</dfn> makes some tones quieter or louder. This sound has two tones, and the low-pass filter keeps the slow one. Drag the green dot sideways to move the corner, and upward for a higher quality q, which lifts the corner. At −20 decibels, a wave has a tenth of its height.</p>
+    <p>The round picture explains the curve. Each tone is a point on the circle, from 0 Hz at the right to 8,000 Hz at the left. Close to a <dfn>pole</dfn>, tones get louder. Close to a <dfn>zero</dfn>, they get quieter. Raise q and watch the poles move to the circle. If they reached it, the filter would ring forever.</p>
+    <div class="demo" data-demo="filters-response"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A mix of the last few samples</h2>
+    <p>The first four filters are all a <dfn>biquad</dfn>. It mixes the last three samples x with its own last two results y:</p>
+    <pre>y[n] = b₀ x[n] + b₁ x[n−1] + b₂ x[n−2] − a₁ y[n−1] − a₂ y[n−2]</pre>
+    <p>Only the five factors differ. They come from the “Audio EQ Cookbook”, which turns the frequency and the quality into factors. The code needs only two numbers of memory: it stores what the current sample adds to the next two results.</p>
+    <p>The <dfn>windowed sinc</dfn> filter has no feedback. The perfect low-pass filter is the curve sin(x)/x, which never ends. So the code cuts it off after some hundred factors and fades out both ends. It works harder for each sample, but its curve is much steeper: tones above the corner get about 74 decibels quieter. It also delays all tones by the same time, which you can see in the wave.</p>
+    <p>To see which tones a sound has, use the <a href="../../mathlib/transforms/">Fourier transform</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::sound::sampling</code> with <code>sine</code>, <code>alias</code>, <code>quantize</code> and <code>signal_to_noise</code>, and <code>algorithms::sound::filters</code> with <code>Biquad</code>, <code>windowed_sinc</code> and <code>finite_filter</code></p>
+    <ul class="sources">
+      <li>Bristow-Johnson, <a href="https://www.w3.org/TR/audio-eq-cookbook/">Audio EQ Cookbook</a></li>
+      <li>Smith, <a href="https://www.dspguide.com/ch16.htm">The Scientist and Engineer's Guide to Digital Signal Processing, chapter 16</a>, about windowed sinc filters, and <a href="https://www.dspguide.com/ch3/2.htm">chapter 3</a>, about sampling</li>
+      <li>Bennett, <a href="https://doi.org/10.1002/j.1538-7305.1948.tb01340.x">Spectra of quantized signals</a>, 1948</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

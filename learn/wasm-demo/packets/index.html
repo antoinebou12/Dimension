@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: Packets</title>
+  <meta name="description" content="Every byte of a network packet, with the headers of Ethernet, IPv4, UDP and TCP, and how checksums notice a changed bit.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: Packets</h1>
+  <p class="subtitle">What really goes over the cable? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Byte by byte</div>
+    <h2><span class="badge">1</span> A short text and its headers</h2>
+    <p>A network sends data in small pieces, called <dfn>packets</dfn>. Each part of the network puts its own <dfn>header</dfn> in front of the data, like an envelope inside of an envelope. The picture shows all bytes as two <dfn>hexadecimal</dfn> digits, which count from 0 to f. Step through the fields to see what they mean, or click a byte.</p>
+    <p>Then break something: click a bit to turn it around, and watch which checks notice. A changed port only disturbs the UDP checksum and the frame check. A changed address disturbs all three. Edit the text, and the lengths and checksums follow.</p>
+    <div class="demo" data-demo="packets"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Checksum</div>
+    <h2><span class="badge">2</span> Add, carry around, turn around</h2>
+    <p>IPv4, UDP and TCP use the same <dfn>checksum</dfn>. The sender adds all pairs of bytes as 16-bit numbers. If the sum needs a 17th bit, this <dfn>carry</dfn> comes around and is added at the low end. At the end, every bit is turned around, from 0 to 1 and from 1 to 0.</p>
+    <p>Now test it like the receiver, who adds the same words with the checksum inside. The sum is ffff, which is all ones, so the result is zero. Swap two words, and the sum stays the same. This is a weak point of the checksum: it does not see the order.</p>
+    <div class="demo" data-demo="packets-checksum"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One header after the other</h2>
+    <p>A program reads a packet from the outside to the inside. Each header says what comes next and how long it is. Nothing is copied: the program only moves the start of what it looks at.</p>
+    <pre>Ethernet  type 0x0800  → IPv4
+IPv4      protocol 17  → UDP
+UDP       port 7       → a program
+data      the rest</pre>
+    <p>Bytes from a network can be anything. So before each step, the program tests three things: are there enough bytes for the header, do the lengths fit into each other, and does the checksum match? Only then may it use the numbers.</p>
+    <p>The checksum of UDP and TCP also covers a <dfn>pseudo header</dfn>: both addresses, the protocol and the length. These are never sent a second time, but both sides know them. So a packet that a wrong address brought to the wrong computer does not pass.</p>
+    <p>The <dfn>frame check</dfn> of Ethernet is stronger. It is the remainder of a division, which is also called CRC-32, and it notices when bytes change their order. But it only covers one cable. A router removes the Ethernet header, lowers the time to live, and makes a new frame with a new check. Only the checksum of UDP or TCP goes all the way.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::networks::packets</code> with <code>Packet::parse</code>, <code>Packet::to_bytes</code>, <code>checksum</code>, <code>transport_checksum</code>, <code>crc32</code> and <code>dns_question</code>, and <code>algorithms::networks::fields</code> with <code>fields</code></p>
+    <ul class="sources">
+      <li>Postel, <a href="https://www.rfc-editor.org/rfc/rfc791">Internet Protocol</a>, RFC 791, 1981</li>
+      <li>Postel, <a href="https://www.rfc-editor.org/rfc/rfc768">User Datagram Protocol</a>, RFC 768, 1980, with the pseudo header</li>
+      <li>Braden, Borman and Partridge, <a href="https://www.rfc-editor.org/rfc/rfc1071">Computing the Internet Checksum</a>, RFC 1071, 1988</li>
+      <li>Eddy (editor), <a href="https://www.rfc-editor.org/rfc/rfc9293">Transmission Control Protocol</a>, RFC 9293, 2022</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

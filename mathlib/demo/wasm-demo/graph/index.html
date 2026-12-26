@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib — Graph (pathfinding, coloring, tree)</title>
+  <title>mathlib: Graph (pathfinding, coloring, tree)</title>
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib — Graph</h1>
+  <h1>mathlib: Graph</h1>
   <p class="subtitle">Dijkstra, A*, D* Lite, vertex coloring, BFS/DFS. <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <div id="error-callout" class="error-callout" style="display: none;">
@@ -62,7 +62,7 @@
     <h2><span class="badge">4</span> Grid pathfinding</h2>
     <p>4-connected grid with edge weights. Source (green S) = top-left, target (red T) = bottom-right. Edges colored by weight: green = low cost, red = high cost (e.g. 1000). Shortest path in blue. A* runs in Rust/WASM.</p>
     <div class="example-selector" id="grid-mode-buttons" aria-label="Grid size"></div>
-    <p><button type="button" id="grid-add-random">Random weights</button> — new random weights (1–9 and some 1000 barriers).</p>
+    <p><button type="button" id="grid-add-random">Random weights</button> gives each cell a new weight from 1 to 9, and some cells become barriers with 1000.</p>
     <div class="plot-wrap">
       <canvas id="canvas-grid-path" width="400" height="400" aria-label="Grid graph with shortest path and edge weights"></canvas>
       <div class="plot-caption">Weights on edges; path in blue; legend shows weight range (low → high).</div>

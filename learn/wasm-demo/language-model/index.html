@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: Language model</title>
+  <meta name="description" content="A small GPT that learns to write in your browser, with the loss, the attention of each head and the choice of every letter.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: Language model</h1>
+  <p class="subtitle">How does a computer learn to write? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Training</div>
+    <h2><span class="badge">1</span> Guess the next letter, two thousand times</h2>
+    <p>A <dfn>language model</dfn> does one thing: it reads a text and guesses what comes next. This one is a small GPT with 59,040 numbers, its <dfn>weights</dfn>, and it reads letters. It starts with random weights and learns from a short story, here in your browser. Each step shows it four pieces of the story and moves all weights a little, so that the right letters get a better chance.</p>
+    <p>Watch what it writes after “The”. First it is noise, then it has words, and after one or two minutes most of the sentences are readable. The <dfn>loss</dfn> says how surprised the model is by the right letter. It soon beats a table that only counts <a href="../markov/">which letter follows which</a>.</p>
+    <div class="demo" data-demo="language-model-train"></div>
+    <p>The green curve is the honest one. After a few hundred steps it goes up again, although the blue one still falls. The story has only about 5,000 letters, and the model begins to know them by heart. That is called <dfn>overfitting</dfn>, and more text is the best cure.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Look inside</div>
+    <h2><span class="badge">2</span> One letter at a time</h2>
+    <p>This is the same model after its training. Change the text, or let it write. The rows show the <a href="../attention/">attention</a> of its eight heads: where each one looks before the model guesses the next letter. Some look at the letters just before, others look further back.</p>
+    <p>The model gives every letter a probability, and a random number picks one. A low <dfn>temperature</dfn> makes the best letters more likely. <dfn>Top-k</dfn> keeps only the best <var>k</var> letters. <dfn>Top-p</dfn> keeps the fewest letters that have the probability <var>p</var> together.</p>
+    <div class="demo" data-demo="language-model-inside"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> From letters to a guess</h2>
+    <p>Each letter first becomes a row of 48 numbers, its vector <var>x</var>, from a table that the training fills. Then two <dfn>blocks</dfn> change the vectors, one after the other. Each block has two parts:</p>
+    <div class="formulas">
+      <div class="formula"><var>x</var> ← <var>x</var> + attention(norm(<var>x</var>))</div>
+      <div class="formula"><var>x</var> ← <var>x</var> + max(0, norm(<var>x</var>) · <var>U</var>) · <var>D</var></div>
+    </div>
+    <p>In the first line, the letters look at each other. In the second line, every letter works alone: the matrix <var>U</var> makes 192 numbers out of 48, all negative ones become 0, and the matrix <var>D</var> makes 48 again. The “<var>x</var> +” is a <dfn>shortcut</dfn>: a block only adds something, so nothing gets lost on the way. The <dfn>norm</dfn> divides a vector by the root of its mean square, so that the matrices always get numbers of the same size. In the paper, the norm also has one learned factor for each number. This model leaves the factors out, because the next matrix can do the same.</p>
+    <p>At the end, one more matrix turns the vector into 39 scores, one for each character of the story. Softmax turns the scores <var>s</var> into probabilities:</p>
+    <div class="formulas">
+      <div class="formula"><var>p</var><sub><var>i</var></sub> = <span class="fraction"><span>e<sup><var>s</var><sub><var>i</var></sub></sup></span><span>sum of all e<sup><var>s</var><sub><var>j</var></sub></sup></span></span> &emsp; loss = −ln <var>p</var><sub>right</sub></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Learning</div>
+    <h2><span class="badge">4</span> Every weight has a slope</h2>
+    <p>For each weight, the training needs the <dfn>slope</dfn> of the loss: does it go up or down if the weight grows a little? The model computes all slopes in one pass from the end to the start (<dfn>backpropagation</dfn>). The first step is simple. The slope of a score is the probability that the letter got, minus 1 for the right letter:</p>
+    <div class="formulas">
+      <div class="formula">slope of <var>s</var><sub><var>i</var></sub> = <var>p</var><sub><var>i</var></sub> − (1 if <var>i</var> is the right letter, else 0)</div>
+    </div>
+    <p>Nearly everything else in the model is a product of a row <var>x</var> and a matrix <var>W</var>. If the slopes of the product <var>y</var> = <var>x</var> · <var>W</var> are known, two rules give the rest:</p>
+    <div class="formulas">
+      <div class="formula">slope of <var>W</var><sub><var>ij</var></sub> = <var>x</var><sub><var>i</var></sub> · slope of <var>y</var><sub><var>j</var></sub></div>
+      <div class="formula">slope of <var>x</var><sub><var>i</var></sub> = sum over <var>j</var> of <var>W</var><sub><var>ij</var></sub> · slope of <var>y</var><sub><var>j</var></sub></div>
+    </div>
+    <p>The softmax, the norm and the rotary positions have short rules of their own. The code writes all rules out, without a library that does it automatically. A test moves the weights a tiny bit and compares the change of the loss with the slopes. Then <dfn>AdamW</dfn> moves the weights. It divides the average slope of a weight by its usual size, so that every weight moves at its own speed. If all slopes together are too large, they are made shorter first, and so one strange piece of text cannot break the model. The second formula of the first demo shows one such step.</p>
+    <h3>Why writing is fast</h3>
+    <p>To write one more letter, the model does not read the text again. It keeps the keys and values of all earlier letters in a <dfn>cache</dfn>, and only the new letter goes through the blocks. A test checks that both ways give the same scores.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Honest numbers</div>
+    <h2><span class="badge">5</span> Next to a real one</h2>
+    <div class="scroll-x"><table class="compare">
+      <thead><tr><th></th><th>This model</th><th>Llama 3 (largest)</th></tr></thead>
+      <tbody>
+        <tr><th>Weights</th><td data-count="weights">59,040</td><td>405,000,000,000</td></tr>
+        <tr><th>Blocks</th><td>2</td><td>126</td></tr>
+        <tr><th>Numbers for each token</th><td>48</td><td>16,384</td></tr>
+        <tr><th>Looks back at</th><td>64 letters</td><td>up to 128,000 tokens</td></tr>
+        <tr><th>Text to learn from</th><td>5,180 letters</td><td>15,600,000,000,000 tokens</td></tr>
+      </tbody>
+    </table></div>
+    <p>The parts are the same, but this model knows only one story. It does not understand questions, and it knows nothing about the world. Large models read <a href="../tokenizer/">pieces of words</a> instead of letters. After this kind of training, they also learn from examples of good answers and from the opinions of people, which this page leaves out.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::language_model</code> with <code>LanguageModel</code>, <code>Memory</code> (the cache) and <code>Trainer</code>, <code>adam::AdamW</code>, and <code>sampling</code> with <code>Sampler</code> and <code>draw</code></p>
+    <ul class="sources">
+      <li>Vaswani et al., <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>, 2017, with the blocks of a transformer</li>
+      <li>Loshchilov and Hutter, <a href="https://arxiv.org/abs/1711.05101">Decoupled Weight Decay Regularization</a>, 2019, with AdamW</li>
+      <li>Zhang and Sennrich, <a href="https://arxiv.org/abs/1910.07467">Root Mean Square Layer Normalization</a>, 2019</li>
+      <li>Holtzman et al., <a href="https://arxiv.org/abs/1904.09751">The Curious Case of Neural Text Degeneration</a>, 2020, with top-p</li>
+      <li>Karpathy, <a href="https://github.com/karpathy/nanoGPT">nanoGPT</a>, a short program that trains such models on a graphics card</li>
+      <li>Llama team, <a href="https://arxiv.org/abs/2407.21783">The Llama 3 Herd of Models</a>, 2024, for the numbers in the table</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

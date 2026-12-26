@@ -1,5 +1,5 @@
 [workspace]
-members = ["mathlib", "render", "parse", "kinematics", "kinematics/demo", "render/demo", "collision", "network", "physics", "physics/demo", "geometry", "geometry/demo", "neural", "pointsetregistration", "learn"]
+members = ["mathlib", "render", "parse", "kinematics", "kinematics/demo", "render/demo", "collision", "network", "physics", "physics/demo", "geometry", "geometry/demo", "neural", "pointsetregistration", "algorithms", "learn", "python"]
 resolver = "2"
 
 # Profiles apply to all workspace members (avoids "profiles for the non root package will be ignored").
@@ -18,6 +18,13 @@ strip = false
 
 [profile.release-wasm]
 inherits = "release"
+debug = false
+strip = true
+
+# Python turns a panic into an exception, but only if the panic can unwind.
+[profile.python]
+inherits = "release"
+panic = "unwind"
 debug = false
 strip = true
 

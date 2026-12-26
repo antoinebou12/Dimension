@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `simplex_solve` found the largest value of the objective, although it promises the smallest. Programs that worked around this by turning the signs of `c` around must turn them back.
+
 ### Changed
 
 #### Parallel Execution Backend
@@ -20,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Still not available on `wasm32` target (par-iter with chili does not support wasm32)
 
 ### Added
+
+#### Algorithms from scratch
+- New crate `algorithms` without any dependency: rendering, images, sound, mechanics, fields, statistics, data structures, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
+- New Python module `dimension` with the functions of `algorithms` and `mathlib` (`just build-python`)
 
 #### GPU (optional `gpu` feature)
 - Matrix-vector multiply (A × v), element-wise add/sub for matrices and vectors

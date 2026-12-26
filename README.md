@@ -1,7 +1,7 @@
 <h1 align="center">Dimension</h1>
 
 <p align="center">
-  Algorithms for math, physics, collision, robot arms and meshes, written in Rust.<br>
+  Algorithms for math, physics, graphics, networks, language and more, written in Rust.<br>
   Each one has a live demo that shows how it works.
 </p>
 
@@ -32,12 +32,12 @@
 - **Show how algorithms work.** Every core algorithm gets its own page with a short text and a picture you can touch: drag things, go through it step by step, and read the numbers.
 - **Show the real thing.** The demos are not animations made for the page. They run the Rust code of this repository, compiled to WebAssembly.
 - **Compare methods fairly.** Where there are several ways to solve a problem, they are all here behind one interface: three solvers for rigid bodies, three for soft bodies, and six for robot arms.
-- **Build on one base.** Collision, physics, meshes and 3D graphics share one math library, `mathlib`, and use no other math or physics library.
-- **Run anywhere.** The same code runs as a native program and in the browser.
+- **Build on one base.** Collision, physics, meshes and 3D graphics share one math library, `mathlib`, and use no other math or physics library. The classics in `algorithms` need no library at all.
+- **Run anywhere.** The same code runs as a native program, in the browser and from Python.
 
 ## What it looks like
 
-Each picture opens its demo. There are more than 70 on the [website](https://antoinebou12.github.io/Dimension/).
+Each picture opens its demo. There are more than 110 on the [website](https://antoinebou12.github.io/Dimension/).
 
 <table>
   <tr>
@@ -76,6 +76,7 @@ Each folder is a Rust crate. All of them except `learn` work without the website
 | Crate | What it does | Demos | Guide |
 |---|---|---|---|
 | **mathlib** | Dense and sparse matrices, LU, Cholesky, QR and SVD, 3D math, graphs, clustering, optimization, FFT, noise | [Matrices](https://antoinebou12.github.io/Dimension/#matrices), [solving](https://antoinebou12.github.io/Dimension/#solving), [graphs](https://antoinebou12.github.io/Dimension/#graphs), [machine learning](https://antoinebou12.github.io/Dimension/#learning), [optimization](https://antoinebou12.github.io/Dimension/#optimization), [numerical](https://antoinebou12.github.io/Dimension/#numerical), [signals](https://antoinebou12.github.io/Dimension/#signals) | [DOCS.md](docs/DOCS.md) |
+| **algorithms** | Short classics without dependencies: rendering, JPEG, cloth and fluids, fields and waves, data structures, compression, packets, SHA-256, Raft, a small GPT, circuits | [Rendering](https://antoinebou12.github.io/Dimension/#rendering), [images](https://antoinebou12.github.io/Dimension/#images), [fields](https://antoinebou12.github.io/Dimension/#fields), [data structures](https://antoinebou12.github.io/Dimension/#structures), [networks](https://antoinebou12.github.io/Dimension/#networks), [language](https://antoinebou12.github.io/Dimension/#language), [chance](https://antoinebou12.github.io/Dimension/#chance), [circuits](https://antoinebou12.github.io/Dimension/#circuits) | [README](algorithms/README.md) |
 | **collision** | Bounding volumes, BVH, ray tests, contacts with SAT and GJK/EPA, distance fields | [Collision](https://antoinebou12.github.io/Dimension/#collision) | [collision.md](docs/collision.md) |
 | **physics** | Rigid bodies, soft bodies, water and particles that push each other | [Physics](https://antoinebou12.github.io/Dimension/#physics) | [physics.md](docs/physics.md) |
 | **kinematics** | Joints, arms and six methods for inverse kinematics | [Kinematics](https://antoinebou12.github.io/Dimension/#kinematics) | [README](kinematics/README.md) |
@@ -85,6 +86,7 @@ Each folder is a Rust crate. All of them except `learn` work without the website
 | **parse** | Reads OBJ, glTF, PLY, BVH, JSON, XML, images, archives and more | | [parse.md](docs/parse.md) |
 | **neural** | Embeddings for text, images, graphs and point clouds | [Similar texts](https://antoinebou12.github.io/Dimension/mathlib/recommendation/) | [neural.md](docs/neural.md) |
 | **network** | gRPC, HTTP and WebSocket for multiplayer | | [network.md](docs/network.md) |
+| **python** | The module `dimension`: these algorithms, called from Python | | [README](python/README.md) |
 | **learn** | The pages that explain the algorithms | [All demos](https://antoinebou12.github.io/Dimension/) | [README](learn/README.md) |
 
 ## Use it in your project
@@ -136,6 +138,24 @@ use geometry::{TriMesh, csg_difference, remesh_isotropic};
 let block = TriMesh::cuboid([1.0, 0.5, 1.0]);
 let part = csg_difference(&block, &TriMesh::cylinder(0.4, 2.0, 64))?;
 let part = remesh_isotropic(&part, 0.1, 6)?; // make the triangles even
+```
+
+Compress some text, with nothing but the standard library behind it:
+
+```rust
+use algorithms::structures::compression::{huffman, lz77};
+
+let text = "to be or not to be, that is the question. ".repeat(10);
+let small = huffman::encode(&lz77::encode(text.as_bytes()));
+```
+
+Or use the same code from Python. `just build-python` builds the module, and [its README](python/README.md) says what it can do:
+
+```python
+from dimension import language, linear
+
+linear.solve([[2, 1], [1, 3]], [3, 5])   # [0.8, 1.4]
+language.edit_distance("kitten", "sitting")   # 3
 ```
 
 Many crates have optional features such as `simd`, `parallel` (native only), `gpu` and `wasm`. See [AGENTS.md](AGENTS.md#features).

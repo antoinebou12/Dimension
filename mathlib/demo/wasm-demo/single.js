@@ -7,6 +7,8 @@
   const heading = document.querySelector("h1");
   const title = document.title;
   const headingText = heading.textContent;
+  // "mathlib: ML (K-means, PCA)" is "ML" in front of the name of a demo.
+  const short = headingText.split(": ").pop();
   // The link back leads to the topic of the page, or to the one that a section names in `data-topic`.
   const back = document.querySelector(".subtitle a[href*='#']");
   const topic = back?.hash;
@@ -24,8 +26,8 @@
     sections.forEach((section, i) => (section.hidden = one && i !== at));
     document.body.classList.toggle("single", one);
     const name = one ? nameOf(sections[at]) : "";
-    heading.textContent = one ? `${headingText} — ${name}` : headingText;
-    document.title = one ? `${title.split(" (")[0]} — ${name}` : title;
+    heading.textContent = one ? `${short}: ${name}` : headingText;
+    document.title = one ? `${short}: ${name}` : title;
     if (back) back.hash = (one && sections[at].dataset.topic) || topic;
     if (one) scrollTo(0, 0);
   }

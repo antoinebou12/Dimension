@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Triangles to pixels</title>
+  <meta name="description" content="A rasterizer finds the pixels of a triangle with three edge functions, hides what is behind with a z-buffer, and mixes textures with the right perspective.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Triangles to pixels</h1>
+  <p class="subtitle">Which pixels belong to a triangle, and who decides at the border? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Coverage</div>
+    <h2><span class="badge">1</span> Three questions for each pixel</h2>
+    <p>A <dfn>rasterizer</dfn> turns triangles into pixels. For each side of the triangle, an <dfn>edge function</dfn> gives a number that is positive on the inner side and negative on the outer side. A pixel belongs to the triangle if all three numbers are positive at its center. Drag the corners, and move over the pixels to see their numbers. At the start, seven centers between B and C are exactly on the side, and a fixed rule gives them to only one of the two triangles.</p>
+    <div class="demo" data-demo="rasterizer"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">2</span> What is in front, and where is the texture?</h2>
+    <p>The <dfn>z-buffer</dfn> remembers for each pixel how far away it is, and a new triangle may only paint a pixel if it is closer. So the triangles can come in any order. Now switch the perspective off: the checkerboards get kinks along the diagonals, because each side is made of two triangles. With one point per pixel, the borders look like stairs. With 4 or 8 points, a pixel at the border gets a mixture of both colors, which is called <dfn>anti-aliasing</dfn>.</p>
+    <div class="demo" data-demo="rasterizer-cube"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Lines</div>
+    <h2><span class="badge">3</span> A line without fractions</h2>
+    <p>A thin line has no area, so it needs another method. <dfn>Bresenham's algorithm</dfn> goes from pixel to pixel and keeps one whole number, the error, which says on which side of the true line the next pixel would be. Each step only adds and compares. The result is never more than half a pixel away from the true line. Drag the ends of the line.</p>
+    <div class="demo" data-demo="rasterizer-line"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Additions instead of tests</h2>
+    <p>The edge function of the side from P to Q at a point (x, y) is a plane, so it changes by the same amount with each pixel:</p>
+    <pre>E(x, y) = (Q.x − P.x) (y − P.y) − (Q.y − P.y) (x − P.x)
+E(x + 1, y) = E(x, y) − (Q.y − P.y)
+E(x, y + 1) = E(x, y) + (Q.x − P.x)</pre>
+    <p>The three numbers are also twice the areas of the small triangles between the pixel and the sides. Their parts of the sum say how close the pixel is to each corner, and with these parts, the rasterizer mixes the values of the corners. They are called <dfn>barycentric coordinates</dfn>.</p>
+    <p>With the plane, the next pixel costs three additions and three comparisons. The corners first move to the closest 1/256 of a pixel. Then all numbers are whole numbers, and “exactly on the side” has a clear meaning. The <dfn>top-left rule</dfn> gives these pixels to the triangle for which the side is a left one or a flat one at the top.</p>
+    <p>Equal steps in the picture are not equal steps on a surface that goes away from you. So a value u of the surface, such as a place in the texture, is not linear in the picture. But u / w and 1 / w are, where w is the distance from the eye. The rasterizer mixes both and divides:</p>
+    <pre>u = (a u₀/w₀ + b u₁/w₁ + c u₂/w₂) / (a/w₀ + b/w₁ + c/w₂)</pre>
+    <p>Here, a, b and c are the parts of the three corners from the first demo. The depth in the z-buffer needs no such correction, because the projection already makes it linear in the picture. The page <a href="../../mathlib/camera/">Camera</a> shows this projection.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::rasterizer</code> with <code>Triangle</code>, <code>Canvas</code>, <code>Corner</code>, <code>Samples</code>, <code>mix</code> and <code>with_perspective</code>, and <code>algorithms::rendering::line</code> with <code>draw_line</code></p>
+    <ul class="sources">
+      <li>Pineda, <a href="https://doi.org/10.1145/378456.378457">A parallel algorithm for polygon rasterization</a>, 1988</li>
+      <li>Giesen, <a href="https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/">Triangle rasterization in practice</a>, with the top-left rule</li>
+      <li>Microsoft, <a href="https://learn.microsoft.com/en-us/windows/win32/direct3d11/d3d10-graphics-programming-guide-rasterizer-stage-rules">Rasterization rules</a> of Direct3D 11</li>
+      <li>Bresenham, <a href="https://doi.org/10.1147/sj.41.0025">Algorithm for computer control of a digital plotter</a>, 1965</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

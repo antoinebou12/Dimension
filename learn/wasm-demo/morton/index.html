@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Morton codes</title>
+  <meta name="description" content="A Morton code turns a place in 2D or 3D into one number, so that neighbors in space stay close in memory.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Morton codes</h1>
+  <p class="subtitle">How do you put a map into a list? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Order the cells</div>
+    <h2><span class="badge">1</span> Zip the bits together</h2>
+    <p>Memory is one long line, but a map has two directions. A <dfn>Morton code</dfn> makes one number out of x and y: take their bits in turns, like the teeth of a zipper. If you follow the numbers, you draw a Z, and then a Z made of smaller Zs.</p>
+    <div class="demo" data-demo="morton"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Search</div>
+    <h2><span class="badge">2</span> Read less memory</h2>
+    <p>Drag the rectangle, which asks for all cells inside. A computer reads memory in blocks, here with 64 cells each. Row by row, a block is one thin line of the map, so every row of the rectangle costs a block. Along a curve, a block is a square of 8 × 8 cells, and a rectangle that is about as wide as high touches fewer of them. The strip shows all of the memory in one line.</p>
+    <p>Z-order cuts the rectangle into many short stretches, and Hilbert into fewer. If the rectangle is wide and flat, row by row wins. Try it with the sliders.</p>
+    <div class="demo" data-demo="morton-search"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Five steps instead of a loop</h2>
+    <p>A loop over 32 bits would be slow. Instead, move half of the bits away by 16 places, then half of each half by 8 places, and so on. After five steps, there is a gap after every bit:</p>
+    <pre>v = (v | v &lt;&lt; 16) &amp; 0x0000ffff0000ffff
+v = (v | v &lt;&lt;  8) &amp; 0x00ff00ff00ff00ff
+v = (v | v &lt;&lt;  4) &amp; 0x0f0f0f0f0f0f0f0f
+v = (v | v &lt;&lt;  2) &amp; 0x3333333333333333
+v = (v | v &lt;&lt;  1) &amp; 0x5555555555555555</pre>
+    <p>Do this for x and for y, move the bits of y by one place, and put both together. The way back uses the same steps in the other order.</p>
+    <p>Look at the first two bits of a code: they name a quarter of the map. The next two bits name a quarter of that quarter. So a sorted list of codes already is a <dfn>quadtree</dfn>, without any pointers. In 3D, three bits name one of eight cubes, which gives an octree. The page <a href="../bvh/">Boxes in a tree</a> builds its tree from such codes with the button “Morton”.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::morton</code> with <code>encode_2d</code>, <code>decode_2d</code>, <code>encode_3d</code>, <code>decode_3d</code>, <code>covering_ranges</code>, <code>hilbert_encode</code> and <code>hilbert_decode</code></p>
+    <ul class="sources">
+      <li>Morton, <a href="https://dominoweb.draco.res.ibm.com/0dabf9473b9c86d48525779800566a39.html">A computer oriented geodetic data base and a new technique in file sequencing</a>, IBM, 1966</li>
+      <li>Anderson, <a href="https://graphics.stanford.edu/~seander/bithacks.html#InterleaveBMN">Bit twiddling hacks</a>, with the five steps</li>
+      <li>Skilling, <a href="https://doi.org/10.1063/1.1751381">Programming the Hilbert curve</a>, 2004</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

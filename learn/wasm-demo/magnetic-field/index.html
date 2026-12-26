@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fields and waves: Magnetic field</title>
+  <meta name="description" content="The magnetic field of wires, loops and coils, added up piece by piece. And a proton that spirals through it and never gets faster.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Fields and waves: Magnetic field</h1>
+  <p class="subtitle">Where does a compass point near a wire? <a href="../../index.html#fields">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Wires and coils</div>
+    <h2><span class="badge">1</span> A cut through two coils</h2>
+    <p>A current in a wire makes a <dfn>magnetic field</dfn> around it. You look at a cut through coils: the wire comes out of the page at a dot and goes into it at a cross. The needles turn like compass needles, and darker or brighter colors show a stronger field. Its unit is the <dfn>tesla</dfn>. The field of the Earth is about 0.05 millitesla.</p>
+    <p>Drag the green dot to measure the field. Change the distance of the two coils and watch the curve below. Set one current to a negative number, and the coils work against each other.</p>
+    <div class="demo" data-demo="magnetic-field"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Charged particles</div>
+    <h2><span class="badge">2</span> A proton in a bottle</h2>
+    <p>A magnetic field pushes a moving charge to the side, at right angles to its path. So it can turn the proton, but it can never make it faster. Its energy must stay at 100%, as long as there is no electric field. The method of <dfn>Boris</dfn> gets this right with any step. With Euler, the proton gets more and more energy out of nothing and flies away.</p>
+    <p>Between two coils, the proton turns back where the field gets strong. This is a <dfn>magnetic bottle</dfn>. The Earth has one too, and it holds the particles of the Van Allen belts. Make the angle smaller than the limit, and the proton gets out. Drag the picture to turn it.</p>
+    <div class="demo" data-demo="magnetic-field-particle"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Add up the pieces, then turn</h2>
+    <p>The law of <dfn>Biot and Savart</dfn> gives the field of a very short piece of wire. For a straight piece, there is a formula for the sum over all its points. With the arrows <b>a</b> and <b>b</b> from its two ends to the place, and their lengths <i>a</i> and <i>b</i>, the field for the current <i>I</i> is:</p>
+    <pre>B = μ₀ I / 4π · (<b>a</b> × <b>b</b>) · s
+s = (a + b) / (a b (a b + <b>a</b> · <b>b</b>))</pre>
+    <p>The program cuts each loop into 40 straight pieces, or 20 per turn in a long coil, and adds them up. The two numbers for the middle agree, although one comes from the pieces and one from the formula in a textbook: μ₀ <i>I</i> / 2<i>R</i> for a loop, and μ₀ <i>I</i> / 2π<i>r</i> next to a long wire.</p>
+    <p>The force on a charge <i>q</i> with the mass <i>m</i> is <i>q</i> (<b>E</b> + <b>v</b> × <b>B</b>). One step of the method of Boris splits it into parts that are each easy:</p>
+    <pre>x = x + v · h/2
+v = v + E · (q/m) · h/2
+v = turn v around B
+v = v + E · (q/m) · h/2
+x = x + v · h/2</pre>
+    <p>One half of the electric push comes before the turn, and the other half after it. The turn is a real rotation, so it does not change the speed. You can check that: after ten thousand steps in a magnetic field alone, the speed has only changed by rounding errors. The path itself still has an error. With few steps per turn, the proton goes around too slowly, but never on a circle that grows.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::fields::magnetic</code> with <code>segment_field</code>, <code>field</code>, <code>coil</code>, <code>loop_axis</code>, <code>coil_center</code> and <code>long_wire</code>, and <code>algorithms::fields::boris</code> with <code>Particle::boris_step</code></p>
+    <ul class="sources">
+      <li>J. D. Hanson and S. P. Hirshman, <a href="https://doi.org/10.1063/1.1507589">Compact expressions for the Biot–Savart fields of a filamentary segment</a>, 2002</li>
+      <li><a href="https://en.wikipedia.org/wiki/Helmholtz_coil">Helmholtz coil</a> on Wikipedia</li>
+      <li>H. Qin and others, <a href="https://www.osti.gov/biblio/1090047">Why is Boris algorithm so good?</a>, 2013</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

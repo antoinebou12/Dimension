@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Memory cache</title>
+  <meta name="description" content="Why the order of a loop matters: a simulated memory cache shows each hit and miss, next to the time that the same loops take in your browser.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Memory cache</h1>
+  <p class="subtitle">Why is the same work sometimes ten times slower? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Hit or miss</div>
+    <h2><span class="badge">1</span> Memory comes in lines</h2>
+    <p>The memory of a computer is large but slow. So the processor keeps a copy of the parts that it used last in a small and fast memory, the <dfn>cache</dfn>. It never loads a single number, but always a whole <dfn>line</dfn> of 64 bytes. Here, that is 8 numbers.</p>
+    <p>Each small square below “Memory” is a number. If its line is in the cache already, the read is a <dfn>hit</dfn> and fast. If not, it is a <dfn>miss</dfn>, and the program has to wait. Compare “Rows” with “Columns”: both read the same 256 numbers, but one has 32 misses and the other one 256.</p>
+    <p>Then try the three matrix products. They do the same multiplications in a different order. Look at the number of misses at the end.</p>
+    <div class="demo" data-demo="cache"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Real memory</div>
+    <h2><span class="badge">2</span> Simulation and stopwatch</h2>
+    <p>Here, the same loops run in two ways. The first chart comes from a simulated cache with 32 KB, like the first cache of many processors. The second chart is a real measurement in your browser. The dots show, for a small example, which number each loop reads at which time.</p>
+    <p>The two charts do not have to agree. The time depends on your computer, on other programs, and on parts that the simulation leaves out. A real processor has two or three caches behind each other. It also tries to guess which line comes next.</p>
+    <div class="demo" data-demo="cache-speed"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Where a line may go</h2>
+    <pre>line = address / 64
+set  = line mod number of sets
+
+if the set has the line:  hit
+else:  miss, load the line into
+       the place of the set that
+       was unused for longest</pre>
+    <p>If a line could be anywhere, the processor would have to look at every place in the cache for each read. So each line may only go to one small group of places, its <dfn>set</dfn>. The number of places in a set is called the number of <dfn>ways</dfn>.</p>
+    <p>This has a side effect. If many lines belong to the same set, they throw each other out, although the rest of the cache is not in use. This happens when the steps are a large power of 2. Choose “Product, better order” in the first demo and change the cache from 1 to 2 lines per set: the misses go down from 262 to 80.</p>
+    <p>What you can do about it: put data that you use together next to each other, go through it in order, and work in blocks that fit into the cache. A flat list is often faster than links, even if it has to do more steps. That is also why a <a href="../b-tree/">B-tree</a> has many keys in one node, and why a <a href="../hash-table/">hash table</a> looks at the next slot first.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::cache</code> with <code>Cache</code>, <code>rows</code>, <code>columns</code>, <code>multiply_by_rows</code>, <code>multiply_in_blocks</code> and <code>follow</code>. The loops only tell a function which numbers they read. So the same loop feeds the simulation and the measurement.</p>
+    <ul class="sources">
+      <li>Drepper, <a href="https://people.freebsd.org/~lstewart/articles/cpumemory.pdf">What every programmer should know about memory</a>, 2007</li>
+      <li>Lam, Rothberg and Wolf, <a href="https://doi.org/10.1145/106972.106981">The cache performance and optimizations of blocked algorithms</a>, 1991</li>
+      <li>Mattson, Gecsei, Slutz and Traiger, <a href="https://doi.org/10.1147/sj.92.0078">Evaluation techniques for storage hierarchies</a>, 1970, about how to simulate a cache</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

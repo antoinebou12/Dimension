@@ -1,12 +1,21 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // The start page: one panel per topic, one box per demo.
 
-/** Topics in order, with the number of their boxes. */
-const TOPICS = {
-  Collision: 7, Physics: 8, Kinematics: 7, Meshes: 8, Graphs: 4, 'Machine learning': 6, Optimization: 5,
-  Matrices: 9, 'Solving equations': 6, Numerical: 5, 'Signals and noise': 3, '3D': 6,
-} as const;
+/** Topics in order, with the number of their boxes, as they stand in the file. */
+const source = readFileSync(join(__dirname, '../../website/index.html'), 'utf8');
+const TOPICS: Record<string, number> = Object.fromEntries(
+  source.split('<section class="section topic"').slice(1).map((section) => [
+    section.match(/<h2[^>]*>(?:<span[^>]*><\/span>)?([^<]+)<\/h2>/)![1],
+    section.split('class="box"').length - 1,
+  ]));
+
+/** The tests that visit every page are cut into parts, which run at the same time. */
+const PARTS = [0, 1, 2, 3];
+const share = (addresses: string[], part: number) =>
+  [...new Set(addresses.map((address) => new URL(address).pathname))].filter((_, i) => i % PARTS.length === part);
 
 const topic = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const button = (page: Page, name: string) =>
@@ -26,6 +35,7 @@ async function boxes(page: Page) {
 test('the start page shows all topics', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dimension');
+  expect(Object.keys(TOPICS).length).toBeGreaterThan(10);
   await expect(page.getByRole('region')).toHaveCount(Object.keys(TOPICS).length);
   for (const [name, count] of Object.entries(TOPICS)) {
     await expect(topic(page, name).getByRole('listitem')).toHaveCount(count);
@@ -48,26 +58,30 @@ test('a topic button shows this topic only', async ({ page }) => {
   await expect(topic(page, '3D')).toBeVisible();
 });
 
-test('every box has its own address and leads back to its topic', async ({ page }) => {
-  test.slow();
-  const all = await boxes(page);
-  expect(new Set(all.map((b) => b.address)).size).toBe(all.length);
-  const titles = new Map<string, string>();
-  for (const box of all) {
-    // From an empty page, because a change of the part after `#` alone loads nothing.
-    await page.goto('about:blank');
-    const response = await page.goto(box.address);
-    expect(response?.status(), box.name).toBe(200);
-    const back = page.getByRole('link', { name: 'All demos' });
-    await expect(back, box.name).toHaveAttribute('href', new RegExp(`index\\.html#${box.topic}$`));
-    const title = await page.title();
-    // The six arm methods share a page, which marks the method instead.
-    if (!box.address.includes('learn/ik/')) {
-      expect(titles.get(title), `${box.name}: ${title}`).toBeUndefined();
-      titles.set(title, box.name);
+for (const part of PARTS) {
+  test(`every box leads to a page and back to its topic, part ${part + 1}`, async ({ page }) => {
+    test.slow();
+    const all = await boxes(page);
+    expect(new Set(all.map((b) => b.address)).size).toBe(all.length);
+    const pages = share(all.map((b) => b.address), part);
+    const titles = new Map<string, string>();
+    for (const box of all.filter((b) => pages.includes(new URL(b.address).pathname))) {
+      // From an empty page, because a change of the part after `#` alone loads nothing.
+      await page.goto('about:blank');
+      const response = await page.goto(box.address);
+      expect(response?.status(), box.name).toBe(200);
+      const back = page.getByRole('link', { name: 'All demos' });
+      await expect(back, box.name).toHaveAttribute('href', new RegExp(`index\\.html#${box.topic}$`));
+      const title = await page.title();
+      // The six arm methods share a page, which marks the method instead. The Rust tests compare the
+      // titles of different pages, here it is about the demos that share one.
+      if (!box.address.includes('learn/ik/')) {
+        expect(titles.get(title), `${box.name}: ${title}`).toBeUndefined();
+        titles.set(title, box.name);
+      }
     }
-  }
-});
+  });
+}
 
 test('the search finds a demo in any topic', async ({ page }) => {
   await page.goto('/#graphs');
@@ -149,15 +163,17 @@ test('the dark mode button works and stays on', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
-test('no page is wider than a phone', async ({ page }) => {
-  test.slow();
-  await page.setViewportSize({ width: 375, height: 800 });
-  const pages = new Set(['/', ...(await boxes(page)).map((b) => new URL(b.address).pathname)]);
-  const wide: string[] = [];
-  for (const address of pages) {
-    await page.goto(address, { waitUntil: 'networkidle' });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    if (overflow > 0) wide.push(`${address}: ${overflow} px too wide`);
-  }
-  expect(wide).toEqual([]);
-});
+for (const part of PARTS) {
+  test(`no page is wider than a phone, part ${part + 1}`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 375, height: 800 });
+    const all = await boxes(page);
+    const wide: string[] = [];
+    for (const address of share([page.url(), ...all.map((b) => b.address)], part)) {
+      await page.goto(address, { waitUntil: 'networkidle' });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (overflow > 0) wide.push(`${address}: ${overflow} px too wide`);
+    }
+    expect(wide).toEqual([]);
+  });
+}

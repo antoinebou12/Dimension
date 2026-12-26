@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fields and waves: Heat and Poisson</title>
+  <meta name="description" content="Heat a copper plate, take a step that is too long, race four solvers on the Poisson equation, and blend two pictures without a border.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Fields and waves: Heat and Poisson</h1>
+  <p class="subtitle">What does a hot plate have in common with a photo montage? <a href="../../index.html#fields">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Heat</div>
+    <h2><span class="badge">1</span> Heat a copper plate</h2>
+    <p>Heat flows from hot to cold until everything has the same temperature. This is <dfn>diffusion</dfn>. The plate is 12 cm wide and runs in real time. Hold the pointer on it to heat it. No heat gets out at the edges, so without a flame and walls, the mean temperature stays the same.</p>
+    <p>An <dfn>explicit</dfn> step computes the new temperatures directly from the old ones. That is simple and fast, but only up to a certain length. Move the slider over 2.25 ms and watch what happens. An <dfn>implicit</dfn> step has to solve an equation, but it never explodes.</p>
+    <div class="demo" data-demo="diffusion"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Solvers</div>
+    <h2><span class="badge">2</span> Four ways to the same answer</h2>
+    <p>If you wait forever, the heat stops changing. What is left is the <dfn>Poisson equation</dfn>: each point is the mean of its neighbors, plus a source. It also describes the potential of charges and the shape of a stretched skin. Four solvers start with zero, and the pictures show what is still wrong in their answers.</p>
+    <p><dfn>Jacobi</dfn> replaces each point by the mean of its neighbors. It loses the noise at once, but a large hill takes thousands of passes. <dfn>Over-relaxation</dfn> goes farther than the mean on purpose. <dfn>Conjugate gradients</dfn> choose a better direction for each step. <dfn>Multigrid</dfn> moves the large hills to a coarse grid, where they are small.</p>
+    <div class="demo" data-demo="diffusion-solvers"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Pictures</div>
+    <h2><span class="badge">3</span> A montage without a border</h2>
+    <p>Copy a balloon from one picture into another one, and you see the border at once, because the skies do not match. The eye notices differences between neighbors. So keep the differences of the balloon picture, take the colors at the border from the new picture, and solve for everything in between. This is a Poisson equation for each color. Drag the balloon in one of the evening pictures.</p>
+    <div class="demo" data-demo="diffusion-blend"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One stencil for everything</h2>
+    <p>All three demos use the same few lines. The <dfn>Laplacian</dfn> says how far a point is from the mean of its four neighbors:</p>
+    <pre>Δu = left + right + up + down − 4u</pre>
+    <p>With the time <i>h</i> of a step, the size <i>d</i> of a cell and the diffusivity <i>D</i> of the material (111 mm²/s for copper), the rate is <i>r</i> = <i>D</i> <i>h</i> / <i>d</i>². The three problems are:</p>
+    <pre>explicit   u_new = u + r · Δu
+implicit   u_new − r · Δu_new = u
+Poisson    −Δu = source</pre>
+    <p>The explicit step only works for <i>r</i> ≤ 1/4, and the implicit one for every <i>r</i>. The limit of 1/4 has a simple reason. With <i>r</i> = 1/4, a cell gets exactly the mean of its neighbors. With more, it goes past the mean. A checkerboard of small errors then changes its sign in each step and grows, until nothing else is left.</p>
+    <p>The last two lines are the same kind of equation, so one solver does both. The heat demo and the pictures use conjugate gradients. It needs no matrix in memory, only Δ of a grid.</p>
+    <p>One pass moves information by one point. So on a grid with <i>n</i> points on a side, Jacobi needs a number of passes that grows like <i>n</i>². Over-relaxation with the best overshoot and conjugate gradients need about <i>n</i>. The number of cycles of multigrid hardly depends on the size. Make the grid larger and compare the curves.</p>
+    <p>One multigrid cycle smooths the error with a few passes, computes the rest on a grid with half as many points on a side, adds the correction, and smooths again. The coarse grid does the same with an even coarser one. A cycle counts as 7 passes in the chart, and each curve ends when the error is less than one millionth.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::fields::diffusion</code> with <code>Plate::heat_explicit</code>, <code>Plate::heat_implicit</code>, <code>Plate::jacobi</code>, <code>Plate::over_relax</code> and <code>ConjugateGradient</code>, <code>algorithms::fields::multigrid</code> with <code>Multigrid::cycle</code>, and <code>algorithms::fields::blending</code> with <code>blend</code></p>
+    <ul class="sources">
+      <li>P. Pérez, M. Gangnet and A. Blake, <a href="https://doi.org/10.1145/1201775.882269">Poisson image editing</a>, 2003</li>
+      <li>J. R. Shewchuk, <a href="https://www.cs.cmu.edu/~quake-papers/painless-conjugate-gradient.pdf">An introduction to the conjugate gradient method without the agonizing pain</a>, 1994 (PDF)</li>
+      <li><a href="https://en.wikipedia.org/wiki/Multigrid_method">Multigrid method</a> and <a href="https://en.wikipedia.org/wiki/Thermal_diffusivity">Thermal diffusivity</a> on Wikipedia</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

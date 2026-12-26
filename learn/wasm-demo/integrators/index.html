@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Steps of time</title>
+  <meta name="description" content="The same planet, moved by Euler, symplectic Euler, leapfrog and Runge-Kutta. See which method keeps the energy, and how a solver chooses its own steps.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Steps of time</h1>
+  <p class="subtitle">Why does a planet in a computer fly away? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Energy</div>
+    <h2><span class="badge">1</span> Forty years around the sun</h2>
+    <p>A computer moves a planet in small steps. An <dfn>integrator</dfn> is the rule for one step. All four start with the same planet and the same steps, and a real planet would keep its energy forever. With <dfn>explicit Euler</dfn>, the planet gains energy and spirals away from the sun.</p>
+    <p>The chart shows how the errors grow. Symplectic Euler and leapfrog are wrong by a small part, but this part does not grow. <dfn>Runge-Kutta 4</dfn> starts much better, and then drifts away slowly. It looks at the forces four times per step. Give it steps that are four times as long, so that all methods do the same work, and compare again.</p>
+    <div class="demo" data-demo="integrators"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Phase space</div>
+    <h2><span class="badge">2</span> A cloud that keeps its size</h2>
+    <p>A pendulum has an angle and a speed. Together they are one point in a picture that is called <dfn>phase space</dfn>. Here you see 600 pendulums that start almost alike, as the border of a cloud. Without friction, real pendulums stretch and bend this cloud, but its area always stays the same. This is a law of mechanics that Liouville found.</p>
+    <p>A <dfn>symplectic</dfn> method follows this law exactly in every step. With explicit Euler, the cloud grows. Make the steps longer, and it also shrinks with Runge-Kutta.</p>
+    <div class="demo" data-demo="integrators-phase"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Steps that fit</div>
+    <h2><span class="badge">3</span> A comet comes back</h2>
+    <p>Halley's comet needs about 75 years for its orbit, and only a few months of that close to the sun. There it is fast and its path bends, so short steps matter. An <dfn>adaptive</dfn> solver measures its own error in each step and chooses the length of the next one. Each blue dot is one step. The orange comet gets the same number of force computations, but equal steps. It gets lost when it passes the sun.</p>
+    <div class="demo" data-demo="integrators-comet"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One line makes the difference</h2>
+    <p>Explicit Euler moves the planet with the old velocity. Symplectic Euler first changes the velocity, and then moves with the new one. That is all:</p>
+    <div class="triple">
+      <pre>explicit Euler
+a = force(x) / m
+x = x + v · h
+v = v + a · h</pre>
+      <pre>symplectic Euler
+a = force(x) / m
+v = v + a · h
+x = x + v · h</pre>
+      <pre>leapfrog
+x = x + v · h/2
+a = force(x) / m
+v = v + a · h
+x = x + v · h/2</pre>
+    </div>
+    <p>Each line that moves something in symplectic Euler and in leapfrog moves all points by an amount that depends only on the other half of the numbers. Such a shift is like pushing a deck of cards to the side: the shape changes, but its area does not. This is why these methods are symplectic. They follow a slightly different planet exactly, and that planet also has an energy that stays the same.</p>
+    <p>The error of the first two falls in proportion to the step <i>h</i>, the one of leapfrog with <i>h</i>² and the one of Runge-Kutta 4 with <i>h</i>⁴. For a short time and a precise answer, take Runge-Kutta. For a long time, take leapfrog. How Runge-Kutta mixes its four slopes is on the page <a href="../../mathlib/numerical/#sec-ode">Differential equations</a>.</p>
+    <p>The adaptive solver is the method of <dfn>Dormand and Prince</dfn>. It computes seven slopes and mixes them in two ways, to a result of fifth order and one of fourth order. The difference of the two is a good guess for the error <i>e</i>. If the allowed error is <i>a</i>, the next step is:</p>
+    <pre>h_next = 0.9 · h · (a / e)^(1/5)</pre>
+    <p>If the error is larger than allowed, the solver takes the step back and tries it again with the shorter <i>h_next</i>. The demo counts these steps as “done again”.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::integrators</code> with <code>Method::step</code> for <code>Euler</code>, <code>SymplecticEuler</code>, <code>Leapfrog</code> and <code>RungeKutta4</code>, and with <code>DormandPrince</code></p>
+    <ul class="sources">
+      <li>E. Hairer, C. Lubich and G. Wanner, <a href="https://doi.org/10.1017/S0962492902000144">Geometric numerical integration illustrated by the Störmer–Verlet method</a>, 2003</li>
+      <li>J. R. Dormand and P. J. Prince, <a href="https://doi.org/10.1016/0771-050X(80)90013-3">A family of embedded Runge-Kutta formulae</a>, 1980</li>
+      <li><a href="https://en.wikipedia.org/wiki/Symplectic_integrator">Symplectic integrator</a> on Wikipedia</li>
+      <li><a href="https://en.wikipedia.org/wiki/Halley%27s_Comet">Halley's Comet</a> on Wikipedia, with the numbers of its orbit</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

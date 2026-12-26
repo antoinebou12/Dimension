@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Circuits and machines: Ladder logic</title>
+  <meta name="description" content="Program a factory with contacts and coils: a motor that holds itself on, a conveyor that counts boxes and a tank that fills itself, scan by scan.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Circuits and machines: Ladder logic</h1>
+  <p class="subtitle">How does a factory machine know what to do next? <a href="../../index.html#circuits">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Machines</div>
+    <h2><span class="badge">1</span> Follow the power</h2>
+    <p>A <dfn>programmable logic controller</dfn> (PLC) runs machines. Its program looks like a wiring diagram. Each line is a <dfn>rung</dfn>: power comes from the left and reaches the output at the right if the contacts let it through. A <dfn>contact</dfn> looks at one bit. The normal one ┤ ├ passes while the bit is on, and the one with a slash ┤/├ passes while it is off. Contacts below each other are alternatives.</p>
+    <p>Press Stop and Start, and watch the first rung. The bit “Run” keeps its own rung alive, so a short press is enough. This is a <dfn>latch</dfn>. Now cut the wire of the stop button: the machine stops as well. The wire is on while nobody presses the button, so a broken wire looks like a pressed button.</p>
+    <div class="demo" data-demo="plc"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Time</div>
+    <h2><span class="badge">2</span> Edges, timers and counters</h2>
+    <p>Three outputs look at the same button. The <dfn>edge</dfn> is on for a single scan when you press it, so a long press counts once. The <dfn>on-delay timer</dfn> goes on only if you hold the button for 0.8 seconds. The <dfn>counter</dfn> counts the presses and goes on at the third one. A pattern presses the button until you hold it yourself.</p>
+    <div class="demo" data-demo="plc-timing"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The scan</h2>
+    <p>The controller repeats three steps, here every 10 milliseconds:</p>
+    <pre>read all inputs into the memory
+solve the rungs from top to bottom
+write the outputs</pre>
+    <p>This is one <dfn>scan</dfn>. The inputs do not change in the middle of it, so all rungs agree about the world. A rung sees at once what the rungs above it wrote. What the rungs below it wrote, it sees in the next scan. Stop the first demo with “Pause”, click “Start” or “Stop”, and then “One scan”: the wire changes at once, but the memory changes with the scan.</p>
+    <p>The power is a simple formula. All blocks of a rung must let it through, and in each block one contact is enough. In the code, this is one line with <code>all</code> and <code>any</code>. A timer adds the time since the last scan while it has power, and starts again at 0 without it. An edge only needs to remember whether there was power in the scan before.</p>
+    <p>The international standard IEC 61131-3 defines ladder diagrams and other languages for controllers. There, the blocks for the edge, the timer and the counter are called R_TRIG, TON and CTU.</p>
+    <p>A real machine must not trust its program alone. The emergency stop needs its own safety circuit in hardware, which cuts the power even if the controller fails.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::circuits::ladder</code> with <code>Rung</code>, <code>Contact</code>, <code>Output</code> and <code>Controller::scan</code>. The machines are in <code>learn/src/topics/circuits.rs</code></p>
+    <ul class="sources">
+      <li><a href="https://webstore.iec.ch/en/publication/68533">IEC 61131-3: Programmable controllers, Part 3: Programming languages</a>, 2025</li>
+      <li><a href="https://www.plcopen.org/standards/">PLCopen: standards for controllers</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

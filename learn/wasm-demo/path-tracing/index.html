@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Path tracing</title>
+  <meta name="description" content="A path tracer follows random paths of light through a scene. Their average is the picture, with soft shadows, mirrors and glass.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Path tracing</h1>
+  <p class="subtitle">How can random numbers make a picture that looks real? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Average</div>
+    <h2><span class="badge">1</span> Watch the noise go away</h2>
+    <p>A <dfn>path tracer</dfn> sends random paths from the eye into a room, and takes the average of the light that they find. With few paths, the picture is full of dots, which are called <dfn>noise</dfn>. On the left, a path must hit the lamp by chance. On the right, each hit on a rough surface also asks the lamp directly, and this gives less noise after the same number of paths. Set the bounces to 1, and the ceiling gets black, because no light comes back up from the floor.</p>
+    <div class="demo" data-demo="path-tracing"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One pixel</div>
+    <h2><span class="badge">2</span> Follow the light</h2>
+    <p>Click or drag in the picture to pick a pixel. The side view shows its first eight paths, exactly as the picture uses them. Go through one path step by step, or pick another one from the bars. At each rough surface, the path asks the lamp, with a full blue line if the way is free. The paths find very different amounts of light, and that is why few of them give a noisy picture.</p>
+    <div class="demo" data-demo="path-tracing-paths"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A sum over all directions</h2>
+    <p>The light that leaves a point is its own light plus the reflected light from all directions. The reflected light comes from other points, where the same rule holds. This is the <dfn>rendering equation</dfn>. The method of <a href="../../mathlib/monte_carlo/">Monte Carlo</a> replaces the sum over all directions by one random direction, and the average over many tries is still right:</p>
+    <pre>light = 0, weight = 1
+repeat
+    find the first surface that the ray hits
+    light  += weight × light of the surface itself
+    weight ×= color of the surface
+    light  += weight × light from a random point of the lamp, if the way is free
+    stop with probability 1 − weight, otherwise weight = 1
+    go on in a random direction</pre>
+    <p>The line with “stop” is called <dfn>Russian roulette</dfn>. It ends paths that carry little light and makes the others stronger, so the average stays the same. For a color, the strongest of red, green and blue decides. If a path has asked the lamp and then hits it by chance, the lamp does not count again.</p>
+    <p>The noise falls with the square root of the number of paths. For half of the noise, you need four times as many. The chart above shows it, and the noise is measured from how much the paths of a pixel differ.</p>
+    <p>At <b>glass</b>, a part of the light is reflected, and the rest goes through and changes its direction. Fresnel's equations give this part: 4% if you look straight at window glass, and all of it if you look along the surface. The path takes one of the two ways by chance. The bright spot under the glass ball is light that the ball has collected like a lens. A path can only find it by chance, so its noise stays longest.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::path_tracing</code> with <code>trace</code>, <code>Scene</code>, <code>Shape</code>, <code>Material</code>, <code>Camera</code>, <code>Film</code>, <code>fresnel</code>, <code>refract</code> and <code>cornell_box</code></p>
+    <ul class="sources">
+      <li>Kajiya, <a href="https://doi.org/10.1145/15922.15902">The rendering equation</a>, 1986</li>
+      <li>Pharr, Jakob and Humphreys, <a href="https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/Path_Tracing">Physically based rendering</a>, chapter 13, free to read</li>
+      <li>Shirley and others, <a href="https://raytracing.github.io/">Ray tracing in one weekend</a>, a series of free books</li>
+      <li>Cornell University, <a href="https://bowers.cornell.edu/cornell-box">The Cornell box</a>, the test room that this one follows</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

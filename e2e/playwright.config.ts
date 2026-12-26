@@ -28,7 +28,12 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    ...PARTS.map((name) => ({ name, testMatch: `${name}.spec.ts`, use: { launchOptions: { executablePath } } })),
+    ...PARTS.map((name) => ({
+      name,
+      // The algorithm pages have one more file per topic.
+      testMatch: name === 'learn' ? ['learn.spec.ts', 'topics/*.spec.ts'] : `${name}.spec.ts`,
+      use: { launchOptions: { executablePath } },
+    })),
     ...PARTS_3D.map((name) => ({
       name,
       testMatch: `${name}.spec.ts`,

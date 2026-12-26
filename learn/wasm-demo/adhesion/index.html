@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Adhesion</title>
+  <meta name="description" content="Why tape is easy to peel but hard to pull off: a sticky strip in 3D, the force of one bond, and glue that slides.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Adhesion</h1>
+  <p class="subtitle">Why is tape easy to peel from one end, but hard to pull straight off? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A sticky strip</div>
+    <h2><span class="badge">1</span> Peel one bond at a time</h2>
+    <p>The strip sticks to the plate at 14 places. Each of these <dfn>bonds</dfn> pulls the strip down, but only over a short distance. Raise the pull height and watch the bonds change color: they weaken first, then they break.</p>
+    <p>Now switch to “Pull everything at once” and compare the two peak forces. Peeling loads only the few bonds at the front, while the straight pull has to beat all 14 together. Tilt the plate to 180 degrees to hang the strip from the ceiling.</p>
+    <div class="demo" data-demo="adhesion"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One bond</div>
+    <h2><span class="badge">2</span> Push when close, pull when near</h2>
+    <p>Two surfaces cannot go through each other, so they push back when the gap <var>d</var> gets very small. A little further apart the glue pulls them together. In between there is a gap where the push and the pull cancel, the <dfn>resting gap</dfn>. Move the gap and find the place where the total force is zero.</p>
+    <p>The pull grows until it is strongest, and then it fades to zero. Behind the strongest point a bond is unstable: the further it opens, the weaker it holds. That is why tape lets go with a snap.</p>
+    <div class="demo" data-demo="adhesion-potential"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Sliding</div>
+    <h2><span class="badge">3</span> Glue lets go, friction does not</h2>
+    <p>Push a glued part sideways. The glue resists more and more, then it tears and the resistance is gone. Friction behaves differently: it also builds up over a tiny distance, but it stays for as long as the part slides.</p>
+    <p>Real surfaces grip better at rest than in motion. Raise the grip at rest and look at the second chart: the friction has a hump at the start and then settles at the grip in motion. The hump stays below the value at rest, because the grip already drops while the force still builds up.</p>
+    <div class="demo" data-demo="adhesion-tangential"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two parabolas that meet</h2>
+    <p>The energy of a bond consists of two parabolas. They meet at the gap <var>d</var><sub>p</sub> where the pull is strongest, with the same value and the same slope. The slope of the energy is the force:</p>
+    <div class="formulas">
+      <div class="formula">pull = 2<var>a</var><sub>1</sub><var>d</var> for <var>d</var> &lt; <var>d</var><sub>p</sub></div>
+      <div class="formula">pull = 2<var>a</var><sub>2</sub>(<var>d</var> − <var>d</var><sub>a</sub>) for <var>d</var><sub>p</sub> ≤ <var>d</var> &lt; <var>d</var><sub>a</sub>, and 0 behind <var>d</var><sub>a</sub></div>
+      <div class="formula"><var>a</var><sub>2</sub> = <span class="fraction"><span><var>Y</var><var>ε</var></span><span>2(<var>d</var><sub>p</sub> − <var>d</var><sub>a</sub>)</span></span>, &nbsp; <var>a</var><sub>1</sub> = <var>a</var><sub>2</sub>(1 − <span class="fraction"><span><var>d</var><sub>a</sub></span><span><var>d</var><sub>p</sub></span></span>)</div>
+    </div>
+    <p><var>Y</var> is the stiffness of the glue and <var>ε</var> is how far it stretches before it weakens, so the strongest pull is <var>Yε</var>. The push of the surfaces comes from the <dfn>barrier</dfn> −(<var>d</var> − <var>r</var>)² ln(<var>d</var>/<var>r</var>). It starts at the gap <var>r</var> and grows without limit when the gap closes, so the surfaces can never touch.</p>
+    <p>The curves have no corners. The solver of the papers needs that, because it looks for the lowest energy with Newton's method. This page takes a simpler way: the strip is a chain of points with springs between them, and small time steps move the points. The numbers therefore show the idea, not a real tape.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::adhesion</code> with <code>NormalAdhesion</code>, <code>barrier</code>, <code>combined_force</code>, <code>equilibrium_gap</code>, <code>tangential_adhesion_f1</code>, <code>friction_f1</code>, <code>smooth_mu</code> and <code>StickyStrip</code></p>
+    <ul class="sources">
+      <li>Fang et al., <a href="https://doi.org/10.1145/3618310">Augmented Incremental Potential Contact for Sticky Interactions</a>, 2023, with the two parabolas and the sliding glue</li>
+      <li>Li et al., <a href="https://doi.org/10.1145/3386569.3392425">Incremental Potential Contact</a>, 2020, with the barrier and the smooth friction</li>
+      <li><a href="https://ipctk.xyz/">IPC Toolkit</a>, with the smooth change from rest to motion</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

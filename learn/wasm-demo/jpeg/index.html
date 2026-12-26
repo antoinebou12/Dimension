@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Images: JPEG</title>
+  <meta name="description" content="JPEG makes pictures many times smaller. It turns blocks into cosine patterns, rounds away the fine ones, and packs the rest with Huffman codes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Images: JPEG</h1>
+  <p class="subtitle">How can a picture lose nine tenths of its bytes and still look the same? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Compression</div>
+    <h2><span class="badge">1</span> Smaller and smaller</h2>
+    <p>The left picture needs three bytes for each pixel. The right one is a real JPEG file, written by the code of this page and read by your browser. Move the quality down and watch the file shrink. You start to see squares of 8 × 8 pixels, because JPEG works on each of these <dfn>blocks</dfn> alone. Drag a picture to look at other places.</p>
+    <div class="demo" data-demo="jpeg"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One block</div>
+    <h2><span class="badge">2</span> From pixels to bits</h2>
+    <p>This is the way of one block into the file and back. Go through the steps, and compare the numbers before and after each one. Then pick a block in the sky: it needs only a few bits. A block with sharp edges needs many more.</p>
+    <div class="demo" data-demo="jpeg-block"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Patterns</div>
+    <h2><span class="badge">3</span> A block is a sum of waves</h2>
+    <p>Each block is a sum of the same 64 patterns, made of cosine waves. Only the amounts are different. Add one pattern after the other. The first ones already show the rough shape, and the late ones only add fine detail. That is why JPEG can round the late ones to zero.</p>
+    <div class="demo" data-demo="jpeg-patterns"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Colors</div>
+    <h2><span class="badge">4</span> Your eye sees brightness better than color</h2>
+    <p>Here, one value stands for a whole square of pixels. On the left this happens only to the colors, on the right only to the brightness. The left picture keeps fewer numbers and still looks better. So JPEG usually stores the colors with half the width and height.</p>
+    <div class="demo" data-demo="jpeg-color"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> Lose first, then pack</h2>
+    <p>JPEG has two halves. The first half throws away what you hardly see. The second half packs the rest and loses nothing.</p>
+    <pre>for each block of 8 × 8 values
+    subtract 128
+    amounts = cosine transform of the block
+    levels  = round(amounts / table)          here the detail gets lost
+    write the change of the first level
+    write the other levels in zigzag order as (number of zeros, level)</pre>
+    <p>The <a href="../../mathlib/transforms/">cosine transform</a> (DCT) finds the amounts of the patterns:</p>
+    <pre>F(u, v) = ¼ C(u) C(v) Σ f(x, y) cos((2x + 1) u π / 16) cos((2y + 1) v π / 16)
+
+C(0) = 1/√2, and C(u) = 1 for all others</pre>
+    <p>The <dfn>quantization table</dfn> has a step for each pattern. The steps are small for smooth patterns and large for fine ones, because the eye is less sensitive to fine patterns. The quality only scales this table. The program uses the tables that the standard gives as examples.</p>
+    <p>A <dfn>Huffman code</dfn> gives short codes to frequent symbols and long codes to rare ones. No code is the start of another one, so the reader always knows where a code ends. Here, a symbol says how many zeros come before a level and how many bits the level has. The bits of the level follow.</p>
+    <p>The <dfn>PSNR</dfn> compares two pictures. It is 10 log₁₀(255² / e), where e is the average squared error. It is given in decibels, and more is better: 10 dB more means that e is ten times smaller.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::jpeg</code> with <code>encode</code>, <code>to_ycbcr</code>, <code>shrink</code>, <code>dct</code>, <code>quantization_tables</code>, <code>quantize</code>, <code>run_lengths</code>, <code>CodeLengths</code>, <code>inverse_dct</code> and <code>similarity</code></p>
+    <ul class="sources">
+      <li>Wallace, <a href="https://doi.org/10.1145/103085.103089">The JPEG still picture compression standard</a>, 1991</li>
+      <li>ITU, <a href="https://www.w3.org/Graphics/JPEG/itu-t81.pdf">Recommendation T.81</a>, 1992: the standard, with the tables in Annex K</li>
+      <li>Hamilton, <a href="https://www.w3.org/Graphics/JPEG/jfif3.pdf">JPEG file interchange format</a>, 1992: the frame around the data</li>
+      <li>Huffman, <a href="https://doi.org/10.1109/JRPROC.1952.273898">A method for the construction of minimum-redundancy codes</a>, 1952</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

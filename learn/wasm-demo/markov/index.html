@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chance: Markov chains</title>
+  <meta name="description" content="A Markov chain only looks at today to choose tomorrow. It settles into fixed shares, writes text letter by letter, and draws samples from any shape.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Chance: Markov chains</h1>
+  <p class="subtitle">What happens if tomorrow only depends on today? <a href="../../index.html#chance">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Weather</div>
+    <h2><span class="badge">1</span> Jump and count</h2>
+    <p>A <dfn>Markov chain</dfn> has states and a chance for each jump between them. After a sunny day, this one stays sunny with 70%. It does not remember what happened before today. The dot jumps from day to day, and the curves show the share of days in each state. After some hundred days, they come close to the dashed lines.</p>
+    <p>Make it faster, or choose another first day: the dashed lines stay. Then try “In a circle” and “Two parts”, where this promise breaks. The sliders in the table change the chances.</p>
+    <div class="demo" data-demo="markov"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Text</div>
+    <h2><span class="badge">2</span> A chain that writes</h2>
+    <p>Here, a state is the last few letters. The chain read a short story and counted which letter follows each state. To write, it draws the next letter with these chances, and the state moves on by one letter. The blue line has one piece for each letter that can follow, and a random place on it picks the orange one. The sign ␣ is a space.</p>
+    <p>With one letter of memory, the result looks like noise. With two, it sounds a bit like English. With three, you see words, and some of them do not exist. With four, the chain often repeats whole parts of the story, because most states have only one letter that can follow.</p>
+    <div class="demo" data-demo="markov-text"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Sampling</div>
+    <h2><span class="badge">3</span> A walk that draws a shape</h2>
+    <p>Now turn the question around. You know the shares that you want, and you look for a chain that has them. The rule of Metropolis is simple. Propose a random step. If the new place is higher, go there. If it has 30% of the height, go there with a chance of 30%, and otherwise stay. After many steps, the walk visits each place as often as it is high.</p>
+    <p>Watch the histogram become the black curve. Then try very short steps, which explore slowly, and very long ones, which mostly end in the flat land and are rejected.</p>
+    <div class="demo" data-demo="markov-metropolis"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A vector times a table</h2>
+    <p>Write the chances into a table P, one row for each state. The sum of a row is 1. If you know the chance of each state today, then one step gives the chances for tomorrow:</p>
+    <pre>tomorrow[j] = Σ today[i] · P[i][j]</pre>
+    <p>Repeat this and the numbers stop changing. The result is the <dfn>stationary distribution</dfn>: shares that one more step leaves as they are. This way to find it is called <dfn>power iteration</dfn>. In the table of the first demo, “Chance today” does exactly this, while “Counted” comes from the random walk.</p>
+    <p>There is exactly one such distribution, and every walk approaches it, if after some number of days every state can follow every state. Two kinds of chains break this rule. A <dfn>periodic</dfn> chain has a fixed rhythm, like the circle. A chain in separate parts has one result for each part. To cure both, add a small chance to jump anywhere. This is how <a href="../pagerank/">PageRank</a> works.</p>
+    <p>The text chain does not need a table, which would be huge and almost empty. It sorts all places of the text by the letters that start there. Then all places with the same state are neighbors. Pick one of them at random and copy the letter behind it. Letters that follow more often are more likely, without any counting.</p>
+    <p>For random samples of simple shapes, and for areas and volumes, see <a href="../../mathlib/monte_carlo/">Monte Carlo</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::chance::markov</code> with <code>MarkovChain</code> (<code>jump</code>, <code>step</code>, <code>settle</code>, <code>mixes</code>) and <code>TextModel</code> (<code>learn</code>, <code>followers</code>, <code>write</code>), and <code>algorithms::chance::metropolis</code> with <code>metropolis_step</code></p>
+    <ul class="sources">
+      <li>Grinstead and Snell, <a href="https://chance.dartmouth.edu/teaching_aids/books_articles/probability_book/Chapter11.pdf">Introduction to Probability, chapter 11: Markov chains</a>, a free textbook</li>
+      <li>Shannon, <a href="https://people.csail.mit.edu/dmoshkov/courses/codes/shannon1948.pdf">A Mathematical Theory of Communication</a>, 1948, where section 3 writes such texts by hand</li>
+      <li>Metropolis, Rosenbluth, Rosenbluth, Teller and Teller, <a href="https://www.osti.gov/servlets/purl/4390578">Equation of State Calculations by Fast Computing Machines</a>, 1953</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

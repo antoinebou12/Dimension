@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fields and waves: Electric field</title>
+  <meta name="description" content="Drag charges and watch their field lines and their potential. A sphere counts the field that goes out of it, and finds the charge inside.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Fields and waves: Electric field</h1>
+  <p class="subtitle">How does a charge push another one without touching it? <a href="../../index.html#fields">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Field and potential</div>
+    <h2><span class="badge">1</span> Drag the charges</h2>
+    <p>Charges with the same sign push each other away, and charges with different signs pull each other. The <dfn>electric field</dfn> says how strong and in which direction this force is, at every place. A <dfn>field line</dfn> always follows it, from plus to minus. The color shows the <dfn>potential</dfn> in volts. It works like the height of a hill: the field points downhill, so field lines cross the lines of equal potential at right angles.</p>
+    <p>Drag the charges, or change them with the slider. Then let the green test charge go. Its energy is the sum of motion and height, and it does not change on the way.</p>
+    <div class="demo" data-demo="electric-field"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Law of Gauss</div>
+    <h2><span class="badge">2</span> Find a charge without looking inside</h2>
+    <p>Put a closed sphere around a place. At each small patch of its surface, take the part of the field that goes straight out, and multiply it by the area of the patch. The sum is the <dfn>flux</dfn>. The law of Gauss says that it only depends on the charge inside. Drag the sphere: charges outside bend the field, but they add nothing to the sum.</p>
+    <p>The picture is flat, but the sum is not. You see a cut through the middle of the sphere, and the arrows show only the field in this cut. The program adds up patches on the whole surface, also in front of the page and behind it.</p>
+    <div class="demo" data-demo="electric-field-flux"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One law, added up</h2>
+    <p>Coulomb's law gives the field and the potential of one charge <i>q</i> at the distance <i>r</i>. With several charges, the fields add up as arrows and the potentials as numbers:</p>
+    <pre>E = k · q / r²
+V = k · q / r
+k = 8.988 · 10⁹ N·m²/C²</pre>
+    <p>One nanocoulomb gives 899 V/m and 90 V at a distance of 10 cm. The constant is often written as <i>k</i> = 1 / (4π ε₀), and the flux is then simply <i>q</i> / ε₀.</p>
+    <p>A field line is a path that always goes in the direction of the field. The program starts lines evenly around the strongest charge and follows each one with steps of <a href="../../mathlib/numerical/#sec-ode">Runge-Kutta</a>. The steps are a small part of the distance to the nearest charge, because the lines bend there. Weaker charges get fewer lines. If lines of another charge have already arrived, only the gaps get new ones.</p>
+    <p>Lines of equal potential come from <dfn>marching squares</dfn>. The program computes the potential on a grid. Where one corner of a square is above the wanted value and the next one below, the line crosses the edge between them. The page <a href="../marching-cubes/">Marching cubes</a> does the same in 3D.</p>
+    <p>Real field lines fill the space around the charges, and the picture shows only those in one plane. So look at the colors or the arrows, and not at the distance between lines, to see how strong the field is.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::fields::electric</code> with <code>field</code>, <code>potential</code>, <code>field_lines</code>, <code>flux_through_sphere</code> and <code>charge_inside</code>, and <code>algorithms::fields::lines</code> with <code>trace</code> and <code>contour</code>. The test charge moves with <code>Method::Leapfrog</code> from the page <a href="../integrators/">Steps of time</a>.</p>
+    <ul class="sources">
+      <li>OpenStax University Physics, <a href="https://openstax.org/books/university-physics-volume-2/pages/6-2-explaining-gausss-law">Explaining Gauss's law</a></li>
+      <li>OpenStax University Physics, <a href="https://openstax.org/books/university-physics-volume-2/pages/5-6-electric-field-lines">Electric field lines</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Marching_squares">Marching squares</a> on Wikipedia</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

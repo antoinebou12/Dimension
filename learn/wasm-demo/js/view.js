@@ -418,6 +418,7 @@ export function draggable(view, handles) {
 
 /** Bodies, soft bodies and fluids of a PhysicsWorld. */
 // `fluidColor(f)` returns the color of each particle of fluid `f`, or null to leave it out.
+// Pass `particles` if you have read them already in this frame.
 export class WorldPainter {
   constructor(world, { softBodies = 0, fluids = 0, colorOf } = {}) {
     this.world = world;
@@ -427,7 +428,7 @@ export class WorldPainter {
     this.fluids = Array.from({ length: fluids }, (_, i) => world.fluidRange(i));
   }
 
-  draw(view, { sleeping = true, hidden, fluidColor } = {}) {
+  draw(view, { sleeping = true, hidden, fluidColor, particles } = {}) {
     const { world, shapes } = this;
     const t = world.transforms();
     const asleep = sleeping ? world.sleeping() : null;
@@ -443,7 +444,7 @@ export class WorldPainter {
       if (kind === 3) view.box(x, [a, b, c], q, color);
     }
     if (!this.surfaces.length && !this.fluids.length) return;
-    const flat = world.particles();
+    const flat = particles ?? world.particles();
     const at = (i) => [flat[3 * i], flat[3 * i + 1], flat[3 * i + 2]];
     if (this.surfaces.length) {
       const points = [];

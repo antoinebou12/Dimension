@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Forces in a bridge</title>
+  <meta name="description" content="Move a weight over a bridge and see which bars are pulled and which are pushed. Equilibrium of the joints gives all forces at once.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Forces in a bridge</h1>
+  <p class="subtitle">Which bars of a bridge are pulled, and which are pushed? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The whole bridge</div>
+    <h2><span class="badge">1</span> Drag the weight over the deck</h2>
+    <p>A <dfn>truss</dfn> is made of straight bars that can turn at their joints. So a bar can only pull or push along its own direction. A pulled bar is under <dfn>tension</dfn> and a pushed bar under <dfn>compression</dfn>. Drag the weight over a panel and watch its diagonal change from pushed to pulled. Then drag a joint, or make the bridge lower: the forces in the deck and in the top grow.</p>
+    <p>The left end stands on a <dfn>pin</dfn>, which holds it in all directions. The right end stands on a <dfn>roller</dfn>, which only carries it. Take out a diagonal, and the bridge folds. Add a bar, and the forces have no single answer any more.</p>
+    <div class="demo" data-demo="truss"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One joint</div>
+    <h2><span class="badge">2</span> The arrows must close</h2>
+    <p>A joint that does not move has no force left over. If you put its forces one after the other, head to tail, you come back to the start. Pick a joint and play the steps. A pulled bar pulls the joint towards the bar, and a pushed bar pushes it away.</p>
+    <div class="demo" data-demo="truss-joint"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two equations for each joint</h2>
+    <p>Forces in x must add up to zero at each joint, and so must forces in y. The direction of each bar is known, and only the strength of its force <i>N</i> is not:</p>
+    <pre>Σ N cos(angle) + ground x + load x = 0
+Σ N sin(angle) + ground y + load y = 0</pre>
+    <p>You can start at a joint with only two unknown forces, solve it by hand, and go on to the next one. This is the <dfn>method of joints</dfn>. The program writes all equations into one matrix instead, and solves them together with <a href="../../mathlib/linear/#sec-solve">elimination</a>. Then the order does not matter.</p>
+    <p>Counting tells a lot. A truss with <i>j</i> joints has 2<i>j</i> equations. The unknowns are one force for each bar, two for the pin and one for the roller. With fewer unknowns than equations, something can move. With more, the forces depend on how stiff the bars are. But the right count is not enough. Take out one bar and add another at the wrong place: then elimination would have to divide by zero, and says so.</p>
+    <p>To show how a loose bridge folds, each bar becomes a stiff spring and each joint also gets a very weak one. Under the load, the stiff springs hardly move, and what is left is the movement that no bar resists. The weight of the bars themselves is not part of this model.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::truss</code> with <code>Truss::solve</code>, <code>Truss::collapse</code>, <code>Truss::forces_at</code>, <code>bridge</code> and <code>weight_on_deck</code>. The elimination is <code>algorithms::linear::solve_in_place</code>.</p>
+    <ul class="sources">
+      <li>D. W. Baker and W. Haynes, <a href="https://engineeringstatics.org/method-of-joints.html">Engineering Statics: Method of joints</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Truss_bridge">Truss bridge</a> on Wikipedia, with the bridges of Pratt, Howe and Warren</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
