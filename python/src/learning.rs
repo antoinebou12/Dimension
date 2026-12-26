@@ -1,7 +1,11 @@
-use crate::convert::{Table, require, rows};
+use crate::convert::{Table, grid, invalid, require, rows};
+use algorithms::chance::Pcg32;
+use algorithms::clustering::mixture;
 use pyo3::prelude::*;
 
 type Rows = Vec<Vec<f64>>;
+/// Weights, means, covariances and shares.
+type Mixture = (Vec<f64>, Rows, Vec<Rows>, Rows);
 
 /// Patterns in data: groups and main directions. Each row of the data is one sample.
 #[pymodule]
@@ -24,6 +28,26 @@ pub mod learning {
         )?;
         let result = py.detach(|| mathlib::kmeans(&data.matrix(), count, Some(steps)));
         Ok((result.labels().to_vec(), rows(result.centroids())))
+    }
+
+    /// Finds `count` groups with soft borders: a mixture of Gaussians, with the EM algorithm.
+    ///
+    /// Returns the weight, the mean and the covariance matrix of each group, and for each sample its
+    /// share of each group. The shares of a sample add up to 1.
+    #[pyfunction]
+    #[pyo3(signature = (data, count, seed=1))]
+    fn gaussian_mixture(py: Python<'_>, data: Table, count: usize, seed: u64) -> PyResult<Mixture> {
+        let d = data.columns;
+        require(d > 0, "the samples have no numbers")?;
+        let found = py.detach(|| mixture::fit(&data.data, d, count, &mut Pcg32::new(seed)));
+        let found = found.map_err(invalid)?;
+        let shapes = found.mixture.covariances().chunks(d * d);
+        Ok((
+            found.mixture.weights().to_vec(),
+            grid(found.mixture.means(), d),
+            shapes.map(|shape| grid(shape, d)).collect(),
+            grid(&found.shares, count),
+        ))
     }
 
     /// Finds groups of any shape, where each sample has at least `neighbors` others (and itself)

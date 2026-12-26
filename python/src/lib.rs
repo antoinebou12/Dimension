@@ -1,7 +1,7 @@
 //! The Python module `dimension`.
 //!
 //! One file per topic, and no algorithms here: each function checks its input, calls the crate
-//! `algorithms` or `mathlib`, and hands the result back as numbers, lists and tuples.
+//! `algorithms`, `mathlib` or `geometry`, and hands the result back as numbers, lists and tuples.
 
 mod chance;
 mod circuits;
@@ -12,6 +12,7 @@ mod language;
 mod learning;
 mod linear;
 mod mechanics;
+mod meshes;
 mod networks;
 mod numerical;
 mod rendering;
@@ -44,6 +45,8 @@ mod dimension {
     use linear::linear;
     #[pymodule_export]
     use mechanics::mechanics;
+    #[pymodule_export]
+    use meshes::meshes;
     #[pymodule_export]
     use networks::networks;
     #[pymodule_export]

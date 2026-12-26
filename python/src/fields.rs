@@ -2,6 +2,7 @@ use crate::convert::{Table, grid, require};
 use algorithms::fields::diffusion::{ConjugateGradient, POISSON, Plate};
 use algorithms::fields::electric::{self, Charge};
 use algorithms::fields::magnetic::{self, Wire};
+use algorithms::fields::magnets;
 use pyo3::prelude::*;
 
 /// Electric and magnetic fields, and heat. All in SI units.
@@ -31,6 +32,20 @@ pub mod fields {
             .map(|(path, current)| Wire { path, current })
             .collect();
         magnetic::field(&wires, at)
+    }
+
+    /// The field in teslas of a small magnet, seen as a dipole. `moment` is in A·m² and points from
+    /// the south pole to the north pole, and `offset` leads from the magnet to the place, in meters.
+    #[pyfunction]
+    fn dipole_field(moment: [f64; 3], offset: [f64; 3]) -> [f64; 3] {
+        magnets::dipole_field(moment, offset, 0.0)
+    }
+
+    /// The force in newtons of the small magnet `other` on the small magnet `moment`. `offset` leads
+    /// from the other one to this one, in meters.
+    #[pyfunction]
+    fn dipole_force(moment: [f64; 3], other: [f64; 3], offset: [f64; 3]) -> [f64; 3] {
+        magnets::dipole_force(moment, other, offset, 0.0)
     }
 
     /// The path of the wire of a coil around the x axis, for `magnetic_field`.

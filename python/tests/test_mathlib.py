@@ -98,6 +98,15 @@ class Learning(unittest.TestCase):
         self.assertAlmostEqual(centers[0][0], 1 / 3)
         self.assertEqual(learning.dbscan(self.POINTS, 1.5, 3), [0, 1, 0, 1, 0, 1, None])
 
+    def test_soft_groups(self):
+        weights, means, shapes, shares = learning.gaussian_mixture(self.POINTS[:-1], 2)
+        self.assertAlmostEqual(sum(weights), 1)
+        self.assertAlmostEqual(min(means)[0], 1 / 3, places=3)
+        self.assertEqual((len(shapes), len(shapes[0]), len(shapes[0][0])), (2, 2, 2))
+        self.assertAlmostEqual(sum(shares[0]), 1)
+        with self.assertRaises(ValueError):
+            learning.gaussian_mixture(self.POINTS, 8)
+
     def test_main_direction(self):
         mean, directions, variance = learning.pca([[0, 0], [1, 2], [2, 4]])
         self.assertAlmostEqual(mean[1], 2.0)

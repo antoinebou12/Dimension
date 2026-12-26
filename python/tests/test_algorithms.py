@@ -10,7 +10,7 @@ import random
 import unittest
 import zlib
 
-from dimension import chance, circuits, fields, mechanics, networks, sound, structures
+from dimension import chance, circuits, fields, mechanics, meshes, networks, sound, structures
 
 
 class Chance(unittest.TestCase):
@@ -73,6 +73,41 @@ class Mechanics(unittest.TestCase):
             mechanics.solve_ode(lambda t, y: [1, 2], [1], 0, 1)
 
 
+    def test_the_longest_stable_step_of_a_spring(self):
+        # Leapfrog is stable up to 2 / ω, and explicit Euler never.
+        rates = [(0, 10), (0, -10)]
+        self.assertAlmostEqual(mechanics.largest_step("leapfrog", rates), 0.2)
+        self.assertEqual(mechanics.largest_step("euler", rates), 0)
+        with self.assertRaises(ValueError):
+            mechanics.largest_step("magic", rates)
+
+    def test_friction_holds_or_slows_down(self):
+        still = mechanics.slide((0, 0), (2, 0), 10, 0.01, (0.3, 0.3))
+        self.assertEqual(still, [0, 0])
+        vx, vy = mechanics.slide((1, 0), (0, 0), 10, 0.01, (0.3, 0.3))
+        self.assertAlmostEqual(vx, 1 - 0.3 * 10 * 0.01)
+        self.assertEqual(vy, 0)
+        # Less friction along the grain: the motion turns towards it.
+        vx, vy = mechanics.slide((1, 1), (0, 0), 10, 0.01, (0.1, 0.5))
+        self.assertGreater(vx, vy)
+        with self.assertRaises(ValueError):
+            mechanics.slide((1, 0), (0, 0), 10, 0.01, (-0.3, 0.3))
+
+    def test_wear_follows_the_law_and_loses_nothing(self):
+        soft, hard = (200, 1e-3, 0.5), (800, 1e-3, 0.5)
+        pair = mechanics.Rubbing([[0.0] * 4] * 4, (12, 6), 1.0, 10.0, soft, hard)
+        for _ in range(50):
+            pair.slide_to(8, 1)
+            pair.slide_to(0, 1)
+        block, plate = pair.lost()
+        self.assertAlmostEqual(block, mechanics.archard(1e-3, 10, pair.way(), 200))
+        self.assertAlmostEqual(block, 4 * plate)
+        self.assertAlmostEqual(block + plate, sum(pair.stuck()) + pair.debris())
+        self.assertEqual((len(pair.plate_film()), len(pair.plate_film()[0])), (6, 12))
+        with self.assertRaises(ValueError):
+            mechanics.Rubbing([[0.0]], (0, 1), 1.0, 10.0, soft, hard)
+
+
 class Fields(unittest.TestCase):
     def test_electricity(self):
         charges = [((0, 0, 0), 1e-9)]
@@ -88,6 +123,14 @@ class Fields(unittest.TestCase):
         middle = fields.magnetic_field([(coil, 1.0)], (0, 0, 0))
         self.assertAlmostEqual(abs(middle[0]) / (4e-7 * math.pi * 200), 1, delta=0.02)
 
+    def test_magnets(self):
+        moment = (1, 0, 0)
+        near = fields.dipole_force(moment, moment, (0.1, 0, 0))[0]
+        far = fields.dipole_force(moment, moment, (0.2, 0, 0))[0]
+        self.assertLess(near, 0)
+        self.assertAlmostEqual(near / far, 16)
+        self.assertAlmostEqual(fields.dipole_field(moment, (0.1, 0, 0))[0], 2e-4)
+
     def test_heat_stays_in_the_plate(self):
         plate = [[0.0] * 5 for _ in range(4)]
         plate[1][2] = 100.0
@@ -100,6 +143,36 @@ class Fields(unittest.TestCase):
         u = fields.solve_poisson(source)
         self.assertEqual(u[0], [0.0] * 5)
         self.assertAlmostEqual(4 * u[2][2] - u[1][2] - u[3][2] - u[2][1] - u[2][3], 1)
+
+
+class Meshes(unittest.TestCase):
+    CORNERS = [(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+    # Two triangles for each side of a cube, counterclockwise from outside.
+    SIDES = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1)]
+    SIDES += [(2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
+
+    def test_boolean_operations(self):
+        self.assertAlmostEqual(meshes.volume(self.CORNERS, self.SIDES), 1)
+        half = [(x + 0.5, y, z) for x, y, z in self.CORNERS]
+        first, second = (self.CORNERS, self.SIDES), (half, self.SIDES)
+        for operation, volume in [("union", 1.5), ("intersection", 0.5), ("difference", 0.5)]:
+            result = meshes.combine(first, second, operation)
+            self.assertAlmostEqual(meshes.volume(*result), volume, places=6)
+        with self.assertRaises(ValueError):
+            meshes.combine(first, second, "both")
+        with self.assertRaises(ValueError):
+            meshes.combine((self.CORNERS, self.SIDES[1:]), second, "union")
+
+    def test_ways_over_a_surface(self):
+        # Between opposite corners of a cube, the shortest way crosses two sides: the square root of 5.
+        length, points = meshes.path(self.CORNERS, self.SIDES, 0, 7)
+        self.assertAlmostEqual(length, math.sqrt(5), places=5)
+        self.assertEqual(points[0], [0, 0, 0])
+        distances = meshes.distances(self.CORNERS, self.SIDES, [0])
+        self.assertAlmostEqual(distances[0], 0)
+        self.assertEqual(max(distances), distances[7])
+        with self.assertRaises(ValueError):
+            meshes.distances(self.CORNERS, self.SIDES, [99])
 
 
 class Sound(unittest.TestCase):

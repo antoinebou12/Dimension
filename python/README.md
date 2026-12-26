@@ -39,12 +39,13 @@ One build works for Python 3.11 and all later versions.
 |---|---|
 | `chance` | `fit_line`, `imitate_text`, `long_run_shares`, `mean_interval`, `normal_cdf`, `normal_quantile`, `pagerank`, `t_test` |
 | `circuits` | `settle`, `simulate` |
-| `fields` | `coil`, `electric_field`, `electric_potential`, `magnetic_field`, `solve_poisson`, `spread_heat` |
+| `fields` | `coil`, `dipole_field`, `dipole_force`, `electric_field`, `electric_potential`, `magnetic_field`, `solve_poisson`, `spread_heat` |
 | `images` | `blur`, `encode_jpeg`, `find_edges`, `lighthouse`, `median`, `similarity` |
 | `language` | `LetterModel`, `SearchIndex`, `TextClassifier`, `Tokenizer`, `edit_distance`, `suggest`, `word_vectors` |
-| `learning` | `dbscan`, `kmeans`, `pca` |
+| `learning` | `dbscan`, `gaussian_mixture`, `kmeans`, `pca` |
 | `linear` | `cholesky`, `determinant`, `least_squares`, `linear_program`, `multiply`, `pseudoinverse`, `qr`, `solve`, `svd` |
-| `mechanics` | `solve_ode`, `truss_forces` |
+| `mechanics` | `Rubbing`, `archard`, `largest_step`, `slide`, `solve_ode`, `truss_forces` |
+| `meshes` | `combine`, `distances`, `path`, `volume` |
 | `networks` | `RoutingTable`, `block_hash`, `crc32`, `internet_checksum`, `merkle_root`, `mine`, `parse_packet`, `sha256` |
 | `numerical` | `derivative`, `integrate`, `root` |
 | `rendering` | `draw_line`, `fill_triangle`, `fresnel`, `trace_room` |
