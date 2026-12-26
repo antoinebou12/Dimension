@@ -182,9 +182,10 @@ pub fn simplex_solve(
         return Err(SimplexError::Infeasible);
     }
 
-    // Phase II: replace objective row with -c (minimize c'x => reduced costs -c for non-basic).
+    // Phase II: the objective row holds the reduced costs. A negative one means that c'x falls when
+    // this variable grows.
     for j in 0..n {
-        tab.set(m, j, -c.get(j));
+        tab.set(m, j, c.get(j));
     }
     tab.set(m, n + m, 0.0);
     // Zero out basic columns in objective row.
@@ -211,8 +212,8 @@ pub fn simplex_solve(
             }
         }
         let Some(j_enter) = enter_col else {
-            // Optimal (Phase II RHS stores z = c'x after zeroing basic columns)
-            let obj_val = tab.get(m, n + m);
+            // Optimal. As in phase I, the right-hand side of the objective row holds -c'x.
+            let obj_val = -tab.get(m, n + m);
             let x = extract_solution(n, m, &tab, &basic_col);
             return Ok(SimplexResult {
                 x,

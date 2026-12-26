@@ -47,15 +47,67 @@ fn simplex_two_constraints() {
 
     let result = simplex_solve(&c, &a, &b).unwrap();
     assert_eq!(result.status, SimplexStatus::Optimal);
-    // LP has multiple optima: (1,1,0,0) gives obj -2, (0,0,1,1) gives obj 0. Either is valid.
     assert!(
-        result.objective >= -2.0 - 1e-6 && result.objective <= 0.0 + 1e-6,
-        "expected objective in [-2, 0], got {}",
+        (result.objective + 2.0).abs() < 1e-9,
+        "{}",
         result.objective
     );
-    assert!(result.x.get(0) >= -1e-6 && result.x.get(1) >= -1e-6);
-    assert!((result.x.get(0) + result.x.get(2) - 1.0).abs() < 1e-6);
-    assert!((result.x.get(1) + result.x.get(3) - 1.0).abs() < 1e-6);
+    for (i, expected) in [1.0, 1.0, 0.0, 0.0].into_iter().enumerate() {
+        assert!((result.x.get(i) - expected).abs() < 1e-9, "x{i}");
+    }
+}
+
+/// Every vertex of a random problem is tried, which finds the smallest value for sure.
+#[test]
+fn simplex_finds_the_smallest_value() {
+    let mut seed = 7_u64;
+    let mut random = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        ((seed >> 40) % 19) as f64 - 9.0
+    };
+    for case in 0..200 {
+        // min c·x with x1 + x2 + x3 + x4 = 10 and any second equation that goes through a point.
+        let c: Vec<f64> = (0..4).map(|_| random()).collect();
+        let second: Vec<f64> = (0..4).map(|_| random()).collect();
+        let a = [vec![1.0; 4], second.clone()].concat();
+        let b = [10.0, 2.5 * second.iter().sum::<f64>()];
+        let result = simplex_solve(
+            &Vector::from_slice(&c),
+            &Matrix::from_vec(&a, 2, 4, Storage::Row),
+            &Vector::from_slice(&b),
+        )
+        .unwrap();
+
+        let mut best = f64::INFINITY;
+        for i in 0..4 {
+            for j in 0..4 {
+                let size = second[j] - second[i];
+                let (xi, xj) = if size == 0.0 {
+                    // Both columns are equal, so x_i alone has to reach the point.
+                    if (10.0 * second[i] - b[1]).abs() > 1e-9 {
+                        continue;
+                    }
+                    (10.0, 0.0)
+                } else {
+                    let xj = (b[1] - 10.0 * second[i]) / size;
+                    (10.0 - xj, xj)
+                };
+                if xi >= -1e-9 && xj >= -1e-9 {
+                    best = f64::min(best, c[i] * xi + c[j] * xj);
+                }
+            }
+        }
+        let found: f64 = c.iter().zip(result.x.as_slice()).map(|(c, x)| c * x).sum();
+        assert!(
+            (result.objective - best).abs() < 1e-7,
+            "case {case}: {} and {best}",
+            result.objective
+        );
+        assert!(
+            (found - best).abs() < 1e-7,
+            "case {case}: x does not match the objective"
+        );
+    }
 }
 
 #[test]
@@ -118,10 +170,8 @@ fn simplex_website_examples() {
     );
     let r3 = simplex_solve(&c3, &a3, &b3).expect("example 3 should be optimal");
     assert_eq!(r3.status, SimplexStatus::Optimal, "example 3");
-    assert!(
-        r3.objective >= 9.0 - 1e-6 && r3.objective <= 11.0 + 1e-6,
-        "example 3 objective"
-    );
+    // x = (0, 5, -4) is not allowed, and between (5, 0, 1) and (4, 1, 0) the second is smaller.
+    assert!((r3.objective - 9.0).abs() < 1e-6, "example 3 objective");
 
     // Same examples as the website: WasmMatrix.fromArray uses column-major storage.
     // Example 1: [1,1,2,0] 2x2 => col0=[1,1], col1=[2,0] => A=[[1,2],[1,0]], b=[4,2]
