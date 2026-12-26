@@ -119,7 +119,7 @@ fn distance(solid: &Solid, view: View, point: Point, face: usize) -> Option<f64>
             (turn + PI).rem_euclid(TAU) - PI
         })
         .sum();
-    (steep.abs() > 1e-9 && turns.abs() > PI).then(|| away / steep)
+    (steep.abs() > 1e-9 && turns.abs() > PI).then_some(away / steep)
 }
 
 #[test]

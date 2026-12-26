@@ -44,6 +44,7 @@ teh = "teh"
 thre = "thre"
 brigde = "brigde"
 Traiger = "Traiger"   # author of a paper about caches
+Brin = "Brin"         # author of PageRank
 
 # Case insensitive, matches inside word.
 [default.extend-words]
@@ -55,6 +56,7 @@ gti = "gti" # e.g. gti320-style format name
 fo = "fo"   # e.g. CSS class fragments in font/binaries
 Nd = "Nd"   # NdArray, NdArrayDevice (Burn/ndarray backend names)
 consts = "consts"   # std::f32::consts / std::f64::consts (Rust API)
+metalness = "metalness"   # how much a surface reflects like metal, a usual word in rendering
 
 # WGSL shaders (render/shaders/*.wgsl)
 [type.wgsl]
