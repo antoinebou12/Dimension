@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Exact cutting</title>
+  <meta name="description" content="Why cutting meshes fails with rounded numbers, and how a kernel with whole numbers gives the right answer every time.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Exact cutting</h1>
+  <p class="subtitle">Why do programs for 3D shapes sometimes fail at a simple cut, and can that be avoided completely? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The problem</div>
+    <h2><span class="badge">1</span> Which side of the line?</h2>
+    <p>To cut one solid with another, a program asks the same question thousands of times: on which side of this plane is that point? In two dimensions, the plane is a line. The answer is the sign of a short sum of products.</p>
+    <p>An <code>f32</code> has 24 binary digits, so the products are rounded. Far away from the line that does no harm. Close to it, the rounding is larger than the result, and the sign is a matter of luck. The points here lie around (0.5, 0.5), next to the line from (12, 12) to (24, 24).</p>
+    <div class="demo" data-demo="exact-cutting-signs"></div>
+    <p>With wrong signs, two triangles next to each other can disagree about the corner that they share: for one it is in front of the plane, for the other behind it. Then they are cut in different places, and the surface has a hole. More digits make this rarer, but they do not end it.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many cuts</div>
+    <h2><span class="badge">2</span> Cut again and again</h2>
+    <p>The left block is cut with whole numbers only. The right one uses <a href="../csg/">CsgCut</a>, the other kernel of this project. It also answers the question about the sides without an error, but it rounds each new corner to <code>f32</code> before the next cut. For faces in the same plane it needs a trick: it moves the tool by a millionth of the size, and joins corners that are very close afterwards.</p>
+    <p>With a tool that turns freely, this is good enough. Try the other three chains, where faces lie in the same plane.</p>
+    <div class="demo" data-demo="exact-cutting"></div>
+    <p>CsgCut checks along every line whether the parts fit together. If they do not, it reports an error instead of a mesh with a hole. In “Cut and glue” this happens after a single round. The exact kernel needs no such check: it never has to guess a side.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Long numbers</div>
+    <h2><span class="badge">3</span> How many bits are enough?</h2>
+    <p>Whole numbers have no rounding, but products need room. A number with 26 bits times another one has 52, and an answer about a side multiplies nine numbers of this size. So it is possible to work out beforehand how long every number can get, and to choose an integer that always has enough room.</p>
+    <div class="demo" data-demo="exact-cutting-bits"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Planes, not corners</h2>
+    <p>At the start, the corners of all shapes go to the nearest point of a grid. That is the only rounding at the input. Three corners with whole numbers give a plane with whole numbers. A corner that a cut makes is almost never on the grid, so it is not rounded and stays the <dfn>crossing of three planes</dfn>. Its coordinates are fractions with the same number <i>w</i> below the line:</p>
+    <pre>corner = (x / w, y / w, z / w)
+side   = sign of (a·x + b·y + c·z + d·w)</pre>
+    <p>Each face is a convex polygon with a plane of its own and one more plane for each side. A cut divides it with a plane of the other shape, so no new plane is ever needed. That is why the numbers do not get longer from cut to cut. If the next cut started from the computed corners, its planes would have several times as many digits, and the ones after them even more.</p>
+    <p>A face is only divided where the other surface really crosses it. Then a ray from the inside of each part counts how often it leaves and enters the other solid, which gives its <a href="../winding/">winding number</a>. A part belongs to the result if the result is on one side of it and not on the other. This rule also covers two faces in the same plane, so there is nothing special about them.</p>
+    <p>Most questions are easy. The kernel first answers them with <code>f64</code> and an upper limit for its error. Only if the result is smaller than this limit does it use the integers with 256 bits. The positions for the picture are rounded at the very end, and nothing depends on them anymore.</p>
+    <p>There is a price. In our measurements, a single cut of two large meshes takes about twice as long as with CsgCut. And in a long chain, the faces are divided into more and more parts, which this kernel does not join again afterwards. Input that crosses itself is not repaired either.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::exact</code>: <code>exact_boolean</code> for one operation, <code>ExactSolid::combine</code> for a chain, <code>Plane::side</code> for the question, and <code>Int256</code>. The proof that nothing overflows is a table in the comment of <code>Plane</code>. The other kernel is <code>CsgCut</code>.</p>
+    <ul class="sources">
+      <li>P. Trettner, J. Nehring-Wirxel, L. Kobbelt: <a href="https://www.graphics.rwth-aachen.de/publication/03339">EMBER: Exact Mesh Booleans via Efficient &amp; Robust Local Arrangements</a>, SIGGRAPH 2022. Corners with 26 bits, integers with 256 bits, and winding numbers.</li>
+      <li>J. Nehring-Wirxel, P. Trettner, L. Kobbelt: <a href="https://arxiv.org/abs/2103.02486">Fast Exact Booleans for Iterated CSG using Octree-Embedded BSPs</a>, 2021. Long chains of cuts.</li>
+      <li>Solidean: <a href="https://solidean.com/docs/concepts/exact-arithmetic/">Exact arithmetic</a> and <a href="https://solidean.com/blog/2025/the-boolean-problem-why-robustness-matters/">Why robustness matters</a>. The documentation of a commercial kernel that works with these ideas. The chain that cuts and glues follows <a href="https://solidean.com/blog/2026/cut-glue-sphere-benchmark/">a test from its blog</a>. The code on this page is our own.</li>
+      <li>L. Kettner and others: <a href="https://doi.org/10.1016/j.comgeo.2007.06.003">Classroom examples of robustness problems in geometric computations</a>, Computational Geometry 40, 2008. More pictures of wrong sides.</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../csg/">← Cut and join</a>
+    <a href="../cutting/">Cutting →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

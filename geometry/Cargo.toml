@@ -74,6 +74,14 @@ path = "tests/remesh.rs"
 name = "smooth"
 path = "tests/smooth.rs"
 
+[[test]]
+name = "geodesic"
+path = "tests/geodesic.rs"
+
+[[test]]
+name = "exact"
+path = "tests/exact.rs"
+
 [[example]]
 name = "voxelize"
 path = "examples/voxelize.rs"

@@ -3,7 +3,7 @@
 import { colors, rgb } from "./view.js";
 
 /** 256 colors from the first to the last, with red, green and blue as bytes. */
-function table(...stops) {
+export function table(...stops) {
   const all = stops.map(rgb);
   const bytes = new Uint8Array(768);
   for (let i = 0; i < 256; i++) {

@@ -3,7 +3,9 @@
 mod common;
 
 use common::{assert_near, moved};
-use geometry::{csg_difference, csg_intersection, csg_union, GeometryError, TriMesh};
+use geometry::{
+    csg_difference, csg_intersection, csg_union, CsgCut, CsgOp, GeometryError, TriMesh,
+};
 use std::f32::consts::PI;
 
 fn cube() -> TriMesh {
@@ -191,4 +193,35 @@ fn open_and_empty_meshes_are_errors() {
         csg_union(&TriMesh::new(), &cube()),
         Err(GeometryError::EmptyInput)
     ));
+}
+
+/// Cuts a piece out and glues it back, again and again. Rounding leaves faces that almost lie in
+/// one plane, which is the hardest case. A cut may give up, but it must never return a hole.
+#[test]
+fn a_result_is_closed_or_an_error() {
+    let mut glued = [0; 6];
+    for turn in 0..40 {
+        let (sin, cos) = (0.02 * turn as f32).sin_cos();
+        let mut tool = cube();
+        for p in &mut tool.positions {
+            let [x, y, z] = *p;
+            *p = [cos * x - sin * z + 0.5, y + 0.75, sin * x + cos * z + 0.25];
+        }
+        let mut block = TriMesh::cuboid([1.0; 3]);
+        for count in &mut glued {
+            let Ok(cut) = CsgCut::new(&block, &tool) else {
+                break;
+            };
+            let [rest, piece] = [CsgOp::Difference, CsgOp::Intersection].map(|op| cut.result(op));
+            assert_eq!(rest.open_edges() + piece.open_edges(), 0, "turn {turn}");
+            let Ok(whole) = csg_union(&rest, &piece) else {
+                break;
+            };
+            assert_eq!(whole.open_edges(), 0, "turn {turn}");
+            assert_near(&format!("turn {turn}"), whole.volume(), 8.0, 1e-3);
+            block = whole;
+            *count += 1;
+        }
+    }
+    assert!(glued[0] >= 36, "{glued:?}");
 }

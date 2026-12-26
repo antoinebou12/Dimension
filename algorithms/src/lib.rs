@@ -6,12 +6,13 @@
 //!
 //! | Module | What is inside |
 //! |---|---|
-//! | [`rendering`] | Path tracing, triangle rasterization, microfacet reflection |
+//! | [`rendering`] | Path tracing, triangle rasterization, microfacet reflection, Gaussian splatting |
 //! | [`images`] | JPEG encoder, filters and edges |
 //! | [`sound`] | Sampling, quantization and digital filters |
-//! | [`mechanics`] | Trusses in equilibrium, integrators for motion, adhesion |
-//! | [`fields`] | Electric and magnetic fields, waves, heat |
-//! | [`chance`] | Random numbers, distributions, confidence intervals, regression |
+//! | [`mechanics`] | Trusses, integrators and stable steps, friction, adhesion, wear |
+//! | [`fields`] | Electric and magnetic fields, magnets, waves, heat |
+//! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression |
+//! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
 //! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
 //! | [`networks`] | IP packets, routing tables, congestion control |
@@ -37,6 +38,7 @@ struct Readme;
 
 pub mod chance;
 pub mod circuits;
+pub mod clustering;
 pub mod distributed;
 pub mod fields;
 pub mod images;

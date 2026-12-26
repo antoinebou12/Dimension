@@ -1,7 +1,10 @@
 //! From a scene to pixels.
 
+pub mod gaussian_splatting;
 pub mod line;
 pub mod microfacet;
 pub mod path_tracing;
 pub mod rasterizer;
+pub mod splat_fitting;
+pub mod splat_scene;
 pub mod vector;

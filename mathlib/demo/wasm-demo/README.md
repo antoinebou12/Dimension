@@ -11,7 +11,7 @@ Browser demo of mathlib compiled to WebAssembly. Demos are split into domain-bas
 | Hub | [index.html](index.html) | Landing with links to domain pages |
 | Linear | [linear/](linear/) | Vector, Matrix, Storage, Cholesky, SVD, LU; Large matrix (GPU) |
 | GPU | [gpu/](gpu/) | WebGPU init, async matmul, dot, matvec (build with wasm-build-gpu) |
-| ML | [ml/](ml/) | K-means, PCA, SVM, DBSCAN |
+| ML | [ml/](ml/) | PCA, SVM, DBSCAN |
 | Optimization | [optimization/](optimization/) | Simplex LP, Line search, PSO, L-BFGS-B |
 | Graph | [graph/](graph/) | Dijkstra, A*, D* Lite; vertex coloring; BFS/DFS |
 | Distance | [distance/](distance/) | Euclidean, Manhattan, cosine, Chebyshev, Minkowski |
@@ -42,7 +42,7 @@ Browsers need HTTP for ES modules and WASM.
 
 From the repo root, run `just wasm-serve` and open <http://localhost:3000/mathlib/>. This serves the whole website from the source folders, so a changed page shows up on reload.
 
-A section in the address shows one demo alone, for example `/mathlib/ml/#sec-kmeans` (`single.js`). Each section has a box on the start page.
+A section in the address shows one demo alone, for example `/mathlib/ml/#sec-pca` (`single.js`). Each section has a box on the start page.
 
 ### Load performance (streaming)
 

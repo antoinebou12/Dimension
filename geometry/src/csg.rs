@@ -701,12 +701,16 @@ fn classify(
         .collect()
 }
 
-/// On both meshes, one side of every line must be inside of the other mesh and one side outside.
-/// Only then are the results closed.
+/// Whether the parts fit together at every line, so that the results are closed.
+///
+/// On both meshes, one side of the line must be inside of the other mesh and one side outside. And
+/// the two parts outside, which meet at the line in a union, must run along it in opposite
+/// directions, like any two neighbors of a closed mesh. The same is then true for the parts inside.
 fn changes_at_lines(pieces: &[([u32; 3], bool)], inside: &[bool], lines: &[[u32; 2]]) -> bool {
-    let mut balance: FastMap<[u32; 2], [i32; 2]> = FastMap::default();
+    // Inside against outside on A and on B, and the directions of the parts outside.
+    let mut balance: FastMap<[u32; 2], [i32; 3]> = FastMap::default();
     for &[p, q] in lines {
-        balance.insert([p.min(q), p.max(q)], [0; 2]);
+        balance.insert([p.min(q), p.max(q)], [0; 3]);
     }
     let mut sides = 0;
     for ((t, from_b), inside) in pieces.iter().zip(inside) {
@@ -714,11 +718,14 @@ fn changes_at_lines(pieces: &[([u32; 3], bool)], inside: &[bool], lines: &[[u32;
             let (p, q) = (t[k], t[(k + 1) % 3]);
             if let Some(sums) = balance.get_mut(&[p.min(q), p.max(q)]) {
                 sums[usize::from(*from_b)] += if *inside { 1 } else { -1 };
+                if !inside {
+                    sums[2] += if p < q { 1 } else { -1 };
+                }
                 sides += 1;
             }
         }
     }
-    sides == 4 * balance.len() && balance.values().all(|sums| *sums == [0; 2])
+    sides == 4 * balance.len() && balance.values().all(|sums| *sums == [0; 3])
 }
 
 /// Joins vertices that are closer than `tolerance`, and removes what becomes flat that way: a

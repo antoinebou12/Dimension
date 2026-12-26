@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Physics: Adhesion</title>
-  <meta name="description" content="Why tape is easy to peel but hard to pull off: a sticky strip in 3D, the force of one bond, and glue that slides.">
+  <meta name="description" content="Why tape is easy to peel but hard to pull off: a sticky strip and a soft block in 3D, the force of one bond, and glue that slides.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -25,8 +25,16 @@
   </section>
 
   <section class="section graph-section">
+    <div class="section-title">A soft block</div>
+    <h2><span class="badge">2</span> Soft things come off more easily</h2>
+    <p>This rubber block is glued to the plate with its whole underside, and a gripper holds its top. Lift the gripper, or drag it with the mouse. The block stretches first and gets thinner, so the glue in the corners has to stretch the most. It breaks there, the neighbors take over the load, and the gap grows from the outside to the middle. The map shows the glue from above.</p>
+    <p>Now make the springs stiff and pull again. All of the glue stretches by nearly the same length, so it works together and holds better, although it is the same glue. Then pull at one side first: about half of the force is enough. When the block has come off, press it on, and it sticks again.</p>
+    <div class="demo" data-demo="adhesion-soft"></div>
+  </section>
+
+  <section class="section graph-section">
     <div class="section-title">One bond</div>
-    <h2><span class="badge">2</span> Push when close, pull when near</h2>
+    <h2><span class="badge">3</span> Push when close, pull when near</h2>
     <p>Two surfaces cannot go through each other, so they push back when the gap <var>d</var> gets very small. A little further apart the glue pulls them together. In between there is a gap where the push and the pull cancel, the <dfn>resting gap</dfn>. Move the gap and find the place where the total force is zero.</p>
     <p>The pull grows until it is strongest, and then it fades to zero. Behind the strongest point a bond is unstable: the further it opens, the weaker it holds. That is why tape lets go with a snap.</p>
     <div class="demo" data-demo="adhesion-potential"></div>
@@ -34,15 +42,15 @@
 
   <section class="section graph-section">
     <div class="section-title">Sliding</div>
-    <h2><span class="badge">3</span> Glue lets go, friction does not</h2>
+    <h2><span class="badge">4</span> Glue lets go, friction does not</h2>
     <p>Push a glued part sideways. The glue resists more and more, then it tears and the resistance is gone. Friction behaves differently: it also builds up over a tiny distance, but it stays for as long as the part slides.</p>
-    <p>Real surfaces grip better at rest than in motion. Raise the grip at rest and look at the second chart: the friction has a hump at the start and then settles at the grip in motion. The hump stays below the value at rest, because the grip already drops while the force still builds up.</p>
+    <p>Real surfaces grip better at rest than in motion. Raise the grip at rest and look at the second chart: the friction has a hump at the start and then settles at the grip in motion. The hump stays below the value at rest, because the grip already drops while the force still builds up. Friction has <a href="../friction/">a page of its own</a>.</p>
     <div class="demo" data-demo="adhesion-tangential"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> Two parabolas that meet</h2>
+    <h2><span class="badge">5</span> Two parabolas that meet</h2>
     <p>The energy of a bond consists of two parabolas. They meet at the gap <var>d</var><sub>p</sub> where the pull is strongest, with the same value and the same slope. The slope of the energy is the force:</p>
     <div class="formulas">
       <div class="formula">pull = 2<var>a</var><sub>1</sub><var>d</var> for <var>d</var> &lt; <var>d</var><sub>p</sub></div>
@@ -51,14 +59,16 @@
     </div>
     <p><var>Y</var> is the stiffness of the glue and <var>ε</var> is how far it stretches before it weakens, so the strongest pull is <var>Yε</var>. The push of the surfaces comes from the <dfn>barrier</dfn> −(<var>d</var> − <var>r</var>)² ln(<var>d</var>/<var>r</var>). It starts at the gap <var>r</var> and grows without limit when the gap closes, so the surfaces can never touch.</p>
     <p>The curves have no corners. The solver of the papers needs that, because it looks for the lowest energy with Newton's method. This page takes a simpler way: the strip is a chain of points with springs between them, and small time steps move the points. The numbers therefore show the idea, not a real tape.</p>
+    <p>The soft block is a grid of points with springs along all edges and diagonals. In every small step the gripper, gravity and the glue move the points, and then each spring brings its two points closer to the right distance. This is called <dfn>extended position-based dynamics</dfn>, and no stiffness makes it explode. A point in a corner stands for a quarter of the area of a point in the middle, so it also gets a quarter of the glue.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::adhesion</code> with <code>NormalAdhesion</code>, <code>barrier</code>, <code>combined_force</code>, <code>equilibrium_gap</code>, <code>tangential_adhesion_f1</code>, <code>friction_f1</code>, <code>smooth_mu</code> and <code>StickyStrip</code></p>
+    <p><code>algorithms::mechanics::adhesion</code> with <code>NormalAdhesion</code>, <code>barrier</code>, <code>combined_force</code>, <code>equilibrium_gap</code>, <code>tangential_adhesion_f1</code>, <code>friction_f1</code>, <code>smooth_mu</code> and <code>StickyStrip</code>, and <code>algorithms::mechanics::sticky_block</code> with <code>StickyBlock</code></p>
     <ul class="sources">
       <li>Fang et al., <a href="https://doi.org/10.1145/3618310">Augmented Incremental Potential Contact for Sticky Interactions</a>, 2023, with the two parabolas and the sliding glue</li>
       <li>Li et al., <a href="https://doi.org/10.1145/3386569.3392425">Incremental Potential Contact</a>, 2020, with the barrier and the smooth friction</li>
+      <li>Macklin et al., <a href="https://doi.org/10.1145/3309486.3340247">Small Steps in Physics Simulation</a>, 2019, with the springs of the soft block</li>
       <li><a href="https://ipctk.xyz/">IPC Toolkit</a>, with the smooth change from rest to motion</li>
     </ul>
   </section>

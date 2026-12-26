@@ -1,5 +1,5 @@
 /**
- * mathlib WASM demo — ML (K-means, PCA, SVM, DBSCAN).
+ * mathlib WASM demo — ML (PCA, SVM, DBSCAN).
  */
 import {
   initLib, byId, showError, needBuild, needRebuild,
@@ -7,7 +7,7 @@ import {
 } from "../shared.js";
 
 // The examples are lists of points. Random numbers come from a fixed row, so every visit shows the same picture.
-let seed = 7;
+let seed = 329465116;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /** `count` points around `center`, up to about `spread` away in every direction. */
@@ -25,16 +25,9 @@ function arc([x, y], radius, from, to, count) {
   });
 }
 
-/** One of each list in turn. K-means starts with the first k points, so they should not be neighbors. */
-const mix = (...lists) => lists[0].flatMap((_, i) => lists.map((list) => list[i]));
-
 /** One row per point. `fromArray` reads its numbers column by column. */
 const toMatrix = (Matrix, points) =>
   Matrix.fromArray(points.length, points[0].length, points[0].flatMap((_, j) => points.map((p) => p[j])));
-
-function project3dTo2d(points) {
-  return points.map((p) => [p[0] + 0.3 * (p[2] || 0), p[1] + 0.2 * (p[2] || 0)]);
-}
 
 function drawPcaCanvas(ctx, pointsP) {
   const scaledP = scaleToCanvas(pointsP, 320, 280);
@@ -130,53 +123,11 @@ function drawSvmCanvas(r, kernel, predictFn) {
 
 try {
   const lib = await initLib();
-  const { WasmMatrix, WasmVector, WasmKmeans, WasmPca, WasmSvm, WasmDbscan } = lib;
+  const { WasmMatrix, WasmVector, WasmPca, WasmSvm, WasmDbscan } = lib;
   const WasmSvmRbf = lib.WasmSvmRbf;
   const NOISE_LABEL = lib.NOISE_LABEL;
   const WasmMatrix32 = lib.WasmMatrix32;
   const gpuAvailable = lib.gpuAvailable;
-
-  // —— K-means ——
-  const KMEANS_EXAMPLES = [
-    { points: mix(blob([0, 0], 2.2, 14), blob([5, 5], 2.2, 14), blob([10, 0], 2.2, 14)), k: 3 },
-    { points: mix(blob([0, 0], 3, 16), blob([10, 6], 3, 16)), k: 2 },
-    { points: mix(blob([0, 0, 0], 1.5, 14), blob([5, 0, 4], 1.5, 14), blob([1, 5, 2], 1.5, 14)), k: 3 },
-  ];
-  const kmeansResults = KMEANS_EXAMPLES.map(({ points, k }) => {
-    const km = new WasmKmeans(toMatrix(WasmMatrix, points), k, 100);
-    const centroids = km.getCentroids();
-    const cents = Array.from({ length: k }, (_, i) => points[0].map((_, j) => centroids.get(i, j)));
-    return { labelsK: km.getLabels(), cents, pointsK: points, n: points.length, k, cols: points[0].length };
-  });
-  function showKmeans(i) {
-    const r = kmeansResults[i];
-    let centStr = "";
-    for (let j = 0; j < r.k; j++) centStr += (j ? ", " : "") + "(" + r.cents[j].map((x) => Number(x).toFixed(2)).join(", ") + ")";
-    byId("out-kmeans").textContent = "Labels: [" + r.labelsK.join(", ") + "]\nCentroids: " + centStr;
-    const pts2d = r.cols === 3 ? project3dTo2d(r.pointsK) : r.pointsK;
-    const cents2d = r.cols === 3 ? project3dTo2d(r.cents) : r.cents;
-    const allK = [...pts2d, ...cents2d];
-    const scaledK = scaleToCanvas(allK, 320, 280);
-    const ctxK = byId("canvas-kmeans").getContext("2d");
-    ctxK.fillStyle = "#fff";
-    ctxK.fillRect(0, 0, 320, 280);
-    const pal = ["#0d6efd", "#fd7e14", "#198754"];
-    for (let i = 0; i < r.n; i++) {
-      ctxK.fillStyle = pal[r.labelsK[i] % pal.length] || "#0d6efd";
-      ctxK.beginPath();
-      ctxK.arc(scaledK[i][0], scaledK[i][1], 5, 0, 6.28);
-      ctxK.fill();
-    }
-    ctxK.strokeStyle = "#000";
-    ctxK.lineWidth = 2;
-    for (let i = r.n; i < r.n + r.k; i++) {
-      ctxK.beginPath();
-      ctxK.arc(scaledK[i][0], scaledK[i][1], 8, 0, 6.28);
-      ctxK.stroke();
-    }
-  }
-  bindExampleSelector("kmeans-examples", ["3 groups", "2 groups", "3 groups in 3D"], showKmeans);
-  showKmeans(0);
 
   // —— PCA ——
   const PCA_EXAMPLES = [
@@ -303,7 +254,7 @@ try {
     showDbscan(0);
   }
 } catch (e) {
-  const out = byId("out-kmeans");
+  const out = byId("out-pca");
   if (out) { out.className = "error"; out.textContent = "Error: " + (e.message || String(e)); }
   showError((e.message || "").toLowerCase().includes("fetch") || (e.message || "").toLowerCase().includes("import") ? needBuild + "\n\n" : "" + (e.message || String(e)));
 }

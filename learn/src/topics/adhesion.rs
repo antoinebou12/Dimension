@@ -6,6 +6,7 @@ use algorithms::mechanics::adhesion::{
     smooth_mu_adhesion_f0, smooth_mu_adhesion_f1, smooth_mu_friction_f0, smooth_mu_friction_f1,
     tangential_adhesion_f0, tangential_adhesion_f1,
 };
+use algorithms::mechanics::sticky_block::{Grip, StickyBlock};
 use wasm_bindgen::prelude::*;
 
 fn parse_mode(mode: &str) -> Result<PullMode, String> {
@@ -183,6 +184,118 @@ impl AdhesionStrip {
     #[wasm_bindgen(getter)]
     pub fn time(&self) -> f64 {
         self.strip.time()
+    }
+}
+
+/// Points of the soft block along x, y and z.
+const BLOCK: [usize; 3] = [9, 5, 9];
+
+fn block_glue(strongest: f64) -> Result<NormalAdhesion, String> {
+    NormalAdhesion::new(0.001, 0.003, strongest, 1.0).map_err(|e| e.to_string())
+}
+
+/// A soft block that sticks to a plate, with a gripper on top.
+#[wasm_bindgen]
+pub struct SoftBlock {
+    block: StickyBlock,
+    glue: NormalAdhesion,
+}
+
+#[wasm_bindgen]
+impl SoftBlock {
+    /// The stiffness is that of one spring in N/m, and the glue holds `strongest` newtons per cell.
+    #[wasm_bindgen(constructor)]
+    pub fn new(stiffness: f64, strongest: f64) -> Result<Self, String> {
+        let glue = block_glue(strongest)?;
+        let block =
+            StickyBlock::new(BLOCK, 0.012, 1000.0, stiffness, glue).map_err(|e| e.to_string())?;
+        Ok(Self { block, glue })
+    }
+
+    /// Points along x, y and z.
+    pub fn counts(&self) -> Vec<usize> {
+        self.block.counts().to_vec()
+    }
+
+    pub fn reset(&mut self) {
+        self.block.reset();
+    }
+
+    #[wasm_bindgen(js_name = clearPeak)]
+    pub fn clear_peak(&mut self) {
+        self.block.clear_peak();
+    }
+
+    #[wasm_bindgen(js_name = setStiffness)]
+    pub fn set_stiffness(&mut self, stiffness: f64) -> Result<(), String> {
+        self.block
+            .set_stiffness(stiffness)
+            .map_err(|e| e.to_string())
+    }
+
+    #[wasm_bindgen(js_name = setGlue)]
+    pub fn set_glue(&mut self, strongest: f64) -> Result<(), String> {
+        self.glue = block_glue(strongest)?;
+        self.block.set_glue(self.glue);
+        Ok(())
+    }
+
+    /// Sends the gripper to a place. The tilt is in radians.
+    #[wasm_bindgen(js_name = setGrip)]
+    pub fn set_grip(&mut self, aside: f64, height: f64, tilt: f64) {
+        self.block.set_grip(Grip {
+            offset: [aside, height, 0.0],
+            tilt,
+        });
+    }
+
+    pub fn step(&mut self, time: f64) {
+        self.block.step(time);
+    }
+
+    /// Flat `[x, y, z, ...]`, layer by layer from the bottom.
+    pub fn points(&self) -> Vec<f32> {
+        let points = self.block.points().iter().flatten();
+        points.map(|&x| x as f32).collect()
+    }
+
+    /// `[x, z, pull, state]` for each point of the underside. The pull is a part of the strongest
+    /// one, and the state is 0 while the thread holds, 1 when it gets weaker and 2 if it is broken.
+    pub fn bonds(&self) -> Vec<f32> {
+        let mut out = Vec::with_capacity(4 * self.block.bonds().len());
+        for (bond, p) in self.block.bonds().iter().zip(self.block.points()) {
+            let pull = bond.pull / (bond.share * self.glue.max_force());
+            let (at, state) = match bond.anchor {
+                None => ([p[0], p[2]], 2.0),
+                Some(at) => {
+                    let length = (p[0] - at[0]).hypot(p[1]).hypot(p[2] - at[1]);
+                    (at, if length > self.glue.d_p { 1.0 } else { 0.0 })
+                }
+            };
+            out.extend([at[0] as f32, at[1] as f32, pull as f32, state]);
+        }
+        out
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn holding(&self) -> usize {
+        self.block.holding()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn force(&self) -> f64 {
+        self.block.force()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn peak(&self) -> f64 {
+        self.block.peak()
+    }
+
+    /// Force if every thread pulled as hard as it can at the same moment.
+    #[wasm_bindgen(getter)]
+    pub fn strongest(&self) -> f64 {
+        self.block.strongest()
     }
 }
 

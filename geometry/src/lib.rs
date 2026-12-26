@@ -5,6 +5,8 @@
 //! - **Voxelization** — Surface voxelization, flood fill, marching cubes.
 //! - **Tetrahedralization** — Grid and surface-based tet meshes.
 //! - **CSG** — Boolean operations (union, intersection, difference) on watertight meshes.
+//! - **[Exact cutting](exact)**: the same boolean operations with whole numbers, without rounding.
+//! - **[Geodesics](geodesic)**: heat on a surface, distances along it and shortest paths.
 //! - **Cutting** — Splitting a solid along a plane, and into its loose parts.
 //! - **Remeshing** — Isotropic remeshing (split/collapse/flip/smooth).
 //! - **Smoothing** — Laplacian diffusion (uniform, cotangent, implicit).
@@ -14,6 +16,8 @@
 
 pub mod csg;
 pub mod error;
+pub mod exact;
+pub mod geodesic;
 pub mod half_edge;
 mod hash;
 pub mod inside;

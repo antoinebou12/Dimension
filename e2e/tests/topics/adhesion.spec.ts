@@ -3,6 +3,7 @@ import { demos, number, openDemo, set } from '../pages';
 
 demos({
   adhesion: 'adhesion',
+  'adhesion-soft': 'adhesion',
   'adhesion-potential': 'adhesion',
   'adhesion-tangential': 'adhesion',
 });
@@ -40,4 +41,22 @@ test('adhesion tangential: adhesion breaks to zero while friction stays active',
   await expect(read('state')).toHaveText('Broken');
   await expect(read('adh')).toHaveText('0');
   expect(number(await read('fric').textContent())).toBeGreaterThan(0.3);
+});
+
+test('adhesion soft: a stiff block uses more of the glue, and one side first needs less force', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'adhesion', 'adhesion-soft');
+  const used = async () => {
+    await expect(read('holding')).toHaveText('0 of 81', { timeout: 20_000 });
+    return number(await read('used').textContent());
+  };
+  const soft = await used();
+  await demo.getByRole('button', { name: 'Press on' }).click();
+  await expect(read('holding')).toHaveText('81 of 81', { timeout: 10_000 });
+
+  await set(demo.getByLabel(/^Stiffness/), '2.8');
+  const stiff = await used();
+  expect(stiff).toBeGreaterThan(soft);
+
+  await demo.getByRole('button', { name: 'One side first' }).click();
+  expect(await used()).toBeLessThan(soft);
 });

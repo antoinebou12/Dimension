@@ -331,3 +331,15 @@ mark { color: #fff; border-radius: 3px; padding: 0 0.2em; }
 .edits li { padding: 0.2rem 0.55rem; border: 1px solid var(--border); border-left: 4px solid var(--edit, var(--border)); border-radius: 4px; }
 .message-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.5rem 1.5rem; font-size: 0.85rem; color: var(--muted); }
 .message-lists ul { margin: 0.25rem 0; padding-left: 1.1rem; }
+
+/* clusters: two more colors for groups of points, after --s1 to --s3. */
+:root { --g4: #b5179e; --g5: #7a5c00; }
+[data-theme="dark"] { --g4: #c65bd0; --g5: #dcc46a; }
+
+/* adhesion and wear: a block in 3D and, next to it, a map of its underside. */
+.picture-and-map { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+@media (max-width: 700px) { .picture-and-map { grid-template-columns: 1fr; } }
+
+/* Group gaussians: matrices inside of formulas. The list of symbols there needs no space for more lines. */
+.formulas .symbols { min-height: 0; }
+.matrix { display: inline-grid; gap: 0 0.9rem; vertical-align: middle; margin: 0.15rem 0.2rem; padding: 0.1rem 0.5rem; border: solid currentColor; border-width: 0 1.5px; border-radius: 0.5rem; line-height: 1.45; text-align: center; white-space: nowrap; }

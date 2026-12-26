@@ -1,5 +1,5 @@
 /**
- * Shows one demo of a page: `ml/#sec-kmeans` shows only K-means, with its own title. Without a
+ * Shows one demo of a page: `ml/#sec-pca` shows only PCA, with its own title. Without a
  * section in the address, the page shows all of its demos.
  */
 (function () {

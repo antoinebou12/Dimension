@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Machine learning: K-means</title>
+  <meta name="description" content="K-means finds groups of points without any labels. Watch it step by step, see why the start matters, and reduce a picture to a few colors.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Machine learning: K-means</h1>
+  <p class="subtitle">How does a computer find groups that nobody has named? <a href="../../index.html#learning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One step at a time</div>
+    <h2><span class="badge">1</span> Join, move, repeat</h2>
+    <p>You say how many groups there are, and k-means puts one <dfn>center</dfn> into each. Two steps take turns. Every point joins its nearest center, and then every center moves to the average of its points. Press Play and follow the lines that the centers leave behind.</p>
+    <p>The colored areas show which center is the nearest one. This picture is called a <dfn>Voronoi diagram</dfn>, and its borders are always straight. The moons show what that means for a group with another shape. You can also drag a center to a new place and see where it ends.</p>
+    <div class="demo" data-demo="kmeans"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The start</div>
+    <h2><span class="badge">2</span> A bad start stays bad</h2>
+    <p>K-means only improves what it has. If two centers start in the same group, they often share it until the end, and somewhere else one center has to serve two groups. The <dfn>spread</dfn> tells how good a result is: add up the squared distances from all points to their centers. Small is good.</p>
+    <p>The method <dfn>k-means++</dfn> chooses the first centers with more care. A point that is far away from all chosen centers has a higher chance to be the next one. Step through both starts, and then compare 500 runs of each.</p>
+    <div class="demo" data-demo="kmeans-start"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Colors in 3D</div>
+    <h2><span class="badge">3</span> A picture with eight colors</h2>
+    <p>K-means works with any number of coordinates. A color has three of them, red, green and blue, so each pixel is a point in a cube. The balls are the centers. Move the second slider, and every pixel takes the color of its center.</p>
+    <p>With 8 colors, a pixel needs 3 bits instead of 24, plus a short list of the colors. The sky shows the price: it falls apart into bands. The chart below helps to choose a number. After the bend of the curve, more colors change little.</p>
+    <div class="demo" data-demo="kmeans-colors"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Why it stops, and how to skip work</h2>
+    <p>Neither step can make the spread larger. Joining the nearest center makes the distances shorter, and the average is the place with the smallest sum of squared distances. There are only so many ways to split the points, so at some time nothing changes any more. But this is only the bottom of the valley where the run began. Another start may lead to a deeper one.</p>
+    <p>If a center has lost all of its points, it jumps to the point that is farthest from its own center. Different programs have different rules for this case.</p>
+    <p>The simple version measures the distance from every point to every center in every round. Most of that is wasted, because after a few rounds most points stay where they are. Hamerly's version keeps two numbers for each point:</p>
+    <pre>upper: my center is not farther
+lower: no other center is closer
+
+when the centers have moved:
+  upper += move of my center
+  lower -= longest other move
+
+if upper &lt; lower: skip the point</pre>
+    <p>This is the <dfn>triangle inequality</dfn>: if a center moves by 2, no distance to it can change by more than 2. A second test does not even need the lower number. If a point is closer to its center than half of the way to the next center, it is on the right side of the border. The result is the same as without the bounds, down to the last bit. Turn on “Show the bounds” in the first demo to see who is skipped. The third demo counts the distances: with 8 colors, 14% of them are enough. The time falls less than that, because the bounds cost some work too. With 16 colors or more, it falls by about a third.</p>
+    <p>For k-means++, the authors proved that the spread is on average at most 8 (ln k + 2) times the best possible one, even before the first round. Random points have no such limit.</p>
+    <p>K-means sees every group as a round spot, and all spots as equally large. The example “One large, two small” breaks this rule, and k-means cuts the large group in two. The page <a href="../gaussian-mixture/">Gaussian mixture</a> shows a relative that can stretch and turn its groups.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::clustering::kmeans</code> with <code>kmeans</code>, <code>plus_plus</code>, <code>random_points</code>, <code>lloyd</code>, <code>Rounds</code> and <code>cell_2d</code></p>
+    <ul class="sources">
+      <li>Lloyd, <a href="https://doi.org/10.1109/TIT.1982.1056489">Least squares quantization in PCM</a>, 1982, with the two steps. He wrote it in 1957.</li>
+      <li>Arthur and Vassilvitskii, <a href="https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf">k-means++: The advantages of careful seeding</a>, 2007</li>
+      <li>Hamerly, <a href="https://cs.baylor.edu/~hamerly/papers/sdm_2010.pdf">Making k-means even faster</a>, 2010, with the bounds</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

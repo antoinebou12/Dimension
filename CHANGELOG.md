@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `simplex_solve` found the largest value of the objective, although it promises the smallest. Programs that worked around this by turning the signs of `c` around must turn them back.
+- `CsgCut` and `csg_union`, `csg_intersection`, `csg_difference` could return a mesh with a hole if faces almost lay in one plane. They now try another direction, and return an error if none gives a closed mesh.
+- `svm` and `svm_rbf` stopped before the best solution, and could put points on the wrong side that a line separates easily. The check of the class -1 was wrong. Both now share one solver, and a test proves its results with the duality gap.
 
 ### Changed
 
@@ -26,8 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 #### Algorithms from scratch
-- New crate `algorithms` without any dependency: rendering, images, sound, mechanics, fields, statistics, data structures, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
+- New crate `algorithms` without any dependency: rendering, images, sound, mechanics, fields, statistics, clustering, data structures, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - New Python module `dimension` with the functions of `algorithms` and `mathlib` (`just build-python`)
+- `geometry::geodesic`: heat on a mesh, distances along it and shortest paths, with a sparse Cholesky factorization
+- `geometry::exact`: boolean operations on meshes with whole numbers, without any rounding between the cuts
 
 #### GPU (optional `gpu` feature)
 - Matrix-vector multiply (A × v), element-wise add/sub for matrices and vectors

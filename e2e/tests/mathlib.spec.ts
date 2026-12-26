@@ -14,7 +14,7 @@ const text = (page: Page, id: string) => page.locator(`#${id}`);
 /** Pages with several demos, and the names of their sections. */
 const SECTIONS = {
   graph: ['graph', 'grid-pathfinding', 'graph-coloring', 'graph-tree'],
-  ml: ['kmeans', 'pca', 'svm', 'dbscan'],
+  ml: ['pca', 'svm', 'dbscan'],
   optimization: ['simplex', 'linesearch', 'pso', 'lm', 'lbfgsb'],
   linear: [
     'vector', 'storage', 'matrix', 'matrix-large', 'vector-cpu-gpu', 'basic-f32', 'matrix-vector',
@@ -40,13 +40,13 @@ for (const [path, sections] of Object.entries(SECTIONS)) {
 }
 
 test('the links below a demo lead through the page', async ({ page }) => {
-  await page.goto('/mathlib/ml/#sec-kmeans');
+  await page.goto('/mathlib/ml/#sec-dbscan');
   const more = page.getByRole('navigation', { name: 'More algorithms' });
-  await more.getByRole('link', { name: 'Next DBSCAN' }).click();
-  await expect(page.locator('#sec-dbscan')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('DBSCAN');
+  await more.getByRole('link', { name: 'Next PCA' }).click();
+  await expect(page.locator('#sec-pca')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('PCA');
   await page.goBack();
-  await expect(page.locator('#sec-kmeans')).toBeVisible();
+  await expect(page.locator('#sec-dbscan')).toBeVisible();
 });
 
 for (const path of ['gpu', 'distance', 'noise', 'transforms', 'camera', 'viz', 'monte_carlo', 'recommendation']) {
@@ -61,16 +61,6 @@ test('the old list of the math demos still works', async ({ page }) => {
   await page.goto('/mathlib/');
   await expect(page.getByRole('heading', { name: /mathlib WASM/i })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Linear algebra' })).toBeVisible();
-});
-
-test('K-means finds the groups that the points were made of', async ({ page }) => {
-  await page.goto('/mathlib/ml/#sec-kmeans');
-  for (const [example, groups] of [['3 groups', 3], ['2 groups', 2], ['3 groups in 3D', 3]] as const) {
-    await page.getByRole('button', { name: example, exact: true }).click();
-    const labels = (await text(page, 'out-kmeans').textContent())!.match(/Labels: \[([^\]]*)\]/)![1].split(', ');
-    // The points of the groups take turns.
-    expect(labels).toEqual(labels.map((_, i) => String(i % groups)));
-  }
 });
 
 test('DBSCAN separates the two arcs and leaves out the noise', async ({ page }) => {

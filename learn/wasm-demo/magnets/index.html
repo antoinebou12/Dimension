@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Magnets</title>
+  <meta name="description" content="Magnets in 2D and 3D that turn, attract, repel and snap together under your pointer. See the force between two magnets, and why a simulation of them needs short steps.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Magnets</h1>
+  <p class="subtitle">Why do magnets always jump the last bit? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Play</div>
+    <h2><span class="badge">1</span> Magnets on a table</h2>
+    <p>You look down on a table with magnets. Every magnet has a north pole, here in red, and a south pole in blue. Drag one of them. Take it by an end to turn it. Bring red close to red, and the other magnet slips away or turns around. Bring red close to blue, and it jumps the last bit by itself.</p>
+    <p>It jumps because <dfn>friction</dfn> can hold a magnet only against a weak pull. The pull grows quickly when the gap gets smaller, and below a certain gap it wins. The first number under the table says where that is. Move the two sliders and watch it change.</p>
+    <div class="demo" data-demo="magnets-flat"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Play in 3D</div>
+    <h2><span class="badge">2</span> A tray full of magnets</h2>
+    <p>These magnets have weight, and they can lift each other, roll and climb. The small needles on the floor are compasses, and they turn into the magnetic field at their place. A needle looks short where the field goes into the floor or comes out of it.</p>
+    <p>Drag a magnet to move it, or drag beside the magnets to turn the view. Without gravity, you see best how they turn first and then fall towards each other.</p>
+    <div class="demo" data-demo="magnets"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Measure</div>
+    <h2><span class="badge">3</span> Half the distance, sixteen times the force</h2>
+    <p>These two magnets cannot move by themselves. Drag the right one and watch its green arrow and the dot on the curve. Both scales of the plot are <dfn>logarithmic</dfn>: each step to the right is a certain factor, not a certain length. On such a plot, a power law is a straight line, and its slope is the power.</p>
+    <p>Far away, the slope is close to −4, so at twice the distance only 1/16 of the force is left. Close up, the bars leave the straight line, because then it matters where on the bar the poles are. The arrows are shortened: one more step in length means ten times the force.</p>
+    <div class="demo" data-demo="magnets-force"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Small arrows that pull at each other</h2>
+    <p>Seen from far away, every magnet is a <dfn>dipole</dfn>. That is an arrow <b>m</b> from the south to the north pole, and its length says how strong the magnet is. With the distance arrow <b>r</b> and k = μ₀ / 4π, its field is</p>
+    <pre>B = k (3 (<b>m</b> · <b>r</b>) <b>r</b> / r⁵ − <b>m</b> / r³)</pre>
+    <p>A second dipole <b>m₂</b> in this field has the energy −<b>m₂</b> · <b>B</b>. It is lowest when <b>m₂</b> points along the field, so there is a <dfn>torque</dfn> <b>m₂</b> × <b>B</b> that turns it there, like the needle of a compass. The energy also changes from place to place, and the force points to where it falls fastest:</p>
+    <pre>F = 3k / r⁵ · ((<b>m₁</b> · <b>r</b>) <b>m₂</b> + (<b>m₂</b> · <b>r</b>) <b>m₁</b> + (<b>m₁</b> · <b>m₂</b>) <b>r</b> − 5 (<b>m₁</b> · <b>r</b>) (<b>m₂</b> · <b>r</b>) <b>r</b> / r²)</pre>
+    <p>This is the formula of Yung, Landecker and Villani. The tests compare it with the change of the energy when you move or turn a magnet a tiny bit, and both agree.</p>
+    <p>A real bar is not a point. Here it is a smooth rod with four magnetized balls in a row, and the field outside of such a ball is exactly the one of a dipole. Each of the 4 balls pulls at each of the 4 balls of the other bar. To cut magnets into dipoles is also the idea of the paper “Magnets in motion”.</p>
+
+    <h3>Why it does not explode</h3>
+    <p>In the formula, the force has no limit when r gets close to 0. Three things keep the simulation calm.</p>
+    <p>First, the magnets have a size. They touch while their dipoles are still 1 cm apart, and a <dfn>contact</dfn> stops them there. It gives both magnets the smallest opposite push that keeps them from overlapping. If a hard pull still squeezes them together, the r in the bottom of the fractions stays at 9 mm.</p>
+    <p>Second, the time step fits to the strongest force. When two balls touch, their attraction changes with the distance like a very stiff spring with the wrong sign. The program takes its stiffness, allows for three neighbors that pull at the same time, and stays at half of the longest safe step. You see the number of steps per second below the magnets. It grows with their strength. The page <a href="../stability/">Stable steps</a> explains where this limit comes from.</p>
+    <p>Third, each step is a leapfrog step, as on the page <a href="../integrators/">Steps of time</a>. Two magnets that fly past each other keep their energy, with an error of less than 0.02 % in the test. All forces come in pairs, so the total momentum and the total <dfn>angular momentum</dfn> stay the same down to rounding errors. The second one is only right if you also count how the magnets move around each other, and not only how each one spins.</p>
+    <p>On the flat table, the same program runs without gravity, and all magnets stay in one plane. Dry friction with the table takes away up to μ g of the acceleration of each magnet. If that is enough to stop it, it lies still. The page <a href="../friction/">Friction</a> shows this rule step by step.</p>
+    <p>One effect is missing here: iron, such as the door of a fridge, becomes a magnet itself when you bring a magnet close. How currents in wires make a field is on the page <a href="../magnetic-field/">Magnetic field</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::fields::magnets</code> with <code>dipole_field</code>, <code>dipole_force</code>, <code>interaction</code>, <code>energy</code>, and <code>Magnets</code> with <code>step</code>, <code>largest_step</code>, <code>field</code> and <code>pick</code></p>
+    <ul class="sources">
+      <li>K. W. Yung, P. B. Landecker and D. D. Villani, <a href="https://doi.org/10.1155/1998/79537">An analytic solution for the force between two magnetic dipoles</a>, 1998</li>
+      <li>B. Thomaszewski, A. Gumann, S. Pabst and W. Straßer, <a href="https://doi.org/10.1145/1409060.1409115">Magnets in motion</a>, 2008</li>
+      <li>B. F. Edwards and others, <a href="https://digitalcommons.usu.edu/physics_facpub/2033">Interactions between uniformly magnetized spheres</a>, 2017</li>
+      <li><a href="https://en.wikipedia.org/wiki/Force_between_magnets">Force between magnets</a> on Wikipedia, with other models for bars and cylinders</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

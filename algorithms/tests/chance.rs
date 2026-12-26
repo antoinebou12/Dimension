@@ -2,6 +2,7 @@
 
 mod chance {
     mod distributions;
+    mod gaussian;
     mod markov;
     mod metropolis;
     mod pagerank;

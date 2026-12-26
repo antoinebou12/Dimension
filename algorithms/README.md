@@ -43,6 +43,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Path tracing with direct light and Russian roulette | [`path_tracing`](src/rendering/path_tracing.rs) | [path-tracing](https://antoinebou12.github.io/Dimension/learn/path-tracing/) |
 | Triangles, depth buffer, anti-aliasing, Bresenham lines | [`rasterizer`](src/rendering/rasterizer.rs), [`line`](src/rendering/line.rs) | [rasterizer](https://antoinebou12.github.io/Dimension/learn/rasterizer/) |
 | Reflection on rough surfaces (GGX) | [`microfacet`](src/rendering/microfacet.rs) | [microfacet](https://antoinebou12.github.io/Dimension/learn/microfacet/) |
+| 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/learn/gaussian-splatting/) |
 
 **Images** (`images`)
 
@@ -63,7 +64,10 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Forces in the bars of a truss | [`truss`](src/mechanics/truss.rs) | [truss](https://antoinebou12.github.io/Dimension/learn/truss/) |
 | Euler, leapfrog and Runge-Kutta | [`integrators`](src/mechanics/integrators.rs) | [integrators](https://antoinebou12.github.io/Dimension/learn/integrators/) |
-| Adhesion: tape that peels, glue that slides | [`adhesion`](src/mechanics/adhesion.rs) | [adhesion](https://antoinebou12.github.io/Dimension/learn/adhesion/) |
+| Friction: static, kinetic, with a direction, stick-slip | [`friction`](src/mechanics/friction.rs) | [friction](https://antoinebou12.github.io/Dimension/learn/friction/) |
+| Which time steps are stable | [`stability`](src/mechanics/stability.rs) | [stability](https://antoinebou12.github.io/Dimension/learn/stability/) |
+| Adhesion: tape that peels, a soft block, glue that slides | [`adhesion`](src/mechanics/adhesion.rs), [`sticky_block`](src/mechanics/sticky_block.rs) | [adhesion](https://antoinebou12.github.io/Dimension/learn/adhesion/) |
+| Wear of two bodies, and material that sticks | [`wear`](src/mechanics/wear.rs) | [wear](https://antoinebou12.github.io/Dimension/learn/wear/) |
 
 **Fields and waves** (`fields`)
 
@@ -71,6 +75,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Electric field of point charges | [`electric`](src/fields/electric.rs), [`lines`](src/fields/lines.rs) | [electric-field](https://antoinebou12.github.io/Dimension/learn/electric-field/) |
 | Magnetic field of wires, and a charge in it (Boris) | [`magnetic`](src/fields/magnetic.rs), [`boris`](src/fields/boris.rs) | [magnetic-field](https://antoinebou12.github.io/Dimension/learn/magnetic-field/) |
+| Magnets that pull and turn each other | [`magnets`](src/fields/magnets.rs) | [magnets](https://antoinebou12.github.io/Dimension/learn/magnets/) |
 | The wave equation in 1D and 2D | [`waves`](src/fields/waves.rs) | [waves](https://antoinebou12.github.io/Dimension/learn/waves/) |
 | Heat and Poisson: conjugate gradients, multigrid, photo montage | [`diffusion`](src/fields/diffusion.rs), [`multigrid`](src/fields/multigrid.rs), [`blending`](src/fields/blending.rs) | [diffusion](https://antoinebou12.github.io/Dimension/learn/diffusion/) |
 
@@ -79,9 +84,17 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Intervals, t-test, line fit | [`statistics`](src/chance/statistics.rs), [`distributions`](src/chance/distributions.rs) | [statistics](https://antoinebou12.github.io/Dimension/learn/statistics/) |
+| The bell curve in one, two and three dimensions | [`gaussian`](src/chance/gaussian.rs) | [gaussian](https://antoinebou12.github.io/Dimension/learn/gaussian/) |
 | Markov chains and Metropolis sampling | [`markov`](src/chance/markov.rs), [`metropolis`](src/chance/metropolis.rs) | [markov](https://antoinebou12.github.io/Dimension/learn/markov/) |
 | PageRank | [`pagerank`](src/chance/pagerank.rs) | [pagerank](https://antoinebou12.github.io/Dimension/learn/pagerank/) |
 | Random numbers (PCG) | [`random`](src/chance/random.rs) |  |
+
+**Clustering** (`clustering`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| k-means with a good start | [`kmeans`](src/clustering/kmeans.rs) | [kmeans](https://antoinebou12.github.io/Dimension/learn/kmeans/) |
+| Gaussian mixtures with EM | [`mixture`](src/clustering/mixture.rs) | [gaussian-mixture](https://antoinebou12.github.io/Dimension/learn/gaussian-mixture/) |
 
 **Language** (`language`)
 

@@ -14,6 +14,8 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Winding numbers](../learn/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
 | [Cut and join](../learn/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
 | [Cutting](../learn/wasm-demo/cutting/index.html) | `split_by_plane`, `loose_parts` |
+| [Heat and geodesics](../learn/wasm-demo/geodesics/index.html) | `geodesic`: `HeatFlow`, `HeatMethod`, `SurfacePaths`, `SparseCholesky` |
+| [Exact cutting](../learn/wasm-demo/exact-cutting/index.html) | `exact`: `exact_boolean`, `ExactSolid`, `ExactGrid`, `Plane`, `Int256` |
 
 They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
 
@@ -67,6 +69,14 @@ All decisions about where the meshes cross are exact: the corners are put on a g
 
 **Cutting** (`split.rs`). `split_by_plane` cuts with a box that has one side on the plane, and returns the part in front of the plane and the part behind it. A side without triangles means that the plane missed. `loose_parts` divides a mesh into the parts that do not touch each other. A cavity stays with the solid around it. For pieces that fall, give each part to `RigidBody::from_mesh` or, if the body already moves, to `RigidBody::piece`; see [physics.md](physics.md).
 
+**Heat and geodesics** (`geodesic.rs`, `geodesic/`). `HeatFlow` lets heat spread over a mesh. Each step solves `(M + t S) u = heat before`, with the area of each vertex in `M` and the cotangent weights in `S`, so it is stable for every step size and loses no heat. `HeatMethod` computes distances along the surface with the heat method of Crane, Weischedel and Wardetzky (2013): a short time of heat, its direction in each triangle, and one Poisson equation. `SurfacePaths` finds the shortest way between two points. It starts with Dijkstra along the edges, unfolds the triangles around it into the plane and pulls the path tight there.
+
+Both equations of `HeatMethod` have the same matrix for every start, so `SparseCholesky` factors them once, in an order from `nested_dissection`. On a mesh with 6144 vertices this takes 64 ms, and then 4 ms for each new start. Conjugate gradients need 16 to 30 ms per start, so they are only better for a single question to a large mesh.
+
+**Exact cutting** (`exact.rs`, `exact/`). The same three operations as `CsgCut`, without rounding between them. `ExactGrid` puts the corners of the input on whole numbers with 26 bits and a sign. From there on, a face is a plane with other planes at its sides, and a corner is the place where three planes cross. Every decision is the sign of a sum that fits into 256 bits; the table at `Plane` shows why, and `bits_needed` computes it for other grids. A cut never makes a new plane, so the numbers do not grow in a long chain. Faces in the same plane need no special treatment. `ExactSolid::combine` keeps the result exact, and only `to_mesh` rounds. The method follows the ideas of EMBER (Trettner, Nehring-Wirxel and Kobbelt, 2022).
+
+Use `CsgCut` for a single cut of shapes in general position, where it is about twice as fast (20 480 triangles against as many: 77 ms and 148 ms) and the result is off by about a millionth of the size. Use `ExactSolid` for long chains, for faces in the same plane, and where the result has to be right. The faces of an exact solid are divided more and more and are not joined again.
+
 ## Layout
 
 | Path | Role |
@@ -76,6 +86,8 @@ All decisions about where the meshes cross are exact: the corners are put on a g
 | `geometry/src/half_edge.rs` | `HalfEdgeMesh`: neighbors, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops` |
 | `geometry/src/inside.rs` | `InsideTest`, `Crossing` |
 | `geometry/src/{smooth,remesh,voxel,tet,csg,split}.rs` | The algorithms above |
+| `geometry/src/geodesic.rs`, `geometry/src/geodesic/` | `SurfacePoint`, `HeatFlow`, `HeatMethod`; `SparseCholesky` and `nested_dissection`; `SurfacePaths` |
+| `geometry/src/exact.rs`, `geometry/src/exact/` | `ExactGrid`, `ExactSolid`, `exact_boolean`; `Int256`; `Plane` and `Point`; cutting; triangles |
 | `geometry/src/error.rs` | `GeometryError` |
 | `geometry/src/wasm.rs` | JavaScript classes (feature `wasm`) |
 

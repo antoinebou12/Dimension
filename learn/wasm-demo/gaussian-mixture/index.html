@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Machine learning: Gaussian mixture</title>
+  <meta name="description" content="A Gaussian mixture finds groups with soft borders. Watch expectation-maximization turn and stretch its bells, next to k-means and in 3D.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Machine learning: Gaussian mixture</h1>
+  <p class="subtitle">Can a point belong to two groups at once? <a href="../../index.html#learning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Next to k-means</div>
+    <h2><span class="badge">1</span> A little of each group</h2>
+    <p>On the left, <a href="../kmeans/">k-means</a> gives every point to exactly one group. On the right, each group is a bell curve in two dimensions, drawn as an ellipse, and a point belongs to every bell a little. Such a sum of bells is a <dfn>Gaussian mixture</dfn>. The page <a href="../gaussian/">Gaussian</a> explains a single bell.</p>
+    <p>Two steps take turns again. In the <dfn>E step</dfn>, the bells share each point. In the <dfn>M step</dfn>, every bell moves to its points and takes their shape. Together they are called <dfn>EM</dfn>, for expectation and maximization. Click a point to mark it, and read below how it is shared.</p>
+    <div class="demo" data-demo="gaussian-mixture"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">On a line</div>
+    <h2><span class="badge">2</span> Where the percentages come from</h2>
+    <p>Here the points lie on a line, as small strokes between the two plots. The black curve is the sum of the three bells. At each place, a bell gets as much of the point as it has of the black curve. The lower plot shows these shares for all places. Drag the dashed line to read the numbers.</p>
+    <p>Then switch to “Equal bells” and make them narrow. The soft borders become walls, halfway between the bells, and you have k-means.</p>
+    <div class="demo" data-demo="gaussian-mixture-line"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In space</div>
+    <h2><span class="badge">3</span> A plate, a cigar and a ball</h2>
+    <p>With three coordinates, each bell is an <dfn>ellipsoid</dfn>, a ball that is stretched in some directions. The points come from a flat plate, a long cigar and a small ball. Nobody tells EM which point comes from which shape. Drag the cloud to turn it, and watch the shapes appear.</p>
+    <div class="demo" data-demo="gaussian-mixture-space"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two steps that only climb</h2>
+    <p>Every bell j has a weight w<sub>j</sub>, a middle m<sub>j</sub> and a <dfn>covariance matrix</dfn> S<sub>j</sub>, which stores how wide it is in each direction and how it is turned. N(x) is the height of a bell at the place x. With n points x<sub>i</sub>, one round is:</p>
+    <pre>E step
+  share(i, j) = w_j N_j(x_i)
+              / sum for all j
+
+M step, with these shares
+  size_j = sum of share(i, j)
+  w_j    = size_j / n
+  m_j    = average of the x_i
+  S_j    = average of
+    (x_i - m_j)(x_i - m_j)ᵀ</pre>
+    <p>In both averages, a point counts as much as its share. A bell with a share of 30% in a point takes 30% of it.</p>
+    <p>How good are the bells? Multiply the heights of the black curve at all points. This is the <dfn>likelihood</dfn>, and the program adds up its logarithm. Dempster, Laird and Rubin proved in 1977 that no round makes it smaller. As with k-means, the end can still be the wrong hill, so try “Another start”.</p>
+    <p>Far away from all bells, the heights are too small for a computer. The number 10<sup>−500</sup> becomes 0, and 0 divided by 0 is no share at all. So the code keeps the logarithms, and subtracts the largest one before it takes the exponential.</p>
+    <p>There is a second trap. A bell that sits on a single point can become narrower and narrower, and its height grows without end. The code stops this: no direction of a bell may have a smaller variance than a millionth of that of all points. Only the direction that is too thin becomes wider, and with this rule the likelihood still never falls.</p>
+    <p>Now make all bells round and equally heavy, all with the same small variance. Then the nearest bell wins everything, and its new middle is the plain average of its points. Those are the two steps of k-means.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::clustering::mixture</code> with <code>fit</code>, <code>Mixture</code> and <code>Em</code>. A <code>Mixture</code> has <code>share</code>, <code>log_density</code> and <code>sample</code>, so you can use it for new points or draw some.</p>
+    <ul class="sources">
+      <li>Dempster, Laird and Rubin, <a href="https://www.ms.uky.edu/~mai/sta705/DLR.pdf">Maximum likelihood from incomplete data via the EM algorithm</a>, 1977, with the proof in section 3</li>
+      <li>Bishop, <a href="https://www.microsoft.com/en-us/research/people/cmbishop/prml-book/">Pattern Recognition and Machine Learning</a>, 2006, free from the author. Chapter 9 has the formulas and the step to k-means.</li>
+      <li>Ingrassia and Rocci, <a href="https://ideas.repec.org/a/eee/csdana/v51y2007i11p5339-5351.html">Constrained monotone EM algorithms for finite mixture of multivariate Gaussians</a>, 2007, with the limit for thin bells</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

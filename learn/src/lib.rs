@@ -14,6 +14,7 @@ pub mod fluid;
 pub mod mesh;
 pub mod soft;
 pub mod stats;
+pub mod surfaces;
 pub mod topics;
 pub mod winding;
 

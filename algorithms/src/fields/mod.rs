@@ -6,6 +6,7 @@ pub mod diffusion;
 pub mod electric;
 pub mod lines;
 pub mod magnetic;
+pub mod magnets;
 pub mod multigrid;
 mod vector;
 pub mod waves;

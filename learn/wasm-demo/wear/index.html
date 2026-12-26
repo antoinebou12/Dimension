@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Wear</title>
+  <meta name="description" content="Two bodies that rub on each other in 2D and 3D: how much each one loses, what sticks to the other side, and what becomes dust.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Wear</h1>
+  <p class="subtitle">Why does chalk get shorter while the board gets white? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A cut in 2D</div>
+    <h2><span class="badge">1</span> Both sides lose, and both sides gain</h2>
+    <p>A pin slides back and forth on a plate, and you see a cut through both. <a href="../friction/">Friction</a> holds it back, and rubbing tears tiny pieces off both. This is <dfn>wear</dfn>. The pin touches the plate all the time, but each spot of the plate is touched only once per pass, so the pin gets lower much faster. Watch the pressure too: it starts high at the tip and falls when the tip gets flat.</p>
+    <p>Some of the loose pieces <a href="../adhesion/">stick</a> to the other side and form a <dfn>film</dfn>. The orange layer on the plate comes from the pin, and the blue layer on the pin comes from the plate. Set the share that sticks to zero, and everything becomes dust.</p>
+    <div class="demo" data-demo="wear"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The whole surface in 3D</div>
+    <h2><span class="badge">2</span> The track of a block</h2>
+    <p>Here a block slides over the whole plate. Its film shows where it has been, and the plate gets lower along the track. Drag the block to draw your own track, or lift it and look at its underside, which takes on the color of the plate.</p>
+    <p>Make the block softer. It then loses more and leaves a stronger track, like chalk. A hard block does the opposite: it digs into the plate and carries the blue material with it.</p>
+    <div class="demo" data-demo="wear-space"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A law from 1953</h2>
+    <p>John Archard found a simple rule for the volume <var>V</var> that a body loses. <var>F</var> is the load, <var>s</var> the way, <var>H</var> the hardness of the body, and <var>k</var> a number that somebody has to measure:</p>
+    <div class="formulas">
+      <div class="formula"><var>V</var> = <var>k</var> <span class="fraction"><span><var>F</var> <var>s</var></span><span><var>H</var></span></span></div>
+    </div>
+    <p>Twice the load or twice the way takes twice as much, and twice the hardness takes half. The size of the contact does not matter. For most pairs of materials, <var>k</var> lies between 10<sup>−8</sup> and 10<sup>−2</sup>. The line under the first demo puts the numbers of the demo into the formula, and the simulation loses the same volume.</p>
+
+    <h3>From the law to each spot</h3>
+    <p>To see the shape of the wear, divide the law by the area. Then each spot gets lower by <var>k p s</var>/<var>H</var>, where <var>p</var> is the pressure at this spot. The program needs the pressure, so it treats the contact as a bed of small springs. Where the two bodies overlap more, they press harder. The block moves down until all springs together carry the load.</p>
+
+    <h3>Why the film stops growing</h3>
+    <p>With each bit of rubbing <var>w</var> = <var>p s</var>, a share <var>c</var> of the lost material joins the film. Rubbing also takes a part of the film away again, and a thick film loses more. The two are equal at a certain thickness, and there the film stays:</p>
+    <div class="formulas">
+      <div class="formula">change of <var>f</var>&nbsp; = <var>c</var> <span class="fraction"><span><var>k</var></span><span><var>H</var></span></span> <var>w</var> − <span class="fraction"><span><var>f</var></span><span><var>W</var></span></span> <var>w</var>, &nbsp; so <var>f</var>&nbsp; ends at <var>c</var> <span class="fraction"><span><var>k</var></span><span><var>H</var></span></span> <var>W</var></div>
+    </div>
+    <p><var>W</var> says how well the film holds. Each step solves this equation exactly, so a long step gives the same result as many short ones. Everything adds up at any time: what both bodies lost is what sticks plus the dust.</p>
+
+    <h3>What is left out</h3>
+    <p>Real wear is slow, so each pass here counts for hundreds of passes. Real films are often thinner than a hair and may protect the body under them, or make the contact more slippery or more sticky. Here, a film changes the shape and the color, but not the hardness and the friction. The contact stays cold, and the dust leaves at once instead of rolling along in between.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::wear</code> with <code>archard</code>, <code>Material</code> and <code>Rubbing</code> with its functions <code>slide_to</code>, <code>pressure</code>, <code>stuck</code> and <code>debris</code></p>
+    <ul class="sources">
+      <li>J. F. Archard, <a href="https://doi.org/10.1063/1.1721448">Contact and Rubbing of Flat Surfaces</a>, 1953</li>
+      <li>N. Fillot, I. Iordanoff and Y. Berthier, <a href="https://doi.org/10.1016/j.wear.2006.10.011">Wear modeling and the third body concept</a>, 2007, about the balance of the layer between two bodies</li>
+      <li>K. L. Johnson, <em>Contact Mechanics</em>, 1985, section 4.3, about the bed of springs</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

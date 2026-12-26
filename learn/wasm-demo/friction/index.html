@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Friction</title>
+  <meta name="description" content="A block that sticks and slips, a spring that makes a door squeak, ground where friction depends on the direction, and the few lines of Rust that let a block stop without trembling.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Friction</h1>
+  <p class="subtitle">Why is it harder to get a box moving than to keep it moving? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Stick and slide</div>
+    <h2><span class="badge">1</span> A block on a slope</h2>
+    <p>The ground tilts slowly, and at first nothing happens. Friction pushes back with exactly the force that is needed, so the block rests. This is <dfn>static friction</dfn>. It has a limit: μₛ times the force that presses the block and the ground together. When the pull gets larger than that, the block lets go, and only the smaller <dfn>kinetic friction</dfn> is left.</p>
+    <p>Look at the thin cone. Its opening is the angle whose tangent is μₛ. While the block rests, the black arrow, which is everything the ground does to the block, stays inside of this <dfn>friction cone</dfn>. In the plot, friction first rises with the pull, then drops, and then stays the same.</p>
+    <div class="demo" data-demo="friction"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Stick-slip</div>
+    <h2><span class="badge">2</span> How a door squeaks</h2>
+    <p>The end of the spring moves on at a constant speed, but the block does not. It sticks until the spring is long enough, jumps forward, and sticks again. This is called <dfn>stick-slip</dfn>. In the hinge of a door or on the string of a violin, it happens hundreds of times per second, and you hear it as a tone.</p>
+    <p>The orange bands show when the block slips. Pull faster, and the time of sticking gets shorter. Bring both kinds of friction close together, and the jumps get small.</p>
+    <div class="demo" data-demo="friction-stick-slip"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Directions</div>
+    <h2><span class="badge">3</span> Friction with a grain</h2>
+    <p>Twelve blocks start with the same speed in twelve directions. On even ground, they go straight. On ground with a grain, they turn. Two cases have similar names. <dfn>Anisotropic</dfn> friction is different along the grain and across it, but the same forward and backward. <dfn>Asymmetric</dfn> friction is also different forward and backward, such as the skins under touring skis, which slide uphill but not down again.</p>
+    <p>The plot shows all forces that friction can reach, with the <dfn>limit curve</dfn> as their border. Drag the orange arrow, which is the velocity of the marked block. The green arrow is friction. It does not point straight back, and this is what turns the block. While the blocks slide, the plot follows the marked one. After that, it shows the start again.</p>
+    <div class="demo" data-demo="friction-direction"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In a computer</div>
+    <h2><span class="badge">4</span> A block that cannot stop</h2>
+    <p>The first idea of most people is this: friction has a fixed size and points against the velocity, so add it in each step. The orange block does that. When it is almost at rest, a full step of friction is too much. It turns the velocity around, and the next step turns it around again.</p>
+    <p>The blue block asks first how much friction is needed to stop it. Tilt the ground by a few degrees: friction could hold both blocks, but the orange one slides down.</p>
+    <div class="demo" data-demo="friction-naive"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> The force that takes away the most</h2>
+    <p>Coulomb's law for dry friction does not say how large friction is. It says how large it can be: at most μ N, where N is the force between block and ground. In a plane, all possible forces fill a flat shape around zero. For even ground it is a disk with the radius μ N.</p>
+    <p>Which force of the shape acts on a block that slides? The one that takes away the most energy. This is the principle of <dfn>maximum dissipation</dfn>. The dashed line in demo 3 shows it. It stands at a right angle to the velocity, and all forces on it take away the same power. Move it backward until it touches the shape for the last time. That point is the force. For an ellipse with the half axes a and b, this gives</p>
+    <pre>F = −N (a² vₓ, b² vᵧ) / √(a² vₓ² + b² vᵧ²)</pre>
+    <p>With a = b, it is the usual law, straight against the velocity. Goyal, Ruina and Papadopoulos describe sliding things this way. For ground where forward and backward differ, this page takes four quarters of ellipses that meet without a corner. This is a simple choice. Real surfaces can have other shapes, and Walker and Leine show some that even bend inward.</p>
+    <p>There are other laws. Zmitrowicz multiplies the direction of the velocity by a matrix. His force ends on the same ellipse, but at another point, so the blocks would turn in another way. Only a measurement can say which law fits a material.</p>
+
+    <h3>The step in Rust</h3>
+    <p>With this principle, a time step becomes simple geometry. First compute the velocity without friction. Friction can change it by anything inside of the shape, scaled with N and the length of the step. So subtract the point of the shape that is closest to it. If the velocity itself lies inside, the result is exactly zero. For even ground, the whole rule is this:</p>
+    <pre>/// `pull` is the acceleration by all other forces, and `press` the normal force per mass.
+fn slide(v: [f64; 2], pull: [f64; 2], press: f64, friction: f64, step: f64) -&gt; [f64; 2] {
+    let free = [v[0] + step * pull[0], v[1] + step * pull[1]];
+    let speed = free[0].hypot(free[1]);
+    let most = friction * press * step; // friction can take away this much speed
+    if speed &lt;= most {
+        return [0.0, 0.0];
+    }
+    let left = 1.0 - most / speed;
+    [left * free[0], left * free[1]]
+}</pre>
+    <p>Friction here belongs to the velocity at the end of the step, not to the one at the start. Such a step is called <dfn>implicit</dfn>. It never adds energy, however long the step is, and a block at rest stays exactly where it is. The tests check both with random directions and shapes. For an ellipse, the closest point needs a few rounds of Newton's method. Why implicit steps are calm is the topic of <a href="../stability/">Stable steps</a>.</p>
+
+    <h3>How long the block sticks</h3>
+    <p>While the block sticks, the spring gets longer at a constant rate. While it slips, it swings like any mass on a spring, around the place where the spring and kinetic friction cancel out. Elmer gives both times, with the static limit F, kinetic friction K, stiffness k, speed v and mass m:</p>
+    <pre>stick = 2 (F − K) / (k v)
+slip  = 2 (π − atan((F − K) / (v √(k m)))) √(m / k)</pre>
+    <p>The readouts of demo 2 compare the formulas with the simulation.</p>
+
+    <h3>What is left out</h3>
+    <p>The blocks touch the ground in a single point and never turn or tip over. A real block with a broad side also resists turning, and its limit gets a third direction. Real kinetic friction also changes with the speed. With oil between the surfaces, it often falls first and then rises again, which is called the Stribeck curve. How a pile of boxes shares its friction is on the page <a href="../solvers/">Solvers</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::friction</code> with <code>Limit</code> and its functions <code>sliding</code>, <code>holds</code> and <code>nearest</code>, <code>Surface</code> with <code>step</code> and <code>naive_step</code>, <code>StickSlip</code>, <code>slip_angle</code> and <code>stopping_distance</code></p>
+    <ul class="sources">
+      <li>S. Goyal, A. Ruina and J. Papadopoulos, <a href="https://doi.org/10.1016/0043-1648(91)90104-3">Planar sliding with dry friction, Part 1</a>, 1991</li>
+      <li>S. V. Walker and R. I. Leine, <a href="https://doi.org/10.1007/s11071-019-04829-6">Set-valued anisotropic dry friction laws</a>, 2019</li>
+      <li>F.-J. Elmer, <a href="https://arxiv.org/abs/chao-dyn/9707004">Nonlinear dynamics of dry friction</a>, 1997, with the formulas for stick-slip</li>
+      <li>D. L. Hu and others, <a href="https://math.nyu.edu/~shelley/papers/HNSS2009.pdf">The mechanics of slithering locomotion</a>, 2009, with the friction of a snake</li>
+      <li>D. Eberly, <a href="https://www.geometrictools.com/Documentation/DistancePointEllipseEllipsoid.pdf">Distance from a point to an ellipse</a>, for the closest point</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

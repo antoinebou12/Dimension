@@ -7,6 +7,7 @@ mod fields {
     mod electric;
     mod lines;
     mod magnetic;
+    mod magnets;
     mod multigrid;
     mod waves;
 }

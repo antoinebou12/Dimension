@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Heat and geodesics</title>
+  <meta name="description" content="Heat spreads over a triangle mesh, and its direction gives the distance along the surface.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Heat and geodesics</h1>
+  <p class="subtitle">How far is it for an ant that cannot fly? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Heat</div>
+    <h2><span class="badge">1</span> Warm up a duck</h2>
+    <p>Click on the shape to heat a point. In every step, heat runs along each edge from its warm end to its cold one, faster where the difference is large. It stops when everything is equally warm. Drag to turn the picture.</p>
+    <p>The computer asks how warm each point will be after the step, and solves for all of them together. This is called an <dfn>implicit</dfn> step. It stays calm for every step size: with a very large one, everything is warm at once. The page <a href="../diffusion/">Heat and Poisson</a> shows the same idea on a flat plate.</p>
+    <div class="demo" data-demo="geodesics-heat"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Distance</div>
+    <h2><span class="badge">2</span> Follow the heat</h2>
+    <p>The <dfn>geodesic distance</dfn> is the length of the shortest way along the surface. Heat knows this way: right after it starts to flow, every place gets warm first from the side where the start is closest. The <dfn>heat method</dfn> finds the distance to every point at once, in four steps.</p>
+    <p>Drag the orange point, or give the heat more time. With a lot of time, the heat already feels the whole shape. The lines get smoother, but the distances get worse.</p>
+    <div class="demo" data-demo="geodesics"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Way</div>
+    <h2><span class="badge">3</span> Pull the rope</h2>
+    <p>Now find the way itself. The simple answer only walks along edges, as a car does in a city. The better one takes the triangles between two points, folds them flat next to each other, and pulls a rope through this strip. If the rope hangs on a corner and the other side of it is shorter, it moves over there. Drag A and B.</p>
+    <div class="demo" data-demo="geodesics-path"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two systems, one factorization</h2>
+    <p>Each vertex gets a share of the area around it, <i>M</i>. The <b>cotangent weights</b> say how easily heat runs along each edge, and they form the matrix <i>S</i>. The page <a href="../smoothing/">Smoothing</a> shows where they come from. The method then does this:</p>
+    <pre>(M + t S) u = heat at the start
+X = −∇u / |∇u|
+S d = −(divergence of X)</pre>
+    <p>The first line is one step of heat, with the square of the average edge as its time <i>t</i>. The second one finds the arrows, one in each triangle. The third one finds the distance <i>d</i>, up to a constant that makes it zero at the start.</p>
+    <p>Both matrices are the same for every start. So they are taken apart once into triangular factors, and each new start only needs to run through these factors. This is a <dfn>Cholesky factorization</dfn>. In which order it takes the vertices matters a lot. Here the shape is cut in the middle again and again, and the vertices at a cut come last.</p>
+    <p>For a ring with 6144 vertices on a desktop computer, the factors took 64 ms, and each new start 4 ms. Conjugate gradients need no factors, but they took 16 ms for each start, with a precision of only three digits.</p>
+    <p>The distances are not exact. On a ball with 2562 vertices, they are at most 1.5 % of the longest way off, and finer triangles make this better. The rope is exact for the triangles it runs through. But if two ways around a hill are almost equally long, it can take the wrong one.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::geodesic</code> with <code>HeatFlow</code>, <code>HeatMethod</code>, <code>SurfacePaths</code>, <code>SparseCholesky</code> and <code>nested_dissection</code></p>
+    <ul class="sources">
+      <li>Crane, Weischedel, Wardetzky, <a href="https://www.cs.cmu.edu/~kmcrane/Projects/HeatMethod/">The heat method for distance computation</a>, 2017, first as <i>Geodesics in heat</i>, 2013</li>
+      <li>Sharp, Crane, <a href="https://doi.org/10.1111/cgf.14069">A Laplacian for nonmanifold triangle meshes</a>, 2020, for triangles without an area</li>
+      <li>Lee, Preparata, <a href="https://doi.org/10.1002/net.3230140304">Euclidean shortest paths in the presence of rectilinear barriers</a>, 1984, for the rope</li>
+      <li>George, <a href="https://doi.org/10.1137/0710032">Nested dissection of a regular finite element mesh</a>, 1973, for the order</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

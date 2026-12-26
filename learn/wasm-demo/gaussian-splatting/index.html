@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Gaussian splatting</title>
+  <meta name="description" content="Gaussian splatting explained: a 3D scene out of thousands of soft blobs, how a blob becomes an ellipse on the screen, and how blobs learn to look like a picture.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Gaussian splatting</h1>
+  <p class="subtitle">How can soft blobs look like a real place? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The idea</div>
+    <h2><span class="badge">1</span> A scene without triangles</h2>
+    <p>Most 3D pictures are made of triangles. This island is made of soft blobs. Each blob is a <a href="../gaussian/">Gaussian</a> in 3D: strongest in the middle, and fading out to all sides. It can be round, long like a blade of grass or flat like a leaf, and it has one color and an <dfn>opacity</dfn>, which says how much of the light behind it stops there. Drag the picture to turn it.</p>
+    <p>Now make the blobs smaller. The roof turns into rows of dots, and you see that there never was a surface. “Solid ellipses” shows each blob without its soft border. Drawing a blob onto the screen is called <dfn>splatting</dfn>, like a snowball that hits a wall. When your computer is slow, the picture gets fewer pixels while it moves, and all of them when it stands still.</p>
+    <div class="demo" data-demo="gaussian-splatting"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One blob</div>
+    <h2><span class="badge">2</span> From an ellipsoid to an ellipse</h2>
+    <p>A blob has a middle, three sizes and a turn, which is stored as a <dfn>quaternion</dfn>, four numbers for an axis and an angle. Together they give the covariance matrix Σ, a table of 3 × 3 numbers. From the camera, the blob looks like an ellipse, and a smaller matrix Σ′ of 2 × 2 numbers describes it. Move the sliders and compare both views. The one in 3D can be turned.</p>
+    <p>The gray points are random points of the blob. Each one went to the screen on its own, and the two ellipses come from the formula alone. They fit well, but not perfectly: a camera makes near things larger, so one side of the blob grows more than the other. The matrix J ignores that. Make the blob large, bring it close, and turn it toward the camera to see the points leave the ellipse.</p>
+    <div class="demo" data-demo="gaussian-splatting-project"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many blobs</div>
+    <h2><span class="badge">3</span> The nearest blob comes first</h2>
+    <p>The blobs are half transparent, so their order matters. Start with all of the light, and go away from the camera. Each blob stops a part of the light that still arrives, and adds its own color in the same amount. What gets through goes on to the next blob. Click into a picture to choose the pixel for the tables.</p>
+    <p>The second picture blends the blobs in the order of the list, which starts with the blue one. That is right from one side only. Walk around by 180°, and both pictures agree. So the program must sort all blobs by their distance again whenever the camera moves.</p>
+    <div class="demo" data-demo="gaussian-splatting-order"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Learning</div>
+    <h2><span class="badge">4</span> Where the blobs come from</h2>
+    <p>Nobody places millions of blobs by hand. The blobs learn from photos. This demo does the same in 2D, with one picture. It starts with blobs of random places, shapes and colors. In each step, it draws them, compares the result with the picture, and moves every number of every blob a little in the direction that makes the difference smaller. This is called <dfn>gradient descent</dfn>.</p>
+    <p>Look at “The shape of each blob” while it learns: the large ones take the sky, and small, thin ones collect at the edges of the tower. With “Start with fewer and add more”, only a quarter of the blobs is there at first. After every 100 steps, the ones that pull the most are doubled, until the number is reached. The difference jumps up for a moment each time. Turn it off and compare: with the same number of blobs, the end is usually worse.</p>
+    <div class="demo" data-demo="gaussian-splatting-fit"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> Project, sort, blend</h2>
+    <p>One picture takes three steps, and none of them looks for a surface:</p>
+    <pre>project each blob
+  Σ  = R·S·Sᵀ·Rᵀ
+  Σ′ = J·W·Σ·Wᵀ·Jᵀ
+sort them, nearest first
+blend each pixel of each ellipse
+  α = opacity · strength
+  pixel += light · α · color
+  light ·= 1 − α</pre>
+    <p>The strength of a blob at a pixel is <i>e</i><sup> −½ · <var>d</var>²</sup>, and d is the distance from the middle of the ellipse, counted in standard deviations. A blob ends where it would change a color by less than 1 of 255 steps, and a pixel is finished when almost no light is left. Inside of a row, the next strength comes from the last one with two multiplications. The sorting is a <a href="../sorting/">radix sort</a>, which never compares two blobs.</p>
+    <p>Learning needs the way back: how does the difference change with each number? The chain rule answers this for all numbers in one pass over the same pixels, from the last blob to the first. The steps themselves come from Adam, the same method that trains the <a href="../language-model/">language model</a>. The sizes are stored as logarithms and the opacity as a number that goes through an S-shaped curve. So a step can never make a size negative.</p>
+    <h3>What is simpler here than in the paper</h3>
+    <p>In the paper, the color of a blob depends on the side from which you look at it, which gives shiny surfaces. Here, each blob has one color.</p>
+    <p>The paper learns scenes in 3D from many photos, with one to five million blobs. Here, a program places the blobs of the island, and only a picture in 2D is learned, with blobs in a fixed order.</p>
+    <p>The paper draws on a graphics card, in tiles of 16 × 16 pixels at the same time. Here, one thread of the processor draws one blob after the other.</p>
+    <p>The paper measures the plain difference of the colors together with a value for similar structures. Here, it is the square of the difference. The rules for new blobs are simpler too.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering</code> has three files for this page: <code>gaussian_splatting</code> with <code>Blob</code>, <code>Camera::splat</code>, <code>sort_by_depth</code> and <code>Renderer::draw</code>, <code>splat_scene</code> with <code>island</code>, and <code>splat_fitting</code> with <code>Fitter</code>. The steps of the learning come from <code>algorithms::language::adam</code></p>
+    <ul class="sources">
+      <li>Kerbl, Kopanas, Leimkühler and Drettakis, <a href="https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/">3D Gaussian splatting for real-time radiance field rendering</a>, 2023, with the formulas for Σ, Σ′ and the blending</li>
+      <li>Zwicker, Pfister, van Baar and Gross, <a href="https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/zwicker01.pdf">Surface splatting</a>, 2001, where the ellipse on the screen comes from</li>
+      <li>Yu and others, <a href="https://arxiv.org/abs/2311.16493">Mip-Splatting</a>, 2023, for blobs that are smaller than a pixel</li>
+      <li>Zhang and others, <a href="https://arxiv.org/abs/2403.08551">GaussianImage</a>, 2024, which stores pictures as 2D blobs</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
