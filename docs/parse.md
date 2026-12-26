@@ -31,7 +31,7 @@ All 3D output types use mathlib (`Point3`, `Vector3f`, `Matrix4f`). Shared types
 | `image` | PNG, JPEG |
 | `archive` | ZIP, TAR |
 | `simd` | SIMD optimizations (wide) |
-| `parallel` | Parallel parsing (native only) |
+| `parallel` | Threads in mathlib (native only) |
 | `wasm` | wasm-bindgen bindings |
 
 ## Usage

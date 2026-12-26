@@ -18,18 +18,14 @@ path = "src/lib.rs"
 [features]
 default = []
 simd = ["mathlib/simd", "collision/simd"]
-parallel = ["mathlib/parallel", "dep:par-core", "dep:par-iter"]
+parallel = ["mathlib/parallel"]
 wasm = ["dep:wasm-bindgen"]
-gpu = ["dep:wgpu"]
 parse = ["dep:parse"]
 
 [dependencies]
 mathlib = { path = "../mathlib", default-features = false }
 collision = { path = "../collision", default-features = false }
-par-core = { version = "2.0", optional = true, default-features = false, features = ["chili"] }
-par-iter = { version = "2.0", optional = true, default-features = false }
 wasm-bindgen = { version = "0.2", optional = true }
-wgpu = { version = "28", optional = true }
 parse = { path = "../parse", optional = true, default-features = false }
 
 [dev-dependencies]

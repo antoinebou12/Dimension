@@ -2,7 +2,7 @@
 
 use crate::scene::{build_geometry_scene, look_at_scene};
 use render::backend::Projection;
-use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
+use render::{block_on, build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
@@ -13,8 +13,6 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::event_loop::EventLoop;
 use winit::window::Window;
-
-static FORTE_POOL: forte::ThreadPool = forte::ThreadPool::new();
 
 const ORBIT_SENSITIVITY: f32 = 0.005;
 const ZOOM_SENSITIVITY: f32 = 0.001;
@@ -53,10 +51,7 @@ impl ApplicationHandler for GeometryApp {
             .with_title("geometry-demo")
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
-        FORTE_POOL.populate();
-        let mut engine = FORTE_POOL
-            .block_on(Engine::new(Arc::clone(&window)))
-            .expect("init engine");
+        let mut engine = block_on(Engine::new(Arc::clone(&window))).expect("init engine");
         engine.camera_mut().projection = Projection::Perspective {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };

@@ -4,7 +4,7 @@
 //!
 //! GPU-first rendering; mathlib is used for all CPU-side math (transforms, MVP, world matrix
 //! chain, orthographic camera). Platform layer supports **wasm** (canvas, requestAnimationFrame)
-//! and **native** (winit, pollster). Scene layer uses mathlib's `Tree` for the world graph
+//! and **native** (winit). Scene layer uses mathlib's `Tree` for the world graph
 //! (parent/child hierarchy); with the `serde` feature, world and scene can be serialized to a
 //! compact binary format. Backend is wgpu-only (pipelines, buffers, camera).
 //!
@@ -36,6 +36,8 @@ pub use backend::{
 pub use engine::{Engine, FrameStats, SceneLighting};
 pub use error::RenderError;
 pub use material::{Material, MaterialKind, MaterialRegistry, MaterialViews};
+#[cfg(not(target_arch = "wasm32"))]
+pub use mathlib::executor::block_on;
 pub use platform::RunDemo;
 
 pub use demo::{

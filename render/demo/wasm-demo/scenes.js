@@ -37,7 +37,7 @@ const scene = () => (SCENES[location.hash.slice(1)] ? location.hash.slice(1) : "
 /** Changes the text of the page. */
 function describe(id) {
   const { name, about, how, group = "scenes", legend = [] } = SCENES[id];
-  document.title = `3D — ${name}`;
+  document.title = `3D: ${name}`;
   at("name").textContent = name;
   at("about").textContent = about;
   at("how").textContent = how;

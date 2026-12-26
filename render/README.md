@@ -22,7 +22,7 @@ Or: `just demo-render` (alias). The render WASM build requires **wasm-bindgen** 
 
 ## Architecture
 
-- **Platform**: `wasm` (canvas, request_animation_frame) and `native` (winit, forte for async init)
+- **Platform**: `wasm` (canvas, request_animation_frame) and `native` (winit)
 - **Scene**: mathlib `Tree` for hierarchical world; `Transform`, `Primitive`, `NodeData`
 - **Backend**: wgpu only; mathlib for CPU math (MVP, world matrix, orthographic camera)
 

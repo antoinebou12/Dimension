@@ -29,4 +29,4 @@ just run-network-client
 | `server`    | Lobby, state, broadcast                |
 | `client`    | Connection manager, state sync         |
 | `simd`      | SIMD-accelerated ops                   |
-| `parallel`  | Parallel broadcast and serialization   |
+| `parallel`  | Threads in mathlib (native only)       |

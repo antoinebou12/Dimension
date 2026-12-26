@@ -195,15 +195,11 @@ pub(crate) async fn init_inner_async(config: Option<&GpuConfig>) -> Result<GpuCo
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-static FORTE_POOL: forte::ThreadPool = forte::ThreadPool::new();
-
 #[allow(dead_code)]
 pub(crate) fn init_inner(_config: Option<&GpuConfig>) -> Option<GpuContext> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        FORTE_POOL.populate();
-        return FORTE_POOL.block_on(init_inner_async(_config)).ok();
+        return crate::executor::block_on(init_inner_async(_config)).ok();
     }
     #[cfg(target_arch = "wasm32")]
     return None;

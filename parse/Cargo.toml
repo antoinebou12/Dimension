@@ -35,8 +35,8 @@ msh = []
 image = ["dep:minipng", "dep:jpeg-decoder"]
 archive = ["dep:zip", "dep:tar"]
 # Performance
-simd = ["dep:wide", "mathlib/simd"]
-parallel = ["dep:par-iter", "dep:par-core", "par-core/chili"]
+simd = ["mathlib/simd"]
+parallel = ["mathlib/parallel"]
 # Integration
 wasm = ["dep:wasm-bindgen"]
 serde = ["dep:serde"]
@@ -50,9 +50,6 @@ minipng = { version = "0.1", optional = true }
 jpeg-decoder = { version = "0.3", optional = true }
 zip = { version = "9", optional = true }
 tar = { version = "0.4", optional = true }
-wide = { version = "0.7", optional = true, default-features = false }
-par-iter = { version = "2.0", optional = true, default-features = false }
-par-core = { version = "2.0", optional = true, default-features = false }
 wasm-bindgen = { version = "0.2", optional = true }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }

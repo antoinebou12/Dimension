@@ -32,7 +32,7 @@ pub enum RunDemo {
     Aabb2d,
 }
 
-/// Run the native render loop with default scene (winit + forte).
+/// Run the native render loop with default scene (winit).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     native::run()

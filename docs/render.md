@@ -1,12 +1,12 @@
 # render — Architecture and usage
 
-**render** is a 2D/3D rendering engine in the Dimension repo. It uses wgpu for GPU rendering and mathlib for all CPU math (transforms, MVP, world matrix chain, orthographic or perspective camera). WASM-first; platform code is separated for web (canvas, requestAnimationFrame) and native (winit, pollster).
+**render** is a 2D/3D rendering engine in the Dimension repo. It uses wgpu for GPU rendering and mathlib for all CPU math (transforms, MVP, world matrix chain, orthographic or perspective camera). WASM-first; platform code is separated for web (canvas, requestAnimationFrame) and native (winit).
 
 For project context see [AGENTS.md](../AGENTS.md). Quick build/run: [render/README.md](../render/README.md). Public API docs follow the Rust skill doc-* rules; see [AGENTS.md#documentation](../AGENTS.md#documentation).
 
 ## Architecture
 
-- **Platform**: Entry point and event loop. `wasm` — canvas element and `request_animation_frame`. `native` — winit window; `forte::block_on` for async (or `pollster::block_on` when `sdl3` feature is enabled). `sdl3` — optional SDL3 platform via `run_sdl3()` (requires SDL3 installed).
+- **Platform**: Entry point and event loop. `wasm` — canvas element and `request_animation_frame`. `native` — winit window. `sdl3` — optional SDL3 platform via `run_sdl3()` (requires SDL3 installed).
 - **Scene**: Hierarchical world built on mathlib `Tree`. `World` holds the scene tree; entities have `Transform`, `Primitive`, and `NodeData`. Parent/child structure is exposed via [`World::root_entity`], [`World::children`], [`World::parent`], and [`World::entities_dfs`]. World matrix chain and transforms use mathlib (MVP, orthographic). The same structure can be serialized when the `serde` feature is enabled (see Serialization below).
 - **Backend**: wgpu-only. `GpuRenderer` owns pipeline and buffers; `Camera` for view/projection (mathlib orthographic or perspective via `Projection`); `Vertex` and mesh handling; math prep for CPU-side data uploaded to GPU. The scene pass uses **view-frustum culling** (only entities whose world AABB intersects the frustum are drawn) and **GPU instancing** by (mesh, material): one instanced draw call per “island” of visible entities sharing the same primitive and material. The **cull** module provides frustum and AABB types and tests; the **spatial** module provides a BSP tree for spatial queries; **pick** uses BSP for ray traversal and ray–segment for line/curve primitives.
 - **UI**: Optional wgpu-rendered 2D layer (`UiLayer`) with semi-transparent windows, buttons, sliders, checkboxes; light/dark theme. Rendered in a second pass with alpha blending after the scene. Platform forwards mouse to the engine for hit-test and interaction.

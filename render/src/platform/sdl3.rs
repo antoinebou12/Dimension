@@ -1,11 +1,12 @@
 //! SDL3 platform: optional alternative to winit for native demos.
 //!
-//! Requires the `sdl3` feature. Uses pollster for async Engine init (SDL3 Window is not Send).
+//! Requires the `sdl3` feature.
 
 use crate::demo::build_demo_scene;
 use crate::engine::Engine;
 use crate::platform::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
 use crate::platform::RunDemo;
+use mathlib::executor::block_on;
 use sdl3::event::Event;
 use sdl3::keyboard::Keycode;
 use sdl3::video::WindowBuilder;
@@ -25,8 +26,7 @@ pub fn run_sdl3() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .build()
         .map_err(|e| format!("SDL3 window creation: {e}"))?;
 
-    let mut engine =
-        pollster::block_on(Engine::new_sdl3(window)).map_err(|e| format!("Engine init: {e}"))?;
+    let mut engine = block_on(Engine::new_sdl3(window)).map_err(|e| format!("Engine init: {e}"))?;
 
     let _ = engine.enable_ui();
     build_demo_scene(&mut engine, RunDemo::Default);

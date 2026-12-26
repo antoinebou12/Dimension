@@ -26,7 +26,7 @@ serde = ["dep:serde"]
 parallel = ["dep:par-iter", "dep:par-core", "par-core/chili"]
 simd = ["dep:wide"]
 full = ["parallel", "simd"]
-wasm = ["dep:wasm-bindgen", "dep:wasm-bindgen-shared", "dep:js-sys", "dep:wasm-bindgen-futures"]
+wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:wasm-bindgen-futures"]
 genetic = ["dep:rand"]
 gpu = ["dep:wgpu", "dep:wasm-bindgen-futures", "dep:futures"]
 
@@ -37,7 +37,6 @@ par-iter = { version = "2.0", optional = true, default-features = false }
 par-core = { version = "2.0", optional = true, default-features = false }
 wide = { version = "1.1", optional = true, default-features = false }
 wasm-bindgen = { version = "0.2", optional = true }
-wasm-bindgen-shared = { version = "0.2", optional = true }
 js-sys = { version = "0.3", optional = true }
 rand = { version = "0.10", optional = true }
 wgpu = { version = "29", optional = true }
@@ -46,9 +45,6 @@ futures = { version = "0.3", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-forte = "1.0.0-alpha"
 
 [package.metadata.docs.rs]
 all-features = true

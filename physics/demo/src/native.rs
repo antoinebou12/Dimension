@@ -3,7 +3,7 @@
 use crate::scene::{look_at_scene, Action, PhysicsScene, BODIES_TREE_WINDOW_ID, SPAWN_WINDOW_ID};
 use render::backend::Projection;
 use render::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
-use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
+use render::{block_on, build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
@@ -16,8 +16,6 @@ use winit::event_loop::ActiveEventLoop;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{Key, ModifiersKeyState, NamedKey};
 use winit::window::Window;
-
-static FORTE_POOL: forte::ThreadPool = forte::ThreadPool::new();
 
 const FPS_EMA_ALPHA: f32 = 0.9;
 const DT: f32 = 1.0 / 60.0;
@@ -64,10 +62,7 @@ impl ApplicationHandler for PhysicsApp {
             .with_title("physics-demo — rigid bodies, jelly and water")
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
-        FORTE_POOL.populate();
-        let mut engine = FORTE_POOL
-            .block_on(Engine::new(Arc::clone(&window)))
-            .expect("init engine");
+        let mut engine = block_on(Engine::new(Arc::clone(&window))).expect("init engine");
         engine.camera_mut().projection = Projection::Perspective {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };

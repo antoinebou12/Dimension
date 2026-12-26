@@ -18,13 +18,13 @@ path = "src/lib.rs"
 [features]
 default = []
 grpc = []
-http = ["dep:axum", "dep:tower-http"]
-websocket = ["dep:axum", "dep:tokio-tungstenite", "dep:futures-util"]
+http = ["dep:axum"]
+websocket = ["dep:axum", "dep:futures-util"]
 full = ["grpc", "http", "websocket"]
 simd = ["mathlib/simd"]
-parallel = ["mathlib/parallel", "dep:par-core"]
+parallel = ["mathlib/parallel"]
 server = ["grpc", "http", "websocket"]
-client = ["grpc", "dep:tokio-tungstenite"]
+client = ["grpc"]
 
 [build-dependencies]
 tonic-prost-build = "0.14"
@@ -42,17 +42,11 @@ tonic-prost = "0.14"
 axum = { version = "0.8", optional = true, features = ["ws"] }
 futures-util = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["net", "sync", "time", "rt-multi-thread"] }
-tokio-tungstenite = { version = "0.28", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tracing = "0.1"
-tower = { version = "0.5", optional = true }
-tower-http = { version = "0.6", optional = true }
-par-core = { version = "2.0", optional = true, default-features = false, features = ["chili"] }
 
 [dev-dependencies]
 criterion = "0.8"
-tokio-test = "0.4"
 tokio-stream = "0.1"
 tower = "0.5"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

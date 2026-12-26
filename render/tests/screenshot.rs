@@ -71,7 +71,7 @@ impl ApplicationHandler for ScreenshotTestApp {
                 return;
             }
         };
-        let engine = match pollster::block_on(Engine::new(Arc::clone(&window))) {
+        let engine = match render::block_on(Engine::new(Arc::clone(&window))) {
             Ok(e) => e,
             Err(e) => {
                 self.result = Some(Err(format!("engine init: {e}")));

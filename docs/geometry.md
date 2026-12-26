@@ -87,7 +87,6 @@ All decisions about where the meshes cross are exact: the corners are put on a g
 | `simd` | SIMD in mathlib and collision |
 | `parallel` | Threads in mathlib (not on `wasm32`) |
 | `wasm` | JavaScript classes (wasm-bindgen) |
-| `gpu` | Reserved: adds wgpu, but no algorithm uses it yet |
 | `parse` | Conversion from `parse::mesh::Mesh` to `TriMesh` |
 
 ## Error type

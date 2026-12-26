@@ -1,9 +1,9 @@
-//! Native platform: winit + forte (thread pool for async init).
+//! Native platform: winit.
 
 use crate::aabb2d::update_aabb2d_demo;
 use render::input_constants::{FPS_EMA_ALPHA, ORBIT_SENSITIVITY, ZOOM_SENSITIVITY};
 use render::{
-    apply_scene_action, build_demo_scene, build_material_panel, build_scene_panel,
+    apply_scene_action, block_on, build_demo_scene, build_material_panel, build_scene_panel,
     build_stats_panel, pick_entity, pick_gizmo_handle, Aabb2dIds, ControlId, Engine, FrameStats,
     RenderError, RunDemo, SceneAction, GIZMO_DEFAULT_SIZE, SCENE_WINDOW_ID, STATS_WINDOW_ID,
 };
@@ -25,9 +25,6 @@ fn shift_held(mods: &Modifiers) -> bool {
     mods.lshift_state() == ModifiersKeyState::Pressed
         || mods.rshift_state() == ModifiersKeyState::Pressed
 }
-
-#[cfg(not(feature = "sdl3"))]
-static FORTE_POOL: forte::ThreadPool = forte::ThreadPool::new();
 
 /// Movement threshold in pixels below which press->release is treated as a click (pick without Shift).
 const PICK_CLICK_THRESHOLD_PX: f64 = 4.0;
@@ -81,20 +78,7 @@ impl ApplicationHandler for RenderApp {
             .with_title("render-demo")
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
-        #[cfg(not(feature = "sdl3"))]
-        FORTE_POOL.populate();
-        let engine = {
-            #[cfg(not(feature = "sdl3"))]
-            {
-                FORTE_POOL.block_on(Engine::new(Arc::clone(&window)))
-            }
-            #[cfg(feature = "sdl3")]
-            {
-                pollster::block_on(Engine::new(Arc::clone(&window)))
-            }
-        }
-        .expect("init engine");
-        let mut engine = engine;
+        let mut engine = block_on(Engine::new(Arc::clone(&window))).expect("init engine");
         let _ = engine.enable_ui();
         let aabb2d_ids = build_demo_scene(&mut engine, self.demo);
         let aabb2d_start = if aabb2d_ids.is_some() {

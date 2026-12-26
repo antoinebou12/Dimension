@@ -25,24 +25,18 @@ image = { version = "0.25", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "CanvasRenderingContext2d", "console", "PointerEvent", "WheelEvent", "EventTarget", "DomRect", "Performance"] }
-js-sys = "0.3"
-console_error_panic_hook = "0.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-raw-window-handle = "0.6"
 winit = "0.30"
-forte = "1.0.0-alpha"
 sdl3 = { version = "0.17", optional = true, features = ["raw-window-handle"] }
-pollster = { version = "0.2", optional = true }
 
 [features]
 default = []
 serde = ["dep:serde", "dep:bincode", "mathlib/serde"]
 simd = ["mathlib/simd"]
 parallel = ["mathlib/parallel"]
-sdl3 = ["dep:sdl3", "dep:pollster"]
+sdl3 = ["dep:sdl3"]
 material = ["dep:parse"]
 screenshot = ["dep:image"]
 
@@ -56,12 +50,9 @@ targets = ["x86_64-unknown-linux-gnu"]
 [dev-dependencies]
 # naga: wgpu's shader frontend (developed in gfx-rs/wgpu). Version must match wgpu.
 naga = "28"
-# Optional: version pinning / Cargo.lock. The justfile uses the wasm-bindgen binary from PATH (cargo install wasm-bindgen-cli).
-# default-features = false avoids rustls/ring so no clang is needed when building this dep.
-wasm-bindgen-cli = { version = "0.2", default-features = false }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion = "0.8"
-pollster = "0.2"
 
 
 [[bench]]

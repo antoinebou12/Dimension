@@ -11,6 +11,43 @@ use crate::Storage;
 use crate::matrix::Matrix;
 use crate::vector::Vector;
 
+/// Waits for a future on this thread, which sleeps until there is news.
+///
+/// This is enough for a native program that waits for one thing at a time, such as the start of
+/// the GPU. A web page must never wait like this, so the function does not exist there.
+///
+/// # Examples
+///
+/// ```
+/// use mathlib::executor::block_on;
+///
+/// assert_eq!(block_on(async { 6 * 7 }), 42);
+/// ```
+#[cfg(not(target_arch = "wasm32"))]
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    use std::sync::Arc;
+    use std::task::{Context, Poll, Wake, Waker};
+    use std::thread::{self, Thread};
+
+    struct WakeUp(Thread);
+
+    impl Wake for WakeUp {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+
+    let mut future = std::pin::pin!(future);
+    let waker = Waker::from(Arc::new(WakeUp(thread::current())));
+    let mut context = Context::from_waker(&waker);
+    loop {
+        if let Poll::Ready(result) = future.as_mut().poll(&mut context) {
+            return result;
+        }
+        thread::park();
+    }
+}
+
 /// Configurable thresholds for when to use GPU in [`AutoExecutor`].
 ///
 /// Tune these from benchmarks (e.g. `cargo bench --bench gpu`). GPU is used only when
@@ -162,6 +199,43 @@ mod gpu_exec {
     use crate::gpu;
     use crate::matrix::Matrix;
     use crate::vector::Vector;
+
+    /// Waits for a future on this thread, which sleeps until there is news.
+    ///
+    /// This is enough for a native program that waits for one thing at a time, such as the start of
+    /// the GPU. A web page must never wait like this, so the function does not exist there.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use mathlib::executor::block_on;
+    ///
+    /// assert_eq!(block_on(async { 6 * 7 }), 42);
+    /// ```
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn block_on<F: Future>(future: F) -> F::Output {
+        use std::sync::Arc;
+        use std::task::{Context, Poll, Wake, Waker};
+        use std::thread::{self, Thread};
+
+        struct WakeUp(Thread);
+
+        impl Wake for WakeUp {
+            fn wake(self: Arc<Self>) {
+                self.0.unpark();
+            }
+        }
+
+        let mut future = std::pin::pin!(future);
+        let waker = Waker::from(Arc::new(WakeUp(thread::current())));
+        let mut context = Context::from_waker(&waker);
+        loop {
+            if let Poll::Ready(result) = future.as_mut().poll(&mut context) {
+                return result;
+            }
+            thread::park();
+        }
+    }
     use std::sync::atomic::{AtomicBool, Ordering};
 
     /// GPU-only executor: tries GPU, on failure falls back to CPU (with one-time log).

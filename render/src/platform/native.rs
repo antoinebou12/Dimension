@@ -1,4 +1,4 @@
-//! Native platform: winit + forte (thread pool for async init).
+//! Native platform: winit.
 
 use crate::demo::{
     apply_scene_action, build_demo_scene, build_material_panel, build_scene_panel,
@@ -12,6 +12,7 @@ use crate::platform::input_constants::{
 };
 use crate::platform::RunDemo;
 use crate::ui::ControlId;
+use mathlib::executor::block_on;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -25,9 +26,6 @@ use winit::event_loop::ActiveEventLoop;
 use winit::event_loop::EventLoop;
 use winit::keyboard::ModifiersKeyState;
 use winit::window::Window;
-
-#[cfg(not(feature = "sdl3"))]
-static FORTE_POOL: forte::ThreadPool = forte::ThreadPool::new();
 
 fn control_held(mods: &Modifiers) -> bool {
     mods.lcontrol_state() == ModifiersKeyState::Pressed
@@ -93,22 +91,7 @@ impl ApplicationHandler for RenderApp {
             .with_title("render")
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
-        #[cfg(not(feature = "sdl3"))]
-        {
-            FORTE_POOL.populate();
-        }
-        let engine = {
-            #[cfg(not(feature = "sdl3"))]
-            {
-                FORTE_POOL.block_on(Engine::new(Arc::clone(&window)))
-            }
-            #[cfg(feature = "sdl3")]
-            {
-                pollster::block_on(Engine::new(Arc::clone(&window)))
-            }
-        }
-        .expect("init engine");
-        let mut engine = engine;
+        let mut engine = block_on(Engine::new(Arc::clone(&window))).expect("init engine");
         let _ = engine.enable_ui();
         let _ = build_demo_scene(&mut engine, self.demo);
         let mut scene_mapping = build_scene_panel(&mut engine);
@@ -306,7 +289,7 @@ impl ApplicationHandler for RenderApp {
     }
 }
 
-/// Run on native (winit, forte for async init). Called via [`crate::run_demo`] when using default scene.
+/// Run on native (winit). Called via [`crate::run_demo`] when using default scene.
 #[allow(dead_code)]
 pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     run_with_demo(RunDemo::Default)
