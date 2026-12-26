@@ -2,6 +2,7 @@
 //!
 //! Data: `X` rows = samples, cols = features. Labels `y`: ±1.
 
+use super::smo::{self, Solution};
 use crate::matrix::Matrix;
 use crate::vector::Vector;
 use std::fmt;
@@ -10,11 +11,11 @@ use tracing::debug;
 /// Options for training a linear SVM.
 #[derive(Clone, Debug)]
 pub struct SvmOptions {
-    /// Regularization parameter C (upper bound on `α_i`). Larger = less margin, fewer support vectors.
+    /// Regularization parameter C (upper bound on `α_i`), above 0. Larger = less margin, fewer support vectors.
     pub c: f64,
-    /// Maximum SMO iterations.
+    /// Maximum rounds of SMO. A round has as many steps as there are samples.
     pub max_iters: u32,
-    /// Tolerance for KKT conditions (stop when violation < tol).
+    /// Tolerance for KKT conditions (stop when no two samples disagree more about the bias).
     pub tol: f64,
 }
 
@@ -157,103 +158,7 @@ pub fn svm(x: &Matrix<f64>, y: &[f64], options: Option<SvmOptions>) -> Result<Sv
         }
     }
 
-    // Dual: min (1/2) α^T Q α - 1^T α,  Q_ij = y_i y_j K_ij,  s.t. 0 ≤ α ≤ C, Σ α_i y_i = 0
-    let mut alpha = vec![0.0_f64; n];
-    let mut b = 0.0_f64;
-
-    // f_scores(i) = Σ_j α_j y_j k(i,j)  =>  f(x_i) = f_scores(i) + b
-    let mut f_scores: Vec<f64> = vec![0.0; n];
-
-    let mut iter = 0u32;
-    while iter < opts.max_iters {
-        iter += 1;
-        let mut num_changed = 0u32;
-
-        for i in 0..n {
-            let e_i = f_scores[i] + b - y[i];
-            let kkt_ok = if y[i] > 0.0 {
-                if alpha[i] < opts.c {
-                    e_i >= -opts.tol
-                } else {
-                    e_i <= opts.tol
-                }
-            } else if alpha[i] > 0.0 {
-                e_i <= opts.tol
-            } else {
-                e_i >= -opts.tol
-            };
-            if !kkt_ok {
-                // Select j != i (simplified: take best among a few random or first violation)
-                let mut j = 1 - i.min(1);
-                let mut max_delta = 0.0_f64;
-                for jj in 0..n {
-                    if jj == i {
-                        continue;
-                    }
-                    let e_jj = f_scores[jj] + b - y[jj];
-                    let delta = (e_i - e_jj).abs();
-                    if delta > max_delta {
-                        max_delta = delta;
-                        j = jj;
-                    }
-                }
-
-                let e_j = f_scores[j] + b - y[j];
-                let old_ai = alpha[i];
-                let old_aj = alpha[j];
-                let eta = 2.0 * k[i * n + j] - k[i * n + i] - k[j * n + j];
-                if eta >= -1e-12 {
-                    continue;
-                }
-                let mut new_aj = old_aj - y[j] * (e_i - e_j) / eta;
-                let (low, high) = if (y[i] - y[j]).abs() < 0.5 {
-                    let l = (old_ai + old_aj - opts.c).max(0.0);
-                    let h = (old_ai + old_aj).min(opts.c);
-                    (l, h)
-                } else {
-                    let l = (old_aj - old_ai).max(0.0);
-                    let h = (opts.c + old_aj - old_ai).min(opts.c);
-                    (l, h)
-                };
-                if low >= high {
-                    continue;
-                }
-                new_aj = new_aj.clamp(low, high);
-                let delta_aj = new_aj - old_aj;
-                if delta_aj.abs() < 1e-12 {
-                    continue;
-                }
-                let new_ai = old_ai + y[i] * y[j] * (old_aj - new_aj);
-                alpha[i] = new_ai;
-                alpha[j] = new_aj;
-
-                for idx in 0..n {
-                    f_scores[idx] += y[i] * (new_ai - old_ai) * k[i * n + idx]
-                        + y[j] * (new_aj - old_aj) * k[j * n + idx];
-                }
-
-                let b1 = b
-                    - e_i
-                    - y[i] * (new_ai - old_ai) * k[i * n + i]
-                    - y[j] * (new_aj - old_aj) * k[i * n + j];
-                let b2 = b
-                    - e_j
-                    - y[i] * (new_ai - old_ai) * k[i * n + j]
-                    - y[j] * (new_aj - old_aj) * k[j * n + j];
-                b = if new_ai > 1e-12 && new_ai < opts.c - 1e-12 {
-                    b1
-                } else if new_aj > 1e-12 && new_aj < opts.c - 1e-12 {
-                    b2
-                } else {
-                    (b1 + b2) * 0.5
-                };
-                num_changed += 1;
-            }
-        }
-        if num_changed == 0 {
-            break;
-        }
-    }
+    let Solution { alpha, bias: b } = smo::solve(&k, &y, &opts);
 
     // Reconstruct w = Σ α_i y_i x_i
     let mut w = Vector::with_capacity(n_features);

@@ -6,6 +6,7 @@
 
 pub mod linear;
 pub mod rbf;
+mod smo;
 
 pub use linear::{SvmError, SvmOptions, SvmResult, svm};
 pub use rbf::{SvmRbfResult, svm_rbf};

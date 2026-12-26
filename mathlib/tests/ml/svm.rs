@@ -1,4 +1,4 @@
-use mathlib::{Matrix, Storage, SvmError, svm, svm_rbf};
+use mathlib::{Matrix, Storage, SvmError, SvmOptions, svm, svm_rbf};
 
 #[test]
 fn svm_separable_two_classes() {
@@ -131,4 +131,39 @@ fn svm_rbf_error_empty_data() {
     let y: [f64; 0] = [];
     let err = svm_rbf(&x, &y, 0.5, None).unwrap_err();
     assert!(matches!(err, SvmError::EmptyData));
+}
+
+/// Points in two groups with a clear gap between them, on a line that turns with `turn`.
+fn two_groups(turn: u32) -> (Matrix<f64>, Vec<f64>) {
+    let mut seed = u64::from(turn) + 1;
+    let mut random = || {
+        seed = seed * 16_807 % 2_147_483_647;
+        seed as f64 / 2_147_483_647.0
+    };
+    let (sin, cos) = (f64::from(turn) * 0.7).sin_cos();
+    let mut x = Matrix::with_storage(30, 2, Storage::Column);
+    let mut y = Vec::new();
+    for i in 0..30 {
+        let side = if i % 3 == 0 { 1.0 } else { -1.0 };
+        let (across, along) = (side * (0.5 + 3.0 * random()) + 1.0, 8.0 * random() - 4.0);
+        x.set(i, 0, cos * across - sin * along);
+        x.set(i, 1, sin * across + cos * along);
+        y.push(side);
+    }
+    (x, y)
+}
+
+#[test]
+fn groups_with_a_gap_are_split_without_mistakes() {
+    let options = SvmOptions {
+        c: 100.0,
+        ..Default::default()
+    };
+    for turn in 0..50 {
+        let (x, y) = two_groups(turn);
+        let linear = svm(&x, &y, Some(options.clone())).unwrap();
+        assert_eq!(linear.predict(&x), y, "linear, turn {turn}");
+        let rbf = svm_rbf(&x, &y, 0.5, Some(options.clone())).unwrap();
+        assert_eq!(rbf.predict(&x), y, "rbf, turn {turn}");
+    }
 }
