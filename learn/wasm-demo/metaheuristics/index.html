@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Searching without a map</title>
+  <meta name="description" content="What ants, swarms, genes and hot metal have in common: searches that only compare answers. Four of them race on six terrains, and none wins everywhere.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Searching without a map</h1>
+  <p class="subtitle">What if you can only try and compare? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A race</div>
+    <h2><span class="badge">1</span> Four searches in the dark</h2>
+    <p>Often you can only try an answer and see how good it is. There is no formula for the slope, and nobody knows where the best answer is. Rules for such a search are called <dfn>metaheuristics</dfn>. A heuristic is a rule of thumb, and these are rules of thumb that work for almost any question.</p>
+    <p>Here, four of them look for the lowest point of a terrain, marked by the green cross. Each may look at 2000 heights, and the orange dot is its best place so far.</p>
+    <ul>
+      <li><strong>Guessing</strong> tries places anywhere and learns nothing.</li>
+      <li><strong>One climber</strong> tries a step in a random direction and only goes down. If many steps succeed, they get longer, otherwise shorter.</li>
+      <li><strong>The swarm</strong> has 30 particles that fly. Each is pulled to the best place that it has seen, and to the best place of all.</li>
+      <li><strong>Evolution</strong> is short for <a href="../differential-evolution/">differential evolution</a>. It has 30 members, and the differences between them are the steps.</li>
+    </ul>
+    <div class="demo" data-demo="metaheuristics"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many races</div>
+    <h2><span class="badge">2</span> Nobody wins everywhere</h2>
+    <p>One race says little, because all of them use chance. So here each method runs 100 times on each terrain. The number tells how often it found the lowest point. In the canyon, the climber is great. In the egg box, it is almost always stuck. On the needle, no method can do much better than guessing, because the terrain gives no hint.</p>
+    <p>Then look for more than two numbers. The space grows so fast that guessing has no chance any more.</p>
+    <div class="demo" data-demo="metaheuristics-table"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Look around, or dig here?</h2>
+    <p>Every search has to divide its time. It can look at new places, or it can improve the best one that it knows. If it only looks around, it is guessing. If it only improves, it ends in the first dead end. The methods differ in how they balance the two, and in what they remember:</p>
+    <div class="scroll-x">
+      <table class="compare">
+        <thead><tr><th>Method</th><th>What it remembers</th><th>How it leaves a dead end</th></tr></thead>
+        <tbody>
+          <tr><th><a href="../annealing/">Simulated annealing</a></th><td>one answer</td><td>takes worse answers while it is hot</td></tr>
+          <tr><th><a href="../tabu-search/">Tabu search</a></th><td>one answer and its last moves</td><td>may not go back</td></tr>
+          <tr><th><a href="../genetic/">Genetic algorithm</a></th><td>a group of answers</td><td>mixes two of them and flips parts</td></tr>
+          <tr><th><a href="../differential-evolution/">Differential evolution</a></th><td>a group of places</td><td>steps as long as the group is wide</td></tr>
+          <tr><th><a href="../../mathlib/optimization/#sec-pso">Particle swarm</a></th><td>places, speeds and best places</td><td>flies past the best place</td></tr>
+          <tr><th><a href="../ant-colony/">Ant colony</a></th><td>scent on each road</td><td>scent fades, and ants choose by chance</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>No free lunch</h3>
+    <p>Wolpert and Macready proved in 1997 that no search is better than another on average over all possible terrains, as long as none looks at a place twice. If it is good on some, it must be bad on others. This is not as sad as it sounds. Most possible terrains are pure noise, and real questions are not like that. Good answers are often close to other good answers, and a method that uses this is better in practice. But it means that you have to know something about your question, or try several methods.</p>
+
+    <h3>The swarm in two lines</h3>
+    <p>Each particle has a place <var>x</var> and a speed <var>v</var>. It remembers its own best place <var>p</var>, and everybody knows the best place <var>g</var> of the swarm. The numbers <var>r</var> and <var>s</var> are random, from 0 to 1.</p>
+    <div class="formulas">
+      <div class="formula"><var>v</var> ← 0.73 <var>v</var> + 1.5 <var>r</var> (<var>p</var> − <var>x</var>) + 1.5 <var>s</var> (<var>g</var> − <var>x</var>)</div>
+      <div class="formula"><var>x</var> ← <var>x</var> + <var>v</var></div>
+    </div>
+    <p>With these factors the swarm comes to rest. If a particle keeps 90% of its speed or more, it never does.</p>
+
+    <h3>Be careful with animals</h3>
+    <p>Hundreds of methods are named after animals: wolves, bats, whales, fireflies. The story does not make a method good. Researchers looked behind the names and found that several of them, such as the grey wolf, the firefly and the bat algorithm, are known ideas in new words. The ones on these pages are old, well studied, and different from each other.</p>
+    <p>Tests can also mislead. Many use terrains with the lowest point exactly in the middle, and some methods drift to the middle for no good reason. Then they look brilliant. That is why the lowest points on this page are not in the middle. We saw it ourselves: with the hole of the needle near the middle, the swarm found it in 72% of the runs and guessing in 63%. After we moved the hole outward, it was 48% against 62%.</p>
+
+    <h3>When to use them</h3>
+    <p>Use them last. If the question has a slope, <a href="../gradient-descent/">gradient descent</a> or <a href="../newton/">Newton's method</a> are much faster. If it has an exact method, that one also tells you that the answer is the best. A metaheuristic only gives you a good answer, and it never knows how good.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p>The module <code>algorithms::optimization</code> has <code>guessing</code> with the <code>Guesser</code> and the <code>Climber</code>, <code>swarm</code>, <code>differential_evolution</code>, and the six kinds of <code>terrain</code>. All of them are plain Rust without any library.</p>
+    <ul class="sources">
+      <li>J. Kennedy and R. Eberhart, <a href="https://doi.org/10.1109/ICNN.1995.488968">Particle Swarm Optimization</a>, 1995</li>
+      <li>M. Clerc and J. Kennedy, <a href="https://doi.org/10.1109/4235.985692">The Particle Swarm: Explosion, Stability, and Convergence</a>, 2002, the factors</li>
+      <li>I. Rechenberg, Evolutionsstrategie, 1973, the climber that adapts its steps</li>
+      <li>S. Brooks, <a href="https://doi.org/10.1287/opre.6.2.244">A Discussion of Random Methods for Seeking Maxima</a>, 1958, about guessing</li>
+      <li>D. Wolpert and W. Macready, <a href="https://doi.org/10.1109/4235.585893">No Free Lunch Theorems for Optimization</a>, 1997</li>
+      <li>K. Sörensen, <a href="https://doi.org/10.1111/itor.12001">Metaheuristics: The Metaphor Exposed</a>, 2015</li>
+      <li>C. Camacho-Villalón, M. Dorigo and T. Stützle, <a href="https://doi.org/10.1111/itor.13176">Exposing the Grey Wolf, Moth-flame, Whale, Firefly, Bat, and Antlion Algorithms</a>, 2022</li>
+      <li>J. Kudela, <a href="https://doi.org/10.1038/s42256-022-00579-0">A Critical Problem in Benchmarking and Analysis of Evolutionary Computation Methods</a>, 2022, about the middle</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
