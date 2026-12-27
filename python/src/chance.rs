@@ -9,6 +9,8 @@ use algorithms::chance::pagerank::Web;
 use algorithms::chance::statistics::{self, Summary};
 use pyo3::prelude::*;
 
+type Rows = Vec<Vec<f64>>;
+
 /// Probability and statistics.
 #[pymodule]
 pub mod chance {
@@ -67,7 +69,7 @@ pub mod chance {
     /// average number of steps from each state, the ends, and for each state the chance to stop in
     /// each end.
     #[pyfunction]
-    fn way_to_end(chances: Table) -> PyResult<(Vec<f64>, Vec<usize>, Vec<Vec<f64>>)> {
+    fn way_to_end(chances: Table) -> PyResult<(Vec<f64>, Vec<usize>, Rows)> {
         let states = chances.rows;
         let chain = MarkovChain::new(states, chances.data).map_err(invalid)?;
         let walk = Absorbing::new(&chain).map_err(invalid)?;
@@ -86,7 +88,7 @@ pub mod chance {
         chances: Table,
         shows: Table,
         seen: Vec<usize>,
-    ) -> PyResult<(Vec<usize>, Vec<Vec<f64>>)> {
+    ) -> PyResult<(Vec<usize>, Rows)> {
         let states = chances.rows;
         require(shows.rows == states, "shows must have one row per state")?;
         let known = seen.iter().all(|&sign| sign < shows.columns);

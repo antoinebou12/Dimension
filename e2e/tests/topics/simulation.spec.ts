@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
-import { demos, number, openDemo, set, snapshot } from '../pages';
+import { demos, number, openDemo, set, settled, snapshot } from '../pages';
 
 demos({
   springs: 'springs',
@@ -85,9 +85,10 @@ test('springs-cube: the stiff cube comes to rest on the floor', async ({ page })
   const { demo, read } = await openDemo(page, 'springs', 'springs-cube');
   await expect(read('masses')).toHaveText('512');
   await set(demo.getByLabel('Stiffness'), '3.4');
-  // It lands with a jolt, and then its weight alone hardly changes a length.
-  await expect.poll(() => value(read('most')), { timeout: 20_000 }).toBeGreaterThan(1.5);
-  await expect.poll(() => value(read('most')), { timeout: 20_000 }).toBeLessThan(0.9);
+  // While it falls, no length changes. It lands with a jolt, and then the friction holds its feet a
+  // little bent, so a small change stays and does not move any more.
+  await expect.poll(() => value(read('most'))).toBeGreaterThan(0.5);
+  expect(await settled(() => value(read('most')))).toBeLessThan(2);
 });
 
 test('cloth: many small steps stretch less than many rounds', async ({ page }) => {

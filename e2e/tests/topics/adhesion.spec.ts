@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { demos, number, openDemo, set } from '../pages';
+import { demos, drawn, number, openDemo, set } from '../pages';
 
 demos({
   adhesion: 'adhesion',
@@ -58,5 +58,6 @@ test('adhesion soft: a stiff block uses more of the glue, and one side first nee
   expect(stiff).toBeGreaterThan(soft);
 
   await demo.getByRole('button', { name: 'One side first' }).click();
+  await drawn(page);
   expect(await used()).toBeLessThan(soft);
 });

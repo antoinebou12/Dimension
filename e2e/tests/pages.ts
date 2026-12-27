@@ -40,6 +40,17 @@ export async function set(control: Locator, value: string) {
 /** The first number in a text like `12.5 mm`. */
 export const number = (text: string | null) => Number.parseFloat((text ?? '').replace('−', '-'));
 
+/** Waits until a number stays the same for half a second, and returns it. */
+export async function settled(read: () => Promise<number>) {
+  let last = Number.NaN;
+  await expect.poll(async () => {
+    const before = last;
+    last = await read();
+    return last === before;
+  }, { timeout: 20_000, intervals: [500] }).toBe(true);
+  return last;
+}
+
 /** A picture of the canvas as text, to see whether it changes. */
 export const snapshot = (demo: Locator) =>
   demo.locator('canvas').first().evaluate((el: HTMLCanvasElement) => el.toDataURL());
