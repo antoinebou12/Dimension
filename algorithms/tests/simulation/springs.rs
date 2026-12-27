@@ -236,6 +236,33 @@ fn a_sliding_block_stops_after_the_distance_of_coulombs_law() {
 }
 
 #[test]
+fn the_lowest_springs_carry_the_weight_on_top_and_no_more() {
+    // The floor has to hold the lowest masses during a step. If it only puts them back afterwards,
+    // the springs carry 1.32 times the weight, and the cube never stops completely.
+    let (side, mass) = (4, 0.002);
+    let mut cube = SpringNet::block([side; 3], 0.05, mass, 400.0, 0.05);
+    cube.floor = Some(-0.15);
+    cube.friction = 0.6;
+    for _ in 0..3840 {
+        cube.step(Method::Xpbd, 1.0 / 1920.0);
+    }
+    assert!(cube.velocities.iter().flatten().all(|v| v.abs() < 1e-9));
+    let row = |i: usize| i / side % side;
+    let mut carried = 0.0;
+    for spring in &cube.springs {
+        let [a, b] = spring.ends;
+        if row(a) != row(b) && row(a).max(row(b)) == side - 1 {
+            let (a, b) = (cube.positions[a], cube.positions[b]);
+            let way = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+            let length = way.iter().map(|d| d * d).sum::<f64>().sqrt();
+            carried += spring.stiffness * (spring.rest - length) * way[1].abs() / length;
+        }
+    }
+    let weight = 9.81 * mass * (side * side * (side - 1)) as f64;
+    assert!((carried / weight - 1.0).abs() < 0.04, "{carried} {weight}");
+}
+
+#[test]
 fn a_cube_on_the_floor_never_explodes() {
     // The softest and the stiffest springs of the page. A hand pulls one corner through the whole
     // room with 6 m/s, as fast as the page allows, and lets go again.

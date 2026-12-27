@@ -167,6 +167,10 @@ pub struct SpringNet {
     /// Acceleration of all masses.
     pub gravity: [f64; 3],
     /// Height of a floor that no mass goes through, if there is one.
+    ///
+    /// With XPBD, the floor takes part in each step. The other methods only feel it between two steps.
+    /// Until then, the weight pushes the lowest masses down, and so it presses their springs too much:
+    /// by about g h² for each mass on top, whatever the stiffness is.
     pub floor: Option<f64>,
     /// The floor holds a mass back with at most this part of the force that presses on it.
     pub friction: f64,
@@ -318,8 +322,9 @@ impl SpringNet {
     ///
     /// Returns how many times the step went over all springs, which is most of its cost.
     pub fn step(&mut self, method: Method, step: f64) -> usize {
-        // The springs have to feel the floor, so it comes before them and once more after them.
-        self.land(step);
+        // The springs have to feel the floor, so it comes before them and once more after them. XPBD
+        // does that by itself. It only needs help with a mass that is below the floor already.
+        self.land(if method == Method::Xpbd { 0.0 } else { step });
         let passes = match method {
             Method::ExplicitEuler => {
                 self.collect_impulses(step, 0.0);
@@ -360,6 +365,22 @@ impl SpringNet {
                 let sideways = v[0].hypot(v[2]);
                 let left = (sideways - self.friction * stopped).max(0.0) / sideways.max(1e-12);
                 *v = [left * v[0], v[1] + stopped, left * v[2]];
+            }
+        }
+    }
+
+    /// Puts each mass that is below the floor back on it, in the middle of a step of XPBD. Friction
+    /// takes a part of its way sideways in this step (Coulomb's law).
+    fn push_out(&mut self) {
+        let Some(floor) = self.floor else { return };
+        let masses = self.positions.iter_mut().zip(&self.before);
+        for ((x, old), w) in masses.zip(&self.inverse_masses) {
+            let depth = floor - x[1];
+            if depth > 0.0 && *w > 0.0 {
+                let way = [x[0] - old[0], x[2] - old[2]];
+                let far = way[0].hypot(way[1]);
+                let left = (far - self.friction * depth).max(0.0) / far.max(1e-12);
+                *x = [old[0] + left * way[0], floor, old[2] + left * way[1]];
             }
         }
     }
@@ -443,6 +464,9 @@ impl SpringNet {
     /// It goes over the springs forward and then back. One direction alone would treat the first
     /// and the last spring of a mass differently, and that lets a block of stiff springs shake
     /// harder and harder. There and back, the corrections are symmetric, and the shaking dies out.
+    ///
+    /// The floor corrects the masses as well, before and after each round over the springs. If it came
+    /// only after the step, nothing would hold the lowest masses in the meantime.
     fn step_xpbd(&mut self, step: f64) {
         self.before.clone_from(&self.positions);
         for ((x, v), w) in
@@ -455,28 +479,39 @@ impl SpringNet {
         }
         self.pulls.clear();
         self.pulls.resize(self.springs.len(), 0.0);
-        let there = 0..self.springs.len();
-        for i in there.clone().chain(there.rev()) {
-            let spring = &self.springs[i];
-            let [a, b] = spring.ends;
-            let (wa, wb) = (self.inverse_masses[a], self.inverse_masses[b]);
-            let (n, length) = span(&self.positions, spring.ends);
-            let moved = sub(
-                sub(self.positions[b], self.before[b]),
-                sub(self.positions[a], self.before[a]),
-            );
-            // The usual formula divides by the stiffness. Here everything is multiplied with
-            // stiffness × h², so a spring without stiffness is fine, too.
-            let (k, c) = (step * step * spring.stiffness, step * spring.damping);
-            let missing = k * (length - spring.rest) + c * dot(n, moved) - self.pulls[i];
-            let pull = missing / (1.0 + (k + c) * (wa + wb));
-            self.pulls[i] += pull;
-            add_scaled(&mut self.positions[a], n, wa * pull);
-            add_scaled(&mut self.positions[b], n, -wb * pull);
+        self.push_out();
+        for i in 0..self.springs.len() {
+            self.correct(i, step);
         }
+        self.push_out();
+        for i in (0..self.springs.len()).rev() {
+            self.correct(i, step);
+        }
+        self.push_out();
         for ((v, x), old) in (self.velocities.iter_mut().zip(&self.positions)).zip(&self.before) {
             *v = sub(*x, *old).map(|d| d / step);
         }
+    }
+
+    /// Moves both ends of a spring until it fits, for XPBD.
+    #[inline]
+    fn correct(&mut self, i: usize, step: f64) {
+        let spring = &self.springs[i];
+        let [a, b] = spring.ends;
+        let (wa, wb) = (self.inverse_masses[a], self.inverse_masses[b]);
+        let (n, length) = span(&self.positions, spring.ends);
+        let moved = sub(
+            sub(self.positions[b], self.before[b]),
+            sub(self.positions[a], self.before[a]),
+        );
+        // The usual formula divides by the stiffness. Here everything is multiplied with
+        // stiffness × h², so a spring without stiffness is fine, too.
+        let (k, c) = (step * step * spring.stiffness, step * spring.damping);
+        let missing = k * (length - spring.rest) + c * dot(n, moved) - self.pulls[i];
+        let pull = missing / (1.0 + (k + c) * (wa + wb));
+        self.pulls[i] += pull;
+        add_scaled(&mut self.positions[a], n, wa * pull);
+        add_scaled(&mut self.positions[b], n, -wb * pull);
     }
 
     /// Kinetic energy, plus the energy in the springs, plus the energy of the height.

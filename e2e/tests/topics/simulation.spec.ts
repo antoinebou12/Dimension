@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
-import { demos, number, openDemo, set, settled, snapshot } from '../pages';
+import { demos, number, openDemo, set, snapshot } from '../pages';
 
 demos({
   springs: 'springs',
@@ -90,10 +90,26 @@ test('springs-cube: the stiff cube comes to rest on the floor', async ({ page })
   const { demo, read } = await openDemo(page, 'springs', 'springs-cube');
   await expect(read('masses')).toHaveText('512');
   await set(demo.getByLabel('Stiffness'), '3.4');
-  // While it falls, no length changes. It lands with a jolt, and then the friction holds its feet a
-  // little bent, so a small change stays and does not move any more.
-  await expect.poll(() => value(read('most'))).toBeGreaterThan(0.5);
-  expect(await settled(() => value(read('most')))).toBeLessThan(2);
+  // The jolt is over after a few pictures, and on the way there are moments without much force. So
+  // this looks at every picture, until the number has stayed the same for 60 of them.
+  const { jolt, rest } = await demo.evaluate((root) => new Promise<{ jolt: number; rest: number }>((done) => {
+    const readout = root.querySelector('[data-value="most"]')!;
+    [...root.querySelectorAll('button')].find((b) => b.textContent === 'Drop it again')!.click();
+    let [jolt, last, same] = [0, '', 0];
+    const look = () => {
+      const text = readout.textContent!;
+      same = text === last ? same + 1 : 0;
+      last = text;
+      jolt = Math.max(jolt, parseFloat(text));
+      if (same < 60) requestAnimationFrame(look);
+      else done({ jolt, rest: parseFloat(text) });
+    };
+    requestAnimationFrame(look);
+  }));
+  // It lands with a jolt, and then its weight alone hardly changes a length.
+  expect(jolt).toBeGreaterThan(10);
+  expect(rest).toBeGreaterThan(0);
+  expect(rest).toBeLessThan(0.6);
 });
 
 test('cloth: many small steps stretch less than many rounds', async ({ page }) => {

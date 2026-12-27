@@ -62,7 +62,7 @@ implicit Euler     v = v + h · force(new x) / m  then  x = x + h · v</pre>
       </div>
       <div>
         <h3>XPBD</h3>
-        <p><dfn>Extended position based dynamics</dfn> lets all masses move freely, and then moves the two ends of each spring until it fits. The <dfn>compliance</dfn> 1 / k says how much a spring may give way, so an infinitely stiff spring is simply 0. For one spring, the result is the same as implicit Euler. With many, the order matters. This code goes over the springs forward and then back, because a cube of stiff springs starts to shake if you only go forward.</p>
+        <p><dfn>Extended position based dynamics</dfn> lets all masses move freely, and then moves the two ends of each spring until it fits. The <dfn>compliance</dfn> 1 / k says how much a spring may give way, so an infinitely stiff spring is simply 0. For one spring, the result is the same as implicit Euler. With many, the order matters. This code goes over the springs forward and then back, because a cube of stiff springs starts to shake if you only go forward. The floor has a turn before and after each round. If it only put the masses back at the end of the step, the weight of the cube would press the lowest springs far too much in the meantime.</p>
       </div>
     </div>
     <p>With XPBD, many short steps with few rounds are better than few steps with many rounds. The page <a href="../iterations/">Iterations</a> compares both, and <a href="../soft/">Soft bodies</a> uses the method for solid shapes. The page <a href="../cloth/">Cloth</a> uses it for thousands of links. The page <a href="../integrators/">Integrators</a> shows the same question for planets and pendulums, with better methods for smooth motion.</p>
