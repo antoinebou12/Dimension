@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Images: Erosion</title>
+  <meta name="description" content="Rain carves valleys into a mountain in 3D, one drop at a time. Follow a single drop and see what it carries.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Images: Erosion</h1>
+  <p class="subtitle">Where do the valleys of a mountain come from? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A mountain in the rain</div>
+    <h2><span class="badge">1</span> Thousands of drops</h2>
+    <p>The mountain comes from <a href="../noise-kinds/">noise</a>, and it looks a bit like dough. Then it rains. Each drop runs downhill, takes a little earth along and leaves it where it gets slow. This is <dfn>erosion</dfn>. No line of the program knows what a valley is, and still valleys appear, and between them sharp ridges.</p>
+    <p>Why does the water not wear down everything evenly? A small dent collects a bit more water than the ground next to it. More water digs deeper, and a deeper dent collects even more. Turn on the picture from before to see where the mountain has lost the most.</p>
+    <div class="demo" data-demo="erosion"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One drop</div>
+    <h2><span class="badge">2</span> What a drop does</h2>
+    <p>Click on the map to let a drop fall. The line gets thicker as the drop fills up. The blue curve shows how much earth the drop could carry at each step, and the orange one how much it does carry. As long as orange is below blue, the drop takes more. As soon as it is above, the drop lets some fall. Most drops follow a valley that others have dug before them.</p>
+    <div class="demo" data-demo="erosion-drop"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The rules of a drop</h2>
+    <p>The map is a grid of heights. A drop stands anywhere between four of them, and each step is as long as one square:</p>
+    <ol>
+      <li>Find the slope of the ground from the four corners, and mix it with the direction from before. A drop does not turn at once.</li>
+      <li>Go one step. Say the ground there is lower by <var>d</var>.</li>
+      <li>Work out how much the drop can carry: the steeper the way, the faster the drop and the more water in it, the more.</li>
+      <li>If it carries less, take a part of the difference from the ground around it, but never dig deeper than the next place. If it carries more, leave a part of it.</li>
+      <li>If the way went up, fill the hollow behind.</li>
+      <li>Work out the new speed, and let a little water dry up.</li>
+    </ol>
+    <div class="formulas">
+      <div class="formula">could carry = <var>d</var> · speed · water · <var>k</var></div>
+      <div class="formula">new speed = √(speed<sup>2</sup> + <var>g</var> <var>d</var>)</div>
+    </div>
+    <p>The earth adds up at any time: what is still there plus what left the map is what was there at the start. A test checks that after thousands of drops.</p>
+
+    <h3>What is left out</h3>
+    <p>The drops never meet. In nature, small streams join and become rivers, water stands in lakes, and frost and landslides work on the slopes, too. All of the ground here is equally hard. And if you let it rain for long enough, the mountain disappears, because nothing pushes it up again.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::erosion</code> with <code>mountain</code>, <code>Rain</code> and <code>Terrain</code> with its functions <code>rain</code> and <code>follow</code></p>
+    <ul class="sources">
+      <li>H. T. Beyer, <a href="https://web.archive.org/web/20261005143245/https://www.firespark.de/resources/downloads/implementation%20of%20a%20methode%20for%20hydraulic%20erosion.pdf">Implementation of a method for hydraulic erosion</a>, 2015</li>
+      <li>F. K. Musgrave, C. E. Kolb and R. S. Mace, <a href="https://doi.org/10.1145/74333.74337">The synthesis and rendering of eroded fractal terrains</a>, 1989</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

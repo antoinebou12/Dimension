@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Vertex block descent</title>
+  <meta name="description" content="Vertex block descent in 2D: a hanging net where one point after the other moves to its lowest energy, with every single move to look at.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Vertex block descent</h1>
+  <p class="subtitle">What if every point only looks after itself? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Move by move</div>
+    <h2><span class="badge">1</span> One point at a time</h2>
+    <p>A net hangs from two corners. Somebody pulled a point away, and now all springs want to be as long as they were. Moving all points at once is a large problem, because every point pulls on its neighbors. <dfn>Vertex block descent</dfn>, or VBD, takes the easy way: one point moves to the place that is best for it, while all others hold still. Then the next one moves.</p>
+    <p>Each move is good for the whole net, or at least not bad: the energy in the chart never goes up. After a few rounds, hardly anything changes any more, and the step is done. The net is not in shape yet, because this step is only a sixtieth of a second long.</p>
+    <div class="demo" data-demo="vbd-moves"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In motion</div>
+    <h2><span class="badge">2</span> As good as your time allows</h2>
+    <p>For a moving net, the program does this for each picture anew. Pull on the net. Then use only one round: the net gets soft like rubber, because the pull from above has not reached the lower points yet when the picture is ready. More rounds make it stiffer. But it never explodes, not even with a single round and the stiffest springs. That is why games like such methods.</p>
+    <div class="demo" data-demo="vbd"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A bowl for each point</h2>
+    <p>First, the program works out where each point would go without any spring. Call this place <var>y</var>. A step of time <var>h</var> ends where this energy is lowest, and that is the same as an implicit Euler step (see <a href="../stability/">stable steps</a>):</p>
+    <div class="formulas">
+      <div class="formula"><var>G</var>(<var>x</var>) = sum of all <span class="fraction"><span><var>m</var></span><span>2<var>h</var><sup>2</sup></span></span> |<var>x</var><sub><var>i</var></sub> − <var>y</var><sub><var>i</var></sub>|<sup>2</sup> + energy of all springs</div>
+    </div>
+    <p>For a single point, only its own springs matter. Near its place, their energy looks like a bowl. The program takes the slope <var>f</var> and the curvature <var>H</var> of the bowl and jumps to the lowest point:</p>
+    <div class="formulas">
+      <div class="formula">move = −<var>H</var><sup>−1</sup> <var>f</var></div>
+    </div>
+    <p>In the plane, <var>H</var> has only two rows and two columns. So a move costs almost nothing. Springs that are pushed together can turn the bowl upside down. The program leaves out that part of the curvature, and if the energy still grew, it goes only half of the way.</p>
+
+    <h3>A good guess to start with</h3>
+    <p>Before the first round, the program guesses where everybody will be: each point keeps its speed, and falls as much faster as in the step before. If the points started from their old places, their neighbors would hold them back. With few rounds, the net would then sink as if in honey.</p>
+
+    <h3>Many points at the same time</h3>
+    <p>Two points without a spring between them do not notice each other, so they can move at the same moment. The program gives every point a color, so that no spring connects two points of the same color. This net needs only two colors, like a chessboard. A graphics card moves all points of one color at once.</p>
+
+    <h3>What is left out</h3>
+    <p>The paper works with solid bodies made of tetrahedra in 3D, and it adds friction, damping and a trick that makes later rounds faster. You can see VBD in 3D and compare it with other methods on the pages about <a href="../soft/">soft bodies</a> and <a href="../solvers/">rigid solvers</a>. Threads that move like this and never cross are on the page about <a href="../ogc/">contact</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::vbd</code> with <code>Net</code>, <code>Block</code> and <code>color</code></p>
+    <ul class="sources">
+      <li>A. H. Chen, Z. Liu, Y. Yang and C. Yuksel, <a href="https://doi.org/10.1145/3658179">Vertex Block Descent</a>, 2024, with <a href="https://graphics.cs.utah.edu/research/projects/vbd/">videos</a></li>
+      <li>D. Baraff and A. Witkin, <a href="https://doi.org/10.1145/280814.280821">Large Steps in Cloth Simulation</a>, 1998, about implicit steps</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Rough contact</title>
+  <meta name="description" content="A plate on a rough surface touches only the highest peaks. See the contact spots grow and merge, and why the real area follows the load.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Rough contact</h1>
+  <p class="subtitle">Why does friction not care how large the contact is? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Under the plate</div>
+    <h2><span class="badge">1</span> Only the highest peaks touch</h2>
+    <p>This is a tiny piece of rubber, 0.2 mm wide, with a glass plate on it. Your finger would call it smooth, but it has 400 peaks, and each one has another height. The plate meets only the highest ones. These <dfn>contact spots</dfn> carry the whole load, so the pressure in them is much higher than you would guess from the size of the plate.</p>
+    <p>Raise the load. The old spots grow, new ones appear, and some of them merge. Then take a quarter of the plate and keep the load. The spots move closer together, but the area that touches gets only a little smaller.</p>
+    <div class="demo" data-demo="rough-contact"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Area over load</div>
+    <h2><span class="badge">2</span> Twice the load, nearly twice the area</h2>
+    <p>A smooth ball also gets flat under a load, but its area grows more and more slowly. Twice the load gives only 1.59 times the area. On the rough surface, twice the load gives more than 1.8 times the area, because the plate also reaches peaks that it did not touch before. The left picture shows how many peaks have which height, and which of them are above the plate.</p>
+    <p>Now set the roughness to zero. All peaks are equally high, the plate touches all of them from the start, and the curve becomes the one of the ball. So the nearly straight line comes from the different heights.</p>
+    <div class="demo" data-demo="rough-contact-area"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A ball on every peak</h2>
+    <p>Heinrich Hertz calculated in 1882 what happens when an elastic ball touches a hard plate. The plate pushes the top of the ball down by the depth <var>w</var>. With the radius <var>R</var> and the stiffness <var>E</var> of the material, the area <var>A</var> and the load <var>F</var> are</p>
+    <div class="formulas">
+      <div class="formula"><var>A</var> = π <var>R</var> <var>w</var>, &nbsp; <var>F</var> = <span class="fraction"><span>4</span><span>3</span></span> <var>E</var> √<var>R</var> <var>w</var><sup>3/2</sup>, &nbsp; so <var>A</var> grows like <var>F</var><sup>2/3</sup></div>
+    </div>
+    <p>In 1966, Greenwood and Williamson put such a ball on every peak and gave the peaks random heights <var>z</var>, with a bell curve <var>φ</var>. When the plate is at the height <var>d</var>, each higher peak is pushed down by <var>z</var> − <var>d</var>. For <var>n</var> peaks, the areas add up to</p>
+    <div class="formulas">
+      <div class="formula"><var>A</var> = <var>n</var> ∫ π <var>R</var> (<var>z</var> − <var>d</var>) <var>φ</var>(<var>z</var>) d<var>z</var>, &nbsp; over all heights <var>z</var> above <var>d</var></div>
+    </div>
+    <p>The load is a sum of the same kind. In the demos, the theory is the dashed line, and the solid line adds up the 400 peaks of the picture one by one.</p>
+
+    <h3>Why the line is nearly straight</h3>
+    <p>When the plate sinks, every spot grows. But new, small spots appear at the same time. So the mean size of a spot hardly changes, and the mean pressure in it hardly changes either. More load then means more spots, and the area follows the load. If the number of peaks fell with the height like an exponential function, the line would be exactly straight. The upper end of a bell curve is close to that.</p>
+
+    <h3>What this says about friction</h3>
+    <p>Suppose that each bit of real contact holds with the same strength <var>τ</var>. Then <a href="../friction/">friction</a> is <var>τ</var> times the real area. The real area is the load divided by the mean pressure in the spots, so</p>
+    <div class="formulas">
+      <div class="formula">friction = <var>τ</var> <var>A</var> = <span class="fraction"><span><var>τ</var></span><span>mean pressure</span></span> <var>F</var> = <var>μ</var> <var>F</var></div>
+    </div>
+    <p>This is the law of Amontons from 1699. Friction is proportional to the load, and the size of the plate does not appear. The law for <a href="../wear/">wear</a> does not contain the size either, for the same reason.</p>
+
+    <h3>How the program finds the height</h3>
+    <p>You choose the load, and the program needs the height of the plate. It starts at the highest peak and lowers the plate in a few steps of Newton's method. The peaks are sorted by height, so each step looks only at those that touch. Two spots count as one when their circles overlap.</p>
+
+    <h3>What is left out</h3>
+    <p>The peaks do not feel each other. In real rubber, a spot also pulls down the ground around it, and its neighbors with it. So the model is good only while the spots are small and far apart. Where two spots merge, the program still counts both circles in full.</p>
+    <p>The material always springs back. This fits rubber. The same peaks made of steel would get a pressure above the hardness of steel, and they would flow and stay flat. Rubber also <a href="../adhesion/">sticks</a> to glass, which makes the spots a little larger. And real peaks carry smaller peaks, down to the size of atoms. Models with all these sizes give a straighter line.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::rough_contact</code> with <code>Tip</code> for one ball, <code>Theory</code> for the integral, and <code>RoughSurface</code> with its functions <code>press</code>, <code>contact</code>, <code>spots</code> and <code>heights</code></p>
+    <ul class="sources">
+      <li>J. A. Greenwood and J. B. P. Williamson, <a href="https://doi.org/10.1098/rspa.1966.0242">Contact of nominally flat surfaces</a>, 1966</li>
+      <li>J. F. Archard, <a href="https://doi.org/10.1098/rspa.1957.0214">Elastic deformation and the laws of friction</a>, 1957, about peaks on peaks</li>
+      <li>B. N. J. Persson, <a href="https://arxiv.org/abs/cond-mat/0603807">Contact mechanics for randomly rough surfaces</a>, 2006, with both theories and what they leave out</li>
+      <li>K. L. Johnson, <em>Contact Mechanics</em>, 1985, section 4.2 and chapter 13</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

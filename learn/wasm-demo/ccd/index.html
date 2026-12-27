@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collision: Fast collisions</title>
+  <meta name="description" content="Continuous collision detection: why fast balls fly through thin walls, and how an equation or safe jumps find the moment of the hit.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Collision: Fast collisions</h1>
+  <p class="subtitle">Why do fast balls in games fly through walls? <a href="../../index.html#collision">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Through the wall</div>
+    <h2><span class="badge">1</span> A step is a jump</h2>
+    <p>A simulation shows about 60 pictures per second. Between two pictures, a ball with 6 meters per second moves 10 centimeters. On the left, the program moves each ball first and then looks whether it is in a wall. If the ball was in front of the wall before and is behind it now, the program sees nothing. This is called <dfn>tunneling</dfn>.</p>
+    <p>On the right, the program works out when each ball hits the first wall on its way, goes to that moment, turns the ball around and uses up the rest of the time. This is <dfn>continuous collision detection</dfn>, or CCD. Turn on the slow motion to see the jumps.</p>
+    <div class="demo" data-demo="ccd"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The equation</div>
+    <h2><span class="badge">2</span> A triangle that gets flat</h2>
+    <p>Here, a point and an edge both move along straight lines during one step. Together they are the corners of a triangle. When they touch, all three corners are in line, and the area of the triangle is zero. So the program looks for the time when the area is zero. That alone is not enough: the point may be in line with the edge, but beside it. Try the second example, or drag the starts and the ends.</p>
+    <div class="demo" data-demo="ccd-edge"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Things that turn</div>
+    <h2><span class="badge">3</span> Jumps that are always too short</h2>
+    <p>The corners of a turning box do not move along straight lines, and there is no simple equation for them. But two things are easy to know: how far the box is from the wall now, and how fast its fastest corner can be. Distance divided by speed is a time in which nothing can happen. So the program jumps ahead by this time, measures again and jumps again. Watch the jumps get shorter.</p>
+    <div class="demo" data-demo="ccd-box"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> The first time of touch</h2>
+    <p>Say the point is at <var>p</var>(<var>t</var>) and the ends of the edge at <var>a</var>(<var>t</var>) and <var>b</var>(<var>t</var>), with <var>t</var> from 0 to 1. All three are straight lines in <var>t</var>. Twice the area of the triangle is</p>
+    <div class="formulas">
+      <div class="formula">(<var>b</var> − <var>a</var>) × (<var>p</var> − <var>a</var>) = <var>c</var><sub>2</sub> <var>t</var><sup>2</sup> + <var>c</var><sub>1</sub> <var>t</var> + <var>c</var><sub>0</sub></div>
+    </div>
+    <p>So the program solves a quadratic equation, sorts the times, and takes the first one between 0 and 1 where the point is between <var>a</var> and <var>b</var>. In 3D, a point meets a triangle, or two edges meet. Then four corners have to be in one plane, and the equation has a <var>t</var><sup>3</sup>, too.</p>
+    <p>For the turning box, the fastest speed is the speed of its middle plus the turning speed times the distance from the middle to a corner. This method is called <dfn>conservative advancement</dfn>. It never jumps too far, but it can need many jumps when the box turns fast and hardly comes closer.</p>
+
+    <h3>When you need it</h3>
+    <p>Looking after each step is cheaper, and it is good enough if nothing moves farther in a step than its own size. For fast or thin things there are three ways out: more steps, thicker walls, or CCD. Bullets, cloth and thin walls usually get CCD. See the <a href="../ik/#ccd">other CCD</a>, too, which moves robot arms and only shares the letters.</p>
+
+    <h3>What is left out</h3>
+    <p>The balls pass through each other, and they lose no speed at a wall. With numbers that are not exact, a program can still miss a hit by a hair. The balls here get a tiny push away from the wall for that. A method that works with safe distances instead is on the page about <a href="../ogc/">contact without crossing</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::ccd</code> with <code>point_edge_hit</code>, <code>ball_wall_hit</code>, <code>Balls</code> and <code>advance_box</code></p>
+    <ul class="sources">
+      <li>X. Provot, <a href="https://doi.org/10.1007/978-3-7091-6874-5_13">Collision and self-collision handling in cloth model dedicated to design garments</a>, 1997, about the equation</li>
+      <li>B. Mirtich, <a href="https://people.eecs.berkeley.edu/~jfc/mirtich/thesis/mirtichThesis.pdf">Impulse-based Dynamic Simulation of Rigid Body Systems</a>, 1996, about the jumps</li>
+      <li>B. Wang and others, <a href="https://doi.org/10.1145/3460775">A Large-scale Benchmark and an Inclusion-based Algorithm for Continuous Collision Detection</a>, 2021, about what rounding does to it</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

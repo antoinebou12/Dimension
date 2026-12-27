@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signals and noise: Kinds of noise</title>
+  <meta name="description" content="Eight kinds of noise side by side: Perlin, simplex, cells, cracks, layers, ridges and warped noise, and how each one is made.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Signals and noise: Kinds of noise</h1>
+  <p class="subtitle">How does a program draw clouds that nobody has painted? <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Pictures</div>
+    <h2><span class="badge">1</span> Clouds, cells and cracks</h2>
+    <p>Pure chance looks like the snow of an old TV: no pixel knows its neighbor. Clouds and hills are different. They are random too, but close places are alike. A function that gives such numbers is called <dfn>noise</dfn>. It takes a place and gives back a height, and the same place always gives the same height.</p>
+    <p>Look through the eight kinds. The chart shows the heights along the orange line, and you can move the line.</p>
+    <div class="demo" data-demo="noise-kinds"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Along a line</div>
+    <h2><span class="badge">2</span> Heights or slopes</h2>
+    <p>All of this starts with a grid and one random number at each corner. The easy way is to take the number as a height. Ken Perlin had a better idea in the 1980s, when he worked on pictures for films: the number says how steep the ground is, and the height at the corner is zero. Drag the orange handles and compare the two ways.</p>
+    <div class="demo" data-demo="noise-line"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Large and small</div>
+    <h2><span class="badge">3</span> A mountain is made of layers</h2>
+    <p>One layer of noise gives round hills of one size. A real mountain has valleys, rocks in the valleys and stones on the rocks. So add more layers. Each one is about twice as fine and, here, half as strong. Raise the strength of the next layer to get a rough mountain, or lower it to get a smooth one.</p>
+    <div class="demo" data-demo="noise-layers"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A random number without a memory</h2>
+    <p>The program stores no picture. For a place, it takes the four corners of its square and mixes the column and the row of each corner into a random-looking number with a <a href="../hash-table/">hash</a>. This number is the slope at the corner. The next time, the same corner gives the same number. So a world can be as large as you like, and the program only works out the part that you see.</p>
+    <p>Along a line, with <var>t</var> from 0 to 1 between two points with the slopes <var>a</var> and <var>b</var>:</p>
+    <div class="formulas">
+      <div class="formula">height = (1 − <var>s</var>) · <var>a</var> <var>t</var> + <var>s</var> · <var>b</var> (<var>t</var> − 1)</div>
+      <div class="formula"><var>s</var> = 6<var>t</var><sup>5</sup> − 15<var>t</var><sup>4</sup> + 10<var>t</var><sup>3</sup></div>
+    </div>
+    <p>The first line mixes two straight lines, one through each point. The second one makes the change smooth. It starts and ends flat and has no sudden bend, which you would see as a line in a shiny surface. In a picture, the program does this for the upper and the lower side of the square, and then once more between them.</p>
+
+    <h3>Why the layers are not exactly twice as fine</h3>
+    <p>Perlin noise is zero at every corner of its grid. If each layer were exactly twice as fine, the corners of the first layer would be corners of all others, too, and all layers would be zero there. This program uses 2.03, so the corners do not meet.</p>
+
+    <h3>What is left out</h3>
+    <p>Noise makes nice hills, but no rivers. Water changes the land in a way that depends on everything uphill, and noise only knows one place at a time. See <a href="../erosion/">erosion</a> for that. The page on <a href="../../mathlib/noise/">noise in mathlib</a> has more Perlin noise, and <a href="../../mathlib/viz/">heightmap</a> shows it in 3D.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::noise</code> with <code>value_noise</code>, <code>perlin_noise</code>, <code>simplex_noise</code>, <code>worley_noise</code>, <code>layers</code>, <code>ridges</code>, and <code>noise</code> for all of them</p>
+    <ul class="sources">
+      <li>K. Perlin, <a href="https://doi.org/10.1145/566654.566636">Improving Noise</a>, 2002, and the first version in <a href="https://doi.org/10.1145/325334.325247">An Image Synthesizer</a>, 1985</li>
+      <li>S. Worley, <a href="https://doi.org/10.1145/237170.237267">A Cellular Texture Basis Function</a>, 1996</li>
+      <li>I. Quilez, <a href="https://iquilezles.org/articles/warp/">Domain Warping</a>, about noise that moves noise</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

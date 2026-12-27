@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Rolling friction</title>
+  <meta name="description" content="A wheel next to a sliding block: when it rolls, slips or stands still, and how the ground under it slows it down.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Rolling friction</h1>
+  <p class="subtitle">Why does a wheel roll so much farther than a block slides? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A race</div>
+    <h2><span class="badge">1</span> A ball against a block</h2>
+    <p>A ball and a block start together at 2 m/s. The block stops after half a meter, and the ball rolls eleven times as far. The green line shows why: it is the way of one dot on the ball, and it has a sharp point each time the dot is on the ground. There the dot stands still for a moment. So the ball touches the ground without sliding, and <a href="../friction/">friction</a>, which stops the block, takes no energy from it.</p>
+    <p>Throw the ball without spin. It slides at first, and friction makes it slower and its rim faster, until both have the same speed. From then on it rolls, with 5/7 of its first speed. On a slope, a wheel can also stand still, or slip when the ground is too steep and too smooth. While it slips, the green line has no sharp points.</p>
+    <div class="demo" data-demo="rolling"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Under the wheel</div>
+    <h2><span class="badge">2</span> What slows a wheel down</h2>
+    <p>Here a wheel rolls to the right over a soft mat. It presses the mat down in front, and the mat comes up again behind. But the mat gives back only a part of the work, so it pushes less behind the middle than in front of it. All its pushes together act a little in front of the middle, at the distance <var>b</var>. The weight still pulls at the middle. This gives a moment that turns the wheel backward: the <dfn>rolling friction</dfn>.</p>
+    <p>The orange spring moves through the contact, and the right picture follows it. The area between the way down and the way up is the work that becomes heat. Note that <var>b</var> is a length. The usual <dfn>rolling coefficient</dfn> is <var>b</var>/<var>R</var>. Make the wheel larger, and this number falls.</p>
+    <div class="demo" data-demo="rolling-pressure"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two limits</h2>
+    <p>The ground can do two things to a wheel, and both have a limit. Friction can push it with at most <var>μ N</var>, where <var>N</var> is the force that presses it on the ground. The rolling friction can turn it with at most the moment <var>b N</var>. In each step, the program first supposes that the wheel rolls, and calculates the friction that this needs. If the ground can give it, that is the answer. If not, the wheel slips, and friction has its full size.</p>
+
+    <h3>From sliding to rolling</h3>
+    <p>How hard it is to turn a body depends on where its mass is. The number <var>c</var> says this: it is 2/5 for a solid ball, 1/2 for a solid cylinder and 1 for a thin ring. While the body slides, friction takes speed from it and gives speed to its rim. When both are equal, the speed is</p>
+    <div class="formulas">
+      <div class="formula"><var>v</var><sub>rolling</sub> = <span class="fraction"><span><var>v</var><sub>first</sub></span><span>1 + <var>c</var></span></span></div>
+    </div>
+    <p>That is 5/7, 2/3 or 1/2 of the first speed. The grip is not in the formula. With less grip, it only takes longer. The sliding turns 2/7 of the energy of the ball into heat, and nothing more is lost until something else slows it down.</p>
+
+    <h3>On a slope</h3>
+    <p>A wheel stands still on a slope with the angle <var>α</var> as long as tan <var>α</var> is smaller than <var>b</var>/<var>R</var>. Above that it rolls, and friction has to turn it faster and faster. The steeper the slope, the more friction this needs. The wheel begins to slip at</p>
+    <div class="formulas">
+      <div class="formula">tan <var>α</var> = <var>μ</var> (1 + <span class="fraction"><span>1</span><span><var>c</var></span></span>) − <span class="fraction"><span>1</span><span><var>c</var></span></span> <span class="fraction"><span><var>b</var></span><span><var>R</var></span></span></div>
+    </div>
+    <p>Without rolling friction, the limit is 3.5 <var>μ</var> for a ball, 3 <var>μ</var> for a cylinder and 2 <var>μ</var> for a ring. A block already slides at tan <var>α</var> = <var>μ</var>.</p>
+
+    <h3>How far it rolls</h3>
+    <p>On flat ground, the force <var>b N</var>/<var>R</var> uses up the energy of the wheel. With the gravity <var>g</var>, it stops after</p>
+    <div class="formulas">
+      <div class="formula"><var>s</var> = <span class="fraction"><span>(1 + <var>c</var>) <var>v</var><sup>2</sup></span><span>2 <var>g</var> <var>b</var>/<var>R</var></span></span></div>
+    </div>
+    <p>A block stops after <var>v</var><sup>2</sup>/(2 <var>g</var> <var>μ</var>). The coefficient 0.05 in the first demo is high, so that the ball stops on the track. Car tires on concrete have about 0.01 to 0.015, and steel wheels on rails 0.001 to 0.002. With 0.001, the ball would roll 285 m.</p>
+
+    <h3>What is left out</h3>
+    <p>The mat is a bed of springs that do not know of each other. On the way up, their pressure follows a simple curve that we chose. Real materials have other curves, and the loss depends on speed and temperature. On hard ground, small bumps cost a wheel more energy than this loss. In both demos, <var>b</var> does not depend on the speed, and there is no air.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::rolling</code> with <code>Wheel</code> and its functions <code>step</code>, <code>rolling_speed</code>, <code>slip_angle</code>, <code>resting_angle</code> and <code>stopping_distance</code>, and <code>Bed</code> with <code>footprint</code></p>
+    <ul class="sources">
+      <li>K. L. Johnson, <em>Contact Mechanics</em>, 1985, chapter 9, about the loss in the material and rolling friction</li>
+      <li>T. Idema, <a href="https://phys.libretexts.org/Bookshelves/University_Physics/Mechanics_and_Relativity_(Idema)/05:_Rotational_Motion_Torque_and_Angular_Momentum/5.08:_Rolling_and_Slipping_Motion">Rolling and slipping motion</a>, 2018, about the change from sliding to rolling</li>
+      <li>OpenStax, <a href="https://openstax.org/books/university-physics-volume-1/pages/11-1-rolling-motion">University Physics, section 11.1</a>, 2016, about wheels on a slope</li>
+      <li>R. Cross, <a href="https://doi.org/10.1119/1.4938149">Coulomb's law for rolling friction</a>, 2016, with measurements on hard ground</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

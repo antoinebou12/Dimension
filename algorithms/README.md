@@ -44,6 +44,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Triangles, depth buffer, anti-aliasing, Bresenham lines | [`rasterizer`](src/rendering/rasterizer.rs), [`line`](src/rendering/line.rs) | [rasterizer](https://antoinebou12.github.io/Dimension/learn/rasterizer/) |
 | Reflection on rough surfaces (GGX) | [`microfacet`](src/rendering/microfacet.rs) | [microfacet](https://antoinebou12.github.io/Dimension/learn/microfacet/) |
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/learn/gaussian-splatting/) |
+| Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/learn/compute-shaders/) |
 
 **Images** (`images`)
 
@@ -51,6 +52,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | JPEG encoder: DCT, quantization, Huffman codes | [`jpeg`](src/images/jpeg.rs) | [jpeg](https://antoinebou12.github.io/Dimension/learn/jpeg/) |
 | Blur, median and the edge detector of Canny | [`filters`](src/images/filters.rs), [`edges`](src/images/edges.rs) | [edges](https://antoinebou12.github.io/Dimension/learn/edges/) |
+| Perlin, simplex and cell noise, in layers | [`noise`](src/images/noise.rs) | [noise-kinds](https://antoinebou12.github.io/Dimension/learn/noise-kinds/) |
+| Mountains worn down by rain | [`erosion`](src/images/erosion.rs) | [erosion](https://antoinebou12.github.io/Dimension/learn/erosion/) |
 
 **Sound** (`sound`)
 
@@ -68,6 +71,14 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Which time steps are stable | [`stability`](src/mechanics/stability.rs) | [stability](https://antoinebou12.github.io/Dimension/learn/stability/) |
 | Adhesion: tape that peels, a soft block, glue that slides | [`adhesion`](src/mechanics/adhesion.rs), [`sticky_block`](src/mechanics/sticky_block.rs) | [adhesion](https://antoinebou12.github.io/Dimension/learn/adhesion/) |
 | Wear of two bodies, and material that sticks | [`wear`](src/mechanics/wear.rs) | [wear](https://antoinebou12.github.io/Dimension/learn/wear/) |
+| Collisions between two steps of time (CCD) | [`ccd`](src/mechanics/ccd.rs) | [ccd](https://antoinebou12.github.io/Dimension/learn/ccd/) |
+| Rolling, slipping and rolling friction | [`rolling`](src/mechanics/rolling.rs) | [rolling](https://antoinebou12.github.io/Dimension/learn/rolling/) |
+| Contact of rough surfaces (Hertz, Greenwood and Williamson) | [`rough_contact`](src/mechanics/rough_contact.rs) | [rough-contact](https://antoinebou12.github.io/Dimension/learn/rough-contact/) |
+| Orbits, a flight to Mars, and three bodies | [`orbits`](src/mechanics/orbits.rs) | [orbits](https://antoinebou12.github.io/Dimension/learn/orbits/) |
+| Vertex block descent (VBD) | [`vbd`](src/mechanics/vbd.rs) | [vbd](https://antoinebou12.github.io/Dimension/learn/vbd/) |
+| Threads that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs) | [ogc](https://antoinebou12.github.io/Dimension/learn/ogc/) |
+| Finite elements: a rubber bar out of triangles | [`fem`](src/mechanics/fem.rs) | [fem](https://antoinebou12.github.io/Dimension/learn/fem/) |
+| Grains in a funnel (discrete element method) | [`dem`](src/mechanics/dem.rs) | [dem](https://antoinebou12.github.io/Dimension/learn/dem/) |
 
 **Simulation** (`simulation`)
 
@@ -103,6 +114,17 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | PageRank | [`pagerank`](src/chance/pagerank.rs) | [pagerank](https://antoinebou12.github.io/Dimension/learn/pagerank/) |
 | Random numbers (PCG) | [`random`](src/chance/random.rs) |  |
 
+**Optimization** (`optimization`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| Gradient descent, momentum and Adam | [`descent`](src/optimization/descent.rs), [`landscape`](src/optimization/landscape.rs) | [gradient-descent](https://antoinebou12.github.io/Dimension/learn/gradient-descent/) |
+| Newton's method, a safe version, and BFGS | [`newton`](src/optimization/newton.rs) | [newton](https://antoinebou12.github.io/Dimension/learn/newton/) |
+| Simulated annealing for round trips, and the exact best tour | [`annealing`](src/optimization/annealing.rs) | [annealing](https://antoinebou12.github.io/Dimension/learn/annealing/) |
+| Kelly criterion: how much to stake | [`kelly`](src/optimization/kelly.rs) | [kelly](https://antoinebou12.github.io/Dimension/learn/kelly/) |
+| Arbitrage: loops in prices (Bellman and Ford) | [`arbitrage`](src/optimization/arbitrage.rs) | [arbitrage](https://antoinebou12.github.io/Dimension/learn/arbitrage/) |
+| Games of two players: minimax and learning from regret | [`minimax`](src/optimization/minimax.rs) | [minimax](https://antoinebou12.github.io/Dimension/learn/minimax/) |
+
 **Clustering** (`clustering`)
 
 | Algorithm | Code | Page |
@@ -133,6 +155,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | A simulated memory cache | [`cache`](src/structures/cache.rs) | [cache](https://antoinebou12.github.io/Dimension/learn/cache/) |
 | Run-length, Huffman and LZ77 compression | [`compression`](src/structures/compression) | [compression](https://antoinebou12.github.io/Dimension/learn/compression/) |
 | Text search: KMP, Boyer-Moore-Horspool, Rabin-Karp | [`string_search`](src/structures/string_search.rs) | [string-search](https://antoinebou12.github.io/Dimension/learn/string-search/) |
+| A* search on a map, with four guesses | [`astar`](src/structures/astar.rs) | [astar](https://antoinebou12.github.io/Dimension/learn/astar/) |
 
 **Networks** (`networks`)
 
@@ -141,6 +164,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Ethernet, IPv4, UDP, TCP and DNS packets | [`packets`](src/networks/packets.rs), [`fields`](src/networks/fields.rs) | [packets](https://antoinebou12.github.io/Dimension/learn/packets/) |
 | Longest prefix match, link state, distance vector | [`routing`](src/networks/routing.rs), [`link_state`](src/networks/link_state.rs), [`distance_vector`](src/networks/distance_vector.rs) | [routing](https://antoinebou12.github.io/Dimension/learn/routing/) |
 | TCP Reno: windows, loss, congestion | [`tcp`](src/networks/tcp.rs) | [tcp](https://antoinebou12.github.io/Dimension/learn/tcp/) |
+| QR codes with Reed-Solomon repair | [`qr`](src/networks/qr.rs) | [qr-code](https://antoinebou12.github.io/Dimension/learn/qr-code/) |
 
 **Distributed systems** (`distributed`)
 

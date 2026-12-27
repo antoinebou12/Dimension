@@ -32,9 +32,17 @@
     <div class="demo" data-demo="wear-space"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">Archard or energy?</div>
+    <h2><span class="badge">3</span> Two laws, two answers</h2>
+    <p>Two blocks rub on two stripes, with the same load and the same way. One stripe is smooth, and the other one is grippy. On the left, <dfn>Archard's law</dfn> counts load times way, so both stripes lose the same. On the right, the <dfn>energy law</dfn> counts the work of friction, so the grippy stripe loses more. The dashed lines show the old height.</p>
+    <p>We chose the constants so that both laws agree at a friction of 0.4. Move one of the sliders to 0.4, and its stripe gets equally deep in both pictures.</p>
+    <div class="demo" data-demo="wear-energy"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> A law from 1953</h2>
+    <h2><span class="badge">4</span> A law from 1953</h2>
     <p>John Archard found a simple rule for the volume <var>V</var> that a body loses. <var>F</var> is the load, <var>s</var> the way, <var>H</var> the hardness of the body, and <var>k</var> a number that somebody has to measure:</p>
     <div class="formulas">
       <div class="formula"><var>V</var> = <var>k</var> <span class="fraction"><span><var>F</var> <var>s</var></span><span><var>H</var></span></span></div>
@@ -51,15 +59,23 @@
     </div>
     <p><var>W</var> says how well the film holds. Each step solves this equation exactly, so a long step gives the same result as many short ones. Everything adds up at any time: what both bodies lost is what sticks plus the dust.</p>
 
+    <h3>Work instead of way</h3>
+    <p>Archard's <var>k</var> is only right for the friction at which somebody measured it. When a pair gets more slippery, <var>k</var> changes too. The energy law puts the friction <var>μ</var> into the formula. The force of friction is <var>μ F</var>, and over the way <var>s</var> it does the work <var>μ F s</var>:</p>
+    <div class="formulas">
+      <div class="formula"><var>V</var> = <var>α</var> <var>μ</var> <var>F</var> <var>s</var>, &nbsp; here with <var>α</var> = <span class="fraction"><span><var>k</var></span><span>0.4 <var>H</var></span></span></div>
+    </div>
+    <p>For hard coatings, measured volumes lie on such a line even when the friction differs. Steel first needs a certain amount of work before it loses anything, and the demo leaves that out. In both laws, the constant has to be measured.</p>
+
     <h3>What is left out</h3>
     <p>Real wear is slow, so each pass here counts for hundreds of passes. Real films are often thinner than a hair and may protect the body under them, or make the contact more slippery or more sticky. Here, a film changes the shape and the color, but not the hardness and the friction. The contact stays cold, and the dust leaves at once instead of rolling along in between.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::wear</code> with <code>archard</code>, <code>Material</code> and <code>Rubbing</code> with its functions <code>slide_to</code>, <code>pressure</code>, <code>stuck</code> and <code>debris</code></p>
+    <p><code>algorithms::mechanics::wear</code> with <code>archard</code>, <code>energy_wear</code>, <code>Material</code> and <code>Rubbing</code> with its functions <code>slide_to</code>, <code>pressure</code>, <code>stuck</code> and <code>debris</code></p>
     <ul class="sources">
       <li>J. F. Archard, <a href="https://doi.org/10.1063/1.1721448">Contact and Rubbing of Flat Surfaces</a>, 1953</li>
+      <li>S. Fouvry, T. Liskiewicz, P. Kapsa, S. Hannel and E. Sauger, <a href="https://doi.org/10.1016/S0043-1648(03)00117-0">An energy description of wear mechanisms and its applications to oscillating sliding contacts</a>, 2003, about the energy law</li>
       <li>N. Fillot, I. Iordanoff and Y. Berthier, <a href="https://doi.org/10.1016/j.wear.2006.10.011">Wear modeling and the third body concept</a>, 2007, about the balance of the layer between two bodies</li>
       <li>K. L. Johnson, <em>Contact Mechanics</em>, 1985, section 4.3, about the bed of springs</li>
     </ul>

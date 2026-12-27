@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Contact without crossing</title>
+  <meta name="description" content="Offset geometric contact in 2D: threads and rings in a box that never cross, because each point stays in a circle that is safe.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Contact without crossing</h1>
+  <p class="subtitle">How do you shake a box of threads without a single knot? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A box of threads</div>
+    <h2><span class="badge">1</span> Shake it as hard as you like</h2>
+    <p>Threads and rings are hard for a simulation, because they have no inside. If a ball is stuck in a wall, the program can push it back out. If a thread has jumped over another one, both sides look the same, and nobody knows that something went wrong. So it must never happen.</p>
+    <p>Shake the box, or pull a thread hard against the pegs. The number of crossings stays at zero. Now switch to “Only the push” and shake again. The zones around the threads still push, but a fast thread jumps right over them. Once crossed, the threads stay crossed.</p>
+    <div class="demo" data-demo="ogc"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Who has to wait</div>
+    <h2><span class="badge">2</span> One limit for all, or one for each</h2>
+    <p>There is an older way to prevent all crossings: find the first collision anywhere with <a href="../ccd/">continuous collision detection</a>, and stop everybody shortly before it. That is safe, but one tight spot slows down the whole world. With circles, only the points at the tight spot have to wait. Switch between the two and look at the upper thread.</p>
+    <div class="demo" data-demo="ogc-limits"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Less than half of the gap</h2>
+    <p>The program measures the distance <var>d</var> from each point to the closest piece of another thread, and also from each piece to the closest point. Then each point gets a circle with the radius</p>
+    <div class="formulas">
+      <div class="formula"><var>r</var> = 0.45 <var>d</var></div>
+    </div>
+    <p>No point may leave its circle. Say a point and a piece of thread come straight toward each other. Both go at most 0.45 <var>d</var>, together 0.9 <var>d</var>, and that is less than the gap. So they cannot cross, no matter how strong the forces are. When points reach the edge of their circles, the program measures again, and everybody gets a new circle. Inside of the circles, the points move as in <a href="../vbd/">vertex block descent</a>.</p>
+    <p>Points far from everything get a circle of a fixed size and not a larger one. The program only remembers pairs that are close to each other, and with this limit no other pair can meet before the next measuring.</p>
+
+    <h3>The push</h3>
+    <p>The circles prevent crossings, but nothing in them keeps threads apart. For that, each thread has a zone around it. A point in the zone of another thread gets pushed straight away from it. The push starts softly, like a spring. Close to the thread it grows without end, so that no weight can press two threads together.</p>
+    <p>The direction of the push matters at corners, where a point is close to two pieces of the same thread. If both pushed, the corner would be twice as hard as the rest. So only one of them pushes. The paper calls the zone of each piece its <dfn>offset geometry</dfn>, and it builds the zones so that they do not overlap.</p>
+
+    <h3>What is left out</h3>
+    <p>This demo lives in the plane and has no friction. The paper does the same with cloth and yarn in 3D, where edges can also cross edges, on a graphics card. If a move leaves its circle, this program stops the point at the rim. A real scene with thousands of threads would not measure every point against every thread, but look for neighbors with a <a href="../bvh/">tree of boxes</a> first.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::ogc</code> with <code>Threads</code>, <code>push</code> and <code>closest</code></p>
+    <ul class="sources">
+      <li>A. H. Chen, J. Hsu, Z. Liu, M. Macklin, Y. Yang and C. Yuksel, <a href="https://doi.org/10.1145/3731205">Offset Geometric Contact</a>, 2025, with <a href="https://graphics.cs.utah.edu/research/projects/ogc/">videos</a></li>
+      <li>M. Li and others, <a href="https://doi.org/10.1145/3386569.3392425">Incremental Potential Contact</a>, 2020, about one limit for all</li>
+      <li>IPC Toolkit, <a href="https://ipctk.xyz/tutorials/ogc.html">Offset Geometric Contact</a>, a tutorial with pictures</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

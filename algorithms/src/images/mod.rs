@@ -1,6 +1,8 @@
-//! Compression, filters and edges of images.
+//! Compression, filters and edges of images, and pictures that come from numbers alone.
 
 pub mod edges;
+pub mod erosion;
 pub mod filters;
 pub mod jpeg;
+pub mod noise;
 pub mod picture;

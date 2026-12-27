@@ -346,3 +346,10 @@ mark { color: #fff; border-radius: 3px; padding: 0 0.2em; }
 
 /* simulation */
 pre.formula { white-space: pre; margin-bottom: 1rem; }
+
+/* fem, dem: formulas with a few words next to each, or below it on a phone */
+.explained { display: grid; grid-template-columns: auto 1fr; gap: 0 2rem; align-items: baseline; color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 640px) {
+  .explained { grid-template-columns: minmax(0, 1fr); }
+  .explained > :nth-child(even) { margin-bottom: 0.5rem; }
+}

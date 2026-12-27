@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Compute shaders</title>
+  <meta name="description" content="How a graphics card splits work among thousands of small workers: groups with a shared memory, and sums in pairs.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Compute shaders</h1>
+  <p class="subtitle">How do a thousand workers share a job without a boss? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Groups</div>
+    <h2><span class="badge">1</span> Copy once, use often</h2>
+    <p>A graphics card has thousands of small workers. A <dfn>compute shader</dfn> is a program that all of them run at the same time, each one for its own cell. Here, the job is to blur a picture: every cell gets the mean of the cells around it.</p>
+    <p>The work itself is easy. Fetching the cells is the slow part, because the large memory is far away. So the workers form <dfn>groups</dfn>. A group copies all cells that its members need into a small memory of its own, and then everybody works from the copy. Make the blur wider and watch the numbers: alone, each worker needs the same cells as its neighbors, again and again.</p>
+    <div class="demo" data-demo="compute-shaders"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Together</div>
+    <h2><span class="badge">2</span> A sum in pairs</h2>
+    <p>Some jobs do not split so easily. To add up 16 numbers, one worker needs 15 additions, one after the other. Many workers can add in pairs. After one round there are 8 numbers left, then 4, then 2, then the sum. For a million numbers, that makes 20 rounds instead of 999,999.</p>
+    <div class="demo" data-demo="compute-sum"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Workers, groups and barriers</h2>
+    <p>The program says how many workers are in a group, for example 8 × 8, and how many groups to start. Nobody knows in which order the groups run, so no group may wait for another one. Inside of a group, there are two tools:</p>
+    <ul>
+      <li>The <dfn>shared memory</dfn> is small and fast, and all members can read and write it.</li>
+      <li>A <dfn>barrier</dfn> is a line where everybody waits until all members have arrived. In the blur, it stands between copying and working. In the sum, there is one after each round. Without it, a fast worker would read a number that a slow one has not written yet.</li>
+    </ul>
+    <p>Say a group has <var>n</var> × <var>n</var> workers and the blur reaches <var>r</var> cells far:</p>
+    <div class="formulas">
+      <div class="formula">alone: <var>n</var><sup>2</sup> · (2<var>r</var> + 1)<sup>2</sup> reads</div>
+      <div class="formula">as a group: (<var>n</var> + 2<var>r</var>)<sup>2</sup> reads</div>
+    </div>
+    <p>Large groups save more, because the border gets less important. But the shared memory is small, often 32 kilobytes, and a group has a largest size, too.</p>
+
+    <h3>What is left out</h3>
+    <p>This page only plays a graphics card. Its Rust code runs on the processor, does the same steps in the same order and counts the reads. Real cards also keep the last cells in a cache, so working alone is not quite as bad as the numbers say. On the page <a href="../../mathlib/gpu/">On the GPU</a>, a real card multiplies matrices with compute shaders, if your browser has WebGPU.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::compute</code> with <code>Grid</code>, its functions <code>blur_alone</code> and <code>blur_in_groups</code>, and <code>sum_rounds</code></p>
+    <ul class="sources">
+      <li>W3C, <a href="https://www.w3.org/TR/WGSL/">WebGPU Shading Language</a>, about groups, shared memory and barriers</li>
+      <li>G. E. Blelloch, <a href="https://www.cs.cmu.edu/~guyb/papers/Ble93.pdf">Prefix Sums and Their Applications</a>, 1990, about sums with many workers</li>
+      <li>WebGPU Fundamentals, <a href="https://webgpufundamentals.org/webgpu/lessons/webgpu-compute-shaders.html">Compute Shader Basics</a>, a free text to try it yourself</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

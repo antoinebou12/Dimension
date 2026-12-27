@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: QR code</title>
+  <meta name="description" content="Write a QR code, paint on it and see how a reader repairs the damage. With the math behind the repair and the eight masks.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: QR code</h1>
+  <p class="subtitle">Why does a phone read a code that is partly covered? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try to break it</div>
+    <h2><span class="badge">1</span> A code with a stain</h2>
+    <p>Each small square is a <dfn>bit</dfn>, dark for 1 and light for 0, and eight of them make a <dfn>byte</dfn>. The blue bytes hold the text. The orange ones hold no new information, but they let the reader repair mistakes. Paint on the code and watch what the reader still gets out of it.</p>
+    <p>Only the number of wrong bytes counts. Eight wrong squares in the same byte are one mistake, but nine squares in nine bytes are too much. The three large corner marks have another job. A phone needs them to find the code in a photo. The reader on this page knows where the code is, so it can do without them.</p>
+    <div class="demo" data-demo="qr-code"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The repair</div>
+    <h2><span class="badge">2</span> Two checks find one mistake</h2>
+    <p>Say you send the numbers 4, 7 and 2, and also their sum, 13. If a number changes on the way, the sum is wrong, and you know by how much. But you do not know which number it was. So you send a second sum, where the first number counts once, the second one twice and the third one three times: 4 + 14 + 6 = 24. If the first sum is off by 5 and the second one by 10, the mistake is in the second number, because 10 / 5 = 2.</p>
+    <p>A QR code does the same with bytes. Click on a square below to change a bit. The two checks tell which byte is wrong and which bits have to turn back. With a second mistake in another byte, the two checks are no longer enough.</p>
+    <div class="demo" data-demo="qr-code-repair"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Eight ways to draw it</div>
+    <h2><span class="badge">3</span> Masks</h2>
+    <p>A text can lead to large dark or light areas, and then a camera loses count of the squares. So the program lays a pattern over the code, a <dfn>mask</dfn>, and turns around each square where the pattern is dark. It tries eight masks and gives penalty points to each result. The one with the fewest points wins, and its number is written next to the corner marks. The reader looks there first and turns the same squares back.</p>
+    <div class="demo" data-demo="qr-code-masks"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From text to squares</h2>
+    <ol>
+      <li>Write the text as bytes, with its kind and length in front, and fill up the rest.</li>
+      <li>Work out the repair bytes and put them behind.</li>
+      <li>Draw the marks. The corner marks show where the code is, and the dotted lines between them show how large a square is.</li>
+      <li>Fill in the bits. They run up and down in columns of two squares, from the lower right to the left.</li>
+      <li>Try the eight masks, keep the best one, and write its number and the repair level next to the corner marks, twice.</li>
+    </ol>
+
+    <h3>Numbers that never leave a byte</h3>
+    <p>Sums of bytes get larger than a byte, and divisions leave a remainder. That is why QR codes use other rules, where every result is a byte again. Adding is the exclusive or of the bits, so <var>a</var> + <var>a</var> = 0. Multiplying by 2 moves all bits one place to the left. If a bit falls out, the program flips four fixed bits of the rest. In these rules, the powers of 2 go through all 255 bytes except 0. So each byte is a power of 2, and to divide two bytes, you subtract the exponents.</p>
+    <div class="formulas">
+      <div class="formula">first check = sum of all bytes <var>c</var><sub><var>k</var></sub></div>
+      <div class="formula">second check = sum of all <var>c</var><sub><var>k</var></sub> · 2<sup><var>k</var></sup></div>
+    </div>
+    <p>Here, <var>k</var> counts the bytes from the end. The repair bytes are chosen so that both checks give 0. If the byte at place <var>k</var> is wrong by <var>e</var>, the checks give <var>e</var> and <var>e</var> · 2<sup><var>k</var></sup>, and the difference of their exponents is <var>k</var>. This is a <dfn>Reed-Solomon code</dfn>. With <var>n</var> repair bytes, it finds and repairs up to <var>n</var> / 2 wrong bytes. For more than one mistake, the program solves a small set of equations.</p>
+
+    <h3>What is left out</h3>
+    <p>There are 40 sizes of QR codes and four repair levels. This program knows the first two sizes and the two lower levels, and it writes every text as plain bytes. It gets clean squares, too. A phone has to find the code in a photo first and straighten it.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::networks::qr</code> with <code>encode_qr</code>, <code>decode_qr</code>, <code>rs_encode</code>, <code>rs_decode</code> and <code>mask_penalties</code>. See <a href="../sha256/">SHA-256</a> for a check that only notices changes.</p>
+    <ul class="sources">
+      <li>ISO/IEC 18004, <a href="https://www.iso.org/standard/83389.html">QR code bar code symbology specification</a>, 2024</li>
+      <li>I. S. Reed and G. Solomon, <a href="https://doi.org/10.1137/0108018">Polynomial Codes over Certain Finite Fields</a>, 1960</li>
+      <li>Thonky, <a href="https://www.thonky.com/qr-code-tutorial/">QR Code Tutorial</a>, a free text with every step</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -2,6 +2,7 @@
 
 mod networks {
     mod packets;
+    mod qr;
     mod routing;
     mod routing_protocols;
     mod tcp;

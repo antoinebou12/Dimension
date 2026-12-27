@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Newton's method</title>
+  <meta name="description" content="Go to the lowest point with the slope and the curvature: the parabola that fits, digits that double, where it goes wrong, BFGS, and a map of all starts.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Newton's method</h1>
+  <p class="subtitle">How far should the next step go? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">On a curve</div>
+    <h2><span class="badge">1</span> Jump to the lowest point of a parabola</h2>
+    <p>You stand on a curve and look for its lowest point. The <dfn>slope</dfn> under your feet tells you which way is down. The <dfn>curvature</dfn> tells you how fast the slope changes. With both, you can draw a parabola that fits the curve right here. Its lowest point has a simple formula, so you jump there and start again.</p>
+    <p>Watch the bold digits in the table. Close to the goal, each jump about doubles how many are right. Then try the other curves. Between two valleys, Newton's method runs up to the top of the hill. On the wide funnel, a start beyond 1 or −1 makes each jump longer than the one before. The safe version fixes both.</p>
+    <div class="demo" data-demo="newton"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In a landscape</div>
+    <h2><span class="badge">2</span> The parabola becomes a bowl</h2>
+    <p>With two directions, the slope is an arrow and the curvature a small table of numbers. Together they make a bowl, drawn here with orange lines of equal height. The method always jumps to the middle of the bowl. Drag the orange dot to start somewhere else.</p>
+    <p>Compare the four methods in the chart. Going only downhill takes more than a thousand small steps in the narrow valley. <dfn>BFGS</dfn> looks at the slope too, but it remembers how the slope has changed and builds the bowl from that. Choose “Hills and dips” with plain Newton to see it end where it should not.</p>
+    <div class="demo" data-demo="newton-bowl"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Every start at once</div>
+    <h2><span class="badge">3</span> Where does it end?</h2>
+    <p>This landscape has four valleys, all of the same depth. The picture tries more than 170,000 starts. Each point gets the color of the place where the method ends, and paler colors mean more jumps. With plain Newton, neighbors can end far away from each other, and the borders have the shape of a <dfn>fractal</dfn>: details within details.</p>
+    <p>Plain Newton only looks for flat ground, so many starts end on a pass or on the peak in the middle. The safe version always ends in a valley. Drag the black dot to follow one way.</p>
+    <div class="demo" data-demo="newton-map"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Slope divided by curvature</h2>
+    <p>Near the place <var>x</var>, a smooth function <var>f</var> looks like a parabola with the same height, slope and curvature:</p>
+    <div class="formulas">
+      <div class="formula"><var>f</var>(<var>x</var> + <var>s</var>) ≈ <var>f</var>(<var>x</var>) + <var>f</var> ′(<var>x</var>) <var>s</var> + ½ <var>f</var> ″(<var>x</var>) <var>s</var><sup>2</sup></div>
+      <div class="formula">flat at &nbsp;<var>s</var> = − <span class="fraction"><span><var>f</var> ′(<var>x</var>)</span><span><var>f</var> ″(<var>x</var>)</span></span></div>
+    </div>
+    <p>With many unknowns, the slope is a vector <b>g</b> and the curvature a matrix <b>H</b>, and the jump <b>s</b> solves the equations <b>H s</b> = −<b>g</b>. This is the expensive part: for 1000 unknowns the matrix has a million numbers.</p>
+
+    <h3>Why the digits double</h3>
+    <p>The parabola is wrong only by what the curve does beyond its curvature. Close to the goal, the distance after a jump is about a constant times the square of the distance before. An error of 0.001 becomes something like 0.000001, and then 0.000000000001.</p>
+
+    <h3>What goes wrong, and the fix</h3>
+    <p>The formula finds flat ground, and that can be a hilltop or a pass. The safe version checks whether the bowl opens to the top. If not, it adds the same curvature in every direction until it does. This also turns the jump towards the way down. Then it checks the height at the end of the jump, and halves the jump until it really went down. Close to a valley, neither is needed, and the digits double as before.</p>
+
+    <h3>BFGS</h3>
+    <p>Broyden, Fletcher, Goldfarb and Shanno found the same method in 1970, each on their own. After a jump <b>s</b>, the slope has changed by <b>y</b>. The bowl <b>B</b> should explain this change, so it is corrected as little as possible:</p>
+    <div class="formulas">
+      <div class="formula"><b>B</b> ← <b>B</b> + <span class="fraction"><span><b>y y</b><sup>T</sup></span><span><b>y</b><sup>T</sup><b>s</b></span></span> − <span class="fraction"><span><b>B s s</b><sup>T</sup><b>B</b></span><span><b>s</b><sup>T</sup><b>B s</b></span></span></div>
+    </div>
+    <p>A version for many unknowns that keeps only the last few changes is <a href="../../mathlib/optimization/#sec-lbfgsb">L-BFGS-B</a>. The same idea without a landscape, looking for the place where a function is zero, is on the page about <a href="../../mathlib/numerical/#sec-roots">root finding</a>. For the cheap method that uses the slope only, see <a href="../gradient-descent/">gradient descent</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::newton</code> with <code>newton</code>, <code>safe_newton</code>, <code>bfgs</code>, <code>made_to_open</code> and <code>learn</code>, the correction of BFGS. The test functions are in <code>algorithms::optimization::landscape</code></p>
+    <ul class="sources">
+      <li>S. Boyd and L. Vandenberghe, <a href="https://web.stanford.edu/~boyd/cvxbook/">Convex Optimization</a>, 2004, free as a PDF, sections 9.2 and 9.5</li>
+      <li><a href="https://encyclopediaofmath.org/wiki/Broyden-Fletcher-Goldfarb-Shanno_method">Broyden-Fletcher-Goldfarb-Shanno method</a> in the Encyclopedia of Mathematics</li>
+      <li>Y. Dauphin and others, <a href="https://arxiv.org/abs/1406.2572">Identifying and attacking the saddle point problem</a>, 2014, about Newton's method and saddles</li>
+      <li><a href="https://en.wikipedia.org/wiki/Newton_fractal">Newton fractal</a> on Wikipedia, with more pictures like the third demo</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

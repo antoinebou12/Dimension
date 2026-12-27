@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Kelly criterion</title>
+  <meta name="description" content="How much of your money to stake on a bet that is in your favor: the growth curve with its peak, a thousand players with different stakes, and what a wrong guess does.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Kelly criterion</h1>
+  <p class="subtitle">The odds are on your side. How much do you stake? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One bet, many rounds</div>
+    <h2><span class="badge">1</span> Too much of a good thing</h2>
+    <p>A coin lands on your side in 60% of all throws. Then you get your stake back and the same again on top. Otherwise the stake is gone. You play many rounds, and in each one you stake the same share of the money that you have right now. Which share is best?</p>
+    <p>Drag the orange dot. The blue curve shows how fast the money of a typical player grows. It has one peak, the <dfn>Kelly share</dfn>. To the right of it, a higher stake brings less growth, and beyond the red dot the money shrinks, although every single bet is in your favor. The dashed line is the average over all possible players. It only goes up and seems to say: stake everything. The next demo shows what is wrong with it.</p>
+    <div class="demo" data-demo="kelly"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many players</div>
+    <h2><span class="badge">2</span> The average is not you</h2>
+    <p>Here are three groups with 1000 players each. All groups see the same throws, and only their stakes differ. One group stakes the Kelly share, one half of it, and one twice as much. The scale on the left goes up by powers of ten.</p>
+    <p>Look at the orange group. Its average climbs the fastest, but a few lucky players carry it. The player in the middle gets nowhere, and about half of the group ends with less than it had at the start. The blue median wins in the long run. The green one is a little slower, and far fewer of its players ever lose half of their money.</p>
+    <div class="demo" data-demo="kelly-players"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A wrong guess</div>
+    <h2><span class="badge">3</span> What if the coin is not that good?</h2>
+    <p>The formula needs the real chance to win, and outside of a demo nobody knows it. Here the coin wins in 55% of all throws, but you believe in 62%. Drag your guess and compare the two curves.</p>
+    <p>A guess that is too low costs some growth. A guess that is too high is worse: a few points turn the growth into a loss. The curve for half the stake falls much later. This is why many people who use the formula stake less than it says.</p>
+    <div class="demo" data-demo="kelly-guess"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Count wins and take the logarithm</h2>
+    <p>You stake the share <var>f</var> of your money. A win pays <var>b</var> for each unit, so it multiplies your money by 1 + <var>f b</var>. A loss multiplies it by 1 − <var>f</var>. After <var>W</var> wins and <var>L</var> losses, in any order, you have</p>
+    <div class="formulas">
+      <div class="formula">money = start · (1 + <var>f b</var>)<sup><var>W</var></sup> (1 − <var>f</var>)<sup><var>L</var></sup></div>
+    </div>
+    <p>In a long game, a share of about <var>p</var> of all rounds are wins, and <var>q</var> = 1 − <var>p</var> are losses. The logarithm turns the product into a sum, so each round adds about the same amount <var>g</var>, the growth rate:</p>
+    <div class="formulas">
+      <div class="formula"><var>g</var>(<var>f</var>) = <var>p</var> ln(1 + <var>f b</var>) + <var>q</var> ln(1 − <var>f</var>)</div>
+      <div class="formula">highest at &nbsp;<var>f</var> = <var>p</var> − <span class="fraction"><span><var>q</var></span><span><var>b</var></span></span></div>
+    </div>
+    <p>For the coin above this is 0.6 − 0.4 / 1 = 20%. John Kelly found the rule in 1956, in a paper about messages on a noisy line. The best growth rate turned out to be the amount of information that the line carries.</p>
+
+    <h3>Why the average misleads</h3>
+    <p>The average money grows by the factor 1 + <var>f</var> (<var>p b</var> − <var>q</var>) per round, which is highest if you stake everything. But then a single loss ends the game. After ten rounds with our coin, only 0.6% of the players still have any money. They have a thousand times their start, and that makes the average look good. For the logarithm, losing everything is minus infinity, and no win of the others can make up for it.</p>
+
+    <h3>More than two outcomes</h3>
+    <p>With several bets at the same time, or a wheel with many fields, there is no short formula. The growth is still a curve that bends down everywhere, so it has one peak, and <a href="../newton/">Newton's method</a> finds it. Set “Bets at the same time” to 5 in the first demo. The bets do not all fail together, so you can risk more in total, and the money grows faster.</p>
+
+    <h3>Why people stake less</h3>
+    <p>Edward Thorp, who used the rule in casinos and later on the stock market, describes the price of the full share. For many small bets, the chance to have only half of the money at some time is 1/2. With half of the Kelly share it is 1/8, and three quarters of the growth remain. A guess that is too high is also less dangerous.</p>
+    <p>Real bets and markets are less kind than this page: the chances are unknown and change, fees eat a part of every win, and bets that look separate can fail together. The page explains the math and is no advice to bet.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::kelly</code> with <code>kelly_share</code>, <code>growth</code>, <code>best_share</code> for any list of outcomes, <code>several_bets</code>, <code>break_even_share</code> and the players in <code>Crowd</code></p>
+    <ul class="sources">
+      <li>J. L. Kelly, <a href="https://www.princeton.edu/~wbialek/rome/refs/kelly_56.pdf">A New Interpretation of Information Rate</a>, 1956</li>
+      <li>E. O. Thorp, <a href="https://www.gwern.net/doc/statistics/decision/2006-thorp.pdf">The Kelly Criterion in Blackjack, Sports Betting, and the Stock Market</a>, 2006, sections 2 and 7 about uneven payouts and about staking less</li>
+      <li>More about samples and averages: <a href="../statistics/">Statistics</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

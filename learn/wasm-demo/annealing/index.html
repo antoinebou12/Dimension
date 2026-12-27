@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Simulated annealing</title>
+  <meta name="description" content="Find a short round trip through many cities: a search that takes only better tours gets stuck, and one that starts hot and cools down slowly does not.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Simulated annealing</h1>
+  <p class="subtitle">How do you get out of a dead end? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A round trip</div>
+    <h2><span class="badge">1</span> Shake it, then let it cool</h2>
+    <p>A van must visit all cities and come home, and the tour should be short. Both searches below start with the same random tour. In each step, they pick a piece of the tour at random and turn it around. The left one keeps the change only if the tour gets shorter. Soon no single turn helps any more, and it is stuck, although better tours exist.</p>
+    <p>The right one uses <dfn>simulated annealing</dfn>. While it is hot, it often takes longer tours too, so it can leave a dead end. Then it cools down and becomes strict. Drag cities around, click to add one, or move the temperature by hand. With at most 13 cities, the page also knows the best of all tours, and the green line shows its length.</p>
+    <div class="demo" data-demo="annealing"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Time against length</div>
+    <h2><span class="badge">2</span> Slow cooling pays off</h2>
+    <p>Here both searches run 20 times for each amount of time. Each small dot is the end of one run, and the lines show the average. For the left search, more time stops helping early. Annealing starts behind, because it spends its few tries on shaking. With more time it passes.</p>
+    <p>Move the temperature at the start to the left. A cold start gets stuck like the simple search. A start that is very hot only wastes some time.</p>
+    <div class="demo" data-demo="annealing-speed"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A rule with a temperature</h2>
+    <p>A tour through <var>n</var> cities can be written in (<var>n</var> − 1)! / 2 ways. For 60 cities this number has 80 digits, so nobody can try them all. The search only looks at neighbors of the current tour. One change takes out two roads and connects the ends the other way round, which turns the piece between them. This is called <dfn>2-opt</dfn>, and it also removes crossings.</p>
+    <p>Let Δ be the change of the length. A shorter tour is always taken. A longer one is taken with the chance</p>
+    <div class="formulas">
+      <div class="formula">chance = <var>e</var><sup> −Δ / <var>T</var></sup></div>
+    </div>
+    <p>If the temperature <var>T</var> is large compared with Δ, this is almost 1. If it is small, it is almost 0. The rule comes from physics. Atoms in hot metal move freely, and if the metal cools slowly, they find an order with low energy. If it cools fast, they freeze in a poor order. Smiths call the slow cooling annealing.</p>
+
+    <h3>The cooling</h3>
+    <p>The page multiplies the temperature by the same factor in each step, from 0.3 down to 0.002. The map is 1 wide. At 0.3, about half of all changes are taken. At the end, a tour that is longer by more than a hundredth has almost no chance. Hajek proved in 1988 that slow enough cooling reaches the best tour. But then the temperature may only fall like one divided by the logarithm of the time, and nobody waits that long. In practice, the result is good, but it may not be the best.</p>
+
+    <h3>How to know the best tour</h3>
+    <p>Up to 13 cities, the page computes it exactly. The method of Held and Karp from 1962 keeps the shortest way for every set of cities and every last city. It needs about <var>n</var><sup>2</sup> 2<sup><var>n</var></sup> steps, far fewer than trying all tours, but each new city doubles the work.</p>
+    <p>The same rule with a fixed temperature draws samples from a distribution. You can see that on the page about <a href="../markov/">Markov chains</a>. Another method for hard landscapes, with many searchers at once, is <a href="../../mathlib/optimization/#sec-pso">particle swarm optimization</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::annealing</code> with <code>Tour::search</code>, <code>chance_to_accept</code>, <code>cooled</code> and the exact <code>best_tour</code>. One try takes about 0.3 microseconds in the browser.</p>
+    <ul class="sources">
+      <li>S. Kirkpatrick, C. Gelatt and M. Vecchi, <a href="https://doi.org/10.1126/science.220.4598.671">Optimization by Simulated Annealing</a>, 1983, with the round trip as an example</li>
+      <li>G. Croes, <a href="https://ideas.repec.org/a/inm/oropre/v6y1958i6p791-812.html">A Method for Solving Traveling-Salesman Problems</a>, 1958, about turning pieces of a tour</li>
+      <li>B. Hajek, <a href="https://doi.org/10.1287/moor.13.2.311">Cooling Schedules for Optimal Annealing</a>, 1988</li>
+      <li>M. Held and R. Karp, A Dynamic Programming Approach to Sequencing Problems, 1962, <a href="https://en.wikipedia.org/wiki/Held%E2%80%93Karp_algorithm">explained on Wikipedia</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

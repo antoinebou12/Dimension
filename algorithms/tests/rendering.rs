@@ -1,6 +1,7 @@
 //! Renderers against formulas that have an exact answer.
 
 mod rendering {
+    mod compute;
     mod gaussian_splatting;
     mod line;
     mod microfacet;

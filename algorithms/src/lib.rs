@@ -14,6 +14,7 @@
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat |
 //! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
+//! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, annealing, games |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
 //! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
 //! | [`networks`] | IP packets, routing tables, congestion control |
@@ -47,6 +48,7 @@ pub mod language;
 pub mod linear;
 pub mod mechanics;
 pub mod networks;
+pub mod optimization;
 pub mod rendering;
 pub mod simulation;
 pub mod sound;

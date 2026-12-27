@@ -3,6 +3,8 @@
 mod images {
     mod decoder;
     mod edges;
+    mod erosion;
     mod filters;
     mod jpeg;
+    mod noise;
 }

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Finite elements</title>
+  <meta name="description" content="The finite element method: a rubber bar cut into triangles, with the strain and stress of each one, and a finer mesh next to beam theory.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Finite elements</h1>
+  <p class="subtitle">How does a computer bend a solid bar? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Stress</div>
+    <h2><span class="badge">1</span> Bend a bar made of triangles</h2>
+    <p>A solid bar has endlessly many points, and no computer can follow them all. The <dfn>finite element method</dfn> cuts the bar into small pieces, here into triangles, and only follows their corners. Each triangle knows its shape at rest and pulls its corners back when it is deformed.</p>
+    <p>Pull the green handle down. The color shows the <dfn>stress</dfn> along the bar, which is force per area. The upper side gets longer and the lower side gets shorter, and both are the strongest next to the wall. Click a triangle to see how it changes and which numbers come out of that.</p>
+    <div class="demo" data-demo="fem"></div>
+  </section>
+
+  <section id="mesh" class="section graph-section">
+    <div class="section-title">Mesh</div>
+    <h2><span class="badge">2</span> Few triangles are too stiff</h2>
+    <p>This is the same bar at rest under a load, cut into 10 to 2560 triangles. <dfn>Beam theory</dfn>, a formula that engineers have used for more than a century, says how far the end should move. Pick a finer <dfn>mesh</dfn> and compare the end of the bar with the dashed line.</p>
+    <p>With 10 triangles, the bar only moves 29% as far as it should. This is a danger in practice: the picture looks right, and nothing warns you. The usual check is to make the mesh finer until the answer stops changing. Then add load: beyond a few newtons, it is beam theory that is wrong.</p>
+    <div class="demo" data-demo="fem-mesh"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> From corners to forces</h2>
+    <p>Everything starts with one small matrix for each triangle:</p>
+    <div class="formulas explained">
+      <div class="formula">F = [edges now] · [edges at rest]⁻¹</div><div>how the triangle is turned and stretched</div>
+      <div class="formula">E = ½ (Fᵀ F − I)</div><div>strain, without the turn</div>
+      <div class="formula">S = Hooke’s law of E</div><div>stress</div>
+      <div class="formula">f = −area · thickness · F S · slopes</div><div>forces on the corners</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>F and E</h3>
+        <p>The matrix F takes every arrow in the triangle at rest to the same arrow now. It is the <dfn>deformation gradient</dfn>. A turn also changes F, but it must not cause a force. The product Fᵀ F cancels the turn, so the <dfn>strain</dfn> E is zero for a triangle that only turned.</p>
+      </div>
+      <div>
+        <h3>S</h3>
+        <p>Rubber that is pulled one way gets thinner the other way. <dfn>Poisson’s ratio</dfn> ν says how much, and <dfn>Young’s modulus</dfn> says how stiff the material is. Hooke’s law with these two numbers turns the strain into stress. The <dfn>von Mises stress</dfn> sums it up in one number, which engineers compare with the strength of a metal.</p>
+      </div>
+      <div>
+        <h3>One system for all</h3>
+        <p>Each corner gets forces from all triangles around it. For the rest position, they must cancel the load at every corner. <dfn>Newton’s method</dfn> gets there in a few rounds. Each round solves a system of linear equations, with two unknown numbers per corner. In a moving bar, the <dfn>implicit Euler</dfn> method adds the inertia of the corners to the same system.</p>
+      </div>
+    </div>
+    <h3>Why few triangles are too stiff</h3>
+    <p>The corners move, and everything between them follows on straight lines. So F is the same everywhere in a triangle, and it has one stress. In a bent bar, the stress changes from the top to the bottom, and one row of triangles cannot show that. They resist with extra forces, because they are sheared where the real bar only bends. Half the size of the triangles leaves about a quarter of the error.</p>
+    <h3>What this model cannot do</h3>
+    <p>The material is the simplest one that allows large turns, named after <dfn>Saint Venant and Kirchhoff</dfn>. It has a fault: if you press it to less than about 58% of its length, it gets weaker instead of stronger, and the triangle collapses. So the hand on this page pulls with 5 N at most, and needs a moment to change its force. The stiffness also changes bit by bit. Then every triangle keeps more than 70% of its length. For stronger loads, people use other laws, such as the Neo-Hookean one. The triangles also lie flat in a thin sheet, so nothing holds them in the third direction. This is <dfn>plane stress</dfn>.</p>
+    <p>The page <a href="../truss/">Forces in a bridge</a> solves the same kind of system for straight bars, and <a href="../springs/">Springs</a> shows what goes wrong if a stiff net takes long explicit steps. <a href="../soft/">Soft bodies</a> gives up the exact material for speed.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::fem</code> with <code>Solid</code> for any mesh of triangles, which has <code>settle</code>, <code>step</code>, <code>state</code> and <code>corner_forces</code>, and <code>Bar</code> for this page, which has <code>pull</code> and <code>theory</code></p>
+    <ul class="sources">
+      <li>Turner, Clough, Martin, Topp, <a href="https://doi.org/10.2514/8.3664">Stiffness and deflection analysis of complex structures</a>, 1956, for the triangle with one strain</li>
+      <li>Sifakis, Barbič, <a href="https://viterbi-web.usc.edu/~jbarbic/femdefo/">FEM simulation of 3D deformable solids</a>, 2012, for F, the materials and their limits</li>
+      <li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Timoshenko%E2%80%93Ehrenfest_beam_theory">Timoshenko–Ehrenfest beam theory</a>, for the bar with a load on its end, with shear</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

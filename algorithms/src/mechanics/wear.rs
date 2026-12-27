@@ -62,6 +62,38 @@ pub fn archard(coefficient: f64, load: f64, way: f64, hardness: f64) -> f64 {
     coefficient * load * way / hardness
 }
 
+/// Volume that a body loses by the energy law, in mm³: `coefficient · friction · load · way`.
+///
+/// Archard's law counts load times way. This law counts the work of friction, so the same load and
+/// the same way take more from a pair with more friction. The coefficient is a volume per work, in
+/// mm³ per N·mm. For coatings and steel, a measured line fits it well, but steel loses nothing before
+/// a certain amount of work, which this function leaves out.
+///
+/// Source: S. Fouvry, T. Liskiewicz, P. Kapsa, S. Hannel, E. Sauger, "An energy description of wear
+/// mechanisms and its applications to oscillating sliding contacts", Wear, 2003, equations 1 to 3.
+///
+/// # Examples
+/// ```
+/// use algorithms::mechanics::wear::{archard, energy_coefficient, energy_wear};
+///
+/// // Both laws agree at a friction of 0.4, and only there.
+/// let coefficient = energy_coefficient(1e-4, 1500.0, 0.4);
+/// let [same, more] = [0.4, 0.8].map(|friction| energy_wear(coefficient, friction, 20.0, 1e6));
+/// assert!((same / archard(1e-4, 20.0, 1e6, 1500.0) - 1.0).abs() < 1e-12);
+/// assert!((more / same - 2.0).abs() < 1e-12);
+/// ```
+#[must_use]
+pub fn energy_wear(coefficient: f64, friction: f64, load: f64, way: f64) -> f64 {
+    coefficient * friction * load * way
+}
+
+/// Coefficient of the energy law that gives the same wear as Archard's `coefficient` for a pair with
+/// this friction, in mm³ per N·mm.
+#[must_use]
+pub fn energy_coefficient(coefficient: f64, hardness: f64, friction: f64) -> f64 {
+    coefficient / (hardness * friction)
+}
+
 /// What a body is made of.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Material {

@@ -1,5 +1,6 @@
 //! From a scene to pixels.
 
+pub mod compute;
 pub mod gaussian_splatting;
 pub mod line;
 pub mod microfacet;

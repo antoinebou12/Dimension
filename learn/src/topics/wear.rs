@@ -1,6 +1,6 @@
 //! Bindings of `algorithms::mechanics::wear` for the wear page.
 
-use algorithms::mechanics::wear::{Material, Rubbing, archard};
+use algorithms::mechanics::wear::{Material, Rubbing, archard, energy_coefficient, energy_wear};
 use wasm_bindgen::prelude::*;
 
 /// Archard's coefficient of both materials. This is a high but real value.
@@ -186,6 +186,136 @@ impl Wear {
     }
 }
 
+/// Friction at which Archard's law and the energy law agree on the page.
+const REFERENCE: f64 = 0.4;
+/// Hardness of the stripes in N/mm², and the force on each block in newtons.
+const STRIPE: [f64; 2] = [300.0, 20.0];
+/// Passes that one pass stands for.
+const PASSES: f64 = 200.0;
+
+/// Four stripes that a block rubs on, with the same load and the same way: a smooth and a grippy one
+/// after Archard's law, and then the same two after the energy law.
+#[wasm_bindgen]
+pub struct WearLaws {
+    pairs: [Rubbing; 4],
+    friction: [f64; 2],
+}
+
+#[wasm_bindgen]
+impl WearLaws {
+    /// `block` and `plate` are the numbers of cells along x and z, and `cell` is in millimeters.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        smooth: f64,
+        grippy: f64,
+        block: &[usize],
+        plate: &[usize],
+        cell: f64,
+    ) -> Result<Self, String> {
+        let (&[a, b], &[c, d]) = (block, plate) else {
+            return Err("a size has two numbers".into());
+        };
+        if a * b > 1000 || c * d > 10_000 {
+            return Err("this is too large for the page".into());
+        }
+        let friction = [smooth, grippy];
+        if !friction.iter().all(|mu| (0.0..=2.0).contains(mu)) {
+            return Err("friction is out of range".into());
+        }
+        let [hardness, load] = STRIPE;
+        let stripe = |coefficient: f64| -> Result<Rubbing, String> {
+            let plate = Material {
+                hardness,
+                coefficient: PASSES * coefficient,
+                sticks: 0.0,
+            };
+            // The block does not wear, so that only the stripes differ.
+            let block = Material {
+                coefficient: 0.0,
+                ..plate
+            };
+            let flat = vec![0.0; a * b];
+            let mut pair = Rubbing::new(&flat, [a, b], [c, d], cell, [block, plate])
+                .map_err(|e| e.to_string())?;
+            pair.set_load(load).map_err(|e| e.to_string())?;
+            Ok(pair)
+        };
+        // Archard's coefficient that takes as much as the energy law.
+        let energy =
+            friction.map(|mu| energy_coefficient(COEFFICIENT, hardness, REFERENCE) * mu * hardness);
+        Ok(Self {
+            pairs: [
+                stripe(COEFFICIENT)?,
+                stripe(COEFFICIENT)?,
+                stripe(energy[0])?,
+                stripe(energy[1])?,
+            ],
+            friction,
+        })
+    }
+
+    /// Slides all blocks to a cell along x.
+    #[wasm_bindgen(js_name = slideTo)]
+    pub fn slide_to(&mut self, x: usize) {
+        for pair in &mut self.pairs {
+            pair.slide_to([x, 0]);
+        }
+    }
+
+    /// The largest place along x.
+    pub fn farthest(&self) -> usize {
+        self.pairs[0].farthest()[0]
+    }
+
+    /// The place along x.
+    pub fn place(&self) -> usize {
+        self.pairs[0].place()[0]
+    }
+
+    /// Depth that a stripe has lost, cell by cell, in millimeters.
+    pub fn worn(&self, stripe: usize) -> Result<Vec<f32>, String> {
+        let pair = self.pairs.get(stripe).ok_or("there are four stripes")?;
+        Ok(pair.plate().worn.iter().map(|&v| v as f32).collect())
+    }
+
+    /// How far each block has sunk, in millimeters, as a negative number.
+    pub fn heights(&self) -> Vec<f64> {
+        self.pairs.iter().map(Rubbing::height).collect()
+    }
+
+    /// Volumes that the four stripes have lost, in mm³.
+    pub fn lost(&self) -> Vec<f64> {
+        self.pairs.iter().map(|pair| pair.plate().lost).collect()
+    }
+
+    /// The way in meters, with all the passes that count.
+    #[wasm_bindgen(getter)]
+    pub fn way(&self) -> f64 {
+        self.pairs[0].way() * PASSES / 1000.0
+    }
+
+    /// Work of friction on the smooth and on the grippy stripe, in joules.
+    pub fn work(&self) -> Vec<f64> {
+        self.friction.map(|mu| mu * STRIPE[1] * self.way()).to_vec()
+    }
+
+    /// Friction at which both laws agree.
+    #[wasm_bindgen(getter)]
+    pub fn reference(&self) -> f64 {
+        REFERENCE
+    }
+
+    /// Volumes in mm³ for any friction after the present way: by Archard's law and by the energy law.
+    pub fn laws(&self, friction: f64) -> Vec<f64> {
+        let ([hardness, load], way) = (STRIPE, 1000.0 * self.way());
+        let coefficient = energy_coefficient(COEFFICIENT, hardness, REFERENCE);
+        vec![
+            archard(COEFFICIENT, load, way, hardness),
+            energy_wear(coefficient, friction, load, way),
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +339,29 @@ mod tests {
             assert!((a / b - 1.0).abs() < 0.05, "{slow:?} {fast:?}");
         }
         assert!((fast[0] / law[0] - 1.0).abs() < 1e-9 && (fast[1] / law[1] - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_stripes_wear_as_the_laws_say() {
+        let mut laws = WearLaws::new(0.2, 0.6, &[8, 6], &[40, 6], 0.5).unwrap();
+        for x in [32, 0, 32, 5, 32] {
+            laws.slide_to(x);
+        }
+        let lost = laws.lost();
+        for (stripe, (friction, law)) in [(0.2, 0), (0.6, 0), (0.2, 1), (0.6, 1)]
+            .into_iter()
+            .enumerate()
+        {
+            let expected = laws.laws(friction)[law];
+            assert!((lost[stripe] / expected - 1.0).abs() < 1e-9, "{lost:?}");
+        }
+        assert!((lost[0] / lost[1] - 1.0).abs() < 1e-12);
+        assert!((lost[3] / lost[2] - 3.0).abs() < 1e-9);
+        let same = laws.laws(laws.reference());
+        assert!((same[0] / same[1] - 1.0).abs() < 1e-12);
+        assert!(WearLaws::new(f64::NAN, 0.6, &[8, 6], &[40, 6], 0.5).is_err());
+        assert!(WearLaws::new(0.2, 0.6, &[80, 6], &[40, 6], 0.5).is_err());
+        assert!(laws.worn(4).is_err());
     }
 
     #[test]

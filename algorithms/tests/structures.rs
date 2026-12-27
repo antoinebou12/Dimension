@@ -1,6 +1,7 @@
 //! Data structures against slow and simple versions of themselves.
 
 mod structures {
+    mod astar;
     mod b_plus_tree;
     mod cache;
     mod compression;

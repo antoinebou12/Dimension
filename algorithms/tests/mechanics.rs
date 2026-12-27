@@ -2,10 +2,18 @@
 
 mod mechanics {
     mod adhesion;
+    mod ccd;
+    mod dem;
+    mod fem;
     mod friction;
     mod integrators;
+    mod ogc;
+    mod orbits;
+    mod rolling;
+    mod rough_contact;
     mod stability;
     mod sticky_block;
     mod truss;
+    mod vbd;
     mod wear;
 }

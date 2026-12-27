@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Minimax</title>
+  <meta name="description" content="Two players, one table of payoffs: the best mix of actions, how two players learn it from their regrets, and a computer that learns your habits in rock paper scissors.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Minimax</h1>
+  <p class="subtitle">What do you do when the other one can guess your plan? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The best plan</div>
+    <h2><span class="badge">1</span> A mix that nobody can use against you</h2>
+    <p>Two players choose an action at the same time, and one pays the other. This is a <dfn>zero-sum game</dfn>. If you always take rock, the other player will find out and take paper. So you should mix. But how often should you take each action?</p>
+    <p>Every point of the triangle is a mix, and the corners are single actions. Suppose the other player knows your mix and gives the worst answer. Darker green means that you still get more. The star marks the best mix. In the first game, a win with rock counts double, and still the best plan takes paper most often. Drag the orange dot, or change the numbers in the table.</p>
+    <div class="demo" data-demo="minimax"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Learning it</div>
+    <h2><span class="badge">2</span> Two players full of regret</h2>
+    <p>Nobody has to solve anything to get there. After each round, a player asks for every action: how much more would it have earned? The sum of these numbers is the <dfn>regret</dfn>. In the next round, the chance of each action is in proportion to its regret, and actions without regret are left out.</p>
+    <p>The orange mix of the moment runs around and never settles, because the other player learns too. The blue average goes to the star. The <dfn>gap</dfn> is what both could still gain with perfect answers to the average of the other. It gets smaller about like one divided by the square root of the number of rounds.</p>
+    <div class="demo" data-demo="minimax-learn"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Your turn</div>
+    <h2><span class="badge">3</span> Play against it</h2>
+    <p>Now you play. The computer uses the same rule and watches what you do. Somebody has already taken rock 20 times, and you can see what that has cost. Try to hide your habits. The computer decides before it sees your hand.</p>
+    <p>Then switch to the best mix. It does not watch you at all. You cannot win against it in the long run, and you cannot lose either.</p>
+    <div class="demo" data-demo="minimax-play"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> The largest of the smallest</h2>
+    <p>The table <b>A</b> says what the row player gets. If this player mixes the rows with the parts <b>x</b> and the other one the columns with the parts <b>y</b>, the average payoff is <b>x</b><sup>T</sup><b>A y</b>. The row player looks for the mix whose worst case is best:</p>
+    <div class="formulas">
+      <div class="formula">max<sub><b>x</b></sub> min<sub><b>y</b></sub> <b>x</b><sup>T</sup><b>A y</b> = min<sub><b>y</b></sub> max<sub><b>x</b></sub> <b>x</b><sup>T</sup><b>A y</b> = value</div>
+    </div>
+    <p>The left side means that you show your plan first, and the right side means that the other player does. John von Neumann proved in 1928 that both give the same number. With mixed plans, it is no disadvantage to be read. With single actions this is not true: in rock paper scissors, whoever shows a hand first loses.</p>
+
+    <h3>Solving the table</h3>
+    <p>For a fixed mix, each answer of the other player gives one number, and the guaranteed payoff is the smallest of them. So over the triangle, it looks like a roof made of flat pieces. The highest point of such a roof is a problem of <a href="../../mathlib/optimization/#sec-simplex">linear programming</a>, and the page finds it with the simplex method. The solution for the other player comes out of the same calculation. A test checks both: no single action does better against the best mix.</p>
+
+    <h3>Regret matching</h3>
+    <p>Hart and Mas-Colell showed in 2000 that the average regret of this rule goes to zero, whatever the other player does. If both average regrets are small in a zero-sum game, both average mixes are close to the best ones. Programs that play poker use the same idea for each decision in the game.</p>
+    <p>Chess and other games with turns also have a value of this kind. There, minimax means looking ahead: my best move, after your best answer, after my best answer to that.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::minimax</code> with <code>solve</code>, <code>answers_to_row</code>, <code>Learner</code> for one player and <code>Match</code> for two. The numbers of the penalty kick, goals in ten shots, are invented.</p>
+    <ul class="sources">
+      <li>J. von Neumann, <a href="https://eudml.org/doc/159291">Zur Theorie der Gesellschaftsspiele</a>, 1928, in German</li>
+      <li>S. Boyd and L. Vandenberghe, <a href="https://web.stanford.edu/~boyd/cvxbook/">Convex Optimization</a>, 2004, section 5.2.5 about games and linear programs</li>
+      <li>T. Neller and M. Lanctot, <a href="http://modelai.gettysburg.edu/2013/cfr/cfr.pdf">An Introduction to Counterfactual Regret Minimization</a>, 2013, starts with regret matching for rock paper scissors</li>
+      <li>S. Hart and A. Mas-Colell, <a href="https://doi.org/10.1111/1468-0262.00153">A Simple Adaptive Procedure Leading to Correlated Equilibrium</a>, 2000, theorem B</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

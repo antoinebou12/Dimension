@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: A* search</title>
+  <meta name="description" content="A* and its relatives on a map that you draw: how a good guess saves most of the work, and when a bad guess gives a longer way.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: A* search</h1>
+  <p class="subtitle">How does a game find a way without looking everywhere? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Draw a map</div>
+    <h2><span class="badge">1</span> Look at promising places first</h2>
+    <p>Each step goes to a neighbor square and costs 1. The search keeps a list of places that it could look at next. For each one, it knows the way from the start, and it guesses the rest of the way as if there were no walls. <dfn>A*</dfn>, say “A star”, always takes the place where both together are smallest.</p>
+    <p>Paint walls, or drag the start and the goal. Then compare the rules. Dijkstra does not guess and searches in all directions. “Only the guess” runs straight toward the goal and into the trap.</p>
+    <div class="demo" data-demo="astar"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Side by side</div>
+    <h2><span class="badge">2</span> Fast, short, or both</h2>
+    <p>Here are four rules on the same map. A step into the brown mud costs 5 instead of 1. If a rule finds a more expensive way than the best one, its line is red.</p>
+    <div class="demo" data-demo="astar-rules"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Good and bad guesses</div>
+    <h2><span class="badge">3</span> Never guess too much</h2>
+    <p>Now diagonal steps are allowed, and they cost √2. The straight line is never longer than the real way, so that guess is safe, but a bit too careful. Counting diagonal steps is exactly right on open ground and saves more work. The last guess only counts steps along rows and columns. That is too much, because diagonal steps are shorter. The search believes that the right way is more expensive than it is, and ends with a worse one.</p>
+    <div class="demo" data-demo="astar-guess"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One number for each place</h2>
+    <p>Say <var>g</var> is the cost of the way so far, and <var>h</var> the guess for the rest. The search always takes the place with the smallest</p>
+    <div class="formulas">
+      <div class="formula"><var>f</var> = <var>g</var> + <var>w</var> · <var>h</var></div>
+    </div>
+    <p>With <var>w</var> = 0 this is Dijkstra’s algorithm, and with <var>w</var> = 1 it is A*. The list is a <dfn>heap</dfn>, which gives back the smallest entry quickly, even if there are thousands.</p>
+    <ol>
+      <li>Put the start into the list.</li>
+      <li>Take out the place with the smallest <var>f</var>. If it is the goal, stop.</li>
+      <li>Look at its neighbors. If the way over this place is shorter than the one they knew, write down the new way and put them into the list.</li>
+      <li>Go on with step 2.</li>
+    </ol>
+
+    <h3>Why the first way is the shortest</h3>
+    <p>If the guess is never too long, then <var>f</var> of a place is never more than the real cost of the best way through it. When the goal comes out of the list, all other places have an <var>f</var> that is at least as large. So no way through them can be cheaper. Such a guess is called <dfn>admissible</dfn>.</p>
+    <p>If the guess counts <var>w</var> times, the way costs at most <var>w</var> times as much as the best one. Games often accept that, because the search gets much faster.</p>
+
+    <h3>What is left out</h3>
+    <p>Maps with roads use far better guesses and prepare a lot before the first question. If the map changes while a robot moves, D* Lite repairs the old search instead of starting again. You find it and other searches on the page about <a href="../../mathlib/graph/#sec-grid-pathfinding">paths in a grid</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::astar</code> with <code>Map</code>, <code>Rule</code> and <code>Guess</code></p>
+    <ul class="sources">
+      <li>P. E. Hart, N. J. Nilsson and B. Raphael, <a href="https://doi.org/10.1109/TSSC.1968.300136">A Formal Basis for the Heuristic Determination of Minimum Cost Paths</a>, 1968</li>
+      <li>I. Pohl, <a href="https://doi.org/10.1016/0004-3702(70)90007-X">Heuristic search viewed as path finding in a graph</a>, 1970, about guesses that count more</li>
+      <li>A. Patel, <a href="https://www.redblobgames.com/pathfinding/a-star/introduction.html">Introduction to the A* Algorithm</a>, a free text with many pictures</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,4 +1,6 @@
-use algorithms::mechanics::wear::{Material, Rubbing, WearError, archard};
+use algorithms::mechanics::wear::{
+    Material, Rubbing, WearError, archard, energy_coefficient, energy_wear,
+};
 
 const SOFT: Material = Material {
     hardness: 300.0,
@@ -202,4 +204,49 @@ fn wrong_input_is_an_error() {
         ..SOFT
     };
     assert!(new(&[0.0; 4], [2, 2], [4, 4], 1.0, sticks).is_err());
+}
+
+#[test]
+fn both_laws_agree_only_at_the_reference() {
+    // At a friction of 0.4, this body loses the same by both laws.
+    let coefficient = energy_coefficient(SOFT.coefficient, SOFT.hardness, 0.4);
+    for (load, way) in [(0.5, 10.0), (30.0, 1e7)] {
+        let law = archard(SOFT.coefficient, load, way, SOFT.hardness);
+        close(energy_wear(coefficient, 0.4, load, way), law, 1e-12);
+        close(energy_wear(coefficient, 0.1, load, way), law / 4.0, 1e-12);
+        close(energy_wear(coefficient, 0.8, load, way), 2.0 * law, 1e-12);
+        // Without friction there is no work, and so no wear.
+        assert_eq!(energy_wear(coefficient, 0.0, load, way), 0.0);
+    }
+}
+
+#[test]
+fn the_energy_law_counts_the_work() {
+    // The same work of friction, reached in two ways: half of the friction for twice the way.
+    let grippy = energy_wear(1e-6, 0.8, 20.0, 500.0);
+    let slippery = energy_wear(1e-6, 0.4, 20.0, 1000.0);
+    close(grippy, slippery, 1e-12);
+    // 0.8 · 20 N · 0.5 m are 8 J, and a joule is 1000 N·mm.
+    close(grippy, 1e-6 * 8.0 * 1000.0, 1e-12);
+}
+
+/// In a simulation, the energy law is Archard's law with a coefficient that grows with friction.
+#[test]
+fn a_simulated_track_follows_the_energy_law() {
+    let reference = 0.4;
+    let coefficient = energy_coefficient(HARD.coefficient, HARD.hardness, reference);
+    for friction in [0.2, 0.7] {
+        let plate = Material {
+            coefficient: coefficient * friction * HARD.hardness,
+            sticks: 0.0,
+            ..HARD
+        };
+        let mut pair = Rubbing::new(&[0.0; 12], [4, 3], [20, 3], 0.5, [SOFT, plate]).unwrap();
+        pair.set_load(15.0).unwrap();
+        for turn in 0..60 {
+            pair.slide_to([if turn % 2 == 0 { 16 } else { 0 }, 0]);
+        }
+        let law = energy_wear(coefficient, friction, 15.0, pair.way());
+        close(pair.plate().lost, law, 1e-9);
+    }
 }

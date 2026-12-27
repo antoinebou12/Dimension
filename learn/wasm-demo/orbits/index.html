@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Orbits</title>
+  <meta name="description" content="Kepler’s laws with a planet that you throw, a flight to Mars on the right day, and three bodies whose future nobody can calculate for long.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Orbits</h1>
+  <p class="subtitle">How do you hit a planet that moves? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One planet</div>
+    <h2><span class="badge">1</span> Equal areas in equal times</h2>
+    <p>The sun pulls the planet, and the planet falls. But it also moves to the side, so it falls past the sun, again and again. That is an <dfn>orbit</dfn>. In 1609, Johannes Kepler showed from years of measurements that it is an ellipse. The sun is not in its middle, but in a point beside it, the <dfn>focus</dfn>.</p>
+    <p>Drag the tip of the arrow to throw the planet faster or slower. A bit slower than the earth, and it falls close to the sun. Too fast, and it never comes back. The colored pieces all take the same time, and each one has the same area, whatever the orbit looks like.</p>
+    <div class="demo" data-demo="orbits"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Two planets</div>
+    <h2><span class="badge">2</span> A flight to Mars</h2>
+    <p>A ship cannot fly straight to Mars. It starts from the earth and has the speed of the earth, 30 km/s, so it orbits the sun, too. A short push makes its orbit larger, until it just touches the one of Mars. Then the engine is off for more than eight months. This way is called a <dfn>Hohmann transfer</dfn>, and it needs the smallest pushes of all ways with two pushes between circles like these.</p>
+    <p>The way is always the same, but Mars moves. Start on a random day, and nobody is there when you arrive. Find the right day, or press “Best day”.</p>
+    <div class="demo" data-demo="orbits-transfer"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Three bodies</div>
+    <h2><span class="badge">3</span> A hair changes everything</h2>
+    <p>For two bodies, there is a formula. For three, there is none that helps, and a computer has to go in small steps. Here every start runs twice. In the second try, the first body is moved by a millionth of a unit. The rings show this second try.</p>
+    <p>With the triangle, the three bodies pass each other closely, and each time the difference grows. In the end, both tries have nothing in common. This is <dfn>chaos</dfn>: the rules are exact, but nobody can measure the start well enough. The figure eight is different. The difference grows only slowly there, and the bodies keep following each other.</p>
+    <div class="demo" data-demo="orbits-three"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From the time to the place</h2>
+    <p>Two numbers never change on an orbit: the energy <var>E</var> and the <dfn>angular momentum</dfn> <var>L</var>. For a planet of 1 kg, with the distance <var>r</var>, the speed <var>v</var>, and <var>G M</var> for the pull of the sun:</p>
+    <div class="formulas">
+      <div class="formula"><var>E</var> = <span class="fraction"><span><var>v</var><sup>2</sup></span><span>2</span></span> − <span class="fraction"><span><var>G M</var></span><span><var>r</var></span></span>, &nbsp; <var>L</var> = <var>r</var> times the part of <var>v</var> that goes sideways</div>
+    </div>
+    <p><var>L</var> is twice the area that the line to the sun sweeps in each second. It cannot change, because the sun pulls exactly along this line and never sideways. That explains the equal areas. If <var>E</var> is below 0, the planet comes back. The time for one round depends only on half of the length of the ellipse, <var>a</var>:</p>
+    <div class="formulas">
+      <div class="formula"><var>T</var> = 2π <span class="fraction"><span><var>a</var><sup>3/2</sup></span><span>√(<var>G M</var>)</span></span></div>
+    </div>
+    <p>Where is the planet after a given time? The other question is easy: for each place, a formula gives the time. It cannot be turned around, so the program guesses a place, compares the time and corrects the guess with Newton’s method. With <dfn>Stumpff functions</dfn>, one equation works for ellipses and also for planets that never come back.</p>
+
+    <h3>The right day</h3>
+    <p>The flight to Mars takes 259 days, and Mars moves by 136° in this time. The ship arrives on the other side of the sun, at 180°. So Mars has to be 180° − 136° = 44° ahead at the start. That happens every 780 days, and space agencies really plan their flights by it.</p>
+
+    <h3>Steps that fit</h3>
+    <p>The three bodies move with a solver that chooses its own steps, as on the page about <a href="../integrators/">steps of time</a>. When two of them pass closely, it needs hundreds of tiny steps. A test follows the triangle until its lightest body flies away for good, as Szebehely and Peters found in 1967.</p>
+
+    <h3>What is left out</h3>
+    <p>The orbits of the real planets are slightly stretched and tilted, and the planets pull each other. The pushes for a real flight are larger, because the ship first has to leave the earth, and smaller for the landing, because air can brake it. For Mercury, Newton’s law of gravity is not quite enough, and Einstein’s theory is needed.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::orbits</code> with <code>Orbit</code> and its function <code>after</code>, <code>Transfer</code> and <code>track</code></p>
+    <ul class="sources">
+      <li>NASA, <a href="https://science.nasa.gov/solar-system/orbits-and-keplers-laws/">Orbits and Kepler’s Laws</a></li>
+      <li>NASA, <a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/">Planetary Fact Sheet</a>, with the numbers for the planets</li>
+      <li>A. Chenciner and R. Montgomery, <a href="https://arxiv.org/abs/math/0011268">A remarkable periodic solution of the three-body problem in the case of equal masses</a>, 2000, about the figure eight</li>
+      <li>V. Szebehely and C. F. Peters, <a href="https://ui.adsabs.harvard.edu/abs/1967AJ.....72..876S/abstract">Complete solution of a general problem of three bodies</a>, 1967, about the triangle</li>
+      <li>R. H. Battin, <em>An Introduction to the Mathematics and Methods of Astrodynamics</em>, 1999, chapter 4, about Stumpff functions</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

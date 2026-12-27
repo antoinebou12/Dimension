@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Arbitrage</title>
+  <meta name="description" content="Find a round trip through exchange rates that ends with more than it started, with the shortest path search of Bellman and Ford, and see how the trades themselves close the loop.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Arbitrage</h1>
+  <p class="subtitle">Can you trade in a circle and end with more? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Find the loop</div>
+    <h2><span class="badge">1</span> Back home with more money</h2>
+    <p>Four made-up currencies can be exchanged for each other. If the prices do not fit together, you can trade in a circle and end with more than you had. This is called <dfn>arbitrage</dfn>. With four currencies there are already 20 circles, and with 50 there are far too many to try them all.</p>
+    <p>The search below does not try them. It starts with 100 Acorns and notes the best amount of each other currency, and which trade led there. Each step improves one note. If the notes lead around in a circle, that circle pays. Raise the fee and see when it goes away. The table shows what one unit buys after the fee, and you can move the prices there.</p>
+    <div class="demo" data-demo="arbitrage"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Trades move prices</div>
+    <h2><span class="badge">2</span> The loop closes itself</h2>
+    <p>Why does nobody get rich with a loop forever? Because every trade changes the price. Here, each pair of currencies has a pool with a stock of both. The more you take out of one side, the more expensive it gets.</p>
+    <p>So the profit is a curve with a peak. Trade too little and you miss something, trade too much and the last units lose money. Choose an amount and press “Trade”. After some trades, all prices fit together again. People who trade such loops keep the prices of different markets close to each other.</p>
+    <div class="demo" data-demo="arbitrage-trade"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A bet that cannot lose</div>
+    <h2><span class="badge">3</span> Two shops, one game</h2>
+    <p>The same idea works with bets. Two made-up shops take bets on one game. If a shop pays 2.30 for each unit on red, then 1 / 2.30 = 43.5% of your money on red already brings all of it back if red wins. Do this for each result and add up the shares.</p>
+    <p>Each shop alone asks for more than 100%, and that is how it earns. But if you take the best odds of both, the sum is 95.6%. The green gap is a sure gain. Move the odds and see how quickly it closes.</p>
+    <div class="demo" data-demo="arbitrage-odds"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A loop with a negative length</h2>
+    <p>In a round trip, the prices are multiplied. A loop pays if the product is above one:</p>
+    <div class="formulas">
+      <div class="formula"><var>r</var><sub>1</sub> · <var>r</var><sub>2</sub> · … · <var>r</var><sub><var>n</var></sub> &gt; 1</div>
+      <div class="formula">(−ln <var>r</var><sub>1</sub>) + (−ln <var>r</var><sub>2</sub>) + … + (−ln <var>r</var><sub><var>n</var></sub>) &lt; 0</div>
+    </div>
+    <p>The logarithm turns the product into a sum, and the minus sign turns “more money” into “shorter”. Now each trade is a road with the length −ln <var>r</var>, and the best way to trade is the shortest path. The table in the first demo shows these lengths in brackets. Some of them are negative, so the <a href="../../mathlib/graph/#sec-graph">method of Dijkstra</a>, which never looks back, does not work here. The method of Bellman and Ford does.</p>
+
+    <h3>Why the search can stop</h3>
+    <p>The search goes through all trades, again and again. For each trade, it checks whether this way to a currency is shorter than the best one so far. After round <var>k</var>, it knows all best ways with up to <var>k</var> trades. A way that visits no currency twice has at most <var>n</var> − 1 trades for <var>n</var> currencies. So without a loop that pays, nothing can improve in round <var>n</var>, and the search ends.</p>
+    <p>If there is such a loop, going around makes the way shorter each time. Sooner or later the notes point around the loop, and the search sees this when it follows them back. It stops at the first loop, which may not be the best one.</p>
+
+    <h3>Fees and pools</h3>
+    <p>A fee of 1% multiplies each price by 0.99, so a loop with four trades must gain more than 4.1% before fees. The pools in the second demo keep the product of their two stocks the same. Whoever pays in <var>x</var> units gets</p>
+    <div class="formulas">
+      <div class="formula"><span class="fraction"><span>stock of the other side · <var>x</var> (1 − fee)</span><span>own stock + <var>x</var> (1 − fee)</span></span></div>
+    </div>
+    <p>Several such trades in a row have the same form as a single one, so the best amount follows from one formula with a square root.</p>
+
+    <h3>Stakes that pay the same</h3>
+    <p>With odds <var>o</var><sub>1</sub>, <var>o</var><sub>2</sub>, <var>o</var><sub>3</sub>, a stake in proportion to 1/<var>o</var> pays the same amount for each result. For one unit of money in total, you get back 1 / (1/<var>o</var><sub>1</sub> + 1/<var>o</var><sub>2</sub> + 1/<var>o</var><sub>3</sub>).</p>
+    <p>Real markets are less kind than this page. Prices change while you trade, one of the trades may fail, there are fees, limits and delays, and fast programs watch the same loops. All names and numbers here are invented.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::arbitrage</code> with <code>find_loop</code>, <code>gain</code>, <code>Pool::trade</code>, <code>best_round_trip</code> and <code>equal_payout</code></p>
+    <ul class="sources">
+      <li>R. Sedgewick and K. Wayne, <a href="https://algs4.cs.princeton.edu/44sp/">Shortest Paths</a>, the online part of their book Algorithms, with Bellman-Ford and arbitrage</li>
+      <li>G. Angeris and others, <a href="https://arxiv.org/abs/1911.03380">An analysis of Uniswap markets</a>, 2019, about pools with a fixed product, fees and arbitrage</li>
+      <li>Another page about chances and money: <a href="../kelly/">Kelly criterion</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

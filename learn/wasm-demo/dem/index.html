@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Grains</title>
+  <meta name="description" content="The discrete element method: hundreds of grains in a funnel with force chains, friction and arches that block the outlet.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Grains</h1>
+  <p class="subtitle">Why does sand get stuck in a funnel? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Funnel</div>
+    <h2><span class="badge">1</span> Hundreds of grains and one hole</h2>
+    <p>Water always runs out of a funnel. Grains do not. They lean on each other, and the wide lines show where they press the hardest. These lines are called <dfn>force chains</dfn>: a few grains carry a lot, and their neighbors carry little.</p>
+    <p>With an opening of three grains, some of them soon form an <dfn>arch</dfn> over the hole, and nothing moves. Shake the funnel to break it. Then make the opening wider, or set the friction to 0, and the grains keep flowing. What falls out comes back in at the top.</p>
+    <div class="demo" data-demo="dem"></div>
+  </section>
+
+  <section id="contact" class="section graph-section">
+    <div class="section-title">Contact</div>
+    <h2><span class="badge">2</span> Two grains, very large</h2>
+    <p>Nobody told the grains to form an arch. The program only knows what happens where two of them touch. Pull the right grain to the left. The two overlap a little, and this <dfn>overlap</dfn> stands for the dent that real grains get. Twice the overlap gives almost three times the force.</p>
+    <p>Now pull the grain up or down. A spring along the surface holds it, until it pulls harder than <dfn>friction</dfn> allows. Then the grain slips. On the way back, the force follows another line, because the contact remembers where it slipped. The dashed lines are the limit.</p>
+    <div class="demo" data-demo="dem-contact"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One law for each contact</h2>
+    <p>This is the <dfn>discrete element method</dfn>. It treats every grain as a body of its own and repeats three things: find all contacts, add up their forces, and move and turn each grain a tiny bit.</p>
+    <div class="formulas explained">
+      <div class="formula">N = 4/3 · E* · √R* · δ<sup>1.5</sup> + damping</div><div>pushes the two apart, never together</div>
+      <div class="formula">T = 8 · G* · √(R* · δ) · slide + damping</div><div>acts sideways, against the shift</div>
+      <div class="formula">|T| ≤ μ · N</div><div>beyond this, the contact slips</div>
+    </div>
+    <div class="columns four">
+      <div>
+        <h3>Normal force</h3>
+        <p>The formula of <dfn>Hertz</dfn> gives the force of two elastic balls that are pressed together. The contact area grows with the overlap δ, so the force grows faster than that of a normal spring. E* and G* are the stiffness of both materials, and R* comes from both radii.</p>
+      </div>
+      <div>
+        <h3>Damping</h3>
+        <p>Real grains lose speed when they hit each other. A second force, against the speed, takes this energy away. Here a grain keeps half of its speed in a straight hit, no matter how fast it was.</p>
+      </div>
+      <div>
+        <h3>Sideways spring</h3>
+        <p>The contact stores its slide, which is how far the two surfaces moved against each other since they touched. The spring makes grains hold still for good. With a force that only depends on the speed, every pile would creep apart slowly. If the spring reaches the limit μ · N, the slide stops growing.</p>
+      </div>
+      <div>
+        <h3>Spin</h3>
+        <p>The sideways force acts at the surface and not at the center, so it turns the grain. Turning is the easy way for grains to get past each other. The marks on the grains show it.</p>
+      </div>
+    </div>
+    <h3>Thousands of steps per second</h3>
+    <p>A light grain on a stiff contact swings very fast, and a step must be shorter than that swing. The code computes the limit from stiffness and mass. For this soft rubber, it takes 7500 steps for each second. Glass is 35 000 times stiffer and would need more than 100 times as many. So simulations often use grains that are softer than the real ones.</p>
+    <p>Only neighbors can touch. The code sorts the grains from left to right and lists all pairs that are close. It makes a new list only when a grain has moved far enough to meet someone new.</p>
+    <h3>When does it get stuck?</h3>
+    <p>An arch needs grains that can span the hole, and friction that keeps them from rolling out of it. In this model, an opening of two or three grains gets blocked within seconds. With four grains, it took between 6 and 20 seconds in most of our runs, and with five, no run got stuck. Without friction, only the narrowest opening on this page gets blocked. There is no sharp limit, though. In experiments with steel balls between two sheets of glass, wider openings jam less and less often, but the authors found no width beyond which it is impossible.</p>
+    <p>All grains here are balls whose centers stay in one plane, and the funnel has no front and no back wall. Real sand has corners, which lock more easily than balls. The page <a href="../friction/">Friction</a> shows the limit μ · N with a block on a slope.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::dem</code> with <code>ContactLaw</code> for the forces, <code>Grains</code> for any grains and walls, which has <code>advance</code>, <code>contacts</code> and <code>time_step</code>, and <code>Hopper</code> for the funnel, which has <code>set_opening</code>, <code>shake</code> and <code>flow</code></p>
+    <ul class="sources">
+      <li>Cundall, Strack, <a href="https://doi.org/10.1680/geot.1979.29.1.47">A discrete numerical model for granular assemblies</a>, 1979, the start of the method</li>
+      <li>Antypov, Elliott, <a href="https://doi.org/10.1209/0295-5075/94/50004">On an analytical solution for the damped Hertzian spring</a>, 2011, for the damping</li>
+      <li>LAMMPS, <a href="https://docs.lammps.org/granular_tangential_models.html">Tangential contact models</a>, a list of sideways springs with their formulas</li>
+      <li>Janda, Zuriguel, Garcimartín, Pugnaloni, Maza, <a href="https://doi.org/10.1209/0295-5075/84/44002">Jamming and critical outlet size in the discharge of a two-dimensional silo</a>, 2008, for the steel balls</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

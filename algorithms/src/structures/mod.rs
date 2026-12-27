@@ -3,6 +3,7 @@
 //! Functions with a name that ends in `_watched` do the same work as the ones without. They also
 //! tell a closure about every step, to count the steps or to draw them.
 
+pub mod astar;
 pub mod b_plus_tree;
 pub mod bloom_filter;
 pub mod cache;

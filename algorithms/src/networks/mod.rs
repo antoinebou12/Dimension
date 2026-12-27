@@ -4,5 +4,6 @@ pub mod distance_vector;
 pub mod fields;
 pub mod link_state;
 pub mod packets;
+pub mod qr;
 pub mod routing;
 pub mod tcp;
