@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: Shortcuts in a road map</title>
+  <meta name="description" content="How a navigation system answers in less than a millisecond. Contraction hierarchies take out places one by one and put shortcuts in, so that a question only looks at important places.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: Shortcuts in a road map</h1>
+  <p class="subtitle">A country has millions of crossings. Why does a route appear at once? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Ask for a way</div>
+    <h2><span class="badge">1</span> From village streets to highways</h2>
+    <p>If you drive far, you soon take a larger road, then a highway, and only at the end small roads again. <dfn>Contraction hierarchies</dfn> make a computer do the same. Each place gets a number that says how important it is. A search from the start and a search from the goal both only go to more important places. At the top, they meet.</p>
+    <p>Drag the start or the goal. On highways, thick here, you are 3.5 times as fast.</p>
+    <div class="demo" data-demo="road-maps"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Before the first question</div>
+    <h2><span class="badge">2</span> Take out what is not important</h2>
+    <p>The work is done once, before anybody asks. The least important place is taken out of the map. If the quickest way between two of its neighbors went over it, a <dfn>shortcut</dfn> connects them, and it takes as long as the two roads together. Then the next place goes, until nothing is left.</p>
+    <div class="demo" data-demo="road-maps-prepare"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three searches</h2>
+    <h3>Dijkstra</h3>
+    <p>Dijkstra’s algorithm always looks at the closest place that is left. When it gets to the goal, it has seen all places that are closer. On a map, this is a large circle.</p>
+    <h3>From both sides</h3>
+    <p>Two circles that touch have together only half of the area of one large circle. So search from the goal, too, backward along the roads. But the first place where both meet is not always on the best way. Go on until the two next places of both searches are together farther than the best way found so far.</p>
+    <h3>With shortcuts</h3>
+    <p>Call the number of a place its rank. It says when it was taken out. For each quickest way, there is one that is just as quick, and that first only goes up in rank and then only down. Here is why. Take a place in a quickest way that has a lower rank than both of its neighbors. It was taken out before them. At that moment, a shortcut was put in, unless there was another way that is just as quick. So the way can go around this place. Do that until no such place is left.</p>
+    <p>That is why each search can skip all roads that go down. In the end, the shortcuts are opened again: each one knows the place that it jumps over.</p>
+    <h3>Which place goes first?</h3>
+    <p>Any order gives right answers, but a bad one makes thousands of shortcuts. A good place to take out needs few new shortcuts for the roads that go away with it. And its neighbors should not all have been taken out just before, so that the order is even all over the map.</p>
+
+    <h3>What is left out</h3>
+    <p>If a road is blocked, some shortcuts are wrong and have to be made again. Real systems split this work: one part depends only on the map, and a quick second part puts in the times of today. They also know that you cannot turn left everywhere. And there are other ideas, such as <a href="../astar/">A*</a> with a guess that comes from distances to a few landmarks.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::road_maps</code> with <code>dijkstra</code>, <code>from_both_sides</code> and <code>Highways</code></p>
+    <ul class="sources">
+      <li>R. Geisberger, P. Sanders, D. Schultes and D. Delling, <a href="https://doi.org/10.1007/978-3-540-68552-4_24">Contraction Hierarchies: Faster and Simpler Hierarchical Routing in Road Networks</a>, 2008</li>
+      <li>H. Bast and others, <a href="https://arxiv.org/abs/1504.05140">Route Planning in Transportation Networks</a>, 2015, compares many methods</li>
+      <li>E. W. Dijkstra, <a href="https://doi.org/10.1007/BF01386390">A note on two problems in connexion with graphs</a>, 1959</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -171,6 +171,19 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Text search: KMP, Boyer-Moore-Horspool, Rabin-Karp | [`string_search`](src/structures/string_search.rs) | [string-search](https://antoinebou12.github.io/Dimension/learn/string-search/) |
 | A* search on a map, with four guesses | [`astar`](src/structures/astar.rs) | [astar](https://antoinebou12.github.io/Dimension/learn/astar/) |
 
+**Graphs** (`graphs`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| Shortest ways in any direction: Theta*, Zeta* and nested ellipses | [`any_angle`](src/graphs/any_angle.rs) | [any-angle](https://antoinebou12.github.io/Dimension/learn/any-angle/) |
+| Jump point search: A* that runs over open ground | [`jump_points`](src/graphs/jump_points.rs) | [jump-points](https://antoinebou12.github.io/Dimension/learn/jump-points/) |
+| Shortest ways in a road map: Dijkstra, both sides, contraction hierarchies | [`road_maps`](src/graphs/road_maps.rs) | [road-maps](https://antoinebou12.github.io/Dimension/learn/road-maps/) |
+| RRT, RRT* and RRT* in an ellipse: ways without a grid | [`informed_trees`](src/graphs/informed_trees.rs) | [informed-trees](https://antoinebou12.github.io/Dimension/learn/informed-trees/) |
+| Minimum spanning trees (Kruskal, Prim), groups and mazes | [`spanning_tree`](src/graphs/spanning_tree.rs) | [spanning-tree](https://antoinebou12.github.io/Dimension/learn/spanning-tree/) |
+| Largest flow and smallest cut (Dinic), and cutting out of a picture | [`max_flow`](src/graphs/max_flow.rs) | [max-flow](https://antoinebou12.github.io/Dimension/learn/max-flow/) |
+| Strong components (Tarjan), order and plan of tasks | [`components`](src/graphs/components.rs) | [components](https://antoinebou12.github.io/Dimension/learn/components/) |
+| Groups in a network (Louvain), and a picture of it | [`communities`](src/graphs/communities.rs), [`layout`](src/graphs/layout.rs) | [communities](https://antoinebou12.github.io/Dimension/learn/communities/) |
+
 **Networks** (`networks`)
 
 | Algorithm | Code | Page |

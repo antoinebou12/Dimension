@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: Flow and bottlenecks</title>
+  <meta name="description" content="How much water fits through a net of pipes, and which pipes are the bottleneck? The same answer takes an object out of a picture.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: Flow and bottlenecks</h1>
+  <p class="subtitle">How much fits through a whole net, and what holds it up? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Send water</div>
+    <h2><span class="badge">1</span> Fill it until nothing more fits</h2>
+    <p>Each pipe has a width, which says how much water it can take in a second. Look for a way from the source to the drain that still has room, and send as much as its narrowest pipe allows. Then look for the next way. One trick makes it right: a way may also go backward through a pipe and take back water that was sent there before.</p>
+    <p>In the end, some full pipes separate the source from the drain. They are red. Click a pipe and change its width.</p>
+    <div class="demo" data-demo="max-flow"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Another use</div>
+    <h2><span class="badge">2</span> Take an object out of a picture</h2>
+    <p>Here, each pixel is a place, with pipes to its neighbors. Two pixels with a similar brightness have a wide pipe between them, and at an edge of the picture, the pipe is narrow. The source is the object, and the drain is the background. The bottleneck between them is the best line to cut along. The small house is as bright as the tower, so the cut takes it, too. Paint a line of background over it.</p>
+    <div class="demo" data-demo="max-flow-cut"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The most that fits is the smallest cut</h2>
+    <p>Split all places into two sides, with the source on one and the drain on the other. All water has to cross from one side to the other. So no flow can be larger than the width of the pipes that cross. This holds for each split, and also for the one with the least width, the <dfn>smallest cut</dfn>.</p>
+    <p>Now look at the end of the search. Take all places that still can be reached from the source. The drain is not one of them. Each pipe that leaves this side is full, because otherwise its other end could be reached, too. And no water comes back into this side, because it could be taken back. So the flow is as large as this cut. No flow can be larger than any cut, and here both are equal. So this flow is the largest, and this cut is the smallest.</p>
+    <h3>In rounds</h3>
+    <p>If you always take any way, the search can take very long. <dfn>Dinic’s algorithm</dfn> works in rounds. Each round counts how many pipes each place is away from the source. Then it sends water only from one count to the next, until nothing fits any more. After each round, the shortest way that is left is longer than before, so there are never more rounds than places.</p>
+    <h3>Pixels</h3>
+    <p>Each pixel also has a pipe from the source and one to the drain. Count how often each brightness is in your hints on the object, and in your hints on the background. The first pipe is wide if the brightness of the pixel is rare in the background, and the second one if it is rare in the object. That is how a tower with black and white stripes can be one object. A cut has to go through one of the two for each pixel, and through the pipes between neighbors that end up on different sides. So the smallest cut has a border that is short, that follows edges, and that fits the brightness.</p>
+
+    <h3>Where else?</h3>
+    <p>Who does which job, if each person can only do some of them? That is a flow with pipes of width 1. How many cables must break before two computers cannot reach each other? That is a cut.</p>
+    <h3>What is left out</h3>
+    <p>If sending water costs something, and each pipe has another price, you need the cheapest one of all largest flows. For pictures, real programs use color instead of brightness, and learn from the first cut to make a better second one.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::max_flow</code> with <code>Net</code>, <code>Flow</code> and <code>cut_out</code></p>
+    <ul class="sources">
+      <li>L. R. Ford and D. R. Fulkerson, <a href="https://doi.org/10.4153/CJM-1956-045-5">Maximal Flow through a Network</a>, 1956</li>
+      <li>Y. Dinitz, <a href="https://doi.org/10.1007/11685654_10">Dinitz’ Algorithm: The Original Version and Even’s Version</a>, 2006, about the algorithm from 1970</li>
+      <li>Y. Boykov and M.-P. Jolly, <a href="https://doi.org/10.1109/ICCV.2001.937505">Interactive graph cuts for optimal boundary and region segmentation of objects in N-D images</a>, 2001</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

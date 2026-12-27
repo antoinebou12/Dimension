@@ -16,6 +16,7 @@
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
 //! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, annealing, games |
 //! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells |
+//! | [`graphs`] | Ways at any angle, road maps, spanning trees, flows, groups |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
 //! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
 //! | [`networks`] | IP packets, routing tables, congestion control |
@@ -44,6 +45,7 @@ pub mod circuits;
 pub mod clustering;
 pub mod distributed;
 pub mod fields;
+pub mod graphs;
 pub mod images;
 pub mod language;
 pub mod linear;

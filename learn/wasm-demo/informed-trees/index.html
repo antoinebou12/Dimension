@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: Trees that grow in an ellipse</title>
+  <meta name="description" content="RRT* finds a way without a grid, by growing a tree with random points. An ellipse around the start and the goal shows where a better way can still be.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: Trees that grow in an ellipse</h1>
+  <p class="subtitle">How does a robot find a way without a map of squares? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Let it grow</div>
+    <h2><span class="badge">1</span> From a random tree to a short way</h2>
+    <p>An arm with seven joints has seven numbers for its position. A grid with 100 steps for each of them would have 100 million million squares. So robots often use random points instead. A <dfn>rapidly exploring random tree</dfn>, or RRT, starts with one point. For each random point in the room, the closest branch grows a bit toward it, unless something is in the way. Soon there are branches everywhere.</p>
+    <p>The first way to the goal is crooked. Each rule after RRT adds one trick to make it shorter. Drag the start, the goal or an obstacle.</p>
+    <div class="demo" data-demo="informed-trees"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A race</div>
+    <h2><span class="badge">2</span> What does each trick bring?</h2>
+    <p>One tree says little, because it depends on luck. So here are twelve trees with each rule, and the average length of their ways. Pulling tight helps most at the beginning. But if its first way goes around the wrong side of an obstacle, it looks around there for longer than the others.</p>
+    <div class="demo" data-demo="informed-trees-race"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Four rules, one trick more each time</h2>
+    <h3>RRT: grow</h3>
+    <p>Most of the empty room is close to the outer branches, so these grow most often. That is why the tree spreads out quickly. If there is a way, it finds one sooner or later. But it never looks back, so the way does not get better.</p>
+    <h3>RRT*: change parents</h3>
+    <p>A new point looks at all points around it. It takes the one with the shortest way behind it as its parent. Then it asks the others: would your way be shorter over me? If so, they change to it. With more and more points, the way gets as close to the shortest one as you like. But that takes long, because most new points are far away from the way.</p>
+    <h3>In an ellipse</h3>
+    <p>Once there is a way of length <var>L</var>, a point <var>p</var> can only help if the straight lines from the start <var>s</var> to <var>p</var> and on to the goal <var>t</var> are shorter together:</p>
+    <div class="formulas">
+      <div class="formula">|<var>s</var> − <var>p</var>| + |<var>p</var> − <var>t</var>| &lt; <var>L</var></div>
+    </div>
+    <p>That is an ellipse with the start and the goal in its two foci. To get a random point in it, take one in a circle, stretch the circle, turn it and move it. No point is wasted outside. Each shorter way makes the ellipse smaller, and in a smaller one, better points are found more quickly. The <a href="../any-angle/">shortest way on a grid</a> uses the same ellipse.</p>
+    <h3>Pulled tight</h3>
+    <p>A way in a tree always has small bends. If a point of the way can see the one before the last, the one between them is not needed. Leave it out, again and again, like a rope that is pulled tight. The bends that remain touch obstacles, and half of the new points are put close to them, some of them very close. Now the ellipse gets small much sooner. The idea is from RRT*-Smart. We combined it with the ellipse and with points at very different distances from a bend.</p>
+
+    <h3>What is left out</h3>
+    <p>If the ellipse is larger than the room, it does not help. That happens if the way makes a long detour, as in the room with the long wall. Newer methods, like BIT*, put all points down first and look at them in the order of A*. And a car cannot turn on the spot, so its branches must be curves that it can drive.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::informed_trees</code> with <code>Tree</code>, <code>Rule</code> and <code>Ellipse</code></p>
+    <ul class="sources">
+      <li>S. M. LaValle, <a href="https://msl.cs.illinois.edu/~lavalle/papers/Lav98c.pdf">Rapidly-exploring random trees: A new tool for path planning</a>, 1998</li>
+      <li>S. Karaman and E. Frazzoli, <a href="https://arxiv.org/abs/1105.1186">Sampling-based Algorithms for Optimal Motion Planning</a>, 2011, about RRT*</li>
+      <li>J. D. Gammell, S. S. Srinivasa and T. D. Barfoot, <a href="https://arxiv.org/abs/1404.2334">Informed RRT*</a>, 2014, about the ellipse</li>
+      <li>F. Islam, J. Nasir, U. Malik, Y. Ayaz and O. Hasan, <a href="https://doi.org/10.1109/ICMA.2012.6284384">RRT*-Smart</a>, 2012, about ways that are pulled tight</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

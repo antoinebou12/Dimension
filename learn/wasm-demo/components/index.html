@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: One-way streets and plans</title>
+  <meta name="description" content="Tarjan's algorithm finds all places that you can leave and come back to. Without circles, there is an order for tasks, and a plan that shows which ones must not be late.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: One-way streets and plans</h1>
+  <p class="subtitle">Can you get back? And what has to be done first? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One-way streets</div>
+    <h2><span class="badge">1</span> Where can you get back?</h2>
+    <p>In a town with one-way streets, you can sometimes go somewhere and never come back. Places belong together if there is a way from each one to each other one. Such a group is called a <dfn>strongly connected component</dfn>. <dfn>Tarjan’s algorithm</dfn> finds all of them in a single walk that uses each street once.</p>
+    <p>Click two places to add a street from the first to the second one. One street from H to C is enough to join the whole town.</p>
+    <div class="demo" data-demo="components"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Tasks</div>
+    <h2><span class="badge">2</span> What must not be late?</h2>
+    <p>Now the arrows mean “has to be done before”. If there is no circle, there is an order in which you can do everything. Each task starts as soon as all tasks before it are done. Some tasks can take a bit longer, and nobody notices. The others are the <dfn>critical path</dfn>: one day more there is one day more for the whole house.</p>
+    <div class="demo" data-demo="components-plan"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A walk with a pile</h2>
+    <p>Walk along the streets, always to a new place if there is one, and go back if there is none. Each new place gets the next number and is put on a pile. For each place, remember the lowest number on the pile that you can get to from it, first through new places and then with one street back.</p>
+    <ul>
+      <li>If that number is lower than its own, there is a way back to an earlier place. So it is in a group with that one, and stays on the pile.</li>
+      <li>If it is its own number, nothing after this place leads back before it. Then this place and everything above it on the pile are a complete group. Take them all away.</li>
+    </ul>
+    <p>Each place and each street is looked at once, so this is quick even for millions of web pages.</p>
+    <h3>An order for tasks</h3>
+    <p>If each group is a single place, there are no circles, and the groups are complete in reverse order. Here, a simpler way is used. Count for each task how many others it waits for. Start with the ones that wait for nothing. When a task is done, all tasks after it wait for one less. If nobody can start and some tasks are left, there is a circle.</p>
+    <h3>The plan</h3>
+    <p>Go through this order forward. A task starts when the last one before it ends. Then go backward from the end of everything. A task has to end when the first one after it must start. The time between both is what it can wait. Along the critical path, this is zero.</p>
+
+    <h3>Where else?</h3>
+    <p>A package manager loads packages in such an order, and complains about circles. A spreadsheet does that with its cells. A compiler uses the groups to find functions that call each other.</p>
+    <h3>What is left out</h3>
+    <p>This plan thinks that there are always enough people. If one person has to do two tasks, they cannot be done at the same time, and the best plan is very hard to find. And nobody knows the days exactly before.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::components</code> with <code>strong</code>, <code>order</code> and <code>plan</code></p>
+    <ul class="sources">
+      <li>R. Tarjan, <a href="https://doi.org/10.1137/0201010">Depth-First Search and Linear Graph Algorithms</a>, 1972</li>
+      <li>A. B. Kahn, <a href="https://doi.org/10.1145/368996.369025">Topological sorting of large networks</a>, 1962, about the order</li>
+      <li>J. E. Kelley and M. R. Walker, <a href="https://doi.org/10.1145/1460299.1460318">Critical-path planning and scheduling</a>, 1959</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

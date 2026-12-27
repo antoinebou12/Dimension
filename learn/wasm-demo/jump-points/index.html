@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: Jump point search</title>
+  <meta name="description" content="Jump point search is A* that runs over open ground without stopping. It finds ways of the same length with far fewer places in its list.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: Jump point search</h1>
+  <p class="subtitle">How can A* cross an empty field without looking at every square in it? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Draw a map</div>
+    <h2><span class="badge">1</span> Run until something happens</h2>
+    <p>On open ground, <a href="../astar/">A*</a> has too much choice. Right, right, up is as long as right, up, right. They all end at the same square, and often it tries them all. <dfn>Jump point search</dfn> takes only one of them, and does not stop on the way. It runs straight ahead until it is next to a corner of a wall. Only there, a new direction can pay off. Such a place is a <dfn>jump point</dfn>, and only jump points get into the list.</p>
+    <p>Paint walls, or drag the start and the goal.</p>
+    <div class="demo" data-demo="jump-points"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Side by side</div>
+    <h2><span class="badge">2</span> The same way, but less work</h2>
+    <p>The blue squares came out of the list. Both ways always cost the same.</p>
+    <div class="demo" data-demo="jump-points-compare"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Which neighbors matter?</h2>
+    <p>Say the search comes from the left. All squares above, below and behind can also be reached from the square before, without this one, and that is not longer. So only the square ahead matters. There is one exception: if a wall ended just now, then the square behind the wall is new, and the shortest way to it goes over here. This is a <dfn>forced neighbor</dfn>, and the search has to stop.</p>
+    <ol>
+      <li>Take the place with the smallest <var>f</var> = <var>g</var> + <var>h</var> from the list, as in A*.</li>
+      <li>Run from there in each direction that matters.</li>
+      <li>A straight run stops at a wall, at the goal, or at a forced neighbor.</li>
+      <li>A diagonal run looks at each step along its row and its column. If one of these two finds something, the diagonal run stops there, too.</li>
+      <li>Put the ends of these runs into the list, but not the ones at a wall.</li>
+    </ol>
+    <p>The runs still read many squares. But that is only a look into the map, and it is much cheaper than to put a place into the list and take it out again. The authors measured on maps of games that this can make A* ten times as fast, or even faster.</p>
+
+    <h3>The rule for corners</h3>
+    <p>Here, a diagonal step needs both squares beside it to be free, because a body with a width cannot cut a corner. The first paper allowed that, and the rules for forced neighbors change with it.</p>
+
+    <h3>What is left out</h3>
+    <p>All steps must cost the same, so there is no mud on these maps. If the map never changes, you can write down the length of all runs before the first question. This is called JPS+. And both searches here only know eight directions. For all directions, see <a href="../any-angle/">ways in any direction</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::jump_points</code> with <code>search</code> and <code>Run</code></p>
+    <ul class="sources">
+      <li>D. Harabor and A. Grastien, <a href="https://doi.org/10.1609/aaai.v25i1.7994">Online Graph Pruning for Pathfinding on Grid Maps</a>, 2011</li>
+      <li>D. Harabor and A. Grastien, <a href="https://doi.org/10.1609/icaps.v24i1.13633">Improving Jump Point Search</a>, 2014, about preparing all runs before the first question</li>
+      <li>N. Witmer, <a href="https://zerowidth.com/2013/a-visual-explanation-of-jump-point-search/">Jump Point Search Explained</a>, 2013, with pictures that you can click</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

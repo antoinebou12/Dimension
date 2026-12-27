@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: The cheapest net</title>
+  <meta name="description" content="Kruskal and Prim connect all points with as little cable as possible. The same net finds groups of points and draws mazes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: The cheapest net</h1>
+  <p class="subtitle">How do you connect all houses with as little cable as possible? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Build a net</div>
+    <h2><span class="badge">1</span> Always take the cheapest link</h2>
+    <p>A net that connects everything with the smallest total cost never has a circle, because a circle has one link too many. Such a net is called a <dfn>minimum spanning tree</dfn>. You find it by always taking the cheapest link that helps. Two people found two orders for that. <dfn>Kruskal</dfn> looks at all links from short to long. <dfn>Prim</dfn> starts at one point and lets the net grow.</p>
+    <p>Drag the points. When the net is complete, cut it into groups.</p>
+    <div class="demo" data-demo="spanning-tree"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Another use</div>
+    <h2><span class="badge">2</span> Draw a maze</h2>
+    <p>Give each wall of a grid a random cost, and open the walls of the cheapest net. All cells are connected, and there are no circles. So there is exactly one way from the entry to the exit. Both methods open the same walls in a different order.</p>
+    <div class="demo" data-demo="spanning-tree-maze"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Why being greedy is right here</h2>
+    <p>Split the points into two sides, any way you like. Some link has to cross from one side to the other. Say a net does not use the cheapest link that crosses. Put it in. Now there is a circle, and it crosses somewhere else, too, with a link that costs at least as much. Take that one out. The net still connects everything, and it does not cost more. So the cheapest link between two sides is always a good choice. Kruskal and Prim only differ in the sides that they look at.</p>
+    <h3>Are these two connected already?</h3>
+    <p>Kruskal has to ask this for each link, and a <dfn>union-find</dfn> answers almost at once. Each point has an arrow to another point of its group, and the last one is the leader. Two points are connected if they have the same leader. To join two groups, the leader of the smaller one points to the other leader. And whoever follows a long chain of arrows makes it shorter for the next one.</p>
+    <h3>Groups</h3>
+    <p>Take the longest links out of the net, and it falls into groups. There is no other way to split the points into so many groups that leaves more space between the two closest groups. This is called <dfn>single linkage</dfn>. Unlike <a href="../kmeans/">k-means</a>, it finds groups of any shape. But a few points in a row between two groups are enough to join them.</p>
+
+    <h3>What is left out</h3>
+    <p>If you may add new crossings between the points, you can save a bit more cable, probably never more than about 13%. But finding the best crossings is very hard. And one broken link splits the net, so real networks pay for some circles.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::spanning_tree</code> with <code>kruskal</code>, <code>prim</code>, <code>Groups</code> and <code>clusters</code></p>
+    <ul class="sources">
+      <li>J. B. Kruskal, <a href="https://doi.org/10.1090/S0002-9939-1956-0078686-7">On the shortest spanning subtree of a graph and the traveling salesman problem</a>, 1956</li>
+      <li>R. C. Prim, <a href="https://doi.org/10.1002/j.1538-7305.1957.tb01515.x">Shortest Connection Networks And Some Generalizations</a>, 1957</li>
+      <li>R. E. Tarjan, <a href="https://doi.org/10.1145/321879.321884">Efficiency of a Good But Not Linear Set Union Algorithm</a>, 1975</li>
+      <li>J. C. Gower and G. J. S. Ross, <a href="https://doi.org/10.2307/2346439">Minimum Spanning Trees and Single Linkage Cluster Analysis</a>, 1969</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -21,6 +21,7 @@ pub mod fem;
 pub mod fields;
 pub mod gaussians;
 pub mod gradient_descent;
+pub mod graphs;
 pub mod images;
 pub mod kalman;
 pub mod kelly;
