@@ -518,6 +518,30 @@ if (window.location.protocol === "file:") {
     bindExampleSelector("solve-examples", ["2×2 (x=[1,1])", "2×2 (x=[1,1], LU)", "3×3 diagonal"], updateSolveOutput);
     updateSolveOutput(0);
 
+    // Custom live 2x2 solver powered by WasmMatrix.solve.
+    const csIds = ["cs-a00", "cs-a01", "cs-a10", "cs-a11", "cs-b0", "cs-b1"];
+    const csInputs = csIds.map((id) => byId(id));
+    function updateCustomSolve() {
+      const out = byId("out-custom-solve");
+      if (!out || csInputs.some((el) => !el)) return;
+      const [a00, a01, a10, a11, b0, b1] = csInputs.map((el) => Number(el.value));
+      const det = a00 * a11 - a01 * a10;
+      try {
+        // Column-major layout for WasmMatrix.fromArray(rows, cols, data).
+        const A = WasmMatrix.fromArray(2, 2, [a00, a10, a01, a11]);
+        const b = WasmVector.fromArray([b0, b1]);
+        const x = A.solve(b).toArray();
+        const r0 = a00 * x[0] + a01 * x[1] - b0;
+        const r1 = a10 * x[0] + a11 * x[1] - b1;
+        const res = Math.hypot(r0, r1);
+        out.textContent = `det(A) = ${det.toFixed(4)}   x = [${x[0].toFixed(4)}, ${x[1].toFixed(4)}]   ||Ax - b||_2 = ${res.toExponential(2)}`;
+      } catch (e) {
+        out.textContent = `det(A) = ${det.toFixed(4)}   singular / error: ${e.message || e}`;
+      }
+    }
+    for (const el of csInputs) if (el) el.addEventListener("input", updateCustomSolve);
+    updateCustomSolve();
+
     // —— Damped least squares ——
     const DAMPED_EXAMPLES = [
       { A: [1, 0, 1, 0, 1, 1], rows: 3, cols: 2, b: [1, 2, 3] },

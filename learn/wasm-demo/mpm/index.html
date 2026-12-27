@@ -23,25 +23,50 @@
     <div class="demo" data-demo="mpm"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">2</span> Full 3D tank</h2>
+    <p>The exact same MLS-MPM loop runs in three dimensions. Each particle now transfers momentum to 27 surrounding grid nodes (3 &times; 3 &times; 3 quadratic B-splines) and carries a symmetric 3 &times; 3 left Cauchy-Green stretch tensor <math><mi mathvariant="bold">B</mi><mo>=</mo><mi mathvariant="bold">F</mi><msup><mi mathvariant="bold">F</mi><mo>⊤</mo></msup></math>. Drag to orbit, switch scenes, or slice the front away with <b>Look inside</b>.</p>
+    <div class="demo" data-demo="mpm-3d"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">Step by step</div>
-    <h2><span class="badge">2</span> Write, move, read</h2>
+    <h2><span class="badge">3</span> Write, move, read</h2>
     <p>The points never look at each other. They write what they carry onto a grid, the grid does the physics, and they read the result. Here the grid is very coarse and the jelly very soft, so that you can follow one step. Click on a point to mark it.</p>
     <div class="demo" data-demo="mpm-step"></div>
-    <div class="formulas explained">
-      <div class="formula">mass<sub>node</sub> = Σ share · mass</div><div>write: the sum goes over all points around the node</div>
-      <div class="formula">momentum<sub>node</sub> = Σ share · (mass · (speed + change · way) − h · force)</div><div>write: way goes from the point to the node, and h is the length of a step</div>
-      <div class="formula">speed<sub>node</sub> = momentum<sub>node</sub> / mass<sub>node</sub> + h · gravity</div><div>move: then the walls stop what goes into them</div>
-      <div class="formula">speed = Σ share · speed<sub>node</sub></div><div>read: now the sum goes over the nine nodes</div>
-      <div class="formula">change = Σ share · speed<sub>node</sub> · way · 4 / cell²</div><div>read: how the speed differs around the point</div>
-      <div class="formula">place ← place + h · speed, &nbsp; stretch ← (1 + h · change) · stretch</div><div>read: the point moves and remembers its stretch</div>
+    <div class="formulas">
+      <math display="block">
+        <msub><mi>m</mi><mi>i</mi></msub><mo>=</mo><munder><mo>∑</mo><mi>p</mi></munder><msub><mi>w</mi><mrow><mi>i</mi><mi>p</mi></mrow></msub><msub><mi>m</mi><mi>p</mi></msub><mo>,</mo>
+        <mspace width="1.4em"/>
+        <msub><mi mathvariant="bold">p</mi><mi>i</mi></msub><mo>=</mo><munder><mo>∑</mo><mi>p</mi></munder><msub><mi>w</mi><mrow><mi>i</mi><mi>p</mi></mrow></msub>
+        <mrow><mo>(</mo><msub><mi>m</mi><mi>p</mi></msub><mo>(</mo><msub><mi mathvariant="bold">v</mi><mi>p</mi></msub><mo>+</mo><msub><mi mathvariant="bold">C</mi><mi>p</mi></msub><mo>(</mo><msub><mi mathvariant="bold">x</mi><mi>i</mi></msub><mo>−</mo><msub><mi mathvariant="bold">x</mi><mi>p</mi></msub><mo>)</mo><mo>)</mo><mo>−</mo><mi>Δ</mi><mi>t</mi><mfrac><mn>4</mn><mrow><mi>Δ</mi><msup><mi>x</mi><mn>2</mn></msup></mrow></mfrac><msubsup><mi>V</mi><mi>p</mi><mn>0</mn></msubsup><msub><mi mathvariant="bold">τ</mi><mi>p</mi></msub><mo>(</mo><msub><mi mathvariant="bold">x</mi><mi>i</mi></msub><mo>−</mo><msub><mi mathvariant="bold">x</mi><mi>p</mi></msub><mo>)</mo><mo>)</mo></mrow>
+      </math>
+      <math display="block">
+        <msub><mi mathvariant="bold">v</mi><mi>i</mi></msub><mo>=</mo><mfrac><msub><mi mathvariant="bold">p</mi><mi>i</mi></msub><msub><mi>m</mi><mi>i</mi></msub></mfrac><mo>+</mo><mi>Δ</mi><mi>t</mi><mspace width="0.15em"/><mi mathvariant="bold">g</mi><mo>,</mo>
+        <mspace width="1.4em"/>
+        <msub><mi mathvariant="bold">v</mi><mi>p</mi></msub><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mrow><mi>i</mi><mi>p</mi></mrow></msub><msub><mi mathvariant="bold">v</mi><mi>i</mi></msub><mo>,</mo>
+        <mspace width="1.4em"/>
+        <msub><mi mathvariant="bold">C</mi><mi>p</mi></msub><mo>=</mo><mfrac><mn>4</mn><mrow><mi>Δ</mi><msup><mi>x</mi><mn>2</mn></msup></mrow></mfrac><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mrow><mi>i</mi><mi>p</mi></mrow></msub><msub><mi mathvariant="bold">v</mi><mi>i</mi></msub><msup><mrow><mo>(</mo><msub><mi mathvariant="bold">x</mi><mi>i</mi></msub><mo>−</mo><msub><mi mathvariant="bold">x</mi><mi>p</mi></msub><mo>)</mo></mrow><mo>⊤</mo></msup>
+      </math>
+      <math display="block">
+        <msub><mi mathvariant="bold">B</mi><mi>p</mi></msub><mo>=</mo><mo>(</mo><mi mathvariant="bold">I</mi><mo>+</mo><mi>Δ</mi><mi>t</mi><mspace width="0.15em"/><msub><mi mathvariant="bold">C</mi><mi>p</mi></msub><mo>)</mo><msub><mi mathvariant="bold">B</mi><mi>p</mi></msub><msup><mrow><mo>(</mo><mi mathvariant="bold">I</mi><mo>+</mo><mi>Δ</mi><mi>t</mi><mspace width="0.15em"/><msub><mi mathvariant="bold">C</mi><mi>p</mi></msub><mo>)</mo></mrow><mo>⊤</mo></msup><mo>,</mo>
+        <mspace width="1.4em"/>
+        <mi mathvariant="bold">τ</mi><mo>=</mo><mi>μ</mi><mo>(</mo><mi mathvariant="bold">B</mi><mo>−</mo><mi mathvariant="bold">I</mi><mo>)</mo><mo>+</mo><mi>λ</mi><mo>ln</mo><mi>J</mi><mspace width="0.15em"/><mi mathvariant="bold">I</mi>
+      </math>
+      <dl class="symbols">
+        <div><dt><math><msub><mi>w</mi><mrow><mi>i</mi><mi>p</mi></mrow></msub></math></dt><dd>quadratic B-spline weight</dd></div>
+        <div><dt><math><msub><mi mathvariant="bold">C</mi><mi>p</mi></msub></math></dt><dd>APIC affine velocity matrix</dd></div>
+        <div><dt><math><msub><mi mathvariant="bold">τ</mi><mi>p</mi></msub></math></dt><dd>Kirchhoff stress tensor</dd></div>
+        <div><dt><math><mi>J</mi><mo>=</mo><msqrt><mo>det</mo><mi mathvariant="bold">B</mi></msqrt></math></dt><dd>volume ratio</dd></div>
+      </dl>
     </div>
-    <p>The shares come from a small smooth hill, the same <a href="../b-spline/">B-spline</a> that also draws smooth curves. The nine shares of a point always add up to 100 %. So no mass and no momentum gets lost on the way to the grid and back. <dfn>Change</dfn> means how the speed differs from place to place around the point. It says if the material there gets longer, shorter, or turns.</p>
+    <p>The shares come from a small smooth hill, the same <a href="../b-spline/">B-spline</a> that also draws smooth curves. The shares around a particle (9 in 2D, 27 in 3D) always add up to 100 %. So no mass and no momentum gets lost on the way to the grid and back.</p>
   </section>
 
   <section class="section">
     <div class="section-title">The rule</div>
-    <h2><span class="badge">3</span> What a piece remembers</h2>
+    <h2><span class="badge">4</span> What a piece remembers</h2>
     <p>Take one single piece and move its sides. The dashed frame is the size that it would go back to. Jelly never forgets its first size. The others let go of a part of the stretch, each in its own way. When the curve on the right makes a loop, some change stays for good.</p>
     <div class="demo" data-demo="mpm-law"></div>
     <div class="columns four">
@@ -66,7 +91,7 @@
 
   <section class="section">
     <div class="section-title">Why like this?</div>
-    <h2><span class="badge">4</span> Between grains, grids and meshes</h2>
+    <h2><span class="badge">5</span> Between grains, grids and meshes</h2>
     <div class="columns">
       <div>
         <h3>Compared to grains</h3>
@@ -87,13 +112,13 @@
 
   <section class="section">
     <div class="section-title">Limits</div>
-    <h2><span class="badge">5</span> What is left out</h2>
-    <p>The box is flat, so everything is a slice through a very long block. Different materials stick to each other a little, because they share the speed of a node. Water has no surface tension, and it can be squeezed by a few percent. Water also does not get into the gaps between the grains of sand. And the size of a cell matters: cracks and thin threads cannot be thinner than about one cell.</p>
+    <h2><span class="badge">6</span> What is left out</h2>
+    <p>The first box is a flat 2D slice; the second box runs full 3D with 27 grid nodes per particle. Different materials stick to each other a little, because they share the speed of a node. Water has no surface tension, and it can be squeezed by a few percent. Water also does not get into the gaps between the grains of sand. And the size of a cell matters: cracks and thin threads cannot be thinner than about one cell.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::simulation::mpm</code> with <code>Mpm</code>, which has <code>step</code> and its parts: <code>write_grid</code>, <code>move_grid</code> and <code>read_grid</code>. A <code>Material</code> has a <code>Law</code>, and its functions <code>stress</code> and <code>deform</code> are all that differs between the materials. No library is used.</p>
+    <p><code>algorithms::simulation::mpm</code> (2D) and <code>algorithms::simulation::mpm3</code> (3D) with <code>Mpm</code>, <code>Mpm3</code>, <code>eig_sym3</code>, <code>stress3</code>, and <code>deform3</code>. A <code>Material</code> has a <code>Law</code>, and its stress and plasticity rules are all that differ between materials. No library is used.</p>
     <ul class="sources">
       <li>Hu, Fang, Ge and others, <a href="https://doi.org/10.1145/3197517.3201293">A moving least squares material point method</a>, 2018, for the short way to compute the forces</li>
       <li>Jiang, Schroeder, Teran and others, <a href="https://doi.org/10.1145/2897826.2927348">The material point method for simulating continuum materials</a>, 2016, a course that explains everything from the start</li>

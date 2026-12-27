@@ -24,14 +24,37 @@
     <div class="demo" data-demo="flip"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">2</span> A 3D dam break</h2>
+    <p>The same staggered MAC grid works in three dimensions with face speeds (<var>u</var>, <var>v</var>, <var>w</var>) and a 6-neighbor pressure solve in every wet cell. Drag to orbit, change the FLIP blend, or launch a splash straight up from the middle of the tank.</p>
+    <div class="demo" data-demo="flip-3d"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> There and back in every step</h2>
-    <pre class="formula">1. move       speed += h · gravity,  place += h · speed
-2. write      speed on an edge = average of the particles nearby
-3. remember   old = grid
-4. pressure   change the grid until each wet cell loses as much as it gets
-5. read       speed = new + share · (speed − old)</pre>
+    <h2><span class="badge">3</span> There and back in every step</h2>
+    <div class="formulas">
+      <math display="block">
+        <mo>∇</mo><mo>⋅</mo><mi mathvariant="bold">u</mi><mo>=</mo><mn>0</mn><mo>,</mo>
+        <mspace width="1.5em"/>
+        <mi>Δ</mi><mi>t</mi><mspace width="0.15em"/><msup><mo>∇</mo><mn>2</mn></msup><mi>p</mi>
+        <mo>=</mo><mi>ρ</mi><mspace width="0.15em"/><mo>∇</mo><mo>⋅</mo><msup><mi mathvariant="bold">u</mi><mo>*</mo></msup>
+        <mo>−</mo><mi>κ</mi><mo>max</mo><mrow><mo>(</mo><mn>0</mn><mo>,</mo><mfrac><msub><mi>ρ</mi><mi>i</mi></msub><msub><mi>ρ</mi><mn>0</mn></msub></mfrac><mo>−</mo><mn>1</mn><mo>)</mo></mrow>
+      </math>
+      <math display="block">
+        <msubsup><mi mathvariant="bold">v</mi><mi>p</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msubsup>
+        <mo>=</mo>
+        <mo>(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo>)</mo><mspace width="0.15em"/><msubsup><mi mathvariant="bold">u</mi><mtext>grid</mtext><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msubsup>
+        <mo>+</mo>
+        <mi>α</mi><mrow><mo>(</mo><msubsup><mi mathvariant="bold">v</mi><mi>p</mi><mi>n</mi></msubsup><mo>+</mo><msubsup><mi mathvariant="bold">u</mi><mtext>grid</mtext><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>−</mo><msubsup><mi mathvariant="bold">u</mi><mtext>grid</mtext><mi>n</mi></msubsup><mo>)</mo></mrow>
+      </math>
+      <dl class="symbols">
+        <div><dt><math><mi>α</mi></math></dt><dd>FLIP share (0 = PIC, 1 = FLIP)</dd></div>
+        <div><dt><math><msup><mi mathvariant="bold">u</mi><mo>*</mo></msup></math></dt><dd>grid velocity before pressure</dd></div>
+        <div><dt><math><mi>κ</mi></math></dt><dd>crowd push-out firmness</dd></div>
+      </dl>
+    </div>
     <div class="columns">
       <div>
         <h3>Why particles?</h3>
@@ -47,12 +70,12 @@
       </div>
     </div>
     <p>Small errors in each step slowly bring particles too close together. The program does two things against this. It moves particles apart that are closer than half a cell, and it allows cells with more than four particles to lose some water.</p>
-    <p>This water is flat. For water in 3D that moves crates and jelly, see the page <a href="../fluid/">Water</a>, which uses particles without a grid.</p>
+    <p>Both 2D and 3D tanks run live above. For particle-only water without a grid that moves crates and jelly, see the page <a href="../fluid/">Water</a>.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::simulation::flip</code> with <code>FlipWater</code>, which has <code>step</code> and its parts: <code>move_particles</code>, <code>write_grid</code>, <code>solve_pressure</code> and <code>read_grid</code></p>
+    <p><code>algorithms::simulation::flip</code> (2D) and <code>algorithms::simulation::flip3</code> (3D) with <code>FlipWater</code> and <code>FlipWater3</code>, each running <code>move_particles</code>, <code>write_grid</code>, <code>solve_pressure</code>, and <code>read_grid</code>.</p>
     <ul class="sources">
       <li>Zhu, Bridson, <a href="https://www.cs.ubc.ca/~rbridson/docs/zhu-siggraph05-sandfluid.pdf">Animating sand as a fluid</a>, 2005, for PIC and FLIP in computer graphics</li>
       <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/18-flip.pdf">How to write a FLIP water simulator</a>, notes of Ten Minute Physics</li>

@@ -19,39 +19,52 @@
   <section class="section graph-section">
     <div class="section-title">Thick and thin</div>
     <h2><span class="badge">1</span> Three liquids fall over</h2>
-    <p>Viscosity says how strongly a liquid resists when its parts slide along each other. Water hardly resists and splashes. A thick liquid sinks slowly, but it does not stop before it is flat. Paste is different: it stops early and keeps a hill, because it has a limit. Below this limit, it is a solid.</p>
+    <p>Viscosity says how strongly a liquid resists when its parts slide along each other. Water hardly resists and splashes. A thick liquid sinks slowly, but it does not stop before it is flat. Paste is different: it stops early and keeps a hill, because it has a limit. Below this limit, it is a solid. Drag inside any box to stir it with a disc.</p>
     <div class="demo" data-demo="viscosity"></div>
     <p>The boxes are about one meter wide. Honey has only about 10 Pa·s, and in a box of this size, it would splash, too. Size matters: a jar of honey that is ten times smaller looks like this box with a liquid that is about thirty times thicker.</p>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">In 3D: pour and tilt</div>
+    <h2><span class="badge">2</span> Yield stress on a tilted floor</h2>
+    <p>Run the same viscosity and yield-stress laws inside a 3D MLS-MPM tank. Tilt the ramp angle so gravity pulls tangentially along the floor: toothpaste holds its ribbon until the shear stress exceeds <math><msub><mi>τ</mi><mn>0</mn></msub></math>, while Newtonian honey creeps downhill at any nonzero tilt.</p>
+    <div class="demo" data-demo="viscosity-3d"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">Layers</div>
-    <h2><span class="badge">2</span> Each layer pulls its neighbor</h2>
+    <h2><span class="badge">3</span> Each layer pulls its neighbor</h2>
     <p>Put a liquid between two walls that are 1 cm apart. The liquid at a wall stands still, because it sticks to it. The next layer slides a little, and the one after it a little more. The <dfn>rate of shearing</dfn> says how much the speed changes from layer to layer. The <dfn>stress</dfn> is the force that the layers need for that, for each square meter.</p>
     <div class="demo" data-demo="viscosity-layers"></div>
     <div class="formulas explained">
-      <div class="formula">stress = viscosity · rate</div><div>honey, the law of Newton</div>
-      <div class="formula">stress = limit + viscosity · rate</div><div>toothpaste, the law of Bingham</div>
-      <div class="formula">stress = limit + thickness · rate<sup>power</sup></div><div>ketchup and starch, the law of Herschel and Bulkley</div>
+      <div class="formula"><math><mi>τ</mi><mo>=</mo><mi>η</mi><mspace width="0.1em"/><mover><mi>γ</mi><mo>˙</mo></mover></math></div><div>honey, the law of Newton</div>
+      <div class="formula"><math><mi>τ</mi><mo>=</mo><msub><mi>τ</mi><mn>0</mn></msub><mo>+</mo><mi>η</mi><mspace width="0.1em"/><mover><mi>γ</mi><mo>˙</mo></mover></math></div><div>toothpaste, the law of Bingham</div>
+      <div class="formula"><math><mi>τ</mi><mo>=</mo><msub><mi>τ</mi><mn>0</mn></msub><mo>+</mo><mi>K</mi><mspace width="0.1em"/><msup><mrow><mo>|</mo><mover><mi>γ</mi><mo>˙</mo></mover><mo>|</mo></mrow><mi>n</mi></msup></math></div><div>ketchup and starch, the law of Herschel and Bulkley</div>
     </div>
     <p>For ketchup, toothpaste and starch, the curve is not a line through zero. Then the viscosity is not one number anymore. It depends on how fast you stir. The values for these three are only examples, because recipes differ a lot.</p>
   </section>
 
   <section class="section">
     <div class="section-title">Balls</div>
-    <h2><span class="badge">3</span> Measure it with a ball</h2>
+    <h2><span class="badge">4</span> Measure it with a ball</h2>
     <p>Drop a ball into a glass. After a moment, the drag is as strong as the weight, and the ball moves with a steady speed. In a thick liquid, this speed gives the viscosity. The glasses here are 10 cm deep.</p>
     <div class="demo" data-demo="viscosity-ball"></div>
     <div class="formulas explained">
-      <div class="formula">speed = 2/9 · (<var>ρ</var><sub>ball</sub> − <var>ρ</var><sub>liquid</sub>) · g · radius² / viscosity</div><div>a slow ball in a thick liquid, where ρ is the density</div>
-      <div class="formula">Re = diameter · <var>ρ</var><sub>liquid</sub> · speed / viscosity</div><div>the number of Reynolds</div>
+      <div class="formula"><math><msub><mi>v</mi><mo>∞</mo></msub><mo>=</mo><mfrac><mrow><mn>2</mn><mo>(</mo><msub><mi>ρ</mi><mi>b</mi></msub><mo>−</mo><msub><mi>ρ</mi><mi>ℓ</mi></msub><mo>)</mo><mspace width="0.15em"/><mi>g</mi><mspace width="0.15em"/><msup><mi>R</mi><mn>2</mn></msup></mrow><mrow><mn>9</mn><mi>η</mi></mrow></mfrac></math></div><div>Stokes terminal speed for slow flow (Re &lt; 1)</div>
+      <div class="formula"><math><mi mathvariant="normal">Re</mi><mo>=</mo><mfrac><mrow><mn>2</mn><mi>R</mi><mspace width="0.15em"/><msub><mi>ρ</mi><mi>ℓ</mi></msub><mspace width="0.15em"/><mi>v</mi></mrow><mi>η</mi></mfrac></math></div><div>Reynolds number (inertia over viscosity)</div>
     </div>
+    <dl class="symbols">
+      <div><dt><math><msub><mi>τ</mi><mn>0</mn></msub></math></dt><dd>yield stress (Pa)</dd></div>
+      <div><dt><math><mi>η</mi></math></dt><dd>viscosity (Pa&middot;s)</dd></div>
+      <div><dt><math><mover><mi>γ</mi><mo>˙</mo></mover></math></dt><dd>shear rate (1/s)</dd></div>
+      <div><dt><math><mi>R</mi></math></dt><dd>ball radius (m)</dd></div>
+    </dl>
     <p>The <dfn>number of Reynolds</dfn> compares inertia to viscosity. Below 1, the liquid flows smoothly around the ball, and the first formula, by Stokes, is right. For larger numbers, the ball leaves swirls behind and needs more force. Then the program uses a formula that was fitted to experiments.</p>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> From layers to a program</h2>
+    <h2><span class="badge">5</span> From layers to a program</h2>
     <div class="columns">
       <div>
         <h3>One step for the layers</h3>
@@ -84,7 +97,7 @@
 
   <section class="section">
     <div class="section-title">Limits</div>
-    <h2><span class="badge">5</span> What is left out</h2>
+    <h2><span class="badge">6</span> What is left out</h2>
     <p>Real honey gets much thinner when it is warm, and here the temperature never changes. Real ketchup also remembers for a while that it was shaken, and that is missing, too. The layers only move along the walls. In water, a fast flow between walls would swirl, and then layers are no longer right.</p>
   </section>
 

@@ -2,7 +2,7 @@
 name = "learn"
 version = "0.1.0"
 authors = ["Dimension"]
-description = "One WASM module with the algorithms, collision, physics, kinematics and geometry crates, and step-by-step traces of their algorithms"
+description = "Browser WebAssembly demo bindings for algorithms, collision, physics, kinematics and geometry (reusable pure-Rust code lives in algorithms)"
 license = "MIT"
 repository = "https://github.com/antoinebou12/Dimension"
 readme = "README.md"

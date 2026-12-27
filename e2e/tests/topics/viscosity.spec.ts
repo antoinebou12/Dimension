@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { demos, number, openDemo, set } from '../pages';
 
-demos({ viscosity: 'viscosity', 'viscosity-layers': 'viscosity', 'viscosity-ball': 'viscosity' });
+demos({ viscosity: 'viscosity', 'viscosity-3d': 'viscosity', 'viscosity-layers': 'viscosity', 'viscosity-ball': 'viscosity' });
 
 test('viscosity: paste with a high limit stays higher than water', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'viscosity');
@@ -39,4 +39,17 @@ test('viscosity-ball: a ball sinks slower in honey, and cork rises', async ({ pa
   await set(demo.getByRole('combobox', { name: 'Ball' }), 'cork');
   await expect(read('speed0')).toContainText('up');
   expect(number(await read('reynolds2').textContent())).toBeLessThan(1);
+});
+
+test('viscosity-3d: pour more adds particles and toothpaste stays taller than water', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'viscosity', 'viscosity-3d');
+  const startCount = number((await read('count').textContent())!.replaceAll(',', ''));
+  await demo.getByRole('button', { name: 'Pour more' }).click();
+  await expect.poll(async () => number((await read('count').textContent())!.replaceAll(',', ''))).toBeGreaterThan(startCount);
+  await page.waitForTimeout(800);
+  const pasteH = number(await read('height').textContent());
+  await demo.getByRole('button', { name: 'Water', exact: true }).click();
+  await page.waitForTimeout(1500);
+  const waterH = number(await read('height').textContent());
+  expect(pasteH).toBeGreaterThanOrEqual(waterH);
 });

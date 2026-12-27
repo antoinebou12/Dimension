@@ -169,3 +169,46 @@ fn one_column_is_a_basin_too() {
     (0..10).for_each(|_| basin.step(FRAME));
     assert!((basin.volume() - 0.005).abs() < 1e-6);
 }
+
+#[test]
+fn varied_floor_conserves_volume_and_slows_waves_over_shallow_water() {
+    for kind in ["shoal", "beach"] {
+        let mut basin = Basin::new(36, 28, 0.05, 0.6);
+        basin.set_floor_profile(kind);
+        let vol0 = basin.volume();
+        basin.make_wave(0.08);
+        assert!((basin.volume() / vol0 - 1.0).abs() < 1e-4, "{kind}");
+        for _ in 0..180 {
+            basin.step(FRAME);
+        }
+        assert!((basin.volume() / vol0 - 1.0).abs() < 1e-4, "{kind}");
+        assert!(basin.heights.iter().all(|h| h.is_finite()));
+    }
+
+    // Compare wave arrival speed on a flat deep floor vs a shallow shoal.
+    let travel = |kind: &str| {
+        let mut b = Basin::new(40, 12, 0.05, 0.6);
+        b.damping = 0.0;
+        b.viscosity = 0.0;
+        b.set_floor_profile(kind);
+        b.make_wave(0.04);
+        let target_col = 28;
+        let row = 6;
+        let rest = b.heights[row * 40 + target_col];
+        let mut steps = 0usize;
+        while steps < 400 {
+            b.step(0.01);
+            steps += 1;
+            if (b.heights[row * 40 + target_col] - rest).abs() > 0.006 {
+                break;
+            }
+        }
+        steps
+    };
+    let deep_steps = travel("flat");
+    let shallow_steps = travel("shoal");
+    assert!(
+        shallow_steps > deep_steps,
+        "expected shoal ({shallow_steps}) to slow wave vs flat ({deep_steps})"
+    );
+}

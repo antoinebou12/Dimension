@@ -20,7 +20,7 @@
     <div class="section-title">A pond</div>
     <h2><span class="badge">1</span> Stir it, and drop something in</h2>
     <p>Move the pointer over the water to make waves. You can also lift a ball and let it fall. A ball pushes water away, and the water carries the ball.</p>
-    <p><dfn>Archimedes</dfn> found the rule: a floating body sinks in until the water that it pushes away is as heavy as the body itself. Wait until the waves are gone, and compare the depth of each ball with this rule. Ball 4 is heavier than water, so it sinks.</p>
+    <p><dfn>Archimedes</dfn> found the rule: a floating body sinks in until the water that it pushes away is as heavy as the body itself. Wait until the waves are gone, and compare the depth of each ball with this rule. Ball 4 is heavier than water, so it sinks. Switch the floor to a <b>Submerged shoal</b> or <b>Sloped beach</b> and press <b>Send a wave</b> to watch waves slow down and refract over shallow ground.</p>
     <div class="demo" data-demo="height-field"></div>
   </section>
 
@@ -35,11 +35,28 @@
   <section class="section">
     <div class="section-title">How it works</div>
     <h2><span class="badge">3</span> A wave equation with visitors</h2>
-    <pre class="formula">for each column:
-    pull   = c² / size² · (sum of the four neighbors − 4 · height)
-    speed  = speed + h · pull
-    height = height + h · speed</pre>
-    <p>This is the <dfn>wave equation</dfn>, with the speed c = √(gravity × depth). The page <a href="../waves/">Waves</a> is about this equation itself. In one step of length h, a wave must not travel further than about one column, or the numbers explode. For a grid in two directions the limit is h &lt; size / (√2 · c), and the program divides each picture into as many small steps as it needs.</p>
+    <div class="formulas">
+      <math display="block">
+        <mfrac><mrow><msup><mo>∂</mo><mn>2</mn></msup><mi>h</mi></mrow><mrow><mo>∂</mo><msup><mi>t</mi><mn>2</mn></msup></mrow></mfrac>
+        <mo>=</mo><mi>g</mi><mspace width="0.15em"/><mo>∇</mo><mo>⋅</mo>
+        <mrow><mo>(</mo><mo>(</mo><mi>h</mi><mo>−</mo><mi>b</mi><mo>)</mo><mspace width="0.15em"/><mo>∇</mo><mi>h</mi><mo>)</mo></mrow>
+      </math>
+      <math display="block">
+        <mi>c</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>z</mi><mo>)</mo><mo>=</mo><msqrt><mi>g</mi><mo>(</mo><mi>h</mi><mo>−</mo><mi>b</mi><mo>)</mo></msqrt>
+      </math>
+      <math display="block">
+        <mi>Δ</mi><mi>t</mi><mo>&lt;</mo><mfrac><mrow><mi>Δ</mi><mi>x</mi></mrow><mrow><msqrt><mn>2</mn></msqrt><mspace width="0.15em"/><mi>c</mi></mrow></mfrac><mo>,</mo>
+        <mspace width="1.5em"/>
+        <msub><mi>F</mi><mi>b</mi></msub><mo>=</mo><msub><mi>ρ</mi><mi>w</mi></msub><mspace width="0.15em"/><mi>g</mi><mspace width="0.15em"/><msub><mi>V</mi><mtext>sub</mtext></msub>
+      </math>
+      <dl class="symbols">
+        <div><dt><math><mi>h</mi></math></dt><dd>water surface height</dd></div>
+        <div><dt><math><mi>b</mi></math></dt><dd>bed elevation (0 flat)</dd></div>
+        <div><dt><math><mi>c</mi></math></dt><dd>local shallow-wave speed</dd></div>
+        <div><dt><math><msub><mi>V</mi><mtext>sub</mtext></msub></math></dt><dd>submerged ball volume</dd></div>
+      </dl>
+    </div>
+    <p>This is the <dfn>wave equation</dfn>, with the speed <math><mi>c</mi><mo>=</mo><msqrt><mi>g</mi><mi>d</mi></msqrt></math> where <math><mi>d</mi><mo>=</mo><mi>h</mi><mo>−</mo><mi>b</mi></math> is local water depth. Over a shoal or sloped beach, shallow water slows the wave crest while conserving exact volume across every interior edge. The page <a href="../waves/">Waves</a> covers this equation on its own. In one step, a wave must not cross more than about one column, or the numbers explode, so the program divides each frame into safe substeps.</p>
     <div class="columns">
       <div>
         <h3>The ball pushes the water</h3>

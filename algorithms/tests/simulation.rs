@@ -7,6 +7,7 @@ mod simulation {
     mod extremes;
     mod flesh;
     mod flip;
+    mod flip3;
     mod garment;
     mod hash_grid;
     mod height_field;
@@ -16,6 +17,7 @@ mod simulation {
     mod machine_contact;
     mod methods;
     mod mpm;
+    mod mpm3;
     mod particle_fluid;
     mod rod;
     mod rope;
