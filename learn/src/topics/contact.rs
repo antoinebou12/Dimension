@@ -8,7 +8,7 @@ use algorithms::fields::magnets::{
     Hand, Magnet, Magnets, Shape, Wall, dipole_force, gap, interaction,
 };
 use algorithms::mechanics::friction::{
-    Limit, Pulled, StickSlip, Surface, slip_angle, stopping_distance,
+    Limit, Puck, Pulled, StickSlip, Support, Surface, slip_angle, stopping_distance,
 };
 use algorithms::mechanics::stability::{Method, Net, Spring, exact_growth, region};
 use wasm_bindgen::prelude::*;
@@ -649,6 +649,34 @@ pub fn friction_track(
 #[wasm_bindgen(js_name = frictionStoppingDistance)]
 pub fn friction_stopping_distance(speed: f64, coefficient: f64) -> f64 {
     stopping_distance(speed, coefficient, GRAVITY)
+}
+
+/// Three pucks of 1 kg with a radius of 10 cm that turn in place, `time` seconds after they started with
+/// `start` radians per second. The first touches the floor with a point in the middle, the second with
+/// its whole face, and the third with its rim.
+///
+/// Five numbers for each: how far it has turned in radians, how fast it turns, the energy it has lost
+/// in joules, 1 if friction stops it or 0 if not, and the time of the stop in seconds.
+#[wasm_bindgen(js_name = frictionSpin)]
+pub fn friction_spin(friction: f64, start: f64, time: f64) -> Result<Vec<f64>, String> {
+    let friction = within(friction, 0.0, 3.0, "friction")?;
+    let start = within(start, -100.0, 100.0, "the spin")?;
+    let time = within(time, 0.0, 1000.0, "the time")?;
+    let mut numbers = Vec::with_capacity(15);
+    for support in [Support::Center, Support::Ring(0.0), Support::Ring(1.0)] {
+        let puck = Puck {
+            mass: 1.0,
+            radius: 0.1,
+            press: GRAVITY,
+            friction,
+            support,
+        };
+        let now = puck.spin(start, time).ok_or("this puck is not possible")?;
+        let stops = f64::from(u8::from(now.stop.is_some()));
+        let stop = now.stop.unwrap_or(0.0);
+        numbers.extend([now.angle, now.speed, now.lost, stops, stop]);
+    }
+    Ok(numbers)
 }
 
 /// The size of one step for `z = h λ`, for a method by its name. `exact` is the true solution.
