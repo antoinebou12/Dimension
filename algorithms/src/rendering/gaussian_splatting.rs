@@ -152,12 +152,10 @@ impl Camera {
     #[must_use]
     pub fn project(&self, point: [f32; 3]) -> Option<[f32; 2]> {
         let [x, y, z] = self.to_view(point);
-        (z > self.near).then(|| {
-            [
-                0.5 * self.width as f32 + self.focal * x / z,
-                0.5 * self.height as f32 + self.focal * y / z,
-            ]
-        })
+        (z > self.near).then_some([
+            0.5 * self.width as f32 + self.focal * x / z,
+            0.5 * self.height as f32 + self.focal * y / z,
+        ])
     }
 
     /// How far the pixel of a point moves if the point moves: the matrix J of the derivatives.
