@@ -22,6 +22,7 @@
     <div class="section-title">Storage</div>
     <h2><span class="badge">1</span> Column vs Row Major</h2>
     <p>Column-major: elements in same column are consecutive. mathlib uses column-major (like BLAS, Fortran, MATLAB). In matrix multiply and matvec, <strong>rows</strong> of A are used as dot-product vectors with columns of B or with v; <strong>columns</strong> of A are the vectors that get scaled and summed in A×v. Storage order does not change the math, only how the same numbers are laid out in a flat array.</p>
+    <div class="math-box"><math display="block"><msub><mtext>idx</mtext><mtext>col</mtext></msub><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo><mo>=</mo><mi>i</mi><mo>+</mo><mi>j</mi><mi>m</mi><mo>,</mo><mspace width="1.6em"/><msub><mtext>idx</mtext><mtext>row</mtext></msub><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo><mo>=</mo><mi>i</mi><mi>n</mi><mo>+</mo><mi>j</mi></math></div>
     <div class="example-selector" id="storage-examples"></div>
     <div class="plot-wrap storage-grid-wrap">
       <canvas id="canvas-storage" width="320" height="200" aria-label="Matrix storage layout"></canvas>
@@ -34,6 +35,7 @@
     <div class="section-title">Vectors</div>
     <h2><span class="badge">2</span> Vector add, dot, norm</h2>
     <p>Two vectors added in WASM. Dot product and norm (GPU-accelerated on native after init).</p>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">u</mi><mo>⋅</mo><mi mathvariant="bold">v</mi><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>u</mi><mi>i</mi></msub><msub><mi>v</mi><mi>i</mi></msub><mo>,</mo><mspace width="1.6em"/><msub><mrow><mo>‖</mo><mi mathvariant="bold">v</mi><mo>‖</mo></mrow><mn>2</mn></msub><mo>=</mo><msqrt><munder><mo>∑</mo><mi>i</mi></munder><msubsup><mi>v</mi><mi>i</mi><mn>2</mn></msubsup></msqrt></math></div>
     <div id="gpu-vector-status" class="gpu-status" style="display: none;"><span id="gpu-vector-backend">Backend: CPU</span></div>
     <div class="example-selector" id="vector-examples"></div>
     <div class="plot-wrap" id="vector-plot-wrap">
@@ -44,8 +46,9 @@
 
   <section class="section" id="sec-matrix">
     <div class="section-title">Matrices</div>
-    <h2><span class="badge">2</span> Matrix 2D (A × B)</h2>
+    <h2><span class="badge">3</span> Matrix 2D (A × B)</h2>
     <p>Two matrices; C = A × B. Column-major storage.</p>
+    <div class="math-box"><math display="block"><msub><mi>C</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo><munder><mo>∑</mo><mi>k</mi></munder><msub><mi>A</mi><mrow><mi>i</mi><mi>k</mi></mrow></msub><msub><mi>B</mi><mrow><mi>k</mi><mi>j</mi></mrow></msub></math></div>
     <div id="gpu-matrix-status" class="gpu-status" style="display: none;"><span id="gpu-matrix-backend">Backend: CPU</span> <button type="button" id="gpu-init-btn">Init GPU</button></div>
     <div class="example-selector" id="matrix-examples"></div>
     <div id="out-matrix">—</div>
@@ -54,7 +57,7 @@
 
   <section class="section" id="sec-matrix-large">
     <div class="section-title">Matrices</div>
-    <h2><span class="badge">2a</span> Large matrices: CPU against GPU</h2>
+    <h2><span class="badge">4</span> Large matrices: CPU against GPU</h2>
     <p>How long does A × B take with 64-bit and with 32-bit numbers, and on the graphics card? The time is the median of several runs.</p>
     <div class="mc-controls">
       <label for="large-matrix-size">Size</label>
@@ -70,7 +73,7 @@
 
   <section class="section" id="sec-vector-cpu-gpu">
     <div class="section-title">Vectors</div>
-    <h2><span class="badge">2b</span> Long vectors: CPU against GPU</h2>
+    <h2><span class="badge">5</span> Long vectors: CPU against GPU</h2>
     <p>Sending numbers to the graphics card and back takes time. How long must a vector be until that pays off?</p>
     <div class="mc-controls">
       <label for="vector-cpu-gpu-vec-size">Numbers per vector</label>
@@ -82,7 +85,7 @@
 
   <section class="section" id="sec-basic-f32">
     <div class="section-title">Basic f32 ops</div>
-    <h2><span class="badge">3</span> Add, scale, dot, matvec (f32)</h2>
+    <h2><span class="badge">6</span> Add, scale, dot, matvec (f32)</h2>
     <p>Element-wise add, scale, dot product, and matrix×vector using f32. When WebGPU is initialized, these run on it.</p>
     <div id="gpu-basic-f32-status" class="gpu-status" style="display: none;"><span id="gpu-basic-f32-backend">Backend: CPU</span></div>
     <div id="out-basic-f32" class="solver-text">—</div>
@@ -100,8 +103,9 @@
 
   <section class="section" id="sec-matrix-vector">
     <div class="section-title">Matrices</div>
-    <h2><span class="badge">3a</span> Matrix × Vector (A × v)</h2>
+    <h2><span class="badge">7</span> Matrix × Vector (A × v)</h2>
     <p>y = A × v. Vectors are column vectors.</p>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">y</mi><mo>=</mo><mi mathvariant="bold">A</mi><mi mathvariant="bold">v</mi><mo>=</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>v</mi><mi>j</mi></msub><mspace width="0.1em"/><msub><mi mathvariant="bold">a</mi><mi>j</mi></msub></math></div>
     <div class="example-selector" id="matrix-vector-examples"></div>
     <div id="out-matrix-vector">—</div>
     <div class="plot-wrap" id="matrix-vector-plot-wrap">
@@ -112,8 +116,9 @@
 
   <section class="section" id="sec-solve" data-topic="solving">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">3b</span> Solve Ax = b (general)</h2>
+    <h2><span class="badge">8</span> Solve Ax = b (general)</h2>
     <p>Square matrix A; solve Ax = b via LU (using <code>WasmMatrix.solve(b)</code>).</p>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">A</mi><mi mathvariant="bold">x</mi><mo>=</mo><mi mathvariant="bold">b</mi><mo>,</mo><mspace width="1.6em"/><mi>r</mi><mo>=</mo><msub><mrow><mo>‖</mo><mi mathvariant="bold">A</mi><mi mathvariant="bold">x</mi><mo>−</mo><mi mathvariant="bold">b</mi><mo>‖</mo></mrow><mn>2</mn></msub></math></div>
     <div class="example-selector" id="solve-examples"></div>
     <div class="solver-visual-wrap">
       <div id="out-solve" class="solver-matrices">—</div>
@@ -122,12 +127,25 @@
         <div class="plot-caption">Solution x</div>
       </div>
     </div>
+    <details class="panel" style="margin-top: 0.9rem;">
+      <summary>Edit your own 2×2 system Ax = b</summary>
+      <div class="custom-solve-grid">
+        <label>a<sub>00</sub><input type="number" step="0.5" value="3" id="cs-a00"></label>
+        <label>a<sub>01</sub><input type="number" step="0.5" value="1" id="cs-a01"></label>
+        <label>b<sub>0</sub><input type="number" step="0.5" value="5" id="cs-b0"></label>
+        <label>a<sub>10</sub><input type="number" step="0.5" value="1" id="cs-a10"></label>
+        <label>a<sub>11</sub><input type="number" step="0.5" value="2" id="cs-a11"></label>
+        <label>b<sub>1</sub><input type="number" step="0.5" value="5" id="cs-b1"></label>
+      </div>
+      <pre id="out-custom-solve">—</pre>
+    </details>
   </section>
 
   <section class="section" id="sec-cholesky" data-topic="solving">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">4</span> Cholesky solve</h2>
+    <h2><span class="badge">9</span> Cholesky solve</h2>
     <p>SPD matrix A, solve Ax = b via Cholesky; show L and solution x.</p>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">A</mi><mo>=</mo><mi mathvariant="bold">L</mi><msup><mi mathvariant="bold">L</mi><mo>⊤</mo></msup><mo>,</mo><mspace width="1.4em"/><mi mathvariant="bold">L</mi><mi mathvariant="bold">y</mi><mo>=</mo><mi mathvariant="bold">b</mi><mo>,</mo><mspace width="1.4em"/><msup><mi mathvariant="bold">L</mi><mo>⊤</mo></msup><mi mathvariant="bold">x</mi><mo>=</mo><mi mathvariant="bold">y</mi></math></div>
     <div class="example-selector" id="cholesky-examples"></div>
     <div class="solver-visual-wrap">
       <div id="out-cholesky" class="solver-matrices">—</div>
@@ -140,8 +158,9 @@
 
   <section class="section" id="sec-svd" data-topic="solving">
     <div class="section-title">Decompositions</div>
-    <h2><span class="badge">5</span> SVD</h2>
+    <h2><span class="badge">10</span> SVD</h2>
     <p>Economical SVD; singular values σ and U, V dimensions.</p>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">A</mi><mo>=</mo><mi mathvariant="bold">U</mi><mi mathvariant="bold">Σ</mi><msup><mi mathvariant="bold">V</mi><mo>⊤</mo></msup><mo>,</mo><mspace width="1.6em"/><mi>κ</mi><mo>(</mo><mi mathvariant="bold">A</mi><mo>)</mo><mo>=</mo><mfrac><msub><mi>σ</mi><mo>max</mo></msub><msub><mi>σ</mi><mo>min</mo></msub></mfrac></math></div>
     <div class="example-selector" id="svd-examples"></div>
     <div class="solver-visual-wrap">
       <div id="out-svd" class="solver-text">—</div>
@@ -154,8 +173,9 @@
 
   <section class="section" id="sec-lu" data-topic="solving">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">6</span> LU solve</h2>
+    <h2><span class="badge">11</span> LU solve</h2>
     <p>General square matrix A; solve Ax = b via LU decomposition.</p>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">P</mi><mi mathvariant="bold">A</mi><mo>=</mo><mi mathvariant="bold">L</mi><mi mathvariant="bold">U</mi><mo>,</mo><mspace width="1.6em"/><mi mathvariant="bold">L</mi><mi mathvariant="bold">y</mi><mo>=</mo><mi mathvariant="bold">P</mi><mi mathvariant="bold">b</mi><mo>,</mo><mspace width="1.4em"/><mi mathvariant="bold">U</mi><mi mathvariant="bold">x</mi><mo>=</mo><mi mathvariant="bold">y</mi></math></div>
     <div class="example-selector" id="lu-examples"></div>
     <div class="solver-visual-wrap">
       <div id="out-lu" class="solver-matrices">—</div>
@@ -168,8 +188,9 @@
 
   <section class="section" id="sec-damped" data-topic="solving">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">6a</span> Damped least squares</h2>
+    <h2><span class="badge">12</span> Damped least squares</h2>
     <p>Rectangular A (m×n); minimize ‖Ax − b‖² + λ²‖x‖². Use the slider to change λ².</p>
+    <div class="math-box"><math display="block"><munder><mo>min</mo><mi mathvariant="bold">x</mi></munder><mspace width="0.2em"/><msubsup><mrow><mo>‖</mo><mi mathvariant="bold">A</mi><mi mathvariant="bold">x</mi><mo>−</mo><mi mathvariant="bold">b</mi><mo>‖</mo></mrow><mn>2</mn><mn>2</mn></msubsup><mo>+</mo><msup><mi>λ</mi><mn>2</mn></msup><msubsup><mrow><mo>‖</mo><mi mathvariant="bold">x</mi><mo>‖</mo></mrow><mn>2</mn><mn>2</mn></msubsup><mspace width="0.8em"/><mo>⟺</mo><mspace width="0.8em"/><mo>(</mo><msup><mi mathvariant="bold">A</mi><mo>⊤</mo></msup><mi mathvariant="bold">A</mi><mo>+</mo><msup><mi>λ</mi><mn>2</mn></msup><mi mathvariant="bold">I</mi><mo>)</mo><mi mathvariant="bold">x</mi><mo>=</mo><msup><mi mathvariant="bold">A</mi><mo>⊤</mo></msup><mi mathvariant="bold">b</mi></math></div>
     <div class="example-selector" id="damped-examples"></div>
     <p>λ²: <input type="range" id="damped-lambda" min="0" max="100" value="1" step="0.1"> <span id="damped-lambda-value">1</span></p>
     <div class="solver-visual-wrap">
@@ -187,8 +208,9 @@
 
   <section class="section" id="sec-qr" data-topic="solving">
     <div class="section-title">Decompositions</div>
-    <h2><span class="badge">6b</span> QR decomposition</h2>
+    <h2><span class="badge">13</span> QR decomposition</h2>
     <p>A = Q R where Q has orthonormal columns and R is upper triangular. For least squares min ‖Ax − b‖.</p>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">A</mi><mo>=</mo><mi mathvariant="bold">Q</mi><mi mathvariant="bold">R</mi><mo>,</mo><mspace width="1.2em"/><msup><mi mathvariant="bold">Q</mi><mo>⊤</mo></msup><mi mathvariant="bold">Q</mi><mo>=</mo><mi mathvariant="bold">I</mi><mo>,</mo><mspace width="1.4em"/><mi mathvariant="bold">R</mi><mi mathvariant="bold">x</mi><mo>=</mo><msup><mi mathvariant="bold">Q</mi><mo>⊤</mo></msup><mi mathvariant="bold">b</mi></math></div>
     <div class="example-selector" id="qr-examples"></div>
     <div class="solver-visual-wrap">
       <div id="out-qr" class="solver-matrices">—</div>
@@ -201,7 +223,7 @@
 
   <section class="section" id="sec-sparse">
     <div class="section-title">Sparse</div>
-    <h2><span class="badge">7</span> Sparse formats (CSR, CCS, COO)</h2>
+    <h2><span class="badge">14</span> Sparse formats (CSR, CCS, COO)</h2>
     <p>For matrices with few non-zeros, sparse storage saves memory and can speed up operations. <strong>CSR</strong> (Compressed Sparse Row) stores <code>row_ptr</code> (start index per row), <code>col_ind</code> (column index of each entry), and <code>values</code>. <strong>CCS</strong> is column-wise; <strong>COO</strong> is a list of (row, col, value). mathlib provides CRS and other formats.</p>
     <div id="out-sparse-matrix" class="solver-matrices"></div>
     <div class="plot-wrap">

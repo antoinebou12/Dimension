@@ -99,6 +99,10 @@ pub struct Basin {
     /// Friction between neighbors in m²/s. It takes away short waves much faster than long ones, so
     /// that the surface does not stay rough.
     pub viscosity: f32,
+    /// Height of the solid bed below each column (0 for a flat basin floor).
+    pub floor: Vec<f32>,
+    // Whether any column has a nonzero bed height.
+    varied_floor: bool,
     // The speeds before the friction.
     old_speeds: Vec<f32>,
     // How much of each column the balls fill, now and one small step ago.
@@ -157,6 +161,8 @@ impl Basin {
             damping: 0.4,
             drag: 2.0,
             viscosity: 1e-3,
+            floor: vec![0.0; count],
+            varied_floor: false,
             old_speeds: vec![0.0; count],
             covered: vec![0.0; count],
             covered_before: vec![0.0; count],
@@ -210,15 +216,79 @@ impl Basin {
         }
     }
 
+    /// Sets the basin floor shape (`"flat"`, `"beach"`, or `"shoal"`) while keeping the water
+    /// surface calm at `self.depth` above the base level.
+    pub fn set_floor_profile(&mut self, kind: &str) {
+        let (cols, rows) = (self.columns, self.rows);
+        for row in 0..rows {
+            let v = (row as f32 + 0.5) / rows as f32;
+            for col in 0..cols {
+                let u = (col as f32 + 0.5) / cols as f32;
+                let h = match kind {
+                    "beach" => ((u - 0.35) / 0.65).clamp(0.0, 1.0) * (self.depth * 0.78),
+                    "shoal" => {
+                        let dx = (u - 0.58) / 0.22;
+                        let dz = (v - 0.5) / 0.28;
+                        let d2 = dx * dx + dz * dz;
+                        if d2 < 1.0 {
+                            (1.0 - d2) * (1.0 - d2) * (self.depth * 0.72)
+                        } else {
+                            0.0
+                        }
+                    }
+                    _ => 0.0,
+                };
+                let i = row * cols + col;
+                self.floor[i] = h;
+                self.heights[i] = self.depth.max(h + 0.04);
+                self.speeds[i] = 0.0;
+            }
+        }
+        self.varied_floor = kind == "beach" || kind == "shoal";
+        self.covered.fill(0.0);
+        self.covered_before.fill(0.0);
+    }
+
+    /// Launches a smooth plane wave from the `-x` wall without changing total water volume.
+    pub fn make_wave(&mut self, amplitude: f32) {
+        let cols = self.columns;
+        let width = (cols / 6).max(3) as f32;
+        let mut added = 0.0_f64;
+        for col in 0..cols {
+            let s = (1.0 - col as f32 / width).max(0.0);
+            let bump = amplitude * s * s;
+            for row in 0..self.rows {
+                self.heights[row * cols + col] += bump;
+                added += f64::from(bump);
+            }
+        }
+        let mean = (added / self.heights.len() as f64) as f32;
+        for h in &mut self.heights {
+            *h -= mean;
+        }
+    }
+
     /// Lets each column fall towards the average of its four neighbors.
     fn move_waves(&mut self, step: f32) {
-        let pull = (self.wave_speed() / self.spacing).powi(2) * step;
-        add_flow(
-            &self.heights,
-            &mut self.speeds,
-            [self.columns, self.rows],
-            pull,
-        );
+        if self.varied_floor {
+            add_variable_flow(
+                &self.heights,
+                &self.floor,
+                &mut self.speeds,
+                [self.columns, self.rows],
+                self.gravity,
+                self.spacing,
+                step,
+            );
+        } else {
+            let pull = (self.wave_speed() / self.spacing).powi(2) * step;
+            add_flow(
+                &self.heights,
+                &mut self.speeds,
+                [self.columns, self.rows],
+                pull,
+            );
+        }
         // More than 1/8 would turn the shortest waves around instead of calming them.
         let share = (self.viscosity * step / (self.spacing * self.spacing)).min(0.125);
         self.old_speeds.copy_from_slice(&self.speeds);
@@ -266,7 +336,15 @@ impl Basin {
         self.keep_balls_apart();
         let walls = [self.columns, self.rows].map(|count| count as f32 * self.spacing);
         for ball in &mut self.balls {
-            for (k, wall) in [(0, walls[0]), (1, f32::INFINITY), (2, walls[1])] {
+            let bx = ((ball.position[0] / self.spacing) as usize).min(self.columns - 1);
+            let bz = ((ball.position[2] / self.spacing) as usize).min(self.rows - 1);
+            let bed = self.floor[bz * self.columns + bx];
+            let lo_y = bed + ball.radius;
+            if ball.position[1] < lo_y {
+                ball.position[1] = lo_y;
+                ball.velocity[1] *= -0.3;
+            }
+            for (k, wall) in [(0, walls[0]), (2, walls[1])] {
                 let inside = ball.position[k].min(wall - ball.radius).max(ball.radius);
                 if inside != ball.position[k] {
                     ball.position[k] = inside;
@@ -308,9 +386,10 @@ impl Basin {
     /// The volume of the water in cubic meters. It is what the columns hold, without the balls.
     #[must_use]
     pub fn volume(&self) -> f32 {
-        let columns = self.heights.iter().zip(&self.covered);
-        // Many small numbers add up to a large one, which needs more digits than an `f32` has.
-        let sum: f64 = columns.map(|(h, c)| f64::from(*h) - f64::from(*c)).sum();
+        let mut sum = 0.0_f64;
+        for ((&h, &f), &c) in self.heights.iter().zip(&self.floor).zip(&self.covered) {
+            sum += f64::from(h) - f64::from(f) - f64::from(c);
+        }
         sum as f32 * self.spacing * self.spacing
     }
 
@@ -355,6 +434,42 @@ fn add_flow(values: &[f32], out: &mut [f32], [columns, rows]: [usize; 2], scale:
         }
         for (out, three) in out[1..].iter_mut().zip(here.windows(3)) {
             *out += scale * (three[0] + three[2] - 2.0 * three[1]);
+        }
+    }
+}
+
+/// Flux-conserving wave acceleration with spatially varying bed height `floor`.
+///
+/// Each interior edge uses the average water depth `d` on its two sides so waves slow down over
+/// shallow shoals and beaches while preserving exact total water volume.
+fn add_variable_flow(
+    heights: &[f32],
+    floor: &[f32],
+    out: &mut [f32],
+    [columns, rows]: [usize; 2],
+    gravity: f32,
+    spacing: f32,
+    step: f32,
+) {
+    let base = gravity * step / (spacing * spacing);
+    for row in 0..rows {
+        let row_off = row * columns;
+        for col in 0..columns {
+            let i = row_off + col;
+            if col + 1 < columns {
+                let j = i + 1;
+                let d_edge = (0.5 * ((heights[i] - floor[i]) + (heights[j] - floor[j]))).max(0.02);
+                let flux = base * d_edge * (heights[j] - heights[i]);
+                out[i] += flux;
+                out[j] -= flux;
+            }
+            if row + 1 < rows {
+                let j = i + columns;
+                let d_edge = (0.5 * ((heights[i] - floor[i]) + (heights[j] - floor[j]))).max(0.02);
+                let flux = base * d_edge * (heights[j] - heights[i]);
+                out[i] += flux;
+                out[j] -= flux;
+            }
         }
     }
 }

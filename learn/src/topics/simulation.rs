@@ -2,11 +2,13 @@
 
 mod cloth;
 mod flip;
+mod flip3;
 mod fluid;
 mod height_field;
 mod joints;
 mod methods;
 mod mpm;
+mod mpm3;
 mod particles;
 mod rod;
 mod rope;

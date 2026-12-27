@@ -283,11 +283,21 @@ textarea, .text-field { width: 100%; resize: vertical; }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0 0 0.75rem; font-size: 0.82rem; color: var(--muted); }
 .examples button { font: inherit; padding: 0.2rem 0.6rem; min-height: 1.8rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 1rem; cursor: pointer; }
 .examples button:hover { border-color: var(--accent0); }
-.formulas { margin: 0.75rem 0; padding: 0.6rem 0.9rem; background: var(--bg); border-radius: 6px; }
-.formula { overflow-x: auto; padding: 0.2rem 0; font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 1.05rem; line-height: 1.7; color: var(--text); }
+.formulas { margin: 0.75rem 0; padding: 0.75rem 1.05rem; background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent0); border-radius: 6px; }
+.formula { overflow-x: auto; padding: 0.25rem 0; font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif; font-size: 1.05rem; line-height: 1.7; color: var(--text); }
 .formula.live { font-variant-numeric: tabular-nums; }
 .formula.live, .symbols { border-top: 1px solid var(--border); }
 .formula sub, .formula sup { line-height: 0; }
+math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif; font-size: 1.08em; color: var(--text); }
+math[display="block"] { margin: 0.4rem 0; overflow-x: auto; max-width: 100%; padding: 0.15rem 0; }
+.formulas.explained { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 1.2rem; align-items: center; }
+.formulas.explained .formula { padding: 0.2rem 0; }
+.formulas.explained > div:not(.formula) { font-size: 0.88rem; color: var(--muted); }
+@media (max-width: 44rem) {
+  .formulas.explained { grid-template-columns: minmax(0, 1fr); gap: 0.1rem 0; }
+  .formulas.explained > div:not(.formula) { margin-bottom: 0.45rem; }
+  math { font-size: 0.98em; }
+}
 .fraction { position: relative; display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.35; white-space: nowrap; margin: 0.15rem 0.15rem; }
 .fraction > i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .fraction > :first-child { border-bottom: 1px solid currentColor; padding: 0 0.3rem; }

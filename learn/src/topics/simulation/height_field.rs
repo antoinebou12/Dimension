@@ -133,6 +133,29 @@ impl BasinLab {
         check_index("ball", ball, self.basin.balls.len())?;
         Ok(self.basin.sunk_depth(ball))
     }
+
+    /// Sets the basin floor shape (`"flat"`, `"beach"`, or `"shoal"`).
+    #[wasm_bindgen(js_name = setFloor)]
+    pub fn set_floor(&mut self, kind: &str) {
+        self.basin.set_floor_profile(kind);
+    }
+
+    /// Floor elevation of each column.
+    pub fn floor(&self) -> Vec<f32> {
+        self.basin.floor.clone()
+    }
+
+    /// Sets wave damping rate per second.
+    #[wasm_bindgen(js_name = setDamping)]
+    pub fn set_damping(&mut self, damping: f32) {
+        self.basin.damping = damping.clamp(0.0, 4.0);
+    }
+
+    /// Launches a plane wave from the `-x` wall without changing water volume.
+    #[wasm_bindgen(js_name = makeWave)]
+    pub fn make_wave(&mut self, amplitude: f32) {
+        self.basin.make_wave(amplitude.clamp(-0.2, 0.25));
+    }
 }
 
 /// The depth from Archimedes' law.

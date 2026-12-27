@@ -1,6 +1,8 @@
-//! The WASM module behind the pages that explain one algorithm each.
+//! Browser WebAssembly demo bindings for the interactive pages under `learn/wasm-demo`.
 //!
-//! It re-exports the JavaScript classes of [`collision`], [`physics`], [`kinematics`] and
+//! For reusable pure-Rust implementations without WebAssembly or browser dependencies, use the
+//! `algorithms` crate directly (plus `collision`, `physics`, `kinematics`, and `geometry`).
+//! This crate re-exports the JavaScript classes of [`collision`], [`physics`], [`kinematics`] and
 //! [`geometry`], binds the functions of [`algorithms`] by topic, and adds what only a visualizer
 //! needs: the order in which a query visits a tree, slices through a distance field, or a
 //! soft-body step that runs one iteration at a time.

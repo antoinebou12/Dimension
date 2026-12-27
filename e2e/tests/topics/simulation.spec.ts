@@ -37,6 +37,7 @@ demos({
   'kernels-neighbors': 'kernels',
   'kernels-dam': 'kernels',
   flip: 'flip',
+  'flip-3d': 'flip',
   tearing: 'tearing',
   'tearing-thread': 'tearing',
   'tearing-split': 'tearing',
@@ -369,6 +370,21 @@ test('flip: the water keeps its volume only if crowded cells push', async ({ pag
   expect(await value(read('mix-cells'))).toBeGreaterThan(800);
   await demo.getByLabel('Push out of crowded cells').uncheck();
   await expect.poll(() => value(read('mix-cells')), { timeout: 30_000 }).toBeLessThan(750);
+});
+
+test('flip-3d: 3D tank runs, keeps wet cells, and responds to splash button', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'flip', 'flip-3d');
+  await expect.poll(() => value(read('cells')), { timeout: 15_000 }).toBeGreaterThan(100);
+  await demo.getByRole('button', { name: 'Drop a splash' }).click();
+  await expect.poll(() => value(read('speed'))).toBeGreaterThan(0.2);
+});
+
+test('height-field: shoal floor and send a wave run without NaN', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'height-field');
+  await set(demo.getByLabel('Floor'), 'shoal');
+  await demo.getByRole('button', { name: 'Send a wave' }).click();
+  await page.waitForTimeout(600);
+  expect(await value(read('volume'))).toBeGreaterThan(1000);
 });
 
 test('cloth-verlet: XPBD matches Hooke while Verlet stiffens with rounds', async ({ page }) => {

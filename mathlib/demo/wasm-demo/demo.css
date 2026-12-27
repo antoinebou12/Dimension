@@ -950,3 +950,51 @@ pre,
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+/* Shared LaTeX-style MathML formatting across mathlib and learn pages. */
+math {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif;
+  font-size: 1.08em;
+  color: var(--text);
+}
+math[display="block"] {
+  margin: 0.35rem 0;
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 0.15rem 0;
+}
+.math-box {
+  margin: 0.65rem 0 0.85rem;
+  padding: 0.6rem 0.95rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent0);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+.custom-solve-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 5.2rem));
+  gap: 0.4rem 0.65rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+.custom-solve-grid label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.custom-solve-grid input {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.2rem 0.45rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+@media (max-width: 40rem) {
+  math { font-size: 0.96em; }
+}

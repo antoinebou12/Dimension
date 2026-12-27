@@ -18,7 +18,11 @@ const centimeters = (x) => `${(100 * x).toFixed(1)} cm`;
 export function mount(root, { BasinLab, floatingDepth }) {
   const canvas = stage(root, "A basin of water with floating balls. Stir the water or move a ball with the pointer. Drag beside the basin to turn the view.", "tall");
   const bar = controls(root);
+  const floorSel = bar.select("Floor", [["flat", "Flat"], ["beach", "Sloped beach"], ["shoal", "Submerged shoal"]], "flat", () => applyFloor());
   const density = bar.slider("Density of the next ball", { min: 0.05, max: 3, step: 0.05, value: 0.3, format: (v) => `${digits(v)} × water` });
+  const dampCtrl = bar.slider("Damping", { min: 0.05, max: 1.5, step: 0.05, value: 0.4, format: (v) => `${digits(v, 2)}` }, () => lab?.setDamping(dampCtrl.value));
+  const rainCtrl = bar.toggle("Rain", false);
+  bar.button("Send a wave", () => lab?.makeWave(0.08));
   const drop = bar.button("Drop a ball", () => add(density.value));
   bar.button("Start again", () => restart());
   const numbers = readouts(root, { columns: "Columns of water", volume: "Volume of water", speed: "Speed of long waves", time: "Computing time for a picture" });
@@ -30,16 +34,25 @@ export function mount(root, { BasinLab, floatingDepth }) {
   let lab = null;
   let balls = [];
   let held = null;
+  let rainTick = 0;
+
+  function applyFloor() {
+    if (!lab) return;
+    lab.setFloor(floorSel.value);
+    lab.setDamping(dampCtrl.value);
+  }
 
   function restart() {
     lab?.free();
-    lab = new BasinLab(CELLS, CELLS, SPACING, DEPTH, 0.4);
+    lab = new BasinLab(CELLS, CELLS, SPACING, DEPTH, dampCtrl.value);
+    lab.setFloor(floorSel.value);
     // The first ball is the hand that stirs. Without a pointer, it waits far above the water.
     lab.addBall(0, 9, 0, HAND, 1);
     lab.place(0, SIZE / 2, 9, SIZE / 2);
     balls = [null];
     rows.replaceChildren();
     held = null;
+    rainTick = 0;
     watch.value = 0;
     [0.15, 0.5, 0.9, 2.5].forEach(add);
     numbers.set({ columns: (CELLS * CELLS).toLocaleString("en-US"), speed: `${digits(lab.waveSpeed())} m/s` });
@@ -125,38 +138,101 @@ export function mount(root, { BasinLab, floatingDepth }) {
         held = null;
       }
     }
+    if (rainCtrl.checked) {
+      rainTick += 1;
+      if (rainTick % 14 === 0) {
+        const rx = 0.2 + Math.random() * (SIZE - 0.4);
+        const rz = 0.2 + Math.random() * (SIZE - 0.4);
+        lab.raise(rx, rz, 0.08, 0.06, SPACING);
+      }
+    }
     watch.run(() => lab.step(FRAME));
   }
 
   function draw() {
     const heights = lab.heights();
+    const beds = lab.floor();
     const flat = lab.balls();
+    const hasBed = floorSel.value !== "flat";
     view.clear();
     const n = CELLS / COARSE;
     const side = SIZE / n;
     // The height at the corners of the picture, and at the walls the height of the last column.
-    const height = (i, j) => {
+    const sample = (arr, i, j) => {
       const [x, z] = [i, j].map((k) => Math.max(0, Math.min(CELLS - 1, k * COARSE)));
-      return heights[z * CELLS + x];
+      return arr[z * CELLS + x];
     };
+    const height = (i, j) => sample(heights, i, j);
+    const bed = (i, j) => sample(beds, i, j);
     const corner = (i, j) => [i * side, height(i, j), j * side];
     const projected = [];
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) projected.push(view.project(corner(i, j)));
 
     const base = [[0, 0, 0], [SIZE, 0, 0], [SIZE, 0, SIZE], [0, 0, SIZE]];
     view.polygon(base, { fill: mix(colors.stage, colors.s1, 0.35), stroke: colors.shape, lift: -1e3 });
+
+    // Render sandy submerged shoal or beach bed beneath the water when enabled.
+    if (hasBed) {
+      const bedProj = [];
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) bedProj.push(view.project([i * side, bed(i, j), j * side]));
+      const stepB = 2;
+      for (let j = 0; j < n; j += stepB) {
+        for (let i = 0; i < n; i += stepB) {
+          const j1 = Math.min(n, j + stepB);
+          const i1 = Math.min(n, i + stepB);
+          const b00 = bed(i, j);
+          const b10 = bed(i1, j);
+          const b01 = bed(i, j1);
+          const b11 = bed(i1, j1);
+          const hAvg = (b00 + b10 + b01 + b11) * 0.25;
+          if (hAvg < 0.005) continue;
+          const sx = (b10 - b00) / (stepB * side);
+          const sz = (b01 - b00) / (stepB * side);
+          const lit = (LIGHT[1] - LIGHT[0] * sx - LIGHT[2] * sz) / Math.hypot(sx, 1, sz);
+          const sand = mix("#c9b086", "#8d734b", Math.min(1, Math.max(0, 1.0 - lit * 0.85)));
+          const pts = [bedProj[j * (n + 1) + i], bedProj[j * (n + 1) + i1], bedProj[j1 * (n + 1) + i1], bedProj[j1 * (n + 1) + i]];
+          view.push((pts[0][2] + pts[2][2]) / 2 - 400, (c) => {
+            c.beginPath();
+            c.moveTo(pts[0][0], pts[0][1]);
+            for (let k = 1; k < 4; k++) c.lineTo(pts[k][0], pts[k][1]);
+            c.closePath();
+            c.fillStyle = sand;
+            c.fill();
+          });
+        }
+      }
+    }
+
+    // Subtle caustics + underwater shadows under balls on the basin floor.
+    for (let i = 1; i < balls.length; i++) {
+      const bx = flat[3 * i];
+      const bz = flat[3 * i + 2];
+      const br = balls[i].radius * 0.9;
+      const bFloor = bed(Math.round(bx / side), Math.round(bz / side));
+      const shadowPts = [];
+      for (let a = 0; a < 10; a++) {
+        const ang = (a / 10) * Math.PI * 2;
+        shadowPts.push([bx + Math.cos(ang) * br, bFloor + 0.004, bz + Math.sin(ang) * br]);
+      }
+      view.polygon(shadowPts, { fill: fade("#0b192c", 0.22), lift: -350 });
+    }
+
     const surface = Array.from({ length: SHADES }, (_, i) => {
       const t = i / (SHADES - 1);
-      return fade(t < 0.5 ? mix(colors.s1, "#000000", 0.45 * (1 - 2 * t)) : mix(colors.s1, "#ffffff", 0.75 * (2 * t - 1)), 0.78);
+      return fade(t < 0.5 ? mix(colors.s1, "#000000", 0.45 * (1 - 2 * t)) : mix(colors.s1, "#ffffff", 0.82 * (2 * t - 1)), hasBed ? 0.62 : 0.78);
     });
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const corners = [j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i].map((k) => projected[k]);
         const slopeX = (height(i + 1, j) + height(i + 1, j + 1) - height(i, j) - height(i, j + 1)) / (2 * side);
         const slopeZ = (height(i, j + 1) + height(i + 1, j + 1) - height(i, j) - height(i + 1, j)) / (2 * side);
-        // Light on the slope, compared to the light on calm water.
-        const lit = (LIGHT[1] - LIGHT[0] * slopeX - LIGHT[2] * slopeZ) / Math.hypot(slopeX, 1, slopeZ) - LIGHT[1];
-        const fill = surface[Math.max(0, Math.min(SHADES - 1, Math.round((0.5 + 1.6 * lit) * (SHADES - 1))))];
+        const curv = height(i - 1, j) + height(i + 1, j) + height(i, j - 1) + height(i, j + 1) - 4 * height(i, j);
+        // Light on the slope plus crisp specular sun glint and focused crest caustics.
+        const normLen = Math.hypot(slopeX, 1, slopeZ);
+        const lit = (LIGHT[1] - LIGHT[0] * slopeX - LIGHT[2] * slopeZ) / normLen - LIGHT[1];
+        const glint = Math.max(0, 0.22 - Math.abs(slopeX * 0.6 + slopeZ * 0.4 - 0.14)) * 2.1;
+        const caustic = Math.max(-0.08, Math.min(0.14, -curv * 4.2));
+        const fill = surface[Math.max(0, Math.min(SHADES - 1, Math.round((0.5 + 1.65 * lit + caustic + glint * 0.18) * (SHADES - 1))))];
         view.push((corners[0][2] + corners[2][2]) / 2, (c) => {
           c.beginPath();
           c.moveTo(corners[0][0], corners[0][1]);

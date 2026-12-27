@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { demos, drawn, number, openDemo, set, snapshot } from '../pages';
 
-demos({ mpm: 'mpm', 'mpm-step': 'mpm', 'mpm-law': 'mpm' });
+demos({ mpm: 'mpm', 'mpm-3d': 'mpm', 'mpm-step': 'mpm', 'mpm-law': 'mpm' });
 
 test('mpm: every scene has particles, and stiffer materials need more steps', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'mpm');
@@ -57,4 +57,14 @@ test('mpm-law: jelly remembers its size, and snow forgets it', async ({ page }) 
   expect(water.stress).toBeLessThan(0);
   await set(width, '1.1');
   expect(number(await read('stress').textContent())).toBeCloseTo(0, 1);
+});
+
+test('mpm-3d: switches 3D scenes and steps particles cleanly', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'mpm', 'mpm-3d');
+  await expect.poll(async () => number((await read('count').textContent())!.replaceAll(',', ''))).toBeGreaterThan(200);
+  for (const name of ['Snowball', 'Sand tower', 'Toothpaste']) {
+    await demo.getByRole('button', { name, exact: true }).click();
+    await drawn(page);
+    expect(number((await read('count').textContent())!.replaceAll(',', '')), name).toBeGreaterThan(100);
+  }
 });
