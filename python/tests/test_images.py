@@ -49,6 +49,23 @@ class Rendering(unittest.TestCase):
         b = rendering.fill_triangle([(4, 0), (4, 4), (0, 4)], 4, 4)
         self.assertEqual(sorted(a + b), [(x, y) for x in range(4) for y in range(4)])
 
+    def test_the_nearest_blob_covers_the_others(self):
+        def blob(z, color):
+            return (0, 0, z), (0.3, 0.3, 0.3), (1, 0, 0, 0), color, 1.0
+
+        # The camera is at z = 5. The red blob is closer to it, but comes first in the list.
+        blobs = [blob(1, (1, 0, 0)), blob(-1, (0, 0, 1))]
+        photo = rendering.draw_blobs(blobs, 65, 65, yaw=0, pitch=0)
+        self.assertEqual(len(photo), 65 * 65 * 3)
+        middle = 3 * (32 * 65 + 32)
+        red, _, blue = photo[middle : middle + 3]
+        self.assertGreater(red, 240)
+        self.assertLess(blue, 15)
+        self.assertEqual(photo[:3], bytes([255, 255, 255]))
+        self.assertGreater(len(rendering.island()), 5000)
+        with self.assertRaises(ValueError):
+            rendering.draw_blobs([blob(float("nan"), (1, 0, 0))], 8, 8)
+
     def test_glass_reflects_four_percent(self):
         self.assertAlmostEqual(rendering.fresnel(1.0, 1 / 1.5), 0.04)
 

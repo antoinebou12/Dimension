@@ -16,6 +16,7 @@ mod meshes;
 mod networks;
 mod numerical;
 mod rendering;
+mod simulation;
 mod sound;
 mod structures;
 
@@ -53,6 +54,8 @@ mod dimension {
     use numerical::numerical;
     #[pymodule_export]
     use rendering::rendering;
+    #[pymodule_export]
+    use simulation::simulation;
     #[pymodule_export]
     use sound::sound;
     #[pymodule_export]

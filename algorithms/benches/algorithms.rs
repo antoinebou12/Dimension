@@ -2,6 +2,7 @@
 
 use algorithms::chance::Pcg32;
 use algorithms::chance::pagerank::Web;
+use algorithms::clustering::kmeans::kmeans;
 use algorithms::distributed::sha256;
 use algorithms::fields::diffusion::{ConjugateGradient, POISSON, Plate};
 use algorithms::fields::waves::Tank;
@@ -10,7 +11,12 @@ use algorithms::images::picture::lighthouse;
 use algorithms::language::language_model::{LanguageModel, Shape, Trainer};
 use algorithms::language::tokenizer::Tokenizer;
 use algorithms::networks::routing::{Prefix, RoutingTable};
+use algorithms::rendering::gaussian_splatting::{Camera, Renderer, Style};
 use algorithms::rendering::path_tracing::{Film, Settings, cornell_box};
+use algorithms::rendering::splat_scene::island;
+use algorithms::simulation::cloth::Cloth;
+use algorithms::simulation::flip::FlipWater;
+use algorithms::simulation::stable_fluids::Fluid;
 use algorithms::structures::b_plus_tree::BPlusTree;
 use algorithms::structures::compression::{huffman, lz77};
 use algorithms::structures::morton::{encode_2d, hilbert_encode};
@@ -123,10 +129,46 @@ fn fields(c: &mut Criterion) {
     });
 }
 
+fn simulation(c: &mut Criterion) {
+    // Each step is one frame of a film with 60 pictures per second.
+    const FRAME: f32 = 1.0 / 60.0;
+    let mut group = c.benchmark_group("one frame");
+    let mut cloth = Cloth::sheet(50, 50, 0.02, 0.2);
+    cloth.pin(0);
+    cloth.self_collision = true;
+    group.bench_function("cloth of 2500 particles", |b| b.iter(|| cloth.step(FRAME)));
+
+    let mut smoke = Fluid::tunnel(200, 100, 0.01, 1.5);
+    group.bench_function("smoke in 200 x 100 cells", |b| {
+        b.iter(|| smoke.step(FRAME, 40));
+    });
+
+    let mut water = FlipWater::new(100, 60, 0.02);
+    water.fill([0.02, 0.02], [0.8, 1.0]);
+    group.bench_function("splashing water in 100 x 60 cells", |b| {
+        b.iter(|| water.step(FRAME, 40));
+    });
+}
+
+fn data(c: &mut Criterion) {
+    let mut random = Pcg32::new(1);
+    let points: Vec<f64> = (0..200_000).map(|_| random.unit()).collect();
+    c.bench_function("16 groups in 100000 points with k-means", |b| {
+        b.iter(|| kmeans(black_box(&points), 2, 16, &mut Pcg32::new(1)));
+    });
+}
+
 fn pictures(c: &mut Criterion) {
     let photo = lighthouse(256, 192);
     c.bench_function("JPEG with 256 x 192 pixels", |b| {
         b.iter(|| encode(black_box(&photo), 256, 192, 75, ColorDetail::Quarter));
+    });
+
+    let blobs = island();
+    let camera = Camera::orbit([0.0, 0.6, 0.0], 7.0, [0.5, 0.4], 1.7, [640, 320]);
+    let mut renderer = Renderer::default();
+    c.bench_function("Gaussian splats with 640 x 320 pixels", |b| {
+        b.iter(|| renderer.draw(black_box(&blobs), &camera, Style::default()));
     });
 
     let (scene, camera) = cornell_box();
@@ -171,6 +213,6 @@ fn language(c: &mut Criterion) {
 }
 
 criterion_group!(
-    benches, structures, bytes, networks, fields, pictures, language
+    benches, structures, bytes, networks, fields, simulation, data, pictures, language
 );
 criterion_main!(benches);

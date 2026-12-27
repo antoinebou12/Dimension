@@ -1,4 +1,5 @@
 use crate::convert::{Callback, Numbers, Table, grid, invalid, require};
+use algorithms::mechanics::adhesion::NormalAdhesion;
 use algorithms::mechanics::friction::{Limit, Surface};
 use algorithms::mechanics::integrators::DormandPrince;
 use algorithms::mechanics::stability::Method;
@@ -108,6 +109,16 @@ pub mod mechanics {
             sliding: Limit::ellipse(sliding[0], sliding[1]),
         };
         Ok(surface.step(velocity, pull, press, step).velocity)
+    }
+
+    /// The force with which glue pulls at each of the `gaps` between two surfaces.
+    ///
+    /// It grows up to `strength` at the gap `peak`, gets weaker after that, and is 0 from the gap
+    /// `reach` on, where the glue has let go.
+    #[pyfunction]
+    fn glue_force(gaps: Numbers, strength: f64, peak: f64, reach: f64) -> PyResult<Vec<f64>> {
+        let glue = NormalAdhesion::new(peak, reach, strength, 1.0).map_err(invalid)?;
+        Ok(gaps.0.iter().map(|&gap| glue.force(gap)).collect())
     }
 
     /// The volume in mm³ that a body loses when something rubs on it (Archard, 1953): coefficient

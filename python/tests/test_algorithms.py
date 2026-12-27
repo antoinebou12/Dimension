@@ -93,6 +93,13 @@ class Mechanics(unittest.TestCase):
         with self.assertRaises(ValueError):
             mechanics.slide((1, 0), (0, 0), 10, 0.01, (-0.3, 0.3))
 
+    def test_glue_pulls_up_to_a_limit(self):
+        forces = mechanics.glue_force([0, 0.05, 0.1, 0.2, 0.3, 1], strength=8, peak=0.1, reach=0.3)
+        for force, expected in zip(forces, [0, 4, 8, 4, 0, 0]):
+            self.assertAlmostEqual(force, expected)
+        with self.assertRaises(ValueError):
+            mechanics.glue_force([0], strength=8, peak=0.3, reach=0.1)
+
     def test_wear_follows_the_law_and_loses_nothing(self):
         soft, hard = (200, 1e-3, 0.5), (800, 1e-3, 0.5)
         pair = mechanics.Rubbing([[0.0] * 4] * 4, (12, 6), 1.0, 10.0, soft, hard)

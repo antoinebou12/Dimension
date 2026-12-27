@@ -1,7 +1,11 @@
 use crate::convert::require;
+use algorithms::rendering::gaussian_splatting::{Blob, Camera, Renderer, Style};
 use algorithms::rendering::path_tracing::{self, Film, Settings, cornell_box};
-use algorithms::rendering::{line, rasterizer};
+use algorithms::rendering::{line, rasterizer, splat_scene};
 use pyo3::prelude::*;
+
+/// Center, size along its three axes, turn as a quaternion w, x, y, z, color, and opacity.
+type PlainBlob = ([f32; 3], [f32; 3], [f32; 4], [f32; 3], f32);
 
 /// From shapes and light to pixels.
 #[pymodule]
@@ -40,6 +44,71 @@ pub mod rendering {
             };
             (0..pixels).flat_map(color).collect()
         }))
+    }
+
+    /// Draws soft blobs over white, from the farthest to the nearest (3D Gaussian splatting).
+    ///
+    /// A blob is a tuple of its center (x, y, z), its size along its three axes, its turn as a
+    /// quaternion (w, x, y, z), its color from 0 to 1, and its opacity. The camera looks at `target`
+    /// from a `distance`, and `yaw` and `pitch` turn it around, in radians. Returns red, green and
+    /// blue bytes, row by row from the top.
+    #[pyfunction]
+    #[pyo3(signature = (blobs, width, height, target=[0.0; 3], distance=5.0, yaw=0.5, pitch=0.4, focal=1.5))]
+    #[expect(clippy::too_many_arguments, reason = "they have names in Python")]
+    fn draw_blobs(
+        blobs: Vec<PlainBlob>,
+        width: u16,
+        height: u16,
+        target: [f32; 3],
+        distance: f32,
+        yaw: f32,
+        pitch: f32,
+        focal: f32,
+    ) -> PyResult<Vec<u8>> {
+        require(
+            distance > 0.0 && focal > 0.0,
+            "distance and focal must be more than 0",
+        )?;
+        let finite = |(center, size, turn, color, opacity): &PlainBlob| {
+            let mut all = center
+                .iter()
+                .chain(size)
+                .chain(turn)
+                .chain(color)
+                .chain([opacity]);
+            all.all(|v| v.is_finite())
+        };
+        require(
+            blobs.iter().all(finite),
+            "all numbers of a blob must be finite",
+        )?;
+        let blobs: Vec<Blob> = blobs
+            .into_iter()
+            .map(|(center, size, turn, color, opacity)| Blob {
+                center,
+                size,
+                turn,
+                color,
+                opacity,
+            })
+            .collect();
+        let picture = [width.into(), height.into()];
+        let camera = Camera::orbit(target, distance, [yaw, pitch], focal, picture);
+        let mut renderer = Renderer::default();
+        renderer.draw(&blobs, &camera, Style::default());
+        let pixels = renderer.pixels().iter();
+        // What the blobs let through shows the white behind them.
+        let bytes = pixels.flat_map(|&[r, g, b, open]| {
+            [r, g, b].map(|v| ((v + open).clamp(0.0, 1.0) * 255.0).round() as u8)
+        });
+        Ok(bytes.collect())
+    }
+
+    /// The blobs of a small island with a tree, a house and a pond, for `draw_blobs`.
+    #[pyfunction]
+    fn island() -> Vec<PlainBlob> {
+        let plain = |b: Blob| (b.center, b.size, b.turn, b.color, b.opacity);
+        splat_scene::island().into_iter().map(plain).collect()
     }
 
     /// The pixels (x, y) of a line between two pixels (Bresenham).

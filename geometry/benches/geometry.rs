@@ -1,10 +1,12 @@
 //! Benchmarks for geometry operations.
 
 use criterion::{criterion_group, criterion_main, Criterion};
+use geometry::exact::exact_boolean;
+use geometry::geodesic::{HeatMethod, SurfacePoint};
 use geometry::{
     csg_difference, flood_fill, isosurface, loose_parts, marching_cubes, remesh_isotropic,
-    smooth_cotangent, smooth_implicit, smooth_uniform, split_by_plane, voxelize_mesh, InsideTest,
-    TetMesh, TriMesh,
+    smooth_cotangent, smooth_implicit, smooth_uniform, split_by_plane, voxelize_mesh, CsgOp,
+    InsideTest, TetMesh, TriMesh,
 };
 use std::hint::black_box;
 
@@ -68,6 +70,16 @@ fn algorithms(c: &mut Criterion) {
         b.iter(|| TetMesh::tetrahedralize_surface(&ball, [24; 3], 0.05).unwrap());
     });
 
+    let tube = TriMesh::torus(1.0, 0.4, 128, 48);
+    c.bench_function("distances/prepare 12k triangles", |b| {
+        b.iter(|| HeatMethod::new(&tube).unwrap())
+    });
+    let method = HeatMethod::new(&tube).unwrap();
+    let start = SurfacePoint::at_vertex(&tube, 0).unwrap();
+    c.bench_function("distances/from one point on 12k triangles", |b| {
+        b.iter(|| method.distances(&[start]).unwrap())
+    });
+
     let cube = TriMesh::cuboid([0.8; 3]);
     let ring = TriMesh::torus(0.8, 0.3, 64, 32);
     let other = ring.map_positions(|[x, y, z]| [x + 0.4, -z, y]);
@@ -76,6 +88,9 @@ fn algorithms(c: &mut Criterion) {
     });
     c.bench_function("cut/two 4k rings", |b| {
         b.iter(|| csg_difference(&ring, &other).unwrap())
+    });
+    c.bench_function("cut/two 4k rings with whole numbers", |b| {
+        b.iter(|| exact_boolean(&ring, &other, CsgOp::Difference).unwrap())
     });
     c.bench_function("cut/flat, 4k ring and its loose parts", |b| {
         b.iter(|| {

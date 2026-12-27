@@ -44,11 +44,12 @@ One build works for Python 3.11 and all later versions.
 | `language` | `LetterModel`, `SearchIndex`, `TextClassifier`, `Tokenizer`, `edit_distance`, `suggest`, `word_vectors` |
 | `learning` | `dbscan`, `gaussian_mixture`, `kmeans`, `pca` |
 | `linear` | `cholesky`, `determinant`, `least_squares`, `linear_program`, `multiply`, `pseudoinverse`, `qr`, `solve`, `svd` |
-| `mechanics` | `Rubbing`, `archard`, `largest_step`, `slide`, `solve_ode`, `truss_forces` |
+| `mechanics` | `Rubbing`, `archard`, `glue_force`, `largest_step`, `slide`, `solve_ode`, `truss_forces` |
 | `meshes` | `combine`, `distances`, `path`, `volume` |
 | `networks` | `RoutingTable`, `block_hash`, `crc32`, `internet_checksum`, `merkle_root`, `mine`, `parse_packet`, `sha256` |
 | `numerical` | `derivative`, `integrate`, `root` |
-| `rendering` | `draw_line`, `fill_triangle`, `fresnel`, `trace_room` |
+| `rendering` | `draw_blobs`, `draw_line`, `fill_triangle`, `fresnel`, `island`, `trace_room` |
+| `simulation` | `Cloth`, `Smoke`, `Springs`, `Water`, `WetCloth` |
 | `sound` | `alias`, `band_pass`, `high_pass`, `low_pass`, `sine` |
 | `structures` | `BPlusTree`, `BloomFilter`, `entropy`, `find`, `fnv1a`, `hilbert_decode`, `hilbert_encode`, `huffman_decode`, `huffman_encode`, `lz77_decode`, `lz77_encode`, `morton_decode`, `morton_encode`, `radix_sort`, `run_length_decode`, `run_length_encode` |
 
