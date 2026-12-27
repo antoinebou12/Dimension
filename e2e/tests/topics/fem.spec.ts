@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
-import { demos, drawn, number, openDemo, set } from '../pages';
+import { demos, drawn, number, openDemo, set, settled } from '../pages';
 
 demos({ fem: 'fem', 'fem-mesh': 'fem' });
 
@@ -32,8 +32,19 @@ test('fem: the bar follows the hand and comes back', async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 5 });
   await expect.poll(tip).toBeGreaterThan(50);
+  // The end comes to rest between its old place and the pointer, and the spring of the hand, with
+  // 1 N for 4.5 mm, pulls it the rest of the way.
+  const rest = await settled(tip);
+  expect(rest).toBeGreaterThan(50);
+  expect(rest).toBeLessThan(60);
+  const force = async () => Number(await demo.getByLabel('Force down').inputValue());
+  expect(await force()).toBeCloseTo((70 - rest) / 4.5, 0);
+  // It keeps its force when the pointer lets go, so nothing moves.
+  const held = await force();
   await page.mouse.up();
-  expect(Number(await demo.getByLabel('Force down').inputValue())).toBeGreaterThan(2);
+  await page.waitForTimeout(500);
+  expect(await force()).toBe(held);
+  expect(Math.abs((await tip()) - rest)).toBeLessThan(1.5);
 });
 
 test('fem: a click picks a triangle, and the upper side is pulled', async ({ page }) => {
