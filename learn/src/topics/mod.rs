@@ -32,6 +32,7 @@ pub mod gaussians;
 pub mod genetic;
 pub mod gradient_descent;
 pub mod grain_size;
+pub mod graphs;
 pub mod hidden_markov;
 pub mod images;
 pub mod inverse_rendering;

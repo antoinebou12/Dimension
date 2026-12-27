@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: Ways in any direction</title>
+  <meta name="description" content="Zeta* finds the shortest way in any direction on a grid. An ellipse around the start and the goal tells where to look, and many small ellipses save even more work.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: Ways in any direction</h1>
+  <p class="subtitle">How do you find a way that does not turn in steps of 45 degrees? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Draw a map</div>
+    <h2><span class="badge">1</span> Look only inside of an ellipse</h2>
+    <p><a href="../astar/">A*</a> walks from square to square, so its ways zigzag. The real shortest way is like a rope that somebody pulls tight. It is straight, and it only bends at corners of walls. <dfn>Zeta*</dfn>, published in 2026, finds exactly this way. It draws an ellipse around the start and the goal, and looks for corners only inside of it. If there is no way in there, the ellipse grows.</p>
+    <p><dfn>Nested ellipses</dfn> is our own change of it. Each corner that was reached gets a small ellipse of its own. Paint walls, or drag the start and the goal, and compare them.</p>
+    <div class="demo" data-demo="any-angle"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Side by side</div>
+    <h2><span class="badge">2</span> Four searches on one map</h2>
+    <p>Theta* from 2007 is A* with one more idea: each spot tries to skip the one before it and go straight. That is simple and almost always good, but some ways are a little too long. If a way is longer than the best one, its text is red.</p>
+    <div class="demo" data-demo="any-angle-rules"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A race</div>
+    <h2><span class="badge">3</span> When is it faster?</h2>
+    <p>This map has 200 × 200 squares. Your browser measures all four searches. In rooms and open places, there are few corners, and both searches with ellipses are quick. Between dense rocks, there are thousands of corners. There, plain A* wins, but its ways are longer.</p>
+    <div class="demo" data-demo="any-angle-race"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A string and two nails</h2>
+    <p>Put two nails into a board, tie a loose string to both, and pull it tight with a pencil. The pencil draws an ellipse. For all points on it, the way to one nail plus the way to the other one is as long as the string. For points outside, it is longer.</p>
+    <p>Now the nails are the start <var>s</var> and the goal <var>t</var>. Any way over a point <var>p</var> is at least as long as the straight lines from <var>s</var> to <var>p</var> and from <var>p</var> to <var>t</var>. So a way of length <var>L</var> cannot leave the ellipse</p>
+    <div class="formulas">
+      <div class="formula">|<var>s</var> − <var>p</var>| + |<var>p</var> − <var>t</var>| ≤ <var>L</var></div>
+    </div>
+    <p>Zeta* uses that in turns with A*:</p>
+    <ol>
+      <li>Take the corner with the smallest <var>f</var> = <var>g</var> + <var>h</var> from the list, but do not go there yet. <var>g</var> is the way so far, and <var>h</var> the straight line to the goal.</li>
+      <li>Let the ellipse grow until its string is <var>f</var> long. For each corner that is new inside, look around and connect it to all corners that it sees.</li>
+      <li>If no new corner made a shorter way, go to the corner from the list. If it is the goal, stop.</li>
+      <li>Go on with step 1.</li>
+    </ol>
+    <p>Looking around is like a lamp. Its light goes from row to row, and walls make it narrower.</p>
+
+    <h3>Nested ellipses</h3>
+    <p>The large ellipse also contains corners that nobody can reach cheaply. But as soon as the search is at a corner <var>n</var>, it knows more. It already walked <var>g</var>, so only <var>L</var> − <var>g</var> is left of the string:</p>
+    <div class="formulas">
+      <div class="formula">|<var>n</var> − <var>p</var>| + |<var>p</var> − <var>t</var>| ≤ <var>L</var> − <var>g</var>(<var>n</var>)</div>
+    </div>
+    <p>This is an ellipse, too, with <var>n</var> instead of the start. It is never outside of the large one, because the way from <var>s</var> to <var>p</var> over <var>n</var> is not shorter than the straight line. At first it is very thin. If the search does not find a way in there, it puts the corner back into the list with a string that is a bit longer. Only corners with a chance get a larger one. And it looks only in directions in which the rope stays tight around the corner.</p>
+    <p>This is not always less work. On a small map with a few long walls, the large ellipse needs fewer checks, because it looks around once at each corner. A nested one looks again each time that it grows. It pays off on large maps and between many rocks.</p>
+    <p>On random maps, both searches always found the same lengths as a slow search that connects all corners with all others.</p>
+
+    <h3>What is left out</h3>
+    <p>The authors of Zeta* have two versions. This is the simple one, in which new corners look for old ones. In their tests, the other version was about ten times faster. We did not build that one, so we cannot say whether nested ellipses beat it. Another fast and exact search is Anya, which moves whole intervals of a row instead of corners. And here, the walker is a point. A robot needs walls that are thicker by its radius.</p>
+    <p>No grid? Then <a href="../informed-trees/">trees that grow in an ellipse</a> can help.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::any_angle</code> with <code>Walls</code>, <code>Method</code> and <code>Step</code></p>
+    <ul class="sources">
+      <li>Y. Zou and C. Borst, <a href="https://arxiv.org/abs/2607.00065">Optimal any-angle path planning in static and dynamic environments</a>, 2026, about Zeta*</li>
+      <li>Y. Zou and C. Borst, <a href="https://doi.org/10.24963/ijcai.2024/754">Zeta*-SIPP: Improved Time-Optimal Any-Angle Safe-Interval Path Planning</a>, 2024, an earlier version for places where others move</li>
+      <li>K. Daniel, A. Nash, S. Koenig and A. Felner, <a href="https://doi.org/10.1613/jair.2994">Theta*: Any-Angle Path Planning on Grids</a>, 2010</li>
+      <li>D. Harabor, A. Grastien, D. Öz and V. Aksakalli, <a href="https://doi.org/10.1613/jair.5007">Optimal Any-Angle Pathfinding In Practice</a>, 2016, about Anya</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

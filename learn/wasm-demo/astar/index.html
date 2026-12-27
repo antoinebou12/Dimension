@@ -58,7 +58,7 @@
     <p>If the guess counts <var>w</var> times, the way costs at most <var>w</var> times as much as the best one. Games often accept that, because the search gets much faster.</p>
 
     <h3>What is left out</h3>
-    <p>Maps with roads use far better guesses and prepare a lot before the first question. If the map changes while a robot moves, D* Lite repairs the old search instead of starting again. You find it and other searches on the page about <a href="../../mathlib/graph/#sec-grid-pathfinding">paths in a grid</a>.</p>
+    <p>Each step here goes to a neighbor, so the ways zigzag. Searches with ellipses find the <a href="../any-angle/">shortest way in any direction</a>, and <a href="../jump-points/">jump point search</a> crosses open ground without stopping. Maps with roads <a href="../road-maps/">prepare a lot</a> before the first question. If the map changes while a robot moves, D* Lite repairs the old search instead of starting again. You find it and other searches on the page about <a href="../../mathlib/graph/#sec-grid-pathfinding">paths in a grid</a>.</p>
   </section>
 
   <section class="section">

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphs: Groups of friends</title>
+  <meta name="description" content="The Louvain method finds groups in a network by moving one person after the other. It also finds groups where there are none.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Graphs: Groups of friends</h1>
+  <p class="subtitle">Who belongs together, if you only know who knows whom? <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A karate club</div>
+    <h2><span class="badge">1</span> Everybody goes to their friends</h2>
+    <p>From 1970 to 1972, Wayne Zachary watched a karate club and wrote down who was friends with whom. Then the trainer and the head of the club fell out, and the club split. Can you see the groups only from the friendships?</p>
+    <p>The <dfn>Louvain method</dfn> starts with 34 groups of one person. One after the other changes to the group of a friend, if that makes the groups better. When nobody wants to move, each group becomes one large person, and it starts again.</p>
+    <div class="demo" data-demo="communities"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A test</div>
+    <h2><span class="badge">2</span> Does it find what is there?</h2>
+    <p>Here are four hidden groups, A to D. Each person has about eight friends, and you choose how many of them are in other groups. Move the slider to the right, until the groups are gone. The search still finds some. So always ask whether groups that a computer found mean anything.</p>
+    <div class="demo" data-demo="communities-test"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Better than chance</h2>
+    <p>Many friendships inside of the groups are good. But then one single group with everybody would be the best. So compare with chance. Say everybody keeps the number of their friends, but the friends are drawn at random. If two people have <var>k</var> and <var>l</var> friends and there are <var>m</var> friendships in total, they are friends about <var>k</var> · <var>l</var> / 2<var>m</var> times. The <dfn>modularity</dfn> of the groups is</p>
+    <div class="formulas">
+      <div class="formula"><var>Q</var> = (friendships inside − what chance gives inside) / <var>m</var></div>
+    </div>
+    <p>It is 0 for one single group, and close to 1 for many groups without any friendship between them. Nobody can compute the best groups of a large network. But it is easy to say how much one move changes <var>Q</var>. That only needs the friends of the person who moves, so the method works for networks with many millions of people.</p>
+    <h3>How fine?</h3>
+    <p>Say you count chance more, for example twice. Then large groups cost more, and you get more, smaller ones. There is no right number. It depends on what you want to know.</p>
+    <h3>The picture</h3>
+    <p>All people push each other away, and friends pull each other together like springs. At first, they may move far, and then less and less. That is how the picture comes about. It does not know the groups.</p>
+
+    <h3>What is left out</h3>
+    <p>Modularity does not see small groups in a very large network, because chance gives almost nothing between them, so even one friendship seems to be a lot. And Louvain can leave a group behind that is not even connected. The newer Leiden method repairs that.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::graphs::communities</code> with <code>modularity</code> and <code>louvain</code>, and <code>algorithms::graphs::layout</code></p>
+    <ul class="sources">
+      <li>V. D. Blondel, J.-L. Guillaume, R. Lambiotte and E. Lefebvre, <a href="https://arxiv.org/abs/0803.0476">Fast unfolding of communities in large networks</a>, 2008</li>
+      <li>W. W. Zachary, <a href="https://doi.org/10.1086/jar.33.4.3629752">An Information Flow Model for Conflict and Fission in Small Groups</a>, 1977, about the karate club</li>
+      <li>V. A. Traag, L. Waltman and N. J. van Eck, <a href="https://arxiv.org/abs/1810.08473">From Louvain to Leiden: guaranteeing well-connected communities</a>, 2019</li>
+      <li>S. Fortunato and M. Barthélemy, <a href="https://arxiv.org/abs/physics/0607100">Resolution limit in community detection</a>, 2007</li>
+      <li>T. M. J. Fruchterman and E. M. Reingold, <a href="https://doi.org/10.1002/spe.4380211102">Graph drawing by force-directed placement</a>, 1991, about the picture</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
