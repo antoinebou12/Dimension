@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Projected Gauss-Seidel</title>
+  <meta name="description" content="Move one unknown at a time and stop at walls, and find the contact forces in a stack of boxes as game engines do, with PGS.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Projected Gauss-Seidel</h1>
+  <p class="subtitle">How do games find the forces in a stack of boxes? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> One number at a time, up to the wall</h2>
+    <p>Here is a bowl with two walls: neither <var>x</var> nor <var>y</var> may be negative. We look for the lowest allowed point. <dfn>Gauss-Seidel</dfn> makes it simple. Hold <var>y</var> and move <var>x</var> to the lowest point on its line. Then hold <var>x</var> and move <var>y</var>, and repeat. <dfn>Projected</dfn> means: if a number wants to go through a wall, it stops there.</p>
+    <div class="demo" data-demo="pgs"></div>
+    <p>A tempting shortcut is to ignore the walls, find the bottom of the bowl, and move it back to the closest allowed point. The small orange dot shows where that ends, and it is usually wrong. As soon as one number stops at a wall, the best place for the other one changes.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">What it is good for</div>
+    <h2><span class="badge">2</span> A stack of boxes</h2>
+    <p>Boxes on the ground push against each other, and the forces must be just strong enough that no box sinks into the next one. A contact can push, but it cannot pull, so each force has a wall at 0. That is a bowl with one unknown for each contact, and most physics engines in games solve it with this method.</p>
+    <div class="demo" data-demo="pgs-stack"></div>
+    <p>Things to try:</p>
+    <ul>
+      <li>Change the order. At first, only the lowest contact notices that something falls. From the ground up, the news reaches the top in a single sweep. From the top down, it climbs by one box per sweep. In the long run, both orders are equally fast.</li>
+      <li>Make the top box heavy. The method needs many more sweeps now. That is why heavy things on light ones look soft in games.</li>
+      <li>Turn on “Start from the last answer” and change a weight a little. The search needs far fewer sweeps. In a game, the forces hardly change from one picture to the next, so this helps each time. It is called a <dfn>warm start</dfn>.</li>
+      <li>Raise the overshoot to 1.7. Going too far on purpose is much faster here: 13 sweeps in place of 114 for eight equal boxes.</li>
+      <li>Pull on the top box with more than its weight. Its contact lets go, and its force is exactly 0.</li>
+    </ul>
+    <p>A real engine adds friction, turning boxes and many contacts per box. The page about <a href="../solvers/">rigid solvers</a> compares three ways to do that.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One line of code</h2>
+    <p>The bowl is ½ <var>x</var>·<var>Ax</var> − <var>b</var>·<var>x</var>, with a lower and an upper limit for each number. A sweep does this for each <var>i</var>, one after the other:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>x<sub>i</sub></var> ← clamp(<var>x<sub>i</sub></var> + <var>ω</var> (<var>b<sub>i</sub></var> − Σ<sub><var>j</var></sub> <var>A<sub>ij</sub> x<sub>j</sub></var>) / <var>A<sub>ii</sub></var>, &nbsp; low<sub><var>i</var></sub>, high<sub><var>i</var></sub>)</div>
+      <div>The bracket is what is still missing in equation <var>i</var>. The overshoot <var>ω</var> is 1, or something below 2.</div>
+    </div>
+    <p>Each move goes to the lowest point on a line, so the value never gets worse. The bowl needs only one lowest allowed point, and then the sweeps get there from any start. No matrix is inverted, and there is no length of a step to choose.</p>
+    <p>At the end, each number is in one of two cases. Either it is free, and then its slope is 0. Or it is at a wall, and then the slope pushes against the wall. For a contact this reads: either there is a force, and then the boxes touch, or they come apart, and then the force is 0. Mathematicians call this a <dfn>linear complementarity problem</dfn>.</p>
+    <p>If all numbers move at the same time with the old values, the method is named after Jacobi. It is easy to split between many processors, but slower, and with three unknowns or more it can even run away. Without walls, <a href="../conjugate-gradient/">conjugate gradient</a> is usually much faster than both.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::pgs</code> with <code>Bounded</code> (<code>relax</code>, <code>sweep</code>, <code>move_all</code>, <code>solve</code>, <code>error</code>) and <code>stack</code>. The engine of the crate <code>physics</code> uses the same idea with turning boxes and friction in its rigid solver.</p>
+    <ul class="sources">
+      <li>E. Catto, <a href="https://box2d.org/files/ErinCatto_IterativeDynamics_GDC2005.pdf">Iterative Dynamics with Temporal Coherence</a>, 2005, for contacts and warm starts</li>
+      <li>R. W. Cottle, J.-S. Pang and R. E. Stone, <a href="https://doi.org/10.1137/1.9780898719000">The Linear Complementarity Problem</a>, 1992, printed again in 2009</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -284,6 +284,59 @@ pub fn student_quantile(chance: f64, degrees: f64) -> f64 {
     t
 }
 
+/// The chance that the sum of `degrees` squared standard normal numbers is at most `x`.
+///
+/// This is the chi-square distribution. It tells whether counts are further away from what one
+/// expects than luck explains.
+///
+/// # Examples
+///
+/// ```
+/// use algorithms::chance::distributions::chi_square_cdf;
+///
+/// // The table of every textbook: with one degree of freedom, 95% lie below 3.841.
+/// assert!((chi_square_cdf(3.841, 1.0) - 0.95).abs() < 1e-4);
+/// ```
+#[must_use]
+pub fn chi_square_cdf(x: f64, degrees: f64) -> f64 {
+    if x.is_nan() || degrees.is_nan() || degrees <= 0.0 {
+        return f64::NAN;
+    }
+    if x <= 0.0 || x == f64::INFINITY {
+        return f64::from(x > 0.0);
+    }
+    // This is the regularized incomplete gamma function P(a, z).
+    let (a, z) = (0.5 * degrees, 0.5 * x);
+    let front = (a * z.ln() - z - ln_gamma(a)).exp();
+    if z < a + 1.0 {
+        // To the left of the middle, a sum gets small quickly.
+        let mut term = 1.0 / a;
+        let mut sum = term;
+        let mut n = a;
+        while term > 1e-17 * sum {
+            n += 1.0;
+            term *= z / n;
+            sum += term;
+        }
+        return (front * sum).min(1.0);
+    }
+    // To the right, a continued fraction gives the rest, from the outside in (Lentz, 1976).
+    let mut b = z + 1.0 - a;
+    let (mut c, mut d) = (f64::INFINITY, 1.0 / b);
+    let mut value = d;
+    for n in 1..10_000 {
+        let part = f64::from(n) * (a - f64::from(n));
+        b += 2.0;
+        d = 1.0 / (b + part * d);
+        c = b + part / c;
+        value *= c * d;
+        if (c * d - 1.0).abs() <= 1e-16 {
+            break;
+        }
+    }
+    1.0 - front * value
+}
+
 /// The logarithm of the gamma function for `x` > 0, with the nine numbers of Lanczos for g = 7.
 /// Γ(n) = (n − 1)!, and the function also has values in between.
 fn ln_gamma(x: f64) -> f64 {

@@ -96,3 +96,31 @@ fn samplers_handle_the_edges() {
     assert_eq!(binomial(&mut random, 9, 1.0), 9);
     assert!((0..1000).all(|_| binomial(&mut random, 7, 0.6) <= 7));
 }
+
+#[test]
+fn chi_square_matches_its_exact_formulas_and_the_table_of_nist() {
+    for x in [1e-3, 0.3, 1.0, 2.5, 7.0, 40.0] {
+        // The square of one normal number, and a formula for two, four and six of them.
+        let one = 2.0 * normal_cdf(f64::sqrt(x)) - 1.0;
+        let half = 0.5 * x;
+        let rest = f64::exp(-half);
+        assert!((chi_square_cdf(x, 1.0) - one).abs() < 1e-13);
+        assert!((chi_square_cdf(x, 2.0) - (1.0 - rest)).abs() < 1e-13);
+        let four = 1.0 - rest * (1.0 + half);
+        assert!((chi_square_cdf(x, 4.0) - four).abs() < 1e-13);
+        let six = 1.0 - rest * (1.0 + half + 0.5 * half * half);
+        assert!((chi_square_cdf(x, 6.0) - six).abs() < 1e-13);
+    }
+    // NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6.7.4.
+    for (degrees, chance, x) in [
+        (3.0, 0.95, 7.815),
+        (10.0, 0.99, 23.209),
+        (30.0, 0.05, 18.493),
+        (100.0, 0.95, 124.342),
+    ] {
+        assert!((chi_square_cdf(x, degrees) - chance).abs() < 1e-4);
+    }
+    assert_eq!(chi_square_cdf(0.0, 3.0), 0.0);
+    assert_eq!(chi_square_cdf(f64::INFINITY, 3.0), 1.0);
+    assert!(chi_square_cdf(1.0, 0.0).is_nan());
+}

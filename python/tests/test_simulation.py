@@ -75,6 +75,19 @@ class Fluids(unittest.TestCase):
         self.assertGreater(max(x for x, _ in after), 1.5)
         self.assertTrue(all(0 < x < 2 and 0 < y < 1 for x, y in after))
 
+    def test_two_drops_become_one(self):
+        drops = simulation.Drops(48, 32)
+        drops.add_drop((14, 16), 7, (0.05, 0))
+        drops.add_drop((34, 16), 7, (-0.05, 0))
+        before = drops.density()
+        self.assertLess(before[16][24], 1)
+        drops.step(300)
+        after = drops.density()
+        self.assertGreater(after[16][24], 1)
+        self.assertAlmostEqual(sum(map(sum, after)) / sum(map(sum, before)), 1, places=3)
+        with self.assertRaises(ValueError):
+            drops.add_drop((16, 16), 7, (1, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

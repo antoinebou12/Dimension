@@ -3,6 +3,7 @@
 mod simulation {
     mod capsules;
     mod cloth;
+    mod drops;
     mod extremes;
     mod flesh;
     mod flip;

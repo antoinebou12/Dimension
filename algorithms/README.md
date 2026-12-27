@@ -118,6 +118,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Jelly, snow, sand, paste and water with the material point method (MPM) | [`mpm`](src/simulation/mpm.rs) | [mpm](https://antoinebou12.github.io/Dimension/learn/mpm/) |
 | Flow of thick liquids in layers, and balls that sink | [`viscosity`](src/simulation/viscosity.rs) | [viscosity](https://antoinebou12.github.io/Dimension/learn/viscosity/) |
 | Clothes sewn from flat pieces, with a constant matrix and conjugate gradients | [`garment`](src/simulation/garment.rs), [`pattern`](src/simulation/garment/pattern.rs), [`form`](src/simulation/garment/form.rs) | [sewn-clothes](https://antoinebou12.github.io/Dimension/learn/sewn-clothes/) |
+| Drops and thin tubes: lattice Boltzmann with surface tension | [`drops`](src/simulation/drops.rs) | [drops](https://antoinebou12.github.io/Dimension/learn/drops/) |
 
 **Fields and waves** (`fields`)
 
@@ -137,6 +138,9 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Intervals, t-test, line fit | [`statistics`](src/chance/statistics.rs), [`distributions`](src/chance/distributions.rs) | [statistics](https://antoinebou12.github.io/Dimension/learn/statistics/) |
 | The bell curve in one, two and three dimensions | [`gaussian`](src/chance/gaussian.rs) | [gaussian](https://antoinebou12.github.io/Dimension/learn/gaussian/) |
 | Markov chains and Metropolis sampling | [`markov`](src/chance/markov.rs), [`metropolis`](src/chance/metropolis.rs) | [markov](https://antoinebou12.github.io/Dimension/learn/markov/) |
+| Chains that end: average time and where they stop | [`absorbing`](src/chance/absorbing.rs) | [absorbing](https://antoinebou12.github.io/Dimension/learn/absorbing/) |
+| Hidden Markov models: forward-backward, Viterbi, Baum-Welch | [`hidden_markov`](src/chance/hidden_markov.rs) | [hidden-markov](https://antoinebou12.github.io/Dimension/learn/hidden-markov/) |
+| Finding a memory in data, and guessing the next choice | [`memory`](src/chance/memory.rs) | [memory](https://antoinebou12.github.io/Dimension/learn/memory/) |
 | PageRank | [`pagerank`](src/chance/pagerank.rs) | [pagerank](https://antoinebou12.github.io/Dimension/learn/pagerank/) |
 | Random numbers (PCG) | [`random`](src/chance/random.rs) |  |
 | Kalman filter for any number of values | [`kalman`](src/chance/kalman.rs) | [kalman](https://antoinebou12.github.io/Dimension/learn/kalman/) |
@@ -147,6 +151,9 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Gradient descent, momentum and Adam | [`descent`](src/optimization/descent.rs), [`landscape`](src/optimization/landscape.rs) | [gradient-descent](https://antoinebou12.github.io/Dimension/learn/gradient-descent/) |
 | Newton's method, a safe version, and BFGS | [`newton`](src/optimization/newton.rs) | [newton](https://antoinebou12.github.io/Dimension/learn/newton/) |
+| Conjugate gradient | [`conjugate_gradient`](src/optimization/conjugate_gradient.rs) | [conjugate-gradient](https://antoinebou12.github.io/Dimension/learn/conjugate-gradient/) |
+| Proximal gradient and the lasso | [`proximal`](src/optimization/proximal.rs) | [proximal](https://antoinebou12.github.io/Dimension/learn/proximal/) |
+| Projected Gauss-Seidel, and forces in a stack of boxes | [`pgs`](src/optimization/pgs.rs) | [pgs](https://antoinebou12.github.io/Dimension/learn/pgs/) |
 | Simulated annealing for round trips, and the exact best tour | [`annealing`](src/optimization/annealing.rs) | [annealing](https://antoinebou12.github.io/Dimension/learn/annealing/) |
 | Tabu search for machines in rooms, and the exact best plan | [`tabu`](src/optimization/tabu.rs) | [tabu-search](https://antoinebou12.github.io/Dimension/learn/tabu-search/) |
 | Ant colony for round trips, and ants on two ways | [`ant_colony`](src/optimization/ant_colony.rs) | [ant-colony](https://antoinebou12.github.io/Dimension/learn/ant-colony/) |
