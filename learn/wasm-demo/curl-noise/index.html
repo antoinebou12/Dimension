@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signals and noise: Curl noise</title>
+  <meta name="description" content="How noise becomes a flow that never piles up: swirls along the lines of a landscape, a comparison with random directions, and smoke around a ball in 3D.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Signals and noise: Curl noise</h1>
+  <p class="subtitle">How does smoke swirl without a simulation? <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Seen from above</div>
+    <h2><span class="badge">1</span> Walk around the hills</h2>
+    <p>Smoke needs a flow that looks random and still behaves like air. Take <a href="../noise-kinds/">noise</a> as a landscape of hills and valleys. Now let each particle walk sideways on the slope, so that it never goes up or down. It runs around a hill in one direction and around a valley in the other. These are the swirls.</p>
+    <p>The thin lines connect places of the same height, and the orange particles follow them. Add layers for smaller swirls on top of the large ones. Then let the hills change, and the paths start to mix.</p>
+    <div class="demo" data-demo="curl-noise"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Why not just random directions?</div>
+    <h2><span class="badge">2</span> The particles pile up</h2>
+    <p>The obvious way is to take one noise for the speed to the right and a second one for the speed up. Both squares start with the same 4096 particles, spread by chance. On the left, more flows into some places than out of them. Within a few seconds the smoke shrinks to thin threads.</p>
+    <p>On the right, as much flows out of every place as flows in. The particles move just as wildly, but they stay spread out. The chart counts how many small squares have become empty.</p>
+    <div class="demo" data-demo="curl-noise-pile"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In space</div>
+    <h2><span class="badge">3</span> Smoke around a ball</h2>
+    <p>The same idea works in space, with three noises instead of one. The colors show from which row of nozzles the smoke comes. Drag the ball into the smoke, and turn the picture by dragging next to it. Set the swirls to 0 to see the steady wind alone.</p>
+    <p>Nothing here solves the equations of a fluid. Each particle asks a formula for its speed, and no particle knows about the others. That is why thousands of them are cheap, also in games and films.</p>
+    <div class="demo" data-demo="curl-noise-ball"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A quarter turn away from downhill</h2>
+    <p>The slope of the landscape <var>ψ</var> points uphill. A quarter turn makes it point along the line of equal height:</p>
+    <div class="formulas">
+      <div class="formula"><b>v</b> = ( <span class="fraction"><span>∂<var>ψ</var></span><span>∂<var>y</var></span></span> , − <span class="fraction"><span>∂<var>ψ</var></span><span>∂<var>x</var></span></span> )</div>
+    </div>
+    <p>How much more flows out of a place than into it is called the <dfn>divergence</dfn>. For this flow it is ∂²<var>ψ</var>/∂<var>x</var>∂<var>y</var> − ∂²<var>ψ</var>/∂<var>y</var>∂<var>x</var>. Both parts are the same number, so the result is zero at every place, no matter what the noise looks like.</p>
+    <p>In space, three noises form a vector <b>Ψ</b>, and its <dfn>curl</dfn> is the flow. The curl measures how a field turns, and it never has a divergence either:</p>
+    <div class="formulas">
+      <div class="formula"><b>v</b> = ∇ × <b>Ψ</b></div>
+    </div>
+
+    <h3>Around the ball</h3>
+    <p>Smoke must not blow into the ball. It would be wrong to just slow it down there, because then it would pile up in front of the surface. The paper changes the landscape instead. Close to the ball, the part of <b>Ψ</b> that lies along the surface fades out, and the part that points straight away from it stays. The curl of the result runs only along the surface. The steady wind needs no noise: there is an exact formula for a flow without friction around a ball.</p>
+
+    <h3>What is left out</h3>
+    <p>This is a flow that somebody made up, and it knows no physics. A real wind leaves swirls behind the ball, warm smoke rises, and swirls push each other. The page about <a href="../stable-fluids/">stable fluids</a> solves the real equations on a grid. Particles also need small steps. This program takes the speed from the middle of each step, and moves a particle back to the surface if a step still ends inside of the ball.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::curl_noise</code> with <code>Flow::flat</code>, <code>Flow::space</code>, <code>Flow::around</code> and <code>Ball::wind</code>. <code>perlin</code> gives the noise together with its slope, and <code>advance</code> moves a particle</p>
+    <ul class="sources">
+      <li>R. Bridson, J. Hourihan and M. Nordenstam, <a href="https://doi.org/10.1145/1276377.1276435">Curl-noise for procedural fluid flow</a>, 2007</li>
+      <li>K. Perlin, <a href="https://doi.org/10.1145/566654.566636">Improving Noise</a>, 2002, the noise in space</li>
+      <li><a href="https://en.wikipedia.org/wiki/Potential_flow">Potential flow</a> on Wikipedia, the steady wind without friction</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

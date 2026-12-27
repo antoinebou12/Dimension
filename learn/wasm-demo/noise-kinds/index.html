@@ -20,7 +20,7 @@
     <div class="section-title">Pictures</div>
     <h2><span class="badge">1</span> Clouds, cells and cracks</h2>
     <p>Pure chance looks like the snow of an old TV: no pixel knows its neighbor. Clouds and hills are different. They are random too, but close places are alike. A function that gives such numbers is called <dfn>noise</dfn>. It takes a place and gives back a height, and the same place always gives the same height.</p>
-    <p>Look through the eight kinds. The chart shows the heights along the orange line, and you can move the line.</p>
+    <p>Look through the fourteen kinds. The chart shows the heights along the orange line, and you can move the line.</p>
     <div class="demo" data-demo="noise-kinds"></div>
   </section>
 
@@ -52,16 +52,24 @@
     <h3>Why the layers are not exactly twice as fine</h3>
     <p>Perlin noise is zero at every corner of its grid. If each layer were exactly twice as fine, the corners of the first layer would be corners of all others, too, and all layers would be zero there. This program uses 2.03, so the corners do not meet.</p>
 
+    <h3>One more step gives wood and marble</h3>
+    <p>Most of the other pictures are only a small formula on top. The height goes through a sine wave, gets folded with an absolute value, or moves the place where the next noise is read. For stripes of marble, a wave runs across the picture, and the billows shift it back and forth:</p>
+    <div class="formulas">
+      <div class="formula">brightness = sin(<var>a</var> <var>x</var> + <var>b</var> <var>y</var> + push · billows(<var>x</var>, <var>y</var>))</div>
+    </div>
+    <p>Gabor noise works without a grid of slopes. It drops small pieces of a wave at random places and adds them up. So you can choose the direction and the width of the stripes directly, which is hard with Perlin noise.</p>
+
     <h3>What is left out</h3>
-    <p>Noise makes nice hills, but no rivers. Water changes the land in a way that depends on everything uphill, and noise only knows one place at a time. See <a href="../erosion/">erosion</a> for that. The page on <a href="../../mathlib/noise/">noise in mathlib</a> has more Perlin noise, and <a href="../../mathlib/viz/">heightmap</a> shows it in 3D.</p>
+    <p>Noise makes nice hills, but no rivers. Water changes the land in a way that depends on everything uphill, and noise only knows one place at a time. See <a href="../erosion/">erosion</a> for that. Noise can also move things, see <a href="../curl-noise/">curl noise</a>, and it can be heard, see the <a href="../noise-colors/">colors of noise</a>. For points and pixels that are random but evenly spread, see <a href="../blue-noise/">blue noise</a>. The page on <a href="../../mathlib/noise/">noise in mathlib</a> has more Perlin noise, and <a href="../../mathlib/viz/">heightmap</a> shows it in 3D.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::images::noise</code> with <code>value_noise</code>, <code>perlin_noise</code>, <code>simplex_noise</code>, <code>worley_noise</code>, <code>layers</code>, <code>ridges</code>, and <code>noise</code> for all of them</p>
+    <p><code>algorithms::images::noise</code> with <code>value_noise</code>, <code>perlin_noise</code>, <code>simplex_noise</code>, <code>worley_noise</code>, <code>block_noise</code>, <code>stripe_noise</code>, <code>layers</code>, <code>ridges</code>, <code>billows</code>, and <code>noise</code> for all of them</p>
     <ul class="sources">
       <li>K. Perlin, <a href="https://doi.org/10.1145/566654.566636">Improving Noise</a>, 2002, and the first version in <a href="https://doi.org/10.1145/325334.325247">An Image Synthesizer</a>, 1985</li>
       <li>S. Worley, <a href="https://doi.org/10.1145/237170.237267">A Cellular Texture Basis Function</a>, 1996</li>
+      <li>A. Lagae, S. Lefebvre, G. Drettakis and P. Dutré, <a href="https://doi.org/10.1145/1531326.1531360">Procedural Noise using Sparse Gabor Convolution</a>, 2009, for the stripes</li>
       <li>I. Quilez, <a href="https://iquilezles.org/articles/warp/">Domain Warping</a>, about noise that moves noise</li>
     </ul>
   </section>

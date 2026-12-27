@@ -10,7 +10,8 @@ test('noise-kinds: every kind has its own picture, and the same place always has
     await drawn(page);
     return snapshot(demo);
   };
-  const names = ['Layers', 'Ridges', 'Warped', 'Cells', 'Cracks', 'Perlin', 'Simplex', 'Random heights'];
+  const names = ['Layers', 'Ridges', 'Warped', 'Cells', 'Cracks', 'Perlin', 'Simplex', 'Random heights',
+    'Billows', 'Marble', 'Wood', 'Blocks', 'Stripes', 'TV snow'];
   const pictures = [];
   for (const name of names) pictures.push(await show(name));
   expect(new Set(pictures).size).toBe(names.length);

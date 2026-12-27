@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: B-spline surfaces</title>
+  <meta name="description" content="How a net of points pulls on a smooth surface: hat functions, knots, weights and exact circles, with sheets that you can bend.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: B-spline surfaces</h1>
+  <p class="subtitle">How do a few points make a smooth surface? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A curve first</div>
+    <h2><span class="badge">1</span> Every point has a hat</h2>
+    <p>Ten <dfn>control points</dfn> pull on the curve. The curve is not tied to them, it only leans towards them. The picture below shows how strong each point pulls along the curve. These bumps are called <dfn>basis functions</dfn>, or hats, and at every place their heights add up to 100 %.</p>
+    <p>Drag the orange point. Only the orange part of the curve moves, because the orange hat is zero everywhere else. The vertical lines are the <dfn>knots</dfn>, where one hat ends and another one begins. Press “Add a knot here”: the curve stays exactly the same, but it has one more point to pull on.</p>
+    <div class="demo" data-demo="b-spline-hats"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A surface</div>
+    <h2><span class="badge">2</span> A net instead of a row</h2>
+    <p>For a surface, the points form a net of rows and columns. Each point still has one hat, and its height is the product of two hats: one across and one along. Drag a point up or down. The color shows how strong the orange point pulls, and everything that is blue stays where it is.</p>
+    <p>The dark lines are the seams between the pieces. With the degree 1 the sheet has folds there. With 2 the direction is smooth, and with 3 also the curvature, which is why cars and ships are drawn like this. “Bézier” is the same net with the degree 7: only one piece is left, and each point moves everything.</p>
+    <div class="demo" data-demo="b-spline-sheet"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">With weights</div>
+    <h2><span class="badge">3</span> Exactly round</h2>
+    <p>A plain B-spline comes close to a circle, but it never hits it. It needs one more number for each point, its <dfn>weight</dfn>. A heavy point pulls more than its hat says. Nine points on a square make a perfect circle if the corners weigh 1/√2, about 0.707. The orange points are those corners.</p>
+    <p>Move the weight away from this number. The shape turns blue where it is too flat and red where it bulges. B-splines with weights and any knots are called <dfn>NURBS</dfn>, short for non-uniform rational B-splines. Programs for the design of machines use them because balls, pipes and free shapes fit into the same kind of formula.</p>
+    <div class="demo" data-demo="b-spline-round"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From boxes to smooth hats</h2>
+    <p>The knots <var>t</var><sub>0</sub> ≤ <var>t</var><sub>1</sub> ≤ … cut the curve into pieces. A hat of the degree 0 is a box: 1 between two knots and 0 elsewhere. Each higher degree mixes two neighbors of the degree below, one that fades in and one that fades out:</p>
+    <div class="formulas">
+      <div class="formula"><var>N</var><sub><var>i</var>,<var>p</var></sub>(<var>t</var>) = <span class="fraction"><span><var>t</var> − <var>t</var><sub><var>i</var></sub></span><span><var>t</var><sub><var>i</var>+<var>p</var></sub> − <var>t</var><sub><var>i</var></sub></span></span> <var>N</var><sub><var>i</var>,<var>p</var>−1</sub>(<var>t</var>) + <span class="fraction"><span><var>t</var><sub><var>i</var>+<var>p</var>+1</sub> − <var>t</var></span><span><var>t</var><sub><var>i</var>+<var>p</var>+1</sub> − <var>t</var><sub><var>i</var>+1</sub></span></span> <var>N</var><sub><var>i</var>+1,<var>p</var>−1</sub>(<var>t</var>)</div>
+    </div>
+    <p>So a hat of the degree <var>p</var> covers <var>p</var> + 1 gaps between knots, and at most <var>p</var> + 1 hats are above zero at any place. This is why a curve with a thousand points costs no more per place than one with ten. The program finds the right gap, starts with one box and raises the degree in a small triangle of numbers, without a single wasted hat.</p>
+
+    <h3>The point on the surface</h3>
+    <p>With the points <b>P</b><sub><var>ij</var></sub> and their weights <var>w</var><sub><var>ij</var></sub>, the place at (<var>u</var>, <var>v</var>) is a weighted mean:</p>
+    <div class="formulas">
+      <div class="formula"><b>S</b>(<var>u</var>, <var>v</var>) = <span class="fraction"><span>∑ <var>N</var><sub><var>i</var></sub>(<var>u</var>) <var>N</var><sub><var>j</var></sub>(<var>v</var>) <var>w</var><sub><var>ij</var></sub> <b>P</b><sub><var>ij</var></sub></span><span>∑ <var>N</var><sub><var>i</var></sub>(<var>u</var>) <var>N</var><sub><var>j</var></sub>(<var>v</var>) <var>w</var><sub><var>ij</var></sub></span></span></div>
+    </div>
+    <p>If all weights are 1, the lower sum is 1 as well and disappears. The mean also explains why the surface never leaves the space between its points, as long as no weight is negative.</p>
+
+    <h3>Knots decide how smooth it is</h3>
+    <p>Where knots are equal, the curve gets less smooth. A curve of the degree 3 bends without a jump in its curvature at a single knot. At a double knot only its direction is smooth, and at a triple knot it goes through a control point and may have a corner. Try “A corner in the middle” in the first demo. At both ends the knots are usually repeated once more, so that the curve starts and ends at a point.</p>
+
+    <h3>What is left out</h3>
+    <p>Real programs cut holes into such surfaces with <em>trimming curves</em>, and join many sheets into one body. The points of one sheet always form a full grid, so a finer detail in one corner adds a whole row and a whole column. <a href="../subdivision/">Subdivision surfaces</a> work with any mesh instead. The page about <a href="../../render/#curves">curves</a> compares Bézier, Hermite and B-spline curves.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::shapes::b_spline</code> with <code>Basis</code>, <code>Curve</code> and <code>Surface</code>. <code>Basis::values</code> computes the hats, <code>Curve::insert</code> adds a knot, and <code>Surface::revolve</code> turns a curve around an axis</p>
+    <ul class="sources">
+      <li>L. Piegl and W. Tiller, <a href="https://doi.org/10.1007/978-3-642-59223-2">The NURBS Book</a>, 2nd edition, 1997, the standard work with all algorithms</li>
+      <li>C. de Boor, <a href="https://doi.org/10.1016/0021-9045(72)90080-9">On calculating with B-splines</a>, 1972, the formula for the hats</li>
+      <li>W. Boehm, <a href="https://doi.org/10.1016/0010-4485(80)90154-2">Inserting new knots into B-spline curves</a>, 1980</li>
+      <li><a href="https://en.wikipedia.org/wiki/Non-uniform_rational_B-spline">Non-uniform rational B-spline</a> on Wikipedia, with the circle of nine points</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chance: Kalman filter</title>
+  <meta name="description" content="Mix a guess with a noisy measurement, follow a moving dot while the sensor fails, and compare the Kalman filter with a simple mean.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Chance: Kalman filter</h1>
+  <p class="subtitle">Where is the thing really, if every measurement is a little wrong? <a href="../../index.html#chance">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">On a line</div>
+    <h2><span class="badge">1</span> Guess, measure, mix</h2>
+    <p>A cart rolls along a track, about one meter per second. We do not see it. We only have a guess, and a sensor that is often wrong. Both are bell curves: the place in the middle is the most likely one, and the width says how unsure we are. The page about the <a href="../gaussian/">Gaussian</a> explains these curves.</p>
+    <p>A <dfn>Kalman filter</dfn> repeats two steps. <dfn>Correct</dfn>: multiply the guess and the measurement. The product is narrower than both, so even a bad measurement helps. <dfn>Predict</dfn>: move the guess ahead by one second. Now it gets wider again, because the cart may have slipped. Go through the steps, and change the widths.</p>
+    <div class="demo" data-demo="kalman"></div>
+    <p>The small chart shows the width of the guess. It goes up and down like a saw, and after a few rounds it always moves between the same two dashed lines. These lines only depend on the error of the sensor and on the drift. The first guess is soon forgotten.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In the plane</div>
+    <h2><span class="badge">2</span> Follow a moving dot</h2>
+    <p>The large dot moves along the dotted line, and a sensor measures its place ten times per second. The orange dots are these measurements. The blue line is the filter. It never sees the large dot. Grab this dot and move it, or let it move by itself.</p>
+    <p>The filter keeps four numbers: the place and the speed, both in two directions. Nobody measures the speed. The filter finds it because it has to explain how the places change. Cover the sensor for two seconds and watch: the guess goes on at the last speed, and the ellipse grows, because the filter knows that it knows less. If its settings are right, the truth is inside of the ellipse about 86% of the time.</p>
+    <p>This sensor is worse up and down than from left to right, so the ellipse is tall. Make both errors equal, and it becomes a circle.</p>
+    <div class="demo" data-demo="kalman-track"></div>
+    <p>The most important slider is the third one, the pushes. The model of the filter says that the dot goes straight on, except for unknown pushes. If you tell it that pushes are weak, it trusts its model, and it is late in every curve. If you tell it that they are strong, it runs after each measurement. The best value lies in between. By itself, the dot accelerates by at most 2.1 m/s², but in a curve all pushes go the same way. So the filter does better if it expects about twice as much.</p>
+    <p>The simple mean of the last few measurements has a similar problem. A long mean is calm but late, and a short one is fast but shaky. Try all lengths on the path of the demo. None of them gets as close as the filter.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> With one number</h2>
+    <p>Let <var>x</var> be the guess and <var>p</var> the square of its width, the <dfn>variance</dfn>. The sensor says <var>z</var>, with the variance <var>r</var>. Then the product of both curves is again a bell curve, and it is easy to write down with the <dfn>gain</dfn> <var>k</var>:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>k</var> = <var>p</var> / (<var>p</var> + <var>r</var>)</div>
+      <div>How much the measurement counts, between 0 and 1.</div>
+      <div class="formula"><var>x</var> ← <var>x</var> + <var>k</var> · (<var>z</var> − <var>x</var>)</div>
+      <div>Go a part of the way to the measurement.</div>
+      <div class="formula"><var>p</var> ← (1 − <var>k</var>) · <var>p</var></div>
+      <div>Be more sure than before.</div>
+      <div class="formula"><var>x</var> ← <var>x</var> + 1 m, &nbsp; <var>p</var> ← <var>p</var> + <var>q</var></div>
+      <div>One second later. The variance <var>q</var> is the square of the unknown drift.</div>
+    </div>
+    <p>If nothing moves, <var>q</var> is 0. Then the filter computes the mean of the first guess and all measurements, and the ones with a smaller variance count more. It needs no list of old measurements for that, only <var>x</var> and <var>p</var>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In general</div>
+    <h2><span class="badge">4</span> With many numbers</h2>
+    <p>For place and speed together, <var>x</var> becomes a list of four numbers, and the variance becomes a <dfn>covariance matrix</dfn> <var>P</var>. It also says which errors go together. If the guess of the speed is too high, the guess of the place is soon too far ahead. So a measurement of the place also corrects the speed, although no sensor sees it.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>x</var> ← <var>A x</var>, &nbsp; <var>P</var> ← <var>A P A</var><sup>T</sup> + <var>Q</var></div>
+      <div>Predict. <var>A</var> adds the speed to the place, and <var>Q</var> stands for unknown pushes.</div>
+      <div class="formula"><var>K</var> = <var>P H</var><sup>T</sup> (<var>H P H</var><sup>T</sup> + <var>R</var>)<sup>−1</sup></div>
+      <div>The gain. <var>H</var> picks what the sensor sees, here only the place.</div>
+      <div class="formula"><var>x</var> ← <var>x</var> + <var>K</var> (<var>z</var> − <var>H x</var>)</div>
+      <div>Correct with the surprise, the measurement minus what the filter expected.</div>
+      <div class="formula"><var>P</var> ← (<var>I</var> − <var>K H</var>) <var>P</var> (<var>I</var> − <var>K H</var>)<sup>T</sup> + <var>K R K</var><sup>T</sup></div>
+      <div>The new covariance, in the form of Joseph.</div>
+    </div>
+    <p>Many books have the shorter form <var>P</var> ← (<var>I</var> − <var>K H</var>) <var>P</var> for the last line. On paper, both are the same. But a computer rounds. If a very unsure guess meets a very good sensor, the short form subtracts two numbers that are almost equal. It can say that the error is exactly zero, and then the filter ignores all later measurements. The long form only adds things that cannot be negative. The code also computes one half of each symmetric matrix and copies the other half, so <var>P</var> stays symmetric to the last bit. In a test, it survives 100,000 rounds.</p>
+    <p>If a measurement is missing, the filter just skips the correction. No other part of the code has to know about it.</p>
+    <p>Rudolf Kalman published the filter in 1960. If the motion is linear and all errors are Gaussian, no other method has a smaller mean squared error. A real thing does not move exactly like the model, and then <var>Q</var> has to cover the difference. For the dot above, which never gets random pushes, that is what the slider for the pushes does.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::chance::kalman</code> with <code>Estimate::predict</code> and <code>Estimate::correct</code> for any number of values, <code>straight_on</code> and <code>place_sensor</code> for the dot in the plane, <code>steady_gain</code> for the dashed lines, and <code>MovingAverage</code></p>
+    <ul class="sources">
+      <li>R. E. Kalman, <a href="https://doi.org/10.1115/1.3662552">A New Approach to Linear Filtering and Prediction Problems</a>, Journal of Basic Engineering 82, 1960</li>
+      <li>G. Welch and G. Bishop, <a href="https://techreports.cs.unc.edu/papers/95-041.pdf">An Introduction to the Kalman Filter</a>, with all formulas except for the long form of the covariance</li>
+      <li>R. Labbe, <a href="https://github.com/rlabbe/Kalman-and-Bayesian-Filters-in-Python">Kalman and Bayesian Filters in Python</a>, a free book, with the form of Joseph and the matrix <var>Q</var> in chapter 7</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -14,6 +14,12 @@ pub fn kind(name: &str) -> Result<NoiseKind, String> {
         "layers" => NoiseKind::Layers,
         "ridges" => NoiseKind::Ridges,
         "warped" => NoiseKind::Warped,
+        "snow" => NoiseKind::Snow,
+        "billows" => NoiseKind::Billows,
+        "marble" => NoiseKind::Marble,
+        "wood" => NoiseKind::Wood,
+        "blocks" => NoiseKind::Blocks,
+        "stripes" => NoiseKind::Stripes,
         _ => return Err(format!("no noise is called {name}")),
     })
 }

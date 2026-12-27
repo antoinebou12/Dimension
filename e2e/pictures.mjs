@@ -136,6 +136,15 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   kelly: { demo: "kelly-players", wait: 2500 },
   arbitrage: { act: slide("Step", 99), zoom: 1.1 },
   minimax: { zoom: 1.1 },
+  "b-spline": { demo: "b-spline-sheet", wait: 1500, zoom: 1.15 },
+  "curl-noise": { demo: "curl-noise-ball", wait: 2500, zoom: 1.2 },
+  "noise-colors": { canvas: 1 },
+  "blue-noise": { demo: "blue-darts", wait: 9000, zoom: 1.7 },
+  subdivision: { wait: 4500, zoom: 1.05 },
+  delaunay: { demo: "delaunay-voronoi" },
+  "reaction-diffusion": { act: async (demo) => demo.getByRole("button", { name: "Coral" }).click(), wait: 9000 },
+  "wave-collapse": { demo: "wave-collapse-map", act: async (demo) => demo.getByRole("button", { name: "Village" }).click(), wait: 5000, zoom: 1.2 },
+  kalman: { demo: "kalman-track", wait: 2500 },
 };
 
 // Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the

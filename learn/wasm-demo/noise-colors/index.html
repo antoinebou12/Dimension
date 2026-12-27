@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signals and noise: Colors of noise</title>
+  <meta name="description" content="White, pink, brown, blue and violet noise: listen to them, see their spectrum, and roll five dice to make pink noise.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Signals and noise: Colors of noise</h1>
+  <p class="subtitle">Why does rain sound softer than a radio? <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Listen</div>
+    <h2><span class="badge">1</span> Five kinds of hiss</h2>
+    <p>Noise is a sound without a tone. It has all <dfn>frequencies</dfn> in it, from deep to high, but not always with the same strength. The names come from light: white light has all colors in it, and light with more of the slow waves looks reddish.</p>
+    <p>Choose a color and press “Listen”. The lower picture shows how strong each frequency is. White noise is flat. The others go up or down by the same amount with each <dfn>octave</dfn>, which means twice the frequency. Three <dfn>decibels</dfn> less is half of the power.</p>
+    <div class="demo" data-demo="noise-colors"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Make some</div>
+    <h2><span class="badge">2</span> Pink noise from dice</h2>
+    <p>White noise is easy: roll a die for every sample. Brown noise is easy as well: add up all rolls. Pink noise lies between them, and it needs a trick. Take five dice and use their sum. The first die rolls at every second step, the next one at every fourth step, and so on.</p>
+    <p>The fast dice make the short changes, and the slow ones the long changes. So there is about as much going on in one second as in one minute or in one hour. Watch the orange frames. The order is chosen so that never more than one die rolls.</p>
+    <div class="demo" data-demo="noise-dice"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Add up or take the difference</h2>
+    <p>With a random number <var>w</var> for each sample, two short formulas give two more colors:</p>
+    <div class="formulas">
+      <div class="formula">brown: &nbsp;<var>x</var><sub><var>n</var></sub> = 0.999 <var>x</var><sub><var>n</var>−1</sub> + <var>w</var><sub><var>n</var></sub></div>
+      <div class="formula">violet: &nbsp;<var>x</var><sub><var>n</var></sub> = <var>w</var><sub><var>n</var></sub> − <var>w</var><sub><var>n</var>−1</sub></div>
+    </div>
+    <p>A sum hardly notices a fast wave, because its ups and downs cancel. A slow wave has time to add up. Half the frequency gives twice the height, and that is four times the power, or 6 decibels. A difference does the opposite. Blue noise is the difference of pink noise, which turns −3 into +3 decibels.</p>
+    <p>The factor 0.999 lets the sum forget slowly. A sum that never forgets would wander off without a limit.</p>
+
+    <h3>Why the dice are pink</h3>
+    <p>A die that rolls every 8 steps can make waves of about 16 steps and longer, but no shorter ones. Each die covers one octave more than the one before. All dice are equally strong, so all octaves are equally strong. This is what pink means: the power per hertz falls with 1/<var>f</var>, because each octave is twice as wide as the one before. The sound above uses 16 dice, and one more number that is new every time. The line is not perfectly straight, but the small waves in it are too weak to hear.</p>
+
+    <h3>How to measure a color</h3>
+    <p>The <a href="../../mathlib/transforms/">Fourier transform</a> splits a piece of sound into its frequencies. For noise, the result of one piece jumps wildly from one frequency to the next. So the program cuts the sound into many pieces that overlap, and takes the mean of their power. The number below the picture is the slope of a straight line through the result, from about 100 to 4000 hertz.</p>
+
+    <h3>What is left out</h3>
+    <p>Brown noise is not named after the color, but after Robert Brown, who saw pollen dance in water. There is more noise than these five, such as gray noise, which sounds equally loud at every frequency to a human ear. For pictures and landscapes, see the <a href="../noise-kinds/">kinds of noise</a>. For blue noise in pictures, see <a href="../blue-noise/">blue noise</a>, and to change the color of a sound, see <a href="../filters/">digital sound</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::sound::noise_colors</code> with <code>noise</code>, <code>Dice</code>, <code>spectrum</code>, <code>bands</code> and <code>slope</code></p>
+    <ul class="sources">
+      <li>R. F. Voss and J. Clarke, <a href="https://doi.org/10.1121/1.381721">“1/f noise” in music: Music from 1/f noise</a>, 1978</li>
+      <li>M. Gardner, <a href="https://doi.org/10.1038/scientificamerican0478-16">Mathematical Games</a>, Scientific American, April 1978, with the dice of Voss</li>
+      <li>R. Whittle, <a href="https://www.firstpr.com.au/dsp/pink-noise/">DSP generation of pink noise</a>, with the order of J. McCartney</li>
+      <li>P. D. Welch, <a href="https://doi.org/10.1109/TAU.1967.1161901">The use of fast Fourier transform for the estimation of power spectra</a>, 1967</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

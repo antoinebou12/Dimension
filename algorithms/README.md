@@ -52,14 +52,26 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | JPEG encoder: DCT, quantization, Huffman codes | [`jpeg`](src/images/jpeg.rs) | [jpeg](https://antoinebou12.github.io/Dimension/learn/jpeg/) |
 | Blur, median and the edge detector of Canny | [`filters`](src/images/filters.rs), [`edges`](src/images/edges.rs) | [edges](https://antoinebou12.github.io/Dimension/learn/edges/) |
-| Perlin, simplex and cell noise, in layers | [`noise`](src/images/noise.rs) | [noise-kinds](https://antoinebou12.github.io/Dimension/learn/noise-kinds/) |
+| Perlin, simplex, cell and Gabor noise, in layers, and marble and wood from them | [`noise`](src/images/noise.rs) | [noise-kinds](https://antoinebou12.github.io/Dimension/learn/noise-kinds/) |
 | Mountains worn down by rain | [`erosion`](src/images/erosion.rs) | [erosion](https://antoinebou12.github.io/Dimension/learn/erosion/) |
+| Curl noise: swirls for smoke, also around a ball | [`curl_noise`](src/images/curl_noise.rs) | [curl-noise](https://antoinebou12.github.io/Dimension/learn/curl-noise/) |
+| Blue noise: Poisson disk points, void-and-cluster tiles, dithering | [`blue_noise`](src/images/blue_noise.rs) | [blue-noise](https://antoinebou12.github.io/Dimension/learn/blue-noise/) |
+| Wave function collapse: tiles that fit, with choices taken back | [`tiles`](src/images/tiles.rs) | [wave-collapse](https://antoinebou12.github.io/Dimension/learn/wave-collapse/) |
+
+**Shapes** (`shapes`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| B-spline curves and surfaces with weights (Bézier, NURBS) | [`b_spline`](src/shapes/b_spline.rs) | [b-spline](https://antoinebou12.github.io/Dimension/learn/b-spline/) |
+| Subdivision surfaces of Catmull and Clark, with sharp edges | [`subdivision`](src/shapes/subdivision.rs) | [subdivision](https://antoinebou12.github.io/Dimension/learn/subdivision/) |
+| Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs) | [delaunay](https://antoinebou12.github.io/Dimension/learn/delaunay/) |
 
 **Sound** (`sound`)
 
 | Algorithm | Code | Page |
 |---|---|---|
 | Sampling, aliasing, quantization, digital filters | [`sampling`](src/sound/sampling.rs), [`filters`](src/sound/filters.rs) | [filters](https://antoinebou12.github.io/Dimension/learn/filters/) |
+| White, pink, brown, blue and violet noise, and their spectrum | [`noise_colors`](src/sound/noise_colors.rs) | [noise-colors](https://antoinebou12.github.io/Dimension/learn/noise-colors/) |
 
 **Mechanics** (`mechanics`)
 
@@ -103,6 +115,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Magnets that pull and turn each other | [`magnets`](src/fields/magnets.rs) | [magnets](https://antoinebou12.github.io/Dimension/learn/magnets/) |
 | The wave equation in 1D and 2D | [`waves`](src/fields/waves.rs) | [waves](https://antoinebou12.github.io/Dimension/learn/waves/) |
 | Heat and Poisson: conjugate gradients, multigrid, photo montage | [`diffusion`](src/fields/diffusion.rs), [`multigrid`](src/fields/multigrid.rs), [`blending`](src/fields/blending.rs) | [diffusion](https://antoinebou12.github.io/Dimension/learn/diffusion/) |
+| Spots and stripes from two substances (Gray and Scott, Turing) | [`reaction_diffusion`](src/fields/reaction_diffusion.rs) | [reaction-diffusion](https://antoinebou12.github.io/Dimension/learn/reaction-diffusion/) |
 
 **Chance** (`chance`)
 
@@ -113,6 +126,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Markov chains and Metropolis sampling | [`markov`](src/chance/markov.rs), [`metropolis`](src/chance/metropolis.rs) | [markov](https://antoinebou12.github.io/Dimension/learn/markov/) |
 | PageRank | [`pagerank`](src/chance/pagerank.rs) | [pagerank](https://antoinebou12.github.io/Dimension/learn/pagerank/) |
 | Random numbers (PCG) | [`random`](src/chance/random.rs) |  |
+| Kalman filter for any number of values | [`kalman`](src/chance/kalman.rs) | [kalman](https://antoinebou12.github.io/Dimension/learn/kalman/) |
 
 **Optimization** (`optimization`)
 

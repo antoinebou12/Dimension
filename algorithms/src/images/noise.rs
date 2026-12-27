@@ -6,9 +6,10 @@
 //!
 //! Sources: K. Perlin, *Improving Noise*, 2002; S. Gustavson, *Simplex noise demystified*, 2005;
 //! S. Worley, *A Cellular Texture Basis Function*, 1996; F. K. Musgrave in *Texturing and
-//! Modeling*, 2003, about layers and ridges.
+//! Modeling*, 2003, about layers and ridges; K. Perlin, *An Image Synthesizer*, 1985, about marble;
+//! A. Lagae and others, *Procedural Noise using Sparse Gabor Convolution*, 2009, about stripes.
 
-use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2};
+use std::f64::consts::{FRAC_1_SQRT_2, PI, SQRT_2, TAU};
 
 /// The kinds of noise that [`noise`] knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,18 @@ pub enum NoiseKind {
     Ridges,
     /// [`Layers`](Self::Layers), pushed around by other layers.
     Warped,
+    /// A random number for each tiny square, so that neighbors have nothing in common.
+    Snow,
+    /// [`billows`] of Perlin noise.
+    Billows,
+    /// Straight waves, pushed around by [`billows`].
+    Marble,
+    /// Rings around a line, pushed around by [`layers`].
+    Wood,
+    /// [`block_noise`]: how much farther the second point is.
+    Blocks,
+    /// [`stripe_noise`]: many small pieces of a wave.
+    Stripes,
 }
 
 /// Mixes the numbers of a corner so well that neighbors have nothing in common.
@@ -128,6 +141,17 @@ pub fn simplex_noise(x: f64, y: f64, seed: u32) -> f64 {
 /// Distances to the closest and to the second closest point, with one random point in each square.
 #[must_use]
 pub fn worley_noise(x: f64, y: f64, seed: u32) -> (f64, f64) {
+    closest_two(x, y, seed, f64::hypot)
+}
+
+/// Like [`worley_noise`], but the distance is the larger one of both directions, across and along.
+/// All places with the same distance to a point form a square around it.
+#[must_use]
+pub fn block_noise(x: f64, y: f64, seed: u32) -> (f64, f64) {
+    closest_two(x, y, seed, |dx, dy| dx.abs().max(dy.abs()))
+}
+
+fn closest_two(x: f64, y: f64, seed: u32, distance: impl Fn(f64, f64) -> f64) -> (f64, f64) {
     let (i, j) = (x.floor() as i64, y.floor() as i64);
     let (mut first, mut second) = (f64::INFINITY, f64::INFINITY);
     // The point of a neighbor is at most 1.81 away, and squares three steps away start at 2.
@@ -135,7 +159,7 @@ pub fn worley_noise(x: f64, y: f64, seed: u32) -> (f64, f64) {
         for a in i - 2..=i + 2 {
             let px = a as f64 + random(a, b, seed);
             let py = b as f64 + random(a, b, seed ^ 0x5bd1_e995);
-            let d = (px - x).hypot(py - y);
+            let d = distance(px - x, py - y);
             if d < first {
                 (first, second) = (d, first);
             } else if d < second {
@@ -144,6 +168,43 @@ pub fn worley_noise(x: f64, y: f64, seed: u32) -> (f64, f64) {
         }
     }
     (first, second)
+}
+
+/// Many small pieces of a wave at random places, some of them upside down.
+///
+/// Each piece fades out at the distance 1. `mix` from 0 to 1 says how much the directions of the
+/// waves differ: 0 gives stripes, and 1 gives waves in every direction. The result is mostly
+/// between −1 and 1, and cut off there.
+///
+/// The paper lets the waves fade out as a bell curve. The one here reaches zero, so nothing jumps.
+#[must_use]
+pub fn stripe_noise(x: f64, y: f64, seed: u32, mix: f64) -> f64 {
+    const PIECES: u32 = 4;
+    /// Waves on the way from one side of a square to the other.
+    const WAVES: f64 = 2.5;
+    /// The direction in which all waves go when `mix` is zero.
+    const WAY: f64 = 0.5;
+    let (i, j) = (x.floor() as i64, y.floor() as i64);
+    let mut sum = 0.0;
+    for b in j - 1..=j + 1 {
+        for a in i - 1..=i + 1 {
+            for piece in 0..PIECES {
+                let chance =
+                    |which: u32| random(a, b, seed.wrapping_add(101 * (4 * piece + which)));
+                let (dx, dy) = (x - a as f64 - chance(0), y - b as f64 - chance(1));
+                let near = 1.0 - dx * dx - dy * dy;
+                if near > 0.0 {
+                    let (sin, cos) = (WAY + mix * PI * (chance(2) - 0.5)).sin_cos();
+                    let strength = 2.0 * chance(3) - 1.0;
+                    sum += strength * near.powi(3) * (TAU * WAVES * (cos * dx + sin * dy)).cos();
+                }
+            }
+        }
+    }
+    // The strengths have the variance 1/3, half of the wave's square is left on average, and the
+    // square of the fading adds up to π/7. About one place in 20 is above twice the usual size.
+    let usual = (f64::from(PIECES) / 3.0 * 0.5 * PI / 7.0).sqrt();
+    (sum / (2.0 * usual)).clamp(-1.0, 1.0)
 }
 
 /// Adds up `count` pictures of `part`. Each has details of half the size and `gain` times the
@@ -179,6 +240,15 @@ pub fn ridges(x: f64, y: f64, seed: u32, count: u32, gain: f64) -> f64 {
     })
 }
 
+/// Layers of [`perlin_noise`] folded at zero to the other side, which gives round lumps with sharp
+/// valleys between them. From 0 to 1. Its usual name is turbulence.
+#[must_use]
+pub fn billows(x: f64, y: f64, seed: u32, count: u32, gain: f64) -> f64 {
+    add_layers(count, gain, |f, s| {
+        perlin_noise(x * f, y * f, seed.wrapping_add(s)).abs()
+    })
+}
+
 /// How to build the noise of [`noise`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Recipe {
@@ -186,11 +256,12 @@ pub struct Recipe {
     pub kind: NoiseKind,
     /// Another number gives another picture.
     pub seed: u32,
-    /// Number of layers, for the last three kinds.
+    /// Number of layers, for the kinds that have some.
     pub layers: u32,
     /// Strength of each layer compared to the one before, from 0 to 1.
     pub gain: f64,
-    /// How far [`NoiseKind::Warped`] pushes each place, in squares of the grid.
+    /// How far [`NoiseKind::Warped`], [`NoiseKind::Marble`] and [`NoiseKind::Wood`] push each place,
+    /// in squares of the grid. For [`NoiseKind::Stripes`], how much the directions differ, up to 1.
     pub warp: f64,
 }
 
@@ -212,6 +283,32 @@ pub fn noise(recipe: &Recipe, x: f64, y: f64) -> f64 {
             return (second - first).min(1.0);
         }
         NoiseKind::Ridges => return ridges(x, y, seed, count, gain),
+        NoiseKind::Billows => return billows(x, y, seed, count, gain),
+        NoiseKind::Snow => {
+            const FINE: f64 = 40.0;
+            return random((x * FINE).floor() as i64, (y * FINE).floor() as i64, seed);
+        }
+        NoiseKind::Blocks => {
+            let (first, second) = block_noise(x, y, seed);
+            return (second - first).min(1.0);
+        }
+        NoiseKind::Wood => {
+            // A trunk that lies almost along the picture, so that the cut shows long ovals.
+            let rings = (0.35 * x - 1.3).hypot(1.6 * y - 4.1);
+            let place = (2.0 * rings + warp * layers(x, y, seed, count, gain)).rem_euclid(1.0);
+            // A tree grows fast in spring and slowly in summer: bright first, then darker.
+            const SPRING: f64 = 0.8;
+            return if place < SPRING {
+                1.0 - place / SPRING
+            } else {
+                (place - SPRING) / (1.0 - SPRING)
+            };
+        }
+        NoiseKind::Marble => {
+            // Lines at an angle, bent by the lumps.
+            (TAU * (0.4 * x + 0.25 * y + warp * billows(x, y, seed, count, gain))).sin()
+        }
+        NoiseKind::Stripes => stripe_noise(x, y, seed, warp.clamp(0.0, 1.0)),
         NoiseKind::Perlin => perlin_noise(x, y, seed),
         NoiseKind::Simplex => simplex_noise(x, y, seed),
         NoiseKind::Layers => layers(x, y, seed, count, gain),

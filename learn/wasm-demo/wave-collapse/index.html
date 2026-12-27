@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Images: Wave function collapse</title>
+  <meta name="description" content="Fill a grid with tiles that fit together, choose some of them yourself, watch a large map grow, and paint a small picture that becomes a large one.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Images: Wave function collapse</h1>
+  <p class="subtitle">How does a program lay a map of tiles so that every road goes on? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> Fill a small grid</h2>
+    <p>Each place of the grid becomes one tile, and tiles next to each other must fit: a road may not end at the edge of a tile. At the start, every place can still become any tile, so it shows all of them. Then one place gets its tile, and its neighbors lose all tiles that no longer fit. Their neighbors may lose some too, and so on.</p>
+    <p>Click a place to see its tiles in a list. Click a tile there to choose it yourself. You can only choose what still fits, and the rest of the grid follows your choice.</p>
+    <div class="demo" data-demo="wave-collapse"></div>
+    <p>The order matters. The search takes the place with the least choice first, because nearly all is decided there anyway. If you let it take any place, finished parts grow towards each other, and sometimes nothing fits into the gap between them. This is a <dfn>dead end</dfn>. The button shows you one.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A large map</div>
+    <h2><span class="badge">2</span> The map fills itself</h2>
+    <p>The same method, with 1440 places. Look at the cells with a strong color at the border of the finished part. Only a few tiles fit there, so these places come next. In the land, each corner of a tile has a height, and the heights of one tile differ by at most one level. That is why there is always a beach between water and grass, although no rule mentions a beach.</p>
+    <p>Now pick “Roads and rivers” and let any place be next. Watch the dead ends.</p>
+    <div class="demo" data-demo="wave-collapse-map"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Your picture</div>
+    <h2><span class="badge">3</span> Paint a little, get a lot</h2>
+    <p>Here nobody writes rules. The method cuts your small drawing into all its squares of 3 × 3 pixels and counts how often each one comes up. Then it looks for a large picture in which every square of 3 × 3 pixels is one of them. Paint something, or start with an example.</p>
+    <p>The flowers show how far this goes. The large picture has stems of many lengths, but a blossom always has the right colors, and every stem stands on the ground or on a leaf, unless the edge of the picture cuts it off. With squares of 2 × 2 pixels the method sees less, and the flowers fall apart.</p>
+    <div class="demo" data-demo="wave-collapse-draw"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> It is a kind of Sudoku</h2>
+    <p>The name comes from quantum physics, where a thing can be in several states until somebody measures it, but nothing quantum happens here. Each place has a list of options, and rules say which options may be neighbors. Computer science calls this a <dfn>constraint satisfaction problem</dfn>, and a Sudoku is one too. The method repeats three steps:</p>
+    <pre>1. take the place with the least choice that is not yet decided
+2. draw one of its options by chance, common ones more often
+3. remove what no longer fits from its neighbors, then from theirs, …</pre>
+    <p>Step 3 is an old algorithm with the name AC-3. It keeps a queue of places that have lost something. For each of them, it asks the neighbors: is there still a partner for each of your options? What has no partner is removed, and then this neighbor goes into the queue as well. The code stores the options of a place as bits, so it asks for 64 of them at once.</p>
+    <p>“Least choice” does not simply mean the smallest number of options. If one of three options is very common, the choice is nearly made. The <dfn>entropy</dfn> takes that into account. With the weights <var>w</var> of all options that are left, it is</p>
+    <div class="formulas"><div class="formula">entropy = − Σ <var>p</var> · log <var>p</var>, &nbsp; with <var>p</var> = <var>w</var> / Σ <var>w</var></div></div>
+    <p>It is 0 for a decided place, and largest if many options are equally likely.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Dead ends</div>
+    <h2><span class="badge">5</span> Taking a choice back</h2>
+    <p>Removing what does not fit only looks at two neighbors at a time. So it can miss that three places together have no solution. Then some place runs out of options later. The version of Maxim Gumin, who published the method in 2016, starts again from an empty grid. The code here takes the last choice back, forbids this tile there, and goes on. If that does not help either, it takes back the choice before.</p>
+    <p>With this, the search is complete: it finds a solution if there is one, and it can prove that there is none. But the proof may take longer than anyone wants to wait. A wrong choice at the top left may show up a thousand steps later at the bottom right, and taking back single choices changes the wrong end first. So after 1000 dead ends, the code gives up and starts again with other random numbers, and then it is a little more patient.</p>
+    <p>With the tiles of this page and the least choice first, you will hardly ever see a dead end. A drawing with a lot of small details makes them easily.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::tiles</code> with <code>Rules</code> for what fits, <code>Wave::step</code> for one step of the search, <code>Wave::choose</code> for the choice of a reader, <code>fill</code> for a whole grid, the sets <code>roads</code>, <code>roads_and_rivers</code>, <code>village</code> and <code>land</code>, and <code>Patterns</code> for the squares of a drawing</p>
+    <ul class="sources">
+      <li>M. Gumin, <a href="https://github.com/mxgmn/WaveFunctionCollapse">WaveFunctionCollapse</a>, 2016, with many examples and a list of games that use it</li>
+      <li>I. Karth and A. M. Smith, <a href="https://escholarship.org/uc/item/1f29235t">WaveFunctionCollapse is constraint solving in the wild</a>, 2017, about the method as a search and about taking choices back</li>
+      <li>A. K. Mackworth, <a href="https://www.cs.ubc.ca/~mack/Publications/AI77.pdf">Consistency in networks of relations</a>, Artificial Intelligence 8, 1977, with AC-3</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

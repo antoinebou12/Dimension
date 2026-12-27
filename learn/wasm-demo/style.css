@@ -353,3 +353,20 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
   .explained { grid-template-columns: minmax(0, 1fr); }
   .explained > :nth-child(even) { margin-bottom: 0.5rem; }
 }
+
+/* patterns: a map of settings next to the dish */
+.stage.pattern-map { height: auto; aspect-ratio: 4 / 3; }
+.stage.tile-grid { height: auto; aspect-ratio: 4 / 3; cursor: pointer; }
+.tile-palette { display: flex; flex-wrap: wrap; gap: 0.35rem; min-height: 9.5rem; align-content: start; margin: 0.4rem 0; }
+.tile-palette button { padding: 0; width: 2.9rem; height: 2.9rem; border: 2px solid var(--border); border-radius: 6px; overflow: hidden; background: none; cursor: pointer; }
+.tile-palette button:hover:enabled { border-color: var(--s2); }
+.tile-palette button:disabled { cursor: default; }
+.tile-palette canvas { display: block; width: 100%; height: 100%; }
+/* A small drawing next to the large picture that grows from it. */
+.draw-and-grow { grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.2fr); }
+.stage.grown { height: auto; aspect-ratio: 4 / 3; }
+.swatches { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0; }
+.swatches button { width: 2.2rem; height: 2.2rem; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; }
+.swatches [aria-pressed="true"] { outline: 3px solid var(--s1); outline-offset: 2px; }
+@media (max-width: 52rem) { .draw-and-grow { grid-template-columns: minmax(0, 1fr); } }
+.stage.photo-low { height: 17rem; }

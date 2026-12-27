@@ -2,6 +2,7 @@
 
 pub mod distributions;
 pub mod gaussian;
+pub mod kalman;
 pub mod markov;
 pub mod metropolis;
 pub mod pagerank;
