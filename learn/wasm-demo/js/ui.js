@@ -238,3 +238,16 @@ export class Stopwatch {
     return result;
   }
 }
+
+/**
+ * Pseudocode with numbered lines. Each line is `[indent, text, comment, step]`, and `*words*` in the text
+ * are keywords. The returned function marks the lines of a step.
+ */
+export function algorithm(root, lines) {
+  const rows = lines.map(([indent, text, about = ""]) => {
+    const words = text.split("*").map((part, i) => (i % 2 ? h("b", {}, part) : part));
+    return h("li", { style: `--in: ${indent}` }, h("code", {}, ...words), h("span", {}, about));
+  });
+  root.append(h("ol", { class: "algorithm" }, ...rows));
+  return (step) => rows.forEach((row, i) => (lines[i][3] === step ? row.setAttribute("aria-current", "step") : row.removeAttribute("aria-current")));
+}

@@ -2,6 +2,7 @@
 
 import { solid } from "./solids.js";
 import { colors, mix } from "./view.js";
+import { cross, normalize } from "./math.js";
 
 /** The colors of dry and of wet cotton, for `ClothSkin.move` with the filling as the share. */
 export const COTTON = () => ({ color: mix(colors.s2, "#ffffff", 0.6), core: mix(colors.s2, "#000000", 0.45) });
@@ -9,13 +10,18 @@ export const COTTON = () => ({ color: mix(colors.s2, "#ffffff", 0.6), core: mix(
 /**
  * Cloth with two sides: it takes the triangles of a sheet and draws each one twice, with the second
  * color on the back. It has the fields that `Solids` needs of a mesh.
+ *
+ * `half` is half of the thickness that it is drawn with. With `rim`, its border is closed, so that one
+ * sees how thick it is. Such a sheet can not tear.
  */
 export class ClothSkin {
-  constructor(triangles, positions) {
+  constructor(triangles, positions, { half = 0.0015, rim = false } = {}) {
     const count = triangles.length / 3;
+    this.half = half;
+    this.rim = rim ? border(triangles) : [];
     this.triangles = new Uint32Array(6 * count);
     this.cuts = Array.from({ length: 2 * count }, (_, i) => i >= count);
-    this.faces = new Float32Array(42 * count);
+    this.faces = new Float32Array(42 * (count + this.rim.length));
     this.lines = new Float32Array(0);
     this.tear(triangles, positions);
   }
@@ -61,7 +67,7 @@ export class ClothSkin {
     // The back uses the same corners with the normal turned around. A small shift along the normal
     // keeps the two sides apart.
     const back = 7 * sheet.length;
-    const shift = 0.0015;
+    const shift = this.half;
     for (let k = 0; k < this.triangles.length; k++) {
       const [v, to] = [3 * this.triangles[k], 7 * k];
       const side = to < back ? 1 : -1;
@@ -71,13 +77,43 @@ export class ClothSkin {
       }
       faces[to + 6] = shares ? shares[v / 3] : side > 0 ? 0 : 1;
     }
+    this.close(shares);
     this.moved = true;
+  }
+
+  /** Joins both sides along the border: two triangles for each edge. */
+  close(shares) {
+    const { positions, normals, faces, half } = this;
+    let to = 7 * this.triangles.length;
+    for (const [i, j] of this.rim) {
+      const [a, b] = [3 * i, 3 * j];
+      const along = [0, 1, 2].map((c) => positions[b + c] - positions[a + c]);
+      const out = normalize(cross(along, normals.subarray(a, a + 3)));
+      for (const [v, side] of [[a, 1], [a, -1], [b, 1], [b, 1], [a, -1], [b, -1]]) {
+        for (let c = 0; c < 3; c++) {
+          faces[to + c] = positions[v + c] + half * side * normals[v + c];
+          faces[to + 3 + c] = out[c];
+        }
+        faces[to + 6] = shares ? shares[v / 3] : 0;
+        to += 7;
+      }
+    }
   }
 
   /** Only needed without WebGL. */
   get points() {
     return Array.from({ length: this.positions.length / 3 }, (_, i) => [...this.positions.subarray(3 * i, 3 * i + 3)]);
   }
+}
+
+/** The edges that belong to a single triangle, in the direction of this triangle. */
+function border(triangles) {
+  const edges = new Map();
+  for (let k = 0; k < triangles.length; k++) {
+    const [a, b] = [triangles[k], triangles[k % 3 === 2 ? k - 2 : k + 1]];
+    if (!edges.delete(`${b} ${a}`)) edges.set(`${a} ${b}`, [a, b]);
+  }
+  return [...edges.values()];
 }
 
 /** A ball as a mesh, with its middle at the origin. */

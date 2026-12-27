@@ -94,30 +94,40 @@ impl TetMesh {
     /// ```
     #[must_use]
     pub fn cube(nx: usize, ny: usize, nz: usize, spacing: f32) -> (Vec<[f32; 3]>, Self) {
-        let vx = nx + 1;
-        let vy = ny + 1;
-        let vz = nz + 1;
-        let num_verts = vx * vy * vz;
-        let mut positions = Vec::with_capacity(num_verts);
+        Self::cells([nx, ny, nz], spacing, |_| true)
+    }
 
-        for iz in 0..vz {
-            for it in 0..vy {
-                for ix in 0..vx {
-                    positions.push([
-                        ix as f32 * spacing,
-                        it as f32 * spacing,
-                        iz as f32 * spacing,
-                    ]);
-                }
-            }
-        }
-
+    /// Like [`cube`](Self::cube), but only with the cells for which `filled` says yes, so you can
+    /// build letters, rings and stairs. Vertices without a cell are left out.
+    ///
+    /// Returns `(positions, TetMesh)`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use physics::tet::TetMesh;
+    /// // An L: three cells, and the fourth corner of the square is empty.
+    /// let (verts, mesh) = TetMesh::cells([2, 2, 1], 1.0, |[x, y, _]| x == 0 || y == 0);
+    /// assert_eq!(verts.len(), 2 * 8);
+    /// assert_eq!(mesh.tets.len(), 3 * 6);
+    /// ```
+    #[must_use]
+    pub fn cells(
+        size: [usize; 3],
+        spacing: f32,
+        filled: impl Fn([usize; 3]) -> bool,
+    ) -> (Vec<[f32; 3]>, Self) {
+        let [nx, ny, nz] = size;
+        let (vx, vy, vz) = (nx + 1, ny + 1, nz + 1);
         let idx = |ix: usize, it: usize, iz: usize| -> usize { iz * vy * vx + it * vx + ix };
 
         let mut tets = Vec::with_capacity(nx * ny * nz * 6);
         for iz in 0..nz {
             for it in 0..ny {
                 for ix in 0..nx {
+                    if !filled([ix, it, iz]) {
+                        continue;
+                    }
                     let v0 = idx(ix, it, iz);
                     let v1 = idx(ix + 1, it, iz);
                     let v2 = idx(ix + 1, it + 1, iz);
@@ -139,8 +149,73 @@ impl TetMesh {
             }
         }
 
+        // Number only the vertices that a cell uses, in the same order as before.
+        let mut numbers = vec![usize::MAX; vx * vy * vz];
+        for v in tets.iter().flatten() {
+            numbers[*v] = 0;
+        }
+        let mut positions = Vec::new();
+        for (v, number) in numbers.iter_mut().enumerate() {
+            if *number == 0 {
+                *number = positions.len();
+                let at = [v % vx, v / vx % vy, v / (vx * vy)];
+                positions.push(at.map(|i| i as f32 * spacing));
+            }
+        }
+        for v in tets.iter_mut().flatten() {
+            *v = numbers[*v];
+        }
+
         let mesh = Self::from_vertices_and_tets(&positions, tets);
         (positions, mesh)
+    }
+
+    /// Where the `num_vertices` vertices were in the shape without stress, and to which connected
+    /// part each of them belongs. The first vertex of each part is at the origin.
+    ///
+    /// The mesh only remembers the edges of its tetrahedra, so this walks from one to the next.
+    #[must_use]
+    pub fn rest_positions(&self, num_vertices: usize) -> Vec<([f32; 3], usize)> {
+        let mut around = vec![Vec::new(); num_vertices];
+        for (i, tet) in self.tets.iter().enumerate() {
+            for &v in tet {
+                around[v].push(i);
+            }
+        }
+        let mut found = vec![None; num_vertices];
+        let mut parts = 0;
+        for start in 0..num_vertices {
+            if found[start].is_some() {
+                continue;
+            }
+            found[start] = Some(([0.0; 3], parts));
+            let mut open = vec![start];
+            while let Some(v) = open.pop() {
+                let here = found[v].map_or([0.0; 3], |(place, _)| place);
+                for &i in &around[v] {
+                    let Some(edges) = mat3_inverse(&self.dm_inv[i]) else {
+                        continue;
+                    };
+                    // The corners of the tetrahedron, seen from its first one.
+                    let corner = |k: usize| match k {
+                        0 => [0.0; 3],
+                        _ => [0, 1, 2].map(|row| edges[3 * row + k - 1]),
+                    };
+                    let tet = self.tets[i];
+                    let own = corner(tet.iter().position(|w| *w == v).unwrap_or(0));
+                    for (k, &w) in tet.iter().enumerate() {
+                        if found[w].is_none() {
+                            let there = corner(k);
+                            let place = [0, 1, 2].map(|j| here[j] + there[j] - own[j]);
+                            found[w] = Some((place, parts));
+                            open.push(w);
+                        }
+                    }
+                }
+            }
+            parts += 1;
+        }
+        found.into_iter().flatten().collect()
     }
 
     /// Mass of each of the `num_vertices` vertices: a quarter of every tetrahedron around it.
