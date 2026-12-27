@@ -16,6 +16,7 @@ pub mod soft;
 pub mod stats;
 pub mod surfaces;
 pub mod topics;
+pub mod topology;
 pub mod winding;
 
 pub use collision::wasm::{Bvh, Dop, Shape};

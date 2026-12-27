@@ -10,6 +10,7 @@ mod mpm;
 mod particles;
 mod rod;
 mod rope;
+mod shallow_water;
 mod shell;
 mod skinning;
 mod springs;

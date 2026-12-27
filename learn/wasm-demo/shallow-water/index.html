@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Shallow water</title>
+  <meta name="description" content="Dams that break, floods, rivers and tsunamis: water that really flows over a landscape, from one formula for the edge between two cells.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Shallow water</h1>
+  <p class="subtitle">Where does the water go when a dam breaks? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Three landscapes</div>
+    <h2><span class="badge">1</span> Break the dam, send a wave, turn a river away</h2>
+    <p>This is how engineers find out which streets a flood reaches. The land is cut into square cells, and each one only knows how deep its water is and how fast it flows. Pour more water in, dig a new bed, or build a wall in front of the houses.</p>
+    <p>Water counts as <dfn>shallow</dfn> if its waves are much longer than it is deep. That is not only true for puddles. A tsunami is 200 km long, and compared to that, even an ocean of 4 km is shallow.</p>
+    <div class="demo" data-demo="shallow-water"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Against the exact answer</div>
+    <h2><span class="badge">2</span> A dam in a straight channel</h2>
+    <p>For this case, people found the exact answer on paper. Ritter did it in 1892 for a dry channel, and Stoker in 1957 for one with water in it. So it shows how good the program is.</p>
+    <p>Change two things. More cells make the front sharper. And <b>tilted lines</b> help even more: then a cell does not have the same depth everywhere, but a slope that it gets from its neighbors.</p>
+    <div class="demo" data-demo="shallow-water-dam"></div>
+    <p>With water behind the dam, something new appears: a steep front that runs ahead, with flat water behind it. This is a <dfn>bore</dfn>. In a dry channel there is no steep front, and the water ends in a thin, fast tongue.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Faster than its waves</div>
+    <h2><span class="badge">3</span> A river jumps</h2>
+    <p>Throw a stone into the river. Where the water is blue, its waves run in both directions. Where it is orange, the river is faster than they are and carries all of them away. You can see the same in your kitchen sink: a thin, fast disk below the tap, and a ring where the water is suddenly deep.</p>
+    <p>The speed of the water divided by the speed of its waves is the <dfn>Froude number</dfn>. It is 1 on the top of the bump. The ring in the sink is a <dfn>hydraulic jump</dfn>. The upright lines swim along with the water.</p>
+    <div class="demo" data-demo="shallow-water-river"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A tsunami</div>
+    <h2><span class="badge">4</span> Why nobody on a ship notices it</h2>
+    <p>On the deep ocean, this wave is one meter high and many kilometers long. It lifts a ship so slowly that nobody feels it, but it is as fast as a jet plane. Near the coast it gets slow. The back of the wave still comes from deep water and catches up with the front, so the wave gets shorter and higher.</p>
+    <div class="demo" data-demo="shallow-water-tsunami"></div>
+    <p><dfn>Green's law</dfn> from 1838 says how much: with a sixteenth of the depth, the wave is twice as high. It forgets that a part of the wave turns back at the slope, that the ground slows it down, and that it breaks. So close to the beach, it is only a guess.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> Everything happens at the edges</h2>
+    <pre class="formula">for each edge between two cells:
+    slowest, fastest = the first waves that leave the edge to the left and right
+    water, push      = what goes through, from depth and speed on both sides
+
+for each cell:
+    depth        += h / size · (water that comes in − water that goes out)
+    depth · speed += h / size · (push at the start − push at the end) + slope + friction</pre>
+    <p>What leaves one cell arrives in the next one. So the program can not lose water, whatever else is wrong. This is called a <dfn>finite volume method</dfn>.</p>
+    <div class="formulas explained">
+      <div><p class="formula">c = √(g · depth)</p><p>The speed of a wave. Deep water is faster, so the top of a wave catches up with its foot, and the front gets steep.</p></div>
+      <div><p class="formula">push = depth · speed² + ½ · g · depth²</p><p>The water carries its own momentum through the edge, and it presses against the next cell. Deep water presses more.</p></div>
+      <div><p class="formula">water = (fast · left − slow · right + fast · slow · jump) / (fast − slow)</p><p>The formula of Harten, Lax and van Leer. <i>Jump</i> is how much deeper the water on the right is. It lets water flow from deep to shallow.</p></div>
+      <div><p class="formula">h &lt; size / (2 · fastest wave)</p><p>The longest safe step. In a longer one, a cell could lose more water than it has.</p></div>
+    </div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The hard part</div>
+    <h2><span class="badge">6</span> A lake where nothing happens</h2>
+    <p>On sloping ground, a cell feels two forces: the ground pushes it down the slope, and deeper water pushes back. In a calm lake, both are the same. If the program gets them from <b>two formulas</b>, each one is a little wrong in its own way, and the rest is a force that does not exist. The lake starts to flow by itself.</p>
+    <div class="demo" data-demo="shallow-water-lake"></div>
+    <p>The trick is to compare the levels and not the depths. At each edge, the ground is as high as the higher one of the two cells, and only the water above it can flow. The step in the ground pushes back with exactly what the water below it pushes. Then both forces come from <b>one formula</b> and cancel to the last digit. This is called <dfn>hydrostatic reconstruction</dfn>. It also handles dry cells, because above a higher neighbor there is no water left.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Which one to take</div>
+    <h2><span class="badge">7</span> Four ways to water</h2>
+    <div class="columns four">
+      <div>
+        <h3><a href="../height-field/">Height field</a></h3>
+        <p>Only waves on calm water. All of them have the same speed, and nothing flows. Very fast, for ponds and lakes in games.</p>
+      </div>
+      <div>
+        <h3>Shallow water</h3>
+        <p>Floods, rivers, tides and tsunamis. Water flows, and the land can be dry. One depth for each place, so a wave can not fall over.</p>
+      </div>
+      <div>
+        <h3><a href="../flip/">FLIP water</a></h3>
+        <p>Particles and a grid in all three directions. For splashes and breaking waves. Much more work.</p>
+      </div>
+      <div>
+        <h3><a href="../fluid/">Particles</a></h3>
+        <p>Only particles. Good for small amounts of water that drip and flow around things.</p>
+      </div>
+    </div>
+    <p>Shallow water has one more limit: all water in a column has the same speed. In a real river, it is slower near the ground.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::shallow_water</code> with <code>Water</code>, which has <code>advance</code>, <code>fill</code>, <code>volume</code> and <code>froude</code>, <code>Side</code> for what happens at the borders, and <code>DamBreak</code> for the exact answer. Its tests compare it with the exact dam break, with water that swings in a bowl, with the depths before and behind a jump, and with a calm lake.</p>
+    <ul class="sources">
+      <li>Audusse, Bouchut, Bristeau, Klein, Perthame, <a href="https://doi.org/10.1137/S1064827503431090">A fast and stable well-balanced scheme with hydrostatic reconstruction for shallow water flows</a>, 2004, the way the ground is treated here</li>
+      <li>Harten, Lax, van Leer, <a href="https://doi.org/10.1137/1025002">On upstream differencing and Godunov-type schemes for hyperbolic conservation laws</a>, 1983, the formula for the edges</li>
+      <li>Delestre and others, <a href="https://doi.org/10.1002/fld.3741">SWASHES: a compilation of shallow water analytic solutions</a>, 2013, exact answers to test programs with, also the dam breaks of Ritter and Stoker</li>
+      <li>Thacker, <a href="https://doi.org/10.1017/S0022112081001882">Some exact solutions to the nonlinear shallow-water wave equations</a>, 1981, the water that swings in a bowl</li>
+      <li>Briggs, Synolakis, Harkins, Green, <a href="https://doi.org/10.1007/BF00874384">Laboratory experiments of tsunami runup on a circular island</a>, 1995. In 1992, a tsunami hit villages on the far side of the round island Babi, and people built it as a model to find out why</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

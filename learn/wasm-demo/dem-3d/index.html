@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Grains in 3D</title>
+  <meta name="description" content="The discrete element method in space: a heap and its angle, the circle of friction, an hourglass that runs evenly, and a shaken box where the largest ball comes up.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Grains in 3D</h1>
+  <p class="subtitle">Why is a heap of sand never flat and never steep? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Heap</div>
+    <h2><span class="badge">1</span> Lift the tube</h2>
+    <p>The tube is full of grains. When it goes up, they flow out and roll off the tray, until the rest forms a heap. The side of this heap always has about the same angle, however large the heap is. It is called the <dfn>angle of repose</dfn>.</p>
+    <p>Set the friction to 0, and the heap almost disappears. More friction makes it steeper, but only up to a point, because round balls just roll down. Then give the grains <dfn>corners</dfn>. They cannot roll as easily, and the heap gets as steep as one of sand.</p>
+    <div class="demo" data-demo="dem-3d"></div>
+  </section>
+
+  <section id="contact" class="section graph-section">
+    <div class="section-title">Contact</div>
+    <h2><span class="badge">2</span> A dog on a leash</h2>
+    <p>What is new in 3D is the place where two grains touch. In the plane, one grain can only slide up or down along the other. In space, it can slide in every direction. So the force along the surface is no longer a number. It is an arrow.</p>
+    <p>Think of a dog on a leash. The grain walks, and the contact is an <dfn>anchor</dfn> that it pulls behind. The leash is a spring, and its pull is the sideways force. Friction decides how long the leash can get. Drag the grain in the right picture. When you walk around a corner, the force does not jump to the new direction, it turns slowly.</p>
+    <div class="demo" data-demo="dem-3d-touch"></div>
+  </section>
+
+  <section id="hourglass" class="section graph-section">
+    <div class="section-title">Hourglass</div>
+    <h2><span class="badge">3</span> A clock made of sand</h2>
+    <p>Water in an hourglass would be a bad clock. It runs fast when the glass is full, and slowly at the end, because the water above presses on the water in the neck. Grains run evenly from the first to the last one, so the blue line is straight.</p>
+    <p>The colors show why. The dark grains carry the most, and they lead the weight to the walls. The neck does not feel how many grains are above it. If you make the neck narrow, a few grains lock each other, and nothing moves any more.</p>
+    <div class="demo" data-demo="dem-3d-hourglass"></div>
+  </section>
+
+  <section id="shaker" class="section graph-section">
+    <div class="section-title">Shaking</div>
+    <h2><span class="badge">4</span> The largest one comes to the top</h2>
+    <p>Shake a box of nuts, and the largest ones are at the top. This is the <dfn>Brazil nut effect</dfn>. In every jump, small gaps open below the large ball. Small grains fall into them, but the large ball never fits into a gap between small ones. So it can only go up.</p>
+    <p>The walls help. They drag the grains next to them down, and the ones in the middle go up instead, with the large ball among them. Set the friction to 0, and the ball stays somewhere in between.</p>
+    <div class="demo" data-demo="dem-3d-shaker"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> From the plane into space</h2>
+    <p>This is the same <dfn>discrete element method</dfn> as on the page <a href="../dem/">Grains</a>. Each grain is a body of its own, and the program adds up the forces of all contacts, thousands of times per second. The force that pushes two grains apart is the same as there. Four things change.</p>
+    <div class="formulas explained">
+      <div class="formula">s ← s − (s · n) n + v · Δt</div><div>the leash turns with the contact and gets longer with the slip v</div>
+      <div class="formula">T = −k · s − c · v, |T| ≤ μ · N</div><div>the arrow is cut to the length that friction allows</div>
+      <div class="formula">M = R* · n × T<sub>r</sub>, |T<sub>r</sub>| ≤ μ<sub>r</sub> · N</div><div>a second leash resists rolling, for grains with corners</div>
+    </div>
+    <div class="columns four">
+      <div>
+        <h3>The leash is an arrow</h3>
+        <p>The contact stores its slide s as a vector. When two grains roll around each other, the plane where they touch turns. So in every step, the part of s along the normal n is removed. Without this, the force would slowly start to push the grains into each other.</p>
+      </div>
+      <div>
+        <h3>The limit is a circle</h3>
+        <p>Friction limits the length of the force and not its two parts. If each part had its own limit, the limit would be a square, and a grain would hold up to 41 % more when you push it along the diagonal.</p>
+      </div>
+      <div>
+        <h3>Spin around any axis</h3>
+        <p>In the plane, one angle is enough. In space, the spin is a vector, and a <dfn>quaternion</dfn> with four numbers says how the grain is turned. The marks on the grains show it.</p>
+      </div>
+      <div>
+        <h3>Corners without corners</h3>
+        <p>Real grains with corners are slow to compute. The usual trick is to keep the balls and add a small force that resists rolling. The slider sets its limit μ<sub>r</sub>. Values from 0.1 to 0.2 give heaps like those of sand.</p>
+      </div>
+    </div>
+    <h3>How long can a step be?</h3>
+    <p>In the plane, a grain has at most 6 neighbors of its size, and in space it has 12. All of them pull on it, so it can swing faster, and the steps have to be shorter. We computed the fastest possible swing in the densest packing, and the program takes the step from it. These grains are as soft as soft rubber, and still one second needs about 3500 steps. Real sand would need more than 200 times as many. That is why everything here runs at half speed.</p>
+    <h3>Is the result right?</h3>
+    <p>With friction 0.5 and round balls, our heaps have an angle of 23 to 29 degrees, depending on how the grains fell. Glass beads in experiments have about 22 to 26. With corners of 0.2, it is 33 to 36 degrees, and dry sand has 30 to 35.</p>
+    <p>For the hourglass, there is a law from 1961. Beverloo and others measured how fast seeds run out of a container and found that the flow grows with (D − 1.4 · d)<sup>2.5</sup>, for a neck of width D and grains of width d. The height of the grains is not in this formula. In our glass, with a neck of four grains, about 210 grains per second come through, and the law says 160. It was made for much wider openings, so this is close.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::dem_3d</code> with <code>touch</code> for the forces of a contact, <code>Grains</code> for any balls and walls, and <code>Pile</code>, <code>Hourglass</code> and <code>Shaker</code> for the three scenes. The stiffness and the damping come from <code>dem::ContactLaw</code>, which the page <a href="../dem/">Grains</a> explains.</p>
+    <ul class="sources">
+      <li>Cundall, Strack, <a href="https://doi.org/10.1680/geot.1979.29.1.47">A discrete numerical model for granular assemblies</a>, 1979, the start of the method</li>
+      <li>Luding, <a href="https://doi.org/10.1007/s10035-008-0099-x">Cohesive, frictional powders: contact models for tension</a>, 2008, for the turning spring and the resistance against rolling</li>
+      <li>Beverloo, Leniger, van de Velde, <a href="https://doi.org/10.1016/0009-2509(61)85030-6">The flow of granular solids through orifices</a>, 1961, for the hourglass</li>
+      <li>Rosato, Strandburg, Prinz, Swendsen, <a href="https://doi.org/10.1103/PhysRevLett.58.1038">Why the Brazil nuts are on top</a>, 1987, for the gaps below the large ball</li>
+      <li>Knight, Jaeger, Nagel, <a href="https://doi.org/10.1103/PhysRevLett.70.3728">Vibration-induced size separation in granular media: the convection connection</a>, 1993, for the walls</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

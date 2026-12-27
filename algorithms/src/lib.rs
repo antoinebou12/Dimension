@@ -9,7 +9,7 @@
 //! | [`rendering`] | Path tracing, triangle rasterization, microfacet reflection, Gaussian splatting, a shader language |
 //! | [`images`] | JPEG encoder, filters and edges, noise, tiles that fit together |
 //! | [`sound`] | Sampling, quantization, digital filters and the colors of noise |
-//! | [`mechanics`] | Trusses, integrators and stable steps, friction, constraints, grains, adhesion, wear |
+//! | [`mechanics`] | Trusses, integrators and stable steps, friction, constraints, grains, adhesion, wear, muscles |
 //! | [`simulation`] | Springs, cloth, ropes, shells, metal, joints, skinning, water, drops and smoke, snow and sand, thick liquids |
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
 //! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |

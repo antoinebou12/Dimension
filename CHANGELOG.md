@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING**: `physics::CutVertex` has `parts`, up to four old vertices with their shares, instead of `ends` and `share`, because the end of a partial cut can lie inside of a tetrahedron.
+
 #### Parallel Execution Backend
 - **BREAKING**: Replaced Rayon with par-iter + chili backend for parallel execution
   - The `parallel` feature now uses par-iter (v2.0) with chili backend instead of Rayon
@@ -34,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `physics::SoftBody::self_collision`: soft bodies that do not pass through themselves
 - `geometry::geodesic`: heat on a mesh, distances along it and shortest paths, with a sparse Cholesky factorization
 - `geometry::exact`: boolean operations on meshes with whole numbers, without any rounding between the cuts
+- `geometry::topology`: holes, borders and sides of a mesh, the shortest loops around its holes, curvature by missing angles, and rubber bands on a surface
+- `algorithms::simulation::shallow_water`: water that flows over uneven ground, with dry land, dams that break, rivers that jump and lakes that stay calm
+- `algorithms::mechanics::muscle`: muscles that move a skeleton, with an arm that lifts weights, the split of the work between its six muscles, and a soft muscle that bulges
+- `algorithms::mechanics::dem_3d`: grains in 3D with friction in every direction and resistance against rolling, with a heap, an hourglass and a shaken box
+- `physics::PhysicsWorld::cut_soft_body_with` and `TetMesh::split_by_blade`: cuts that end inside of a soft body. The body opens but stays in one piece, and the two sides of the cut collide
 
 #### GPU (optional `gpu` feature)
 - Matrix-vector multiply (A × v), element-wise add/sub for matrices and vectors

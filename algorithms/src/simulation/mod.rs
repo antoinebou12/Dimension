@@ -15,6 +15,7 @@ pub mod mpm;
 pub mod particle_fluid;
 pub mod rod;
 pub mod rope;
+pub mod shallow_water;
 pub mod shell;
 pub mod skinning;
 pub mod springs;

@@ -9,8 +9,9 @@ const SHORTEST = 12;
 export class Blade {
   /**
    * @param view the view that the line is drawn on
-   * @param onCut gets the plane `{ n, d }` of all points p with n · p = d, and `under(place, reach)`,
-   *   which tells whether a ball around a place is under the line
+   * @param onCut gets the plane `{ n, d }` of all points p with n · p = d, `under(place, reach)`,
+   *   which tells whether a ball around a place is under the line, and `rays` from the eye through
+   *   both ends of the line
    */
   constructor(view, onCut) {
     // `active` is false while the pointer has another job.
@@ -59,18 +60,23 @@ export class Blade {
     this.stroke = null;
   }
 
+  /** Rays from the eye through both ends of a line on the screen. */
+  rays(from, to) {
+    const { view } = this;
+    const box = view.canvas.getBoundingClientRect();
+    return [from, to].map(([x, y]) => view.ray({ clientX: x + box.left, clientY: y + box.top }));
+  }
+
   /** The plane through a line on the screen and the eye. */
   cut(from, to) {
     const { view } = this;
-    const box = view.canvas.getBoundingClientRect();
-    const ray = ([x, y]) => view.ray({ clientX: x + box.left, clientY: y + box.top });
-    const [a, b] = [ray(from), ray(to)];
+    const [a, b] = this.rays(from, to);
     const n = normalize(cross(a.direction, b.direction));
     const d = dot(n, a.origin);
     const line = [to[0] - from[0], to[1] - from[1]];
     const size = Math.hypot(...line);
     this.onCut({
-      n, d,
+      n, d, rays: [a, b],
       under(place, reach) {
         if (Math.abs(dot(n, place) - d) > reach) return false;
         const [x, y, , k] = view.project(place);

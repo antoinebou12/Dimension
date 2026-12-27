@@ -19,6 +19,7 @@ mod simulation {
     mod particle_fluid;
     mod rod;
     mod rope;
+    mod shallow_water;
     mod shell;
     mod skinning;
     mod springs;

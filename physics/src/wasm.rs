@@ -22,7 +22,8 @@
 use std::collections::HashSet;
 
 use crate::body::{CollisionShape, RigidBody};
-use crate::math_util::{add, mul_add, scale};
+use crate::math_util::{add, dot, mul_add, scale};
+use crate::soft_cut::Blade;
 use crate::softbody::SoftBody;
 use crate::state::{SoftSolverKind, SolverKind};
 use crate::tet::TetMesh;
@@ -353,6 +354,50 @@ impl PhysicsWorld {
         let normal = vector("normal", normal)?;
         let pieces = self.inner.cut_soft_body(index, normal, offset)?;
         Ok(pieces.into_iter().map(|i| i as u32).collect())
+    }
+
+    /// Cuts a soft body along a blade that may end inside of it. Returns the numbers of all pieces.
+    ///
+    /// `ends` has four numbers for each end of the blade: a direction and how far the blade
+    /// reaches that way. It covers only points with `direction · x <= reach`. If the cut does not
+    /// go through, there is one piece. It is still a new mesh, as after `cutSoftBody`.
+    #[wasm_bindgen(js_name = cutSoftBodyWith)]
+    pub fn cut_soft_body_with(
+        &mut self,
+        index: usize,
+        normal: &[f32],
+        offset: f32,
+        ends: &[f32],
+    ) -> Result<Vec<u32>, JsError> {
+        let mut blade = Blade::new(vector("normal", normal)?, offset);
+        for end in ends.chunks(4) {
+            let [x, y, z, reach] = vector("each end of a blade", end)?;
+            blade = blade.until([x, y, z], reach);
+        }
+        let pieces = self.inner.cut_soft_body_with(index, &blade)?;
+        Ok(pieces.into_iter().map(|i| i as u32).collect())
+    }
+
+    /// Takes hold of all vertices of a soft body with `normal · x >= offset`, like a clamp.
+    ///
+    /// They move by `shift` now, and from now on nothing else moves them.
+    #[wasm_bindgen(js_name = holdSoftBody)]
+    pub fn hold_soft_body(
+        &mut self,
+        index: usize,
+        normal: &[f32],
+        offset: f32,
+        shift: &[f32],
+    ) -> Result<(), JsError> {
+        let (normal, shift) = (vector("normal", normal)?, vector("shift", shift)?);
+        let body = self.soft(index)?;
+        let range = body.particle_offset..body.particle_offset + body.num_vertices;
+        let particles = self.inner.state.particles[range].iter_mut();
+        for p in particles.filter(|p| dot(normal, p.x) >= offset) {
+            (p.inv_mass, p.v) = (0.0, [0.0; 3]);
+            p.x = add(p.x, shift);
+        }
+        Ok(())
     }
 
     /// Pushes all free vertices of a soft body by `impulse` (in N s) together.
@@ -701,6 +746,12 @@ impl PhysicsWorld {
                 u8::from(cut.contains(&face))
             })
             .collect())
+    }
+
+    /// Number of cuts in a soft body that end inside of it.
+    #[wasm_bindgen(js_name = softWounds)]
+    pub fn soft_wounds(&self, index: usize) -> Result<usize, JsError> {
+        Ok(self.soft(index)?.wounds.len())
     }
 
     /// Corners of the tetrahedra of a soft body as particle indices, four for each.

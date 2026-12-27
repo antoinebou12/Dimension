@@ -5,11 +5,13 @@ mod mechanics {
     mod ccd;
     mod constraints;
     mod dem;
+    mod dem_3d;
     mod fem;
     mod friction;
     mod friction_heat;
     mod grain_size;
     mod integrators;
+    mod muscle;
     mod ogc;
     mod orbits;
     mod rolling;

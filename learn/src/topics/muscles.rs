@@ -1,0 +1,248 @@
+//! Bindings of `algorithms::mechanics::muscle` for the page about muscles.
+
+use algorithms::mechanics::muscle::arm::{Arm, LIMITS, joints, muscles};
+use algorithms::mechanics::muscle::flesh::Flesh;
+use algorithms::mechanics::muscle::{by_length, by_speed, excite, passive};
+use wasm_bindgen::prelude::*;
+
+fn check(name: &str, value: f64, range: std::ops::RangeInclusive<f64>) -> Result<f64, String> {
+    if range.contains(&value) {
+        Ok(value)
+    } else {
+        let (low, high) = range.into_inner();
+        Err(format!(
+            "{name} must be from {low} to {high}, but it is {value}"
+        ))
+    }
+}
+
+/// Names of the muscles of the arm, in the order in which `MuscleArm` counts them.
+#[wasm_bindgen(js_name = muscleNames)]
+pub fn muscle_names() -> Vec<String> {
+    muscles().iter().map(|m| m.name.to_string()).collect()
+}
+
+/// Strength of a muscle compared to its best one: for its length, for its speed, and the force that
+/// is there without any signal.
+#[wasm_bindgen(js_name = muscleCurves)]
+pub fn muscle_curves(length: f64, speed: f64) -> Vec<f64> {
+    vec![by_length(length), by_speed(speed), passive(length)]
+}
+
+/// How active a muscle is after some time, if the nerves send this signal.
+#[wasm_bindgen(js_name = exciteMuscle)]
+pub fn excite_muscle(activation: f64, signal: f64, time: f64) -> f64 {
+    excite(activation, signal.clamp(0.0, 1.0), time.max(0.0))
+}
+
+/// An arm with six muscles, and a weight in its hand.
+#[wasm_bindgen]
+pub struct MuscleArm {
+    arm: Arm,
+}
+
+#[wasm_bindgen]
+impl MuscleArm {
+    /// An arm that hangs down.
+    #[wasm_bindgen(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> MuscleArm {
+        Self { arm: Arm::new() }
+    }
+
+    /// Weight in the hand in kilograms, the least activation of all muscles, and whether the nerves
+    /// send signals at all.
+    pub fn set(&mut self, load: f64, tension: f64, awake: bool) -> Result<(), String> {
+        self.arm.load = check("the weight", load, 0.0..=60.0)?;
+        self.arm.tension = check("the tension", tension, 0.0..=1.0)?;
+        self.arm.awake = awake;
+        Ok(())
+    }
+
+    /// Where the hand should go, in meters from the shoulder.
+    #[wasm_bindgen(js_name = setGoal)]
+    pub fn set_goal(&mut self, x: f64, y: f64) -> Result<(), String> {
+        self.arm.goal = [
+            check("the goal", x, -10.0..=10.0)?,
+            check("the goal", y, -10.0..=10.0)?,
+        ];
+        Ok(())
+    }
+
+    /// Pushes the hand with this force in newtons, until the next call.
+    pub fn push(&mut self, x: f64, y: f64) -> Result<(), String> {
+        self.arm.push = [
+            check("the push", x, -500.0..=500.0)?,
+            check("the push", y, -500.0..=500.0)?,
+        ];
+        Ok(())
+    }
+
+    /// Holds the arm still at these angles. Each muscle gets the signal that is needed for it.
+    pub fn pose(&mut self, shoulder: f64, elbow: f64) -> Result<(), String> {
+        let [low, high] = LIMITS[0];
+        let shoulder = check("the angle of the shoulder", shoulder, low..=high)?;
+        let [low, high] = LIMITS[1];
+        let elbow = check("the angle of the elbow", elbow, low..=high)?;
+        self.arm.angles = [shoulder, elbow];
+        self.arm.speeds = [0.0; 2];
+        self.arm.goal = self.arm.hand();
+        self.arm.activations = self.arm.signals();
+        Ok(())
+    }
+
+    /// Ties a muscle to another place of the last bone that it pulls, in meters from the joint.
+    pub fn attach(&mut self, muscle: usize, along: f64) -> Result<(), String> {
+        let along = check("the distance from the joint", along, 0.02..=0.3)?;
+        let tied = self.arm.muscles.get_mut(muscle);
+        let tied = tied.ok_or("there is no such muscle")?;
+        if let Some((_, place)) = tied.points.last_mut() {
+            place[0] = along;
+        }
+        tied.fit();
+        Ok(())
+    }
+
+    /// Moves the arm by up to a tenth of a second.
+    pub fn advance(&mut self, time: f64) {
+        if time > 0.0 {
+            self.arm.advance(time.min(0.1));
+        }
+    }
+
+    /// Angles of the shoulder and the elbow in radians.
+    pub fn angles(&self) -> Vec<f64> {
+        self.arm.angles.to_vec()
+    }
+
+    /// Places of the elbow and the hand, two numbers each.
+    pub fn joints(&self) -> Vec<f64> {
+        joints(self.arm.angles).as_flattened().to_vec()
+    }
+
+    /// How active each muscle is, from 0 to 1.
+    pub fn activations(&self) -> Vec<f64> {
+        self.arm.activations.clone()
+    }
+
+    /// The force of each muscle in newtons.
+    pub fn forces(&self) -> Vec<f64> {
+        self.arm.forces()
+    }
+
+    /// Length of the fibers of each muscle in meters, their best length, and the largest force of
+    /// the muscle in newtons. Three numbers for each muscle.
+    pub fn fibers(&self) -> Vec<f64> {
+        let one = |tied: &algorithms::mechanics::muscle::arm::Tied| {
+            let stretch = tied.muscle.stretch(tied.lie(self.arm.angles).length);
+            let best = tied.muscle.fiber;
+            [stretch * best, best, tied.muscle.strength]
+        };
+        self.arm.muscles.iter().flat_map(one).collect()
+    }
+
+    /// Moment arms of each muscle at the shoulder and at the elbow, in meters.
+    #[wasm_bindgen(js_name = momentArms)]
+    pub fn moment_arms(&self) -> Vec<f64> {
+        let lies = self.arm.muscles.iter().map(|m| m.lie(self.arm.angles).arms);
+        lies.flatten().collect()
+    }
+
+    /// Moment arms of a muscle at the elbow, for angles evenly from straight to bent.
+    #[wasm_bindgen(js_name = elbowCurve)]
+    pub fn elbow_curve(&self, muscle: usize, count: usize) -> Result<Vec<f64>, String> {
+        let tied = self.arm.muscles.get(muscle);
+        let tied = tied.ok_or("there is no such muscle")?;
+        if !(2..=1000).contains(&count) {
+            return Err(format!("{count} is no good number of points for a curve"));
+        }
+        let [low, high] = LIMITS[1];
+        let arm = |i: usize| {
+            let elbow = low + (high - low) * i as f64 / (count - 1) as f64;
+            tied.lie([self.arm.angles[0], elbow]).arms[1]
+        };
+        Ok((0..count).map(arm).collect())
+    }
+
+    /// The torques that gravity needs at the shoulder and the elbow, in newton meters.
+    pub fn needed(&self) -> Vec<f64> {
+        self.arm.needed().to_vec()
+    }
+
+    /// The way of a muscle as a line, two numbers for each point.
+    pub fn line(&self, muscle: usize) -> Vec<f64> {
+        let tied = self.arm.muscles.get(muscle);
+        tied.map_or_else(Vec::new, |m| m.line(self.arm.angles).into_flattened())
+    }
+
+    /// The places where a muscle is tied to the bones, two numbers each.
+    pub fn points(&self, muscle: usize) -> Vec<f64> {
+        let Some(tied) = self.arm.muscles.get(muscle) else {
+            return Vec::new();
+        };
+        let place = |point: usize| tied.place(point, self.arm.angles);
+        (0..tied.points.len()).flat_map(place).collect()
+    }
+}
+
+/// A soft muscle that hangs from a bone and holds a weight.
+#[wasm_bindgen]
+pub struct MuscleFlesh {
+    flesh: Flesh,
+}
+
+#[wasm_bindgen]
+impl MuscleFlesh {
+    /// A muscle with this length and largest radius in meters.
+    #[wasm_bindgen(constructor)]
+    pub fn new(length: f64, radius: f64, slices: usize) -> Result<MuscleFlesh, String> {
+        check("the length", length, 0.01..=10.0)?;
+        check("the radius", radius, 0.001..=1.0)?;
+        check("the number of slices", slices as f64, 4.0..=40.0)?;
+        Ok(Self {
+            flesh: Flesh::new(length, radius, slices, 0.0),
+        })
+    }
+
+    /// How active it is, the weight in kilograms, and whether it keeps its volume.
+    pub fn set(&mut self, activation: f64, load: f64, keeps_volume: bool) -> Result<(), String> {
+        self.flesh.activation = check("the activation", activation, 0.0..=1.0)?;
+        self.flesh.load = check("the weight", load, 0.0..=60.0)?;
+        self.flesh.keeps_volume = keeps_volume;
+        Ok(())
+    }
+
+    /// Moves the muscle by up to a tenth of a second.
+    pub fn advance(&mut self, time: f64) {
+        if time > 0.0 {
+            self.flesh.advance(time.min(0.1));
+        }
+    }
+
+    /// Three numbers for each point.
+    pub fn points(&self) -> Vec<f32> {
+        let points = self.flesh.points().as_flattened();
+        points.iter().map(|x| *x as f32).collect()
+    }
+
+    /// Three points for each triangle of the surface.
+    pub fn surface(&self) -> Vec<u32> {
+        let triangles = self.flesh.surface().into_flattened();
+        triangles.into_iter().map(|p| p as u32).collect()
+    }
+
+    /// The points of all fibers, one fiber after the other.
+    pub fn fibers(&self) -> Vec<u32> {
+        let points = self.flesh.fibers().into_iter().flatten();
+        points.map(|p| p as u32).collect()
+    }
+
+    /// Length, thickness and volume, compared to the start.
+    pub fn sizes(&self) -> Vec<f64> {
+        vec![
+            self.flesh.length(),
+            self.flesh.thickness(),
+            self.flesh.volume(),
+        ]
+    }
+}

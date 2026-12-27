@@ -1,4 +1,5 @@
 //! Contacts between soft bodies: a vertex of one against a triangle on the surface of another.
+//! The two sides of a cut that ends inside of a body touch each other in the same way.
 //!
 //! With [`SoftBody::self_collision`](crate::SoftBody::self_collision), the other body can also be
 //! the same one. Then a vertex skips all triangles that were close to it from the start, because
@@ -8,9 +9,12 @@
 //! faces full of balls lock into each other like gears, and the sides of a fresh cut would be
 //! pushed apart by the size of the balls.
 
+use std::collections::{HashMap, HashSet};
+
 use collision::{Aabb, BvhTree};
 
 use crate::math_util::{V3, cross, dot, len, scale, sub};
+use crate::softbody::SoftBody;
 use crate::state::PhysicsState;
 
 /// A vertex this many times its radius below a triangle is still pushed back out.
@@ -39,6 +43,10 @@ struct Surface {
     vertices: Vec<usize>,
     /// The shape without stress, see [`TetMesh::rest_positions`](crate::TetMesh::rest_positions).
     rest: Vec<(V3, usize)>,
+    /// The side of a wound that each triangle belongs to. Sides 2 w and 2 w + 1 face each other.
+    sides: Vec<Option<usize>>,
+    /// Vertices that belong to one side of a wound, with this side, sorted.
+    on_sides: Vec<(usize, usize)>,
 }
 
 impl Surface {
@@ -47,10 +55,35 @@ impl Surface {
         let mut vertices: Vec<usize> = triangles.iter().flatten().copied().collect();
         vertices.sort_unstable();
         vertices.dedup();
+
+        let mut side_of = HashMap::new();
+        let mut on_sides = Vec::new();
+        let all = body.wounds.iter().flat_map(|wound| &wound.sides);
+        for (side, faces) in all.enumerate() {
+            side_of.extend(faces.iter().map(|face| (*face, side)));
+            on_sides.extend(faces.iter().flatten().map(|&v| (v, side)));
+        }
+        on_sides.sort_unstable();
+        on_sides.dedup();
+        // Where a cut ends, a vertex belongs to both sides and cannot pass through either.
+        let ends: HashSet<(usize, usize)> = on_sides
+            .windows(2)
+            .filter(|pair| pair[0].0 == pair[1].0 && pair[0].1 ^ 1 == pair[1].1)
+            .flatten()
+            .copied()
+            .collect();
+        on_sides.retain(|own| !ends.contains(own));
+        let side = |triangle: &[usize; 3]| {
+            let mut key = *triangle;
+            key.sort_unstable();
+            side_of.get(&key).copied()
+        };
         Self {
             tets: body.mesh.tets.clone(),
+            sides: triangles.iter().map(side).collect(),
             triangles,
             vertices,
+            on_sides,
             rest: body.mesh.rest_positions(body.num_vertices),
         }
     }
@@ -60,6 +93,12 @@ impl Surface {
         let ((p, part), corners) = (self.rest[vertex], triangle.map(|v| self.rest[v]));
         // Nothing holds two loose parts together, so they are never neighbors.
         corners[0].1 != part || distance_to_triangle(p, corners.map(|c| c.0)) > distance
+    }
+
+    /// Whether a vertex and a triangle are on opposite sides of the same wound.
+    fn face_each_other(&self, vertex: usize, triangle: usize) -> bool {
+        let across = |side: usize| self.on_sides.binary_search(&(vertex, side ^ 1)).is_ok();
+        self.sides[triangle].is_some_and(across)
     }
 }
 
@@ -76,7 +115,8 @@ impl SoftContactFinder {
     pub fn update(&mut self, state: &PhysicsState, contacts: &mut Vec<SoftContact>, dt: f32) {
         contacts.clear();
         let bodies = &state.soft_bodies;
-        if bodies.len() < 2 && !bodies.iter().any(|body| body.self_collision) {
+        let alone = |body: &SoftBody| !body.self_collision && body.wounds.is_empty();
+        if bodies.len() < 2 && bodies.iter().all(alone) {
             return;
         }
         self.surfaces
@@ -127,8 +167,10 @@ impl SoftContactFinder {
                 tree.for_each_overlap(&bounds, |i: usize| {
                     let (other, number, triangle) = triangles[i];
                     let own = other == owner;
+                    // The sides of a cut are close from the start, but they are no neighbors.
+                    let across = own && surface.face_each_other(local, number);
                     let all = [vertex, triangle[0], triangle[1], triangle[2]];
-                    if own && (!body.self_collision || triangle.contains(&vertex))
+                    if own && !across && (!body.self_collision || triangle.contains(&vertex))
                         || all.iter().all(|&i| particles[i].is_kinematic())
                     {
                         return;
@@ -138,7 +180,9 @@ impl SoftContactFinder {
                     let deepest = -DEPTH * particles[vertex].radius - reach;
                     let apart = APART * particles[vertex].radius;
                     if near(x, triangle.map(|k| particles[k].x), reach, deepest)
-                        && (!own || surface.apart(local, surface.triangles[number], apart))
+                        && (!own
+                            || across
+                            || surface.apart(local, surface.triangles[number], apart))
                     {
                         contacts.push(SoftContact { vertex, triangle });
                     }

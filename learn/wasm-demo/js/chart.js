@@ -145,14 +145,17 @@ export function lineChart(root, { title, x, y, log = false, format = digits, hei
 const columns = (series) => [...new Set(series.flatMap((line) => line.points.map((p) => p[0])))].sort((a, b) => a - b);
 const valueAt = (line, x) => line.points.find((p) => p[0] === x)?.[1] ?? NaN;
 
-/** Horizontal bars from a zero line. `update([{ name, value, color, active }])` redraws them. */
+/**
+ * Horizontal bars from a zero line. `update([{ name, value, color, active }])` redraws them. `max` is
+ * the least value that the whole width stands for.
+ */
 export function barChart(root, { title, format = digits, onSelect }) {
   const list = h("ol", { class: "bars" });
   root.append(h("figure", { class: "chart" }, h("figcaption", {}, title), list));
   return {
-    update(rows) {
+    update(rows, { max = 0 } = {}) {
       const lo = Math.min(0, ...rows.map((r) => r.value).filter(Number.isFinite));
-      const hi = Math.max(0, ...rows.map((r) => r.value).filter(Number.isFinite));
+      const hi = Math.max(max, ...rows.map((r) => r.value).filter(Number.isFinite));
       const at = (v) => (100 * (v - lo)) / (hi - lo || 1);
       list.replaceChildren(...rows.map((row, i) => {
         const [from, to] = [at(Math.min(0, row.value)), at(Math.max(0, row.value))];

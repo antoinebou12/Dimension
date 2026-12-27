@@ -14,6 +14,7 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Winding numbers](../learn/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
 | [Cut and join](../learn/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
 | [Cutting](../learn/wasm-demo/cutting/index.html) | `split_by_plane`, `loose_parts` |
+| [Topology](../learn/wasm-demo/topology/index.html) | `topology`: `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
 | [Heat and geodesics](../learn/wasm-demo/geodesics/index.html) | `geodesic`: `HeatFlow`, `HeatMethod`, `SurfacePaths`, `SparseCholesky` |
 | [Exact cutting](../learn/wasm-demo/exact-cutting/index.html) | `exact`: `exact_boolean`, `ExactSolid`, `ExactGrid`, `Plane`, `Int256` |
 
@@ -69,6 +70,15 @@ All decisions about where the meshes cross are exact: the corners are put on a g
 
 **Cutting** (`split.rs`). `split_by_plane` cuts with a box that has one side on the plane, and returns the part in front of the plane and the part behind it. A side without triangles means that the plane missed. `loose_parts` divides a mesh into the parts that do not touch each other. A cavity stays with the solid around it. For pieces that fall, give each part to `RigidBody::from_mesh` or, if the body already moves, to `RigidBody::piece`; see [physics.md](physics.md).
 
+**Topology** (`topology.rs`). `Topology::of` counts vertices, edges, triangles, parts and borders, and tells whether the surface has two sides. From these numbers follow `euler_characteristic` and `genus`, the number of holes. It is a quick check after an operation: a union must not leave small tunnels. `TreeCotree` finds two loops per hole that cannot shrink to a point, as short as possible through a start vertex (Erickson and Whittlesey, 2005). `angle_defects` measures the curvature at each vertex, whose sum only depends on the topology. `tighten` pulls a closed line tight on the zero surface of a function.
+
+```rust
+use geometry::{topology::Topology, TriMesh};
+
+let ring = Topology::of(&TriMesh::torus(1.0, 0.4, 40, 20))?;
+assert_eq!((ring.euler_characteristic(), ring.genus(), ring.borders), (0, 1, 0));
+```
+
 **Heat and geodesics** (`geodesic.rs`, `geodesic/`). `HeatFlow` lets heat spread over a mesh. Each step solves `(M + t S) u = heat before`, with the area of each vertex in `M` and the cotangent weights in `S`, so it is stable for every step size and loses no heat. `HeatMethod` computes distances along the surface with the heat method of Crane, Weischedel and Wardetzky (2013): a short time of heat, its direction in each triangle, and one Poisson equation. `SurfacePaths` finds the shortest way between two points. It starts with Dijkstra along the edges, unfolds the triangles around it into the plane and pulls the path tight there.
 
 Both equations of `HeatMethod` have the same matrix for every start, so `SparseCholesky` factors them once, in an order from `nested_dissection`. On a mesh with 6144 vertices this takes 64 ms, and then 4 ms for each new start. Conjugate gradients need 16 to 30 ms per start, so they are only better for a single question to a large mesh.
@@ -86,6 +96,7 @@ Use `CsgCut` for a single cut of shapes in general position, where it is about t
 | `geometry/src/half_edge.rs` | `HalfEdgeMesh`: neighbors, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops` |
 | `geometry/src/inside.rs` | `InsideTest`, `Crossing` |
 | `geometry/src/{smooth,remesh,voxel,tet,csg,split}.rs` | The algorithms above |
+| `geometry/src/topology.rs` | `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
 | `geometry/src/geodesic.rs`, `geometry/src/geodesic/` | `SurfacePoint`, `HeatFlow`, `HeatMethod`; `SparseCholesky` and `nested_dissection`; `SurfacePaths` |
 | `geometry/src/exact.rs`, `geometry/src/exact/` | `ExactGrid`, `ExactSolid`, `exact_boolean`; `Int256`; `Plane` and `Point`; cutting; triangles |
 | `geometry/src/error.rs` | `GeometryError` |
