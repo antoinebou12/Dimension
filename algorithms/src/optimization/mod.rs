@@ -1,11 +1,23 @@
 //! The best choice: the lowest point of a function, the shortest tour, the right stake, and the
 //! best way to play a game.
+//!
+//! Some of these methods need the slope of a function or an exact plan. Others only compare answers
+//! and search with chance and memory, so they work for almost any question, but without a promise.
+//! They are called metaheuristics: [`annealing`], [`ant_colony`], [`genetic`], [`tabu`],
+//! [`swarm`] and [`differential_evolution`]. [`guessing`] and [`terrain`] are there to measure them.
 
 pub mod annealing;
+pub mod ant_colony;
 pub mod arbitrage;
 pub mod descent;
+pub mod differential_evolution;
+pub mod genetic;
+pub mod guessing;
 pub mod kelly;
 pub mod landscape;
 pub mod minimax;
 pub mod newton;
+pub mod swarm;
+pub mod tabu;
+pub mod terrain;
 pub mod trajectory;

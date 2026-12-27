@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Differential evolution</title>
+  <meta name="description" content="A group of places looks for the lowest point of a terrain. Its steps are the differences between its own members, so they find their length and direction alone.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Differential evolution</h1>
+  <p class="subtitle">How long should a step be if nobody knows the terrain? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One trial</div>
+    <h2><span class="badge">1</span> Three members make a step for a fourth</h2>
+    <p>Imagine a group of hikers in the dark. Each one knows its place and its height, and all want to find the lowest point. Nobody can see the slope. <dfn>Differential evolution</dfn> takes the difference between two hikers as a step, and adds it to the place of a third one. If the new place is lower than that of a fourth hiker, this one moves there.</p>
+    <p>Go through it step by step. Darker blue is lower, and the green cross is the lowest point, which the group does not know.</p>
+    <div class="demo" data-demo="differential-evolution"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The whole group</div>
+    <h2><span class="badge">2</span> The steps fit themselves to the valley</h2>
+    <p>The right picture shows all steps that two members of the group can make. It is enlarged so that they always fill it. At first, they point everywhere. As soon as the group lies in the narrow valley, its differences lie along the valley too. When the group closes in on the lowest point, the steps get shorter by themselves. So the program never has to be told how far or in which direction to go.</p>
+    <div class="demo" data-demo="differential-evolution-cloud"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One setting for all?</div>
+    <h2><span class="badge">3</span> Right here, wrong there</h2>
+    <p>The new place takes some of its numbers from the step and keeps the others. How many should change at once? This chart tries all settings on two terrains, with 40 groups for each point. The canyon and the egg box want exactly the opposite.</p>
+    <div class="demo" data-demo="differential-evolution-mixing"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two lines of math</h2>
+    <p>Each member is a list of numbers. For the member <var>x</var>, the program draws three others, <var>a</var>, <var>b</var> and <var>c</var>, and builds</p>
+    <div class="formulas">
+      <div class="formula"><var>v</var> = <var>c</var> + <var>F</var> · (<var>a</var> − <var>b</var>)</div>
+      <div class="formula"><var>u<sub>i</sub></var> = <var>v<sub>i</sub></var> &nbsp; with the chance <var>CR</var>, otherwise <var>x<sub>i</sub></var></div>
+    </div>
+    <p>One number always comes from <var>v</var>, so that the new place is never the old one. If <var>u</var> is at least as low as <var>x</var>, it takes its place. That is all. The version here replaces a member at once, so the next step can already use it. The first paper waited until all members had their turn.</p>
+
+    <h3>Why the canyon and the egg box disagree</h3>
+    <p>In the egg box, the height is a sum with one part for each number. A better value for one number is better whatever the others are. So it is good to change one at a time and keep what works. In the canyon, one number alone leads up the wall. Only a step that changes all of them together stays inside. Real questions are often a bit of both, and that is why 90% is a common first try.</p>
+
+    <h3>What can go wrong</h3>
+    <p>The steps come from the group. If all members sit in the same dead end, their differences are tiny, and nobody gets out. More members or a longer step help, but they cost time. With F = 1.2, the group found the lowest point of a canyon with 5 numbers in none of 60 runs, because it never closed in. With F = 0.2, it closed in too early and found it in 2%.</p>
+    <p>If you know the slope, <a href="../gradient-descent/">gradient descent</a> or <a href="../newton/">Newton's method</a> need far fewer steps. This method is for the case that you can only ask for the height. The page about <a href="../metaheuristics/">searching without a map</a> lets it race against others.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::<wbr>differential_evolution</code> has the <code>Evolution</code> of a group, its <code>Rules</code>, and the last <code>Trial</code> to look at. The terrains are in <code>algorithms::optimization::terrain</code>. It is plain Rust without any library.</p>
+    <ul class="sources">
+      <li>R. Storn and K. Price, <a href="https://doi.org/10.1023/A:1008202821328">Differential Evolution: A Simple and Efficient Heuristic for Global Optimization over Continuous Spaces</a>, 1997</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

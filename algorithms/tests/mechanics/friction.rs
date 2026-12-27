@@ -1,6 +1,6 @@
 use algorithms::chance::Pcg32;
 use algorithms::mechanics::friction::{
-    Limit, Pulled, StickSlip, Surface, slip_angle, stopping_distance,
+    Limit, Puck, Pulled, StickSlip, Support, Surface, slip_angle, stopping_distance,
 };
 use std::f64::consts::PI;
 
@@ -407,4 +407,188 @@ fn the_spring_limits_the_step() {
         let stretched = rig.spring(&state).abs() / rig.stiffness;
         assert_eq!(stretched < 20.0, calm, "{factor}: {stretched}");
     }
+}
+
+const CENTER: Support = Support::Center;
+const FACE: Support = Support::Ring(0.0);
+const RIM: Support = Support::Ring(1.0);
+
+/// 1 kg with a radius of 10 cm on a flat floor, so its moment of inertia is 0.005 kg m².
+fn puck(support: Support) -> Puck {
+    Puck {
+        mass: 1.0,
+        radius: 0.1,
+        press: 9.81,
+        friction: 0.1,
+        support,
+    }
+}
+
+#[test]
+fn a_puck_on_its_rim_stops_first() {
+    // Support, torque, time of the stop, speed after 1.6 s, energy lost and angle after 3 s.
+    let expected = [
+        (CENTER, 0.0, None, 30.0, 0.0, 90.0),
+        (FACE, 0.0654, Some(2.293_578), 9.072, 2.25, 34.403_669_72),
+        (RIM, 0.0981, Some(1.529_052), 0.0, 2.25, 22.935_779_82),
+    ];
+    for (support, torque, stop, speed, lost, angle) in expected {
+        let puck = puck(support);
+        assert!((puck.inertia() - 0.005).abs() < 1e-15);
+        assert!((puck.torque().unwrap() - torque).abs() < 1e-12);
+        let early = puck.spin(30.0, 1.6).unwrap();
+        let late = puck.spin(30.0, 3.0).unwrap();
+        assert_eq!(early.stop, late.stop);
+        assert_eq!(early.stop.is_some(), stop.is_some());
+        if let (Some(found), Some(stop)) = (early.stop, stop) {
+            assert!((found - stop).abs() < 1e-6, "{support:?}: {found}");
+            // It rests from then on, and does not turn any more.
+            assert_eq!(puck.spin(30.0, 30.0), Some(late));
+            assert_eq!(late.speed, 0.0);
+        }
+        assert!((early.speed - speed).abs() < 1e-9, "{support:?}: {early:?}");
+        assert!((late.lost - lost).abs() < 1e-10, "{support:?}: {late:?}");
+        assert!((late.angle - angle).abs() < 1e-7, "{support:?}: {late:?}");
+    }
+}
+
+#[test]
+fn the_lever_is_the_sum_over_all_pieces_of_the_area() {
+    // Cuts the ring into small pieces and adds up what the limit curve says for each of them.
+    let floor = Limit::circle(0.3);
+    let (radii, angles) = (400, 24);
+    for q in [0.0, 0.25, 0.5, 0.9, 0.999] {
+        let (mut force, mut torque, mut area) = ([0.0; 2], 0.0, 0.0);
+        for i in 0..radii {
+            let r = q + (1.0 - q) * (f64::from(i) + 0.5) / f64::from(radii);
+            for k in 0..angles {
+                let (sin, cos) = (2.0 * PI * f64::from(k) / f64::from(angles)).sin_cos();
+                let place = [r * cos, r * sin];
+                // The piece moves around the middle, and its area grows with the radius.
+                let [x, y] = floor.sliding([-place[1], place[0]]).map(|v| r * v);
+                force = [force[0] + x, force[1] + y];
+                torque += place[0] * y - place[1] * x;
+                area += r;
+            }
+        }
+        let lever = Support::Ring(q).lever().unwrap();
+        assert!((-torque / area / 0.3 - lever).abs() < 1e-5, "{q}: {lever}");
+        // The forces cancel out, so a puck that only turns stays at its place.
+        assert!(force[0].hypot(force[1]) / area < 1e-12);
+    }
+    // The lever grows with the hole, and does not jump when the ring gets thin.
+    let levers: Vec<_> = (0..=1000)
+        .map(|i| Support::Ring(f64::from(i) / 1000.0).lever().unwrap())
+        .collect();
+    assert!(levers.windows(2).all(|w| w[0] < w[1] && w[1] - w[0] < 1e-3));
+}
+
+#[test]
+fn a_puck_stops_without_a_tremble_and_keeps_the_books() {
+    for support in [CENTER, Support::Ring(0.4), FACE, RIM] {
+        let puck = puck(support);
+        let energy = |speed: f64| 0.5 * puck.inertia() * speed * speed;
+        let mut before = puck.spin(30.0, 0.0).unwrap();
+        assert_eq!((before.angle, before.speed, before.lost), (0.0, 30.0, 0.0));
+        for i in 1..=3000 {
+            let now = puck.spin(30.0, f64::from(i) * 1e-3).unwrap();
+            assert!((energy(now.speed) + now.lost - 2.25).abs() < 1e-10);
+            assert!(now.speed >= 0.0 && now.speed <= before.speed);
+            assert!(now.lost >= before.lost && now.angle >= before.angle);
+            before = now;
+        }
+        // Right around the stop, where rounding could turn it back.
+        if let Some(stop) = before.stop {
+            for time in [stop.next_down(), stop, stop.next_up()] {
+                let now = puck.spin(30.0, time).unwrap();
+                assert!(now.speed >= 0.0 && now.speed < 1e-12, "{now:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_puck_agrees_with_steps_of_any_length() {
+    // The spin follows the same rule as the speed of a block. So the implicit step has to give the
+    // same speeds, with the steps of a slow, a normal and a fast screen.
+    for support in [FACE, RIM] {
+        let puck = puck(support);
+        let slowing = puck.torque().unwrap() / puck.inertia();
+        for rate in [30, 60, 120] {
+            let step = 1.0 / f64::from(rate);
+            let mut speed = 30.0;
+            for i in 1..=3 * rate {
+                let done = Surface::even(1.0).step([speed, 0.0], [0.0; 2], slowing, step);
+                speed = done.velocity[0];
+                let exact = puck.spin(30.0, f64::from(i) * step).unwrap();
+                assert!((speed - exact.speed).abs() < 1e-9, "{rate} Hz, step {i}");
+            }
+            assert_eq!(speed, 0.0);
+        }
+    }
+}
+
+#[test]
+fn a_puck_follows_its_direction_and_the_friction() {
+    for support in [CENTER, FACE, RIM] {
+        let normal = puck(support);
+        for time in [0.0, 0.7, 1.6, 5.0] {
+            let [left, right] = [30.0, -30.0].map(|start| normal.spin(start, time).unwrap());
+            assert_eq!((left.angle, left.speed), (-right.angle, -right.speed));
+            assert_eq!((left.lost, left.stop), (right.lost, right.stop));
+        }
+        // At rest, there is nothing to stop.
+        let rest = normal.spin(0.0, 2.0).unwrap();
+        assert_eq!((rest.angle, rest.speed, rest.lost), (0.0, 0.0, 0.0));
+        assert_eq!(rest.stop, Some(0.0));
+        // Without friction or without weight, it turns forever.
+        let (mut smooth, mut light) = (normal, normal);
+        (smooth.friction, light.press) = (0.0, 0.0);
+        for free in [smooth, light] {
+            let free = free.spin(-30.0, 1000.0).unwrap();
+            assert_eq!((free.speed, free.lost, free.stop), (-30.0, 0.0, None));
+            assert_eq!(free.angle, -30_000.0);
+        }
+    }
+    // Twice the friction, half the time.
+    for support in [FACE, RIM] {
+        let mut rough = puck(support);
+        rough.friction *= 2.0;
+        let [normal, rough] =
+            [puck(support), rough].map(|p| p.spin(30.0, 0.0).unwrap().stop.unwrap());
+        assert!((normal / rough - 2.0).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn impossible_pucks_give_no_answer() {
+    let good = puck(FACE);
+    let with = |change: fn(&mut Puck, f64), value: f64| {
+        let mut puck = good;
+        change(&mut puck, value);
+        puck.spin(30.0, 1.0)
+    };
+    let mass = |p: &mut Puck, v: f64| p.mass = v;
+    let radius = |p: &mut Puck, v: f64| p.radius = v;
+    let press = |p: &mut Puck, v: f64| p.press = v;
+    let friction = |p: &mut Puck, v: f64| p.friction = v;
+    let ring = |p: &mut Puck, v: f64| p.support = Support::Ring(v);
+    assert!(good.spin(30.0, 1.0).is_some());
+    for bad in [-1.0, f64::NAN, f64::INFINITY] {
+        for change in [mass, radius, press, friction, ring] {
+            assert_eq!(with(change, bad), None, "{bad}");
+        }
+        assert_eq!(good.spin(30.0, bad), None);
+    }
+    // A thing without size or mass has no moment of inertia, even if only rounding makes it 0.
+    for nothing in [0.0, 1e-300] {
+        assert_eq!(with(radius, nothing), None);
+    }
+    assert_eq!(with(mass, 0.0), None);
+    assert_eq!(with(ring, 1.000_001), None);
+    for start in [f64::NAN, f64::INFINITY] {
+        assert_eq!(good.spin(start, 1.0), None);
+    }
+    // The angle is too large for a number.
+    assert_eq!(puck(CENTER).spin(1e200, 1e200), None);
 }

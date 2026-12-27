@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Genetic algorithm</title>
+  <meta name="description" content="Fill a backpack with contests, mixed parents and random flips. See how good choices spread through a population, and what happens without one of the three.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Genetic algorithm</h1>
+  <p class="subtitle">Can answers have children? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A full backpack</div>
+    <h2><span class="badge">1</span> Good choices spread</h2>
+    <p>You have 40 items, and each one has a weight and a value. The backpack carries only 40% of the whole weight. Which items do you pack? There are 2<sup>40</sup> choices, about a trillion.</p>
+    <p>A <dfn>genetic algorithm</dfn> starts with a group of random choices. Each row of the picture is one member of this group, and a filled cell means that it packs the item. The best member is at the top. In each generation, all members are replaced by children. To become a parent, a member has to win a contest. A child gets some items from one parent and the rest from the other. Then a few items are flipped by chance.</p>
+    <p>Watch the stripes. A choice that helps spreads from generation to generation until all members share it. The green row shows the best choice of all, which the page computes in another way.</p>
+    <div class="demo" data-demo="genetic"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One birth</div>
+    <h2><span class="badge">2</span> Where a child gets its items</h2>
+    <p>Here you see one child in slow motion. With one cut, the child gets everything before the cut from one parent. Items that are neighbors in the list then often stay together. With coins, each item is decided alone. The backpack does not care about the order of the items, so coins mix better here.</p>
+    <div class="demo" data-demo="genetic-birth"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three forces</h2>
+    <h3>The contest</h3>
+    <p>To pick a parent, the program draws a few members by chance and takes the best of them. With more rivals, only the very best become parents. Then the group improves fast, but its members soon look alike. With a single rival, there is no contest, and nothing pulls the group to better answers.</p>
+    <h3>Mixing</h3>
+    <p>If one parent has a good left half and the other one a good right half, their child can have both. Copies alone would have to find both halves one after the other. But mixing only works while the parents differ. If all members pack an item, all children pack it too.</p>
+    <h3>Flips</h3>
+    <p>Flips bring back what the group has lost. Turn them off, and the picture freezes into stripes. Turn them up to 20%, and every child is damaged so much that nothing good survives.</p>
+    <p>We measured this with 5 lists of 40 items, 80 members and 200 generations, 20 times each. This is how often the group found the best choice of all:</p>
+    <div class="scroll-x">
+      <table class="compare">
+        <thead><tr><th></th><th>Found the best</th></tr></thead>
+        <tbody>
+          <tr><th>Coins and 2% flips</th><td>56%</td></tr>
+          <tr><th>One cut and 2% flips</th><td>32%</td></tr>
+          <tr><th>No mixing, only flips</th><td>12%</td></tr>
+          <tr><th>10% flips</th><td>0%</td></tr>
+          <tr><th>No flips, only mixing</th><td>0%</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Too heavy</h3>
+    <p>What is a backpack worth that is too heavy? If it simply counted as nothing, all of them would look equally bad. So the program counts how much weight is over the limit, as a negative number. Then a member that is only a bit too heavy wins against one that is far too heavy, and the group finds its way back.</p>
+
+    <h3>Do you need it for a backpack?</h3>
+    <p>No. For whole numbers as weights, a table finds the best choice exactly. Row by row, it stores the best value for each weight limit. For 40 items this takes less than a millisecond, and the green row comes from it. A backpack is a good example here because we can check the answer. Genetic algorithms are for questions without such a table, where you can only try an answer and see how good it is. The shape of an antenna is an example.</p>
+    <p>For numbers instead of yes and no, <a href="../differential-evolution/">differential evolution</a> uses the same idea in another form. The page about <a href="../metaheuristics/">searching without a map</a> compares it with others.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::genetic</code> has the <code>Population</code>, its <code>Rules</code> with three ways of <code>Mixing</code>, and the <code>Backpack</code> with the exact <code>best</code>. A member is one 64-bit number, so mixing two parents takes a few bit operations. It is plain Rust without any library.</p>
+    <ul class="sources">
+      <li>J. Holland, Adaptation in Natural and Artificial Systems, 1975, the book that started it</li>
+      <li>D. Goldberg and K. Deb, <a href="https://doi.org/10.1016/B978-0-08-050684-5.50008-2">A Comparative Analysis of Selection Schemes Used in Genetic Algorithms</a>, 1991, about contests</li>
+      <li>G. Dantzig, <a href="https://doi.org/10.1287/opre.5.2.266">Discrete-Variable Extremum Problems</a>, 1957, about the backpack</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

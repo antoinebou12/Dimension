@@ -9,6 +9,7 @@ demos({
   'friction-stick-slip': 'friction',
   'friction-direction': 'friction',
   'friction-naive': 'friction',
+  'friction-spin': 'friction',
   stability: 'stability',
   'stability-methods': 'stability',
   'stability-net': 'stability',
@@ -122,6 +123,69 @@ test('friction-naive: only the closest point comes to rest', async ({ page }) =>
   await set(demo.getByLabel('Time step'), '2');
   const exact = number(await read('exact').textContent());
   expect(Math.abs(number(await read('way').textContent()) - exact)).toBeLessThan(0.003);
+});
+
+test('friction-spin: the rim stops first, and the time goes both ways', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'friction', 'friction-spin');
+  const time = demo.getByLabel('Time');
+  // 1 kg and 10 cm with μ = 0.1: I = 0.005 kg m², and friction brakes with 0.0654 and 0.0981 N m.
+  await expect(read('point-stop')).toHaveText('never');
+  await expect(read('face-stop')).toHaveText('2.29 s');
+  await expect(read('rim-stop')).toHaveText('1.53 s');
+
+  await set(time, '1.6');
+  await expect(read('point-speed')).toHaveText('30.0 rad/s');
+  await expect(read('face-speed')).toHaveText('9.1 rad/s');
+  await expect(read('rim-speed')).toHaveText('0.0 rad/s');
+  const before = await snapshot(demo);
+  await set(time, '3');
+  for (const id of ['face', 'rim']) {
+    await expect(read(`${id}-speed`)).toHaveText('0.0 rad/s');
+    await expect(read(`${id}-lost`)).toHaveText('2.25 J');
+  }
+  await expect(read('point-lost')).toHaveText('0.00 J');
+  expect(await snapshot(demo)).not.toBe(before);
+  // The same moment gives the same picture, from whichever side it is reached.
+  await set(time, '1.6');
+  await expect(read('face-speed')).toHaveText('9.1 rad/s');
+  expect(await snapshot(demo)).toBe(before);
+
+  // Twice the friction, half the time.
+  await set(demo.getByLabel('Friction μ'), '0.2');
+  await expect(read('face-stop')).toHaveText('1.15 s');
+  await expect(read('rim-stop')).toHaveText('0.76 s');
+});
+
+test('friction-spin: plays once, pauses, and starts again', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'friction', 'friction-spin');
+  const time = async () => number(await demo.getByLabel('Time').inputValue());
+  const first = await time();
+  await expect.poll(time).toBeGreaterThan(first);
+  await demo.getByRole('button', { name: 'Pause' }).click();
+  await drawn(page);
+  const paused = await time();
+  await page.waitForTimeout(300);
+  expect(await time()).toBe(paused);
+  // At the end it stops by itself, and `Play` goes back to the start.
+  await set(demo.getByLabel('Time'), '4.95');
+  await demo.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(time).toBe(5);
+  await expect(read('rim-speed')).toHaveText('0.0 rad/s');
+  await demo.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(time).toBeLessThan(4);
+});
+
+test('friction-spin: does not move by itself for people who want no motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'friction', 'friction-spin');
+  await expect(read('rim-speed')).toHaveText('0.0 rad/s');
+  await expect(read('face-speed')).toHaveText('9.1 rad/s');
+  const before = await snapshot(demo);
+  await page.waitForTimeout(300);
+  expect(await snapshot(demo)).toBe(before);
+  await set(demo.getByLabel('Friction μ'), '0.05');
+  await expect(read('rim-speed')).not.toHaveText('0.0 rad/s');
+  expect(number(await demo.getByLabel('Time').inputValue())).toBe(1.6);
 });
 
 test('stability: the border decides, and a point can be dragged over it', async ({ page }) => {

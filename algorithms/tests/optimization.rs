@@ -2,10 +2,14 @@
 
 mod optimization {
     mod annealing;
+    mod ant_colony;
     mod arbitrage;
     mod descent;
+    mod genetic;
     mod kelly;
     mod minimax;
     mod newton;
+    mod searches;
+    mod tabu;
     mod trajectory;
 }
