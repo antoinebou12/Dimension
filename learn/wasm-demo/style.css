@@ -460,3 +460,15 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 
 /* Group solids: a table that compares with words instead of numbers */
 .compare.words th, .compare.words td { text-align: left; vertical-align: top; white-space: normal; min-width: 9rem; }
+
+/* Pseudocode: numbered lines with bold keywords, and next to each line what it is for. */
+.algorithm { counter-reset: line; list-style: none; margin: 0.6rem 0 1rem; padding: 0.5rem 0; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.88rem; line-height: 1.5; }
+.algorithm li { counter-increment: line; display: flex; flex-wrap: wrap; gap: 0 1.2rem; align-items: baseline; padding: 0.14rem 0.9rem 0.14rem 3rem; position: relative; border-left: 3px solid transparent; }
+.algorithm li::before { content: counter(line); position: absolute; left: 0; width: 2rem; text-align: right; font-size: 0.78rem; color: var(--muted); opacity: 0.75; font-variant-numeric: tabular-nums; }
+.algorithm code { font-size: inherit; color: var(--text); padding-left: calc(1.5rem * var(--in, 0)); overflow-wrap: anywhere; }
+.algorithm b { color: var(--accent0); font-weight: 600; }
+.algorithm span { margin-left: auto; color: var(--muted); font-size: 0.82rem; text-align: right; }
+.algorithm [aria-current] { background: color-mix(in srgb, var(--s2) 16%, transparent); border-left-color: var(--s2); }
+.main-side .algorithm { margin-top: 0; }
+.main-side .algorithm span { flex-basis: 100%; margin-left: calc(1.5rem * var(--in, 0)); text-align: left; }
+@media (max-width: 40rem) { .algorithm span { flex-basis: 100%; margin-left: calc(1.5rem * var(--in, 0)); text-align: left; } }

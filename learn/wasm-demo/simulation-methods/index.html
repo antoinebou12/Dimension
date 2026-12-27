@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Which method for which material?</title>
+  <meta name="description" content="Points, grids, energies or constraints: the same soft beam simulated in four ways, and which way fits water, metal, cloth, sand and skeletons.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Which method for which material?</h1>
+  <p class="subtitle">One beam, four ways to move it. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Compare</div>
+    <h2><span class="badge">1</span> The same beam, four times</h2>
+    <p>Water, rubber, metal and sand all follow the same law: force is mass times acceleration. Programs only differ in <em>what they cut the material into</em>, and in <em>how they find the next moment</em>. Here is one soft beam on a wall. All four programs start with the same points and the same stiffness.</p>
+    <div class="demo" data-demo="methods"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The idea</div>
+    <h2><span class="badge">2</span> Four ways in a few lines</h2>
+    <div class="columns">
+      <div>
+        <h3>Point-based</h3>
+        <ol class="algorithm">
+          <li style="--in: 0"><code><b>for each</b> point</code><span></span></li>
+          <li style="--in: 1"><code>look how its neighbors moved</code><span></span></li>
+          <li style="--in: 1"><code>deformation → stress</code><span></span></li>
+          <li style="--in: 1"><code>force = difference of the stress around it</code><span></span></li>
+          <li style="--in: 0"><code>move all points</code><span></span></li>
+        </ol>
+        <p>The points <em>are</em> the material, and carry their mass along. This is called <dfn>Lagrangian</dfn>. There is no net, so nothing can get tangled when the material splashes or breaks.</p>
+      </div>
+      <div>
+        <h3>Hybrid</h3>
+        <ol class="algorithm">
+          <li style="--in: 0"><code>points write mass, speed and stress into a grid</code><span></span></li>
+          <li style="--in: 0"><code><b>for each</b> node: speed += force / mass · time</code><span></span></li>
+          <li style="--in: 0"><code>points read their speed from the grid</code><span></span></li>
+          <li style="--in: 0"><code>move the points, and wipe the grid</code><span></span></li>
+        </ol>
+        <p>A grid that stays in place is called <dfn>Eulerian</dfn>. On its own, it blurs what flows through it. Points alone must search for neighbors. Together, the points remember the material, and the grid does the computing.</p>
+      </div>
+      <div>
+        <h3>Energy-based</h3>
+        <ol class="algorithm">
+          <li style="--in: 0"><code>goal = place + speed · time</code><span>without any force</span></li>
+          <li style="--in: 0"><code>find the place with the least</code><span></span></li>
+          <li style="--in: 1"><code>mass · (place − goal)² / (2 · time²)</code><span>motion</span></li>
+          <li style="--in: 1"><code>+ energy of all triangles</code><span>deformation</span></li>
+          <li style="--in: 0"><code>speed = way / time</code><span></span></li>
+        </ol>
+        <p>A step is a search for the lowest place of a landscape. It costs equations for all points together, but the steps can be long, and it never explodes.</p>
+      </div>
+      <div>
+        <h3>Constraint-based</h3>
+        <ol class="algorithm">
+          <li style="--in: 0"><code>place += speed · time</code><span></span></li>
+          <li style="--in: 0"><code><b>for each</b> rule, one after the other</code><span></span></li>
+          <li style="--in: 1"><code>move its points until it is right again</code><span></span></li>
+          <li style="--in: 0"><code>speed = way / time</code><span></span></li>
+        </ol>
+        <p>A rule says for example: this edge has a length of 3 cm. The rules disturb each other, so more rounds or shorter steps make the material stiffer. It is quick, simple, and right for games.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="energy" class="section graph-section">
+    <div class="section-title">Look closer</div>
+    <h2><span class="badge">3</span> A step as a search for the lowest place</h2>
+    <p>A ball on a spring has only one unknown, its height. So one can draw what each height would cost at the end of the step. Make the step longer, and look at the red ring: it shows where a program lands that only knows the force of <em>now</em>.</p>
+    <div class="demo" data-demo="methods-energy"></div>
+  </section>
+
+  <section id="meet" class="section graph-section">
+    <div class="section-title">Several materials</div>
+    <h2><span class="badge">4</span> When two things meet</h2>
+    <p>A world with several materials is called <dfn>multiphysics</dfn>. The hard part is often not a material, but what happens between two of them. Change the method and see who notices the other block.</p>
+    <div class="demo" data-demo="methods-meet"></div>
+    <p>For the other three, contact is a step of its own: find what touches with a <a href="../bvh/">tree</a> or a grid, and then push it apart with one more <a href="../solvers/">rule</a> or one more <a href="../ogc/">energy</a>. In return, they keep a clean gap between things. Two blocks in the same grid stick to each other when they are closer than one cell.</p>
+  </section>
+
+  <section id="materials" class="section">
+    <div class="section-title">Choose</div>
+    <h2><span class="badge">5</span> Which method for which material?</h2>
+    <div class="scroll-x">
+      <table class="rows">
+        <thead><tr><th>Material</th><th>What is special about it</th><th>Usual methods</th><th>Try it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Rigid bodies</th><td>nothing deforms, so a stone has only a place and a turn</td><td>constraints for the contacts</td><td><a href="../solvers/">Rigid solvers</a>, <a href="../contacts/">Contacts</a></td></tr>
+          <tr><th scope="row">Machines and dolls (multibody)</th><td>many rigid bodies, and each joint takes some freedom away</td><td>constraints, or only the angles of the joints as unknowns</td><td><a href="../joints/">Joints</a></td></tr>
+          <tr><th scope="row">Skeleton with flesh</th><td>the bones give the motion, and the flesh follows</td><td>a formula for the skin, or energies and constraints for the flesh</td><td><a href="../skinning/">Skin on a skeleton</a></td></tr>
+          <tr><th scope="row">Rubber, jelly</th><td>it always goes back to its shape</td><td>energies on tetrahedra, or constraints</td><td><a href="../fem/">Finite elements</a>, <a href="../soft/">Soft bodies</a>, <a href="../vbd/">Vertex block descent</a></td></tr>
+          <tr><th scope="row">Metal that is crushed (elastoplastic)</th><td>above a limit, its shape at rest changes</td><td>shells or tetrahedra with a flow rule, hybrid when it breaks</td><td><a href="../metal/">Metal that stays bent</a></td></tr>
+          <tr><th scope="row">Cable, hair, spring (codimension 2)</th><td>long and thin: it bends and twists, but hardly stretches</td><td>a line with an arrow on each piece</td><td><a href="../rods/">Rods</a></td></tr>
+          <tr><th scope="row">Cloth, paper, can (codimension 1)</th><td>flat and thin: it bends more easily than it stretches</td><td>triangles with hinges</td><td><a href="../shells/">Thin shells</a>, <a href="../cloth/">Cloth</a></td></tr>
+          <tr><th scope="row">Water</th><td>it has no shape at rest, only a volume</td><td>points, a grid, or both</td><td><a href="../fluid/">Water</a>, <a href="../stable-fluids/">Stable fluids</a>, <a href="../flip/">FLIP water</a></td></tr>
+          <tr><th scope="row">Ketchup, paint, starch in water (non-Newtonian)</th><td>it gets thinner or thicker when it is stirred</td><td>as for water, with a viscosity that depends on the speed of the shear</td><td>see below</td></tr>
+          <tr><th scope="row">Sand, snow, mud</th><td>it rests like a solid and flows like water</td><td>single grains, or hybrid when there are too many</td><td><a href="../dem/">Grains</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">6</span> Good to know</h2>
+    <div class="columns">
+      <div>
+        <h3>Codimension</h3>
+        <p>The world has three directions. A sheet has two and a rope has one, so one or two are missing: that is their <dfn>codimension</dfn>. Computing the thickness with a formula saves nearly all the work.</p>
+      </div>
+      <div>
+        <h3>Fluids that change their mind</h3>
+        <p>In honey, stirring twice as fast needs twice the force: Newton's rule. Ketchup gets thinner when it is shaken, and paint stays on the wall until the brush pushes hard enough. Starch in water gets hard under a quick step. In a program, one line changes: viscosity = a function of how fast neighboring layers slide.</p>
+      </div>
+      <div>
+        <h3>Explicit or implicit</h3>
+        <p>The first two methods use the forces of now. It is cheap, but sound must not run farther than one cell in a step. The other two solve for the end of the step. That allows long steps, but takes a bit of energy out of every swing. More on the page about <a href="../integrators/">steps of time</a>.</p>
+      </div>
+      <div>
+        <h3>Not a strict choice</h3>
+        <p>The four ways overlap. A rule with some softness is the same as an energy. The grid of the hybrid method can also look for the lowest energy. And points can carry rules, as in the <a href="../fluid/">water</a> of this site.</p>
+      </div>
+      <div>
+        <h3>Test it</h3>
+        <p>A formula for beams says that the end hangs down by q L⁴ / (8 E I). With 7 points across the beam, the first three methods are within 11 % of it. Constraints need 40 small steps to come within 50 % of it here, or many more.</p>
+      </div>
+      <div>
+        <h3>How to put materials together</h3>
+        <p>Either everything uses one method, like all points in one grid. Or each material keeps its best method, and they only exchange forces where they touch. The first is simple, and the second is what cars with rubber tires and steel springs need.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::methods</code> with one short file for each: <code>points</code>, <code>hybrid</code>, <code>energy</code> and <code>constraints</code>. All four have the same trait <code>Method</code> and the same <code>Scene</code>.</p>
+    <ul class="sources">
+      <li>Holz, Jeske, Löschner, Bender, Yang, Andrews, <a href="https://profs.etsmtl.ca/sandrews/pdf/multiphys_STAR25.pdf">Multiphysics Simulation Methods in Computer Graphics</a>, 2025. This page follows its order of methods.</li>
+      <li>Müller, Keiser, Nealen, Pauly, Gross, Alexa, <cite>Point Based Animation of Elastic, Plastic and Melting Objects</cite>, 2004</li>
+      <li>Hu, Fang, Ge, Qu, Zhu, Pradhana, Jiang, <cite>A Moving Least Squares Material Point Method</cite>, 2018</li>
+      <li>Gast, Schroeder, Stomakhin, Jiang, Teran, <cite>Optimization Integrator for Large Time Steps</cite>, 2015</li>
+      <li>Macklin, Müller, Chentanez, <cite>XPBD: Position-Based Simulation of Compliant Constrained Dynamics</cite>, 2016</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

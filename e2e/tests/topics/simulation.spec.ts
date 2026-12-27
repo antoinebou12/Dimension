@@ -12,6 +12,23 @@ demos({
   'cloth-flat': 'cloth',
   joints: 'joints',
   'joints-machine': 'joints',
+  'self-collision': 'self-collision',
+  'self-collision-steps': 'self-collision',
+  'self-collision-kinds': 'self-collision',
+  rods: 'rods',
+  'rods-parts': 'rods',
+  'rods-shapes': 'rods',
+  shells: 'shells',
+  'shells-hinge': 'shells',
+  'shells-strip': 'shells',
+  metal: 'metal',
+  'metal-curve': 'metal',
+  skinning: 'skinning',
+  'skinning-point': 'skinning',
+  'skinning-flesh': 'skinning',
+  methods: 'simulation-methods',
+  'methods-energy': 'simulation-methods',
+  'methods-meet': 'simulation-methods',
   'height-field': 'height-field',
   'height-field-columns': 'height-field',
   'stable-fluids': 'stable-fluids',
@@ -107,6 +124,187 @@ test('joints: a limit holds the arm', async ({ page }) => {
   await set(demo.getByLabel('Limit'), '30');
   await page.waitForTimeout(1500);
   expect(Math.abs((await value(read('reading'))) + 30)).toBeLessThanOrEqual(1);
+});
+
+test('joints: every kind of joint holds its two parts together', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'joints');
+  for (const name of ['Ball', 'Shoulder', 'Universal', 'Slider', 'Cylinder', 'Screw', 'Plane', 'Rope', 'Fixed']) {
+    await demo.getByRole('button', { name, exact: true }).click();
+    await page.waitForTimeout(300);
+    // Either "under 0.001 mm" or a number.
+    const gap = ((await read('error').textContent()) ?? '').replace('under ', '');
+    expect(number(gap), name).toBeLessThan(0.1);
+  }
+  await expect(demo.getByLabel('Limit')).toBeDisabled();
+});
+
+test('joints-machine: the shaft and the screw follow their formulas', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'joints', 'joints-machine');
+  for (const [name, off] of [['Drive shaft', 2], ['Gears and screw', 0.2]] as const) {
+    await demo.getByRole('button', { name }).click();
+    await page.waitForTimeout(700);
+    const [found, expected] = await read('piston').evaluate((el) =>
+      [el, el.closest('dl')!.querySelector('[data-value="formula"]')!].map((e) => Number.parseFloat(e.textContent!)));
+    expect(Math.abs(found - expected), name).toBeLessThanOrEqual(off);
+  }
+  await demo.getByRole('button', { name: 'Puppet' }).click();
+  await expect(read('formula')).toBeHidden();
+  await expect(demo.getByLabel('The parts feel each other')).toBeChecked();
+});
+
+test('self-collision: the knot only holds in the rope that feels itself', async ({ page }) => {
+  const { read } = await openDemo(page, 'self-collision');
+  const [feels, ghost] = [read('span').first(), read('span').last()];
+  await expect.poll(() => value(ghost), { timeout: 20_000 }).toBeGreaterThan(98);
+  expect(await value(feels)).toBeLessThan(93);
+  expect(await value(read('depth').first())).toBeLessThan(3);
+});
+
+test('self-collision-steps: each part of the step leaves fewer pairs', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'self-collision', 'self-collision-steps');
+  await expect(read('all')).toHaveText(String((24 * 23) / 2));
+  const counts: number[] = [];
+  for (const name of ['all', 'near', 'left', 'touching']) counts.push(await value(read(name)));
+  expect(counts).toEqual([...counts].sort((a, b) => b - a));
+  expect(counts[3]).toBeGreaterThan(0);
+  await set(demo.getByLabel('Part'), '4');
+  await expect(demo.locator('.algorithm [aria-current]')).toHaveText(/push both apart/);
+});
+
+test('self-collision-kinds: only without it, things end inside of themselves', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'self-collision', 'self-collision-kinds');
+  // The largest number that still counts as nothing: millimeters, pairs or corners.
+  for (const [name, most] of [['Rope', 2], ['Body with joints', 5], ['Cloth', 0], ['Soft body', 0]] as const) {
+    await demo.getByRole('button', { name }).click();
+    await expect.poll(() => value(read('worst').last()), { timeout: 20_000 }).toBeGreaterThan(5);
+    await page.waitForTimeout(1000);
+    expect(await value(read('worst').first()), name).toBeLessThanOrEqual(most);
+    await expect(demo.locator('.algorithm')).toContainText('self_collision = true');
+  }
+});
+
+test('rods: turns go into twist and loops, and all come back out', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'rods');
+  await expect(read('turns')).toHaveText('7', { timeout: 30_000 });
+  await expect.poll(() => value(read('writhe')), { timeout: 10_000 }).toBeGreaterThan(1);
+  expect(Math.abs((await value(read('sum'))) - 7)).toBeLessThan(0.3);
+  await demo.getByRole('button', { name: 'Let go' }).click();
+  await expect.poll(async () => Math.abs(await value(read('sum'))), { timeout: 20_000 }).toBeLessThan(0.2);
+});
+
+test('rods-parts: a thick rod is harder to bend than to stretch', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'rods', 'rods-parts');
+  await expect(read('twice')).toHaveText('16 times stiffer');
+  await demo.getByRole('button', { name: 'Stretch' }).click();
+  await expect(read('twice')).toHaveText('4 times stiffer');
+});
+
+test('rods-shapes: only the wire stays bent, and the spring follows its formula', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'rods', 'rods-shapes');
+  await demo.getByRole('button', { name: 'Bend it to a hook' }).click();
+  await expect.poll(() => value(read('rest')), { timeout: 20_000 }).toBeGreaterThan(90);
+  await demo.getByRole('button', { name: 'Rubber' }).click();
+  await demo.getByRole('button', { name: 'Bend it to a hook' }).click();
+  await expect.poll(() => value(read('now')), { timeout: 20_000 }).toBeGreaterThan(90);
+  expect(await value(read('rest'))).toBe(0);
+  await demo.getByRole('button', { name: 'Spring' }).click();
+  await expect.poll(async () => (await value(read('long'))) / (await value(read('formula'))), { timeout: 20_000 }).toBeGreaterThan(0.8);
+});
+
+test('shells: a thick dome jumps back, and a thin one stays inside out', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'shells');
+  await expect(read('shape')).toHaveText('jumped back', { timeout: 20_000 });
+  await expect.poll(() => value(read('best')), { timeout: 20_000 }).toBeGreaterThan(1.5);
+  await set(demo.getByLabel('Thickness'), '1.5');
+  await expect.poll(() => value(read('time')), { timeout: 20_000 }).toBeGreaterThan(60);
+  await expect(read('shape')).toHaveText('inside out');
+});
+
+test('shells-hinge: a hinge at its angle at rest does not push', async ({ page }) => {
+  const { demo } = await openDemo(page, 'shells', 'shells-hinge');
+  await expect(demo).toContainText('pushed one way');
+  await set(demo.getByLabel('Angle at rest'), '60');
+  await expect(demo).toContainText('there is no force');
+});
+
+test('shells-strip: a fold makes the strip many times stiffer', async ({ page }) => {
+  const { read } = await openDemo(page, 'shells', 'shells-strip');
+  await expect.poll(() => value(read('flat')), { timeout: 20_000 }).toBeGreaterThan(40);
+  expect(await value(read('folded'))).toBeLessThan((await value(read('flat'))) / 3);
+});
+
+test('metal: a crushed tube stays short, and a rubber tube does not', async ({ page }) => {
+  test.slow();
+  const { demo, read } = await openDemo(page, 'metal');
+  await set(demo.getByLabel('Crush it by'), '20');
+  await expect(demo).toContainText('The press goes up', { timeout: 40_000 });
+  await expect(read('force')).toHaveText('0 kN', { timeout: 40_000 });
+  expect(await value(read('height'))).toBeLessThan(67);
+  expect(await value(read('flowed'))).toBeGreaterThan(5);
+  await demo.getByRole('button', { name: 'Rubber' }).click();
+  await expect(demo).toContainText('follows the press up', { timeout: 40_000 });
+  await expect.poll(() => value(read('height')), { timeout: 40_000 }).toBeGreaterThan(78);
+  await expect(read('flowed')).toHaveText('nothing flows');
+});
+
+test('metal-curve: a bar that has flowed is longer without a force', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'metal', 'metal-curve');
+  await expect(read('strain')).toHaveText('1.00 %', { timeout: 20_000 });
+  await demo.getByRole('button', { name: 'Let go' }).click();
+  await expect(read('stress')).toHaveText('0 MPa', { timeout: 20_000 });
+  expect(await value(read('rest'))).toBeGreaterThan(0.5);
+});
+
+test('skinning: only the mean of places loses volume', async ({ page }) => {
+  const { read } = await openDemo(page, 'skinning');
+  await expect.poll(() => value(read('linear')), { timeout: 20_000 }).toBeLessThan(70);
+  expect(await value(read('dual'))).toBeGreaterThan(95);
+  expect(await value(read('flesh'))).toBeGreaterThan(95);
+});
+
+test('skinning-point: the mean of movements keeps the distance to the bone', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'skinning', 'skinning-point');
+  for (const name of ['The elbow bends', 'The forearm twists']) {
+    await demo.getByRole('button', { name }).click();
+    await expect(read('dual')).toHaveText('100 %');
+    expect(await value(read('linear'))).toBeLessThan(30);
+  }
+});
+
+test('skinning-flesh: the flesh swings and keeps its volume', async ({ page }) => {
+  const { read } = await openDemo(page, 'skinning', 'skinning-flesh');
+  await expect.poll(() => value(read('far')), { timeout: 20_000 }).toBeGreaterThan(5);
+  expect(Math.abs((await value(read('volume'))) - 100)).toBeLessThan(5);
+});
+
+test('methods: only the two methods with the force of now explode', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'simulation-methods', 'methods');
+  await expect.poll(() => value(read('hybrid-sag')), { timeout: 20_000 }).toBeGreaterThan(5);
+  await demo.getByLabel('Small steps for each picture').selectOption('1');
+  await expect(read('points-sag')).toHaveText('exploded', { timeout: 20_000 });
+  await expect(read('hybrid-sag')).toHaveText('exploded', { timeout: 20_000 });
+  await expect(read('energy-sag')).toHaveText(/cm/);
+  // One round of rules is far too soft, but nothing flies away.
+  await expect(read('constraints-sag')).toHaveText('sank away', { timeout: 20_000 });
+});
+
+test('methods-energy: the ball goes to the lowest cost', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'simulation-methods', 'methods-energy');
+  await demo.getByLabel('Go on by itself').uncheck();
+  await demo.getByRole('button', { name: 'Start again' }).click();
+  await expect(read('now')).toHaveText('10.0 cm');
+  const next = await read('next').textContent();
+  await demo.getByRole('button', { name: 'One step' }).click();
+  await expect(read('now')).toHaveText(next!);
+  expect(await value(read('energy'))).toBeLessThan(100);
+});
+
+test('methods-meet: blocks only bounce on a common grid', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'simulation-methods', 'methods-meet');
+  await expect(read('now')).toHaveText(/−|-/, { timeout: 20_000 });
+  await demo.getByRole('button', { name: 'Energy-based' }).click();
+  await page.waitForTimeout(2500);
+  await expect(read('now')).toHaveText('1.00 m/s');
 });
 
 test('height-field: balls float as deep as Archimedes says, and no water is lost', async ({ page }) => {

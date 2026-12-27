@@ -1,16 +1,25 @@
 //! Simulations against conservation laws, exact solutions and slow searches.
 
 mod simulation {
+    mod capsules;
     mod cloth;
     mod extremes;
+    mod flesh;
     mod flip;
     mod garment;
     mod hash_grid;
     mod height_field;
+    mod joint_kinds;
     mod joints;
     mod kernels;
+    mod machine_contact;
+    mod methods;
     mod mpm;
     mod particle_fluid;
+    mod rod;
+    mod rope;
+    mod shell;
+    mod skinning;
     mod springs;
     mod stable_fluids;
     mod tearing;

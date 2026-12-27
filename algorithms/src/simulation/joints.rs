@@ -6,10 +6,18 @@
 //! again. A light body gives way more than a heavy one, and a push far from the middle turns a body
 //! more than it moves it. A step takes a time that grows with the number of joints.
 //!
+//! Bodies with a [shape](Body::shape) can also feel each other, see [`Machine::self_collision`].
+//!
 //! Müller, Macklin, Chentanez, Jeschke, Kim, *Detailed Rigid Body Simulation with Extended Position
 //! Based Dynamics*, 2020.
 
+mod collision;
+mod gears;
+
+use super::capsules::Capsule;
 use std::f64::consts::PI;
+
+pub use gears::Gear;
 
 /// No turn at all. Quaternions are in the order w, x, y, z.
 pub const UPRIGHT: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
@@ -31,6 +39,9 @@ pub struct Body {
     pub inverse_mass: f64,
     /// One divided by the moment of inertia around the x, y and z axis of the body.
     pub inverse_inertia: [f64; 3],
+    /// What other bodies can touch, in the coordinates of the body. Without a shape, everything
+    /// passes through.
+    pub shape: Option<Capsule>,
     // The place at the start of a small step.
     old_position: [f64; 3],
     old_orientation: [f64; 4],
@@ -70,6 +81,17 @@ pub enum Kind {
         /// The largest angle between the axes. With π, every angle is allowed.
         cone: f64,
     },
+    /// A ball joint that also limits the twist of the second body around its own axis, like a
+    /// shoulder.
+    Shoulder {
+        /// The largest angle between the axes.
+        cone: f64,
+        /// The smallest and the largest twist, between −π and π.
+        twist: [f64; 2],
+    },
+    /// Two hinges at a right angle, like in the drive shaft of a car. It bends in every direction,
+    /// and still passes a turn around the axis on.
+    Universal,
     /// Turns around one axis, like a door.
     Hinge {
         /// The smallest and the largest angle, between −π and π.
@@ -83,6 +105,26 @@ pub enum Kind {
         limits: [f64; 2],
         /// What drives it.
         motor: Motor,
+    },
+    /// Moves along one axis and turns around it, like a ring on a pole.
+    Cylinder {
+        /// The smallest and the largest distance.
+        limits: [f64; 2],
+    },
+    /// Moves along one axis by the same distance for each turn around it, like a nut on a bolt.
+    Screw {
+        /// Meters for each full turn. A negative one makes a left-handed screw.
+        lead: f64,
+        /// The smallest and the largest distance.
+        limits: [f64; 2],
+    },
+    /// Slides on a plane and turns around its normal, like a cup on a table.
+    Plane,
+    /// Keeps the distance of two points. A rope has the limits `[0, length]`, and a rod has the same
+    /// number twice.
+    Distance {
+        /// The smallest and the largest distance.
+        limits: [f64; 2],
     },
 }
 
@@ -102,6 +144,8 @@ pub struct Joint {
     /// Which motions it allows.
     pub kind: Kind,
     frames: [Frame; 2],
+    /// The angle in total, also after many full turns.
+    turned: f64,
 }
 
 /// A hand that pulls on a point of a body.
@@ -142,6 +186,8 @@ pub struct Machine {
     pub bodies: Vec<Body>,
     /// The joints, in the order in which each step corrects them.
     pub joints: Vec<Joint>,
+    /// Pairs of hinges that turn together.
+    pub gears: Vec<Gear>,
     /// Acceleration of all bodies.
     pub gravity: [f64; 3],
     /// How many small steps one step has.
@@ -150,25 +196,34 @@ pub struct Machine {
     pub drag: f64,
     /// A hand that pulls on a body.
     pub hand: Option<Hand>,
+    /// Whether the bodies feel each other. Two bodies that share a joint never do, because they
+    /// overlap there.
+    pub self_collision: bool,
+    /// More pairs of bodies that pass through each other.
+    pub ignored: Vec<[usize; 2]>,
+    /// How well surfaces grip each other: 0 is ice, and 1 is rough.
+    pub friction: f64,
+    /// Height of the floor. Bodies need a shape to stand on it.
+    pub floor: Option<f64>,
 }
 
-fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(super) fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(super) fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
+pub(super) fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
     a.map(|x| x * s)
 }
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(super) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(super) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -176,7 +231,7 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-fn length(a: [f64; 3]) -> f64 {
+pub(super) fn length(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()
 }
 
@@ -210,25 +265,25 @@ fn solve(mut matrix: [[f64; 3]; 3], mut gap: [f64; 3], free: Option<[f64; 3]>) -
 }
 
 /// First turns by `b` and then by `a`.
-fn multiply(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+pub(super) fn multiply(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     let ([p, u @ ..], [q, v @ ..]) = (a, b);
     let [x, y, z] = add(add(scale(v, p), scale(u, q)), cross(u, v));
     [p * q - dot(u, v), x, y, z]
 }
 
 /// The turn back.
-fn inverse([w, x, y, z]: [f64; 4]) -> [f64; 4] {
+pub(super) fn inverse([w, x, y, z]: [f64; 4]) -> [f64; 4] {
     [w, -x, -y, -z]
 }
 
 /// Turns a vector.
-fn rotate([w, u @ ..]: [f64; 4], v: [f64; 3]) -> [f64; 3] {
+pub(super) fn rotate([w, u @ ..]: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     let t = scale(cross(u, v), 2.0);
     add(add(v, scale(t, w)), cross(u, t))
 }
 
 /// Turns a little further around an axis whose length is the angle.
-fn turn_by(q: [f64; 4], angle: [f64; 3]) -> [f64; 4] {
+pub(super) fn turn_by(q: [f64; 4], angle: [f64; 3]) -> [f64; 4] {
     let [x, y, z] = scale(angle, 0.5);
     let turned = multiply([1.0, x, y, z], q);
     let size = turned.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -236,13 +291,39 @@ fn turn_by(q: [f64; 4], angle: [f64; 3]) -> [f64; 4] {
 }
 
 /// The shortest turn that brings the x axis into a direction.
-fn turn_to(axis: [f64; 3]) -> [f64; 4] {
+pub(super) fn turn_to(axis: [f64; 3]) -> [f64; 4] {
     let [x, y, z] = scale(axis, 1.0 / length(axis));
     if x < -1.0 + 1e-9 {
         return [0.0, 0.0, 0.0, 1.0];
     }
     let w = ((1.0 + x) / 2.0).sqrt();
     [w, 0.0, -z / (2.0 * w), y / (2.0 * w)]
+}
+
+/// A turn by an angle around an axis of length 1.
+fn around(axis: [f64; 3], angle: f64) -> [f64; 4] {
+    let [x, y, z] = scale(axis, (0.5 * angle).sin());
+    [(0.5 * angle).cos(), x, y, z]
+}
+
+/// Three axes for each side of a joint. Their x axes are the given ones, and the shortest turn
+/// between those also brings the other two together.
+fn turns_to(axes: [[f64; 3]; 2]) -> [[f64; 4]; 2] {
+    let first = turn_to(axes[0]);
+    let [a, b] = axes.map(|axis| scale(axis, 1.0 / length(axis)));
+    let [y, z] = [AXES[1], AXES[2]].map(|axis| rotate(first, axis));
+    let normal = cross(a, b);
+    let sine = length(normal);
+    if sine < 1e-9 {
+        let back = if dot(a, b) > 0.0 { 0.0 } else { PI };
+        return [first, multiply(around(y, back), first)];
+    }
+    // The y axis goes along the normal of both axes. Then the arms of a universal joint are at a
+    // right angle from the start.
+    let normal = scale(normal, 1.0 / sine);
+    let first = multiply(around(a, dot(normal, z).atan2(dot(normal, y))), first);
+    let bend = around(normal, sine.atan2(dot(a, b)));
+    [first, multiply(bend, first)]
 }
 
 impl Body {
@@ -256,6 +337,7 @@ impl Body {
             spin: [0.0; 3],
             inverse_mass: 1.0 / mass,
             inverse_inertia: inertia.map(|i| 1.0 / i),
+            shape: None,
             old_position: position,
             old_orientation: UPRIGHT,
         }
@@ -271,7 +353,39 @@ impl Body {
     /// A solid ball.
     #[must_use]
     pub fn ball(position: [f64; 3], radius: f64, mass: f64) -> Self {
-        Self::new(position, mass, [0.4 * mass * radius * radius; 3])
+        let shape = Capsule {
+            ends: [[0.0; 3]; 2],
+            radius,
+        };
+        Self {
+            shape: Some(shape),
+            ..Self::new(position, mass, [0.4 * mass * radius * radius; 3])
+        }
+    }
+
+    /// A rod with round ends between two places in the world. It lies along its own x axis.
+    #[must_use]
+    pub fn rod(ends: [[f64; 3]; 2], radius: f64, mass: f64) -> Self {
+        let way = sub(ends[1], ends[0]);
+        let long = length(way);
+        // The mass of the cylinder in the middle, and of the ball that the two ends make together.
+        let share = long / (long + 4.0 / 3.0 * radius);
+        let (middle, round) = (share * mass, (1.0 - share) * mass);
+        let (rr, ll) = (radius * radius, long * long);
+        let around = (0.5 * middle + 0.4 * round) * rr;
+        let across = middle * (ll / 12.0 + 0.25 * rr)
+            + round * (0.4 * rr + 0.25 * ll + 0.375 * long * radius);
+        let position = scale(add(ends[0], ends[1]), 0.5);
+        let mut body = Self::new(position, mass, [around, across, across]);
+        if long > 0.0 {
+            body.orientation = turn_to(way);
+        }
+        body.old_orientation = body.orientation;
+        body.shape = Some(Capsule {
+            ends: [[-0.5 * long, 0.0, 0.0], [0.5 * long, 0.0, 0.0]],
+            radius,
+        });
+        body
     }
 
     /// Something that nothing can move, like a wall.
@@ -312,7 +426,12 @@ impl Body {
 
     /// How far a push of size 1 moves a point of the body: by moving and by turning the body.
     fn give(&self, place: [f64; 3], direction: [f64; 3]) -> f64 {
-        let torque = cross(sub(place, self.position), direction);
+        self.give_to_both(place, direction, [0.0; 3])
+    }
+
+    /// Like `give`, for a push that comes together with a torque.
+    fn give_to_both(&self, place: [f64; 3], direction: [f64; 3], torque: [f64; 3]) -> f64 {
+        let torque = add(cross(sub(place, self.position), direction), torque);
         self.inverse_mass + dot(torque, self.yield_to(torque))
     }
 
@@ -367,6 +486,11 @@ impl Default for Machine {
             substeps: 20,
             drag: 0.0,
             hand: None,
+            gears: Vec::new(),
+            self_collision: false,
+            ignored: Vec::new(),
+            friction: 0.5,
+            floor: None,
         }
     }
 }
@@ -392,17 +516,37 @@ impl Machine {
         point: [f64; 3],
         axis: [f64; 3],
     ) -> usize {
-        let frames = bodies.map(|i| {
-            let body = &self.bodies[i];
+        self.connect_sides(bodies, kind, [point; 2], [axis; 2])
+    }
+
+    /// Like [`connect`](Self::connect), with an own point and an own axis on each body.
+    ///
+    /// A rope needs two points. A universal joint between two shafts that are not in line needs two
+    /// axes, and so does a shoulder: its cone looks to the side, and the arm hangs down.
+    ///
+    /// # Panics
+    ///
+    /// If one of the bodies does not exist.
+    pub fn connect_sides(
+        &mut self,
+        bodies: [usize; 2],
+        kind: Kind,
+        points: [[f64; 3]; 2],
+        axes: [[f64; 3]; 2],
+    ) -> usize {
+        let turns = turns_to(axes);
+        let frames = [0, 1].map(|k| {
+            let body = &self.bodies[bodies[k]];
             Frame {
-                point: body.to_local(point),
-                turn: multiply(inverse(body.orientation), turn_to(axis)),
+                point: body.to_local(points[k]),
+                turn: multiply(inverse(body.orientation), turns[k]),
             }
         });
         self.joints.push(Joint {
             bodies,
             kind,
             frames,
+            turned: 0.0,
         });
         self.joints.len() - 1
     }
@@ -411,12 +555,16 @@ impl Machine {
     pub fn step(&mut self, time: f64) {
         let step = time / self.substeps.max(1) as f64;
         let keep = (1.0 - self.drag * step).max(0.0);
+        let pairs = self.pairs();
         for _ in 0..self.substeps.max(1) {
             for body in &mut self.bodies {
                 body.move_freely(self.gravity, step);
             }
             for i in 0..self.joints.len() {
-                self.correct(self.joints[i], step);
+                self.correct(i, step);
+            }
+            for i in 0..self.gears.len() {
+                self.correct_gear(i);
             }
             if let Some(hand) = self.hand {
                 let body = &mut self.bodies[hand.body];
@@ -427,6 +575,10 @@ impl Machine {
                 let give = body.give(place, normal);
                 body.push(place, scale(gap, 1.0 / (give + softness)));
             }
+            for pair in &pairs {
+                self.push_apart(*pair, step);
+            }
+            self.push_out_of_floor();
             for body in &mut self.bodies {
                 body.update_velocity(step, keep);
             }
@@ -434,66 +586,130 @@ impl Machine {
     }
 
     /// Moves and turns the two bodies of a joint until it fits.
-    fn correct(&mut self, joint: Joint, step: f64) {
-        // First the turns that are not allowed, because they also move the points of the joint.
-        let axes = self.axes(&joint, false);
-        let mut free = None;
-        let gap = match joint.kind {
-            Kind::Fixed | Kind::Slider { .. } => self.twist(&joint),
-            Kind::Hinge { .. } => {
-                free = Some(axes[0]);
-                cross(axes[0], axes[1])
+    ///
+    /// First come the turns that are not allowed, because they also move the points of the joint.
+    fn correct(&mut self, number: usize, step: f64) {
+        let joint = self.joints[number];
+        self.correct_turn(&joint, step);
+        self.correct_place(&joint, step);
+        if let Kind::Screw { lead, .. } = joint.kind {
+            self.correct_screw(&joint, lead / (2.0 * PI));
+        }
+        self.joints[number].turned = self.total_angle(&joint);
+    }
+
+    fn correct_turn(&mut self, joint: &Joint, step: f64) {
+        match joint.kind {
+            Kind::Fixed | Kind::Slider { .. } => {
+                self.turn_together(joint.bodies, self.twist(joint), None);
             }
-            Kind::Ball { cone } => {
-                let normal = cross(axes[0], axes[1]);
+            Kind::Hinge { .. } | Kind::Cylinder { .. } | Kind::Screw { .. } | Kind::Plane => {
+                let axes = self.axes(joint, false);
+                self.turn_together(joint.bodies, cross(axes[0], axes[1]), Some(axes[0]));
+            }
+            Kind::Ball { cone } => self.keep_in_cone(joint, cone),
+            Kind::Shoulder { cone, twist } => {
+                self.keep_in_cone(joint, cone);
+                let (axis, angle) = self.twist_of_shoulder(joint);
+                let gap = scale(axis, angle - angle.clamp(twist[0], twist[1]));
+                self.turn_along(joint.bodies, gap, 0.0, f64::INFINITY);
+            }
+            Kind::Universal => {
+                // The cross in the middle has one arm on each body, and its arms stay at a right
+                // angle.
+                let [a, b] = self.turns(joint, false);
+                let (a, b) = (rotate(a, AXES[1]), rotate(b, AXES[2]));
+                let normal = cross(a, b);
                 let sine = length(normal);
-                let angle = sine.atan2(dot(axes[0], axes[1]));
-                scale(normal, (angle - cone).max(0.0) / sine.max(1e-12))
+                let gap = scale(normal, (sine.atan2(dot(a, b)) - 0.5 * PI) / sine.max(1e-12));
+                self.turn_along(joint.bodies, gap, 0.0, f64::INFINITY);
             }
-        };
-        if let Kind::Ball { .. } = joint.kind {
-            self.turn_along(joint.bodies, gap, 0.0, f64::INFINITY);
-        } else {
-            self.turn_together(joint.bodies, gap, free);
+            Kind::Distance { .. } => {}
         }
         if let Kind::Hinge { limits, motor } = joint.kind {
-            let now = self.angle(&joint, false);
-            let axis = self.axes(&joint, false)[0];
-            if let Some(drive) = Drive::new(motor, now, self.angle(&joint, true), step, wrap) {
+            let now = self.angle(joint, false);
+            let axis = self.axes(joint, false)[0];
+            if let Some(drive) = Drive::new(motor, now, self.angle(joint, true), step, wrap) {
                 let gap = scale(axis, drive.gap);
                 self.turn_along(joint.bodies, gap, drive.softness, drive.largest);
             }
-            let now = self.angle(&joint, false);
+            let now = self.angle(joint, false);
             let gap = scale(axis, now - now.clamp(limits[0], limits[1]));
             self.turn_along(joint.bodies, gap, 0.0, f64::INFINITY);
         }
+    }
 
-        // Then the distance between the two points.
-        let points = self.points(&joint, false);
+    /// Turns the axes of a joint towards each other if the angle between them is too large.
+    fn keep_in_cone(&mut self, joint: &Joint, cone: f64) {
+        let [a, b] = self.axes(joint, false);
+        let normal = cross(a, b);
+        let sine = length(normal);
+        let outside = (sine.atan2(dot(a, b)) - cone).max(0.0);
+        let gap = scale(normal, outside / sine.max(1e-12));
+        self.turn_along(joint.bodies, gap, 0.0, f64::INFINITY);
+    }
+
+    fn correct_place(&mut self, joint: &Joint, step: f64) {
+        let points = self.points(joint, false);
         let mut gap = sub(points[1], points[0]);
-        free = None;
-        if let Kind::Slider { limits, motor } = joint.kind {
-            let axis = self.axes(&joint, false)[0];
-            if let Some(drive) = Drive::new(
-                motor,
-                dot(gap, axis),
-                self.travel(&joint, true),
-                step,
-                |x| x,
-            ) {
-                let push = scale(axis, drive.gap);
-                self.pull_along(joint.bodies, points[1], push, drive.softness, drive.largest);
-                let points = self.points(&joint, false);
-                gap = sub(points[1], points[0]);
+        let mut free = None;
+        match joint.kind {
+            Kind::Slider { limits, .. }
+            | Kind::Cylinder { limits }
+            | Kind::Screw { limits, .. } => {
+                let axis = self.axes(joint, false)[0];
+                let (now, old) = (dot(gap, axis), self.travel(joint, true));
+                if let Kind::Slider { motor, .. } = joint.kind
+                    && let Some(drive) = Drive::new(motor, now, old, step, |x| x)
+                {
+                    let push = scale(axis, drive.gap);
+                    let places = [points[1]; 2];
+                    self.pull_along(joint.bodies, places, push, drive.softness, drive.largest);
+                    let points = self.points(joint, false);
+                    gap = sub(points[1], points[0]);
+                }
+                // Along the axis, only the part outside of the limits has to go.
+                let along = dot(gap, axis);
+                let allowed = along.clamp(limits[0], limits[1]);
+                gap = sub(gap, scale(axis, allowed));
+                free = (along == allowed).then_some(axis);
             }
-            // Along the axis, only the part outside of the limits has to go.
-            let along = dot(gap, axis);
-            let allowed = along.clamp(limits[0], limits[1]);
-            gap = sub(gap, scale(axis, allowed));
-            free = (along == allowed).then_some(axis);
+            Kind::Plane => {
+                let axis = self.axes(joint, false)[0];
+                let gap = scale(axis, dot(gap, axis));
+                self.pull_along(joint.bodies, [points[1]; 2], gap, 0.0, f64::INFINITY);
+                return;
+            }
+            Kind::Distance { limits } => {
+                let now = length(gap);
+                let outside = now - now.clamp(limits[0], limits[1]);
+                let gap = scale(gap, outside / now.max(1e-300));
+                self.pull_along(joint.bodies, points, gap, 0.0, f64::INFINITY);
+                return;
+            }
+            _ => {}
         }
-        let place = self.points(&joint, false)[1];
+        let place = self.points(joint, false)[1];
         self.pull_together(joint.bodies, place, gap, free);
+    }
+
+    /// Makes the way along a screw fit its turn. `rise` is the way for each radian.
+    ///
+    /// Way and turn are one gap here. So one push closes it, and acts along the axis and around it.
+    fn correct_screw(&mut self, joint: &Joint, rise: f64) {
+        let axis = self.axes(joint, false)[0];
+        let gap = self.travel(joint, false) - rise * self.total_angle(joint);
+        let place = self.points(joint, false)[1];
+        let torque = scale(axis, -rise);
+        let [a, b] = joint.bodies;
+        let give = |i: usize| self.bodies[i].give_to_both(place, axis, torque);
+        let give = give(a) + give(b);
+        if give > 0.0 {
+            for (i, push) in [(a, gap / give), (b, -gap / give)] {
+                self.bodies[i].push(place, scale(axis, push));
+                self.bodies[i].turn(scale(torque, push));
+            }
+        }
     }
 
     /// Moves two bodies until a point of the second one, now at `place`, is back at `place` − `gap` on
@@ -515,25 +731,28 @@ impl Machine {
         self.bodies[b].push(place, scale(push, -1.0));
     }
 
-    /// Like `pull_together`, but only along the gap, and softer.
+    /// Like `pull_together`, but only along the gap, and softer. The push acts on a place of each
+    /// body. Returns its size.
     ///
     /// `softness` is one divided by stiffness × time step². `largest` limits force × time step².
     fn pull_along(
         &mut self,
         [a, b]: [usize; 2],
-        place: [f64; 3],
+        places: [[f64; 3]; 2],
         gap: [f64; 3],
         softness: f64,
         largest: f64,
-    ) {
+    ) -> f64 {
         let size = length(gap);
         let normal = scale(gap, 1.0 / size.max(1e-300));
-        let give = self.bodies[a].give(place, normal) + self.bodies[b].give(place, normal);
-        if size > 0.0 && give > 0.0 {
-            let push = scale(normal, (size / (give + softness)).min(largest));
-            self.bodies[a].push(place, push);
-            self.bodies[b].push(place, scale(push, -1.0));
+        let give = self.bodies[a].give(places[0], normal) + self.bodies[b].give(places[1], normal);
+        if size == 0.0 || give == 0.0 {
+            return 0.0;
         }
+        let push = (size / (give + softness)).min(largest);
+        self.bodies[a].push(places[0], scale(normal, push));
+        self.bodies[b].push(places[1], scale(normal, -push));
+        push
     }
 
     /// Turns two bodies towards each other by `gap`, an axis whose length is the angle.
@@ -603,23 +822,66 @@ impl Machine {
         dot(cross(a, b), axis).atan2(dot(a, b))
     }
 
+    /// The angle in total. Between two small steps, a joint never makes half a turn, so the short way
+    /// from the last angle is the right one.
+    fn total_angle(&self, joint: &Joint) -> f64 {
+        joint.turned + wrap(self.angle(joint, false) - joint.turned)
+    }
+
+    /// The axis in the middle between both axes of a shoulder, and the twist around it.
+    fn twist_of_shoulder(&self, joint: &Joint) -> ([f64; 3], f64) {
+        let turns = self.turns(joint, false);
+        let [a, b] = turns.map(|q| rotate(q, AXES[0]));
+        let sum = add(a, b);
+        if length(sum) < 1e-9 {
+            return (a, 0.0); // the arm points straight back, where no twist is defined
+        }
+        let axis = scale(sum, 1.0 / length(sum));
+        let [a, b] = turns.map(|q| across(rotate(q, AXES[1]), axis));
+        (axis, dot(cross(a, b), axis).atan2(dot(a, b)))
+    }
+
     fn travel(&self, joint: &Joint, old: bool) -> f64 {
         let [a, b] = self.points(joint, old);
         dot(sub(b, a), self.axes(joint, old)[0])
     }
 
-    /// The angle of a hinge, the distance of a slider, or the angle between the axes of the others.
+    /// The angle of a hinge, the distance of everything that slides, or the angle between the axes of
+    /// the others.
     #[must_use]
     pub fn reading(&self, joint: usize) -> f64 {
         let joint = &self.joints[joint];
         match joint.kind {
             Kind::Hinge { .. } => self.angle(joint, false),
-            Kind::Slider { .. } => self.travel(joint, false),
-            Kind::Fixed | Kind::Ball { .. } => {
+            Kind::Slider { .. } | Kind::Cylinder { .. } | Kind::Screw { .. } => {
+                self.travel(joint, false)
+            }
+            Kind::Plane | Kind::Distance { .. } => {
+                let [a, b] = self.points(joint, false);
+                length(sub(b, a))
+            }
+            Kind::Fixed | Kind::Ball { .. } | Kind::Shoulder { .. } | Kind::Universal => {
                 let [a, b] = self.axes(joint, false);
                 length(cross(a, b)).atan2(dot(a, b))
             }
         }
+    }
+
+    /// How far the second body of a joint has turned around the axis. It keeps counting after a full
+    /// turn. For a shoulder, it is the twist.
+    #[must_use]
+    pub fn turned(&self, joint: usize) -> f64 {
+        let joint = &self.joints[joint];
+        match joint.kind {
+            Kind::Shoulder { .. } => self.twist_of_shoulder(joint).1,
+            _ => self.total_angle(joint),
+        }
+    }
+
+    /// The points of a joint on both bodies, in the world.
+    #[must_use]
+    pub fn joint_points(&self, joint: usize) -> [[f64; 3]; 2] {
+        self.points(&self.joints[joint], false)
     }
 
     /// The place of a joint in the world, and its axis on both bodies.
@@ -635,13 +897,21 @@ impl Machine {
         let error = |joint: &Joint| {
             let [a, b] = self.points(joint, false);
             let gap = sub(b, a);
-            length(match joint.kind {
-                Kind::Slider { limits, .. } => {
-                    let axis = self.axes(joint, false)[0];
-                    sub(gap, scale(axis, dot(gap, axis).clamp(limits[0], limits[1])))
+            let axis = self.axes(joint, false)[0];
+            match joint.kind {
+                Kind::Slider { limits, .. }
+                | Kind::Cylinder { limits }
+                | Kind::Screw { limits, .. } => {
+                    let allowed = dot(gap, axis).clamp(limits[0], limits[1]);
+                    length(sub(gap, scale(axis, allowed)))
                 }
-                _ => gap,
-            })
+                Kind::Plane => dot(gap, axis).abs(),
+                Kind::Distance { limits } => {
+                    let now = length(gap);
+                    (now - now.clamp(limits[0], limits[1])).abs()
+                }
+                _ => length(gap),
+            }
         };
         self.joints.iter().map(error).fold(0.0, f64::max)
     }

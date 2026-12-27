@@ -37,7 +37,7 @@
 
 ## What it looks like
 
-Each picture opens its demo. There are more than 170 on the [website](https://antoinebou12.github.io/Dimension/).
+Each picture opens its demo. There are more than 180 on the [website](https://antoinebou12.github.io/Dimension/).
 
 <table>
   <tr>

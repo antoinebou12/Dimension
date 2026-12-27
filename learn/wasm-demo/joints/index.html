@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Physics: Joints</title>
-  <meta name="description" content="Ball joints, hinges and sliders between solid bodies: how a joint moves and turns both of them, with limits and motors.">
+  <meta name="description" content="Ten joints between solid bodies, from hinges to screws, and gears: how a joint moves and turns both bodies, with limits and motors.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -20,7 +20,7 @@
     <div class="section-title">One joint</div>
     <h2><span class="badge">1</span> What is still free?</h2>
     <p>A solid body in space has six free motions: it can move in three directions and turn around three axes. A <dfn>joint</dfn> takes some of them away. Choose a joint and pull the blue body with the pointer. It follows only where the joint allows it.</p>
-    <p>Change the limit, and let the motor work against the weight of the body.</p>
+    <p>Change the limit, and let the motor of the hinge or the slider work against the weight of the body.</p>
     <div class="demo" data-demo="joints"></div>
   </section>
 
@@ -28,7 +28,7 @@
     <div class="section-title">Many joints</div>
     <h2><span class="badge">2</span> A machine that runs</h2>
     <p>Put bodies and joints together, and you get a machine. The program handles one joint after the other, so fixing one joint opens the next one a little. The readout shows the largest gap that is left. Take fewer small steps and it grows.</p>
-    <p>The place of the piston also follows from geometry. Compare the two numbers while the crank turns.</p>
+    <p>The crank, the drive shaft and the screw also follow from geometry, without any simulation. Compare the two numbers while they run.</p>
     <div class="demo" data-demo="joints-machine"></div>
   </section>
 
@@ -36,11 +36,16 @@
     <div class="section-title">How it works</div>
     <h2><span class="badge">3</span> Close the gap</h2>
     <p>Each small step first moves all bodies as if there were no joints. After that, the two points of a joint are not at the same place anymore. A push closes the gap. It acts on both bodies in opposite directions, so that no motion comes from nowhere:</p>
-    <pre class="formula">gap  = point on body B − point on body A
-push = gap / (give of A + give of B)
-
-A moves by  push / mass            and turns by  (arm × push) / inertia
-B moves by −push / mass            and turns by −(arm × push) / inertia</pre>
+    <ol class="algorithm">
+      <li><code><b>for each</b> small step</code></li>
+      <li style="--in: 1"><code>move and turn all bodies</code><span>as if there were no joints</span></li>
+      <li style="--in: 1"><code><b>for each</b> joint between A and B</code></li>
+      <li style="--in: 2"><code>gap = point on B − point on A</code><span>what is wrong</span></li>
+      <li style="--in: 2"><code>push = gap / (give of A + give of B)</code><span>who gives way more, moves more</span></li>
+      <li style="--in: 2"><code>A moves by push / mass of A, and turns by (arm × push) / inertia of A</code></li>
+      <li style="--in: 2"><code>B does the same with −push</code><span>so the sum stays zero</span></li>
+      <li style="--in: 1"><code>speed = way / time</code><span>also for the turns</span></li>
+    </ol>
     <div class="columns">
       <div>
         <h3>How much a body gives way</h3>
@@ -55,14 +60,38 @@ B moves by −push / mass            and turns by −(arm × push) / inertia</pr
         <p>A limit is a joint that only acts outside of the allowed range. A motor asks for a certain turn in each small step, but its push has a largest size. So a weak motor stops when you hold it.</p>
       </div>
     </div>
-    <p>A <dfn>quaternion</dfn> stores how a body is turned: four numbers instead of three angles, which never get stuck and are easy to add up over many small steps. At the end of each small step, the speed is the way that the body really moved, divided by the time.</p>
+    <p>A <dfn>quaternion</dfn> stores how a body is turned: four numbers instead of three angles, which never get stuck and are easy to add up over many small steps.</p>
     <p>The numbers for “how much it gives way” depend on the direction. So the program solves three small equations for each joint, with the three parts of the push as unknowns. With this, one joint alone is exact after one push.</p>
-    <p>The page <a href="../solvers/">Solvers</a> compares this method with others for stacks of boxes. In a robot arm, the angles of the joints are given and the bodies follow, see <a href="../ik/">Inverse kinematics</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Ten joints from three parts</div>
+    <h2><span class="badge">4</span> Build your own joint</h2>
+    <p>No joint needs its own theory. Each one is made of the same three corrections: bring two <em>points</em> together, make two <em>axes</em> parallel, and stop a <em>limit</em> from being passed.</p>
+    <div class="scroll-x">
+      <table class="rows">
+        <thead><tr><th>Joint</th><th>Points</th><th>Turns</th><th>Limits</th><th>You find it in</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Fixed</th><td>together</td><td>all three stopped</td><td>–</td><td>glue, a weld</td></tr>
+          <tr><th scope="row">Ball</th><td>together</td><td>free</td><td>a cone</td><td>the hook of a trailer</td></tr>
+          <tr><th scope="row">Shoulder</th><td>together</td><td>swing and twist measured apart</td><td>a cone, and a range for the twist</td><td>arms, hips, puppets</td></tr>
+          <tr><th scope="row">Universal</th><td>together</td><td>two axes stay at a right angle</td><td>–</td><td>the drive shaft of a car</td></tr>
+          <tr><th scope="row">Hinge</th><td>together</td><td>axes parallel</td><td>an angle, or a motor</td><td>doors, knees, cranks</td></tr>
+          <tr><th scope="row">Slider</th><td>together across the axis</td><td>all three stopped</td><td>a way, or a motor</td><td>drawers, pistons</td></tr>
+          <tr><th scope="row">Cylinder</th><td>together across the axis</td><td>axes parallel</td><td>a way</td><td>a ring on a pole</td></tr>
+          <tr><th scope="row">Screw</th><td>together across the axis</td><td>axes parallel, and the turn decides the way</td><td>a way</td><td>nuts, jacks, robot arms</td></tr>
+          <tr><th scope="row">Plane</th><td>together along the axis only</td><td>axes parallel</td><td>–</td><td>an air hockey puck</td></tr>
+          <tr><th scope="row">Rope</th><td>a distance, not a place</td><td>free</td><td>the smallest and the largest distance</td><td>strings, struts</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A pair of <dfn>gears</dfn> is one more rule, between two hinges instead of two bodies: when the first one turns by 30°, the second one has to turn by 30° times the ratio of the teeth. The same push closes this gap, too.</p>
+    <p>By default, the parts of a machine go through each other. The page <a href="../self-collision/">Self-collision</a> shows how to make them feel each other. The page <a href="../solvers/">Solvers</a> compares this method with others for stacks of boxes. In a robot arm, the angles of the joints are given and the bodies follow, see <a href="../ik/">Inverse kinematics</a>.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::simulation::joints</code> with <code>Machine</code>, which has <code>add</code>, <code>connect</code> and <code>step</code>, <code>Body</code>, and the enums <code>Kind</code> for the joints and <code>Motor</code> for what drives them</p>
+    <p><code>algorithms::simulation::joints</code> with <code>Machine</code>, which has <code>add</code>, <code>connect</code>, <code>mesh</code> for gears and <code>step</code>, <code>Body</code>, and the enums <code>Kind</code> for the joints and <code>Motor</code> for what drives them</p>
     <ul class="sources">
       <li>Müller, Macklin, Chentanez, Jeschke, Kim, <a href="https://matthias-research.github.io/pages/publications/PBDBodies.pdf">Detailed rigid body simulation with extended position based dynamics</a>, 2020</li>
       <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/22-rigidBodies.pdf">Rigid bodies</a> and <a href="https://matthias-research.github.io/pages/tenMinutePhysics/25-joints.pdf">Joints</a>, notes of Ten Minute Physics</li>

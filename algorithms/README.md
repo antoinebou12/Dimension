@@ -104,7 +104,13 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Cloth with self-collision, and Verlet cloth | [`cloth`](src/simulation/cloth.rs), [`hash_grid`](src/simulation/hash_grid.rs), [`verlet`](src/simulation/verlet.rs) | [cloth](https://antoinebou12.github.io/Dimension/learn/cloth/) |
 | Tearing and plastic threads | [`tearing`](src/simulation/tearing.rs) | [tearing](https://antoinebou12.github.io/Dimension/learn/tearing/) |
 | Water that soaks into cloth | [`wet_cloth`](src/simulation/wet_cloth.rs) | [wet-cloth](https://antoinebou12.github.io/Dimension/learn/wet-cloth/) |
-| Joints: hinges, sliders, a crank | [`joints`](src/simulation/joints.rs) | [joints](https://antoinebou12.github.io/Dimension/learn/joints/) |
+| Joints: ten kinds, gears, a machine and a puppet | [`joints`](src/simulation/joints.rs), [`gears`](src/simulation/joints/gears.rs), [`collision`](src/simulation/joints/collision.rs) | [joints](https://antoinebou12.github.io/Dimension/learn/joints/) |
+| Ropes and capsules that feel themselves | [`rope`](src/simulation/rope.rs), [`capsules`](src/simulation/capsules.rs) | [self-collision](https://antoinebou12.github.io/Dimension/learn/self-collision/) |
+| Rods that bend and twist (Cosserat) | [`rod`](src/simulation/rod.rs) | [rods](https://antoinebou12.github.io/Dimension/learn/rods/) |
+| Thin shells: sheets that resist bending | [`shell`](src/simulation/shell.rs) | [shells](https://antoinebou12.github.io/Dimension/learn/shells/) |
+| Metal that stays bent (von Mises), and a tube under a press | [`shell`](src/simulation/shell.rs) | [metal](https://antoinebou12.github.io/Dimension/learn/metal/) |
+| Skin on a skeleton: linear blending, dual quaternions, and soft flesh | [`skinning`](src/simulation/skinning.rs), [`flesh`](src/simulation/flesh.rs) | [skinning](https://antoinebou12.github.io/Dimension/learn/skinning/) |
+| One beam with points, a grid, energies and constraints | [`methods`](src/simulation/methods.rs), [`points`](src/simulation/methods/points.rs), [`hybrid`](src/simulation/methods/hybrid.rs), [`energy`](src/simulation/methods/energy.rs), [`constraints`](src/simulation/methods/constraints.rs) | [simulation-methods](https://antoinebou12.github.io/Dimension/learn/simulation-methods/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/learn/height-field/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/learn/stable-fluids/) |
 | Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/learn/kernels/) |
