@@ -10,6 +10,7 @@ demos({
   'friction-direction': 'friction',
   'friction-naive': 'friction',
   'friction-spin': 'friction',
+  'friction-heat': 'friction',
   stability: 'stability',
   'stability-methods': 'stability',
   'stability-net': 'stability',
@@ -186,6 +187,46 @@ test('friction-spin: does not move by itself for people who want no motion', asy
   await set(demo.getByLabel('Friction μ'), '0.05');
   await expect(read('rim-speed')).not.toHaveText('0.0 rad/s');
   expect(number(await demo.getByLabel('Time').inputValue())).toBe(1.6);
+});
+
+test('friction-heat: both tables get the same energy at different places', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'friction', 'friction-heat');
+  const time = demo.getByLabel('Time');
+  const hottest = async (id: string) => number(await read(`${id}-hottest`).textContent());
+  await set(time, '1');
+  // The puck on its rim loses its energy sooner.
+  expect(number(await read('rim-lost').textContent())).toBeGreaterThan(number(await read('face-lost').textContent()));
+  await set(time, '3');
+  for (const id of ['face', 'rim']) {
+    await expect(read(`${id}-lost`)).toHaveText('2.25 J');
+    await expect(read(`${id}-heat`)).toHaveText('2.25 J');
+  }
+  // 3 Q / (2π R² c) = 4.3 °C at the edge of the face. The line below the rim is much hotter.
+  expect(await hottest('face')).toBeCloseTo(4.3, 0);
+  const line = await hottest('rim');
+  expect(line).toBeGreaterThan(40);
+
+  await demo.getByRole('button', { name: 'Heat spreads' }).click();
+  await drawn(page);
+  const soon = await hottest('rim');
+  expect(soon).toBeLessThan(line / 3);
+  const before = await snapshot(demo);
+  await set(time, '7');
+  // The puck rests, but its heat goes on.
+  expect(await hottest('rim')).toBeLessThan(soon);
+  await expect(read('rim-heat')).toHaveText('2.25 J');
+  expect(await snapshot(demo)).not.toBe(before);
+  await set(time, '3');
+  expect(await snapshot(demo)).toBe(before);
+});
+
+test('friction-heat: does not move by itself for people who want no motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'friction', 'friction-heat');
+  await expect(read('face-heat')).toHaveText('2.25 J');
+  const before = await snapshot(demo);
+  await page.waitForTimeout(300);
+  expect(await snapshot(demo)).toBe(before);
 });
 
 test('stability: the border decides, and a point can be dragged over it', async ({ page }) => {

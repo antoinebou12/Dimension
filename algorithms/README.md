@@ -67,7 +67,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Forces in the bars of a truss | [`truss`](src/mechanics/truss.rs) | [truss](https://antoinebou12.github.io/Dimension/learn/truss/) |
 | Euler, leapfrog and Runge-Kutta | [`integrators`](src/mechanics/integrators.rs) | [integrators](https://antoinebou12.github.io/Dimension/learn/integrators/) |
-| Friction: static, kinetic, with a direction, stick-slip, and pucks that turn in place | [`friction`](src/mechanics/friction.rs) | [friction](https://antoinebou12.github.io/Dimension/learn/friction/) |
+| Friction: static, kinetic, with a direction, stick-slip, pucks that turn in place, and the heat they leave | [`friction`](src/mechanics/friction.rs), [`friction_heat`](src/mechanics/friction_heat.rs) | [friction](https://antoinebou12.github.io/Dimension/learn/friction/) |
 | Which time steps are stable | [`stability`](src/mechanics/stability.rs) | [stability](https://antoinebou12.github.io/Dimension/learn/stability/) |
 | Adhesion: tape that peels, a soft block, glue that slides | [`adhesion`](src/mechanics/adhesion.rs), [`sticky_block`](src/mechanics/sticky_block.rs) | [adhesion](https://antoinebou12.github.io/Dimension/learn/adhesion/) |
 | Wear of two bodies, and material that sticks | [`wear`](src/mechanics/wear.rs) | [wear](https://antoinebou12.github.io/Dimension/learn/wear/) |

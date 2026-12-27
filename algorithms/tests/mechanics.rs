@@ -6,6 +6,7 @@ mod mechanics {
     mod dem;
     mod fem;
     mod friction;
+    mod friction_heat;
     mod integrators;
     mod ogc;
     mod orbits;
