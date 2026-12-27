@@ -13,6 +13,9 @@
 //! *Planar sliding with dry friction*, 1991. Walker and Leine write it as a normal cone inclusion in
 //! *Set-valued anisotropic dry friction laws*, 2019.
 //!
+//! A thing that turns in place slides too. How soon friction stops it depends on where it touches
+//! the ground, see [`Puck`].
+//!
 //! For friction that is the same in all directions, the whole rule fits into a few lines:
 //!
 //! ```
@@ -392,5 +395,158 @@ impl StickSlip {
             .drop()
             .atan2(self.speed * (self.stiffness * self.mass).sqrt());
         2.0 * (std::f64::consts::PI - angle) * (self.mass / self.stiffness).sqrt()
+    }
+}
+
+/// Where the round bottom of a [`Puck`] touches the floor. It presses equally hard on all of this area.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Support {
+    /// Only a point in the middle.
+    Center,
+    /// A ring that goes out to the edge. The number is its inner radius divided by the outer one, so 0
+    /// is the whole face, and 1 is a thin rim.
+    Ring(f64),
+}
+
+impl Support {
+    /// How far away from the middle friction acts, as a mean over the area, for a radius of 1.
+    ///
+    /// For a ring with the inner radius `q`, this is `∫ r² dr / ∫ r dr`, or
+    /// `2/3 (1 − q³) / (1 − q²)`. Both parts become 0 for a thin rim. Without their common factor
+    /// `1 − q`, it is `2/3 (1 + q + q²) / (1 + q)`, which works for all rings.
+    ///
+    /// `None` if the number of the ring is not from 0 to 1.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use algorithms::mechanics::friction::Support;
+    ///
+    /// assert_eq!(Support::Center.lever(), Some(0.0));
+    /// assert_eq!(Support::Ring(0.0).lever(), Some(2.0 / 3.0));
+    /// assert_eq!(Support::Ring(1.0).lever(), Some(1.0));
+    /// ```
+    #[must_use]
+    pub fn lever(&self) -> Option<f64> {
+        match *self {
+            Self::Center => Some(0.0),
+            Self::Ring(q) if (0.0..=1.0).contains(&q) => {
+                Some(2.0 / 3.0 * ((1.0 + q + q * q) / (1.0 + q)))
+            }
+            Self::Ring(_) => None,
+        }
+    }
+}
+
+/// A round puck that turns in place on a floor with dry friction.
+///
+/// It is a solid disk for each [`Support`]: only the area that touches the floor changes, not the
+/// mass or how it is spread. It does not slide away, and nothing but friction slows it down.
+///
+/// Each piece of the area slides around the middle, and friction on it points straight back. The
+/// size of this force does not depend on the speed, so the spin falls along a straight line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Puck {
+    /// Mass in kilograms.
+    pub mass: f64,
+    /// Radius in meters.
+    pub radius: f64,
+    /// Force that presses the puck and the floor together, in newtons.
+    pub press: f64,
+    /// Coefficient of kinetic friction.
+    pub friction: f64,
+    /// Where the puck touches the floor.
+    pub support: Support,
+}
+
+/// What a [`Puck`] does at one moment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spin {
+    /// How far it has turned since the start, in radians.
+    pub angle: f64,
+    /// How fast it turns, in radians per second. Exactly 0 once it has stopped.
+    pub speed: f64,
+    /// Energy that friction has turned into heat, in joules.
+    pub lost: f64,
+    /// Seconds from the start until it stops, or `None` if it never does.
+    pub stop: Option<f64>,
+}
+
+impl Puck {
+    /// Moment of inertia of a solid disk, `m R² / 2`.
+    #[must_use]
+    pub fn inertia(&self) -> f64 {
+        0.5 * self.mass * self.radius * self.radius
+    }
+
+    /// Moment of friction while the puck turns, in newton meters: `μ N` times the lever of the
+    /// support. `None` if the support is not possible.
+    #[must_use]
+    pub fn torque(&self) -> Option<f64> {
+        Some(self.friction * self.press * self.radius * self.support.lever()?)
+    }
+
+    /// The puck `time` seconds after it started with the spin `start` in radians per second.
+    ///
+    /// This is exact and has no steps, so it does not matter which moments you ask for, or in which
+    /// order.
+    ///
+    /// `None` if a number is infinite or NaN, if mass or radius are not larger than 0, if press,
+    /// friction or time are negative, or if the support is not possible.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use algorithms::mechanics::friction::{Puck, Support};
+    ///
+    /// let support = Support::Ring(0.0);
+    /// let face = Puck { mass: 1.0, radius: 0.1, press: 9.81, friction: 0.1, support };
+    /// let rim = Puck { support: Support::Ring(1.0), ..face };
+    /// let [face, rim] = [face, rim].map(|puck| puck.spin(30.0, 3.0).unwrap());
+    ///
+    /// // The rim stops first, after 2/3 of the time. Both lose the same energy, I ω² / 2 = 2.25 J.
+    /// assert!((rim.stop.unwrap() / face.stop.unwrap() - 2.0 / 3.0).abs() < 1e-12);
+    /// assert!((face.lost - 2.25).abs() < 1e-12 && (rim.lost - 2.25).abs() < 1e-12);
+    /// ```
+    #[must_use]
+    pub fn spin(&self, start: f64, time: f64) -> Option<Spin> {
+        let (inertia, torque) = (self.inertia(), self.torque()?);
+        // Written this way around, NaN fails as well.
+        let possible = [self.mass, self.radius, inertia].iter().all(|&v| v > 0.0)
+            && [self.press, self.friction, time].iter().all(|&v| v >= 0.0);
+        let finite = [
+            self.mass,
+            self.radius,
+            self.press,
+            self.friction,
+            start,
+            time,
+        ];
+        let slowing = torque / inertia;
+        if !possible || !finite.iter().all(|v| v.is_finite()) || !slowing.is_finite() {
+            return None;
+        }
+        let stop = if start == 0.0 {
+            Some(0.0)
+        } else {
+            // Without friction, this is infinite.
+            Some(start.abs() / slowing).filter(|end| end.is_finite())
+        };
+        let (turning, speed) = match stop {
+            Some(end) if time >= end => (end, 0.0),
+            // Rounding may miss 0 by a little just before the stop.
+            _ => {
+                let left = (start.abs() - slowing * time).max(0.0);
+                (time, left.copysign(start))
+            }
+        };
+        let angle = 0.5 * (start + speed) * turning;
+        let lost = 0.5 * inertia * (start - speed) * (start + speed);
+        (angle.is_finite() && lost.is_finite()).then_some(Spin {
+            angle,
+            speed,
+            lost,
+            stop,
+        })
     }
 }

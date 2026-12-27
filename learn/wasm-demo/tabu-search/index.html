@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Tabu search</title>
+  <meta name="description" content="Place machines in a building so that little has to be carried. A search with a short memory leaves dead ends, because it may not go straight back.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Tabu search</h1>
+  <p class="subtitle">How does a memory help a search? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Machines in rooms</div>
+    <h2><span class="badge">1</span> Never go straight back</h2>
+    <p>A factory has 12 departments and 12 rooms. Every day, goods go from one department to another, and a thick line means many goods. The cost is the sum of all goods times the steps between the two rooms. Which department belongs in which room?</p>
+    <p>In each step, the search compares all swaps of two departments. The simple search makes the best swap only if it lowers the cost. After about 6 steps, no swap does, and it stops in a dead end. <dfn>Tabu search</dfn> makes the best swap anyway, even if the cost rises. But then the very next step would go straight back. So it writes the last moves into a list and bans them for some steps. The red cells show which rooms a machine may not return to, and the blue cells where it is now.</p>
+    <p>One exception is allowed. If a banned swap gives the best plan so far, the search takes it. Set the ban to 0 to see why it is needed.</p>
+    <div class="demo" data-demo="tabu-search"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How long to remember</div>
+    <h2><span class="badge">2</span> Long enough to get away</h2>
+    <p>If the ban is too short, the search walks in a small circle around one dead end. A very long ban is less harmful, but it also rules out some good swaps. Each small dot here is one search from a random start, and the line shows the average. From left to right, the length of the ban doubles.</p>
+    <div class="demo" data-demo="tabu-length"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One question, one memory</h2>
+    <h3>The cost</h3>
+    <p>Let <var>f<sub>ij</sub></var> be the goods between the machines <var>i</var> and <var>j</var>, <var>d<sub>kl</sub></var> the distance between the rooms <var>k</var> and <var>l</var>, and <var>r<sub>i</sub></var> the room of machine <var>i</var>. The cost is</p>
+    <div class="formulas">
+      <div class="formula">cost = Σ<sub><var>i</var>, <var>j</var></sub> <var>f<sub>ij</sub></var> · <var>d</var><sub><var>r<sub>i</sub></var> <var>r<sub>j</sub></var></sub></div>
+    </div>
+    <p>This is called the <dfn>quadratic assignment problem</dfn>, and it is one of the hardest questions of its size. For 12 rooms, there are 479 million plans. For 25 rooms, the number has 26 digits. Hospitals, keyboards and computer chips lead to the same question.</p>
+    <h3>The change is cheap</h3>
+    <p>A swap of two machines only changes the terms of these two. So the program does not add up the whole cost again. It needs about 2<var>n</var> steps for each swap instead of <var>n</var><sup>2</sup>, and it can compare all of them.</p>
+    <h3>What is banned</h3>
+    <p>When machine <var>i</var> leaves a room, the program notes until which step it may not come back. A swap is banned if both machines would return to a room that they left a short time ago. A ban for the whole plan would not help much, because the search could walk around it with one small detour.</p>
+
+    <h3>How good is it?</h3>
+    <p>The 12 departments are a test example from 1968, and 578 is known to be the lowest cost. We started 100 searches with a ban of 9 steps. After 100 steps, 46 of them had found a plan with this cost. After 500 steps it was 95, and after 2000 steps all 100. The simple search reached it in 2 of 200 starts, and its average was 607.</p>
+    <p>Still, the search cannot know that 578 is the best. It only never finds less. For 9 rooms, the page tries all plans to be sure.</p>
+    <p><a href="../annealing/">Simulated annealing</a> leaves dead ends in another way, by chance instead of memory. The page about <a href="../metaheuristics/">searching without a map</a> explains what these methods have in common.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::tabu</code> has the <code>Building</code>, the <code>Search</code> with <code>step</code> and <code>step_down</code>, and the exact <code>best_plan</code>. A step costs O(<var>n</var><sup>3</sup>) for <var>n</var> machines. It is plain Rust without any library.</p>
+    <ul class="sources">
+      <li>F. Glover, <a href="https://doi.org/10.1016/0305-0548(86)90048-1">Future Paths for Integer Programming and Links to Artificial Intelligence</a>, 1986, the paper that named it</li>
+      <li>F. Glover, <a href="https://doi.org/10.1287/ijoc.1.3.190">Tabu Search, Part I</a>, 1989</li>
+      <li>É. Taillard, <a href="https://doi.org/10.1016/S0167-8191(05)80147-4">Robust Taboo Search for the Quadratic Assignment Problem</a>, 1991, the rule for the bans</li>
+      <li>T. Koopmans and M. Beckmann, <a href="https://doi.org/10.2307/1907742">Assignment Problems and the Location of Economic Activities</a>, 1957</li>
+      <li>C. Nugent, T. Vollmann and J. Ruml, <a href="https://doi.org/10.1287/opre.16.1.150">An Experimental Comparison of Techniques for the Assignment of Facilities to Locations</a>, 1968, the 12 departments. The best cost is from the collection <a href="https://doi.org/10.1023/A:1008293323270">QAPLIB</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

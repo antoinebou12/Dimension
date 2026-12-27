@@ -24,9 +24,8 @@ export class Relief {
   }
 
   /** Changes the landscape and moves the view there. `narrow` only matters for the long valley. */
-  show(name, narrow = 1) {
+  show(name, narrow = 1, { target, fit } = LANDS[name]) {
     Object.assign(this, { name, narrow });
-    const { target, fit } = LANDS[name];
     Object.assign(this.view, { target, fit });
     this.view.resize();
   }
