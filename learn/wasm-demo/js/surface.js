@@ -5,7 +5,7 @@ import { LIGHT, colors, mix, rgb } from "./view.js";
 import { cross, dot, mulAdd, normalize, sub } from "./math.js";
 import { table } from "./fields.js";
 
-const PROJECT = `#version 300 es
+export const PROJECT = `#version 300 es
 precision highp float;
 uniform mat3 look;
 uniform vec3 middle;
@@ -85,6 +85,7 @@ export function skin(mesh) {
 }
 
 const at = (flat, i) => [flat[3 * i], flat[3 * i + 1], flat[3 * i + 2]];
+const piecesOf = ({ points, pieces }) => pieces ?? points.slice(1).map((p, i) => [points[i], p]);
 
 /**
  * Corners of thin arrows on the surface, for a direction in each triangle. Only one in each cube of
@@ -109,6 +110,31 @@ export function arrows({ positions, triangles }, directions, size) {
   return new Float32Array(out);
 }
 
+/** Builds a program from its two sources. `at` has the place of each uniform. */
+export function program(gl, sources, inputs) {
+  const program = gl.createProgram();
+  [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((type, i) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, sources[i]);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  });
+  inputs.forEach((name, i) => gl.bindAttribLocation(program, i, name));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  const names = Array.from({ length: gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) }, (_, i) => gl.getActiveUniform(program, i).name);
+  return { program, at: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) };
+}
+
+/** Starts to use a program whose first shader has `PROJECT`, with the projection of a view. */
+export function look(gl, { program, at }, view) {
+  const [sy, cy, sp, cp] = [Math.sin(view.yaw), Math.cos(view.yaw), Math.sin(view.pitch), Math.cos(view.pitch)];
+  gl.useProgram(program);
+  gl.uniformMatrix3fv(at.look, false, [cy, -sp * sy, cp * sy, 0, cp, sp, -sy, -sp * cy, cp * cy]);
+  gl.uniform3fv(at.middle, view.target);
+  gl.uniform3f(at.frame, (2 * view.scale) / view.width, (2 * view.scale) / view.height, view.far);
+}
+
 export class Surface {
   constructor(view) {
     this.view = view;
@@ -129,19 +155,7 @@ export class Surface {
   }
 
   program(sources, inputs) {
-    const { gl } = this;
-    const program = gl.createProgram();
-    [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((type, i) => {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, sources[i]);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    });
-    inputs.forEach((name, i) => gl.bindAttribLocation(program, i, name));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-    const names = Array.from({ length: gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) }, (_, i) => gl.getActiveUniform(program, i).name);
-    return { program, at: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) };
+    return program(this.gl, sources, inputs);
   }
 
   /** Changes the shape. Takes what `skin` returns. */
@@ -182,7 +196,8 @@ export class Surface {
   /**
    * `palette` has 256 colors as bytes and `lines` is the number of lines of equal value. `darts` are
    * corners from `arrows`, and `ways` are `{ points, color, width }`. A part of a way that is
-   * hidden behind the shape shines through.
+   * hidden behind the shape shines through, unless `hidden` is false. A way can also have loose
+   * `pieces` with two ends each. A piece with both ends in one place is a dot.
    */
   draw({ palette, lines = 0, wire = false, darts, dartColor = colors.ink, ways = [] }) {
     const { view, gl, canvas, skin } = this;
@@ -196,13 +211,7 @@ export class Surface {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const { surface, arrow, line } = this;
     const ratio = canvas.width / view.width;
-    for (const { program, at } of [surface, arrow, line]) {
-      const [sy, cy, sp, cp] = [Math.sin(view.yaw), Math.cos(view.yaw), Math.sin(view.pitch), Math.cos(view.pitch)];
-      gl.useProgram(program);
-      gl.uniformMatrix3fv(at.look, false, [cy, -sp * sy, cp * sy, 0, cp, sp, -sy, -sp * cy, cp * cy]);
-      gl.uniform3fv(at.middle, view.target);
-      gl.uniform3f(at.frame, (2 * view.scale) / view.width, (2 * view.scale) / view.height, view.far);
-    }
+    for (const one of [surface, arrow, line]) look(gl, one, view);
 
     gl.useProgram(surface.program);
     gl.uniform3fv(surface.at.light, LIGHT);
@@ -245,13 +254,14 @@ export class Surface {
       gl.uniform1f(line.at.lift, 0.0008);
       this.pull("edges", this.wire.length / 8, colors.ink, 0.5 * ratio, 0.4);
     }
-    for (const { points, color, width } of ways) {
-      const pieces = this.pieces(points.slice(1).map((p, i) => [points[i], p]));
+    for (const way of ways) {
+      const { color, width } = way;
+      const pieces = this.pieces(piecesOf(way));
       this.send("way", pieces);
       gl.depthMask(false);
       gl.depthFunc(gl.GREATER);
       gl.uniform1f(line.at.lift, 0.004);
-      this.pull("way", pieces.length / 8, color, 0.4 * width * ratio, 0.35);
+      if (way.hidden !== false) this.pull("way", pieces.length / 8, color, 0.4 * width * ratio, 0.35);
       gl.depthFunc(gl.LEQUAL);
       this.pull("way", pieces.length / 8, color, width * ratio, 1);
       gl.depthMask(true);
@@ -297,7 +307,7 @@ export class Surface {
       return `#${[0, 1, 2].map((k) => palette[slot + k].toString(16).padStart(2, "0")).join("")}`;
     };
     this.view.mesh(points, triangles, colors.shape, { colorOf: color, edges: false });
-    for (const way of ways) this.view.path(way.points, way.color, way.width, { lift: 1 });
+    for (const way of ways) for (const [a, b] of piecesOf(way)) this.view.line(a, b, way.color, way.width, { lift: 1 });
   }
 }
 

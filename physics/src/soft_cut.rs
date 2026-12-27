@@ -14,6 +14,12 @@
 //!
 //! The rest pose of the new pieces comes from the old one, so a body can be cut while it is bent
 //! or squeezed: volume, mass, momentum and stress stay as they were.
+//!
+//! A [`Blade`] can also end inside of a body. Then both sides still hang together behind the cut.
+
+mod blade;
+
+pub use blade::Blade;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -65,20 +71,69 @@ impl std::error::Error for SoftCutError {}
 /// Where a vertex of a [`TetPiece`] lies in the mesh before the cut.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CutVertex {
-    /// The two ends of the edge that was cut. An old vertex has itself at both ends.
-    pub ends: [usize; 2],
-    /// Way from the first end to the second one, from 0 to 1.
-    pub share: f32,
+    /// Corners of one old tetrahedron, each with its share. The shares add up to 1.
+    ///
+    /// An old vertex has a share of 1 in itself, and a vertex on an old edge has two shares. Only
+    /// where a cut ends can a vertex lie inside of a face or a tetrahedron, with three or four.
+    /// Places that are not needed have the share 0.
+    pub parts: [(usize, f32); 4],
     /// Whether the vertex lies on the cut.
     pub on_cut: bool,
 }
 
 impl CutVertex {
+    /// A vertex that was there before the cut.
+    fn old(vertex: usize) -> Self {
+        let rest = (vertex, 0.0);
+        Self {
+            parts: [(vertex, 1.0), rest, rest, rest],
+            on_cut: false,
+        }
+    }
+
+    /// The vertex on the way from `a` to `b`. Both must lie in the same old tetrahedron.
+    fn between(a: &Self, b: &Self, share: f32) -> Self {
+        let mut parts = a.parts.map(|(v, s)| (v, s * (1.0 - share)));
+        for (v, s) in b.old_corners() {
+            let same = parts.iter().position(|p| p.0 == v && p.1 > 0.0);
+            let free = || parts.iter().position(|p| p.1 == 0.0);
+            if let Some(k) = same.or_else(free) {
+                parts[k] = (v, parts[k].1 + s * share);
+            }
+        }
+        Self {
+            parts,
+            on_cut: false,
+        }
+    }
+
     /// Value at this vertex of anything that is known at the old vertices, such as positions.
     #[must_use]
     pub fn mix(&self, old: impl Fn(usize) -> [f32; 3]) -> [f32; 3] {
-        let [a, b] = self.ends.map(old);
-        mul_add(a, sub(b, a), self.share)
+        let corners = self.old_corners();
+        corners.fold([0.0; 3], |sum, (v, share)| mul_add(sum, old(v), share))
+    }
+
+    /// The old vertices that this one lies between, each with its share.
+    pub fn old_corners(&self) -> impl Iterator<Item = (usize, f32)> {
+        self.parts.into_iter().filter(|p| p.1 > 0.0)
+    }
+}
+
+/// The two sides of a cut that ends inside of a body.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Wound {
+    /// Triangles in front of the blade and behind it, each with its vertices in ascending order.
+    ///
+    /// Vertices that both sides have are where the cut ends.
+    pub sides: [Vec<[usize; 3]>; 2],
+}
+
+impl Wound {
+    /// Whether both sides are there.
+    fn is_whole(&self) -> bool {
+        self.sides.iter().all(|side| !side.is_empty())
     }
 }
 
@@ -89,11 +144,15 @@ pub struct TetPiece {
     pub mesh: TetMesh,
     /// Where the vertices come from.
     pub vertices: Vec<CutVertex>,
-    /// Whether the piece is on the side to which the normal points.
+    /// Whether the piece is on the side to which the normal points. A piece in which the cut ends
+    /// is on both sides, and this is the side of its first tetrahedron.
     pub front: bool,
+    /// The cut, if both of its sides belong to this piece.
+    pub wounds: Vec<Wound>,
 }
 
 /// A new tetrahedron, before it knows its piece.
+#[derive(Clone, Copy)]
 struct Cell {
     /// Old vertices keep their number, vertices on cut edges come after them.
     ids: [usize; 4],
@@ -177,9 +236,8 @@ impl TetMesh {
         let origin = |id: usize| match id.checked_sub(positions.len()) {
             Some(new) => cuts.vertices[new],
             None => CutVertex {
-                ends: [id; 2],
-                share: 0.0,
                 on_cut: on[id],
+                ..CutVertex::old(id)
             },
         };
         let mut groups = connected(&cells);
@@ -200,21 +258,29 @@ impl TetMesh {
     fn vertices_on_cut(&self, positions: &[V3], height: &[f32], least_edge: f32) -> Vec<bool> {
         let mut on: Vec<bool> = height.iter().map(|h| *h == 0.0).collect();
         for tet in &self.tets {
-            for [a, b] in EDGES.map(|e| e.map(|k| tet[k])) {
-                if height[a] * height[b] >= 0.0 {
-                    continue;
-                }
-                let length = len(sub(positions[a], positions[b])).max(f32::MIN_POSITIVE);
-                let least = (least_edge / length).clamp(SNAP, 0.5);
-                let share = height[a] / (height[a] - height[b]);
-                if share <= least {
-                    on[a] = true;
-                } else if 1.0 - share <= least {
-                    on[b] = true;
+            for edge in EDGES.map(|e| e.map(|k| tet[k])) {
+                if let Some(near) = near_end(edge, height, positions, least_edge) {
+                    on[near] = true;
                 }
             }
         }
         on
+    }
+}
+
+/// The end of an edge that is so close to the place where `height` crosses 0 that a new vertex
+/// there would leave a splinter.
+fn near_end([a, b]: [usize; 2], height: &[f32], places: &[V3], least_edge: f32) -> Option<usize> {
+    if height[a] * height[b] >= 0.0 {
+        return None;
+    }
+    let length = len(sub(places[a], places[b])).max(f32::MIN_POSITIVE);
+    let least = (least_edge / length).clamp(SNAP, 0.5);
+    let share = height[a] / (height[a] - height[b]);
+    if share <= least {
+        Some(a)
+    } else {
+        (1.0 - share <= least).then_some(b)
     }
 }
 
@@ -233,10 +299,10 @@ impl Cuts {
         let [low, high] = ends.map(|v| height[v]);
         let share = low / (low - high);
         let number = *self.numbers.entry(ends).or_insert_with(|| {
+            let [low, high] = ends.map(CutVertex::old);
             self.vertices.push(CutVertex {
-                ends,
-                share,
                 on_cut: true,
+                ..CutVertex::between(&low, &high, share)
             });
             self.first + self.vertices.len() - 1
         });
@@ -340,23 +406,34 @@ fn connected(cells: &[Cell]) -> Vec<(f32, Vec<usize>)> {
     }
     faces.sort_unstable();
     let mut parent: Vec<usize> = (0..cells.len()).collect();
-    fn root(parent: &mut [usize], mut i: usize) -> usize {
-        while parent[i] != i {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        i
-    }
     for pair in faces.windows(2) {
         if (pair[0].0, pair[0].1) == (pair[1].0, pair[1].1) {
-            let [a, b] = [pair[0].2, pair[1].2].map(|i| root(&mut parent, i));
-            parent[a.max(b)] = a.min(b);
+            join(&mut parent, [pair[0].2, pair[1].2]);
         }
     }
+    groups(cells, &mut parent)
+}
 
+/// The first member of the set of `i`, which all links in `parent` lead to.
+fn root(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
+/// Makes one set out of the sets of both members.
+fn join(parent: &mut [usize], pair: [usize; 2]) {
+    let [a, b] = pair.map(|i| root(parent, i));
+    parent[a.max(b)] = a.min(b);
+}
+
+/// The sets of cells with their volume, the largest first.
+fn groups(cells: &[Cell], parent: &mut [usize]) -> Vec<(f32, Vec<usize>)> {
     let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
     for i in 0..cells.len() {
-        groups.entry(root(&mut parent, i)).or_default().push(i);
+        groups.entry(root(parent, i)).or_default().push(i);
     }
     let mut groups: Vec<(f32, Vec<usize>)> = groups
         .into_values()
@@ -380,6 +457,7 @@ fn piece(cells: &[Cell], group: &[usize], origin: impl Fn(usize) -> CutVertex) -
         },
         vertices: ids.iter().map(|&id| origin(id)).collect(),
         front: cells[group[0]].front,
+        wounds: Vec::new(),
     }
 }
 
@@ -394,16 +472,47 @@ fn cut_faces(
 ) -> Vec<[usize; 3]> {
     let mut faces = piece.mesh.surface();
     faces.iter_mut().for_each(|face| face.sort_unstable());
-    faces.retain(|face| {
-        let mut ends = face.map(|v| piece.vertices[v].ends).concat();
-        ends.sort_unstable();
-        ends.dedup();
-        match <[usize; 3]>::try_from(ends) {
-            Ok(old) if surface.contains(&old) => earlier.contains(&old),
-            _ => true,
-        }
+    faces.retain(|face| match old_face(piece, face) {
+        Some(old) if surface.contains(&old) => earlier.contains(&old),
+        _ => true,
     });
     faces
+}
+
+/// The triangle of the mesh before the cut out of which this one was cut, if there is one.
+fn old_face(piece: &TetPiece, face: &[usize; 3]) -> Option<[usize; 3]> {
+    let vertices = face.iter().map(|&v| &piece.vertices[v]);
+    let mut corners: Vec<usize> = vertices
+        .flat_map(CutVertex::old_corners)
+        .map(|(v, _)| v)
+        .collect();
+    corners.sort_unstable();
+    corners.dedup();
+    corners.try_into().ok()
+}
+
+/// The new wound of a piece, and what is left in it of the earlier ones.
+fn wounds(piece: &TetPiece, earlier: &[Wound]) -> Vec<Wound> {
+    let mut wounds = piece.wounds.clone();
+    if earlier.is_empty() {
+        return wounds;
+    }
+    let mut left = vec![Wound::default(); earlier.len()];
+    for mut face in piece.mesh.surface() {
+        face.sort_unstable();
+        let Some(old) = old_face(piece, &face) else {
+            continue;
+        };
+        for (left, wound) in left.iter_mut().zip(earlier) {
+            for (left, side) in left.sides.iter_mut().zip(&wound.sides) {
+                if side.contains(&old) {
+                    left.push(face);
+                }
+            }
+        }
+    }
+    wounds.extend(left.into_iter().filter(Wound::is_whole));
+    wounds
 }
 
 impl PhysicsWorld {
@@ -435,25 +544,80 @@ impl PhysicsWorld {
         normal: [f32; 3],
         offset: f32,
     ) -> Result<Vec<usize>, SoftCutError> {
+        let blade = Blade::new(normal, offset);
+        self.replace_by_pieces(index, &blade, |mesh, places, blade, least_edge| {
+            let mut pieces = mesh.split_by_plane(places, blade.normal, blade.offset, least_edge);
+            if pieces.len() < 2 {
+                pieces.clear();
+            }
+            pieces
+        })
+    }
+
+    /// Cuts a soft body along a [`Blade`], which may end inside of it.
+    ///
+    /// Works like [`cut_soft_body`](Self::cut_soft_body), but a cut that does not go all the way
+    /// through leaves a single piece. Its [`wounds`](SoftBody::wounds) are the two sides of the
+    /// cut. They collide with each other, so the cut can open and close, but not pass through
+    /// itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails in the same cases as [`cut_soft_body`](Self::cut_soft_body). An end of the blade
+    /// without a direction is a [`SoftCutError::BadPlane`] too.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use physics::{Blade, PhysicsWorld};
+    /// let mut world = PhysicsWorld::new();
+    /// let jelly = world.add_soft_box([0.0; 3], [4, 4, 4], 0.25, 1000.0, 1e4, 0.35);
+    /// // From the top to the middle.
+    /// let blade = Blade::new([1.0, 0.0, 0.0], 0.0).until([0.0, -1.0, 0.0], 0.0);
+    /// assert_eq!(world.cut_soft_body_with(jelly, &blade)?, [jelly]);
+    /// assert_eq!(world.state.soft_bodies[jelly].wounds.len(), 1);
+    /// # Ok::<(), physics::SoftCutError>(())
+    /// ```
+    pub fn cut_soft_body_with(
+        &mut self,
+        index: usize,
+        blade: &Blade,
+    ) -> Result<Vec<usize>, SoftCutError> {
+        self.replace_by_pieces(index, blade, |mesh, places, blade, least_edge| {
+            mesh.split_by_blade(places, blade, least_edge)
+        })
+    }
+
+    /// Replaces a soft body by the pieces that `split` returns. None means that nothing was cut.
+    fn replace_by_pieces(
+        &mut self,
+        index: usize,
+        blade: &Blade,
+        split: impl Fn(&TetMesh, &[V3], &Blade, f32) -> Vec<TetPiece>,
+    ) -> Result<Vec<usize>, SoftCutError> {
         let state = &mut self.state;
         let body = state
             .soft_bodies
             .get(index)
             .ok_or(SoftCutError::NoSuchBody)?;
-        let size = len(normal);
-        if !(size.is_finite() && size > 0.0 && offset.is_finite()) {
+        if !blade.is_valid() {
             return Err(SoftCutError::BadPlane);
         }
-        let (n, offset) = (scale(normal, 1.0 / size), offset / size);
+        let unit = |(v, d): (V3, f32)| (scale(v, 1.0 / len(v)), d / len(v));
+        let (normal, offset) = unit((blade.normal, blade.offset));
+        let blade = Blade {
+            normal,
+            offset,
+            ends: blade.ends.iter().copied().map(unit).collect(),
+        };
 
         let first = body.particle_offset;
         let range = first..first + body.num_vertices;
         let old = state.particles[range.clone()].to_vec();
         let positions: Vec<V3> = old.iter().map(|p| p.x).collect();
         let radius = old.iter().fold(0.0, |r: f32, p| r.max(p.radius));
-        let least = LEAST_EDGE * radius;
-        let pieces = body.mesh.split_by_plane(&positions, n, offset, least);
-        if pieces.len() < 2 {
+        let pieces = split(&body.mesh, &positions, &blade, LEAST_EDGE * radius);
+        if pieces.is_empty() {
             return Ok(vec![index]);
         }
         let mut constraints = self.integrator.particle_constraints.iter();
@@ -478,19 +642,20 @@ impl PhysicsWorld {
                 particle_offset: first + particles.len(),
                 num_vertices: piece.vertices.len(),
                 cut_faces: cut_faces(&piece, &surface, &earlier),
+                wounds: wounds(&piece, &template.wounds),
                 mesh: piece.mesh,
                 ..template.clone()
             });
             particles.extend(piece.vertices.iter().zip(masses).map(|(vertex, mass)| {
-                let [a, b] = vertex.ends.map(|i| &old[i]);
-                // Between two fixed vertices nothing could move before the cut either.
-                let fixed = a.is_kinematic() && b.is_kinematic();
+                let mut corners = vertex.old_corners();
+                // Between fixed vertices nothing could move before the cut either.
+                let fixed = corners.all(|(i, _)| old[i].is_kinematic());
                 Particle {
                     x: vertex.mix(|i| old[i].x),
                     v: vertex.mix(|i| old[i].v),
                     inv_mass: if fixed { 0.0 } else { 1.0 / mass },
-                    radius: a.radius + vertex.share * (b.radius - a.radius),
-                    phase: a.phase,
+                    radius: vertex.mix(|i| [old[i].radius; 3])[0],
+                    phase: old[vertex.parts[0].0].phase,
                 }
             }));
             origins.extend(piece.vertices);

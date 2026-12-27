@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Topology</title>
+  <meta name="description" content="Topology in pictures: count vertices, edges and triangles to find the holes of a shape, turn a mug into a ring, and see which rubber bands cannot slip off.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Topology</h1>
+  <p class="subtitle">Why is a mug the same as a ring? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Bend it like clay</div>
+    <h2><span class="badge">1</span> A mug becomes a ring</h2>
+    <p><dfn>Topology</dfn> looks at shapes as if they were made of soft clay. You may bend, stretch and squeeze them, but you may not tear them, and you may not glue parts together. Sizes, angles and corners do not matter then. What is left? Mostly the holes.</p>
+    <p>Move the slider. The numbers on the right are counted again from the triangles of each picture. The triangles change all the time, and the number of holes does not.</p>
+    <div class="demo" data-demo="topology-mug"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Counting</div>
+    <h2><span class="badge">2</span> Three numbers find the holes</h2>
+    <p>How can a computer see a hole? It only has a list of triangles. The answer is surprisingly simple: count the vertices <var>V</var>, the edges <var>E</var> and the triangles <var>F</var>, and compute <var>V</var> − <var>E</var> + <var>F</var>. This is the <dfn>Euler characteristic</dfn>. Pick a shape and change its triangles. The three numbers grow, and the result stays.</p>
+    <div class="demo" data-demo="topology"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">What a hole is</div>
+    <h2><span class="badge">3</span> A rubber band that cannot slip off</h2>
+    <p>Put a rubber band on a shape and let go. It slides over the surface and gets shorter. If it always shrinks to a point, there is no hole. If it gets stuck, it goes around one. Try the different bands, and drag them with the pointer: you can move a band as far as you like, but you cannot turn one kind into another.</p>
+    <div class="demo" data-demo="topology-band"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Finding the loops</div>
+    <h2><span class="badge">4</span> Two trees, and what they leave over</h2>
+    <p>Counting says how many holes there are, but not where. For this, the computer grows two trees. A <dfn>tree</dfn> connects everything without ever closing a loop. The first one connects all vertices, and the second one all triangles. They never cross. On a ball, they use up all edges together. Every hole leaves two edges over, and each of these closes a loop that a rubber band could not leave.</p>
+    <div class="demo" data-demo="topology-loops"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Bumps and saddles</div>
+    <h2><span class="badge">5</span> Bend it, and the sum stays</h2>
+    <p>On a flat floor, the angles around a point add up to 360°. At the tip of a cone, some angle is missing. On a saddle, there is too much. Blue marks places where something is missing, and red marks places with too much. Bend the shape as you like: every new bump comes with a new saddle, and all of it together always adds up to the same number.</p>
+    <div class="demo" data-demo="topology-angles"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">6</span> Why the count cannot change</h2>
+    <div class="formulas explained">
+      <div class="formula"><var>V</var> − <var>E</var> + <var>F</var> = 2 − 2<var>g</var> − <var>b</var></div>
+      <div>for a surface in one part with two sides, <var>g</var> holes and <var>b</var> borders</div>
+      <div class="formula">∑ (360° − angles around <var>v</var>) = 360° · (<var>V</var> − <var>E</var> + <var>F</var>)</div>
+      <div>for a closed surface, over all vertices <var>v</var>. At a border, flat means 180°</div>
+    </div>
+    <p>Put a new vertex in the middle of an edge and connect it to the two corners across. There is 1 vertex more, there are 3 edges more, and 2 triangles more: 1 − 3 + 2 = 0. Every way to change the triangles without tearing is made of small steps like this one, and each of them adds 0.</p>
+    <p>Now glue a handle to a ball. Cut out two triangles and join their borders. That takes away 3 vertices, 3 edges and 2 triangles, so the sum goes down by 3 − 3 + 2 = 2. This is where the 2<var>g</var> comes from. The number <var>g</var> is called the <dfn>genus</dfn>.</p>
+
+    <h3>Why the angles add up</h3>
+    <p>The angles of one triangle add up to 180°, so all angles together are 180° · <var>F</var>. A closed mesh has 3 edges for every 2 triangles, so <var>F</var> = 2<var>E</var> − 2<var>F</var>. Put this in: 360° · <var>V</var> − 180° · <var>F</var> = 360° · (<var>V</var> − <var>E</var> + <var>F</var>). The shape does not appear anywhere in this. René Descartes found the rule for shapes with flat sides, and Gauss and Bonnet found it for smooth ones.</p>
+
+    <h3>Which loops are the shortest?</h3>
+    <p>The first tree takes the shortest ways from the start, like <a href="../astar/">Dijkstra's algorithm</a>. The second one takes the edges with the longest loops first, so that those are not left over. Jeff Erickson and Kim Whittlesey proved in 2005 that this gives the shortest set of loops through the start. A loop alone could still be shorter if it did not have to come by there, as the rubber band shows.</p>
+
+    <h3>One side, or two</h3>
+    <p>Paint a triangle, then its neighbors, and so on, always on the same side. On a ball, one side stays clean. On a <dfn>Möbius strip</dfn>, the paint comes back on the other side. For such surfaces, <var>g</var> counts something else, and the formula has <var>g</var> instead of 2<var>g</var>.</p>
+
+    <h3>What it is good for</h3>
+    <ul>
+      <li>Checks: a scan of a cup should have one hole. If there are 40, the scan has small tunnels that must be closed before printing.</li>
+      <li>Cutting: a ring that is <a href="../partial-cutting/">sawed through once</a> is still one piece, because the first cut only takes its hole away. The second one makes two pieces.</li>
+      <li>Pictures on surfaces: to lay a surface flat, you have to cut it open along the loops first.</li>
+      <li>Robots: two ways around a post are different if no pulling turns one into the other.</li>
+    </ul>
+    <p>A knot is a different question. The tube along a knot has the same numbers as a ring, because the count only sees the surface, and not how it lies in space.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::topology</code> with <code>Topology</code>, <code>TreeCotree</code>, <code>angle_defects</code> and <code>tighten</code></p>
+    <ul class="sources">
+      <li>D. Eppstein, <a href="https://ics.uci.edu/~eppstein/junkyard/euler/">Twenty-one proofs of Euler's formula</a>. One of them uses the two trees</li>
+      <li>D. Eppstein, <a href="https://arxiv.org/abs/cs/0207082">Dynamic generators of topologically embedded graphs</a>, 2003, for the two trees on surfaces with holes</li>
+      <li>J. Erickson and K. Whittlesey, <a href="https://jeffe.cs.illinois.edu/pubs/gohog.html">Greedy optimal homotopy and homology generators</a>, 2005, for the shortest loops</li>
+      <li>K. Crane, <a href="https://www.cs.cmu.edu/~kmcrane/Projects/DDG/">Discrete differential geometry: an applied introduction</a>, for the angles</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../partial-cutting/">← Partial cutting</a>
+    <a href="../geodesics/">Heat and geodesics →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -10,6 +10,7 @@
 //! - **Cutting** — Splitting a solid along a plane, and into its loose parts.
 //! - **Remeshing** — Isotropic remeshing (split/collapse/flip/smooth).
 //! - **Smoothing** — Laplacian diffusion (uniform, cotangent, implicit).
+//! - **[Topology](topology)**: holes, borders and sides of a surface, and loops around its holes.
 
 #![warn(missing_docs)]
 #![warn(rust_2018_idioms)]
@@ -27,6 +28,7 @@ mod shapes;
 pub mod smooth;
 pub mod split;
 pub mod tet;
+pub mod topology;
 mod vec3;
 pub mod voxel;
 

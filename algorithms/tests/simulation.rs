@@ -9,6 +9,7 @@ mod simulation {
     mod joints;
     mod kernels;
     mod particle_fluid;
+    mod shallow_water;
     mod springs;
     mod stable_fluids;
     mod tearing;

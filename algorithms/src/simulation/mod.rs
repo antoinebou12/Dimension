@@ -7,6 +7,7 @@ pub mod height_field;
 pub mod joints;
 pub mod kernels;
 pub mod particle_fluid;
+pub mod shallow_water;
 pub mod springs;
 pub mod stable_fluids;
 pub mod tearing;

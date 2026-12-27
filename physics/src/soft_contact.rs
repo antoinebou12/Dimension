@@ -1,8 +1,11 @@
 //! Contacts between soft bodies: a vertex of one against a triangle on the surface of another.
+//! The two sides of a cut that ends inside of a body touch each other in the same way.
 //!
 //! The triangle gives the contact its direction. Balls around the vertices would not do here: two
 //! faces full of balls lock into each other like gears, and the sides of a fresh cut would be
 //! pushed apart by the size of the balls.
+
+use std::collections::{HashMap, HashSet};
 
 use collision::{Aabb, BvhTree};
 
@@ -30,6 +33,10 @@ struct Surface {
     tets: Vec<[usize; 4]>,
     triangles: Vec<[usize; 3]>,
     vertices: Vec<usize>,
+    /// The side of a wound that each triangle belongs to. Sides 2 w and 2 w + 1 face each other.
+    sides: Vec<Option<usize>>,
+    /// Vertices that belong to one side of a wound, with this side, sorted.
+    on_sides: Vec<(usize, usize)>,
 }
 
 impl Surface {
@@ -38,11 +45,42 @@ impl Surface {
         let mut vertices: Vec<usize> = triangles.iter().flatten().copied().collect();
         vertices.sort_unstable();
         vertices.dedup();
+
+        let mut side_of = HashMap::new();
+        let mut on_sides = Vec::new();
+        let all = body.wounds.iter().flat_map(|wound| &wound.sides);
+        for (side, faces) in all.enumerate() {
+            side_of.extend(faces.iter().map(|face| (*face, side)));
+            on_sides.extend(faces.iter().flatten().map(|&v| (v, side)));
+        }
+        on_sides.sort_unstable();
+        on_sides.dedup();
+        // Where a cut ends, a vertex belongs to both sides and cannot pass through either.
+        let ends: HashSet<(usize, usize)> = on_sides
+            .windows(2)
+            .filter(|pair| pair[0].0 == pair[1].0 && pair[0].1 ^ 1 == pair[1].1)
+            .flatten()
+            .copied()
+            .collect();
+        on_sides.retain(|own| !ends.contains(own));
+        let side = |triangle: &[usize; 3]| {
+            let mut key = *triangle;
+            key.sort_unstable();
+            side_of.get(&key).copied()
+        };
         Self {
             tets: body.mesh.tets.clone(),
+            sides: triangles.iter().map(side).collect(),
             triangles,
             vertices,
+            on_sides,
         }
+    }
+
+    /// Whether a vertex and a triangle are on opposite sides of the same wound.
+    fn face_each_other(&self, vertex: usize, triangle: usize) -> bool {
+        let across = |side: usize| self.on_sides.binary_search(&(vertex, side ^ 1)).is_ok();
+        self.sides[triangle].is_some_and(across)
     }
 }
 
@@ -58,7 +96,7 @@ impl SoftContactFinder {
     /// Vertices without a radius do not collide, as everywhere else.
     pub fn update(&mut self, state: &PhysicsState, contacts: &mut Vec<SoftContact>, dt: f32) {
         contacts.clear();
-        if state.soft_bodies.len() < 2 {
+        if state.soft_bodies.len() < 2 && state.soft_bodies.iter().all(|b| b.wounds.is_empty()) {
             return;
         }
         self.surfaces
@@ -77,7 +115,7 @@ impl SoftContactFinder {
         let mut triangles = Vec::new();
         let mut boxes = Vec::new();
         for (owner, (surface, body)) in bodies() {
-            for local in &surface.triangles {
+            for (number, local) in surface.triangles.iter().enumerate() {
                 let triangle = local.map(|v| body.global_index(v));
                 if !triangle.iter().all(|&i| collides(i)) {
                     continue;
@@ -91,7 +129,7 @@ impl SoftContactFinder {
                     }
                 }
                 boxes.push((triangles.len(), bounds));
-                triangles.push((owner, triangle));
+                triangles.push((owner, number, triangle));
             }
         }
         if boxes.is_empty() {
@@ -99,16 +137,20 @@ impl SoftContactFinder {
         }
         let tree = BvhTree::build(&boxes);
         for (owner, (surface, body)) in bodies() {
-            for vertex in surface.vertices.iter().map(|v| body.global_index(*v)) {
+            for &local in &surface.vertices {
+                let vertex = body.global_index(local);
                 if !collides(vertex) {
                     continue;
                 }
                 let (x, r) = (particles[vertex].x, travel(vertex));
                 let bounds = Aabb::new(x.map(|c| c - r), x.map(|c| c + r));
                 tree.for_each_overlap(&bounds, |i: usize| {
-                    let (other, triangle) = triangles[i];
+                    let (other, number, triangle) = triangles[i];
+                    if other == owner && !surface.face_each_other(local, number) {
+                        return;
+                    }
                     let all = [vertex, triangle[0], triangle[1], triangle[2]];
-                    if other == owner || all.iter().all(|&i| particles[i].is_kinematic()) {
+                    if all.iter().all(|&i| particles[i].is_kinematic()) {
                         return;
                     }
                     // Most triangles nearby face elsewhere or are too far below.

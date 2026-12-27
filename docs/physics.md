@@ -48,6 +48,22 @@ assert_eq!(pieces.len(), 2);
 
 The plane goes through the tetrahedra, and each connected part becomes a soft body with the same volume, mass, speed and stress as before. The largest one keeps its index. Vertices close to the plane count as lying on it, so no splinters appear, and crumbs that are too small to collide with anything are not cut off. Particles get new numbers: ask again for `particle_offset` (`softRange` and `softSurface` in JavaScript), and make particle constraints on the body only after the last cut. `SoftBody::cut_faces` lists the triangles that cuts have made, so you can draw the inside in another color. The page [Cutting jelly](../learn/wasm-demo/soft-cutting/index.html) shows every step.
 
+A cut can also end inside of the body. Then the body stays in one piece and opens:
+
+```rust
+use physics::{Blade, PhysicsWorld};
+
+let mut world = PhysicsWorld::new();
+let jelly = world.add_soft_box([0.0; 3], [4, 4, 4], 0.25, 800.0, 6e4, 0.35);
+// Upright, and only down to y = 0.1. Each `until` ends the blade in one more direction.
+let blade = Blade::new([1.0, 0.0, 0.0], 0.0).until([0.0, -1.0, 0.0], -0.1);
+assert_eq!(world.cut_soft_body_with(jelly, &blade)?, [jelly]);
+assert_eq!(world.state.soft_bodies[jelly].wounds.len(), 1);
+# Ok::<(), physics::SoftCutError>(())
+```
+
+`TetMesh::split_by_blade` splits the edges under the blade and marks the faces there as open. Around each vertex, the tetrahedra that can still reach each other without crossing an open face share one copy of the vertex. At the end of the cut there is always a way around, so the vertex there stays one. The two sides of a [`Wound`](../physics/src/soft_cut.rs) collide with each other, but a soft body does not collide with itself anywhere else. In JavaScript, this is `cutSoftBodyWith(index, normal, offset, ends)`, and `holdSoftBody` holds the vertices behind a plane like a clamp. The page [Partial cuts](../learn/wasm-demo/partial-cutting/index.html) shows how it works.
+
 ## Solvers
 
 Rigid bodies, `PhysicsConfig::solver`. `with_solver` also sets substeps and iterations that suit the method.

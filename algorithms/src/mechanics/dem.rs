@@ -70,12 +70,12 @@ pub struct Touch {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ContactLaw {
     /// 4/3·E*·√R*, so that the normal force is this times overlap^1.5.
-    normal: f64,
+    pub(super) normal: f64,
     /// 8·G*·√R*, so that the sideways stiffness is this times √overlap.
-    sideways: f64,
-    normal_damping: f64,
-    sideways_damping: f64,
-    friction: f64,
+    pub(super) sideways: f64,
+    pub(super) normal_damping: f64,
+    pub(super) sideways_damping: f64,
+    pub(super) friction: f64,
 }
 
 impl ContactLaw {

@@ -4,6 +4,7 @@
 //! Its vertices are stored as particles in [`PhysicsState::particles`],
 //! starting at `particle_offset`.
 
+use crate::soft_cut::Wound;
 use crate::tet::TetMesh;
 
 /// Soft body — a deformable volumetric object.
@@ -48,6 +49,11 @@ pub struct SoftBody {
     /// They let you draw the inside in another color.
     #[cfg_attr(feature = "serde", serde(default))]
     pub cut_faces: Vec<[usize; 3]>,
+    /// Cuts that end inside of the body. The two sides of each one collide with each other.
+    ///
+    /// [`PhysicsWorld::cut_soft_body_with`](crate::PhysicsWorld::cut_soft_body_with) makes them.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub wounds: Vec<Wound>,
 }
 
 impl SoftBody {
@@ -77,6 +83,7 @@ impl SoftBody {
             phase: 0,
             damping: 0.0,
             cut_faces: Vec::new(),
+            wounds: Vec::new(),
         }
     }
 

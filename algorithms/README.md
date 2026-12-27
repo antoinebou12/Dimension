@@ -91,6 +91,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Threads that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs) | [ogc](https://antoinebou12.github.io/Dimension/learn/ogc/) |
 | Finite elements: a rubber bar out of triangles | [`fem`](src/mechanics/fem.rs) | [fem](https://antoinebou12.github.io/Dimension/learn/fem/) |
 | Grains in a funnel (discrete element method) | [`dem`](src/mechanics/dem.rs) | [dem](https://antoinebou12.github.io/Dimension/learn/dem/) |
+| Grains in 3D: heaps, an hourglass and a shaken box | [`dem_3d`](src/mechanics/dem_3d.rs) | [dem-3d](https://antoinebou12.github.io/Dimension/learn/dem-3d/) |
+| Muscles on a skeleton: an arm that lifts weights, and a soft muscle that bulges | [`muscle`](src/mechanics/muscle.rs) | [muscles](https://antoinebou12.github.io/Dimension/learn/muscles/) |
 
 **Simulation** (`simulation`)
 
@@ -102,6 +104,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Water that soaks into cloth | [`wet_cloth`](src/simulation/wet_cloth.rs) | [wet-cloth](https://antoinebou12.github.io/Dimension/learn/wet-cloth/) |
 | Joints: hinges, sliders, a crank | [`joints`](src/simulation/joints.rs) | [joints](https://antoinebou12.github.io/Dimension/learn/joints/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/learn/height-field/) |
+| Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/learn/shallow-water/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/learn/stable-fluids/) |
 | Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/learn/kernels/) |
 | FLIP: water from particles and a grid | [`flip`](src/simulation/flip.rs) | [flip](https://antoinebou12.github.io/Dimension/learn/flip/) |

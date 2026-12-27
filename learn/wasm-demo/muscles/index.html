@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Muscles on a skeleton</title>
+  <meta name="description" content="How to simulate muscles: bones, joints, strings around pulleys, the force of a muscle for each length and speed, and which of six muscles have to pull. With an arm that lifts weights.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Muscles on a skeleton</h1>
+  <p class="subtitle">Who decides which of your muscles has to pull? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Arm</div>
+    <h2><span class="badge">1</span> Six muscles and one weight</h2>
+    <p>Nothing here moves the hand directly. Drag the ring, and the program looks for the muscles that have to pull so that the hand gets there. A muscle that works is dark red. It also gets thick, because it gets short.</p>
+    <p>Look at the numbers. The muscles at the elbow pull about ten times as hard as the weight, because they are tied to the bone so close to the joint. Take away the signals of the nerves, and the arm just falls. Then tense all muscles at once and hit the hand. Now it stays closer to its place.</p>
+    <div class="demo" data-demo="muscles"></div>
+  </section>
+
+  <section id="design" class="section graph-section">
+    <div class="section-title">Design</div>
+    <h2><span class="badge">2</span> How to build such an arm</h2>
+    <p>First comes the skeleton, and the muscles go on top. The shape that you see is the last thing. For the motion, a muscle is only a string that can pull. Go through the seven steps, and change the arm at any of them.</p>
+    <div class="demo" data-demo="muscles-design"></div>
+  </section>
+
+  <section id="force" class="section graph-section">
+    <div class="section-title">Force</div>
+    <h2><span class="badge">3</span> A muscle is no motor</h2>
+    <p>A motor gives the force that you ask for. A muscle does not. It consists of thick and thin threads that slide along each other, and small arms on the thick ones pull. If the muscle is too long, only a few arms reach a thin thread. If it is too short, the threads are in each other's way.</p>
+    <p>Speed matters as well. A muscle that gets shorter quickly is weak, because each arm has to let go and take hold again. But if something pulls the muscle longer, it is stronger than at rest. That is why putting a heavy box down is easier than lifting it. The <dfn>power</dfn> is largest at about a third of the full speed, and that is why bicycles have gears.</p>
+    <div class="demo" data-demo="muscles-force"></div>
+  </section>
+
+  <section id="signal" class="section graph-section">
+    <div class="section-title">Signal</div>
+    <h2><span class="badge">4</span> Muscles are slow</h2>
+    <p>The nerve gives a signal, but the muscle does not pull at once. First, calcium has to flow out of small stores in the muscle, to the threads. When the signal ends, it has to be pumped back, and that takes longer. So a muscle is quick to start and slow to stop.</p>
+    <p>Make the signal faster, and the muscle has less and less time to relax. At 20 signals per second, it never gets below a third. This is one reason why nobody can tap with a finger that fast. Try it, and press on the picture as fast as you can.</p>
+    <div class="demo" data-demo="muscles-signal"></div>
+  </section>
+
+  <section id="flesh" class="section graph-section">
+    <div class="section-title">Flesh</div>
+    <h2><span class="badge">5</span> Why muscles bulge</h2>
+    <p>This muscle is not a string. It is soft matter with fibers in it, from one tendon to the other. When it is active, the fibers want to be shorter. That is all that the program tells them. The rest follows from one more rule: muscles are mostly water, so they keep their <dfn>volume</dfn>.</p>
+    <p>Switch this rule off, and the muscle gets short without getting thick. Then make the weight heavier, until the muscle can hardly lift it.</p>
+    <div class="demo" data-demo="muscles-flesh"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">6</span> From a goal to a motion</h2>
+    <p>A muscle has a strength F<sub>0</sub>, a best length and a tendon. Its length l and its speed v follow from the pose of the skeleton, and its activation a comes from the nerves. The three factors of the force are the curves of the third demo. The program goes through these lines 1000 times per second.</p>
+    <div class="formulas explained">
+      <div class="formula">τ = M · q″ + C + G</div><div>the torque τ that each joint needs, so that the arm speeds up as it should against its own swing C and gravity G</div>
+      <div class="formula">r = −dL / dq</div><div>the moment arm of a muscle is how much shorter it gets when the joint turns</div>
+      <div class="formula">min Σ a², Σ r · F = τ, 0 ≤ a ≤ 1</div><div>which muscles should pull: the least effort that gives this torque</div>
+      <div class="formula">a ← a + (u − a) · Δt / T</div><div>the activation follows the signal u, with T of about 10 ms up and 40 ms down</div>
+      <div class="formula">F = F<sub>0</sub> · (a · f<sub>L</sub>(l) · f<sub>V</sub>(v) + f<sub>P</sub>(l))</div><div>the force that each muscle really has, and it moves the arm</div>
+    </div>
+    <div class="columns four">
+      <div>
+        <h3>Strings, not lines</h3>
+        <p>The way of a muscle is a string around a wheel: a straight piece, an arc and another straight piece. If the wheel is not in the way, it is just a line. This needs no search, only a few angles.</p>
+      </div>
+      <div>
+        <h3>One rule for length and force</h3>
+        <p>The moment arm has two meanings. It is the lever of the force, and it tells how fast the muscle gets shorter. Both have to be the same number, or the arm would make energy out of nothing.</p>
+      </div>
+      <div>
+        <h3>Two numbers for six muscles</h3>
+        <p>In the best answer, the activation of a muscle is a sum of its torques with one weight for each joint, cut off at 0 and 1. All muscles share these weights. So the program looks for two numbers and not for six.</p>
+      </div>
+      <div>
+        <h3>Why the squares?</h3>
+        <p>With the plain sum, only the best muscle would work until it cannot do more. With squares, all muscles that can help do so, and each one a little. Measured signals of real muscles look more like that.</p>
+      </div>
+    </div>
+    <h3>The soft muscle</h3>
+    <p>The muscle of the last demo has 255 points with springs between them. It weighs only 200 grams, and up to 20 kg hang on it. Such a system explodes easily if the program goes in simple steps. So in each step, it looks for the speeds that fit to the forces at the end of the step. That is one large system of equations, and the method of conjugate gradients solves it.</p>
+    <h3>What is left out</h3>
+    <p>This arm moves in one plane and has six muscles, some of which stand for several real ones. A real arm has more than 20, and the shoulder blade moves as well, which lets you reach higher. Real tendons stretch a little and store energy, which matters for running and jumping. Nerves need time, too, so the brain has to plan ahead. And for the motion, the flesh is not needed. Films and games put it on top in the end, as we do in the arm.</p>
+    <h3>Is the result right?</h3>
+    <p>We test each part against something that is known. The moment arms are compared with the change of the length, the ways around a joint with a string that is pulled tight, and the shared work with other ways to hold the same weight. Without muscles, the arm keeps its energy. With them, it holds up to 15 kg with a straight arm in front of the body, and up to 24 kg when the elbow is bent by 90 degrees. That is a strong adult. The numbers of the muscles are rounded, so do not use them for medicine.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::muscle</code> with <code>Muscle</code> for the force, <code>path</code> for the way around a joint and <code>excite</code> for the activation. <code>arm::Arm</code> is the skeleton with its muscles, <code>arm::share_work</code> decides which ones pull, and <code>flesh::Flesh</code> is the soft muscle. A robot arm needs only the angles for its goal, which the page <a href="../ik/">Inverse kinematics</a> explains.</p>
+    <ul class="sources">
+      <li>Hill, <a href="https://doi.org/10.1098/rspb.1938.0050">The heat of shortening and the dynamic constants of muscle</a>, 1938, for the force at each speed</li>
+      <li>Gordon, Huxley, Julian, <a href="https://doi.org/10.1113/jphysiol.1966.sp007909">The variation in isometric tension with sarcomere length in vertebrate muscle fibres</a>, 1966, for the threads and the force at each length</li>
+      <li>Thelen, <a href="https://doi.org/10.1115/1.1531112">Adjustment of muscle mechanics model parameters to simulate dynamic contractions in older adults</a>, 2003, for the curves and the activation that we use</li>
+      <li>An, Takahashi, Harrigan, Chao, <a href="https://doi.org/10.1115/1.3138494">Determination of muscle orientations and moment arms</a>, 1984, for the moment arm from the change of the length</li>
+      <li>Crowninshield, Brand, <a href="https://doi.org/10.1016/0021-9290(81)90035-x">A physiologically based criterion of muscle force prediction in locomotion</a>, 1981, for sharing the work</li>
+      <li>Holzbaur, Murray, Delp, <a href="https://doi.org/10.1007/s10439-005-3320-7">A model of the upper extremity for simulating musculoskeletal surgery and analyzing neuromuscular control</a>, 2005, a full arm with 50 muscles</li>
+      <li>Baraff, Witkin, <a href="https://doi.org/10.1145/280814.280821">Large steps in cloth simulation</a>, 1998, for the steps of the soft muscle</li>
+      <li>Lee, Glueck, Khan, Fiume, Jackson, <a href="https://doi.org/10.1561/0600000036">Modeling and simulation of skeletal muscle for computer graphics: a survey</a>, 2012, for everything else</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

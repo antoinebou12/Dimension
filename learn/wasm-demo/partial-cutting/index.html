@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Partial cuts</title>
+  <meta name="description" content="Cut a mesh only halfway. See why the two sides open, and why the cut stops where the knife stops.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Partial cuts</h1>
+  <p class="subtitle">Cut only halfway in, and the mesh opens but stays in one piece. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Cut and gape</div>
+    <h2><span class="badge">1</span> Drag across the slab</h2>
+    <p>Two clamps stretch a slab of jelly. Your line is where the knife goes, and it goes only as deep as you set it. The slab pulls the cut open, but the end of the cut holds. Cut along the same line again with a deeper knife, and at some point the slab falls into two.</p>
+    <div class="demo" data-demo="partial-cut"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> One cut, step by step</h2>
+    <p>If a <a href="../soft-cutting/">cut goes all the way through</a>, every tetrahedron is on one side or the other. Here that is not enough, because below the knife both sides are still the same piece. The question is not which side something is on, but what it still holds on to.</p>
+    <div class="demo" data-demo="partial-cut-steps"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Hard solids</div>
+    <h2><span class="badge">3</span> A saw takes a slice away</h2>
+    <p>A hard solid cannot gape, so a cut without any width would be invisible. A real saw makes room for itself. Here the blade is a flat box that is <a href="../csg/">taken away</a> from the solid. Then we count the parts that share no edge.</p>
+    <div class="demo" data-demo="partial-cut-saw"></div>
+    <p>The upright ring is the interesting one. A cut right through the ring does not make two pieces. How many cuts a shape can take is a question about its <dfn>topology</dfn>, which has <a href="../topology/">a page of its own</a>.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Staying calm</div>
+    <h2><span class="badge">4</span> What makes it hold together</h2>
+    <div class="columns">
+      <div>
+        <h3>Splitting edges</h3>
+        <p>An edge is always split in all tetrahedra around it at once. So two neighbors can never disagree, no matter which edge comes first, and there is no crack at the end of the cut. If the knife passes very close to a corner, the cut goes through that corner instead of leaving a splinter.</p>
+      </div>
+      <div>
+        <h3>Both sides touch</h3>
+        <p>Usually, a soft body does not collide with itself, because testing everything against everything would take too long. But a cut knows its two sides. So only corners of one side are tested against triangles of the other. Set the stretch to 0 % to see the cut close.</p>
+      </div>
+      <div>
+        <h3>The end does not run</h3>
+        <p>In real jelly, all the pull gathers at the end of a cut, and with enough of it the jelly tears on by itself. Here only the knife cuts. The page about <a href="../tearing/">tearing</a> shows how a material decides to break.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Learn more</div>
+    <ul class="sources">
+      <li>Molino, Bao, Fedkiw: <cite>A Virtual Node Algorithm for Changing Mesh Topology During Simulation</cite>, SIGGRAPH 2004, where copies of vertices come from what is still connected</li>
+      <li>Sifakis, Der, Fedkiw: <cite>Arbitrary Cutting of Deformable Tetrahedralized Objects</cite>, SCA 2007</li>
+      <li>Wu, Westermann, Dick: <cite>A Survey of Physically Based Simulation of Cuts in Deformable Bodies</cite>, Computer Graphics Forum 2015</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Blade</code>, <code>physics::TetMesh::split_by_blade</code>, <code>physics::PhysicsWorld::cut_soft_body_with</code>, <code>physics::Wound</code>, <code>geometry::csg_difference</code>, <code>geometry::loose_parts</code></p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../cutting/">← Cutting</a>
+    <a href="../soft-cutting/">Cutting jelly →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

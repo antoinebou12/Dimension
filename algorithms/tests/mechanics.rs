@@ -4,9 +4,11 @@ mod mechanics {
     mod adhesion;
     mod ccd;
     mod dem;
+    mod dem_3d;
     mod fem;
     mod friction;
     mod integrators;
+    mod muscle;
     mod ogc;
     mod orbits;
     mod rolling;

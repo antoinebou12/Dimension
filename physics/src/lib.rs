@@ -77,7 +77,7 @@ pub use particle_solver::ParticleContact;
 pub use pipeline::{CollisionPipeline, collide};
 pub use rigid::ShapeMatchingConstraint;
 pub use soft_contact::SoftContact;
-pub use soft_cut::{CutVertex, SoftCutError, TetPiece};
+pub use soft_cut::{Blade, CutVertex, SoftCutError, TetPiece, Wound};
 pub use soft_step::SoftStep;
 pub use softbody::SoftBody;
 pub use state::{PhysicsConfig, PhysicsState, RigidBilateralSolver, SoftSolverKind, SolverKind};

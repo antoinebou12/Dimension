@@ -6,6 +6,7 @@ mod fluid;
 mod height_field;
 mod joints;
 mod particles;
+mod shallow_water;
 mod springs;
 mod tearing;
 mod verlet;
