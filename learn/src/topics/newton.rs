@@ -129,7 +129,7 @@ pub(super) fn landscape(name: &str, narrow: f64) -> Result<Landscape, String> {
 }
 
 /// Part of the plane: left, bottom, right and top.
-fn area(numbers: &[f64]) -> Result<[f64; 4], String> {
+pub(super) fn area(numbers: &[f64]) -> Result<[f64; 4], String> {
     match *numbers {
         [left, bottom, right, top] if left < right && bottom < top => {
             Ok([left, bottom, right, top])
@@ -139,7 +139,11 @@ fn area(numbers: &[f64]) -> Result<[f64; 4], String> {
 }
 
 /// The middle of each cell of a picture, row by row from the top.
-fn cells([left, bottom, right, top]: [f64; 4], columns: usize, rows: usize) -> Vec<[f64; 2]> {
+pub(super) fn cells(
+    [left, bottom, right, top]: [f64; 4],
+    columns: usize,
+    rows: usize,
+) -> Vec<[f64; 2]> {
     let x = |i: usize| left + (right - left) * (i as f64 + 0.5) / columns as f64;
     let y = |j: usize| top - (top - bottom) * (j as f64 + 0.5) / rows as f64;
     let all = 0..columns * rows;
@@ -164,17 +168,24 @@ pub fn picture(
         .into_iter()
         .map(|place| landscape.at(place).value)
         .collect();
-    let lowest = heights.iter().fold(f64::INFINITY, |m, &v| m.min(v));
-    let highest = heights.iter().fold(f64::NEG_INFINITY, |m, &v| m.max(v));
     let part = if matches!(landscape, Landscape::Hills) {
         0.5
     } else {
         0.01
     };
+    Ok(shades(&heights, part))
+}
+
+/// Heights as shades from 0 for the lowest to 1 for the highest, on a scale that is a logarithm.
+///
+/// Heights above this `part` of the range get closer and closer together.
+pub(super) fn shades(heights: &[f64], part: f64) -> Vec<f32> {
+    let lowest = heights.iter().fold(f64::INFINITY, |m, &v| m.min(v));
+    let highest = heights.iter().fold(f64::NEG_INFINITY, |m, &v| m.max(v));
     let soft = part * (highest - lowest).max(1e-9);
     let whole = (1.0 + (highest - lowest) / soft).ln();
-    let scaled = |v: f64| ((1.0 + (v - lowest) / soft).ln() / whole) as f32;
-    Ok(heights.into_iter().map(scaled).collect())
+    let scaled = |v: &f64| ((1.0 + (v - lowest) / soft).ln() / whole) as f32;
+    heights.iter().map(scaled).collect()
 }
 
 /// A walk in a landscape over two numbers.

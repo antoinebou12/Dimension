@@ -14,7 +14,7 @@
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
 //! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
-//! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, conjugate and proximal gradient, projected Gauss-Seidel, annealing, games |
+//! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, conjugate and proximal gradient, projected Gauss-Seidel, annealing, metaheuristics, games |
 //! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
 //! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
