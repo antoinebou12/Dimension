@@ -39,6 +39,34 @@ class Chance(unittest.TestCase):
         self.assertEqual(len(text), 20)
         self.assertNotIn("nn", text)
 
+    def test_chains_that_end(self):
+        # A player with 1 or 2 coins bets one coin each time, until all or none of the 3 are left.
+        chain = [[1, 0, 0, 0], [0.5, 0, 0.5, 0], [0, 0.5, 0, 0.5], [0, 0, 0, 1]]
+        steps, ends, reaches = chance.way_to_end(chain)
+        self.assertEqual(ends, [0, 3])
+        for coins, (step, reach) in enumerate(zip(steps, reaches, strict=True)):
+            self.assertAlmostEqual(step, coins * (3 - coins))
+            self.assertAlmostEqual(reach[1], coins / 3)
+        with self.assertRaises(ValueError):
+            chance.way_to_end([[0, 1], [1, 0]])
+
+    def test_hidden_states(self):
+        # The second state always shows the second sign.
+        model = ([1, 0], [[0.9, 0.1], [0.1, 0.9]], [[0.9, 0.1], [0, 1]])
+        story, belief = chance.hidden_states(*model, [0, 0, 1, 1, 1, 1, 1, 0])
+        self.assertEqual(story, [0, 0, 1, 1, 1, 1, 1, 0])
+        self.assertEqual([len(row) for row in belief], [2] * 8)
+        self.assertGreater(belief[4][1], 0.9)
+        self.assertAlmostEqual(belief[7][0], 1)
+        with self.assertRaisesRegex(ValueError, "column"):
+            chance.hidden_states(*model, [2])
+
+    def test_memory(self):
+        coin = random.Random(3)
+        self.assertGreater(chance.memory_test([coin.randrange(2) for _ in range(2000)])[2], 0.01)
+        self.assertLess(chance.memory_test([i % 2 for i in range(2000)])[2], 1e-6)
+        self.assertEqual(chance.memory_test([])[2], 1)
+
     def test_pagerank(self):
         ranks = chance.pagerank(3, [(0, 2), (1, 2), (2, 0)])
         self.assertAlmostEqual(sum(ranks), 1)

@@ -37,19 +37,19 @@ One build works for Python 3.11 and all later versions.
 
 | Module | Functions and classes |
 |---|---|
-| `chance` | `fit_line`, `imitate_text`, `long_run_shares`, `mean_interval`, `normal_cdf`, `normal_quantile`, `pagerank`, `t_test` |
+| `chance` | `fit_line`, `hidden_states`, `imitate_text`, `long_run_shares`, `mean_interval`, `memory_test`, `normal_cdf`, `normal_quantile`, `pagerank`, `t_test`, `way_to_end` |
 | `circuits` | `settle`, `simulate` |
 | `fields` | `coil`, `dipole_field`, `dipole_force`, `electric_field`, `electric_potential`, `magnetic_field`, `solve_poisson`, `spread_heat` |
 | `images` | `blur`, `encode_jpeg`, `find_edges`, `lighthouse`, `median`, `similarity` |
 | `language` | `LetterModel`, `SearchIndex`, `TextClassifier`, `Tokenizer`, `edit_distance`, `suggest`, `word_vectors` |
 | `learning` | `dbscan`, `gaussian_mixture`, `kmeans`, `pca` |
-| `linear` | `cholesky`, `determinant`, `least_squares`, `linear_program`, `multiply`, `pseudoinverse`, `qr`, `solve`, `svd` |
+| `linear` | `cholesky`, `conjugate_gradient`, `determinant`, `lasso`, `least_squares`, `linear_program`, `multiply`, `pseudoinverse`, `qr`, `solve`, `solve_bounded`, `svd` |
 | `mechanics` | `Rubbing`, `archard`, `glue_force`, `largest_step`, `slide`, `solve_ode`, `truss_forces` |
 | `meshes` | `combine`, `distances`, `path`, `volume` |
 | `networks` | `RoutingTable`, `block_hash`, `crc32`, `internet_checksum`, `merkle_root`, `mine`, `parse_packet`, `sha256` |
 | `numerical` | `derivative`, `integrate`, `root` |
 | `rendering` | `draw_blobs`, `draw_line`, `fill_triangle`, `fresnel`, `island`, `trace_room` |
-| `simulation` | `Cloth`, `Smoke`, `Springs`, `Water`, `WetCloth` |
+| `simulation` | `Cloth`, `Drops`, `Smoke`, `Springs`, `Water`, `WetCloth` |
 | `sound` | `alias`, `band_pass`, `high_pass`, `low_pass`, `sine` |
 | `structures` | `BPlusTree`, `BloomFilter`, `entropy`, `find`, `fnv1a`, `hilbert_decode`, `hilbert_encode`, `huffman_decode`, `huffman_encode`, `lz77_decode`, `lz77_encode`, `morton_decode`, `morton_encode`, `radix_sort`, `run_length_decode`, `run_length_encode` |
 

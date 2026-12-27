@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Conjugate gradient</title>
+  <meta name="description" content="Walk to the bottom of a stretched bowl in two steps, and see why 100 unknowns can need only three, with the conjugate gradient method.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Conjugate gradient</h1>
+  <p class="subtitle">How do you walk downhill without a zigzag? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> Two steps in place of a zigzag</h2>
+    <p>The curves are lines of equal height in a bowl, seen from above. Both walks always go to the lowest point on their line. The orange one starts each time straight downhill, as in <a href="../gradient-descent/">gradient descent</a>. In a stretched bowl, that is not the direction of the bottom, so it runs from side to side.</p>
+    <p><dfn>Conjugate gradient</dfn> also looks straight downhill, but it adds a part of its last direction. With the right part, the new step does not spoil what the last one has won. In a plane, two steps are enough, for any bowl and any start.</p>
+    <div class="demo" data-demo="conjugate-gradient"></div>
+    <p>Turn on the last switch to see why. If you stretch the picture until the bowl is round, the two directions are at a right angle. In a round bowl, that is all you need: first go as far as you can in one direction, then in the other one. In the real picture, such directions are called <dfn>conjugate</dfn>.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many unknowns</div>
+    <h2><span class="badge">2</span> Why it is done so early</h2>
+    <p>With 100 unknowns, the method needs at most 100 steps. Usually it is good enough far earlier. How early depends on the <dfn>curvatures</dfn> of the bowl, which are high along its short axes and low along its long ones. Each dot is one axis. Its height says which part of the first error is left along this axis.</p>
+    <div class="demo" data-demo="conjugate-gradient-curvatures"></div>
+    <p>After <var>k</var> steps, all dots lie on a polynomial that starts at 1 and crosses zero <var>k</var> times. Conjugate gradient finds the best polynomial of this kind without ever computing a curvature. So the number of groups counts, and not the number of unknowns.</p>
+    <p>This is also why people change the bowl before they start. A <dfn>preconditioner</dfn> is a cheap guess of the shape that pushes the curvatures together. The simplest one divides each unknown by its own curvature.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The whole algorithm</h2>
+    <p>The bowl is ½ <var>x</var>·<var>Ax</var> − <var>b</var>·<var>x</var>. At its bottom, the slope is zero, and that means <var>Ax</var> = <var>b</var>. So finding the bottom and solving the equations is the same thing. The matrix <var>A</var> must be symmetric, and the bowl must curve upwards in each direction.</p>
+    <p>Start with <var>r</var> = <var>b</var> − <var>Ax</var>, which points straight downhill, and with <var>d</var> = <var>r</var>. Then repeat:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>α</var> = <var>r</var>·<var>r</var> / <var>d</var>·<var>Ad</var></div>
+      <div>How far it is to the lowest point along <var>d</var>.</div>
+      <div class="formula"><var>x</var> ← <var>x</var> + <var>α d</var>, &nbsp; <var>r</var> ← <var>r</var> − <var>α Ad</var></div>
+      <div>Go there. The new slope needs no second multiplication with <var>A</var>.</div>
+      <div class="formula"><var>β</var> = (new <var>r</var>·<var>r</var>) / (old <var>r</var>·<var>r</var>)</div>
+      <div>How much of the old direction to keep.</div>
+      <div class="formula"><var>d</var> ← <var>r</var> + <var>β d</var></div>
+      <div>The next direction. It is conjugate to all directions before, and not only to the last one.</div>
+    </div>
+    <p>Only four lists of numbers are needed, and one multiplication with <var>A</var> per step. The code never asks for the matrix, only for a function that multiplies with it. So <var>A</var> can stand for a <a href="../diffusion/">hot plate</a> with a million cells, where each row has only five numbers that are not zero.</p>
+    <p>After <var>k</var> steps, the height above the bottom is at most this part of the first one, where <var>κ</var> is the largest curvature divided by the smallest:</p>
+    <div class="formulas"><div class="formula">4 · ((√<var>κ</var> − 1) / (√<var>κ</var> + 1))<sup>2<var>k</var></sup></div></div>
+    <p>For walking downhill, the same formula has <var>κ</var> in place of √<var>κ</var>, and no 4. If the bowl is 100 times steeper in one direction than in another, walking downhill needs about ten times as many steps for the same promise. The gray line in the chart is a slightly sharper form of this promise.</p>
+    <p>On paper, the method is exact after as many steps as there are unknowns. A computer rounds, so the directions slowly lose their right angles. In practice, one just keeps going until the error is small.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::conjugate_gradient</code> with <code>ConjugateGradient</code> (<code>new</code>, <code>scaled</code>, <code>step</code>), <code>solve</code>, <code>steepest_step</code>, <code>leftover</code> for the polynomial and <code>promise</code> for the gray line. The version for the hot plate is in <code>algorithms::fields::diffusion</code>.</p>
+    <ul class="sources">
+      <li>J. R. Shewchuk, <a href="https://www.cs.cmu.edu/~quake-papers/painless-conjugate-gradient.pdf">An Introduction to the Conjugate Gradient Method Without the Agonizing Pain</a>, 1994, the best place to read on</li>
+      <li>M. R. Hestenes and E. Stiefel, <a href="https://doi.org/10.6028/jres.049.044">Methods of conjugate gradients for solving linear systems</a>, 1952</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

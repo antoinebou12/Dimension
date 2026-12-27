@@ -10,11 +10,11 @@
 //! | [`images`] | JPEG encoder, filters and edges, noise, tiles that fit together |
 //! | [`sound`] | Sampling, quantization, digital filters and the colors of noise |
 //! | [`mechanics`] | Trusses, integrators and stable steps, friction, adhesion, wear |
-//! | [`simulation`] | Springs, cloth, joints, water and smoke |
+//! | [`simulation`] | Springs, cloth, joints, water, drops and smoke |
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
-//! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Kalman filter |
+//! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
-//! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, annealing, metaheuristics, games |
+//! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, conjugate and proximal gradient, projected Gauss-Seidel, annealing, metaheuristics, games |
 //! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells |
 //! | [`graphs`] | Ways at any angle, road maps, spanning trees, flows, groups |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
