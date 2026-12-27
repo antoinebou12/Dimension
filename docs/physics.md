@@ -48,6 +48,18 @@ assert_eq!(pieces.len(), 2);
 
 The plane goes through the tetrahedra, and each connected part becomes a soft body with the same volume, mass, speed and stress as before. The largest one keeps its index. Vertices close to the plane count as lying on it, so no splinters appear, and crumbs that are too small to collide with anything are not cut off. Particles get new numbers: ask again for `particle_offset` (`softRange` and `softSurface` in JavaScript), and make particle constraints on the body only after the last cut. `SoftBody::cut_faces` lists the triangles that cuts have made, so you can draw the inside in another color. The page [Cutting jelly](../learn/wasm-demo/soft-cutting/index.html) shows every step.
 
+## Soft bodies that feel themselves
+
+```rust
+use physics::PhysicsWorld;
+
+let mut world = PhysicsWorld::new();
+let strip = world.add_soft_box([0.0, 1.0, 0.0], [12, 2, 3], 0.1, 800.0, 6e4, 0.35);
+world.state.soft_bodies[strip].self_collision = true;
+```
+
+Without `self_collision`, a soft body only collides with others, and its own ends pass through each other. With it, the vertices of its surface are also tested against its own triangles, except for triangles that contain the vertex, and for places that were already close when the body was at rest. It is off by default because it costs time. In JavaScript, it is `setSoftSelfCollision(body, true)`. The page [Self-collision](../learn/wasm-demo/self-collision/index.html) shows the same idea for ropes, bodies with joints, cloth and soft bodies.
+
 ## Solvers
 
 Rigid bodies, `PhysicsConfig::solver`. `with_solver` also sets substeps and iterations that suit the method.
@@ -80,7 +92,7 @@ Fluids use Position Based Fluids (`Fluid`). `solver_iterations` is also the numb
 | `body`, `body_constraint` | `RigidBody`, `CollisionShape`; ball joint, hinge, motor, spring, contact |
 | `solver` | Step loop that calls the rigid, soft, fluid and particle solvers |
 | `soft_step`, `vbd`, `neohookean`, `nedo` | Soft-body solvers and their material |
-| `soft_cut`, `soft_contact` | Cutting soft bodies, and contacts between them |
+| `soft_cut`, `soft_contact` | Cutting soft bodies, and contacts between them and with themselves |
 | `fluid` | Density solver, kernels, viscosity |
 | `constraint`, `contact`, `rigid` | Particle constraints: distance, pin, plane, contact, shape matching |
 | `wasm` | `PhysicsWorld` for JavaScript (feature `wasm`) |

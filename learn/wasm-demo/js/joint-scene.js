@@ -1,23 +1,54 @@
 // Bodies and joints of a `JointLab` on a view, and a pointer that pulls them.
 
 import { colors, mix } from "./view.js";
-import { add, sub } from "./math.js";
+import { add, multiply, rotate, sub } from "./math.js";
+import { boxShape, rodShape } from "./shapes.js";
+import { sphere } from "./cloth-skin.js";
+import { millimeters } from "./ui.js";
+
+/** The gap at a joint. Rounding errors are not worth many digits. */
+export const gap = (meters) => (meters < 1e-6 ? "under 0.001 mm" : millimeters(meters));
 
 export class JointScene {
-  constructor(JointLab) {
+  /** `solids` draws the bodies. */
+  constructor(JointLab, solids) {
     this.lab = new JointLab();
+    this.solids = solids;
     this.bodies = [];
+  }
+
+  /** A body with one mesh, and the line in its middle that the pointer aims at. */
+  body(number, mesh, line, size, mass, color) {
+    this.bodies.push({ parts: [{ mesh, color }], line, size, mass });
+    return number;
   }
 
   /** Adds a box. A mass of 0 makes it fixed. Returns its number. */
   box(middle, half, mass, color = mass ? "s1" : "shape") {
-    this.bodies.push({ half, color, mass });
-    return this.lab.addBox(middle, half, mass);
+    // The line lies along the longest side, and the other sides are the size around it.
+    const long = half.indexOf(Math.max(...half));
+    const size = Math.max(...half.filter((_, k) => k !== long));
+    const end = [0, 1, 2].map((k) => (k === long ? half[k] - Math.min(size, half[k]) : 0));
+    return this.body(this.lab.addBox(middle, half, mass), boxShape(half), [end.map((x) => -x), end], size, mass, color);
   }
 
   ball(middle, radius, mass, color = "s2") {
-    this.bodies.push({ radius, color, mass });
-    return this.lab.addBall(middle, radius, mass);
+    return this.body(this.lab.addBall(middle, radius, mass), sphere(radius), [[0, 0, 0], [0, 0, 0]], radius, mass, color);
+  }
+
+  /** Adds a rod with round ends between two places. A mass of 0 makes it fixed. */
+  rod([a, b], radius, mass, color = mass ? "s1" : "shape") {
+    const half = Math.hypot(...sub(b, a)) / 2;
+    return this.body(this.lab.addRod([...a, ...b], radius, mass), rodShape(half, radius), [[-half, 0, 0], [half, 0, 0]], radius, mass, color);
+  }
+
+  /**
+   * Changes how a body looks: `parts` have a `mesh` and a `color`, and may have an own place `at` and an
+   * own `turn` on the body.
+   */
+  dress(body, parts) {
+    this.bodies[body].parts.forEach(({ mesh }) => this.solids.free(mesh));
+    this.bodies[body].parts = parts;
   }
 
   /** Place and orientation of all bodies. */
@@ -26,13 +57,17 @@ export class JointScene {
     return this.bodies.map((_, i) => ({ at: [...t.subarray(7 * i, 7 * i + 3)], turn: [...t.subarray(7 * i + 3, 7 * i + 7)] }));
   }
 
-  draw(view, { hidden } = {}) {
-    this.places().forEach(({ at, turn }, i) => {
-      if (i === hidden) return;
-      const { half, radius, color } = this.bodies[i];
-      if (radius) view.ball(at, radius, colors[color], { q: turn });
-      else view.box(at, half, turn, colors[color]);
-    });
+  /** `colorOf(body)` may give another color, as a hex number. */
+  draw(view, { colorOf } = {}) {
+    const items = this.places().flatMap(({ at, turn }, i) =>
+      this.bodies[i].parts.map((part) => ({
+        mesh: part.mesh,
+        place: part.at ? add(at, rotate(turn, part.at)) : at,
+        turn: part.turn ? multiply(turn, part.turn) : turn,
+        color: colorOf?.(i) ?? colors[part.color],
+      })),
+    );
+    this.solids.draw(items, { shadows: true });
     const hand = this.lab.hand();
     if (hand.length) {
       const [from, to] = [[...hand.subarray(0, 3)], [...hand.subarray(3, 6)]];
@@ -43,6 +78,7 @@ export class JointScene {
   }
 
   free() {
+    this.bodies.forEach(({ parts }) => parts.forEach(({ mesh }) => this.solids.free(mesh)));
     this.lab.free();
   }
 }
@@ -56,23 +92,27 @@ export function pullable(view, scene, stiffness = 200) {
   let middle = null;
   const pick = (e) => {
     const box = canvas.getBoundingClientRect();
-    const [px, py] = [e.clientX - box.left, e.clientY - box.top];
+    const pointer = [e.clientX - box.left, e.clientY - box.top];
     let best = null;
-    scene().places().forEach(({ at }, i) => {
-      const body = scene().bodies[i];
-      if (!body.mass) return;
-      const [x, y, , k] = view.project(at);
+    scene().places().forEach(({ at, turn }, i) => {
+      const { line, size, mass } = scene().bodies[i];
+      if (!mass) return;
+      const ends = line.map((end) => add(at, rotate(turn, end)));
+      const [p, q] = ends.map((end) => view.project(end));
+      const way = [q[0] - p[0], q[1] - p[1]];
+      const from = [pointer[0] - p[0], pointer[1] - p[1]];
+      const share = Math.min(1, Math.max(0, (from[0] * way[0] + from[1] * way[1]) / (way[0] ** 2 + way[1] ** 2 || 1)));
       // How far the pointer is outside of the round shape of the body.
-      const size = body.radius ?? Math.max(...body.half);
-      const gap = Math.hypot(px - x, py - y) - size * k;
-      if (gap < 12 && (!best || gap < best.gap)) best = { i, at, gap };
+      const gap = Math.hypot(from[0] - share * way[0], from[1] - share * way[1]) - size * p[3];
+      const place = add(ends[0], sub(ends[1], ends[0]).map((x) => share * x));
+      if (gap < 12 && (!best || gap < best.gap)) best = { i, place, gap };
     });
     return best;
   };
   canvas.addEventListener("pointerdown", (e) => {
     const found = pick(e);
     if (!found) return;
-    middle = found.at;
+    middle = found.place;
     view.busy = true;
     canvas.setPointerCapture(e.pointerId);
     scene().lab.grab(found.i, view.unproject(e, middle), stiffness);

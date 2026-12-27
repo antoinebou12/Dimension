@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Skin on a skeleton</title>
+  <meta name="description" content="How bones move the skin of a character: linear blending, dual quaternions, and flesh with a mass that bulges and swings.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Skin on a skeleton</h1>
+  <p class="subtitle">How do two bones move a whole arm? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">What it is good for</div>
+    <h2><span class="badge">1</span> One arm, three ways</h2>
+    <p>An animator only moves the <em>bones</em> of a character. The program has to move thousands of points of skin after them. This is called <dfn>skinning</dfn>. Near the end of a bone it is easy: the skin goes where the bone goes. The hard part is the skin around a joint, which listens to two bones at once.</p>
+    <div class="demo" data-demo="skinning"></div>
+  </section>
+
+  <section id="point" class="section graph-section">
+    <div class="section-title">The idea</div>
+    <h2><span class="badge">2</span> Two bones pull at one point</h2>
+    <p>Each point has a <dfn>share</dfn> for each bone, and all its shares add up to 1. A point on the elbow listens to both bones by half. The question is what exactly to take the mean of.</p>
+    <div class="demo" data-demo="skinning-point"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">3</span> Mean of places, or mean of movements</h2>
+    <div class="columns">
+      <div>
+        <h3>Linear blending</h3>
+        <ol class="algorithm">
+          <li style="--in: 0"><code><b>for each</b> point of the skin</code><span></span></li>
+          <li style="--in: 1"><code>place = 0</code><span></span></li>
+          <li style="--in: 1"><code><b>for each</b> bone</code><span></span></li>
+          <li style="--in: 2"><code>place += share · bone(start)</code><span>mix the places</span></li>
+        </ol>
+      </div>
+      <div>
+        <h3>Dual quaternions</h3>
+        <ol class="algorithm">
+          <li style="--in: 0"><code><b>for each</b> point of the skin</code><span></span></li>
+          <li style="--in: 1"><code>both = 0</code><span></span></li>
+          <li style="--in: 1"><code><b>for each</b> bone</code><span></span></li>
+          <li style="--in: 2"><code>both += share · movement of bone</code><span>8 numbers: turn and shift</span></li>
+          <li style="--in: 1"><code>place = normalize(both)(start)</code><span>move only once</span></li>
+        </ol>
+      </div>
+    </div>
+    <p>Both are pure formulas. The skin of this moment does not depend on the one before, so a graphics card can compute all points at the same time. But a formula knows nothing about volume, weight, or skin that touches itself.</p>
+  </section>
+
+  <section id="flesh" class="section graph-section">
+    <div class="section-title">With physics</div>
+    <h2><span class="badge">4</span> Put flesh between bone and skin</h2>
+    <p>The third arm is a <a href="../soft/">soft body</a>. The space between bone and skin is filled with tetrahedra. The innermost points are glued to the bones, and all others have a mass and follow. Nobody has to choose shares for them. Shake the arm, and find the speed at which it swings the most.</p>
+    <div class="demo" data-demo="skinning-flesh"></div>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>points on the bones go with their bone</code><span></span></li>
+      <li style="--in: 0"><code>all others go on with their speed</code><span></span></li>
+      <li style="--in: 0"><code><b>for each</b> edge: pull it back to its length</code><span>the stiffness of the flesh</span></li>
+      <li style="--in: 0"><code><b>for each</b> tetrahedron: push it back to its volume</code><span>flesh is mostly water</span></li>
+      <li style="--in: 0"><code>push skin apart that touches itself</code><span>see <a href="../self-collision/">self-collision</a></span></li>
+      <li style="--in: 0"><code>speed = way / time</code><span></span></li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Compare</div>
+    <h2><span class="badge">5</span> Which one for what?</h2>
+    <div class="scroll-x">
+      <table class="rows">
+        <thead><tr><th>Way</th><th>Good</th><th>Bad</th><th>Used for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Linear blending</th><td>a few multiplications for each point</td><td>thin elbows, and candy paper when twisted</td><td>most games</td></tr>
+          <tr><th scope="row">Dual quaternions</th><td>keeps the distance to the joint</td><td>the outside of a bent joint bulges too much</td><td>shoulders and wrists</td></tr>
+          <tr><th scope="row">Flesh with mass</th><td>keeps its volume, swings, and touches itself</td><td>some hundred times more work</td><td>films, medicine, large animals</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">6</span> Good to know</h2>
+    <div class="columns">
+      <div>
+        <h3>Where the shares come from</h3>
+        <p>Here, a share gets smaller with the distance to the bone. In films, artists paint them by hand, or a program lets heat flow from the bones into the body: a point listens to the bone that warms it.</p>
+      </div>
+      <div>
+        <h3>Eight numbers for a movement</h3>
+        <p>A <dfn>quaternion</dfn> has four numbers and describes a turn. Four more store the shift. The mean of two such movements, scaled back to the right length, is again a turn with a shift. The mean of two matrices is not: it can also shrink.</p>
+      </div>
+      <div>
+        <h3>Two signs for one turn</h3>
+        <p>A quaternion and its opposite describe the same turn. Before taking the mean, the program flips the ones that look away from the first. Otherwise the arm would turn the long way round.</p>
+      </div>
+      <div>
+        <h3>The bones have physics too</h3>
+        <p>Here you move the skeleton by hand. A doll that falls down has bones that are <a href="../joints/">rigid bodies with joints</a>. In the best films, muscles pull at the bones, the bones move the flesh, and the flesh pulls back at the bones.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::skinning</code> with <code>linear</code> and <code>dual_quaternion</code>, and <code>algorithms::simulation::flesh</code> for the soft arm.</p>
+    <ul class="sources">
+      <li>Magnenat-Thalmann, Laperrière, Thalmann, <cite>Joint-Dependent Local Deformations for Hand Animation and Object Grasping</cite>, 1988</li>
+      <li>Kavan, Collins, Žára, O'Sullivan, <cite>Skinning with Dual Quaternions</cite>, 2007</li>
+      <li>Komaritzan, Botsch, <cite>Projective Skinning</cite>, 2018, for flesh between skeleton and skin</li>
+      <li>Holz, Jeske, Löschner, Bender, Yang, Andrews, <a href="https://profs.etsmtl.ca/sandrews/pdf/multiphys_STAR25.pdf">Multiphysics Simulation Methods in Computer Graphics</a>, 2025, for the overview</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

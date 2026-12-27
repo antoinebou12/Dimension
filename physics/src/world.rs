@@ -18,7 +18,7 @@ const MAX_STEPS_PER_CALL: u32 = 4;
 
 /// Collision radius of soft-body vertices per edge length. A vertex that meets the middle of a
 /// square of four vertices is 0.707 edges away from each, so two radii must exceed that.
-const VERTEX_RADIUS: f32 = 0.36;
+pub(crate) const VERTEX_RADIUS: f32 = 0.36;
 
 /// First thing a ray hits.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,21 +140,48 @@ impl PhysicsWorld {
         young: f32,
         poisson: f32,
     ) -> usize {
-        let (vertices, mesh) = TetMesh::cube(cells[0], cells[1], cells[2], spacing);
+        let (mut vertices, mesh) = TetMesh::cube(cells[0], cells[1], cells[2], spacing);
+        let corner: V3 = std::array::from_fn(|i| position[i] - 0.5 * cells[i] as f32 * spacing);
+        for v in &mut vertices {
+            *v = mul_add(corner, *v, 1.0);
+        }
+        let radius = VERTEX_RADIUS * spacing;
+        self.add_soft_mesh(&vertices, mesh, radius, density, young, poisson)
+    }
+
+    /// Adds a soft body of any shape, with its vertices at places in the world.
+    ///
+    /// Against everything but soft bodies, the vertices collide as balls with this `radius`. About
+    /// half the length of an edge is good. The other numbers are as in
+    /// [`add_soft_box`](Self::add_soft_box).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use physics::{PhysicsWorld, TetMesh};
+    ///
+    /// // A C made of jelly. Its two arms feel each other when they bend together.
+    /// let (points, mesh) = TetMesh::cells([4, 5, 2], 0.1, |[x, y, _]| x == 0 || y == 0 || y == 4);
+    /// let mut world = PhysicsWorld::new();
+    /// let body = world.add_soft_mesh(&points, mesh, 0.05, 1000.0, 2e4, 0.3);
+    /// world.state.soft_bodies[body].self_collision = true;
+    /// ```
+    pub fn add_soft_mesh(
+        &mut self,
+        vertices: &[[f32; 3]],
+        mesh: TetMesh,
+        radius: f32,
+        density: f32,
+        young: f32,
+        poisson: f32,
+    ) -> usize {
         let offset = self.state.particles.len();
         let masses = mesh.lumped_masses(vertices.len(), density);
-        let corner: V3 = std::array::from_fn(|i| position[i] - 0.5 * cells[i] as f32 * spacing);
-        let points = vertices.iter().zip(&masses).map(|(v, m)| {
-            Particle::new(mul_add(corner, *v, 1.0), 1.0 / m).with_radius(VERTEX_RADIUS * spacing)
-        });
+        let points = vertices.iter().zip(&masses);
+        let points = points.map(|(v, m)| Particle::new(*v, 1.0 / m).with_radius(radius));
         self.state.particles.extend(points);
-        self.state.add_soft_body(SoftBody::from_youngs(
-            offset,
-            vertices.len(),
-            mesh,
-            young,
-            poisson,
-        ))
+        let body = SoftBody::from_youngs(offset, vertices.len(), mesh, young, poisson);
+        self.state.add_soft_body(body)
     }
 
     /// Adds a block of liquid with `count` particles per axis, centered on `position`.
