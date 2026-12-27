@@ -38,6 +38,8 @@ a { color: var(--accent0); }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--accent1); outline-offset: 2px; }
 code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 0.9em; }
+/* A long name of a module may break anywhere, or the page gets wider than a phone. */
+p code { overflow-wrap: anywhere; }
 dfn { font-style: normal; font-weight: 600; color: var(--text); }
 .section p b { color: var(--text); }
 .section h3 { font-size: 0.98rem; font-weight: 600; margin: 0 0 0.35rem; }
