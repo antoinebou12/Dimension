@@ -121,6 +121,11 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Gradient descent, momentum and Adam | [`descent`](src/optimization/descent.rs), [`landscape`](src/optimization/landscape.rs) | [gradient-descent](https://antoinebou12.github.io/Dimension/learn/gradient-descent/) |
 | Newton's method, a safe version, and BFGS | [`newton`](src/optimization/newton.rs) | [newton](https://antoinebou12.github.io/Dimension/learn/newton/) |
 | Simulated annealing for round trips, and the exact best tour | [`annealing`](src/optimization/annealing.rs) | [annealing](https://antoinebou12.github.io/Dimension/learn/annealing/) |
+| Tabu search for machines in rooms, and the exact best plan | [`tabu`](src/optimization/tabu.rs) | [tabu-search](https://antoinebou12.github.io/Dimension/learn/tabu-search/) |
+| Ant colony for round trips, and ants on two ways | [`ant_colony`](src/optimization/ant_colony.rs) | [ant-colony](https://antoinebou12.github.io/Dimension/learn/ant-colony/) |
+| Genetic algorithm, and the exact best backpack | [`genetic`](src/optimization/genetic.rs) | [genetic](https://antoinebou12.github.io/Dimension/learn/genetic/) |
+| Differential evolution | [`differential_evolution`](src/optimization/differential_evolution.rs) | [differential-evolution](https://antoinebou12.github.io/Dimension/learn/differential-evolution/) |
+| Particle swarm, a climber and guessing on six terrains | [`swarm`](src/optimization/swarm.rs), [`guessing`](src/optimization/guessing.rs), [`terrain`](src/optimization/terrain.rs) | [metaheuristics](https://antoinebou12.github.io/Dimension/learn/metaheuristics/) |
 | Kelly criterion: how much to stake | [`kelly`](src/optimization/kelly.rs) | [kelly](https://antoinebou12.github.io/Dimension/learn/kelly/) |
 | Arbitrage: loops in prices (Bellman and Ford) | [`arbitrage`](src/optimization/arbitrage.rs) | [arbitrage](https://antoinebou12.github.io/Dimension/learn/arbitrage/) |
 | Games of two players: minimax and learning from regret | [`minimax`](src/optimization/minimax.rs) | [minimax](https://antoinebou12.github.io/Dimension/learn/minimax/) |

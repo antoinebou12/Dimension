@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Ant colony</title>
+  <meta name="description" content="How ants find the short way with nothing but scent on the ground, and how the same rule finds a short round trip through many cities.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Ant colony</h1>
+  <p class="subtitle">How do ants find the short way without a map? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Two ways to the food</div>
+    <h2><span class="badge">1</span> The scent decides</h2>
+    <p>These ants cannot see the food, and no ant knows how long a way is. Each ant picks one of two ways in the nest, walks to the food, and comes back on the same way. On the way home it leaves scent. The next ants prefer the way that smells more.</p>
+    <p>At first, chance decides. But ants on the short way are back sooner, so the short way gets its scent earlier. That attracts more ants, who leave even more scent. A small lead grows until almost everybody walks there. Biologists tested real ants like this in 1989, with a bridge that had two branches.</p>
+    <p>Now let the short way open late. All the scent is already on the long way, and the colony never changes its mind. The rule finds a good way, but it can also get stuck on a bad one.</p>
+    <div class="demo" data-demo="ant-bridge"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A round trip</div>
+    <h2><span class="badge">2</span> Artificial ants visit all cities</h2>
+    <p>The same idea can look for the shortest tour through many cities. In each round, every ant builds a whole tour, one city after the other. It draws the next city by chance, and prefers roads that are short and that smell. After the round, all scent fades a little, and the best tour gets new scent. The left map shows the scent, with the ants of the last round as orange dots. The right one shows the shortest tour so far.</p>
+    <p>Drag a city to another place. The scent on all other roads stays, so the colony only has to repair a part of its tour. A click adds a city. With at most 13 cities, the page also knows the best of all tours, and the green line shows its length.</p>
+    <div class="demo" data-demo="ant-colony"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Memory and distance</div>
+    <h2><span class="badge">3</span> Neither is enough alone</h2>
+    <p>What happens if the ants use only one of the two? With only the scent, the first tours are pure chance, and the colony marks the best of a bad lot. With only the distances, it starts well, but no round learns from the one before. Together they do much better. Each line is the average of 6 colonies with 20 ants.</p>
+    <div class="demo" data-demo="ant-rules"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two rules</h2>
+    <h3>Choose</h3>
+    <p>An ant in city <var>i</var> goes to one of the cities that it has not seen yet. The chance of city <var>j</var> grows with the scent τ on the road there and shrinks with its length <var>d</var>:</p>
+    <div class="formulas">
+      <div class="formula">chance of <var>j</var> &nbsp;∝&nbsp; τ<sub><var>ij</var></sub><sup>α</sup> · (1 / <var>d<sub>ij</sub></var>)<sup>β</sup></div>
+    </div>
+    <p>The powers α and β say how much each of them counts. The sign ∝ means that all chances are divided by their sum, so that together they give 1.</p>
+    <h3>Mark</h3>
+    <p>After each round, every road loses the part ρ of its scent, and the roads of the best tour get some back:</p>
+    <div class="formulas">
+      <div class="formula">τ ← (1 − ρ) τ + ρ &nbsp; on the best tour</div>
+      <div class="formula">τ ← (1 − ρ) τ &nbsp; everywhere else</div>
+    </div>
+    <p>Fading makes the colony forget. If only little fades, the ants learn slowly, but they look around longer. If much fades, they agree after a few rounds, maybe too early. The scent is also kept between two limits, so no road is ever certain, and none is ruled out for good. This version is called <dfn>MAX-MIN Ant System</dfn>. In the first version, the <dfn>Ant System</dfn>, every ant marks its tour, and a short tour gets more. The switch above changes between the two.</p>
+
+    <h3>From real ants to the program</h3>
+    <p>The page simplifies the bridge. Real Argentine ants also leave scent on the way out, and they choose again at the food. The chance to take a way follows a rule that was measured with real ants. For <var>a</var> and <var>b</var> marks on the two ways, it is</p>
+    <div class="formulas">
+      <div class="formula">(20 + <var>a</var>)<sup>2</sup> / ((20 + <var>a</var>)<sup>2</sup> + (20 + <var>b</var>)<sup>2</sup>)</div>
+    </div>
+
+    <h3>Is it good?</h3>
+    <p>For this question, there are better methods. We gave the ants and <a href="../annealing/">simulated annealing</a> the same map with 60 cities. After 33 milliseconds, the ants were 2.0% above the best tour that we know. Annealing was at 1.6% after 19 milliseconds. Special programs for round trips are far ahead of both. Ants are more useful when the map changes all the time, or when an answer is built step by step under many rules, as with delivery routes or calls in a telephone network.</p>
+    <p>The page about <a href="../metaheuristics/">searching without a map</a> compares more methods of this kind.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::ant_colony</code> has <code>Bridge</code> for the two ways, and <code>Colony</code> with its <code>Habits</code> for round trips. One round costs O(<var>m</var> <var>n</var><sup>2</sup>) for <var>m</var> ants and <var>n</var> cities. It is plain Rust without any library.</p>
+    <ul class="sources">
+      <li>S. Goss, S. Aron, J.-L. Deneubourg and J. Pasteels, <a href="https://doi.org/10.1007/BF00462870">Self-organized Shortcuts in the Argentine Ant</a>, 1989, the bridge with a short and a long branch</li>
+      <li>J.-L. Deneubourg, S. Aron, S. Goss and J. Pasteels, <a href="https://doi.org/10.1007/BF01417909">The Self-organizing Exploratory Pattern of the Argentine Ant</a>, 1990, two equal ways</li>
+      <li>M. Dorigo, V. Maniezzo and A. Colorni, <a href="https://doi.org/10.1109/3477.484436">Ant System: Optimization by a Colony of Cooperating Agents</a>, 1996</li>
+      <li>T. Stützle and H. Hoos, <a href="https://doi.org/10.1016/S0167-739X(00)00043-1">MAX-MIN Ant System</a>, 2000</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
