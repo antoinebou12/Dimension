@@ -53,7 +53,7 @@ speed on an edge = speed − (p on one side − p on the other side)</pre>
     <p>The rounds start with the pressure of the last picture, because the flow changes slowly. After a sudden change, this guess can be worse than no guess at all. The program checks this and makes the old pressure smaller if necessary. So the pressure never adds energy, not even with a single round.</p>
     <p>The cells have two colors, like a chessboard. Black cells only look at white cells, so all black cells can change at the same time. The code stores the two colors apart, and then a processor changes four or eight cells with one instruction. This makes the pressure about three times faster.</p>
     <p>The mix of values has a price: it blurs the smoke a little in every step, and it makes small whirls die too early. <dfn>Vorticity confinement</dfn>, the slider “Extra swirl”, pushes them again. Real air has less friction than this grid. For water with a surface, the page <a href="../flip/">FLIP water</a> adds particles to the grid, which carry the speed without blurring it.</p>
-    <p>The smoke here is flat. The same steps work in 3D with one more speed for each cell, but they need many more cells. The 3D water on the page <a href="../fluid/">Water</a> uses particles instead.</p>
+    <p>The smoke here is flat. The same steps work in 3D with one more speed for each cell, but they need many more cells. The 3D water on the page <a href="../fluid/">Water</a> uses particles instead. For a few millimeters of water, where the surface is stronger than gravity, see <a href="../drops/">small drops</a>.</p>
   </section>
 
   <section class="section">

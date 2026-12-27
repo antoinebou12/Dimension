@@ -63,7 +63,7 @@
 
     <h3>Adam</h3>
     <p>Adam keeps two averages for each direction: <var>m</var> of the slopes, and <var>v</var> of their squares. Older slopes count less and less. The step is α <var>m</var> / √<var>v</var>, so its size hardly depends on how steep the ground is. Both averages start at zero and are too small at first. Adam divides this error out, which gives the full step from the beginning.</p>
-    <p>Neural networks have millions of numbers to choose, and a table of curvatures for them would be far too large. If you have only a few unknowns, <a href="../newton/">Newton's method</a> with its curvature needs far fewer steps. How far to go in a given direction is also a topic of its own: <a href="../../mathlib/optimization/#sec-linesearch">line search</a>.</p>
+    <p>Neural networks have millions of numbers to choose, and a table of curvatures for them would be far too large. If you have only a few unknowns, <a href="../newton/">Newton's method</a> with its curvature needs far fewer steps. How far to go in a given direction is also a topic of its own: <a href="../../mathlib/optimization/#sec-linesearch">line search</a>. For a bowl, <a href="../conjugate-gradient/">conjugate gradient</a> finds the best step and the best momentum by itself. And if the function has kinks or walls, there is <a href="../proximal/">proximal gradient</a>.</p>
   </section>
 
   <section class="section">

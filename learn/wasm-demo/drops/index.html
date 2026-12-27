@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Small drops</title>
+  <meta name="description" content="Let drops of water merge, sit on a floor and climb in thin tubes, with the lattice Boltzmann method and the attraction of Shan and Chen.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Small drops</h1>
+  <p class="subtitle">Why is a drop round, and why does water climb up in a thin tube? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> Water at the size of a few millimeters</h2>
+    <p>A lake is flat, because gravity wins. A drop is round, because its surface pulls itself together like a thin skin. This is the <dfn>surface tension</dfn>. For water on Earth, both are equally strong at a size of about 2.7 mm. The picture below is only a few millimeters wide, so here the surface wins.</p>
+    <div class="demo" data-demo="drops"></div>
+    <p>Things to try: let the drop on the floor lie in a picture of 2 mm and then in one of 24 mm. Go to the moon, where the same drop stands up again. In the tubes, set the slider to “hardly”, and the water goes down instead of up, as mercury does in glass.</p>
+    <p>For large amounts of water, other methods are better: <a href="../stable-fluids/">stable fluids</a>, <a href="../flip/">FLIP</a>, <a href="../fluid/">particles</a> and <a href="../height-field/">height fields</a>. None of them has a real surface tension.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Why drops appear</div>
+    <h2><span class="badge">2</span> A pressure that falls</h2>
+    <p>The program knows nothing about drops, and nobody tells it where the surface is. It has only one special rule: dense cells attract each other. This rule changes the pressure. In a gas, more fluid in the same space means more pressure. With enough attraction, there is a range where more fluid means less pressure.</p>
+    <div class="demo" data-demo="drops-pressure"></div>
+    <p>In the middle of a drop, the attraction from all sides cancels. A cell at the edge has neighbors on one side only, so it is pulled inwards. That is the surface tension. It also squeezes the drop: the pressure inside is higher, and the smaller the drop, the higher it gets.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">3</span> Collide, then stream</h2>
+    <p>The <dfn>lattice Boltzmann method</dfn> stores nine numbers in each cell: how much fluid rests there, and how much is on its way to each of the eight neighbors. A step has two halves, and both are simple. This is the same program on a tiny grid, without attraction.</p>
+    <div class="demo" data-demo="drops-steps"></div>
+    <p>Most other methods have to solve a large system of equations in each step to find the pressure. Here, a cell only looks at its direct neighbors. The pressure spreads by itself as sound. This makes the method easy to run on many processors. The price is that nothing may move faster than a small part of a cell per step.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> The formulas</h2>
+    <p>Let <var>f<sub>k</sub></var> be the nine numbers of a cell, <b>e</b><sub><var>k</var></sub> their directions, and <var>w<sub>k</sub></var> their shares at rest: 4/9, four times 1/9 and four times 1/36. The density is the sum of the nine numbers, and the velocity <b>u</b> is their mean movement.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>f<sub>k</sub></var><sup>eq</sup> = <var>w<sub>k</sub></var> <var>ρ</var> (1 + 3 <b>e</b><sub><var>k</var></sub>·<b>u</b> + 9/2 (<b>e</b><sub><var>k</var></sub>·<b>u</b>)² − 3/2 <b>u</b>²)</div>
+      <div>The balance for this density and velocity.</div>
+      <div class="formula"><var>f<sub>k</sub></var> ← <var>f<sub>k</sub></var> + (<var>f<sub>k</sub></var><sup>eq</sup> − <var>f<sub>k</sub></var>) / <var>τ</var></div>
+      <div>Collide. A larger <var>τ</var> makes the fluid thicker: its viscosity is (<var>τ</var> − 1/2) / 3.</div>
+      <div class="formula"><var>f<sub>k</sub></var>(<b>x</b> + <b>e</b><sub><var>k</var></sub>) ← <var>f<sub>k</sub></var>(<b>x</b>)</div>
+      <div>Stream. In front of a wall, a part turns around instead.</div>
+      <div class="formula"><b>F</b> = <var>G</var> <var>ψ</var>(<b>x</b>) Σ <var>w<sub>k</sub></var> <var>ψ</var>(<b>x</b> + <b>e</b><sub><var>k</var></sub>) <b>e</b><sub><var>k</var></sub>, &nbsp; <var>ψ</var> = 1 − <var>e</var><sup>−<var>ρ</var></sup></div>
+      <div>The attraction of Shan and Chen, with its strength <var>G</var>.</div>
+      <div class="formula"><var>p</var> = <var>ρ</var>/3 − <var>G</var> <var>ψ</var>²/6</div>
+      <div>The pressure that follows from it, as in the second demo.</div>
+    </div>
+    <p>A wall is a cell with a fixed <var>ψ</var>. If it is close to that of water, the wall attracts water as much as water does, and a drop spreads. If it is close to that of vapor, the drop touches the wall in a small spot only. In the simulation, the angle at the edge of a drop goes from about 150° for “hardly” to less than 25° for “very much”.</p>
+    <p>The tests compare the result with three rules that are much older than computers:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>p</var><sub>inside</sub> − <var>p</var><sub>outside</sub> = <var>γ</var> / <var>r</var></div>
+      <div>Laplace: twice the pressure in a drop of half the radius. This is for a flat world, as in the picture. In space, there is a 2 above <var>γ</var>.</div>
+      <div class="formula"><var>h</var> = 2 <var>γ</var> cos <var>θ</var> / (<var>ρ</var> <var>g</var> <var>d</var>)</div>
+      <div>Jurin: how high water climbs between two walls at the distance <var>d</var>.</div>
+      <div class="formula"><var>u</var>(<var>y</var>) ∝ <var>y</var> (<var>d</var> − <var>y</var>)</div>
+      <div>Poiseuille: between two walls, the speed is a parabola.</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Honest limits</div>
+    <h2><span class="badge">5</span> What is not like real water</h2>
+    <ul>
+      <li>The world is flat. Real drops can also break up along their length, and a thin thread of water does so quickly.</li>
+      <li>The vapor is only about 22 times thinner than the water. Real air is about 800 times thinner.</li>
+      <li>The simulated water is thicker than real water at this size, so it swings for a shorter time.</li>
+      <li>The surface is a few cells wide, and close to it there are weak currents that do not exist in nature. Choose “Speed” and look at a drop at rest to see them.</li>
+      <li>Very small drops vanish, because their high pressure pushes them into the vapor. That is real, but here it goes too fast.</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::drops</code> with <code>Drops</code> (<code>collide</code>, <code>stream</code>, <code>add_drop</code>, <code>set_solid</code>), <code>balance</code>, <code>pressure</code> and <code>phases</code>, which predicts the densities of vapor and water</p>
+    <ul class="sources">
+      <li>X. Shan and H. Chen, <a href="https://doi.org/10.1103/PhysRevE.47.1815">Lattice Boltzmann model for simulating flows with multiple phases and components</a>, Physical Review E 47, 1993, for the attraction</li>
+      <li>X. Shan and H. Chen, <a href="https://doi.org/10.1103/PhysRevE.49.2941">Simulation of nonideal gases and liquid-gas phase transitions by the lattice Boltzmann equation</a>, Physical Review E 49, 1994, for the densities at a flat surface</li>
+      <li>A. Kupershtokh, D. Medvedev and D. Karpov, <a href="https://doi.org/10.1016/j.camwa.2009.02.024">On equations of state in a lattice Boltzmann method</a>, 2009, for the way in which the force changes the nine numbers</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

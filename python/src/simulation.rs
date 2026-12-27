@@ -1,5 +1,6 @@
 use crate::convert::{grid, invalid, require};
 use algorithms::simulation::cloth::{Ball, Cloth};
+use algorithms::simulation::drops::Drops;
 use algorithms::simulation::flip::FlipWater;
 use algorithms::simulation::springs::{Method, SpringNet};
 use algorithms::simulation::stable_fluids::Fluid;
@@ -267,6 +268,47 @@ pub mod simulation {
         /// The places of the particles. Their order changes.
         fn positions(&self) -> Vec<[f32; 2]> {
             self.0.positions.clone()
+        }
+    }
+
+    /// A few millimeters of water, with drops that hold together (lattice Boltzmann with the
+    /// attraction of Shan and Chen). Lengths are in cells here, and times in steps.
+    #[pyclass(name = "Drops")]
+    struct PyDrops(Drops);
+
+    #[pymethods]
+    impl PyDrops {
+        /// Water that leaves on one side comes back on the other one. `gravity` is the speed that
+        /// each step adds, such as (0, -0.0001).
+        #[new]
+        #[pyo3(signature = (columns, rows, gravity=[0.0; 2]))]
+        fn new(columns: usize, rows: usize, gravity: [f32; 2]) -> PyResult<Self> {
+            require(columns > 0 && rows > 0, "there must be a cell")?;
+            let gentle = gravity.iter().all(|speed| speed.abs() <= 0.01);
+            require(gentle, "gravity must be between -0.01 and 0.01")?;
+            let mut drops = Drops::new(columns, rows);
+            drops.gravity = gravity;
+            Ok(Self(drops))
+        }
+
+        /// Adds a drop. Its speed should stay below 0.1 cells per step.
+        #[pyo3(signature = (place, radius, velocity=[0.0; 2]))]
+        fn add_drop(&mut self, place: [f32; 2], radius: f32, velocity: [f32; 2]) -> PyResult<()> {
+            let slow = velocity.iter().all(|speed| speed.abs() <= 0.2);
+            require(slow, "the speed must be between -0.2 and 0.2")?;
+            self.0.add_drop(place, radius, velocity);
+            Ok(())
+        }
+
+        #[pyo3(signature = (steps=1))]
+        fn step(&mut self, py: Python<'_>, steps: usize) {
+            py.detach(|| (0..steps).for_each(|_| self.0.step()));
+        }
+
+        /// The density of all cells, row by row from the bottom. Water has more than 1, and the air
+        /// around it less.
+        fn density(&self) -> Vec<Vec<f32>> {
+            grid(self.0.density(), self.0.columns())
         }
     }
 

@@ -54,6 +54,7 @@ variance = squares / (count − 1)</pre>
     <pre>mean ± t · s / √n</pre>
     <p>For 95%, the factor t is 2.78 for five values, 2.23 for eleven, and 1.96 for very many. It comes from the t distribution with n − 1 <dfn>degrees of freedom</dfn>. The code computes its area with a continued fraction and then finds t with Newton’s method.</p>
     <p>The same idea compares two groups, with the <dfn>t-test</dfn>. In a study from 1908, one sleeping pill gave ten people 0.75 hours of extra sleep on average, and another pill gave ten people 2.33 hours. The test of Welch says: luck alone gives such a difference in 7.9% of all cases, so the study proves little. But these were the same ten people. Take the difference for each person first, and most of the variation is gone. The 95% interval of the differences goes from 0.70 to 2.46 hours, without the 0. How you compare matters as much as how much you measure.</p>
+    <p>If the values come one after the other, there is one more question: does the next one depend on the last one? The page <a href="../memory/">Memory in data</a> has a test for it.</p>
   </section>
 
   <section class="section">

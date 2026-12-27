@@ -158,7 +158,7 @@ impl MarkovChain {
 }
 
 /// Puts the chances next to each other on a line from 0 to 1, and finds the piece with `at`.
-fn pick(chances: &[f64], at: f64) -> usize {
+pub(super) fn pick(chances: &[f64], at: f64) -> usize {
     let mut end = 0.0;
     for (i, chance) in chances.iter().enumerate() {
         end += chance;

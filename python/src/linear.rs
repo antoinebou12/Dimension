@@ -1,4 +1,7 @@
 use crate::convert::{Numbers, Table, invalid, require, rows, vector};
+use algorithms::optimization::conjugate_gradient;
+use algorithms::optimization::pgs::Bounded;
+use algorithms::optimization::proximal::Fit;
 use pyo3::prelude::*;
 
 type Rows = Vec<Vec<f64>>;
@@ -15,6 +18,65 @@ pub mod linear {
         require(b.0.len() == a.rows(), "b must have one number per row of a")?;
         let x = mathlib::solve(&a, &vector(&b)).map_err(invalid)?;
         Ok(x.as_slice().to_vec())
+    }
+
+    /// Solves a x = b step by step (conjugate gradient), for a symmetric and positive definite
+    /// matrix. It stops when the error is below `tolerance` times the length of b. Returns x and the
+    /// number of steps.
+    #[pyfunction]
+    #[pyo3(name = "conjugate_gradient", signature = (a, b, tolerance=1e-10))]
+    fn solve_in_steps(
+        py: Python<'_>,
+        a: Table,
+        b: Numbers,
+        tolerance: f64,
+    ) -> PyResult<(Vec<f64>, usize)> {
+        let (n, b) = (b.0.len(), b.0);
+        require(
+            a.rows == n && a.columns == n,
+            "a must be square, with one row per number of b",
+        )?;
+        let at = |row: usize, column: usize| a.data[row * n + column];
+        let same = |x: f64, y: f64| (x - y).abs() <= 1e-9 * x.abs().max(y.abs());
+        let symmetric = (0..n).all(|i| (0..i).all(|k| same(at(i, k), at(k, i))));
+        require(symmetric, "a must be symmetric")?;
+        let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(x, y)| x * y).sum::<f64>();
+        let multiply = |x: &[f64], out: &mut [f64]| {
+            for (out, row) in out.iter_mut().zip(a.data.chunks_exact(n)) {
+                *out = dot(row, x);
+            }
+        };
+        let (error, most) = (tolerance * dot(&b, &b).sqrt(), 10 * n + 100);
+        let result = py.detach(|| conjugate_gradient::solve(multiply, &b, error, most));
+        let (x, steps) = result.map_err(invalid)?;
+        require(steps < most, "the error does not get below the tolerance")?;
+        Ok((x, steps))
+    }
+
+    /// Fits a x to b with few columns: the lowest |a x − b|² / 2 + price · Σ |x| (lasso). Most
+    /// numbers of x are exactly 0, and more of them with a higher price.
+    #[pyfunction]
+    fn lasso(py: Python<'_>, a: Table, b: Numbers, price: f64) -> PyResult<Vec<f64>> {
+        require(b.0.len() == a.rows, "b must have one number per row of a")?;
+        require(price >= 0.0, "price must be at least 0")?;
+        let fit = Fit::new(a.data, a.columns, b.0, price);
+        Ok(py.detach(|| fit.best(1e-12, 100_000)).0)
+    }
+
+    /// The lowest point of xᵀ a x / 2 − b · x with low ≤ x ≤ high, for a symmetric and positive
+    /// definite matrix (projected Gauss-Seidel). Limits can be infinite.
+    #[pyfunction]
+    fn solve_bounded(
+        py: Python<'_>,
+        a: Table,
+        b: Numbers,
+        low: Numbers,
+        high: Numbers,
+    ) -> PyResult<Vec<f64>> {
+        let bowl = Bounded::new(a.data, b.0, low.0, high.0).map_err(invalid)?;
+        let mut x = vec![0.0; bowl.size()];
+        py.detach(|| bowl.solve(&mut x, 1e-12, 100_000));
+        Ok(x)
     }
 
     /// The x that brings a x closest to b, for a matrix with more rows than columns.

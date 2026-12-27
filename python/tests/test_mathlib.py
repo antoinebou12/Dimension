@@ -60,6 +60,36 @@ class Linear(unittest.TestCase):
         self.assertAlmostEqual(slope, 2.0)
         self.assertAlmostEqual(start, 1.0)
 
+    def test_conjugate_gradient(self):
+        b = [1.0, -2.0, 0.5]
+        x, steps = linear.conjugate_gradient(self.A, b)
+        self.close([x], [linear.solve(self.A, b)])
+        self.assertLessEqual(steps, 4)
+        self.assertEqual(linear.conjugate_gradient(self.A, [0, 0, 0]), ([0, 0, 0], 0))
+        with self.assertRaisesRegex(ValueError, "symmetric"):
+            linear.conjugate_gradient([[1, 2], [0, 1]], [1, 1])
+        with self.assertRaises(ValueError):
+            linear.conjugate_gradient([[1, 0], [0, -1]], [1, 2])
+
+    def test_lasso(self):
+        # Without a connection between the columns, each number moves towards 0 by the price.
+        self.close([linear.lasso([[1, 0], [0, 1]], [3, -0.5], 1)], [[2, 0]])
+        a = [[1, 2], [3, 4], [5, 7]]
+        self.close([linear.lasso(a, [1, 2, 4], 0)], [linear.least_squares(a, [1, 2, 4])])
+        with self.assertRaises(ValueError):
+            linear.lasso(a, [1, 2, 4], -1)
+
+    def test_solve_bounded(self):
+        b = [1.0, -2.0, 0.5]
+        free = [math.inf] * 3
+        x = linear.solve_bounded(self.A, b, [-math.inf] * 3, free)
+        self.close([x], [linear.solve(self.A, b)])
+        x = linear.solve_bounded(self.A, b, [0] * 3, free)
+        self.assertEqual(x[1], 0)
+        self.assertGreaterEqual(min(x), 0)
+        with self.assertRaises(ValueError):
+            linear.solve_bounded(self.A, b, [1] * 3, [0] * 3)
+
     def test_linear_program(self):
         # The largest 3x + 5y with x ≤ 4, 2y ≤ 12, 3x + 2y ≤ 18, and one spare variable per limit.
         a = [[1, 0, 1, 0, 0], [0, 2, 0, 1, 0], [3, 2, 0, 0, 1]]

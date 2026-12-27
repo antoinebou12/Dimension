@@ -1,6 +1,7 @@
 //! Things that move: springs, cloth, joints, water and smoke.
 
 pub mod cloth;
+pub mod drops;
 pub mod flip;
 pub mod hash_grid;
 pub mod height_field;

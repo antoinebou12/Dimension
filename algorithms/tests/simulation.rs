@@ -2,6 +2,7 @@
 
 mod simulation {
     mod cloth;
+    mod drops;
     mod extremes;
     mod flip;
     mod hash_grid;

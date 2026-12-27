@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Proximal gradient</title>
+  <meta name="description" content="Find the lowest point of a function with kinks or walls in two half steps, and bring back sharp spikes from a blurred signal with the lasso.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Proximal gradient</h1>
+  <p class="subtitle">How do you walk downhill if the ground has sharp folds? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> Two halves of a step</h2>
+    <p><a href="../gradient-descent/">Gradient descent</a> needs a slope everywhere. Many useful functions do not have one. The size of a number has a kink at 0, and a wall has no slope at all. Such a function is often the sum of two parts: a smooth bowl, and a second function that is simple but not smooth.</p>
+    <p><dfn>Proximal gradient</dfn> treats them one after the other. First it walks down the slope of the bowl alone. Then it goes to the best place nearby for the second function alone.</p>
+    <div class="demo" data-demo="proximal"></div>
+    <p>With the price for size, look at the green lines. They end exactly on an axis if the price is worth more than what is left there. So the search gives real zeros, and not just small numbers. Raise the price, and first one and then both numbers become 0. With the box or the circle, the second half is just the way back to the closest allowed point.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">What it is good for</div>
+    <h2><span class="badge">2</span> Sharp spikes from a blurred picture</h2>
+    <p>A camera with a bad lens saw a few stars on a line. Each star became a wide bump, and there is noise. We look for the stars. Many answers fit the gray line, and most of them are wild. But we know something: there are only a few stars. So each star costs a price, and the search has to find a cheap answer that still fits.</p>
+    <div class="demo" data-demo="proximal-spikes"></div>
+    <p>This is called the <dfn>lasso</dfn>. The same idea finds the few causes among thousands of possible ones, or takes a picture in a hospital scanner from fewer measurements. In the chart, compare the three ways. Walking over the kinks as if they were slopes stays behind both, and it never rests at 0.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The best place nearby</h2>
+    <p>Let <var>f</var> be the smooth part, <var>g</var> the other one, and <var>t</var> the length of a step.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>y</var> = <var>x</var> − <var>t</var> ∇<var>f</var>(<var>x</var>)</div>
+      <div>The first half: down the slope of <var>f</var>.</div>
+      <div class="formula"><var>x</var> ← the <var>z</var> with the smallest <var>g</var>(<var>z</var>) + |<var>z</var> − <var>y</var>|² / (2<var>t</var>)</div>
+      <div>The second half. It wants a small <var>g</var>, but it does not want to go far. This is the <dfn>proximal operator</dfn> of <var>g</var>.</div>
+    </div>
+    <p>That looks like a new problem in each step. The trick is that for many functions, its answer is known:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>λ</var> |<var>z</var>|</div>
+      <div>Move each number towards 0 by <var>tλ</var>, and stop there. This is called soft thresholding.</div>
+      <div class="formula">a wall</div>
+      <div>Go to the closest allowed point.</div>
+      <div class="formula"><var>λ</var> <var>z</var>² / 2</div>
+      <div>Divide by 1 + <var>tλ</var>.</div>
+      <div class="formula">nothing</div>
+      <div>Stay. Then the method is gradient descent.</div>
+    </div>
+    <p>A step may be as long as 1 divided by the largest curvature of <var>f</var>. Then the sum never goes up. Without walls, steps of more than twice that length fly away.</p>
+    <p>The <dfn>fast</dfn> version starts each step a bit further ahead, in the direction of the last movement. It costs nothing more, but after <var>k</var> steps the error is about 1/<var>k</var>² in place of 1/<var>k</var>. If the last movement points uphill, the code forgets it and starts to collect speed again.</p>
+    <p>For a bowl with walls, there is also the method of the page about <a href="../pgs/">projected Gauss-Seidel</a>. It moves one number at a time and needs no length of a step.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::proximal</code> with <code>ProximalGradient</code> for any two functions, <code>shrink</code> and <code>into_ball</code>, and <code>Fit</code> for the lasso</p>
+    <ul class="sources">
+      <li>N. Parikh and S. Boyd, <a href="https://web.stanford.edu/~boyd/papers/prox_algs.html">Proximal Algorithms</a>, Foundations and Trends in Optimization 1, 2014, a free book with a long list of such operators</li>
+      <li>A. Beck and M. Teboulle, <a href="https://doi.org/10.1137/080716542">A Fast Iterative Shrinkage-Thresholding Algorithm for Linear Inverse Problems</a>, 2009, for the fast version</li>
+      <li>B. O’Donoghue and E. Candès, <a href="https://doi.org/10.1007/s10208-013-9150-3">Adaptive Restart for Accelerated Gradient Schemes</a>, 2015</li>
+      <li>R. Tibshirani, <a href="https://doi.org/10.1111/j.2517-6161.1996.tb02080.x">Regression Shrinkage and Selection via the Lasso</a>, 1996</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

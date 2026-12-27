@@ -1,7 +1,10 @@
-use crate::convert::{Numbers, Table, invalid, require};
+use crate::convert::{Numbers, Table, grid, invalid, require};
 use algorithms::chance::Pcg32;
+use algorithms::chance::absorbing::Absorbing;
 use algorithms::chance::distributions;
+use algorithms::chance::hidden_markov::HiddenMarkov;
 use algorithms::chance::markov::{MarkovChain, TextModel};
+use algorithms::chance::memory::Counts;
 use algorithms::chance::pagerank::Web;
 use algorithms::chance::statistics::{self, Summary};
 use pyo3::prelude::*;
@@ -58,6 +61,53 @@ pub mod chance {
         settled
             .map(|(shares, _)| shares)
             .ok_or_else(|| invalid("the shares of this chain do not settle"))
+    }
+
+    /// Where a Markov chain stops, and when. An end is a state that is never left. Returns the
+    /// average number of steps from each state, the ends, and for each state the chance to stop in
+    /// each end.
+    #[pyfunction]
+    fn way_to_end(chances: Table) -> PyResult<(Vec<f64>, Vec<usize>, Vec<Vec<f64>>)> {
+        let states = chances.rows;
+        let chain = MarkovChain::new(states, chances.data).map_err(invalid)?;
+        let walk = Absorbing::new(&chain).map_err(invalid)?;
+        let steps = (0..states).map(|state| walk.steps(state)).collect();
+        let reaches = (0..states).map(|state| walk.reaches(state).to_vec());
+        Ok((steps, walk.ends().to_vec(), reaches.collect()))
+    }
+
+    /// The states of a chain that nobody sees (hidden Markov model). `start` holds the chances of
+    /// the first state, row i of `chances` the ones to jump from state i to each state, and row i of
+    /// `shows` the ones to see each sign in state i. `seen` holds the numbers of the signs. Returns
+    /// the most likely sequence of states, and the chance of each state at each time.
+    #[pyfunction]
+    fn hidden_states(
+        start: Numbers,
+        chances: Table,
+        shows: Table,
+        seen: Vec<usize>,
+    ) -> PyResult<(Vec<usize>, Vec<Vec<f64>>)> {
+        let states = chances.rows;
+        require(shows.rows == states, "shows must have one row per state")?;
+        let known = seen.iter().all(|&sign| sign < shows.columns);
+        require(known, "seen has a sign without a column in shows")?;
+        let chain = MarkovChain::new(states, chances.data).map_err(invalid)?;
+        let model = HiddenMarkov::new(start.0, chain, shows.data).map_err(invalid)?;
+        let never = || invalid("this model can never show these signs");
+        let (story, _) = model.best_story(&seen).ok_or_else(never)?;
+        let belief = model.believe(&seen).ok_or_else(never)?;
+        Ok((story, grid(&belief.in_hindsight, states)))
+    }
+
+    /// Does the next state depend on the one before? Returns the chi-square statistic, the degrees
+    /// of freedom and the p-value, which is small if there is a memory. `walk` holds the numbers of
+    /// the states, from 0.
+    #[pyfunction]
+    fn memory_test(walk: Vec<usize>) -> PyResult<(f64, f64, f64)> {
+        let last = walk.iter().max().copied().unwrap_or(0);
+        require(last < 1000, "there can be at most 1000 states")?;
+        let test = Counts::of_walk(last + 1, &walk).independence();
+        Ok((test.statistic, test.degrees, test.p_value))
     }
 
     /// Writes new text with the habits of an old one: each letter depends on the `order` letters
