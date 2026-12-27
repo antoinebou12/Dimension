@@ -20,7 +20,7 @@ const CENTI: f64 = 1e-2;
 const NANO: f64 = 1e-9;
 
 /// Colors for values from −1 to 1. The table has red, green and blue for 256 steps from −1 to 1.
-fn colored(values: impl Iterator<Item = f64>, table: &[u8]) -> Result<Vec<u8>, String> {
+pub(super) fn colored(values: impl Iterator<Item = f64>, table: &[u8]) -> Result<Vec<u8>, String> {
     let (colors, _) = table.as_chunks::<3>();
     if colors.len() != 256 {
         return Err(format!(

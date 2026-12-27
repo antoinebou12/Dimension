@@ -6,6 +6,7 @@ pub mod dem;
 pub mod dem_3d;
 pub mod fem;
 pub mod friction;
+pub mod friction_heat;
 pub mod integrators;
 pub mod muscle;
 pub mod ogc;

@@ -7,6 +7,7 @@ mod mechanics {
     mod dem_3d;
     mod fem;
     mod friction;
+    mod friction_heat;
     mod integrators;
     mod muscle;
     mod ogc;
