@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Wet cloth</title>
+  <meta name="description" content="Water on cloth: a towel takes it in and gets heavier, a raincoat holds it. How drops push on triangles, and how water spreads, climbs and drips.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Wet cloth</h1>
+  <p class="subtitle">How much water does a towel take in, and where does it go? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A towel and a raincoat</div>
+    <h2><span class="badge">1</span> Pour a cup of water on both</h2>
+    <p>Two sheets of the same size and weight hang by their corners. Both get the same cup of water, which is 200 drops of one gram. The cotton on the left takes drops in, gets darker, and weighs more with every drop. The raincoat on the right takes nothing in, so the water lies in it like in a bowl. Pull it up at one side and the water runs to the other.</p>
+    <p>A fabric can hold only so much water, and this limit is its <dfn>capacity</dfn>. The chart shows how the water moves from the drops into the cotton. The low places are full first. There, drops go through the fabric and fall into the tray.</p>
+    <div class="demo" data-demo="wet-cloth"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Inside the fabric</div>
+    <h2><span class="badge">2</span> How high does water climb?</h2>
+    <p>The lower edge of this strip hangs in water. Dry fabric pulls water out of wet fabric, so the water climbs. Its weight pulls it back down, and the more water there is at a place, the more sinks. At some height both are equal, and the dashed line shows where the strip stays half full.</p>
+    <p>Try to let the water sink more slowly: it climbs higher. With no sinking at all, the whole strip gets full.</p>
+    <div class="demo" data-demo="wet-cloth-wick"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Weight and air</div>
+    <h2><span class="badge">3</span> A wet towel falls faster</h2>
+    <p>Three equal towels fall from the same height. Without air they would land together, because gravity pulls each of them in proportion to its mass. The air pushes against all three in the same way, and this slows down the light one most. Set the resistance of the air to zero to see the difference go away.</p>
+    <div class="demo" data-demo="wet-cloth-fall"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Water outside, water inside</h2>
+    <pre class="formula">in each of the 6 small steps of a picture, with the step h:
+  move the cloth, with the mass   dry + water   for each particle
+  move the drops, and push them apart where the water is too dense
+  drop near a triangle:   push both apart until the distance is right
+  drop on a dry place:    share it out among the particles near it
+  each thread from i to j:  s = water / capacity
+      spread = D · (s<sub>i</sub> − s<sub>j</sub>)                       from full to empty
+      sink   = V · (height of i − height of j) · s     from high to low
+  too much water at a place:   a drop comes out below</pre>
+    <div class="columns four">
+      <div>
+        <h3>Drops against cloth</h3>
+        <p>A drop looks for the nearest point of the cloth, which can be inside a triangle. If it is too close, both move apart. The drop moves less than the cloth if it is heavier, and so no <dfn>momentum</dfn> gets lost. One drop weighs as much as eleven particles of this cloth, so the threads get their turn after each round of contacts.</p>
+      </div>
+      <div>
+        <h3>No water through the raincoat</h3>
+        <p>Each drop near the cloth remembers its side. A hard hit can press it through, but in the next step it still knows where it belongs and goes back. In a small step, a drop moves less than the depth in which the code looks for cloth.</p>
+      </div>
+      <div>
+        <h3>Spreading and sinking</h3>
+        <p>Water flows from full to empty places like heat from warm to cold ones. The rate D comes from <dfn>Fick's law</dfn>. On each thread, the flow also has a factor for the angles of the two triangles beside it, so the wet spot gets round and does not follow the mesh. A second rate V makes it sink. In the end the filling falls by the same factor on each centimeter, and D / V tells how high the water gets.</p>
+      </div>
+      <div>
+        <h3>Every gram counts</h3>
+        <p>Water only moves from one place to another: a drop goes away when its gram is in the fabric, and a new drop takes its gram out. The readout adds both up. The tests check that the sum stays the same, also with the largest value of each slider.</p>
+      </div>
+    </div>
+    <p>The wet towel hangs lower and swings more slowly, and for this no extra rule is needed. The cloth of the page <a href="../cloth/">Cloth</a> has a mass for each particle, and the water adds to it. The drops are the particles of the page <a href="../kernels/">Kernels</a> with one more dimension, and the page <a href="../fluid/">Water</a> has more of them in a tank.</p>
+    <p>This is simpler than in the papers. Fei and the others give the water in the fabric a speed and a pressure of its own, which moves the cloth from the inside, and they let wet layers stick together. Here the water inside moves with the cloth, and wet cloth does not stick. Real fabric also spreads water faster when it is wetter, and it leads it better along one direction of its threads. A drop goes in or out as a whole, so water comes in steps of one gram.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::wet_cloth</code> with <code>WetCloth</code>, which has <code>pour</code>, <code>step</code>, <code>spread</code>, <code>filling</code>, <code>free_water</code> and <code>absorbed_water</code>. It uses <code>Cloth</code>, <code>HashGrid</code> and <code>Kernel</code> from the files next to it, and no library.</p>
+    <ul class="sources">
+      <li>Huber, Pabst, Straßer, <a href="https://doi.org/10.1145/2037715.2037726">Wet cloth simulation</a>, 2011, for Fick's law in fabric that can get full</li>
+      <li>Fei, Batty, Grinspun, Zheng, <a href="https://www.cs.columbia.edu/cg/wetcloth/">A multi-scale model for simulating liquid-fabric interactions</a>, 2018, for the way of water from drops into the fabric and out again</li>
+      <li>Scharfetter, Gummel, <a href="https://doi.org/10.1109/T-ED.1969.16566">Large-signal analysis of a silicon Read diode oscillator</a>, 1969, for a flow with spreading and sinking that is exact between two points</li>
+      <li>Macklin, Müller, Chentanez, Kim, <a href="https://matthias-research.github.io/pages/publications/flex.pdf">Unified particle physics for real-time applications</a>, 2014, for water and cloth in one solver</li>
+      <li>Macklin, Müller, <a href="https://mmacklin.com/pbf_sig_preprint.pdf">Position based fluids</a>, 2013, for the water</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -343,3 +343,6 @@ mark { color: #fff; border-radius: 3px; padding: 0 0.2em; }
 /* Group gaussians: matrices inside of formulas. The list of symbols there needs no space for more lines. */
 .formulas .symbols { min-height: 0; }
 .matrix { display: inline-grid; gap: 0 0.9rem; vertical-align: middle; margin: 0.15rem 0.2rem; padding: 0.1rem 0.5rem; border: solid currentColor; border-width: 0 1.5px; border-radius: 0.5rem; line-height: 1.45; text-align: center; white-space: nowrap; }
+
+/* simulation */
+pre.formula { white-space: pre; margin-bottom: 1rem; }

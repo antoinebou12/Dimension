@@ -32,7 +32,7 @@ uniform float plain;
 varying vec3 facing;
 varying float inner;
 void main() {
-  vec3 color = inner > 0.5 ? core : skin;
+  vec3 color = mix(skin, core, inner);
   float lit = dot(normalize(facing), light);
   vec3 shaded = lit > 0.0 ? mix(color, vec3(1.0), 0.22 * lit) : mix(color, vec3(0.0), -0.3 * lit);
   gl_FragColor = vec4(plain > 0.5 ? skin : shaded, 1.0);

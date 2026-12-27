@@ -108,6 +108,15 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   wear: { demo: "wear-space", wait: 5000, zoom: 1.15 },
   gaussian: {},
   "gaussian-splatting": { act: async (demo) => demo.getByLabel("Keep turning").uncheck(), wait: 1500, zoom: 1.05 },
+  springs: { page: "springs/#net", demo: "springs-net", wait: 900, zoom: 1.2 },
+  cloth: { wait: 2500, zoom: 1.45 },
+  joints: { page: "joints/#machine", demo: "joints-machine", wait: 1200, zoom: 1.2 },
+  "height-field": { wait: 2500, zoom: 1.2 },
+  "stable-fluids": { wait: 14000 },
+  kernels: { page: "kernels/#dam", demo: "kernels-dam", wait: 700 },
+  flip: { wait: 1500 },
+  tearing: { act: async (demo) => demo.getByRole("button", { name: "Throw a ball" }).click(), wait: 2000, zoom: 1.15 },
+  "wet-cloth": { wait: 2500, zoom: 1.3 },
 };
 
 // Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the

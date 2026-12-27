@@ -28,8 +28,9 @@
     <div class="section-title">How it works</div>
     <h2><span class="badge">2</span> Push apart until it fits</h2>
     <p>Classic SPH turns density into pressure and pressure into force, which needs tiny steps to stay stable. <dfn>Position based fluids</dfn> move the particles apart directly until the density is right, much like XPBD.</p>
-    <p>One loop runs per substep. Move the particles, find neighbors with a grid whose cells are as large as the kernel, then repeat: measure the density, compute how hard each particle has to push, move them. Finally, <dfn>viscosity</dfn> evens out the velocities of neighbors a little, which keeps the water from looking like loose sand.</p>
+    <p>One loop runs per substep. Move the particles, find neighbors with a grid whose cells are as large as the kernel, then repeat: measure the density, compute how hard each particle has to push, move them. Finally, <dfn>viscosity</dfn> evens out the velocities of neighbors a little, which keeps the water from looking like loose sand. The page <a href="../kernels/">Smoothing kernels</a> shows these steps one by one in 2D.</p>
     <p>Boxes and soft bodies are pushed by the same particles that they push away. That is why the light crate floats, without any rule for floating.</p>
+    <p>There are other ways to move water. <a href="../stable-fluids/">Stable fluids</a> keeps it on a grid, <a href="../flip/">FLIP</a> uses particles and a grid together, and a <a href="../height-field/">height field</a> only stores how high the water is.</p>
   </section>
 
   <section class="section">

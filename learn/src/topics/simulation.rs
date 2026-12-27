@@ -1,0 +1,33 @@
+//! Simulation: springs, cloth, joints, water and smoke. One file for each page.
+
+mod cloth;
+mod flip;
+mod fluid;
+mod height_field;
+mod joints;
+mod particles;
+mod springs;
+mod tearing;
+mod verlet;
+mod wet_cloth;
+
+/// Answers with an error if a number from the page is outside of what the simulation can handle.
+fn check(name: &str, value: f64, range: std::ops::RangeInclusive<f64>) -> Result<f64, String> {
+    if range.contains(&value) {
+        Ok(value)
+    } else {
+        let (low, high) = range.into_inner();
+        Err(format!(
+            "{name} must be from {low} to {high}, but it is {value}"
+        ))
+    }
+}
+
+/// Answers with an error if there is no item with this number.
+fn check_index(name: &str, index: usize, count: usize) -> Result<usize, String> {
+    if index < count {
+        Ok(index)
+    } else {
+        Err(format!("there is no {name} {index}, only {count}"))
+    }
+}

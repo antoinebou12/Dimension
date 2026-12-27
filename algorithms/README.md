@@ -69,6 +69,20 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Adhesion: tape that peels, a soft block, glue that slides | [`adhesion`](src/mechanics/adhesion.rs), [`sticky_block`](src/mechanics/sticky_block.rs) | [adhesion](https://antoinebou12.github.io/Dimension/learn/adhesion/) |
 | Wear of two bodies, and material that sticks | [`wear`](src/mechanics/wear.rs) | [wear](https://antoinebou12.github.io/Dimension/learn/wear/) |
 
+**Simulation** (`simulation`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| Springs and masses | [`springs`](src/simulation/springs.rs) | [springs](https://antoinebou12.github.io/Dimension/learn/springs/) |
+| Cloth with self-collision, and Verlet cloth | [`cloth`](src/simulation/cloth.rs), [`hash_grid`](src/simulation/hash_grid.rs), [`verlet`](src/simulation/verlet.rs) | [cloth](https://antoinebou12.github.io/Dimension/learn/cloth/) |
+| Tearing and plastic threads | [`tearing`](src/simulation/tearing.rs) | [tearing](https://antoinebou12.github.io/Dimension/learn/tearing/) |
+| Water that soaks into cloth | [`wet_cloth`](src/simulation/wet_cloth.rs) | [wet-cloth](https://antoinebou12.github.io/Dimension/learn/wet-cloth/) |
+| Joints: hinges, sliders, a crank | [`joints`](src/simulation/joints.rs) | [joints](https://antoinebou12.github.io/Dimension/learn/joints/) |
+| Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/learn/height-field/) |
+| Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/learn/stable-fluids/) |
+| Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/learn/kernels/) |
+| FLIP: water from particles and a grid | [`flip`](src/simulation/flip.rs) | [flip](https://antoinebou12.github.io/Dimension/learn/flip/) |
+
 **Fields and waves** (`fields`)
 
 | Algorithm | Code | Page |

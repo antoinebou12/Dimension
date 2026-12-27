@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Springs</title>
+  <meta name="description" content="Masses and springs, and why a stiff spring explodes: explicit, symplectic and implicit Euler and XPBD next to the exact motion.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Springs</h1>
+  <p class="subtitle">Why does a simple spring explode in a computer? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One spring</div>
+    <h2><span class="badge">1</span> Stiff springs need short steps</h2>
+    <p>A spring pulls back harder the further you stretch it. This is <dfn>Hooke’s law</dfn>. A computer moves the mass in small jumps, the <dfn>time steps</dfn>, and has to decide which speed it uses for a jump. All three masses start at the same place, and the gray curve is the exact motion.</p>
+    <p>Make the time step longer and watch the blue mass. Up to a limit, it keeps swinging. Beyond the limit, it explodes. A stiffer spring or a lighter mass makes the limit shorter.</p>
+    <div class="demo" data-demo="springs"></div>
+  </section>
+
+  <section id="net" class="section graph-section">
+    <div class="section-title">Many springs</div>
+    <h2><span class="badge">2</span> Pull the net</h2>
+    <p>Connect masses with springs, and you get a net, a chain or a block of jelly. This is a <dfn>mass-spring system</dfn>. Take the net with the pointer and pull. Then make the springs stiffer, or take fewer steps in each picture, until symplectic Euler explodes.</p>
+    <p>Now try the same with implicit Euler and with XPBD. Both stay calm. Compare how many rounds over all springs they need.</p>
+    <div class="demo" data-demo="springs-net"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many springs in 3D</div>
+    <h2><span class="badge">3</span> Drop a cube of springs</h2>
+    <p>The same code works in 3D, because a spring only knows its two ends and its length. Here, 512 masses form a cube, and each one has springs to its neighbors in all directions. The floor stops the lowest masses, and <dfn>friction</dfn> slows them down sideways.</p>
+    <p>Lift the cube at a corner and let it fall. Make the springs softer, and it sags like jelly. This block does not know its volume: if you pull very hard, a corner can turn inside out and stay that way. The page <a href="../soft/">Soft bodies</a> adds a rule for the volume.</p>
+    <div class="demo" data-demo="springs-cube"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Four ways to take a step</h2>
+    <p>The force of a spring with the stiffness k is −k · x, where x is the stretch. A <dfn>damper</dfn> adds −c · v, a force against the speed v. Force divided by mass m gives the change of the speed. The methods only differ in the moment at which they look at the force:</p>
+    <pre class="formula">explicit Euler     x = x + h · v                 then  v = v + h · force(old x) / m
+symplectic Euler   v = v + h · force(old x) / m  then  x = x + h · v
+implicit Euler     v = v + h · force(new x) / m  then  x = x + h · v</pre>
+    <div class="columns four">
+      <div>
+        <h3>Explicit Euler</h3>
+        <p>It moves along a straight line where the real motion is a curve, and so it always ends a little too far out. Each step makes the swing larger. Without damping, no time step is short enough.</p>
+      </div>
+      <div>
+        <h3>Symplectic Euler</h3>
+        <p>It changes the speed first and then moves with the new speed. This small change of the order keeps the energy near its true value. It costs nothing, but there is a limit: h &lt; 2 / ω, with ω = √(k / m). A net has many ways to swing, and the fastest one sets the limit.</p>
+      </div>
+      <div>
+        <h3>Implicit Euler</h3>
+        <p>It uses the force at the end of the step, which is not known yet. For a net, this gives a system of equations. The method of <dfn>conjugate gradients</dfn> solves it with rounds over all springs, and never writes down the matrix. The result never explodes, but it loses energy, so everything moves as if through honey.</p>
+      </div>
+      <div>
+        <h3>XPBD</h3>
+        <p><dfn>Extended position based dynamics</dfn> lets all masses move freely, and then moves the two ends of each spring until it fits. The <dfn>compliance</dfn> 1 / k says how much a spring may give way, so an infinitely stiff spring is simply 0. For one spring, the result is the same as implicit Euler. With many, the order matters. This code goes over the springs forward and then back, because a cube of stiff springs starts to shake if you only go forward.</p>
+      </div>
+    </div>
+    <p>With XPBD, many short steps with few rounds are better than few steps with many rounds. The page <a href="../iterations/">Iterations</a> compares both, and <a href="../soft/">Soft bodies</a> uses the method for solid shapes. The page <a href="../cloth/">Cloth</a> uses it for thousands of links. The page <a href="../integrators/">Integrators</a> shows the same question for planets and pendulums, with better methods for smooth motion.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::springs</code> with <code>Oscillator</code> for one mass, which has <code>step</code>, <code>exact</code> and <code>step_limit</code>, and <code>SpringNet</code> for many, which has <code>grid</code>, <code>block</code>, <code>connect</code>, <code>pin</code> and <code>step</code></p>
+    <ul class="sources">
+      <li>Baraff, Witkin, <a href="https://www.cs.cmu.edu/~baraff/papers/sig98.pdf">Large steps in cloth simulation</a>, 1998, for implicit Euler with conjugate gradients</li>
+      <li>Macklin, Müller, Chentanez, <a href="https://matthias-research.github.io/pages/publications/XPBD.pdf">XPBD: Position-based simulation of compliant constrained dynamics</a>, 2016</li>
+      <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/index.html">Ten Minute Physics</a>, short lessons with code, for example number 10 about soft bodies</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

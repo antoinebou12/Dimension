@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Cloth</title>
+  <meta name="description" content="Cloth made of particles and links, in small time steps with XPBD. A hash grid finds the places where the cloth touches itself.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Cloth</h1>
+  <p class="subtitle">How does a computer fold a towel? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Cloth</div>
+    <h2><span class="badge">1</span> Particles that keep their distance</h2>
+    <p>The cloth is a net of particles. A <dfn>stretch link</dfn> along each edge keeps two particles at their distance. A <dfn>bend link</dfn> across each pair of triangles works against folds, and is much softer. Pull the cloth with the pointer. Drag beside it to turn the view.</p>
+    <p>One round of corrections goes once over all links. You can spend ten rounds on ten small time steps, or on one large step. The work is almost the same. Change the setting and compare the average stretch.</p>
+    <div class="demo" data-demo="cloth"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Self-collision</div>
+    <h2><span class="badge">2</span> The cloth must not cut through itself</h2>
+    <p>A ribbon falls to the floor and folds. On the left, two particles that come closer than the <dfn>thickness</dfn> of the cloth are pushed apart. On the right, nobody checks this, so the layers cut through each other. Turn the views and compare the number of pairs.</p>
+    <p>Every particle could touch every other one, and these are millions of pairs in each picture. The table of the next demo leaves only a few of them.</p>
+    <div class="demo" data-demo="cloth-folding"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Neighbors</div>
+    <h2><span class="badge">3</span> A table that knows who is near</h2>
+    <p>Cut space into cells that are as large as the distance you ask for. Then all neighbors of a point are in its own cell or in the cells around it. A <dfn>hash function</dfn> turns the numbers of a cell into a slot of a small table, so the space needs no borders. Drag the orange point and watch which slots it reads.</p>
+    <p>Both parts of the table are plain lists. All points of a cell lie side by side in the second one, which is what makes the search so fast.</p>
+    <div class="demo" data-demo="cloth-hash"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Verlet</div>
+    <h2><span class="badge">4</span> Cloth that does not know its speed</h2>
+    <p>Games have used a simpler method since 2001. It is called <dfn>Verlet integration</dfn>, and it stores two places for each particle: where it is now, and where it was one step ago. Their difference is the way that it will go again.</p>
+    <pre class="formula">new x  =  2 · x − x before + acceleration · h²</pre>
+    <p>The speed hides in x − x before. When a link moves a particle, the speed is right again without any work. But how soft is this cloth? The only answer is to remove a part of the error in each round, and then more rounds make it stiffer. XPBD gives each link a <dfn>compliance</dfn>, in meters per newton, and a memory of how much it has pulled in this step. Try different numbers of rounds and compare both strips with the length that Hooke's law gives.</p>
+    <div class="demo" data-demo="cloth-verlet"></div>
+    <p>The method is short enough for a game in a flat window. This curtain has threads in two directions, and each thread is one link. To cut a thread, the program takes its link off the list. A thread that gets too long breaks in the same way. Pull the curtain, or change the pointer to scissors.</p>
+    <div class="demo" data-demo="cloth-flat"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> A small step, many times</h2>
+    <pre class="formula">for each small step of length h:
+    v = v + h · gravity                  limit the speed of v
+    x = x + h · v                        remember the old x
+    for each link:       move both ends until the length fits
+    for each near pair:  push apart to the thickness, slow down by friction
+    push particles out of the ball and the floor
+    v = (x − old x) / h</pre>
+    <div class="columns four">
+      <div>
+        <h3>Small steps win</h3>
+        <p>Links get longer because gravity pulls the particles down in each step. This way grows with the square of h. With half of the step length, the error of each step is only a quarter. More rounds in one large step help much less.</p>
+      </div>
+      <div>
+        <h3>The order of the links</h3>
+        <p>Links of the same <dfn>color</dfn> share no particle, so a processor can work on several of them at the same time. The code sorts the links by color once. On the computer where this page was made, the same loop runs 2.4 times faster in this order than row by row.</p>
+      </div>
+      <div>
+        <h3>A limit for the speed</h3>
+        <p>A particle that moves further than the thickness in one small step could jump through a layer. So nothing may move by more than half of the thickness per small step. With 12 small steps and a thickness of 16 mm, this is still 5.8 m/s.</p>
+      </div>
+      <div>
+        <h3>Friction</h3>
+        <p>When two layers touch, the difference of their speeds gets smaller. Without friction, the ribbon slides apart on the floor. Try it with the slider.</p>
+      </div>
+    </div>
+    <p>The table takes three walks over the particles. The first one counts how many are in each slot. The second one adds the numbers up, which gives the start of each slot. The third one puts each particle into its place. This is a <dfn>counting sort</dfn>. It needs no new memory, and its time grows evenly with the number of particles. The list of near pairs stays valid until a particle has moved by half of the thickness, so most small steps use the old list.</p>
+    <p>The page <a href="../springs/">Springs</a> explains why the links are not simple springs. The page <a href="../contacts/">Simple shapes</a> is about solid bodies that touch, and <a href="../soft/">Soft bodies</a> adds volume. On the page <a href="../tearing/">Tearing</a>, the cloth with triangles rips in 3D, and on the page <a href="../wet-cloth/">Wet cloth</a> it soaks up water.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::cloth</code> with <code>Cloth</code>, which has <code>sheet</code>, <code>from_mesh</code>, <code>pin</code>, <code>grab</code> and <code>step</code>, and <code>algorithms::simulation::hash_grid</code> with <code>HashGrid</code>, which has <code>rebuild</code>, <code>visit_near</code> and <code>visit_pairs</code>. The strips and the flat curtain are <code>VerletCloth</code> of <code>algorithms::simulation::verlet</code>, which has <code>step</code>, <code>cut</code> and <code>snap</code>.</p>
+    <ul class="sources">
+      <li>Macklin, Storey, Lu, Terdiman, Chentanez, Jeschke, Müller, <a href="https://mmacklin.com/smallsteps.pdf">Small steps in physics simulation</a>, 2019</li>
+      <li>Jakobsen, <a href="https://www.gamedeveloper.com/programming/advanced-character-physics">Advanced character physics</a>, Game Developers Conference, 2001, for Verlet integration and links that are corrected a few times</li>
+      <li>Macklin, Müller, Chentanez, <a href="https://matthias-research.github.io/pages/publications/XPBD.pdf">XPBD: Position-based simulation of compliant constrained dynamics</a>, 2016, for the compliance</li>
+      <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/14-cloth.pdf">Cloth simulation</a>, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/15-selfCollision.pdf">Self-collisions</a> and <a href="https://matthias-research.github.io/pages/tenMinutePhysics/11-hashing.pdf">Spatial hashing</a>, notes of Ten Minute Physics</li>
+      <li>Macklin, Müller, Chentanez, Kim, <a href="https://matthias-research.github.io/pages/publications/flex.pdf">Unified particle physics for real-time applications</a>, 2014, for friction between particles</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

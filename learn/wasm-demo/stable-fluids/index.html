@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Stable fluids</title>
+  <meta name="description" content="Smoke on a grid: forces, a look back along the flow, and a pressure that stops the fluid from piling up. It never explodes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Stable fluids</h1>
+  <p class="subtitle">How do you stir smoke that is only numbers on a grid? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Smoke</div>
+    <h2><span class="badge">1</span> A wind tunnel that you can stir</h2>
+    <p>Air comes in at the left with stripes of smoke and has to go around the disk. After a few seconds, the whirls behind the disk come off in turns, once above and once below. This is a <dfn>vortex street</dfn>. Drag the disk, or stir the air with the pointer.</p>
+    <p>Show the pressure to see why a wind pushes: it is high in front of the disk and low behind it. Then switch to the tank and mix the paint.</p>
+    <div class="demo" data-demo="stable-fluids"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Inside a step</div>
+    <h2><span class="badge">2</span> Four parts, one after the other</h2>
+    <p>Here are the same computations on a coarse grid. The number in a cell is its <dfn>divergence</dfn>: how much more flows out than in. Water or slow air can not be squeezed, so every number should be 0. Go through the parts and watch how the numbers appear and vanish.</p>
+    <div class="demo" data-demo="stable-fluids-steps"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Stand still and watch the fluid pass</h2>
+    <p>There are two ways to look at a river. You can swim with a drop of water and tell where you are. This is the <dfn>view of Lagrange</dfn>, and it leads to particles, as on the page <a href="../kernels/">Kernels</a>. Or you stand on a bridge and tell how fast the water passes below you. This is the <dfn>view of Euler</dfn>, and it leads to a grid.</p>
+    <p>The grid is <dfn>staggered</dfn>: the pressure and the smoke are in the middle of the cells, and the speeds are on the edges. So the program knows exactly what flows through each edge.</p>
+    <div class="columns">
+      <div>
+        <h3>Look back, not forward</h3>
+        <p>If each cell pushed its speed forward, two cells could hit the same place, and others would get nothing. So each place looks back: where was my fluid one step ago? It takes a mix of the values there. A mix is never larger than the largest value, so nothing can explode, even with a huge time step. This is what “stable” means in the name.</p>
+      </div>
+      <div>
+        <h3>The pressure</h3>
+        <p>If too much flows into a cell, the pressure there rises and pushes the fluid out again. The right pressure of a cell depends on its neighbors, and theirs on their neighbors. The program goes over all cells again and again, and sets each one so that its own flow fits:</p>
+      </div>
+    </div>
+    <pre class="formula">new p = (sum of p of the open neighbors − outflow) / number of open neighbors
+p     = p + w · (new p − p)          w is the over-relaxation, from 1 to 2
+speed on an edge = speed − (p on one side − p on the other side)</pre>
+    <p>With <dfn>over-relaxation</dfn>, each cell goes further than its own rule says, because its neighbors will move in the same direction. On this page, 40 rounds with w = 1.85 do as much as about 135 plain rounds. Set w to 1 and compare the largest divergence.</p>
+    <p>The rounds start with the pressure of the last picture, because the flow changes slowly. After a sudden change, this guess can be worse than no guess at all. The program checks this and makes the old pressure smaller if necessary. So the pressure never adds energy, not even with a single round.</p>
+    <p>The cells have two colors, like a chessboard. Black cells only look at white cells, so all black cells can change at the same time. The code stores the two colors apart, and then a processor changes four or eight cells with one instruction. This makes the pressure about three times faster.</p>
+    <p>The mix of values has a price: it blurs the smoke a little in every step, and it makes small whirls die too early. <dfn>Vorticity confinement</dfn>, the slider “Extra swirl”, pushes them again. Real air has less friction than this grid. For water with a surface, the page <a href="../flip/">FLIP water</a> adds particles to the grid, which carry the speed without blurring it.</p>
+    <p>The smoke here is flat. The same steps work in 3D with one more speed for each cell, but they need many more cells. The 3D water on the page <a href="../fluid/">Water</a> uses particles instead.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::stable_fluids</code> with <code>Fluid</code>, which has <code>tank</code>, <code>tunnel</code> and <code>step</code>, and the parts of a step: <code>add_forces</code>, <code>move_velocity</code>, <code>project</code> and <code>move_dye</code></p>
+    <ul class="sources">
+      <li>Stam, <a href="https://doi.org/10.1145/311535.311548">Stable fluids</a>, 1999</li>
+      <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/17-fluidSim.pdf">How to write an Eulerian fluid simulator</a>, notes of Ten Minute Physics</li>
+      <li>Fedkiw, Stam, Jensen, <a href="https://doi.org/10.1145/383259.383260">Visual simulation of smoke</a>, 2001, for vorticity confinement</li>
+      <li>Harlow, Welch, <a href="https://doi.org/10.1063/1.1761178">Numerical calculation of time-dependent viscous incompressible flow of fluid with free surface</a>, 1965, for the staggered grid</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

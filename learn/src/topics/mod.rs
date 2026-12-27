@@ -13,6 +13,7 @@ pub mod language;
 pub mod mechanics;
 pub mod networks;
 pub mod rendering;
+pub mod simulation;
 pub mod sound;
 pub mod structures;
 pub mod wear;

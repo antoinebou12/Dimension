@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: FLIP water</title>
+  <meta name="description" content="Splashing water that is both particles and a grid: the particles carry the speed, and the grid finds the pressure.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: FLIP water</h1>
+  <p class="subtitle">Particles or a grid, why not both? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Splash</div>
+    <h2><span class="badge">1</span> The same water, twice</h2>
+    <p>A block of water falls over. In both boxes, particles carry the water, and a grid finds the pressure. The only difference is what the particles read from the grid at the end of a step. On the right, they take over the speed of the grid. The water looks thick and hardly splashes. This is called <dfn>PIC</dfn>, particle in cell. On the left, they keep their own speed and only add how much the grid changed. This is <dfn>FLIP</dfn>, and the water stays lively.</p>
+    <p>Stir the water, and show the grid with its speeds. Then switch off “Push out of crowded cells” and watch the water sink into itself.</p>
+    <div class="demo" data-demo="flip"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> There and back in every step</h2>
+    <pre class="formula">1. move       speed += h · gravity,  place += h · speed
+2. write      speed on an edge = average of the particles nearby
+3. remember   old = grid
+4. pressure   change the grid until each wet cell loses as much as it gets
+5. read       speed = new + share · (speed − old)</pre>
+    <div class="columns">
+      <div>
+        <h3>Why particles?</h3>
+        <p>A grid has to move its values from cell to cell, and each move blurs them a little. See the smoke on the page <a href="../stable-fluids/">Stable fluids</a>. Particles take their speed along, and nothing gets blurred on the way. They also show where the water is and where the air is.</p>
+      </div>
+      <div>
+        <h3>Why a grid?</h3>
+        <p>For the pressure, each particle would have to find its neighbors, as on the page <a href="../kernels/">Kernels</a>. A cell already knows its four neighbors. Air has the pressure 0, so only the cells with water have to be computed.</p>
+      </div>
+      <div>
+        <h3>Why not 100 %?</h3>
+        <p>The grid only sees averages. With pure FLIP, two particles in a cell can move against each other, and nobody notices. A small share of PIC calms this noise. Common values are between 90 % and 99 % of FLIP.</p>
+      </div>
+    </div>
+    <p>Small errors in each step slowly bring particles too close together. The program does two things against this. It moves particles apart that are closer than half a cell, and it allows cells with more than four particles to lose some water.</p>
+    <p>This water is flat. For water in 3D that moves crates and jelly, see the page <a href="../fluid/">Water</a>, which uses particles without a grid.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::flip</code> with <code>FlipWater</code>, which has <code>step</code> and its parts: <code>move_particles</code>, <code>write_grid</code>, <code>solve_pressure</code> and <code>read_grid</code></p>
+    <ul class="sources">
+      <li>Zhu, Bridson, <a href="https://www.cs.ubc.ca/~rbridson/docs/zhu-siggraph05-sandfluid.pdf">Animating sand as a fluid</a>, 2005, for PIC and FLIP in computer graphics</li>
+      <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/18-flip.pdf">How to write a FLIP water simulator</a>, notes of Ten Minute Physics</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

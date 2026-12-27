@@ -62,7 +62,7 @@ trapezoidal      (1 + z/2) / (1 − z/2)</pre>
     <p>A row of masses and springs can swing in as many ways as it has masses, and a net in 3D in three times as many. Each way has its own frequency, and they do not disturb each other. So the simulation is stable if the fastest one is stable. To find it exactly, one needs all eigenvalues of the net. A quick estimate that is always on the safe side takes one look at each mass: add up the stiffness k of all springs that hold it.</p>
     <pre>ω² ≤ largest  2 Σk / m
 h  ≤ 2 / ω</pre>
-    <p>So a stiff spring or a light mass anywhere in the net makes the step short for all of it.</p>
+    <p>So a stiff spring or a light mass anywhere in the net makes the step short for all of it. The page <a href="../springs/">Springs</a> has a whole net to try.</p>
     <p>Heat has the same matrix, but it does not swing, so its values lie on the horizontal axis. For pieces with the width d and a material that spreads heat with D, explicit Euler needs h ≤ d² / 2D. Pieces of half the width need a quarter of the step, and there are also twice as many of them. That is why <a href="../diffusion/">Heat and Poisson</a> has an implicit method as well.</p>
 
     <h3>Always stable, but not free</h3>

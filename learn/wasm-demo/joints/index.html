@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Joints</title>
+  <meta name="description" content="Ball joints, hinges and sliders between solid bodies: how a joint moves and turns both of them, with limits and motors.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Joints</h1>
+  <p class="subtitle">How do loose parts become a machine? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One joint</div>
+    <h2><span class="badge">1</span> What is still free?</h2>
+    <p>A solid body in space has six free motions: it can move in three directions and turn around three axes. A <dfn>joint</dfn> takes some of them away. Choose a joint and pull the blue body with the pointer. It follows only where the joint allows it.</p>
+    <p>Change the limit, and let the motor work against the weight of the body.</p>
+    <div class="demo" data-demo="joints"></div>
+  </section>
+
+  <section id="machine" class="section graph-section">
+    <div class="section-title">Many joints</div>
+    <h2><span class="badge">2</span> A machine that runs</h2>
+    <p>Put bodies and joints together, and you get a machine. The program handles one joint after the other, so fixing one joint opens the next one a little. The readout shows the largest gap that is left. Take fewer small steps and it grows.</p>
+    <p>The place of the piston also follows from geometry. Compare the two numbers while the crank turns.</p>
+    <div class="demo" data-demo="joints-machine"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Close the gap</h2>
+    <p>Each small step first moves all bodies as if there were no joints. After that, the two points of a joint are not at the same place anymore. A push closes the gap. It acts on both bodies in opposite directions, so that no motion comes from nowhere:</p>
+    <pre class="formula">gap  = point on body B − point on body A
+push = gap / (give of A + give of B)
+
+A moves by  push / mass            and turns by  (arm × push) / inertia
+B moves by −push / mass            and turns by −(arm × push) / inertia</pre>
+    <div class="columns">
+      <div>
+        <h3>How much a body gives way</h3>
+        <p>A push at the middle of a body only moves it. A push at its end also turns it, and then the end gives way much more easily. The <dfn>moment of inertia</dfn> says how hard a body is to turn. A heavy body gives way less than a light one, and a wall not at all.</p>
+      </div>
+      <div>
+        <h3>Turns</h3>
+        <p>A hinge compares the direction of its axis on both bodies. The cross product of both directions is the axis and the size of the turn that is missing. The rest is the same as for a gap, with a turn instead of a push.</p>
+      </div>
+      <div>
+        <h3>Limits and motors</h3>
+        <p>A limit is a joint that only acts outside of the allowed range. A motor asks for a certain turn in each small step, but its push has a largest size. So a weak motor stops when you hold it.</p>
+      </div>
+    </div>
+    <p>A <dfn>quaternion</dfn> stores how a body is turned: four numbers instead of three angles, which never get stuck and are easy to add up over many small steps. At the end of each small step, the speed is the way that the body really moved, divided by the time.</p>
+    <p>The numbers for “how much it gives way” depend on the direction. So the program solves three small equations for each joint, with the three parts of the push as unknowns. With this, one joint alone is exact after one push.</p>
+    <p>The page <a href="../solvers/">Solvers</a> compares this method with others for stacks of boxes. In a robot arm, the angles of the joints are given and the bodies follow, see <a href="../ik/">Inverse kinematics</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::joints</code> with <code>Machine</code>, which has <code>add</code>, <code>connect</code> and <code>step</code>, <code>Body</code>, and the enums <code>Kind</code> for the joints and <code>Motor</code> for what drives them</p>
+    <ul class="sources">
+      <li>Müller, Macklin, Chentanez, Jeschke, Kim, <a href="https://matthias-research.github.io/pages/publications/PBDBodies.pdf">Detailed rigid body simulation with extended position based dynamics</a>, 2020</li>
+      <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/22-rigidBodies.pdf">Rigid bodies</a> and <a href="https://matthias-research.github.io/pages/tenMinutePhysics/25-joints.pdf">Joints</a>, notes of Ten Minute Physics</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

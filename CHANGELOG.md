@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 #### Algorithms from scratch
-- New crate `algorithms` without any dependency: rendering, images, sound, mechanics, fields, statistics, clustering, data structures, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
+- New crate `algorithms` without any dependency: rendering, images, sound, mechanics, simulation (springs, cloth, joints, fluids), fields, statistics, clustering, data structures, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - New Python module `dimension` with the functions of `algorithms` and `mathlib` (`just build-python`)
 - `geometry::geodesic`: heat on a mesh, distances along it and shortest paths, with a sparse Cholesky factorization
 - `geometry::exact`: boolean operations on meshes with whole numbers, without any rounding between the cuts

@@ -10,6 +10,7 @@
 //! | [`images`] | JPEG encoder, filters and edges |
 //! | [`sound`] | Sampling, quantization and digital filters |
 //! | [`mechanics`] | Trusses, integrators and stable steps, friction, adhesion, wear |
+//! | [`simulation`] | Springs, cloth, joints, water and smoke |
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat |
 //! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
@@ -47,5 +48,6 @@ pub mod linear;
 pub mod mechanics;
 pub mod networks;
 pub mod rendering;
+pub mod simulation;
 pub mod sound;
 pub mod structures;

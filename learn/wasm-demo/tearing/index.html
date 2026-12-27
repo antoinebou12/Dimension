@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Tearing</title>
+  <meta name="description" content="Cloth that tears, paper that you can cut, and foil that keeps its shape. How a mesh splits at a particle, and how a thread yields.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Tearing</h1>
+  <p class="subtitle">What has to change in a mesh when cloth rips? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A curtain</div>
+    <h2><span class="badge">1</span> Pull it until it rips</h2>
+    <p>This is the cloth of the page <a href="../cloth/">Cloth</a>, with one more rule: a thread that gets too long breaks. Grab the curtain and pull, or choose to cut it. You can also throw a ball through it. The torn parts still feel each other, so they fall on top of each other and do not pass through.</p>
+    <p>Then take the plastic foil. Its threads first <dfn>yield</dfn>, which means that they get longer for good. The second color shows where this has happened.</p>
+    <div class="demo" data-demo="tearing"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One thread</div>
+    <h2><span class="badge">2</span> Stretch, yield, break</h2>
+    <p>Two hands pull one thread, let it go, and pull again. Up to the <dfn>yield point</dfn> the thread is a spring and goes back. After it, the force hardly grows, and a part of the stretch is <dfn>permanent</dfn>. When the hands let go, the force drops along a steep line and is zero before the thread has its old length again.</p>
+    <p>Move the yield point above the breaking point. Then you have paper, which breaks before anything can stay.</p>
+    <div class="demo" data-demo="tearing-thread"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One particle</div>
+    <h2><span class="badge">3</span> A tear starts with a copy</h2>
+    <p>It is not enough to delete the thread. The triangles next to it would still hold on to the same particles, and the cloth would only have a loose spot. So one end of the broken thread is split in two. A plane goes through it, square to the thread. The triangles on one side keep the old particle, and the others get the new one. Drag the arrow to turn the pull.</p>
+    <div class="demo" data-demo="tearing-split"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Folds that stay</div>
+    <h2><span class="badge">4</span> Foil remembers the ball</h2>
+    <p>Both sheets fall over the same ball. Then the ball disappears. The cloth drops to the floor, because nothing holds it up anymore. In the foil, threads and folds have taken over their new shape as the shape without a force, so it stays there as a bowl.</p>
+    <div class="demo" data-demo="tearing-foil"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> Two questions for every thread</h2>
+    <pre class="formula">after each step, for each link:
+    stretch  =  length / new length − 1
+    elastic  =  stretch − permanent                 only this part makes a force
+    limit    =  yield point + hardening · permanent
+    if elastic &gt; limit:
+        permanent  +=  (elastic − limit) / (1 + hardening)
+    if stretch &gt; breaking point, now and after the step before:
+        split one end of the link</pre>
+    <div class="columns four">
+      <div>
+        <h3>The new rest length</h3>
+        <p>The formula finds the place where the elastic part is exactly at its limit again. So the result is the same for one large step and for many small ones. With a <dfn>hardening</dfn> of 0 the force stays at the yield point, and with a larger number the thread gets stronger while it flows.</p>
+      </div>
+      <div>
+        <h3>No loose ends</h3>
+        <p>An edge between the two sides becomes two edges, and the bend link across it goes away. When a tear reaches the border, two parts can still hang together at one single particle. The code looks for this after each split and copies that particle too.</p>
+      </div>
+      <div>
+        <h3>The mass stays</h3>
+        <p>Each particle has a third of the mass of every triangle around it. When the triangles are shared out, so is the mass. The sum changes by nothing but rounding, and the readout of the first demo shows it.</p>
+      </div>
+      <div>
+        <h3>One split at a time</h3>
+        <p>In a small step, a computer moves each particle in a straight line, so a thread can be too long for a moment although nobody pulls it. This happens when paper lands on the floor. So a thread only breaks if it is too long after two steps in a row. The small steps are also shorter than in the page about cloth.</p>
+        <p>Of all threads at a particle, only the longest one may break in a step. If all of them broke at the same moment, the cloth would fall to dust. After a split, the threads around it have to find a new balance, and only then it is clear which one is next.</p>
+      </div>
+    </div>
+    <p>A cut with the pointer uses the same split. Each triangle belongs to the side of the cut where its middle is, so the cut follows the edges of the triangles, and you can see the zigzag. The demo <a href="../cutting/">Cutting</a> shows how to cut through triangles exactly.</p>
+    <p>Large pulls can not make this cloth explode. A link only moves particles until its length fits, whatever the force would be, and breaking takes away a constraint and never adds energy. One case needed care. If a fold may take over any length, it can ask for a shape that the threads do not allow, and then both push against each other forever. So a fold only yields between the distance of two layers and the length of the flat cloth.</p>
+    <p>Real cloth tears along its threads, and paper along its fibers. Here the tear follows the edges of a regular mesh, which is a bit too straight.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::tearing</code> with <code>Material</code>, which has <code>flow</code>, <code>breaks</code> and <code>fold</code>, and <code>TearingCloth</code>, which has <code>step</code>, <code>split</code> and <code>cut</code>. It uses the <code>Cloth</code> of <code>algorithms::simulation::cloth</code>.</p>
+    <ul class="sources">
+      <li>Müller, Heidelberger, Hennix, Ratcliff, <a href="https://matthias-research.github.io/pages/publications/posBasedDyn.pdf">Position based dynamics</a>, 2006, for the split along a plane</li>
+      <li>Müller, Keiser, Nealen, Pauly, Gross, Alexa, <a href="https://matthias-research.github.io/pages/publications/sca04.pdf">Point based animation of elastic, plastic and melting objects</a>, 2004, which stores the permanent part of the strain in the same way. The idea is from O'Brien, Bargteil, Hodgins, <a href="https://doi.org/10.1145/566654.566579">Graphical modeling and animation of ductile fracture</a>, 2002</li>
+      <li>Macklin, Müller, Chentanez, Kim, <a href="https://matthias-research.github.io/pages/publications/flex.pdf">Unified particle physics for real-time applications</a>, 2014, where water balloons tear and spill their water</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

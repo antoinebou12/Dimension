@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Height-field water</title>
+  <meta name="description" content="Water as a field of columns that push each other. Balls make waves in it, and the water lifts them as Archimedes says.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Height-field water</h1>
+  <p class="subtitle">Can you make a pond out of columns? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A pond</div>
+    <h2><span class="badge">1</span> Stir it, and drop something in</h2>
+    <p>Move the pointer over the water to make waves. You can also lift a ball and let it fall. A ball pushes water away, and the water carries the ball.</p>
+    <p><dfn>Archimedes</dfn> found the rule: a floating body sinks in until the water that it pushes away is as heavy as the body itself. Wait until the waves are gone, and compare the depth of each ball with this rule. Ball 4 is heavier than water, so it sinks.</p>
+    <div class="demo" data-demo="height-field"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">From the side</div>
+    <h2><span class="badge">2</span> Only two numbers for each column</h2>
+    <p>This is one row of columns, slowed down. Each column stores its height and how fast the height changes. A column that is higher than its neighbors gets pulled down, and the neighbors get what it loses. Nothing else is needed for a wave. Click to lift the water somewhere.</p>
+    <p>The point on the stick moves with the speed that physics predicts, and the wave travels with it. Now make the water deeper: the wave gets faster.</p>
+    <div class="demo" data-demo="height-field-columns"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A wave equation with visitors</h2>
+    <pre class="formula">for each column:
+    pull   = c² / size² · (sum of the four neighbors − 4 · height)
+    speed  = speed + h · pull
+    height = height + h · speed</pre>
+    <p>This is the <dfn>wave equation</dfn>, with the speed c = √(gravity × depth). The page <a href="../waves/">Waves</a> is about this equation itself. In one step of length h, a wave must not travel further than about one column, or the numbers explode. For a grid in two directions the limit is h &lt; size / (√2 · c), and the program divides each picture into as many small steps as it needs.</p>
+    <div class="columns">
+      <div>
+        <h3>The ball pushes the water</h3>
+        <p>For each column below a ball, the program knows how much of it the ball fills. When this part grows, the water in the column rises by the same amount. A hill appears around the ball and flows away as a wave. When the ball leaves, it leaves a hole. The volume of the water always stays the same.</p>
+      </div>
+      <div>
+        <h3>The water lifts the ball</h3>
+        <p>The part of each column that the ball fills is water that is missing there. Its weight is the <dfn>buoyancy</dfn>, the force that lifts the ball. If the surface is tilted, the force also points downhill, so waves carry the ball along.</p>
+      </div>
+      <div>
+        <h3>What it can not do</h3>
+        <p>A column has only one height. So a wave can never fall over and break, no drop can leave the water, and there is no water above a ball that dives. Nothing flows in circles below the surface either.</p>
+      </div>
+    </div>
+    <p>For splashes, you need particles, as on the page <a href="../fluid/">Water</a>, or particles with a grid, as on the page <a href="../flip/">FLIP water</a>. A height field is much faster than both, and good enough for a lake that you see from above.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::height_field</code> with <code>Basin</code>, which has <code>step</code>, <code>volume</code> and <code>sunk_depth</code>, <code>Ball</code>, and <code>floating_depth</code> for the rule of Archimedes</p>
+    <ul class="sources">
+      <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/20-heightFieldWater.pdf">Height-field water simulation</a>, notes of Ten Minute Physics</li>
+      <li>Kass, Miller, <a href="https://doi.org/10.1145/97880.97884">Rapid, stable fluid dynamics for computer graphics</a>, 1990, the start of this method</li>
+      <li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Shallow_water_equations">Shallow water equations</a>, for waves that are much longer than the water is deep</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

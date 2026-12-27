@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Smoothing kernels</title>
+  <meta name="description" content="How particles become water: smoothing kernels, density as a sum over the neighbors, and the corrections of Position Based Fluids.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Smoothing kernels</h1>
+  <p class="subtitle">How does a particle know that it is under water? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The kernel</div>
+    <h2><span class="badge">1</span> A particle is a soft spot</h2>
+    <p>Particles are points, but water is everywhere. So each particle is spread over a small disk or ball around it. The <dfn>smoothing kernel</dfn> says how much of the particle is at which distance: most of it near the middle, and nothing outside of the radius h.</p>
+    <p>Spreading must not make more or less water. So the volume below the curve is always 1, for every radius. The program checks this by adding up many thin rings.</p>
+    <div class="demo" data-demo="kernels"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Density</div>
+    <h2><span class="badge">2</span> Ask the neighbors</h2>
+    <p>The <dfn>density</dfn> at a place is the sum of all kernels there. The orange circle shows how far the chosen particle can see, and the thickness of the lines shows how much each neighbor counts. A wall acts like a mirror, so particles near it do not miss anything. Drag the particle into a crowd and watch its density grow.</p>
+    <p>The arrows show how <dfn>Position Based Fluids</dfn> moves the particles, so that the density gets closer to 1 everywhere. Do some rounds and watch the colors fade.</p>
+    <div class="demo" data-demo="kernels-neighbors"></div>
+  </section>
+
+  <section id="dam" class="section graph-section">
+    <div class="section-title">Water</div>
+    <h2><span class="badge">3</span> Let it flow</h2>
+    <p>Add gravity and walls, repeat the corrections in each small step, and the particles become water. Stir it with the pointer. Try one round only: the water gets squeezed at the floor. Turn the viscosity up: neighbors move together, and there is less spray.</p>
+    <div class="demo" data-demo="kernels-dam"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From a sum to a push</h2>
+    <p>Here W is the kernel, ∇W is its slope with a direction, and ρ₀ is the density of water at rest. All particles have the same mass m.</p>
+    <pre class="formula">density      ρᵢ  = Σⱼ m · W(pᵢ − pⱼ)
+error        Cᵢ  = ρᵢ / ρ₀ − 1                      should be 0
+strength     λᵢ  = −Cᵢ / (Σₖ |∇ₖ Cᵢ|² + ε)
+correction   Δpᵢ = 1/ρ₀ · Σⱼ (λᵢ + λⱼ + sᵢⱼ) · m · ∇W(pᵢ − pⱼ)</pre>
+    <div class="columns">
+      <div>
+        <h3>Why λ of both?</h3>
+        <p>Each particle wants to fix its own density, and λ says how hard. A pair uses the sum of both, so the two particles move by the same amount in opposite directions. The small number ε helps where a particle has almost no neighbors, because the sum below the line would be close to 0 there.</p>
+      </div>
+      <div>
+        <h3>Push against clumps</h3>
+        <p>At the surface, a particle has too few neighbors, and the correction would pull others closer until they stick together. The small extra push sᵢⱼ grows quickly when two particles get very close, and keeps them apart. It also acts a little like surface tension.</p>
+      </div>
+      <div>
+        <h3>Viscosity</h3>
+        <p>At the end of a small step, each particle takes over a little of the average speed around it. This is called <dfn>XSPH</dfn>. Neighbors then move together, as in a real liquid.</p>
+      </div>
+    </div>
+    <p>The classic method, <dfn>smoothed particle hydrodynamics</dfn> (SPH), uses the same density, but turns the error into a pressure and the pressure into a force. A stiff force needs very small time steps, just like a stiff <a href="../springs/">spring</a>. Position Based Fluids moves the particles directly, so it stays calm with larger steps.</p>
+    <p>Each particle only has about 20 neighbors here. The program finds them with the table of the page <a href="../cloth/">Cloth</a>, and sorts the particles by cell, so that neighbors are also close in memory. The page <a href="../fluid/">Water</a> shows the same method in 3D, and <a href="../stable-fluids/">Stable fluids</a> does without particles.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::kernels</code> with <code>Kernel</code>, which has <code>weight</code>, <code>slope</code>, <code>laplacian</code>, <code>volume</code> and <code>density</code>, and <code>algorithms::simulation::particle_fluid</code> with <code>ParticleFluid</code>, which has <code>find_pairs</code>, <code>correct_density</code> and <code>step</code></p>
+    <ul class="sources">
+      <li>Müller, Charypar, Gross, <a href="https://matthias-research.github.io/pages/publications/sca03.pdf">Particle-based fluid simulation for interactive applications</a>, 2003, for the first three kernels</li>
+      <li>Macklin, Müller, <a href="https://mmacklin.com/pbf_sig_preprint.pdf">Position based fluids</a>, 2013, with <a href="https://mmacklin.com/pbf_slides.pdf">slides</a></li>
+      <li>Macklin, Müller, Chentanez, Kim, <a href="https://matthias-research.github.io/pages/publications/flex.pdf">Unified particle physics for real-time applications</a>, 2014</li>
+      <li><a href="https://cseweb.ucsd.edu/classes/sp19/cse291-d/Files/CSE291_09_ParticleBasedFluids.pdf">Particle based fluids</a>, slides about SPH and its kernels</li>
+      <li>Dehnen, Aly, <a href="https://arxiv.org/abs/1204.2471">Improving convergence in smoothed particle hydrodynamics simulations without pairing instability</a>, 2012, for the Wendland kernels</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
