@@ -232,3 +232,26 @@ fn a_mesh_becomes_a_body_and_then_two_pieces() {
     let ball = world.add_sphere(&[5.0, 0.0, 0.0], 0.5, 1.0).unwrap();
     assert!(world.solid_edges(ball).is_empty());
 }
+
+#[test]
+fn soft_cells_build_a_letter_that_feels_itself() {
+    let mut world = PhysicsWorld::new();
+    // An L of three cells.
+    let letter = world
+        .add_soft_cells(
+            &[0.0, 1.0, 0.0],
+            &[2, 2, 1],
+            &[1, 1, 1, 0],
+            0.5,
+            500.0,
+            1e4,
+            0.3,
+        )
+        .unwrap();
+    assert_eq!(world.soft_range(letter).unwrap(), [0, 16]);
+    assert_eq!(world.soft_tetrahedra(letter).unwrap().len(), 3 * 6 * 4);
+    let first = &world.particles()[..3];
+    assert_eq!(first, [-0.5, 0.5, -0.25]);
+    world.set_soft_self_collision(letter, true).unwrap();
+    settle(&mut world, 10);
+}

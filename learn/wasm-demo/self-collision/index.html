@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Self-collision</title>
+  <meta name="description" content="How ropes, cloth, soft bodies and bodies with joints feel themselves: find near parts, skip neighbors, push apart, rub.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Self-collision</h1>
+  <p class="subtitle">Why does a knot hold? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">What it is good for</div>
+    <h2><span class="badge">1</span> A knot needs it</h2>
+    <p>Most simulations only ask whether <em>two different things</em> touch. A rope, a shirt or an arm can also touch <em>itself</em>, and this check is called <dfn>self-collision</dfn>. Without it, a rope goes through itself like a ghost, and no knot in the world can hold.</p>
+    <p>Two hands pull on the same loose knot. Pull the rope yourself, or take the friction away.</p>
+    <div class="demo" data-demo="self-collision"></div>
+  </section>
+
+  <section id="steps" class="section graph-section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Find, skip, push, rub</h2>
+    <p>The rope is a chain of short pieces with round ends. Each small step has the same parts. Go through them one by one, and drag the end of the rope to another place.</p>
+    <div class="demo" data-demo="self-collision-steps"></div>
+  </section>
+
+  <section id="kinds" class="section graph-section">
+    <div class="section-title">Everywhere the same idea</div>
+    <h2><span class="badge">3</span> Turn it on</h2>
+    <p>The four parts stay the same for every kind of physics. Only two answers change: <em>what</em> can touch, and <em>who</em> is a neighbor. Self-collision costs time, so you have to ask for it.</p>
+    <div class="demo" data-demo="self-collision-kinds"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Compare</div>
+    <h2><span class="badge">4</span> What touches, and who is skipped</h2>
+    <div class="scroll-x">
+      <table class="rows">
+        <thead><tr><th>Physics</th><th>What touches</th><th>Skipped as neighbors</th><th>How to turn it on</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Rope</th><td>pieces with round ends</td><td>pieces nearer than π · radius along the rope</td><td><code>rope.self_collision = true</code></td></tr>
+          <tr><th scope="row">Body with joints</th><td>rods and balls</td><td>two bodies with a joint, and pairs that overlap from the start</td><td><code>machine.self_collision = true</code></td></tr>
+          <tr><th scope="row"><a href="../cloth/">Cloth</a></th><td>points as small balls</td><td>points that are near at rest</td><td><code>cloth.self_collision = true</code></td></tr>
+          <tr><th scope="row"><a href="../soft/">Soft body</a></th><td>corners against triangles of the skin</td><td>triangles that are near at rest</td><td><code>soft_body.self_collision = true</code></td></tr>
+          <tr><th scope="row"><a href="../playground/">Stacks of solid bodies</a></th><td>all bodies in the world</td><td>nobody, because each body is stiff</td><td>always on</td></tr>
+          <tr><th scope="row"><a href="../kernels/">Water</a> and <a href="../dem/">grains</a></th><td>all particles</td><td>nobody</td><td>always on, it is what holds them apart</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> What can go wrong</h2>
+    <div class="columns">
+      <div>
+        <h3>Neighbors</h3>
+        <p>Parts that belong together always touch. If they push each other away, the thing swells and explodes. But if you skip too many, a tight fold goes through itself. For a rope, there is an exact answer: its tightest turn is a circle with its own radius. Half of this circle is π · radius long, and only behind it can the rope touch itself.</p>
+      </div>
+      <div>
+        <h3>Too fast</h3>
+        <p>A thin thing can jump through itself in one step, and then nobody sees a contact. Many small steps help, and so does a <dfn>speed limit</dfn>: no part may move further than its own thickness in one small step. The page <a href="../ccd/">Continuous collision</a> asks for the exact time of the hit instead.</p>
+      </div>
+      <div>
+        <h3>Stuck on the wrong side</h3>
+        <p>Once a sheet has gone through itself, pushing apart makes it worse, because it holds the wrong side in place. That is why a program must never let it happen. <a href="../ogc/">Offset contact</a> gives each corner a limit for its way that can not fail.</p>
+      </div>
+      <div>
+        <h3>Friction</h3>
+        <p>Two parts that press on each other also grip. The program measures how far they slid in this small step, and takes it back, but at most friction × overlap. This is the rule of Coulomb: more pressure, more grip. It is what holds a knot.</p>
+      </div>
+      <div>
+        <h3>Time</h3>
+        <p>1000 pieces have half a million pairs. A <dfn>grid</dfn> sorts the pieces into boxes and only looks into the boxes around each one, so twice as many pieces take about twice the time. A body with ten parts does not need it: there, the program simply asks all pairs.</p>
+      </div>
+      <div>
+        <h3>Overlap from the start</h3>
+        <p>Sometimes a figure already overlaps when the program starts. If the whole overlap went away in one small step, it would become a huge speed. So old overlaps only leave slowly, and pairs that always overlap are ignored.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation</code> with <code>rope::Rope</code>, <code>capsules::closest</code> for the nearest places of two pieces, <code>joints::Machine</code> and <code>cloth::Cloth</code>. Soft bodies are in the crate <code>physics</code>, with <code>SoftBody::self_collision</code>.</p>
+    <ul class="sources">
+      <li>Müller, Heidelberger, Hennix, Ratcliff, <a href="https://matthias-research.github.io/pages/publications/posBasedDyn.pdf">Position based dynamics</a>, 2007</li>
+      <li>Müller, <a href="https://matthias-research.github.io/pages/tenMinutePhysics/15-selfCollision.pdf">Self-collisions</a>, notes of Ten Minute Physics</li>
+      <li>Shastri, Polynomial representations of knots, 1992, for the curve of the loose knot</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

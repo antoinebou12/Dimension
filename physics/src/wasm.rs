@@ -25,6 +25,8 @@ use crate::body::{CollisionShape, RigidBody};
 use crate::math_util::{add, mul_add, scale};
 use crate::softbody::SoftBody;
 use crate::state::{SoftSolverKind, SolverKind};
+use crate::tet::TetMesh;
+use crate::world::VERTEX_RADIUS;
 use wasm_bindgen::prelude::*;
 
 /// Numbers per body in [`PhysicsWorld::transforms`].
@@ -289,6 +291,52 @@ impl PhysicsWorld {
         Ok(self
             .inner
             .add_soft_box(x, cells, spacing, density, young, poisson))
+    }
+
+    /// Like `addSoftBox`, but only with the cells that have a 1 in `filled`. The x axis comes first
+    /// there, then y, then z. So you can build letters, rings and stairs.
+    #[wasm_bindgen(js_name = addSoftCells)]
+    #[allow(clippy::too_many_arguments)] // the same order as `addSoftBox`
+    pub fn add_soft_cells(
+        &mut self,
+        position: &[f32],
+        cells: &[u32],
+        filled: &[u8],
+        spacing: f32,
+        density: f32,
+        young: f32,
+        poisson: f32,
+    ) -> Result<usize, JsError> {
+        let x: [f32; 3] = vector("position", position)?;
+        let cells: [usize; 3] = counts("cells", cells)?;
+        let spacing = positive("spacing", spacing)?;
+        let density = positive("density", density)?;
+        let young = positive("young", young)?;
+        if !(0.0..0.5).contains(&poisson) {
+            return Err(JsError::new("poisson must be at least 0 and below 0.5"));
+        }
+        if filled.len() != cells.iter().product::<usize>() || filled.iter().all(|f| *f == 0) {
+            return Err(JsError::new(
+                "filled needs a number for each cell, and one 1",
+            ));
+        }
+        let (mut points, mesh) = TetMesh::cells(cells, spacing, |[x, y, z]| {
+            filled[x + cells[0] * (y + cells[1] * z)] != 0
+        });
+        for p in &mut points {
+            *p = std::array::from_fn(|k| x[k] + p[k] - 0.5 * cells[k] as f32 * spacing);
+        }
+        let radius = VERTEX_RADIUS * spacing;
+        let world = &mut self.inner;
+        Ok(world.add_soft_mesh(&points, mesh, radius, density, young, poisson))
+    }
+
+    /// Whether a soft body feels itself when it folds. The pieces of a cut inherit it.
+    #[wasm_bindgen(js_name = setSoftSelfCollision)]
+    pub fn set_soft_self_collision(&mut self, index: usize, on: bool) -> Result<(), JsError> {
+        self.soft(index)?;
+        self.inner.state.soft_bodies[index].self_collision = on;
+        Ok(())
     }
 
     /// Cuts a soft body along the plane `normal · x = offset`. Returns the numbers of all pieces.

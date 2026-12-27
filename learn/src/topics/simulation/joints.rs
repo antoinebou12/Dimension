@@ -22,6 +22,45 @@ fn three(v: &[f64]) -> Result<[f64; 3], String> {
     }
 }
 
+/// Two vectors, one after the other.
+fn two(v: &[f64]) -> Result<[[f64; 3]; 2], String> {
+    match v.len() {
+        6 => Ok([three(&v[..3])?, three(&v[3..])?]),
+        n => Err(format!("two vectors have 6 numbers, not {n}")),
+    }
+}
+
+/// A kind of joint by its name, see [`JointLab::connect`].
+fn kind(name: &str, limits: &[f64]) -> Result<Kind, String> {
+    let (low, high, more) = match *limits {
+        [low, high] => (low, high, None),
+        [low, high, more] => (low, high, Some(more)),
+        _ => return Err("a joint needs two or three limits".to_owned()),
+    };
+    let more = more.ok_or_else(|| format!("a {name} needs a third number"));
+    let limits = [low.min(high), high];
+    let motor = Motor::Off;
+    Ok(match name {
+        "fixed" => Kind::Fixed,
+        "ball" => Kind::Ball { cone: high },
+        "shoulder" => Kind::Shoulder {
+            cone: more?,
+            twist: limits,
+        },
+        "universal" => Kind::Universal,
+        "hinge" => Kind::Hinge { limits, motor },
+        "slider" => Kind::Slider { limits, motor },
+        "cylinder" => Kind::Cylinder { limits },
+        "screw" => Kind::Screw {
+            lead: more?,
+            limits,
+        },
+        "plane" => Kind::Plane,
+        "distance" => Kind::Distance { limits },
+        _ => return Err(format!("unknown joint {name}")),
+    })
+}
+
 impl JointLab {
     fn joint(&mut self, joint: usize) -> Result<&mut Kind, String> {
         check_index("joint", joint, self.machine.joints.len())?;
@@ -61,9 +100,25 @@ impl JointLab {
         Ok(self.machine.add(Body::ball(three(middle)?, radius, mass)))
     }
 
-    /// Connects two bodies at a point, with an axis. `kind` is `fixed`, `ball`, `hinge` or `slider`,
-    /// and `limits` are the lowest and the highest angle or distance. A ball joint only uses the
-    /// second one, the angle of its cone.
+    /// Adds a rod with round ends between two places. A mass of 0 makes it fixed. Returns its number.
+    #[wasm_bindgen(js_name = addRod)]
+    pub fn add_rod(&mut self, ends: &[f64], radius: f64, mass: f64) -> Result<usize, String> {
+        let ends = two(ends)?;
+        check("the radius", radius, 1e-3..=1e3)?;
+        check("the mass", mass, 0.0..=1e6)?;
+        let mut rod = Body::rod(ends, radius, if mass > 0.0 { mass } else { 1.0 });
+        if mass == 0.0 {
+            (rod.inverse_mass, rod.inverse_inertia) = (0.0, [0.0; 3]);
+        }
+        Ok(self.machine.add(rod))
+    }
+
+    /// Connects two bodies at a point, with an axis. `kind` is `fixed`, `ball`, `shoulder`,
+    /// `universal`, `hinge`, `slider`, `cylinder`, `screw`, `plane` or `distance`.
+    ///
+    /// `limits` are the lowest and the highest angle or distance. A ball joint only uses the second
+    /// one, the angle of its cone. A shoulder needs its cone as a third number, and a screw the way
+    /// for each full turn.
     pub fn connect(
         &mut self,
         a: usize,
@@ -73,29 +128,83 @@ impl JointLab {
         axis: &[f64],
         limits: &[f64],
     ) -> Result<usize, String> {
-        let &[low, high] = limits else {
-            return Err("a joint needs two limits".to_owned());
-        };
+        let (point, axis) = (three(point)?, three(axis)?);
+        self.connect_sides(
+            a,
+            b,
+            kind,
+            &[point; 2].concat(),
+            &[axis; 2].concat(),
+            limits,
+        )
+    }
+
+    /// Like `connect`, with an own point and an own axis for each body.
+    #[wasm_bindgen(js_name = connectSides)]
+    pub fn connect_sides(
+        &mut self,
+        a: usize,
+        b: usize,
+        kind: &str,
+        points: &[f64],
+        axes: &[f64],
+        limits: &[f64],
+    ) -> Result<usize, String> {
         for body in [a, b] {
             check_index("body", body, self.machine.bodies.len())?;
         }
         if a == b {
             return Err("a joint needs two bodies".to_owned());
         }
-        let limits = [low.min(high), high];
-        let motor = Motor::Off;
-        let kind = match kind {
-            "fixed" => Kind::Fixed,
-            "ball" => Kind::Ball { cone: high },
-            "hinge" => Kind::Hinge { limits, motor },
-            "slider" => Kind::Slider { limits, motor },
-            _ => return Err(format!("unknown joint {kind}")),
-        };
-        let axis = three(axis)?;
-        if axis == [0.0; 3] {
+        let kind = self::kind(kind, limits)?;
+        let axes = two(axes)?;
+        if axes.contains(&[0.0; 3]) {
             return Err("the axis needs a direction".to_owned());
         }
-        Ok(self.machine.connect([a, b], kind, three(point)?, axis))
+        Ok(self.machine.connect_sides([a, b], kind, two(points)?, axes))
+    }
+
+    /// Makes two hinges turn together. `ratio` is how often the second one turns for each turn of
+    /// the first one. Returns the number of the gear.
+    pub fn mesh(&mut self, first: usize, second: usize, ratio: f64) -> Result<usize, String> {
+        for joint in [first, second] {
+            check_index("joint", joint, self.machine.joints.len())?;
+        }
+        check("the ratio", ratio, -1e3..=1e3)?;
+        Ok(self.machine.mesh([first, second], ratio))
+    }
+
+    /// Whether the bodies feel each other. Balls and rods have a shape, boxes do not.
+    #[wasm_bindgen(js_name = setSelfCollision)]
+    pub fn set_self_collision(&mut self, on: bool) {
+        self.machine.self_collision = on;
+    }
+
+    /// Ignores all pairs of bodies that overlap now.
+    #[wasm_bindgen(js_name = ignoreOverlaps)]
+    pub fn ignore_overlaps(&mut self) {
+        self.machine.ignore_overlaps();
+    }
+
+    /// Pairs of bodies that could touch.
+    #[wasm_bindgen(js_name = pairCount)]
+    pub fn pair_count(&self) -> usize {
+        self.machine.pairs().len()
+    }
+
+    /// How deep the worst pair of bodies overlaps.
+    #[wasm_bindgen(js_name = deepestOverlap)]
+    pub fn deepest_overlap(&self) -> f64 {
+        self.machine.deepest_overlap()
+    }
+
+    /// Puts a floor at a height, and sets how well surfaces grip.
+    #[wasm_bindgen(js_name = setFloor)]
+    pub fn set_floor(&mut self, height: f64, friction: f64) -> Result<(), String> {
+        check("the friction", friction, 0.0..=10.0)?;
+        self.machine.floor = height.is_finite().then_some(height);
+        self.machine.friction = friction;
+        Ok(())
     }
 
     /// Changes the limits of a joint.
@@ -103,10 +212,13 @@ impl JointLab {
     pub fn set_limits(&mut self, joint: usize, low: f64, high: f64) -> Result<(), String> {
         match self.joint(joint)? {
             Kind::Ball { cone } => *cone = high.max(0.0),
-            Kind::Hinge { limits, .. } | Kind::Slider { limits, .. } => {
-                *limits = [low.min(high), high];
-            }
-            Kind::Fixed => {}
+            Kind::Shoulder { twist: limits, .. }
+            | Kind::Hinge { limits, .. }
+            | Kind::Slider { limits, .. }
+            | Kind::Cylinder { limits }
+            | Kind::Screw { limits, .. }
+            | Kind::Distance { limits } => *limits = [low.min(high), high],
+            Kind::Fixed | Kind::Universal | Kind::Plane => {}
         }
         Ok(())
     }
@@ -213,6 +325,19 @@ impl JointLab {
     pub fn reading(&self, joint: usize) -> Result<f64, String> {
         check_index("joint", joint, self.machine.joints.len())?;
         Ok(self.machine.reading(joint))
+    }
+
+    /// How far the second body has turned around the axis of a joint, also after many full turns.
+    pub fn turned(&self, joint: usize) -> Result<f64, String> {
+        check_index("joint", joint, self.machine.joints.len())?;
+        Ok(self.machine.turned(joint))
+    }
+
+    /// Six numbers: the point of a joint on each of its two bodies.
+    #[wasm_bindgen(js_name = jointPoints)]
+    pub fn joint_points(&self, joint: usize) -> Result<Vec<f64>, String> {
+        check_index("joint", joint, self.machine.joints.len())?;
+        Ok(self.machine.joint_points(joint).concat())
     }
 
     /// Nine numbers: the place of a joint, and its axis on both bodies.

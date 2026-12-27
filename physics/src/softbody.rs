@@ -42,6 +42,12 @@ pub struct SoftBody {
     /// from each other. Moving and turning as a whole is not slowed down.
     #[cfg_attr(feature = "serde", serde(default))]
     pub damping: f32,
+    /// Whether the body feels itself when one part of it folds onto another (default `false`).
+    ///
+    /// It costs a search for contacts in every step, so turn it on for bodies that are long or
+    /// have a gap. A block never touches itself.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub self_collision: bool,
     /// Triangles of the surface that cuts have made, each with its vertices in ascending order.
     ///
     /// [`PhysicsWorld::cut_soft_body`](crate::PhysicsWorld::cut_soft_body) keeps them up to date.
@@ -76,6 +82,7 @@ impl SoftBody {
             lambda,
             phase: 0,
             damping: 0.0,
+            self_collision: false,
             cut_faces: Vec::new(),
         }
     }
@@ -104,6 +111,13 @@ impl SoftBody {
     #[must_use]
     pub fn with_damping(mut self, damping: f32) -> Self {
         self.damping = damping;
+        self
+    }
+
+    /// Sets whether the body feels itself, see [`self_collision`](Self::self_collision).
+    #[must_use]
+    pub fn with_self_collision(mut self, on: bool) -> Self {
+        self.self_collision = on;
         self
     }
 

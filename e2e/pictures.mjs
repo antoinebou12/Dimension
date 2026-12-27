@@ -110,7 +110,23 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   "gaussian-splatting": { act: async (demo) => demo.getByLabel("Keep turning").uncheck(), wait: 1500, zoom: 1.05 },
   springs: { page: "springs/#net", demo: "springs-net", wait: 900, zoom: 1.2 },
   cloth: { wait: 2500, zoom: 1.45 },
-  joints: { page: "joints/#machine", demo: "joints-machine", wait: 1200, zoom: 1.2 },
+  joints: {
+    page: "joints/#machine", demo: "joints-machine",
+    act: async (demo) => demo.getByRole("button", { name: "Gears and screw" }).click(),
+    wait: 1500, zoom: 1.15,
+  },
+  "self-collision": {
+    act: async (demo) => {
+      await slide("Pull", 0)(demo);
+      await demo.getByRole("button", { name: "Start with a loose knot" }).click();
+    },
+    wait: 300, zoom: 1.9,
+  },
+  rods: { wait: 7500, zoom: 1.1 },
+  shells: { wait: 700, zoom: 1.6 },
+  metal: { wait: 3600, zoom: 1.05 },
+  skinning: { page: "skinning/#flesh", demo: "skinning-flesh", wait: 2500, zoom: 1.05 },
+  "simulation-methods": { page: "simulation-methods/#meet", demo: "methods-meet", wait: 750, zoom: 1.9 },
   "height-field": { wait: 2500, zoom: 1.2 },
   "stable-fluids": { wait: 14000 },
   kernels: { page: "kernels/#dam", demo: "kernels-dam", wait: 700 },
