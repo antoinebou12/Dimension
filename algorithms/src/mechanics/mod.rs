@@ -5,6 +5,7 @@ pub mod ccd;
 pub mod dem;
 pub mod fem;
 pub mod friction;
+pub mod friction_heat;
 pub mod integrators;
 pub mod ogc;
 pub mod orbits;
