@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Subdivision surfaces</title>
+  <meta name="description" content="Subdivision surfaces of Catmull and Clark: a coarse shape becomes smooth in a few rounds, with corners to drag, sharp edges and the weights of each new point.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Subdivision surfaces</h1>
+  <p class="subtitle">How do a few corners become a smooth shape? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">From coarse to smooth</div>
+    <h2><span class="badge">1</span> Drag a corner, and the surface follows</h2>
+    <p>Films with computer animation use this method for characters. An artist moves the corners of a coarse shape, and the computer makes a smooth surface from it. Each round splits every face into smaller ones and moves the points a little. After four rounds, the eye sees almost no corners anymore.</p>
+    <p>Drag the dots, and drag beside them to turn the shape. The dashed line leads to the place where the marked corner would end after infinitely many rounds. Click an edge to make it sharp, or pick a group of edges from the list, and change for how many rounds they stay sharp.</p>
+    <div class="demo" data-demo="subdivision"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One round, step by step</div>
+    <h2><span class="badge">2</span> Every new point is an average</h2>
+    <p>A round has three rules: one for faces, one for edges and one for the old corners. Each rule takes an average of points that are close. The disks show how much each old corner counts, and the fractions always add up to 1.</p>
+    <p>Look at the corner in the third step: four edges meet there, and its fractions are 9/16, 3/32 and 1/64. Click other new points to see theirs, or drag the old corners. The fractions stay the same.</p>
+    <div class="demo" data-demo="subdivision-round"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three rules</h2>
+    <p>Edwin Catmull and Jim Clark published the method in 1978. It works for all faces with three or more corners.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>f</var> = average of all corners of a face</div>
+      <div>the new point of a face</div>
+      <div class="formula"><var>e</var> = <span class="fraction"><span><var>a</var> + <var>b</var> + <var>f</var><sub>1</sub> + <var>f</var><sub>2</sub></span><span>4</span></span></div>
+      <div>the new point of an edge from <var>a</var> to <var>b</var> between two faces</div>
+      <div class="formula"><var>v</var>′ = <span class="fraction"><span><var>n</var> − 2</span><span><var>n</var></span></span> <var>v</var> + <span class="fraction"><span>1</span><span><var>n</var><sup>2</sup></span></span> ∑ <var>p<sub>i</sub></var> + <span class="fraction"><span>1</span><span><var>n</var><sup>2</sup></span></span> ∑ <var>f<sub>i</sub></var>&nbsp;</div>
+      <div>the new place of a corner <var>v</var> with <var>n</var> edges. They lead to the neighbors <var>p<sub>i</sub></var>, and between them are the faces with the new points <var>f<sub>i</sub></var></div>
+    </div>
+    <p>Each corner of an old face gets a small face of its own. So all faces have four corners after the first round, and then their number grows fourfold each time.</p>
+
+    <h3>The same as a B-spline</h3>
+    <p>If four edges meet at every point and all faces have four corners, the mesh looks like a grid everywhere. Then the surface is a <a href="../b-spline/">bicubic B-spline surface</a>, and one round is the same as adding a knot in the middle of each piece. A point of the grid ends at the average of its neighborhood with the weights 1/6, 4/6 and 1/6 in both directions. A test compares the two methods, and they agree up to rounding.</p>
+    <p>At <dfn>special points</dfn>, another number of edges meets. B-splines have no rule for them, and this method does. After the first round, no new special points appear. The rest of the surface around them becomes a normal B-spline grid, ring by ring.</p>
+
+    <h3>Where a point ends</h3>
+    <p>Nobody needs infinitely many rounds to know the final place of a point. After one round, all faces around it have four corners, and a formula gives the end. Here, <var>e<sub>i</sub></var> are the neighbors and <var>f<sub>i</sub></var> the corners across the faces:</p>
+    <div class="formulas">
+      <div class="formula"><span class="fraction"><span><var>n</var><sup>2</sup> <var>v</var> + 4 ∑ <var>e<sub>i</sub></var> + ∑ <var>f<sub>i</sub></var></span><span><var>n</var> (<var>n</var> + 5)</span></span></div>
+    </div>
+
+    <h3>Sharp edges and the border</h3>
+    <p>At a sharp edge, only the edge itself counts. Its new point is in the middle, and a corner where two sharp edges meet takes 1/8, 6/8 and 1/8 along them. This makes a smooth curve. A corner with three or more sharp edges stays where it is. The border of an open mesh has the same rules.</p>
+    <p>DeRose, Kass and Truong added edges that are sharp for some rounds only, for an animated film. Two sharp rounds and then smooth ones give an edge that looks round from close by, like the edge of a real table. A fraction such as 1.5 is a mix of the results for 1 and 2.</p>
+    <p>The page about <a href="../smoothing/">smoothing</a> also takes averages of neighbors, but it keeps the number of triangles.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::shapes::subdivision</code> with <code>Mesh</code> and its methods <code>round</code>, <code>limit_point</code> and <code>weights</code></p>
+    <ul class="sources">
+      <li>E. Catmull and J. Clark, <a href="https://people.eecs.berkeley.edu/~sequin/CS284/PAPERS/CatmullClark_SDSurf_old.pdf">Recursively generated B-spline surfaces on arbitrary topological meshes</a>, 1978</li>
+      <li>T. DeRose, M. Kass and T. Truong, <a href="https://history.siggraph.org/?p=116540">Subdivision surfaces in character animation</a>, 1998</li>
+      <li>M. Halstead, M. Kass and T. DeRose, <a href="https://doi.org/10.1145/166117.166121">Efficient, fair interpolation using Catmull-Clark surfaces</a>, 1993, for the final place of a point</li>
+      <li>M. Nießner, <a href="https://www.niessnerlab.org/papers/2013/1thesis/niessner2013thesis.pdf">Rendering subdivision surfaces using hardware tessellation</a>, 2013, with all rules on pages 6 to 8</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

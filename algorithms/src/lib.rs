@@ -7,14 +7,15 @@
 //! | Module | What is inside |
 //! |---|---|
 //! | [`rendering`] | Path tracing, triangle rasterization, microfacet reflection, Gaussian splatting |
-//! | [`images`] | JPEG encoder, filters and edges |
-//! | [`sound`] | Sampling, quantization and digital filters |
+//! | [`images`] | JPEG encoder, filters and edges, noise, tiles that fit together |
+//! | [`sound`] | Sampling, quantization, digital filters and the colors of noise |
 //! | [`mechanics`] | Trusses, integrators and stable steps, friction, adhesion, wear |
 //! | [`simulation`] | Springs, cloth, joints, water and smoke |
-//! | [`fields`] | Electric and magnetic fields, magnets, waves, heat |
-//! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression |
+//! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
+//! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Kalman filter |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
 //! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, annealing, metaheuristics, games |
+//! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
 //! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
 //! | [`networks`] | IP packets, routing tables, congestion control |
@@ -50,6 +51,7 @@ pub mod mechanics;
 pub mod networks;
 pub mod optimization;
 pub mod rendering;
+pub mod shapes;
 pub mod simulation;
 pub mod sound;
 pub mod structures;

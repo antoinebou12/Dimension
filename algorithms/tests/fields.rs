@@ -9,5 +9,6 @@ mod fields {
     mod magnetic;
     mod magnets;
     mod multigrid;
+    mod reaction_diffusion;
     mod waves;
 }

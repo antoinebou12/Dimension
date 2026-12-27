@@ -149,13 +149,19 @@ export class Surface {
     this.skin = skin;
     this.values = new Float32Array(skin.count);
     this.changed = true;
+    this.wire = null;
+  }
+
+  /** The edges of all triangles, each once. Only made when somebody wants to see them. */
+  outline() {
+    const { skin } = this;
     const { triangles } = skin;
     const pieces = [];
     for (let i = 0; i < triangles.length; i++) {
       const [v, w] = [triangles[i], triangles[i % 3 === 2 ? i - 2 : i + 1]];
       if (v < w) pieces.push([at(skin.positions, v), at(skin.positions, w)]);
     }
-    this.wire = this.pieces(pieces);
+    return this.pieces(pieces);
   }
 
   /** Six corners with eight numbers each for every piece of line. */
@@ -208,7 +214,6 @@ export class Surface {
       this.send("positions", skin.positions);
       this.send("normals", skin.normals);
       this.send("triangles", skin.triangles, gl.ELEMENT_ARRAY_BUFFER);
-      this.send("edges", this.wire);
     }
     if (this.changed || this.valued) this.send("numbers", this.values);
     this.changed = this.valued = false;
@@ -233,6 +238,10 @@ export class Surface {
     gl.enable(gl.BLEND);
     gl.uniform2f(line.at.size, canvas.width, canvas.height);
     if (wire) {
+      if (!this.wire) {
+        this.wire = this.outline();
+        this.send("edges", this.wire);
+      }
       gl.uniform1f(line.at.lift, 0.0008);
       this.pull("edges", this.wire.length / 8, colors.ink, 0.5 * ratio, 0.4);
     }

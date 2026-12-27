@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Delaunay triangles</title>
+  <meta name="description" content="Connect points with triangles so that every circle is empty: points that come one after the other, Voronoi cells, flips, and tests that never round.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Delaunay triangles</h1>
+  <p class="subtitle">What is the best way to connect points with triangles? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Point by point</div>
+    <h2><span class="badge">1</span> Every circle stays empty</h2>
+    <p>The same points can be connected in many ways. In a <dfn>Delaunay triangulation</dfn>, there is one rule: the circle through the three corners of a triangle has no other point inside. This rule avoids thin triangles where it can, and it leaves almost no choice.</p>
+    <p>Here, the points come one after the other. Watch which circles contain the new point. Their triangles go, and the hole gets new ones. Click into the picture to add a point, or drag one.</p>
+    <div class="demo" data-demo="delaunay"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The other view</div>
+    <h2><span class="badge">2</span> Which point is the nearest?</h2>
+    <p>The <dfn>Voronoi cell</dfn> of a point is the area that is nearer to it than to all other points. Two points whose cells have a side in common are connected by the side of a triangle. So the cells and the triangles are two views of the same thing. Drag a point and watch both.</p>
+    <p>Turn on the circles: their middles are the corners of the cells, because such a corner has the same distance to three points. The button “Even out the points” moves each point to the middle of its cell, again and again. In the end, most cells away from the border have six sides.</p>
+    <div class="demo" data-demo="delaunay-voronoi"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Why these triangles?</div>
+    <h2><span class="badge">3</span> Turn one side after the other</h2>
+    <p>This demo starts with a simple method: from left to right, each point connects to all points that it can see. Many triangles are thin. Then it looks for a side that breaks the rule. Its two triangles are a shape with four corners, and the side can also connect the other two of them. This is a <dfn>flip</dfn>.</p>
+    <p>The chart shows the smallest angle of all triangles. A flip never makes it smaller. At the end, no other way to connect these points has a larger one.</p>
+    <div class="demo" data-demo="delaunay-flips"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Find, remove, connect</h2>
+    <p>Bowyer and Watson published this method in 1981, each on their own and in the same issue of a journal. It has three steps for each point:</p>
+    <div class="columns">
+      <div>
+        <h3>Find</h3>
+        <p>Start at the last triangle. If the new point is on the other side of one of its sides, cross this side, and repeat. The way is short if the points come in a good order. This code follows a <a href="../morton/">Hilbert curve</a>, in several rounds that each take a random part of the points.</p>
+      </div>
+      <div>
+        <h3>Remove</h3>
+        <p>The triangle with the point has to go. Look at its neighbors, then at their neighbors, and stop where the circle does not contain the point. The triangles that go always form one piece without holes, and the new point sees all of its border.</p>
+      </div>
+      <div>
+        <h3>Connect</h3>
+        <p>Each side of the border makes a new triangle with the point. If the point is inside of a triangle, there are always two more new triangles than old ones, so the program can use the old places in memory again.</p>
+      </div>
+    </div>
+    <p>On average, a point changes only a few triangles, however many there are. A test with 8000 random points counts about four triangles on the way and four that go for each point. So a program can do 10,000 points in a few milliseconds.</p>
+
+    <h3>A point far away</h3>
+    <p>A new point can also be outside of all triangles. To avoid a second set of rules, each side of the border has a triangle on its outer side whose third corner is infinitely far away. Its circle is so large that it is a straight line. The new point is in this circle if it sees the side.</p>
+
+    <h3>Signs that are always right</h3>
+    <p>The algorithm asks two questions: is a point to the left of a line, and is it inside of a circle? Both answers are the sign of a <dfn>determinant</dfn>, a sum of products:</p>
+    <div class="formulas explained">
+      <div class="formula">(<var>a<sub>x</sub></var> − <var>c<sub>x</sub></var>)(<var>b<sub>y</sub></var> − <var>c<sub>y</sub></var>) − (<var>a<sub>y</sub></var> − <var>c<sub>y</sub></var>)(<var>b<sub>x</sub></var> − <var>c<sub>x</sub></var>)</div>
+      <div>positive if <var>c</var> is to the left of the line from <var>a</var> to <var>b</var></div>
+    </div>
+    <p>If the points are almost on one line, the result is almost zero, and rounding can give it the wrong sign. One wrong sign can be enough to make triangles that overlap, or a search that never ends. So the code computes a limit for the rounding error, too. If the result is not larger than the limit, it computes the sum again without any rounding, as a list of numbers that are added exactly. This is the method of Shewchuk. A grid, or many points on one circle, needs the exact sum often. Random points almost never do. The page about <a href="../exact-cutting/">exact cutting</a> uses the same idea in 3D.</p>
+
+    <h3>Even points</h3>
+    <p>Moving each point to the middle of its cell is Lloyd’s method. Each step makes the mean squared distance from all places to their nearest point smaller. <a href="../kmeans/">K-means</a> does the same with groups of data.</p>
+
+    <h3>Where it is used</h3>
+    <p>Delaunay triangles make maps of heights from single measurements, and they fill flat parts with triangles for <a href="../fem/">finite elements</a>. In 3D, the same rule with spheres gives tetrahedra. The page about <a href="../tetrahedra/">tetrahedra</a> uses a grid instead. To make the triangles of a surface even, see <a href="../remesh/">even triangles</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::shapes::delaunay</code> with <code>Triangulation</code>, its methods <code>new</code>, <code>insert</code>, <code>flip_next</code> and <code>cells</code>, and <code>even_out</code>. The two questions are <code>turn</code> and <code>in_circle</code> in <code>algorithms::shapes::predicates</code></p>
+    <ul class="sources">
+      <li>J. R. Shewchuk, <a href="https://people.eecs.berkeley.edu/%7ejrs/meshpapers/delnotes.pdf">Lecture notes on Delaunay mesh generation</a>, 2012, with the proofs in chapter 2 and the algorithms in chapter 3</li>
+      <li>J. R. Shewchuk, <a href="https://www.cs.cmu.edu/~quake/robust.html">Adaptive precision floating-point arithmetic and fast robust geometric predicates</a>, 1997, for signs without rounding</li>
+      <li>A. Bowyer, <a href="https://doi.org/10.1093/comjnl/24.2.162">Computing Dirichlet tessellations</a>, 1981</li>
+      <li>S. Lloyd, <a href="https://doi.org/10.1109/TIT.1982.1056489">Least squares quantization in PCM</a>, 1982</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

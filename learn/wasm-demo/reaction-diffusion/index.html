@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fields and waves: Spots and stripes</title>
+  <meta name="description" content="Two substances react and spread, and spots, stripes or coral grow. Paint into the dish, find patterns on a map of two numbers, and see what keeps them alive.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Fields and waves: Spots and stripes</h1>
+  <p class="subtitle">How can a leopard get its spots if no cell knows where the others are? <a href="../../index.html#fields">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The dish</div>
+    <h2><span class="badge">1</span> Grow a pattern</h2>
+    <p>Two substances, U and V, are in a flat dish. Both spread, and where they meet, V turns U into more V. From above, fresh U flows into the dish, and a part of everything flows out. No rule says anything about spots or stripes. Paint V into the dish, or pick another pattern.</p>
+    <p>Only three numbers are different between all these patterns. <dfn>Feed</dfn> says how fast fresh U comes in, and <dfn>kill</dfn> how fast V is removed on top of that. The small picture is a map: each of its places has its own feed and kill, and grows its own pattern. Drag the dot on it, and the large dish gets the settings of that place. The rings mark the patterns with a name.</p>
+    <div class="demo" data-demo="reaction-diffusion"></div>
+    <p>The third number says how much faster U spreads. Set it to “as fast as V” and press “New start”. No pattern with a name survives that.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One place</div>
+    <h2><span class="badge">2</span> Why a drop splits</h2>
+    <p>The dashed line cuts through a small dish, and the curves show how much U and V there is along it. Press “Start again” and watch the middle of the drop. V uses up more U than the feed brings, so the rest has to come in from the outside. The least of it gets to the middle. There V starves, and the drop splits in two.</p>
+    <p>The bars show everything that changes the place with the dot. Wait until the dish is full and look at a light spot. Each bar is still there, but together they are nearly zero. The pattern stands still like a waterfall: its shape stays while the water moves.</p>
+    <div class="demo" data-demo="reaction-diffusion-place"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two equations</h2>
+    <p>The model is from Gray and Scott. One V needs a second V to turn a U into another V: U + 2V → 3V. So the reaction is as fast as <i>u v</i>², where <i>u</i> and <i>v</i> are the amounts at a place. Without V nothing happens, and with a little V hardly anything does.</p>
+    <div class="formulas explained">
+      <div class="formula">∂<i>u</i>/∂<i>t</i> = <i>D<sub>u</sub></i> Δ<i>u</i> − <i>u v</i>² + <i>F</i> (1 − <i>u</i>)</div>
+      <div>U spreads, reacts, and is fed until there is as much as outside, which is 1.</div>
+      <div class="formula">∂<i>v</i>/∂<i>t</i> = <i>D<sub>v</sub></i> Δ<i>v</i> + <i>u v</i>² − (<i>F</i> + <i>k</i>) <i>v</i></div>
+      <div>V spreads, grows by the reaction, and leaves.</div>
+    </div>
+    <p>Δ is the Laplacian. On a grid, it is the sum of the four neighbors minus four times the place itself, as on the page about <a href="../diffusion/">heat</a>. The code takes many short steps and adds all changes to the old values. A cell at the edge has its neighbor at the opposite edge, so the dish has no border. A frame of cells around the grid holds copies of the opposite edges, and the loop over the cells needs no special case.</p>
+    <p>If V gets very dense, a step could take more U than there is. The code limits the reaction, so that U stays between 0 and 1 for all settings of the sliders.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Turing's idea</div>
+    <h2><span class="badge">4</span> A pattern out of nothing</h2>
+    <p>Spreading makes everything even. That is why the idea that Alan Turing published in 1952 was a surprise: two substances that react can become uneven <em>because</em> they spread. One of them has to stay close to where it is made and help itself. The other one has to be fast and hold it back.</p>
+    <p>Here V is the slow one, and it helps itself through the reaction. A place with a little more V uses up more U. U is fast, so it flows there from far around, and all these neighbors now have less. V grows at the first place and dies next to it. Only spots at the right distance can live, and this distance becomes the width of the stripes.</p>
+    <p>Pick “From an even mix” to see this case. The dish starts with the same mix everywhere, and tiny differences by chance are enough. With these settings, waves of 9 cells grow fastest, and waves of 24 cells fade away. If you set both speeds equal, all differences fade.</p>
+    <p>The other patterns above need more help. A dish with only U is always stable, so nothing happens until you put in a drop that is large enough. Pearson found his patterns that way in 1993, and he counted twelve kinds on his map.</p>
+    <p>Turing had growing animals in mind. Whether a leopard really gets its spots this way is hard to show, because one has to find both substances.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::fields::reaction_diffusion</code> with <code>Dish::step</code> for both equations, <code>Dish::set_map</code> for the map, <code>Dish::changes</code> for the bars, <code>even_mixes</code> for the mixes that stay as they are, and <code>growth</code> for how fast a wave of some length grows</p>
+    <ul class="sources">
+      <li>J. E. Pearson, <a href="https://arxiv.org/abs/patt-sol/9304003">Complex Patterns in a Simple System</a>, Science 261, 1993, with the equations, the start and the map</li>
+      <li>P. Gray and S. K. Scott, <a href="https://doi.org/10.1016/0009-2509(84)87017-7">Autocatalytic reactions in the isothermal, continuous stirred tank reactor</a>, Chemical Engineering Science 39, 1984</li>
+      <li>A. M. Turing, <a href="https://doi.org/10.1098/rstb.1952.0012">The Chemical Basis of Morphogenesis</a>, Philosophical Transactions of the Royal Society B 237, 1952</li>
+      <li>R. Munafo, <a href="https://www.mrob.com/pub/comp/xmorphia/index.html">Reaction-Diffusion by the Gray-Scott Model</a>, a large map with photos and films of the patterns</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

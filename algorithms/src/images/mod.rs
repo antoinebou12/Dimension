@@ -1,8 +1,11 @@
 //! Compression, filters and edges of images, and pictures that come from numbers alone.
 
+pub mod blue_noise;
+pub mod curl_noise;
 pub mod edges;
 pub mod erosion;
 pub mod filters;
 pub mod jpeg;
 pub mod noise;
 pub mod picture;
+pub mod tiles;

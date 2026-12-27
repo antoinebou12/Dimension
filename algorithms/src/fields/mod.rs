@@ -8,5 +8,6 @@ pub mod lines;
 pub mod magnetic;
 pub mod magnets;
 pub mod multigrid;
+pub mod reaction_diffusion;
 mod vector;
 pub mod waves;

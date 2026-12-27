@@ -1,6 +1,6 @@
 use algorithms::images::noise::{
-    NoiseKind, Recipe, layers, line_noise, noise, perlin_noise, ridges, simplex_noise, value_noise,
-    worley_noise,
+    NoiseKind, Recipe, billows, block_noise, layers, line_noise, noise, perlin_noise, ridges,
+    simplex_noise, stripe_noise, value_noise, worley_noise,
 };
 
 /// Places all over the plane, on both sides of zero.
@@ -27,6 +27,8 @@ fn each_noise_fills_its_range_and_never_leaves_it() {
         ("perlin", range(|x, y| perlin_noise(x, y, 1)), -1.0),
         ("simplex", range(|x, y| simplex_noise(x, y, 1)), -1.0),
         ("ridges", range(|x, y| ridges(x, y, 1, 1, 0.5)), 0.0),
+        ("billows", range(|x, y| billows(x, y, 1, 1, 0.5)), 0.0),
+        ("stripes", range(|x, y| stripe_noise(x, y, 1, 0.3)), -1.0),
     ] {
         let size = 1.0 - lowest;
         assert!(
@@ -47,6 +49,12 @@ fn each_noise_fills_its_range_and_never_leaves_it() {
         NoiseKind::Layers,
         NoiseKind::Ridges,
         NoiseKind::Warped,
+        NoiseKind::Snow,
+        NoiseKind::Billows,
+        NoiseKind::Marble,
+        NoiseKind::Wood,
+        NoiseKind::Blocks,
+        NoiseKind::Stripes,
     ] {
         let recipe = Recipe {
             kind,
@@ -78,6 +86,9 @@ fn noise_has_no_jumps() {
             simplex_noise,
             |x, y, s| worley_noise(x, y, s).0,
             |x, y, s| worley_noise(x, y, s).1,
+            |x, y, s| block_noise(x, y, s).0,
+            |x, y, s| block_noise(x, y, s).1,
+            |x, y, s| 0.4 * stripe_noise(x, y, s, 0.5),
         ] {
             // Also across the lines of the grid, where the corners change.
             for (x, y) in [
@@ -109,6 +120,42 @@ fn cells_have_the_two_closest_points() {
             );
         }
     }
+}
+
+#[test]
+fn blocks_measure_the_larger_direction() {
+    // The larger direction is at most the straight distance, and at least that divided by √2.
+    for (x, y) in places().take(5000) {
+        let (straight, block) = (worley_noise(x, y, 4), block_noise(x, y, 4));
+        assert!(block.0 <= straight.0 && straight.0 <= 2f64.sqrt() * block.0 + 1e-12);
+        assert!(block.0 <= block.1 && block.1 <= 1.5);
+    }
+}
+
+#[test]
+fn stripes_keep_their_direction_and_their_usual_size() {
+    // Without a mix of directions, the picture changes much faster across the stripes.
+    let change = |mix: f64, way: f64| {
+        let (dx, dy) = (0.01 * way.cos(), 0.01 * way.sin());
+        let step =
+            |(x, y): (f64, f64)| stripe_noise(x + dx, y + dy, 2, mix) - stripe_noise(x, y, 2, mix);
+        places()
+            .take(20_000)
+            .map(|p| step(p).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    let (across, along) = (0.5, 0.5 + std::f64::consts::FRAC_PI_2);
+    assert!(change(0.0, across) > 5.0 * change(0.0, along));
+    let even = change(1.0, across) / change(1.0, along);
+    assert!((0.9..1.1).contains(&even), "{even}");
+    // The formula for the usual size: half of the largest value, apart from what is cut off.
+    let squares = places().map(|(x, y)| stripe_noise(x, y, 2, 0.4).powi(2));
+    let usual = (squares.sum::<f64>() / places().count() as f64).sqrt();
+    assert!((0.46..0.5).contains(&usual), "{usual}");
+    let cut_off = places().filter(|&(x, y)| stripe_noise(x, y, 2, 0.4).abs() == 1.0);
+    let part = cut_off.count() as f64 / places().count() as f64;
+    assert!((0.03..0.06).contains(&part), "{part}");
 }
 
 #[test]

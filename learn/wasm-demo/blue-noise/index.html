@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signals and noise: Blue noise</title>
+  <meta name="description" content="Points that are random but evenly spread, the waves inside of them, and how to draw a photo with black and white dots only.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Signals and noise: Blue noise</h1>
+  <p class="subtitle">How do you spread points so that they look random? <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Point by point</div>
+    <h2><span class="badge">1</span> Every point needs its space</h2>
+    <p>Throw points into a square by chance, and you get clumps and holes. Put them on a grid, and everybody sees the rows. Trees in a forest or the cells in your eye do neither. They stand at random, but never too close to each other.</p>
+    <p>The program picks an active point, drawn in orange, and tries places in the ring around it. The first one that is far enough from all others becomes a new point. After 30 tries without success, the point is finished and loses its color. What leaves the square on one side comes back on the other.</p>
+    <div class="demo" data-demo="blue-darts"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Why blue?</div>
+    <h2><span class="badge">2</span> No long waves</h2>
+    <p>Every pattern of points can be split into waves, just like a sound. The right picture shows how strong each wave is. Long waves are in the middle, and short ones are at the edge. Points by chance have all of them, like white light.</p>
+    <p>Blue noise has nothing in the middle. A long wave would mean that one half of the square is fuller than the other, and that never happens. Only short waves are left, and light with short waves is blue.</p>
+    <div class="demo" data-demo="blue-waves"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Use it</div>
+    <h2><span class="badge">3</span> A photo with two colors</h2>
+    <p>A newspaper has only black ink and white paper, but it prints photos. The trick is called <dfn>dithering</dfn>: more dots make a darker gray. Each pixel has a limit. If the picture is brighter than that, the pixel is white, otherwise it is black. All depends on where the limits come from.</p>
+    <p>Compare the ways, and look at the sky. Left of the orange line is the original. The number tells how far the shades are off if you look from a distance. Games use tiles like the one on the right for shadows, fog and light, because one look into a small tile costs almost nothing.</p>
+    <div class="demo" data-demo="blue-dither"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A grid that finds neighbors</h2>
+    <p>To place a point, the program must know whether another one is too close. It would be slow to ask all of them. So it lays a grid over the square, with cells that are so small that only one point fits into each. The diagonal of a cell is the smallest distance <var>r</var>, so its side is <var>r</var>/√2. Then 25 cells hold every point that could be too close, no matter how many points there are.</p>
+    <div class="explained">
+      <span>1. Pick any active point.</span><span>At the start there is only one.</span>
+      <span>2. Try up to 30 places between <var>r</var> and 2<var>r</var> away from it.</span><span>A closer place is never free, and a much farther one could leave a hole.</span>
+      <span>3. Take the first free one. It is active as well.</span><span>If there is none, the old point is finished.</span>
+      <span>4. Go on until no point is active.</span><span>Each step makes one new point or finishes one.</span>
+    </div>
+
+    <h3>The tile of limits</h3>
+    <p>The tile has 64 × 64 pixels, and each has its place in an order. The first pixels are the first to turn white when the picture gets brighter. Any part of the order has to be spread evenly, for dark, medium and bright shades alike. The <dfn>void-and-cluster</dfn> method finds such an order. It keeps track of how crowded every place is, with a small bell curve around each pixel that is taken. The next pixel in the order always goes into the largest hole.</p>
+    <p>That takes a moment, but only once. Later, many pixels can look up their limits at the same time.</p>
+
+    <h3>What is left out</h3>
+    <p>The method with 30 tries leaves small gaps where another point would fit. There are ways to find all of them, and others move the points to get an even cleaner ring. For animations, there are tiles with a third direction, so that the dots also change evenly in time. The sound of blue noise is on the page about the <a href="../noise-colors/">colors of noise</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::blue_noise</code> with <code>Darts</code>, <code>waves</code>, <code>rings</code>, <code>mask</code>, <code>dither</code> and <code>blurred_error</code></p>
+    <ul class="sources">
+      <li>R. Bridson, <a href="https://doi.org/10.1145/1278780.1278807">Fast Poisson disk sampling in arbitrary dimensions</a>, 2007, one page long</li>
+      <li>R. A. Ulichney, <a href="https://doi.org/10.1117/12.152707">Void-and-cluster method for dither array generation</a>, 1993</li>
+      <li>J. I. Yellott, <a href="https://doi.org/10.1126/science.6867716">Spectral consequences of photoreceptor sampling in the rhesus retina</a>, 1983, about the cells in the eye</li>
+      <li>A. Wolfe and others, <a href="https://arxiv.org/abs/2112.09629">Scalar spatiotemporal blue noise masks</a>, 2021, for animations</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
