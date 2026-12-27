@@ -22,6 +22,14 @@ fn largest<'a>(numbers: impl IntoIterator<Item = &'a f32>) -> f32 {
     numbers.into_iter().fold(0.0, more)
 }
 
+/// Checks that moving water has calmed down after its last push. The fastest drop is a matter of
+/// luck, because splashes are chaotic. The typical speed (root mean square) is not.
+fn assert_calm(velocities: &[[f32; 2]]) {
+    let squares: f32 = velocities.iter().map(|[x, y]| x * x + y * y).sum();
+    let typical = (squares / velocities.len() as f32).sqrt();
+    assert!(typical < 1.5, "still at {typical} m/s");
+}
+
 #[test]
 fn cloth_survives_the_wind_and_a_hand_that_jumps() {
     for (substeps, iterations) in [(1, 1), (1, 30), (30, 1)] {
@@ -150,13 +158,12 @@ fn particles_survive_every_choice_and_a_hand_in_the_water() {
                     |x: &[f32; 2]| (0.0..=1.8).contains(&x[0]) && (0.0..=1.2).contains(&x[1]);
                 assert!(water.positions.iter().all(inside));
                 let speed = largest(water.velocities.as_flattened());
-                // Without the hand, the water calms down again.
-                let limit = if i < 199 { 25.0 } else { 5.0 };
                 assert!(
-                    speed < limit,
+                    speed < 25.0,
                     "{rounds} {spread} {cohesion} {viscosity} {i} {speed}"
                 );
             }
+            assert_calm(&water.velocities);
         }
     }
 }
@@ -178,8 +185,8 @@ fn flip_survives_one_round_and_a_hand_in_the_water() {
             let inside = |x: &[f32; 2]| (0.0..=2.1).contains(&x[0]) && (0.0..=1.6).contains(&x[1]);
             assert!(water.positions.iter().all(inside));
             let speed = largest(water.velocities.as_flattened());
-            let limit = if i < 399 { 20.0 } else { 3.0 };
-            assert!(speed < limit, "{flip} {firmness} {rounds} {i} {speed}");
+            assert!(speed < 20.0, "{flip} {firmness} {rounds} {i} {speed}");
         }
+        assert_calm(&water.velocities);
     }
 }
