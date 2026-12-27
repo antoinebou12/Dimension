@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Grain size</title>
+  <meta name="description" content="Large grains rise in a shaken box, small ones fill the gaps, and the width of a hole counts in grains. What the size of grains does, and what it costs to simulate them.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Grain size</h1>
+  <p class="subtitle">Why do the large nuts end up on top? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Shaking</div>
+    <h2><span class="badge">1</span> The large ones go up</h2>
+    <p>Five large grains start at the bottom of a box, below hundreds of small ones. Then the box shakes up and down. All grains have the same material, so the large ones are heavier. They rise anyway. This is the <dfn>Brazil nut effect</dfn>, and you find it in a bag of mixed nuts.</p>
+    <p>Look at the colors of the small grains. They show where each one started. In the middle they go up, and along the walls they go down in a narrow stream. Now set the friction of the walls to 0 and start again. The stream is gone, and the large grains need much longer.</p>
+    <div class="demo" data-demo="grain-size"></div>
+  </section>
+
+  <section id="packing" class="section graph-section">
+    <div class="section-title">Filling</div>
+    <h2><span class="badge">2</span> Small ones fill the gaps</h2>
+    <p>However you pour grains of one size, some space stays empty between them. Grains that are small enough fit into it. So a mixture can be denser than either size alone. Concrete uses this, with sand between its stones.</p>
+    <p>Choose the share of the small grains and wait until the box is at rest. The result appears as a dot in the chart. Look for the densest mixture, and compare the three sizes.</p>
+    <div class="demo" data-demo="grain-size-packing"></div>
+  </section>
+
+  <section id="silo" class="section graph-section">
+    <div class="section-title">Flow</div>
+    <h2><span class="badge">3</span> A hole is as wide as its grains let it be</h2>
+    <p>Keep the hole of this silo as it is, and change only the width of the grains. Larger grains come out more slowly, and very large ones block the hole.</p>
+    <p>Then look at the lower chart. It shows how much work each size is for the computer. This is the reason why nobody simulates a silo of real sand grain by grain, and why the upper chart matters: it shows how wrong larger grains are.</p>
+    <div class="demo" data-demo="grain-size-silo"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Size counts in grains</h2>
+    <p>Between two grains acts the same law as on the page <a href="../dem/">Grains</a>. Nothing in it says that large grains should rise, or that a hole should feel narrower. All of this comes from geometry and from many contacts.</p>
+    <h3>Why do large grains rise?</h3>
+    <p>There are two explanations, and both happen. Which one wins depends on the box and on the shaking.</p>
+    <div class="columns">
+      <div>
+        <h3>Gaps</h3>
+        <p>In each jump, the pile opens a little. Small gaps appear below a large grain more often than large ones. A small grain can fall into them, but a large one has to wait for a large gap. So small grains slip below large ones, and the way back is closed. Rosato and others brought a large grain to the top this way in a simulation in 1987.</p>
+      </div>
+      <div>
+        <h3>Streams</h3>
+        <p>Rough walls drag the grains beside them down when the box shakes. The rest has to rise in the middle. This <dfn>convection</dfn> carries large and small grains up alike. But the stream at the walls is only a few small grains wide, so a large one does not fit into it and stays on top. Knight, Jaeger and Nagel saw this in 1993 with glass beads.</p>
+      </div>
+      <div>
+        <h3>In this box</h3>
+        <p>With rough walls, the average of the large grains reaches the upper half after 4 to 6 seconds. With smooth walls, the average is still in the lower half after 40 seconds. So here the stream does most of the work. It also takes a large grain down again from time to time, because the box is narrow.</p>
+      </div>
+    </div>
+    <p>The air between the grains, their density and their shape matter too. In 2001, Möbius and others found that a large grain can rise faster or slower depending on its density, and that this effect goes away without air. The simulation has no air.</p>
+    <h3>How dense is a mixture?</h3>
+    <p>Start with large grains only and add small ones. As long as they fit into the gaps, the box does not get fuller, only denser. When all gaps are full, more small grains push the large ones apart. Now it is better to see it the other way round: each large grain replaces a piece of the small ones with their gaps by a solid piece. The dashed line shows both rules for endlessly small grains. Real small grains leave gaps next to the large ones, so the peak is lower. Grains that are only half as large do not fit into any gap. They even make the box looser, because they disturb the honeycomb that equal grains form in one layer. In space, experiments with steel balls needed a ratio of about seven for a dense mixture.</p>
+    <h3>How much comes out of a hole?</h3>
+    <p>Water runs out faster when the tank is fuller. Grains do not care, because the walls carry most of their weight. Just above the hole they fall freely from an arch, which is about as high as the hole is wide. So their speed grows with the square root of the width. <dfn>Beverloo</dfn>, Leniger and van de Velde found in 1961 that the hole also seems narrower than it is, because a grain cannot pass closer to the edge than its own radius. For a slit or a flat silo like this one, the law reads</p>
+    <div class="formulas explained">
+      <div class="formula">flow = C · √g · (D − k·d)<sup>1.5</sup></div><div>D is the width of the hole and d that of a grain</div>
+      <div class="formula">C = 1.03, k = 1.82</div><div>fit to the 14 runs in the chart, which it meets within 5&nbsp;%</div>
+    </div>
+    <p>For a round hole in space, the exponent is 2.5. Do not read too much into k. The radius alone would give 1, and our soft grains in a flat silo give more. From the same measurements, Mankoc and others got values from 1 to about 3, depending on which holes they used for the fit.</p>
+    <h3>What does a grain cost?</h3>
+    <p>Half the width means four times as many grains in one layer, and eight times as many in a full box. Smaller grains are also lighter, so they swing faster on their contacts, and each step must be half as long. Together this is 8 times the work in one layer and 16 times in a full box. A box of 30 cm with grains of 1 mm takes about 2 · 10<sup>12</sup> moves for each second.</p>
+    <p>So simulations often use fewer and larger grains, which is called <dfn>coarse graining</dfn>. Some things stay right and others do not:</p>
+    <div class="columns">
+      <div>
+        <h3>What stays right</h3>
+        <p>If density and stiffness of the material stay the same, the law of Hertz scales by itself: the pressure in the pile and the part of a grain that is pressed in do not change. The density of the pile, the slope of a heap and the flow through wide openings hardly depend on the size, as long as everything is many grains wide.</p>
+      </div>
+      <div>
+        <h3>What does not</h3>
+        <p>Everything that is only a few grains wide: narrow holes, thin layers, the stream along a wall, and mixing. Rolling friction and sticky forces need other values for larger grains. In a hole of 8 cm, grains of 13 mm instead of 6 mm let 29&nbsp;% less through.</p>
+      </div>
+      <div>
+        <h3>How to choose</h3>
+        <p>Make the narrowest place at least ten grains wide if you can. Run the case with two sizes, and look at what changes. Sometimes a small repair helps: a hole that is wider by k times the difference of the sizes lets the right amount through.</p>
+      </div>
+    </div>
+    <p>The grains here are balls whose middles stay in one plane, and they are as soft as weak rubber. Round grains roll easily, see <a href="../rolling/">Rolling friction</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::grain_size</code> with <code>ShakenBox</code>, <code>FilledBox</code> and <code>Silo</code> for the experiments, <code>best_density</code> for the ideal mixture, <code>Beverloo</code> for the law and its fit, and <code>Work</code> for the costs. The runs in the charts take minutes, so they were made before with <code>measure_flow</code> and <code>measure_density</code>. A test can make them again.</p>
+    <ul class="sources">
+      <li>A. Rosato, K. J. Strandburg, F. Prinz, R. H. Swendsen, <a href="https://doi.org/10.1103/PhysRevLett.58.1038">Why the Brazil nuts are on top</a>, 1987</li>
+      <li>J. B. Knight, H. M. Jaeger, S. R. Nagel, <a href="https://doi.org/10.1103/PhysRevLett.70.3728">Vibration-induced size separation in granular media: the convection connection</a>, 1993</li>
+      <li>M. E. Möbius, B. E. Lauderdale, S. R. Nagel, H. M. Jaeger, <a href="https://doi.org/10.1038/35104697">Size separation of granular particles</a>, 2001, about density and air</li>
+      <li>W. A. Beverloo, H. A. Leniger, J. van de Velde, <a href="https://doi.org/10.1016/0009-2509(61)85030-6">The flow of granular solids through orifices</a>, 1961, and C. Mankoc and others, <a href="https://arxiv.org/abs/0707.4550">The flow rate of granular materials through an orifice</a>, 2007, about its limits</li>
+      <li>R. K. McGeary, <a href="https://doi.org/10.1111/j.1151-2916.1961.tb13716.x">Mechanical packing of spherical particles</a>, 1961, for the steel balls</li>
+      <li>C. Bierwisch, T. Kraft, H. Riedel, M. Moseler, <a href="https://doi.org/10.1016/j.jmps.2008.10.006">Three-dimensional discrete element models for the granular statics and dynamics of powders in cavity filling</a>, 2009, for coarse graining</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

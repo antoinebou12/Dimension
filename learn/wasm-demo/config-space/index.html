@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: Space of angles</title>
+  <meta name="description" content="A robot arm as a single point on a map of its angles. Watch two trees find a way around obstacles, make the way shorter, and carry a glass of water without spilling.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: Space of angles</h1>
+  <p class="subtitle">How does an arm find a way around a table? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Two pictures of one pose</div>
+    <h2><span class="badge">1</span> The arm becomes a dot</h2>
+    <p>An arm is long, it bends, and every part of it can bump into something. But if you know its two angles, you know everything about its pose. So draw the angles as a dot on a map: the shoulder from left to right, the elbow from bottom to top. This map is the <dfn>configuration space</dfn>, and here simply the space of angles.</p>
+    <p>Drag the hand on the left, or the dot on the right. The colored regions are all poses in which the arm touches the obstacle with the same letter. Then move an obstacle, and watch how a small round thing turns into a large bent region. The gray dot is the second way to reach the same place, with the elbow on the other side.</p>
+    <div class="demo" data-demo="config-space"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Finding a way</div>
+    <h2><span class="badge">2</span> Two trees grow until they meet</h2>
+    <p>A motion of the arm is a line on the map, and a good motion is a line that stays out of the colored regions. A method called <dfn>RRT-Connect</dfn> finds one. It grows a tree of poses from the start and another one from the goal. In each round, it draws a random pose, and one tree takes a step towards it. Then the other tree walks towards the new pose as far as it can.</p>
+    <p>Watch the trees, and then give it some tries of a shortcut. The planner never sees the map. It only asks for one pose after the other whether the arm would touch something, so you may as well hide it. Drag the start, the goal or an obstacle for another problem.</p>
+    <div class="demo" data-demo="config-space-tree"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A task with a rule</div>
+    <h2><span class="badge">3</span> Do not spill the water</h2>
+    <p>Now the arm has three joints and carries a glass. Without a rule, the planner turns the hand as it likes, and the water runs out. With the rule, the glass has to be upright all the way, and not only at both ends. Compare the two lines in the chart.</p>
+    <p>The right picture shows the space of all three angles. Random poses almost never obey the rule. Pull the slider from 0% to 100% to see how each random pose moves to the closest pose that does. All of these together form a surface, and both trees have to stay on it. On the rail, the surface is curved. Drag the right picture to look at it from the side.</p>
+    <div class="demo" data-demo="config-space-glass"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Ask for points, not for shapes</h2>
+    <h3>Does the arm touch something?</h3>
+    <p>Each bone is a line with a thickness, a <dfn>capsule</dfn>. The program computes the distance from this line to every circle and box. If it is larger than half the thickness, the pose is free. For two angles you can try all poses and draw the map, as in the first demo. With 100 steps for each angle, an arm with six joints has 100<sup>6</sup> poses, a million millions. So nobody draws that map.</p>
+
+    <h3>Is the way between two poses free?</h3>
+    <p>Looking at a few poses in between could miss something thin. The program uses a safe rule instead. If the shoulder turns by <var>α</var> and the elbow by <var>β</var>, no point of the arm moves farther than this:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>α</var> · (<var>l</var><sub>1</sub> + <var>l</var><sub>2</sub>) + <var>β</var> · <var>l</var><sub>2</sub></div>
+      <div>with the angles in radians and the lengths <var>l</var><sub>1</sub> and <var>l</var><sub>2</sub> of the bones</div>
+    </div>
+    <p>If the arm has more free space than half of that in the middle of the way, the whole way is free. If not, the program cuts the way into two halves and asks for each of them.</p>
+
+    <h3>RRT-Connect</h3>
+<pre>repeat:
+  random = any pose
+  near   = pose of tree A that is closest to random
+  new    = one step from near towards random
+  if the way from near to new is free:
+    add new to tree A
+    let tree B walk towards new, step by step
+    if tree B arrives: done
+  swap A and B</pre>
+    <p>RRT stands for rapidly exploring random tree. Large empty regions contain most of the random poses, so that is where the trees grow. If there is a way, the chance to find it gets closer to 1 with every round. But if there is none, the method never knows. The way that it finds is not the shortest, and shortcuts only remove detours. If the map is small enough for a grid, <a href="../astar/">A*</a> finds the shortest way on it.</p>
+
+    <h3>Staying on the rule</h3>
+    <p>A rule is a function that is 0 where all is well. For the upright glass, it is the sum of the three angles, and for the rail, the height of the hand minus the height of the rail. After each step, <dfn>Newton's method</dfn> moves the new pose back to where the function is 0:</p>
+    <div class="formulas explained">
+      <div class="formula"><b>q</b> ← <b>q</b> − <span class="fraction"><span><b>J</b><sup>T</sup> <var>e</var></span><span><b>J J</b><sup>T</sup></span></span></div>
+      <div>Here, <b>q</b> are the angles, <var>e</var> is the error, and <b>J</b> tells how much each angle changes the error.</div>
+    </div>
+    <p>Two or three rounds are usually enough. For the glass, one is enough, because its surface is flat. If the moved pose ends too far from the old one, or if it makes no progress, the tree does not take it. The same formula moves a hand to a target on the page about <a href="../ik/">inverse kinematics</a>.</p>
+
+    <h3>What is missing</h3>
+    <p>The planner knows angles, but no speeds. It does not care how fast the motors can turn the arm around a corner. Making a path smooth and fast is another task: see <a href="../trajectory/">trajectory optimization</a>. And the water here only knows the tilt of the glass. Real water also spills if you carry it too quickly.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::planning</code> with <code>World::clearance</code>, <code>World::way_is_free</code>, <code>Planner::grow</code>, <code>World::shorten</code> and <code>World::project</code></p>
+    <ul class="sources">
+      <li>S. LaValle, <a href="https://lavalle.pl/planning/">Planning Algorithms</a>, 2006, free online, chapter 4 about the space of angles and 5 about random trees</li>
+      <li>J. Kuffner and S. LaValle, <a href="https://doi.org/10.1109/ROBOT.2000.844730">RRT-Connect: An Efficient Approach to Single-Query Path Planning</a>, 2000</li>
+      <li>D. Berenson, S. Srinivasa, D. Ferguson and J. Kuffner, <a href="https://ri.cmu.edu/publications/manipulation-planning-on-constraint-manifolds">Manipulation Planning on Constraint Manifolds</a>, 2009, for the rule and the way back to its surface</li>
+      <li>K. Lynch and F. Park, <a href="https://hades.mech.northwestern.edu/index.php/Modern_Robotics">Modern Robotics</a>, 2017, free as a PDF, chapter 10 about motion planning</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

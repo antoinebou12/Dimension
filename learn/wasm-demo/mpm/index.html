@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: MPM</title>
+  <meta name="description" content="Jelly, snow, sand and toothpaste with one method: the material point method, step by step, in plain Rust.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: MPM</h1>
+  <p class="subtitle">How can one program move jelly, snow and sand? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One method</div>
+    <h2><span class="badge">1</span> Same program, other rule</h2>
+    <p>MPM is short for <dfn>material point method</dfn>. The material is cut into small pieces, the points. All of them follow the same steps. Only one short rule is different: how hard a piece pushes back when it is pressed, pulled or sheared. Drag the pointer through the box to push things around.</p>
+    <div class="demo" data-demo="mpm"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">2</span> Write, move, read</h2>
+    <p>The points never look at each other. They write what they carry onto a grid, the grid does the physics, and they read the result. Here the grid is very coarse and the jelly very soft, so that you can follow one step. Click on a point to mark it.</p>
+    <div class="demo" data-demo="mpm-step"></div>
+    <div class="formulas explained">
+      <div class="formula">mass<sub>node</sub> = Σ share · mass</div><div>write: the sum goes over all points around the node</div>
+      <div class="formula">momentum<sub>node</sub> = Σ share · (mass · (speed + change · way) − h · force)</div><div>write: way goes from the point to the node, and h is the length of a step</div>
+      <div class="formula">speed<sub>node</sub> = momentum<sub>node</sub> / mass<sub>node</sub> + h · gravity</div><div>move: then the walls stop what goes into them</div>
+      <div class="formula">speed = Σ share · speed<sub>node</sub></div><div>read: now the sum goes over the nine nodes</div>
+      <div class="formula">change = Σ share · speed<sub>node</sub> · way · 4 / cell²</div><div>read: how the speed differs around the point</div>
+      <div class="formula">place ← place + h · speed, &nbsp; stretch ← (1 + h · change) · stretch</div><div>read: the point moves and remembers its stretch</div>
+    </div>
+    <p>The shares come from a small smooth hill, the same <a href="../b-spline/">B-spline</a> that also draws smooth curves. The nine shares of a point always add up to 100 %. So no mass and no momentum gets lost on the way to the grid and back. <dfn>Change</dfn> means how the speed differs from place to place around the point. It says if the material there gets longer, shorter, or turns.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The rule</div>
+    <h2><span class="badge">3</span> What a piece remembers</h2>
+    <p>Take one single piece and move its sides. The dashed frame is the size that it would go back to. Jelly never forgets its first size. The others let go of a part of the stretch, each in its own way. When the curve on the right makes a loop, some change stays for good.</p>
+    <div class="demo" data-demo="mpm-law"></div>
+    <div class="columns four">
+      <div>
+        <h3>Jelly</h3>
+        <p>The stress depends only on the stretch. All the work of pressing comes back.</p>
+      </div>
+      <div>
+        <h3>Snow</h3>
+        <p>It keeps at most 2.5 % of pressing and 0.75 % of pulling as stretch. The rest changes how hard the snow is.</p>
+      </div>
+      <div>
+        <h3>Sand</h3>
+        <p>Grains only hold by friction. The more they are pressed, the more shear they can carry. Without pressure, nothing holds.</p>
+      </div>
+      <div>
+        <h3>Toothpaste</h3>
+        <p>Shear up to a limit is kept. What is above it flows away, and a large viscosity makes that slow. See <a href="../viscosity/">Viscosity</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Why like this?</div>
+    <h2><span class="badge">4</span> Between grains, grids and meshes</h2>
+    <div class="columns">
+      <div>
+        <h3>Compared to grains</h3>
+        <p>The page <a href="../dem/">Grains</a> computes each contact between two grains. That is exact, but a bucket of sand has millions of them. In MPM, a point stands for many grains, and the rule describes how they behave together.</p>
+      </div>
+      <div>
+        <h3>Compared to a mesh</h3>
+        <p>A mesh of triangles, as on the page <a href="../fem/">Finite elements</a>, is more exact for small changes. But when the material flows or breaks, the triangles get tangled. Here, the grid is new in every step, so it cannot tangle.</p>
+      </div>
+      <div>
+        <h3>Compared to FLIP</h3>
+        <p><a href="../flip/">FLIP water</a> uses the same way to the grid and back. There, the grid finds the pressure of water. In MPM, each point brings its own force, so it can be any material.</p>
+      </div>
+    </div>
+    <h3>The price: short steps</h3>
+    <p>In one step, a node only hears from points that are at most one and a half cells away. So sound must not travel farther than about half a cell in a step. Stiff materials carry sound fast, and need many steps. Real sand would need a hundred times more steps than this page. That is why all materials here are much softer than real ones. Change the stiffness and watch the number of steps.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Limits</div>
+    <h2><span class="badge">5</span> What is left out</h2>
+    <p>The box is flat, so everything is a slice through a very long block. Different materials stick to each other a little, because they share the speed of a node. Water has no surface tension, and it can be squeezed by a few percent. Water also does not get into the gaps between the grains of sand. And the size of a cell matters: cracks and thin threads cannot be thinner than about one cell.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::mpm</code> with <code>Mpm</code>, which has <code>step</code> and its parts: <code>write_grid</code>, <code>move_grid</code> and <code>read_grid</code>. A <code>Material</code> has a <code>Law</code>, and its functions <code>stress</code> and <code>deform</code> are all that differs between the materials. No library is used.</p>
+    <ul class="sources">
+      <li>Hu, Fang, Ge and others, <a href="https://doi.org/10.1145/3197517.3201293">A moving least squares material point method</a>, 2018, for the short way to compute the forces</li>
+      <li>Jiang, Schroeder, Teran and others, <a href="https://doi.org/10.1145/2897826.2927348">The material point method for simulating continuum materials</a>, 2016, a course that explains everything from the start</li>
+      <li>Stomakhin, Schroeder, Chai and others, <a href="https://doi.org/10.1145/2461912.2461948">A material point method for snow simulation</a>, 2013</li>
+      <li>Klár, Gast, Pradhana and others, <a href="https://doi.org/10.1145/2897824.2925906">Drucker-Prager elastoplasticity for sand animation</a>, 2016</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

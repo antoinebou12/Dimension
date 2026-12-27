@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Constraints</title>
+  <meta name="description" content="What a constraint is, from one push on one body to chains and towers: the Jacobian, the effective mass, friction, sequential impulses and warm starting.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Constraints</h1>
+  <p class="subtitle">How does a computer keep solid things together and apart? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One push</div>
+    <h2><span class="badge">1</span> Take away the wrong part of the speed</h2>
+    <p>A <dfn>constraint</dfn> is a rule about where things are. A bead stays on its wire, and a corner stays above the floor. For a program, the rule is a number C. Here C is the distance from the wire, and it has to stay 0. So its speed has to be 0 too.</p>
+    <p>Drag the tip of the arrow to give the bead a speed. One push across the wire takes away the part that is not allowed, and the rest stays. Then look at the two balls, where one push acts on both, and at the box, where the floor can push but not pull.</p>
+    <div class="demo" data-demo="constraints-one"></div>
+  </section>
+
+  <section id="rounds" class="section graph-section">
+    <div class="section-title">Many pushes</div>
+    <h2><span class="badge">2</span> One joint after the other</h2>
+    <p>One push solves one constraint. In a chain, each push also moves the next rod, so the joint before is wrong again. The simplest way out is patience: go through all joints, correct each one, and start over. One pass through all of them is a <dfn>round</dfn>.</p>
+    <p>Go through the steps one by one. The weight pulls at the lowest joint, and the joints above only learn about it from their neighbors. Then make the weight heavier and look at how many rounds the chain needs. The lines next to the bars show the right forces, which come from solving all equations at once.</p>
+    <div class="demo" data-demo="constraints-rounds"></div>
+  </section>
+
+  <section id="motion" class="section graph-section">
+    <div class="section-title">In motion</div>
+    <h2><span class="badge">3</span> A few rounds in each step</h2>
+    <p>A game has no time for a thousand rounds. It does about ten in each step, sixty times per second, and the next step goes on with the pushes of the last one. This is a <dfn>warm start</dfn>. The forces in a chain that hangs still hardly change, so the rounds of many steps add up.</p>
+    <p>Turn the warm start off and look at the joints. Then turn it on again and make the weight heavier, step by step. From 20 rods on, the method gets into trouble. The text below the picture tells what helps.</p>
+    <div class="demo" data-demo="constraints"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From a rule to a force</h2>
+    <p>C depends on the places of the bodies. The <dfn>Jacobian</dfn> J says how fast C changes when a body moves to the right, moves up or turns. So it has three numbers for each body, and J·v is the speed of C. A push λ acts along the same direction, because a rule should not speed things up along the way that it leaves free.</p>
+    <div class="formulas explained">
+      <div class="formula">J · v = 0</div><div>the rule, for speeds</div>
+      <div class="formula">v = v<sub>before</sub> + M<sup>−1</sup> · J<sup>T</sup> · λ</div><div>what a push does to all speeds</div>
+      <div class="formula">λ = −(J · v<sub>before</sub>) / (J · M<sup>−1</sup> · J<sup>T</sup>)</div><div>the push that makes the rule true</div>
+    </div>
+    <p>M holds the masses and the moments of inertia. One divided by J·M<sup>−1</sup>·J<sup>T</sup> is the <dfn>effective mass</dfn>: how heavy the bodies feel at this point and in this direction. A box that is hit at its corner can turn away, so it feels lighter than its whole mass. The push λ is a force times the length of a step. Mathematicians call it a <dfn>Lagrange multiplier</dfn>.</p>
+    <div class="columns">
+      <div>
+        <h3>Contacts</h3>
+        <p>For a contact, C is the gap between two surfaces, and it must not be less than 0. The floor can push but it cannot pull, so λ ≥ 0. If the formula gives a negative push, the program takes 0.</p>
+      </div>
+      <div>
+        <h3>Friction</h3>
+        <p>Friction is a second row that acts along the surface. It wants to stop the sliding, but it may only push up to μ times the push of the contact. See <a href="../friction/">Friction</a> for where this limit comes from.</p>
+      </div>
+      <div>
+        <h3>Limits on the sum</h3>
+        <p>The limits hold for all pushes of a step together and not for each correction. So a later round can take back a part of what an earlier round gave too much. Without this, stacked boxes tremble.</p>
+      </div>
+    </div>
+    <h3>All at once, or in rounds?</h3>
+    <p>Many constraints are one row each, and together they are a system of equations: (J·M<sup>−1</sup>·J<sup>T</sup>)·λ = b. Each entry of the matrix tells how much a push on one joint disturbs another one. For a chain, only neighbors do. Elimination solves this exactly, and for a chain it takes no more steps than there are joints, if it uses the zeros. Baraff showed this for all machines without loops.</p>
+    <p>But “not less than 0” is not an equation. The rounds can handle it, because each row just cuts its own push. Going through the equations one by one is the method of <dfn>Gauss and Seidel</dfn>. With the cut, it is called <dfn>projected Gauss-Seidel</dfn>, and in games also <dfn>sequential impulses</dfn>.</p>
+    <h3>Heavy on light</h3>
+    <p>Rounds get slow when a light body carries a heavy one. The light rod gives way for almost nothing, so its two joints undo each other’s work. With a weight of one rod, the top joint of the chain above is right within 1&nbsp;% after 114 rounds. With 100 rods it takes about 3300. A heavy body at the bottom of a tower is no problem, because it carries the light ones.</p>
+    <p>Exact forces do not cure everything. Each force keeps its direction for a whole step. When a weight of 100 rods swings on a chain, the light rods are pulled so hard that they jump from side to side, even if all equations are solved. Four small steps instead of one stop this.</p>
+    <h3>Gaps</h3>
+    <p>The rules above only look at speeds. Each step is a straight line, but a chain swings on circles, so tiny gaps appear and add up. There are two common repairs. The first asks for a bit of speed that closes the gap, for example a tenth of it in each step. This is the method of <dfn>Baumgarte</dfn>. If the rounds are too few, it can add energy, and the bodies begin to jump. The second treats the constraint as a stiff spring with a damper, and solves it together with everything else. Both can be written as one row with a target speed and a softness:</p>
+    <div class="formulas explained">
+      <div class="formula">J · v + softness · λ = target</div><div>0 and 0 is a hard constraint</div>
+      <div class="formula">softness = 1 / (h · (c + h·k))</div><div>k is the spring, c the damper and h the length of a step</div>
+      <div class="formula">target = −C · k / (c + h·k)</div><div>closes the gap as fast as the spring does</div>
+    </div>
+    <p>Everything on this page works with speeds. The page <a href="../joints/">Joints</a> corrects the places instead, and <a href="../solvers/">Rigid solvers</a> and <a href="../iterations/">Iterations and substeps</a> compare three methods in space, where small steps help more than many rounds.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::constraints</code> with <code>Row</code> for one constraint, <code>correct</code> for one push, <code>touch</code> for the contacts of two boxes, <code>Repair</code> for gaps, and <code>World</code>, which has <code>round</code>, <code>solve_joints</code> and <code>step</code></p>
+    <ul class="sources">
+      <li>D. Baraff, <a href="https://doi.org/10.1145/237170.237226">Linear-time dynamics using Lagrange multipliers</a>, 1996, for the equations and the exact solution of chains</li>
+      <li>E. Catto, <a href="https://box2d.org/files/ErinCatto_IterativeDynamics_GDC2005.pdf">Iterative dynamics with temporal coherence</a>, 2005, for the rounds, the limits and the warm start</li>
+      <li>E. Catto, <a href="https://box2d.org/files/ErinCatto_SoftConstraints_GDC2011.pdf">Soft constraints</a>, 2011, for springs as constraints</li>
+      <li>S. Andrews, K. Erleben, Z. Ferguson, <a href="https://siggraphcontact.github.io/">Contact and friction simulation for computer graphics</a>, 2022, a thorough introduction to all of it</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

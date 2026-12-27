@@ -370,3 +370,93 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 .swatches [aria-pressed="true"] { outline: 3px solid var(--s1); outline-offset: 2px; }
 @media (max-width: 52rem) { .draw-and-grow { grid-template-columns: minmax(0, 1fr); } }
 .stage.photo-low { height: 17rem; }
+
+/* Shaders: a program with the numbers of its lines on the left and their values on the right. */
+.shader-lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 0.5rem 1.25rem; align-items: start; margin-bottom: 0.9rem; }
+.shader-lab .caption { margin-top: 0; min-height: 3.6em; }
+.control:has(> input[size]), .control input[size] { min-width: 0; max-width: 100%; }
+.code-box { --row: 1.3rem; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) 10.2rem; font: 0.8rem/1.3rem ui-monospace, "Cascadia Code", Menlo, monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.code-lines, .code-values { list-style: none; margin: 0; padding: 0.4rem 0; }
+.code-lines li, .code-values li { height: var(--row); margin: 0; padding: 0; }
+.code-lines button { width: 100%; height: var(--row); min-height: 0; padding: 0 0.4rem 0 0; font: inherit; text-align: right; color: var(--muted); background: none; border: 0; border-radius: 0; cursor: pointer; }
+.code-lines button:hover { color: var(--text); background: var(--border); }
+.code-lines button[aria-current] { color: #fff; background: #a84300; font-weight: 700; }
+.code-lines .wrong button { color: #fff; background: #b3261e; font-weight: 700; }
+.code-text { position: relative; overflow: hidden; border-inline: 1px solid var(--border); background: var(--card); }
+.code-text pre, .code-text textarea { margin: 0; padding: 0.4rem 0.6rem; font: inherit; line-height: var(--row); tab-size: 2; white-space: pre; border: 0; border-radius: 0; min-height: 0; }
+.code-text pre { position: absolute; inset: 0 auto auto 0; background: none; color: var(--text); overflow: visible; pointer-events: none; }
+.code-text textarea { position: relative; display: block; width: 100%; height: calc(var(--lines) * var(--row) + 0.8rem); resize: none; overflow: auto hidden; scrollbar-width: none; color: transparent; caret-color: var(--text); background: none; }
+.code-text textarea::selection { color: transparent; background: color-mix(in srgb, var(--s1) 35%, transparent); }
+.code-text textarea:focus-visible { outline-offset: -3px; }
+.code-text .note { color: var(--muted); font-style: italic; }
+.code-text .word { color: #0b57d0; }
+.code-text .number { color: #0f7b3f; }
+.code-text .given { color: #a84300; }
+[data-theme="dark"] .code-text .word { color: #8ab8ff; }
+[data-theme="dark"] .code-text .number { color: #6fd49a; }
+[data-theme="dark"] .code-text .given { color: #ffb27a; }
+.code-values li { padding: 0 0.5rem; overflow: hidden; white-space: pre; font-size: 0.7rem; font-variant-numeric: tabular-nums; color: var(--text); }
+.code-values li.picked { background: color-mix(in srgb, var(--s2) 22%, transparent); }
+.code-values i { display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.35rem; vertical-align: -0.08rem; border: 1px solid var(--muted); border-radius: 2px; }
+[data-problem] .code-values { opacity: 0.4; }
+.chapters { list-style: none; margin: 0.8rem 0; padding: 0; }
+.chapters li { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0.2rem 1rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }
+.chapters p { margin: 0; }
+@media (max-width: 52rem) {
+  .shader-lab { grid-template-columns: minmax(0, 1fr); }
+  .chapters li { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) { .code-box { grid-template-columns: 1.8rem minmax(0, 1fr) 6.2rem; font-size: 0.7rem; } .code-values li { padding: 0 0.3rem; font-size: 0.62rem; } }
+.code-steps { list-style: none; counter-reset: line; margin: 0; padding: 0.5rem 0; font: 0.8rem/1.5rem ui-monospace, "Cascadia Code", Menlo, monospace; white-space: pre; overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
+.code-steps li { counter-increment: line; margin: 0; padding: 0 0.6rem 0 0; }
+.code-steps li::before { content: counter(line); display: inline-block; width: 2rem; padding-right: 0.7rem; text-align: right; color: var(--muted); }
+.code-steps li.on { background: color-mix(in srgb, var(--s2) 24%, transparent); }
+
+/* Group learning: carts that practice next to the large one */
+.stage.schoolroom { height: auto; aspect-ratio: 4 / 3; }
+
+/* robots: a field for XML with line numbers and marked lines, and the numbers of a robot */
+.xml-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+.xml-pair > div { min-width: 0; }
+.xml-label { display: block; margin-bottom: 0.3rem; font-size: 0.9rem; color: var(--muted); }
+.xml-field { position: relative; height: 29rem; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); font-size: 0.8rem; }
+.xml-field textarea, .xml-numbers { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 0.8rem; line-height: 1.25rem; }
+.xml-field textarea { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0.5rem 0.5rem 0.5rem 2.9rem; resize: none; white-space: pre; overflow: auto; background: none; border: 0; border-radius: 0; }
+.xml-back { position: absolute; inset: 0; padding-top: 0.5rem; }
+.xml-numbers { position: relative; z-index: 1; width: 2.4rem; }
+.xml-numbers i { display: block; height: 1.25rem; padding-right: 0.45rem; text-align: right; font-style: normal; color: var(--muted); }
+.xml-marks { position: absolute; top: 0.5rem; left: 0; right: 0; }
+.xml-marks i { position: absolute; left: 0; right: 0; height: 1.25rem; border-left: 4px solid; }
+.xml-marks .new { border-color: var(--s1); background: color-mix(in srgb, var(--s1) 14%, transparent); }
+.xml-marks .odd { border-color: var(--s2); background: color-mix(in srgb, var(--s2) 20%, transparent); }
+.xml-marks .wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.xml-problems { min-height: 3.2rem; margin: 0.5rem 0; padding: 0; list-style: none; font-size: 0.88rem; color: var(--muted); }
+.xml-problems li { margin-bottom: 0.25rem; }
+.xml-problems button { font: inherit; padding: 0 0.45rem; color: var(--text); background: none; border: 1px solid var(--s2); border-radius: 4px; cursor: pointer; }
+.xml-problems .wrong { color: var(--text); }
+.xml-problems .wrong button { border-color: var(--bad); }
+.stage.xml-stage { height: 22rem; margin-top: 1.6rem; }
+.joint-sliders { gap: 0.3rem 1.25rem; min-height: 4rem; }
+.robot-tree { overflow-x: auto; font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 0.85rem; }
+.robot-tree .tree-line span { color: var(--muted); }
+.robot-tree .joint { color: var(--s2); }
+@media (max-width: 52rem) {
+  .xml-field { height: 19rem; }
+  .stage.xml-stage { height: 17rem; margin-top: 0; }
+}
+.loop-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.rows.loop-table th:first-child { text-align: left; font-weight: 400; color: var(--text); }
+.rows.loop-table th span { color: var(--muted); font-size: 0.75rem; }
+.rows.loop-table td, .rows.loop-table thead th { text-align: right; min-width: 4.2rem; }
+.rows.loop-table tr { border-bottom: 1px solid var(--border); }
+.rows.fit-table td, .rows.fit-table th { text-align: right; }
+.rows.fit-table .empty, .rows.fit-table th:first-child, .rows.fit-table td:first-child { text-align: left; }
+.section .joint-xml { min-height: 0; white-space: pre-wrap; }
+
+/* gradients: the line of a table that the current step is about, and the results below the photos */
+.compare [aria-current] { background: var(--bg); }
+.compare [aria-current] > * { font-weight: 600; }
+.pair.found { margin-top: 1rem; }
+
+/* Group solids: a table that compares with words instead of numbers */
+.compare.words th, .compare.words td { text-align: left; vertical-align: top; white-space: normal; min-width: 9rem; }

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Inverse rendering</title>
+  <meta name="description" content="From a picture back to the scene: find the light and the material of a ball, move the corners of a shape until it fits, and measure a relief with a few lamps.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Inverse rendering</h1>
+  <p class="subtitle">What did the scene look like that made this photo? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Light and material</div>
+    <h2><span class="badge">1</span> From the photo back to the lamp</h2>
+    <p>A <dfn>renderer</dfn> takes a scene and draws a picture. <dfn>Inverse rendering</dfn> goes the other way: here is a photo, and we look for the light and the material that made it. The program starts with a guess, draws it, and compares both pictures. Then it follows the slope of the difference, for nine numbers at once.</p>
+    <p>The last picture shows what each pixel asks for. Now choose chalk. The guess becomes equal to the photo, and the table still shows another light. A bright lamp on a dark ball looks exactly like a weak lamp on a bright ball, so nobody can tell them apart from this picture. On plastic, the highlight has the color of the lamp alone, and that solves the puzzle.</p>
+    <p>Then choose metal and set the roughness of the first guess to 0.15. Its small highlight does not touch the one in the photo, so no pixel tells the lamp where to go, and the search gets stuck.</p>
+    <div class="demo" data-demo="inverse-rendering"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The problem with shapes</div>
+    <h2><span class="badge">2</span> Pixels jump at an edge</h2>
+    <p>Colors change smoothly, but shapes do not. A pixel shows the triangle or it does not. If a corner moves a little, usually no pixel changes at all, so the slope of the picture is 0. Move the corner and look at the stairs in the chart.</p>
+    <p>There are two ways out. Soft edges let every pixel feel the edge from a distance, but then the picture is blurred. The other way keeps the picture sharp and asks the edge itself. If a piece of the edge moves out, it covers a bit more of the pixel below it. A few random points on each edge are enough to estimate how much that helps.</p>
+    <div class="demo" data-demo="inverse-rendering-edges"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Find the shape</div>
+    <h2><span class="badge">3</span> Corners that look for their places</h2>
+    <p>Now all corners move at once. Each edge looks at the pixels that it touches and pulls its two corners in or out. Compare the ways to get slopes, and try more blur: the shape settles where its blurred picture fits best, and this is not the target.</p>
+    <p>The last two examples show the limits. A slope only knows what is close. The star that starts from outside ends with a wrong shape, and the triangle that does not touch its target shrinks to nothing. Drag a corner over to the target to help it.</p>
+    <div class="demo" data-demo="inverse-rendering-shape"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">More photos</div>
+    <h2><span class="badge">4</span> A relief from a few lamps</h2>
+    <p>Sometimes there is a better way than a search. The camera stays where it is, and each photo gets its light from another side. In each pixel, the brightness is a simple product of the lamp and the direction of the surface. Three photos give three equations for three unknown numbers, and the answer has a formula. This is called <dfn>photometric stereo</dfn>.</p>
+    <p>Try two photos, then three and eight. Lean the lights far to the side to see what shadows do.</p>
+    <div class="demo" data-demo="inverse-rendering-relief"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> The slope of a picture</h2>
+    <p>The search makes one number as small as it can, the mean square of the difference between the picture <var>I</var> of the guess and the photo <var>P</var>:</p>
+    <div class="formulas">
+      <div class="formula"><var>E</var> = mean of (<var>I</var> − <var>P</var>)<sup>2</sup> &nbsp;&nbsp; and its slope &nbsp;&nbsp; mean of 2 (<var>I</var> − <var>P</var>) · <span class="fraction"><span>d<var>I</var></span><span>d<var>s</var></span></span></div>
+    </div>
+    <p>The first part says whether a pixel is too bright. The second part says how this pixel reacts to the number <var>s</var> of the scene, for example the angle of the light. The product is what the pixel asks for. All of it runs on the <a href="../diff-simulation/">tape</a> of the page about simulation with gradients: the drawing goes forward, and one pass backward gives the slope for all nine numbers. The material is the one from the page about <a href="../microfacet/">microfacets</a>.</p>
+
+    <h3>What one picture does not tell</h3>
+    <p>For chalk, each pixel is light × color × cosine. Double the light and halve the color, and every pixel stays the same. So there is no single answer but a whole line of them, and the search stops at the one that is closest to its way. The numbers look convincing, and they are wrong. Other pairs are hard to tell apart too: a rough surface under a small lamp looks much like a smooth one under a large lamp. More photos, other lamps or something known in the scene can help. No better search can.</p>
+
+    <h3>Move an edge</h3>
+    <p>The slope of a picture with sharp edges has two parts. The inside of a shape changes its color smoothly, and the tape can handle this. Where an edge moves, a thin strip changes from one side to the other. Its area is the length of the edge times the way that it moves out:</p>
+    <div class="formulas">
+      <div class="formula">d<var>E</var> = ∑ over the edges of ∫ 2 (<var>I</var> − <var>P</var>) · (shape − ground) · (way out) d<var>length</var></div>
+    </div>
+    <p>Li and others showed in 2018 that a renderer can calculate this sum with random points on the edges, also for shadows and reflections. Every point feels only the pixel below it, but on average the result is exactly the slope of the picture with exact pixels. The points cost little. The hard part in a large scene is to find the edges that the camera, the shadows and the mirrors can see.</p>
+
+    <h3>Or make it soft</h3>
+    <p>Soft edges replace the jump by an S-shaped curve of the distance to the edge. This is simple, it works on graphics cards, and pixels far away feel the shape too. But the soft picture is another picture. With a blur of 1 pixel, the star of the demo ends with a difference of 6.7 to the target, while the points on the edges get it below 0.001. So many programs start soft and get sharper step by step.</p>
+
+    <h3>Photometric stereo</h3>
+    <p>Let <b>g</b> be the direction of the surface times its own brightness, and <b>l</b> the direction of the lamp times its strength. Each photo gives the equation <b>l</b> · <b>g</b> = pixel. With more than three photos, they cannot all be right at once, and <dfn>least squares</dfn> finds the <b>g</b> with the smallest error. Its length is the paint, and its direction is the direction of the surface. A shadow breaks the equation, so dark pixels do not count. The heights then come from the slopes of all pixels, with the same equation as <a href="../diffusion/">heat that flows</a>.</p>
+    <p>This only works for matte surfaces, with lamps that are far away and known. A shiny vase needs the search from the first demo again.</p>
+
+    <h3>Where it is used</h3>
+    <p>Scanners for objects and faces, materials for games and films, and maps from drones all go from pictures to scenes. Some of them drop the surfaces: <a href="../gaussian-splatting/">Gaussian splatting</a> fits soft blobs to many photos with the same kind of slope. Soft blobs have no edges, so the problem of this page does not come up.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::gradients::shading</code> with <code>draw</code> and <code>SceneFit</code> for the ball, <code>algorithms::gradients::outline</code> with <code>coverage</code>, <code>soft</code>, <code>edge_slope</code> and <code>ShapeFit</code> for the corners, and <code>algorithms::gradients::photometric</code> with <code>find_patches</code> and <code>heights</code> for the relief.</p>
+    <ul class="sources">
+      <li>T.-M. Li, M. Aittala, F. Durand and J. Lehtinen, <a href="https://people.csail.mit.edu/tzumao/diffrt/">Differentiable Monte Carlo ray tracing through edge sampling</a>, 2018</li>
+      <li>S. Liu and others, <a href="https://arxiv.org/abs/1904.01786">Soft Rasterizer</a>, 2019</li>
+      <li>M. Loper and M. Black, <a href="https://doi.org/10.1007/978-3-319-10584-0_11">OpenDR: An approximate differentiable renderer</a>, 2014</li>
+      <li>S. Zhao, W. Jakob and T.-M. Li, <a href="https://courses.shuangz.com/pbdr-course-sg20/">Physics-based differentiable rendering</a>, course, 2020, with the theory for whole scenes</li>
+      <li>R. Woodham, <a href="https://doi.org/10.1117/12.7972479">Photometric method for determining surface orientation from multiple images</a>, 1980</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

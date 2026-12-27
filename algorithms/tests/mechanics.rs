@@ -3,9 +3,11 @@
 mod mechanics {
     mod adhesion;
     mod ccd;
+    mod constraints;
     mod dem;
     mod fem;
     mod friction;
+    mod grain_size;
     mod integrators;
     mod ogc;
     mod orbits;

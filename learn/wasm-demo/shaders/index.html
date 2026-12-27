@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Shaders</title>
+  <meta name="description" content="A small program paints a whole picture, one pixel at a time. Edit it, and see what every line computes. With notes on The Book of Shaders.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Shaders</h1>
+  <p class="subtitle">How can a few lines of code paint a whole picture? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Edit it</div>
+    <h2><span class="badge">1</span> One program for every pixel</h2>
+    <p>A <dfn>fragment shader</dfn> is a small program that answers one question: which color does this pixel have? It gets the place of the pixel, <code>gl_FragCoord</code>, and writes the color into <code>gl_FragColor</code>. The same program runs for all pixels, and no pixel knows what the others do.</p>
+    <p>Change the text, and the picture follows. A graphics card shows only the last line of this work. Here you can look inside: the numbers on the right belong to the marked pixel, and a click on a line number paints the values of that line.</p>
+    <div class="demo" data-demo="shaders"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Tools</div>
+    <h2><span class="badge">2</span> Curves are the paint</h2>
+    <p>A shader has no pen and no brush. It only has functions that turn one number into another one. Most of the craft is to know a few of these curves and to put them together. The strip under the plot shows how the curve looks as a brightness from left to right.</p>
+    <div class="demo" data-demo="shaders-curves"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Together</div>
+    <h2><span class="badge">3</span> Pixels run in step</h2>
+    <p>A graphics card is fast because it runs many pixels with one stream of commands. All pixels of a group do the same line at the same time. That works well until they disagree at an <code>if</code>. Then the group runs both branches, and a <dfn>mask</dfn> decides who keeps the result.</p>
+    <div class="demo" data-demo="shaders-group"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Notes</div>
+    <h2><span class="badge">4</span> Reading The Book of Shaders</h2>
+    <p><a href="https://thebookofshaders.com/">The Book of Shaders</a> by Patricio Gonzalez Vivo and Jen Lowe is a free book that teaches this craft step by step. These are notes on its chapters in our own words. The examples above are our own, too, and each one belongs to a chapter.</p>
+    <ul class="chapters">
+      <li><a href="https://thebookofshaders.com/01/">1 to 4: The first shader</a><p>Think of a printing press, not of a pen: the whole picture comes at once. A pixel cannot ask its neighbor, and it cannot remember the last picture. What all pixels share comes from outside, as a <dfn>uniform</dfn>: the size of the picture, the time, the place of the mouse. Example: <em>Place as color</em>.</p></li>
+      <li><a href="https://thebookofshaders.com/05/">5: Shaping functions</a><p>The most important exercise of the book: draw a curve, then use its height as a brightness. Whoever can bend a line from 0 to 1 can shape light, edges and movement. Example: <em>A curve</em>, and the second demo on this page.</p></li>
+      <li><a href="https://thebookofshaders.com/06/">6: Colors</a><p>A color is a <code>vec3</code>, so all arithmetic works on it. <code>mix</code> blends two colors, and it can take a different amount for red, green and blue. That gives sunsets. To walk through all hues in a circle, other axes than red, green and blue are better: hue, saturation and brightness. Example: <em>Sun</em>.</p></li>
+      <li><a href="https://thebookofshaders.com/07/">7: Shapes</a><p>There is no command to draw a circle. Instead, each pixel measures how far it is from the middle, and compares. The idea grows into <dfn>distance fields</dfn>: a function that knows the distance to the edge can draw the shape, its outline and its glow. Examples: <em>Distances</em> and <em>Flower</em>.</p></li>
+      <li><a href="https://thebookofshaders.com/08/">8: Matrices</a><p>To move a shape, move the space under it, in the other direction. A turn is a small matrix, and the order counts: turning first and moving then is not the same as the other way around. Example: <em>Turning</em>.</p></li>
+      <li><a href="https://thebookofshaders.com/09/">9: Patterns</a><p><code>fract</code> cuts space into tiles, and every tile gets the same picture. <code>floor</code> says in which tile we are, so each one can still be different. Example: <em>Tiles</em>. The page <a href="../shader-patterns/">Patterns</a> goes on from here.</p></li>
+      <li><a href="https://thebookofshaders.com/10/">10: Random</a><p>A shader cannot throw dice, because it would forget the result. It needs chaos that repeats: a function that jumps so wildly that nobody sees the rule. The usual trick takes the last digits of a large sine. It is handy but not reliable, because every graphics card rounds a little differently. Example: <em>Chance</em>. Reliable chaos comes from whole numbers and hash functions, as on the page <a href="../hash-table/">Hash table</a>.</p></li>
+      <li><a href="https://thebookofshaders.com/11/">11: Noise</a><p>Chance alone looks like a broken television. Nature is smoother: random numbers only at the corners of a grid, and soft curves between them. The page <a href="../noise-kinds/">Kinds of noise</a> compares fourteen ways to do it.</p></li>
+      <li><a href="https://thebookofshaders.com/12/">12: Cells</a><p>Put one random point into each tile. Every pixel asks for the nearest one, and it only has to look into the nine tiles around it. That looks like skin, stones or water. Example: <em>Cells</em>.</p></li>
+      <li><a href="https://thebookofshaders.com/13/">13: Fractal noise</a><p>Add the same noise again and again, each time twice as fine and half as strong. The first layers give the large forms, and the last ones give the detail. Example: <em>Clouds</em>. The page <a href="../noise-kinds/">Kinds of noise</a> builds mountains with it.</p></li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> From text to pixels</h2>
+    <p>Normally, the graphics card translates and runs a shader. On this page, a small program in Rust does it, written from scratch. It takes three steps:</p>
+    <div class="columns">
+      <div><h3>Words</h3><p>The text falls apart into names, numbers and signs. Comments go away.</p></div>
+      <div><h3>Tree</h3><p>Words become a tree. In <code>a + b * c</code>, the product hangs below the sum, because it comes first. Every part gets a type, and here most mistakes show up, such as adding a <code>vec2</code> to a <code>vec3</code>.</p></div>
+      <div><h3>Rows</h3><p>The tree runs for 128 pixels at a time. A value is not a number but a row of 128 numbers, and each operation works on the whole row. This is the trick of the graphics card, and it makes the processor fast, too.</p></div>
+    </div>
+    <p>An <code>if</code> cannot send half of a row somewhere else. So the machine keeps a mask with a yes or no for each pixel. An assignment only changes pixels with a yes:</p>
+    <div class="formulas explained">
+      <div><code>x = mask ? new : x</code></div><div>for each pixel in the row</div>
+    </div>
+    <p>A loop runs until the last pixel of the group is done. <code>break</code>, <code>continue</code> and <code>return</code> only switch a pixel off, and the row goes on without it.</p>
+
+    <h3>What is left out</h3>
+    <p>The language on this page is a part of GLSL ES 1.00, the language of WebGL. It has no textures, no arrays, no <code>mat3</code> and no parameters that a function can write to. A graphics card does the same work thousands of times faster. It may also use fewer digits, so pictures that depend on the last digits of a number look different there. Turn on <em>Paint on the graphics card</em> with the example <em>Chance</em> to compare.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::shader</code> with <code>Shader::compile</code>, <code>paint</code>, <code>layer</code> for the picture of one line, and <code>trace</code> for all steps of one pixel</p>
+    <ul class="sources">
+      <li>P. Gonzalez Vivo and J. Lowe, <a href="https://thebookofshaders.com/">The Book of Shaders</a>, since 2015, the best place to start</li>
+      <li>Khronos Group, <a href="https://registry.khronos.org/OpenGL/specs/es/2.0/GLSL_ES_Specification_1.00.pdf">The OpenGL ES Shading Language, version 1.00</a>, 2009, for the exact meaning of every function</li>
+      <li>I. Quilez, <a href="https://iquilezles.org/articles/">Articles</a>, about distances, curves and noise in shaders</li>
+      <li>K. Fatahalian and M. Houston, <a href="https://doi.org/10.1145/1400181.1400197">A Closer Look at GPUs</a>, 2008, about groups that run in step</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Shader patterns</title>
+  <meta name="description" content="Tiles, mirrors, kaleidoscopes and marble: how a shader repeats and bends one small stamp by changing places.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Shader patterns</h1>
+  <p class="subtitle">How does one small stamp fill a whole wall? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Fold it</div>
+    <h2><span class="badge">1</span> Do not copy the stamp, fold the wall</h2>
+    <p>A shader cannot stamp the same shape many times. Each pixel only answers one question: which color do I have? So the trick goes the other way around. The pixel changes its own place <code>p</code> before it looks into the stamp. If many pixels end up at the same place, they get the same color, and the shape appears many times.</p>
+    <p>Go through the lines one by one. The orange line has just run. Drag the ring over the picture, and see on the right where this pixel looks.</p>
+    <div class="demo" data-demo="shader-patterns"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Four small tools</h2>
+    <div class="formulas explained">
+      <div><code>p = fract(p)</code></div><div>repeat: 0.2, 1.2 and 2.2 all become 0.2</div>
+      <div><code>p = abs(p)</code></div><div>mirror: −0.3 and 0.3 both become 0.3</div>
+      <div><code>p = turn(angle) * p</code></div><div>turn: all places turn around zero</div>
+      <div><code>p = p + something(p)</code></div><div>bend: each place moves by its own amount</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>It looks backward</h3>
+        <p>The lines change the place, not the shape. So everything goes the other way: a larger <code>p</code> makes the stamp smaller, and moving <code>p</code> to the right moves the picture to the left.</p>
+      </div>
+      <div>
+        <h3>The order counts</h3>
+        <p>In <em>Twist</em>, the turn comes first, and the tiles follow the spiral. If it came last, each tile would hold its own little spiral.</p>
+      </div>
+      <div>
+        <h3>Every tile can differ</h3>
+        <p><code>fract</code> forgets in which tile a pixel is, but <code>floor</code> knows it. This number leads to a value by chance that is the same for the whole tile. <em>Turned tiles</em> uses it to pick a turn.</p>
+      </div>
+    </div>
+    <p>Choose <em>Turned tiles</em> with the stamp <em>Two arcs</em>. The arcs meet the edges at the same places in all four turns, so any mix of turns gives endless curves. The idea is more than 300 years old: Truchet studied such tiles in 1704, and Smith drew them with arcs in 1987.</p>
+    <p>This costs nearly nothing. A thousand tiles take as much time as one, because each pixel still looks into a single stamp. The same folding works in 3D, where one column becomes an endless hall. See the page <a href="../sdf/">Distance fields</a>.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Bend it</div>
+    <h2><span class="badge">3</span> Clouds that push clouds</h2>
+    <p>The last tool bends the plane, and the amount can come from anywhere. If it comes from noise, straight things get wobbly. If noise bends noise, clouds turn into marble, smoke or wood. This is called <dfn>domain warping</dfn>.</p>
+    <div class="demo" data-demo="shader-warp"></div>
+    <div class="formulas explained">
+      <div><code>clouds(p)</code></div><div>plain clouds</div>
+      <div><code>clouds(p + s * clouds(p))</code></div><div>pushed once, by the way s</div>
+      <div><code>clouds(p + s * clouds(p + s * clouds(p)))</code></div><div>pushed twice</div>
+    </div>
+    <p>The red tint shows how far a place was pushed to the side. It costs nothing extra, because the number is already there. The page <a href="../noise-kinds/">Kinds of noise</a> shows what the clouds are made of, and the page <a href="../curl-noise/">Curl noise</a> pushes places along a flow.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Limits</div>
+    <h2><span class="badge">4</span> What is left out</h2>
+    <p>The edges between tiles are cut hard here. In a game, far tiles get smaller than a pixel and start to flicker, and then a shader has to blend them. The stamp also ends at its tile. If a shape should reach into the next tile, the pixel has to look into the neighbors, too, as in the example <em>Cells</em> on the page <a href="../shaders/">Shaders</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::shader</code> runs all pictures on this page, line by line, without a graphics card. The patterns themselves are shaders. You can copy the lines into the editor on the page <a href="../shaders/">Shaders</a>.</p>
+    <ul class="sources">
+      <li>Gonzalez Vivo, Lowe, <a href="https://thebookofshaders.com/09/">The Book of Shaders</a>, chapter 9 about patterns</li>
+      <li>Quilez, <a href="https://iquilezles.org/articles/warp/">Domain warping</a>, for noise that bends noise</li>
+      <li>Smith, <a href="https://doi.org/10.2307/1578535">The tiling patterns of Sebastien Truchet and the topology of structural hierarchy</a>, 1987</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

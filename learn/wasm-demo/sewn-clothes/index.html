@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Sewn clothes</title>
+  <meta name="description" content="Flat pieces of cloth become a skirt or a dress: seams, threads along and across, the bias cut, and projective dynamics with conjugate gradients.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Sewn clothes</h1>
+  <p class="subtitle">How does a flat pattern become a skirt? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Sewing</div>
+    <h2><span class="badge">1</span> From two flat pieces to a garment</h2>
+    <p>Clothes are cut from flat cloth. The pieces only become round when somebody sews their edges together, so the whole shape is in the <dfn>pattern</dfn>. Press “Sew” and watch the seams close around the dress form. Then turn the form, or pull the cloth with the pointer.</p>
+    <p>Now change the pattern. More <dfn>flare</dfn> makes the hem longer than the waist, and the cloth has to lie in folds. A waist that is wider than the hips does not hold. At last, set the flare to 30&nbsp;% and turn the threads by 45°. The pieces keep their shape, but the hem hangs about four centimeters lower.</p>
+    <div class="demo" data-demo="sewn-clothes"></div>
+  </section>
+
+  <section id="strip" class="section graph-section">
+    <div class="section-title">Threads</div>
+    <h2><span class="badge">2</span> Why the angle matters</h2>
+    <p>Woven cloth has two families of threads. The <dfn>warp</dfn> runs along the roll of cloth, and the <dfn>weft</dfn> goes over and under it. A thread hardly gets longer. But the two families are not glued together, so a square of threads turns into a diamond with little force. This is <dfn>shear</dfn>.</p>
+    <p>Pull the strip along the threads, and then at 45°. Look at the force, and at the middle of the strip. Tailors call a cut at 45° the <dfn>bias</dfn>.</p>
+    <div class="demo" data-demo="sewn-clothes-strip"></div>
+  </section>
+
+  <section id="solver" class="section graph-section">
+    <div class="section-title">The solver</div>
+    <h2><span class="badge">3</span> Everybody has to know</h2>
+    <p>When the skirt gets its weight, the hem pulls at the row above, that row pulls at the next one, and so on up to the waist. All these forces belong to one system of equations. The three pictures show the same system, solved in three ways.</p>
+    <p>Go through the rounds. In the first picture, each particle only looks at its neighbors and corrects itself. This is so slow that more than a tenth of the error is still there after 2000 rounds. The other two use all corrections of the past to choose the next direction. Then let a hand pull at the hem and compare again.</p>
+    <div class="demo" data-demo="sewn-clothes-solver"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A matrix that never changes</h2>
+    <p>Each piece is a net of triangles that remembers its flat shape. For each triangle, the program computes what happened to one meter of warp and one meter of weft. These are two vectors, u and v. In flat cloth, both have the length 1 and stand at a right angle.</p>
+    <div class="formulas explained">
+      <div class="formula">½ · k<sub>warp</sub> · (|u| − 1)²</div><div>energy for longer or shorter warp, for each square meter</div>
+      <div class="formula">½ · k<sub>weft</sub> · (|v| − 1)²</div><div>the same for the weft</div>
+      <div class="formula">½ · G · γ²</div><div>shear, where γ is the change of the right angle</div>
+    </div>
+    <p>A small stiffness against bending is added for each edge between two triangles. A seam is a row of threads between two edges, which get shorter until their length is 0. A tape at the waist keeps it from getting wider, as in real skirts.</p>
+    <h3>One step</h3>
+    <p>Cloth is stiff against stretching, so small explicit steps would need thousands of them per second. An <dfn>implicit</dfn> step asks another question: at which places are all forces of the end of the step in balance with the inertia? Baraff and Witkin used this for clothes in 1998. The answer needs the solution of a large system in each step, and its matrix depends on the places.</p>
+    <p><dfn>Projective dynamics</dfn> makes this simpler. For each triangle, it finds the nearest shape without a force and pretends that a normal spring leads there. This spring is as stiff as the cloth can get, whatever the direction. So the matrix depends only on the pattern, and the program makes it once. The places come closer to the right ones in several rounds, and each round makes the energy smaller.</p>
+    <div class="formulas explained">
+      <div class="formula">(M / h² + Σ k · G<sup>T</sup>G) · Δx = forces that are not in balance</div><div>the bracket is the constant matrix, and h is the length of a step</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Conjugate gradients</h3>
+        <p>The matrix has one row for each particle, but only about 12 numbers in a row are not 0. The method of <dfn>conjugate gradients</dfn> only multiplies with this matrix. Each new direction leaves alone what the earlier ones have reached. The page <a href="../diffusion/">Heat and Poisson</a> shows it on a plate.</p>
+      </div>
+      <div>
+        <h3>Blocks</h3>
+        <p>The dress form pushes with a stiff force, but only along its normal. This makes some rows very different from the others. So each particle first divides by its own block of 3 × 3 numbers. This is a <dfn>preconditioner</dfn>. In the step with gravity above, about 130 rounds with blocks do the work of 165 rounds without.</p>
+      </div>
+      <div>
+        <h3>What the constant matrix buys</h3>
+        <p>Making the matrix takes about as long as a whole step with its 80 rounds of conjugate gradients. A matrix that changes would have to be made again in every correction. Liu and others go further and factor the matrix once. Then each solve is exact and fast. But contacts change the matrix, and a factored one cannot follow easily.</p>
+      </div>
+    </div>
+    <h3>Three ways to solve cloth</h3>
+    <div class="scroll-x"><table class="compare words">
+      <thead><tr><th></th><th>What it corrects</th><th>Good at</th><th>Weak at</th></tr></thead>
+      <tbody>
+        <tr><th>This page</th><td>All particles together, with one matrix</td><td>Large, stiff pieces where forces travel far, such as a long skirt</td><td>Stiffness that changes, because the matrix has to change too. It gets close fast and to the exact answer slowly</td></tr>
+        <tr><th><a href="../vbd/">Vertex block descent</a></th><td>One particle after the other, with all its forces</td><td>Any kind of force, a fixed amount of time, and many processors. It does not explode</td><td>Forces travel by one particle in each round, so stiff cloth needs many rounds</td></tr>
+        <tr><th><a href="../cloth/">XPBD</a></th><td>One link or triangle after the other</td><td>Short code and cloth that touches itself, with many small steps</td><td>Few steps make the cloth look like rubber</td></tr>
+      </tbody>
+    </table></div>
+    <p>The same idea is used in the cloth solver Style3D of the open source engine Newton: warp, weft and shear for each triangle, a constant matrix, and conjugate gradients with blocks. This page was written from the papers and does not copy that code. Newton also uses it for solid bodies, with <dfn>affine body dynamics</dfn>. There, a body has 12 numbers instead of a place and a rotation, so it may stretch and lean a little, and a very stiff energy keeps it almost rigid. Then solid bodies and cloth fit into the same kind of system.</p>
+    <p>The cloth here does not feel itself, so folds can pass through each other. The page <a href="../cloth/">Cloth</a> shows how to find such contacts.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::garment</code> with <code>Garment</code>, which has <code>sew</code>, <code>round</code>, <code>step</code> and <code>compare</code>, <code>Fabric</code> for the stiffness, <code>pattern::Pattern</code> for the flat pieces, and <code>form::Form</code> for the dress form. The triangles come from <a href="../delaunay/"><code>shapes::delaunay</code></a>.</p>
+    <ul class="sources">
+      <li>D. Baraff, A. Witkin, <a href="https://doi.org/10.1145/280814.280821">Large steps in cloth simulation</a>, 1998, for warp, weft, shear and the implicit step</li>
+      <li>T. Liu, A. W. Bargteil, J. F. O’Brien, L. Kavan, <a href="https://doi.org/10.1145/2508363.2508406">Fast simulation of mass-spring systems</a>, 2013, and S. Bouaziz, S. Martin, T. Liu, L. Kavan, M. Pauly, <a href="https://doi.org/10.1145/2601097.2601116">Projective dynamics</a>, 2014, for the constant matrix</li>
+      <li>M. Bergou, M. Wardetzky, D. Harmon, D. Zorin, E. Grinspun, <a href="https://cims.nyu.edu/gcl/papers/bergou2006qbm.pdf">A quadratic bending model for inextensible surfaces</a>, 2006</li>
+      <li>L. Lan, D. M. Kaufman, M. Li, C. Jiang, Y. Yang, <a href="https://arxiv.org/abs/2201.10022">Affine body dynamics</a>, 2022</li>
+      <li>Newton, <a href="https://github.com/newton-physics/newton">source code</a>, folder <code>newton/_src/solvers/style3d</code></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

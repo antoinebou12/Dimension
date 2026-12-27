@@ -6,21 +6,24 @@
 //!
 //! | Module | What is inside |
 //! |---|---|
-//! | [`rendering`] | Path tracing, triangle rasterization, microfacet reflection, Gaussian splatting |
+//! | [`rendering`] | Path tracing, triangle rasterization, microfacet reflection, Gaussian splatting, a shader language |
 //! | [`images`] | JPEG encoder, filters and edges, noise, tiles that fit together |
 //! | [`sound`] | Sampling, quantization, digital filters and the colors of noise |
-//! | [`mechanics`] | Trusses, integrators and stable steps, friction, adhesion, wear |
-//! | [`simulation`] | Springs, cloth, joints, water and smoke |
+//! | [`mechanics`] | Trusses, integrators and stable steps, friction, constraints, grains, adhesion, wear |
+//! | [`simulation`] | Springs, cloth, joints, water and smoke, snow and sand, thick liquids |
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
 //! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Kalman filter |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
-//! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, annealing, games |
+//! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, annealing, games, best motions |
 //! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
 //! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
 //! | [`networks`] | IP packets, routing tables, congestion control |
 //! | [`distributed`] | SHA-256, Merkle trees, a blockchain, Raft |
 //! | [`circuits`] | Circuit simulation, programmable controllers, technical drawings |
+//! | [`learning`] | Learning from reward: Q-learning, Sarsa, policy gradients and PPO, a pole on a cart |
+//! | [`robots`] | Robots as text (URDF), forward and inverse dynamics, a simulator, finding a way for an arm |
+//! | [`gradients`] | Slopes of whole programs: simulations that can be steered, pictures traced back to their scene |
 //! | [`linear`] | A small solver for the modules above |
 //!
 //! Each algorithm has a page that shows how it works, in the folder `learn/wasm-demo` of the
@@ -44,13 +47,16 @@ pub mod circuits;
 pub mod clustering;
 pub mod distributed;
 pub mod fields;
+pub mod gradients;
 pub mod images;
 pub mod language;
+pub mod learning;
 pub mod linear;
 pub mod mechanics;
 pub mod networks;
 pub mod optimization;
 pub mod rendering;
+pub mod robots;
 pub mod shapes;
 pub mod simulation;
 pub mod sound;

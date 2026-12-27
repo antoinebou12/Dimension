@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: Best motion</title>
+  <meta name="description" content="Plan how a weak motor swings a pole up, fly a drone around obstacles with a speed limit, and see how a limit turns into a price.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: Best motion</h1>
+  <p class="subtitle">What is the best way to swing up, if the motor is weak? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Up with a weak motor</div>
+    <h2><span class="badge">1</span> A plan for the pole</h2>
+    <p>The pole hangs below its cart. It should stand up at the end, with the cart in the middle and everything at rest. The motor is too weak to do it in one go, so the cart has to swing the pole back and forth. When exactly should it push, and how hard, to need as little effort as possible? This is a question with 100 unknowns, one force for each twentieth of a second.</p>
+    <p>The method starts with the plan to do nothing. In each <dfn>round</dfn>, it changes all forces at once. Go through the rounds, and watch the pole find its way up.</p>
+    <div class="demo" data-demo="trajectory"></div>
+    <p>The colored areas are forbidden: the ends of the track, and forces that the motor does not have. The first rounds cross them, and the last ones keep them. The bars in the lower picture are <dfn>prices</dfn>. They tell when a stronger motor would help the most.</p>
+    <p>Give it more time, and it swings more often and needs less effort. With a motor of 10 newtons, the effort is 19 in 3 seconds, 10 in 5 seconds, and 7 in 8 seconds. It is half of the squared force, added up over the time. With 4 newtons, the method finds a way up in 4 seconds. With 3 newtons, it needs 5 seconds. If you ask for too much, it finds nothing, and the limits stay broken.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Around obstacles</div>
+    <h2><span class="badge">2</span> A path with limits</h2>
+    <p>This drone has to be at the goal at a fixed time. It may not touch the four circles, and its speed and acceleration have limits. Drag the circles, the start or the goal, also while it is still planning.</p>
+    <p>At first, the path cuts through the obstacles. Each round makes that more expensive, and the arrows show how hard the prices push. In the end, the path only touches the edges, and only there is a price left.</p>
+    <div class="demo" data-demo="trajectory-flight"></div>
+    <p>Now let the first guess bend to the other side. The result can be another path, with another effort. The method always goes downhill, so it ends in the <dfn>nearest valley</dfn>. It cannot jump over an obstacle. That is why planners for real robots often search for a rough path first, for example with <a href="../astar/">A*</a> or in the <a href="../config-space/">space of all joint angles</a>, and use a method like this one to make it smooth and fast.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The inside</div>
+    <h2><span class="badge">3</span> How a limit becomes a price</h2>
+    <p>Take a single number instead of 100. The cost is a valley, and its lowest point is in the forbidden area. A wall there would be a problem for the method, because it needs slopes, and a wall has none. So the limit gets a <dfn>penalty</dfn>: whoever is over it pays, and the farther, the more.</p>
+    <p>A penalty alone is never enough. The ball stops where the slope of the valley and the slope of the penalty are equal, and that is always a little over the limit. The trick is to remember what the ball paid there, and to ask for it as a fixed <dfn>price</dfn> from now on. Then it rolls back a little more, and so on.</p>
+    <div class="demo" data-demo="trajectory-price"></div>
+    <p>In the end, the price is as large as the slope of the cost at the limit. So it says something useful: how much the cost would fall if the limit moved a little. A limit that does not matter has the price 0. In math, the prices are called <dfn>multipliers</dfn>, and the whole method is the <dfn>augmented Lagrangian</dfn>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Backward, then forward</h2>
+    <p>If the motion were linear and the cost a bowl, there would be a formula for the best plan. It is called <dfn>LQR</dfn>, the linear quadratic regulator. The last push is easy, because only the end comes after it. Once the best last push is known for every state, the push before it is easy too, and so on back to the start. This is the same idea as the Bellman equation on the page about <a href="../q-learning/">Q-learning</a>, but with a bowl instead of a table.</p>
+    <p>A pole does not move in a linear way. So the method, <dfn>iterative LQR</dfn>, repeats two walks:</p>
+    <div class="formulas explained">
+      <div class="formula">Backward: <var>k</var> = −<var>Q<sub>uu</sub></var><sup>−1</sup> <var>Q<sub>u</sub></var>, &nbsp; <var>K</var> = −<var>Q<sub>uu</sub></var><sup>−1</sup> <var>Q<sub>ux</sub></var></div>
+      <div>From the end to the start. <var>Q</var> is the cost from this step on, close to the old plan. <var>k</var> is the change of the push, and <var>K</var> says how to correct it if the state is a little different.</div>
+      <div class="formula">Forward: <var>u</var> ← <var>u</var> + <var>αk</var> + <var>K</var> · (<var>x</var><sub>new</sub> − <var>x</var><sub>old</sub>)</div>
+      <div>From the start to the end, with the real equations. If the new plan is not better, try half of the change, then a quarter, and so on.</div>
+      <div class="formula">price ← max( 0, price + penalty · broken )</div>
+      <div>When the plan has settled. If the limits are still broken too much, the penalty grows as well.</div>
+    </div>
+    <p>If no part of the change helps, the method becomes more careful and stays closer to the old plan. For a linear problem, a single round gives the exact answer. A test compares it with the solution of one large system of equations, and they agree to seven digits after the point. With a limit on the force, a slow but safe method gives the same plan.</p>
+    <p>The correction <var>K</var> comes for free, and it is worth a lot. A list of forces alone is useless for a real pole, because every small error grows. With <var>K</var>, the cart looks where the pole is and corrects each push. Switch the correction off in the first demo, and push the cart once.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Two families</div>
+    <h2><span class="badge">5</span> Shooting and collocation</h2>
+    <p>The method here only looks for the forces. The states follow from them by simulation, so every plan can really happen, even in the middle of the work. Methods of this kind are called <dfn>shooting</dfn>, like a cannon that is aimed again after each shot. The other family, <dfn>collocation</dfn>, treats the states as unknowns too. The law of motion is then one more limit for each step, and a general solver has to satisfy all of them at the same time. Such a plan may jump between two steps at first. That sounds bad, but it helps: one can draw a rough path as a first guess, also if nobody knows the forces for it. Collocation can handle difficult limits better, and shooting is faster and needs less memory.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Planning or learning</div>
+    <h2><span class="badge">6</span> The same pole, twice</h2>
+    <p>The network on the page about <a href="../policy-gradient/">policy gradients</a> can learn to swing up the same pole. Both get a motor of 10 newtons. The plan has to be up after 2 seconds, and the network gets more reward the earlier the pole stands. Here are both, measured on the same computer:</p>
+    <div class="scroll-x">
+      <table class="compare">
+        <thead><tr><th></th><th>Planning</th><th>Learning</th></tr></thead>
+        <tbody>
+          <tr><th>Must know</th><td>equations</td><td>rewards</td></tr>
+          <tr><th>Simulated time</th><td>8,500 s</td><td>2,900 s</td></tr>
+          <tr><th>Computing time</th><td>0.04 s</td><td>4 s</td></tr>
+          <tr><th>Upright after</th><td>1.7 s</td><td>2.3 s</td></tr>
+          <tr><th>Result</th><td>one motion</td><td>a policy</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The planner even simulates more. It asks for the slopes of every step, and each answer costs ten short simulations. But they are cheap, while the network computes all its 1,281 slopes for every action. The numbers for the network are the middle ones of 21 attempts, and 3 of these failed.</p>
+    <p>The plan is good for one start, and its corrections work close to it. The network has practiced from many starts, and its policy has an answer for every state. So why does anybody learn? Because the equations of a real task are often unknown or have no useful slope. A foot that touches the ground is such a case: the force is zero until the contact, and then it jumps. A network can also be asked again in every moment, while a plan has to be made anew if something unexpected happens. In practice, both are used together. A planner can show a network good examples, and a robot can plan again many times per second, always only for the next second or so. This is called <dfn>model predictive control</dfn>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::trajectory</code> with <code>Plan::round</code> for the two walks and the prices, <code>Plan::advice</code> for the corrections, <code>swing_up</code> and <code>flight</code> for the two tasks, and <code>toll</code> for the cost of a limit</p>
+    <ul class="sources">
+      <li>Y. Tassa, T. Erez and E. Todorov, <a href="https://doi.org/10.1109/IROS.2012.6386025">Synthesis and stabilization of complex behaviors through online trajectory optimization</a>, 2012</li>
+      <li>T. Howell, B. Jackson and Z. Manchester, <a href="https://roboticexplorationlab.org/papers/altro-iros.pdf">ALTRO: A Fast Solver for Constrained Trajectory Optimization</a>, 2019, for the prices, and for a comparison of the two families</li>
+      <li>R. Tedrake, <a href="https://underactuated.csail.mit.edu/trajopt.html">Underactuated Robotics</a>, a free book, with a chapter about trajectory optimization</li>
+      <li>D. Mayne, <a href="https://doi.org/10.1080/00207176608921369">A second-order gradient method for determining optimal trajectories of non-linear discrete-time systems</a>, 1966, the first method of this kind</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

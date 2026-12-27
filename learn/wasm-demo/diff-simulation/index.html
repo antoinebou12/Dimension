@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Simulation with gradients</title>
+  <meta name="description" content="A throw that finds its target, a tape that calculates slopes backwards, a bounce whose slope is wrong, and a wall that no slope can see.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Simulation with gradients</h1>
+  <p class="subtitle">How do you find the throw that hits? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Hit the target</div>
+    <h2><span class="badge">1</span> Ask the simulation how to throw better</h2>
+    <p>A simulation tells you where the ball lands. A <dfn>differentiable simulation</dfn> also tells you how the landing would change if you threw a little differently. These numbers are the <dfn>slopes</dfn>, and all of them together are the <dfn>gradient</dfn>. With them, each new throw goes in the right direction.</p>
+    <p>There are two other ways. You can repeat the throw with a small change of each number and look at the difference. That needs four throws for each step here, because the throw has three numbers. Or you can try your luck. The chart counts the simulated throws for all three. Then choose “Find the wind”: the same slopes answer the question backwards, from the way of a ball to the air that it flew through.</p>
+    <div class="demo" data-demo="diff-simulation"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Inside</div>
+    <h2><span class="badge">2</span> The tape, line by line</h2>
+    <p>Where do the slopes come from? A program is a long list of small operations. For each one, the slope is easy: a sum has the slope 1, and a product has the other factor. While the program runs, it writes each operation on a <dfn>tape</dfn>, with its inputs and its slopes. Then the program goes back over the tape, from the last line to the first. Each line passes its own slope on to its inputs.</p>
+    <p>Choose the spring to see how a simulation looks on the tape. The stiffness k is used in every step of time, so it collects a part of its slope from each of them.</p>
+    <div class="demo" data-demo="diff-simulation-tape"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Where it goes wrong</div>
+    <h2><span class="badge">3</span> A bounce with the wrong slope</h2>
+    <p>A puck slides towards a wall and bounces back. If it starts 1 cm further away, it comes back 1 cm less, so the slope is −1. Many programs check once in each step whether the puck would be behind the wall, and then turn its speed around. The end is nearly right. The slope is +1, which is exactly the wrong direction.</p>
+    <p>Make the steps shorter: the end gets better, and the slope stays wrong. The other two walls repair it, one by finding the exact moment of the hit, and one by being soft. The soft wall only works if the steps are short enough for it. Make it harder and watch the slope.</p>
+    <div class="demo" data-demo="diff-simulation-bounce"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">When slopes are not enough</div>
+    <h2><span class="badge">4</span> A jump that no slope can see</h2>
+    <p>Now a wall stands in the way. Below a certain angle, the ball hits it and falls down. Above, the ball lands far behind it. The distance jumps, and next to the jump each single throw has a slope that says nothing about it. This does not get better if you take the mean of many throws with different angles. Each throw that hits the wall says 0, and the ones that fly over it do not know about the jump either.</p>
+    <p>The other way only looks at the results: which angles went far? This is how much of <a href="../policy-gradient/">reinforcement learning</a> works. It finds the way over the wall. It is also noisy, so set the first angle to 60 degrees and compare both ways where the ball flies freely.</p>
+    <div class="demo" data-demo="diff-simulation-wall"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> The chain rule, in two directions</h2>
+    <p>A simulation is a chain of steps. If <var>x</var><sub>1</sub> comes from <var>x</var><sub>0</sub>, and <var>x</var><sub>2</sub> from <var>x</var><sub>1</sub>, then the slopes multiply:</p>
+    <div class="formulas">
+      <div class="formula"><span class="fraction"><span>d<var>x</var><sub>3</sub></span><span>d<var>x</var><sub>0</sub></span></span> = <span class="fraction"><span>d<var>x</var><sub>3</sub></span><span>d<var>x</var><sub>2</sub></span></span> · <span class="fraction"><span>d<var>x</var><sub>2</sub></span><span>d<var>x</var><sub>1</sub></span></span> · <span class="fraction"><span>d<var>x</var><sub>1</sub></span><span>d<var>x</var><sub>0</sub></span></span></div>
+    </div>
+    <p>You can calculate this product from the right or from the left. <dfn>Forward mode</dfn> starts at one input and asks how everything after it changes. One pass gives the slopes of all results for one input. <dfn>Reverse mode</dfn> starts at one result and asks what it depends on. One pass gives the slopes of one result for all inputs.</p>
+    <div class="scroll-x">
+      <table class="compare">
+        <thead><tr><th></th><th>Runs for <var>n</var> inputs and one result</th><th>Memory</th><th>Good for</th></tr></thead>
+        <tbody>
+          <tr><th>Small changes</th><td><var>n</var> + 1</td><td>none</td><td>checking the others</td></tr>
+          <tr><th>Forward mode</th><td>about as many as <var>n</var></td><td>none</td><td>few inputs, many results</td></tr>
+          <tr><th>Reverse mode</th><td>a few, for any <var>n</var></td><td>the whole tape</td><td>many inputs, one result</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>So the throw at the target goes backward, because it has one result. The search for the wind goes forward: three unknown numbers move all the places of the ball. In our code, a throw with its slopes takes about four times as long as a plain throw. That does not depend on the number of inputs. With three of them, small changes are just as fast. With the 60 muscle numbers of the page <a href="../learning-to-walk/">Learning to walk</a>, they are far behind.</p>
+
+    <h3>The adjoint method</h3>
+    <p>In books about simulation, the slope of the result for one line of the tape is called its <dfn>adjoint</dfn>. It answers the question “if this number were a bit larger at this moment, what would it change at the end?” The <dfn>adjoint method</dfn> writes down the backward pass by hand: it is a second simulation, which starts at the end with the answer 1 or 0 and runs back in time. It needs the states of the first one, in the opposite order. The tape does the same thing without any new formula.</p>
+
+    <h3>Memory</h3>
+    <p>The tape grows with every operation. The throw above writes about 1700 lines of 24 bytes each. The creature on the page <a href="../learning-to-walk/">Learning to walk</a> writes about 3 kB for each point and step, so a million such points and a thousand steps would need 3 terabytes. The way out is to keep only a few states, and to repeat the pieces between them on the way back. The same page shows this with <dfn>checkpoints</dfn>.</p>
+
+    <h3>Correct slopes that do not help</h3>
+    <p>The tape is always exact for the program. Three things can still go wrong:</p>
+    <p><b>The program is not the world.</b> With the bounce, the number of the step in which the puck turns around is a whole number. It does not change with the start, so the tape cannot see it. In the world, the moment of the hit changes.</p>
+    <p><b>The result jumps.</b> A slope describes what happens right here. For the mean of many throws, a jump counts, but the mean of the slopes misses it. This holds for every contact that happens or does not happen: a ball that hits a wall, a foot that touches the ground, a hand that catches or misses.</p>
+    <p><b>The slopes explode.</b> Over a long time, small changes can grow and grow, as in the weather. Then the slope is huge and only true for tiny changes.</p>
+
+    <h3>When other ways are better</h3>
+    <p>Small changes are fine for a few inputs, or if you cannot look into the simulation. Search by chance is the better choice if results jump, if the simulation is chaotic, or if there are many valleys and you are in the wrong one. Slopes only lead to the next valley, and nobody promises that it is the deepest. In between, one can mix both estimates and trust the one that is less noisy, as Suh and others propose.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::gradients::tape</code> with <code>Tape::backward</code> for one result and <code>Tape::forward</code> for one input. <code>algorithms::gradients::simulation</code> with <code>fly</code>, <code>aim</code> and <code>find_air</code> for the throw, <code>slide</code> for the puck, and <code>Yard::estimate</code> for the wall.</p>
+    <ul class="sources">
+      <li>Y. Hu and others, <a href="https://arxiv.org/abs/1910.00935">DiffTaichi: Differentiable programming for physical simulation</a>, 2020, section 4 about the bounce with the wrong slope</li>
+      <li>A. Griewank and A. Walther, <a href="https://doi.org/10.1137/1.9780898717761">Evaluating Derivatives</a>, 2nd edition, 2008, the book about slopes of programs</li>
+      <li>A. Baydin and others, <a href="https://arxiv.org/abs/1502.05767">Automatic differentiation in machine learning: a survey</a>, 2018, with the cost of both directions in section 3</li>
+      <li>H. Suh and others, <a href="https://arxiv.org/abs/2202.00817">Do differentiable simulators give better policy gradients?</a>, 2022, about jumps and the two ways to find the slope of a mean</li>
+      <li>L. Metz and others, <a href="https://arxiv.org/abs/2111.05803">Gradients are not all you need</a>, 2021, about slopes that explode</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

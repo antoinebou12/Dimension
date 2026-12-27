@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: Q-learning</title>
+  <meta name="description" content="Paint a world with walls, pits and goals, watch an agent learn its way from reward alone, and go through each update with its numbers.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: Q-learning</h1>
+  <p class="subtitle">How does a robot learn from nothing but reward? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Learning by trying</div>
+    <h2><span class="badge">1</span> A world to walk through</h2>
+    <p>This robot knows nothing. It has no map, it does not see the goal, and nobody tells it what is right. It can only take a step up, down, left or right, and then it gets a <dfn>reward</dfn>: 1 at the goal, −1 in a pit, and 0 everywhere else. After a goal or a pit, it starts again. Learning from such rewards is called <dfn>reinforcement learning</dfn>.</p>
+    <p>The robot writes four numbers into each cell, one for each direction. A number says how much reward it expects if it goes there. Watch how the first one appears next to the goal, and how the news travels back to the start, about one cell per visit. Then paint walls and pits, or drag the start to another place.</p>
+    <div class="demo" data-demo="q-learning"></div>
+    <p>Here is what the sliders do:</p>
+    <ul>
+      <li><strong>Learning rate</strong>: how much a single experience counts. On firm ground, 100% is best, because the same step always leads to the same place. Make the ground slippery, and a high rate forgets too much.</li>
+      <li><strong>Discount</strong>: what a reward is worth if it comes one step later. At 0.90, a goal that is ten steps away is worth 0.9<sup>9</sup> = 0.39. In the map with two prizes, the small prize is near and the large one is far. Find the discount where the robot changes its mind.</li>
+      <li><strong>Random steps</strong>: a robot that always takes the best known way never finds a better one. So a part of its steps goes in any direction. This is the choice between <dfn>exploring</dfn> and using what is known. If you put a wall into its way, only exploring helps.</li>
+    </ul>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The inside</div>
+    <h2><span class="badge">2</span> One update</h2>
+    <p>All learning happens in one line of code. The robot takes a step and compares two numbers: what it expected before, and what it knows now. The second one is the reward of this step, plus the best number of the next cell, a little reduced because it is one step away. Then it moves the old number a part of the way.</p>
+    <p>At the start, most updates change nothing, because the robot expects nothing and gets nothing. The button jumps to the next surprise.</p>
+    <div class="demo" data-demo="q-learning-update"></div>
+    <p>Note that the robot learns from a guess. The best number of the next cell is not the truth, only what the robot believes so far. It still works, because each goal or pit brings a true number into the table, and from there it spreads.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The words and the equation</h2>
+    <p>Every task of this kind has the same parts. The <dfn>state</dfn> <var>s</var> is where the robot is. For a real robot, it is a list of all angles and speeds. The <dfn>action</dfn> <var>a</var> is what it does, and the <dfn>policy</dfn> is the rule by which it chooses. The <dfn>return</dfn> is the sum of all rewards from now on, where each step of delay multiplies a reward by the discount <var>γ</var>. The robot wants the policy with the largest mean return.</p>
+    <p><var>Q</var>(<var>s</var>, <var>a</var>) is the return that the robot can expect if it takes the action <var>a</var> now and always acts in the best way after that. The largest of the numbers of a state is the <dfn>value</dfn> of the state. Whoever knows <var>Q</var> knows what to do: take the action with the largest number.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>Q</var>(<var>s</var>, <var>a</var>) = mean of [ <var>r</var> + <var>γ</var> · max <var>Q</var>(<var>s</var>′, ·) ]</div>
+      <div>The <dfn>Bellman equation</dfn>. A state is worth the next reward <var>r</var>, plus what the next state <var>s</var>′ is worth. It holds for the true numbers everywhere at once.</div>
+      <div class="formula"><var>Q</var>(<var>s</var>, <var>a</var>) ← <var>Q</var>(<var>s</var>, <var>a</var>) + <var>α</var> · [ <var>r</var> + <var>γ</var> · max <var>Q</var>(<var>s</var>′, ·) − <var>Q</var>(<var>s</var>, <var>a</var>) ]</div>
+      <div>The update of Q-learning. The bracket is the surprise, and <var>α</var> is the learning rate.</div>
+    </div>
+    <p>If the rules of the world are known, no robot has to walk. One can use the Bellman equation as an assignment and go over all cells again and again. This is <dfn>value iteration</dfn>, and the button “What is true” in the first demo shows its result. In the tests, a robot walks only at random, for 200,000 steps, and begins at another place now and then. It ends with the same table as value iteration, up to the ninth digit after the point. The world of this test is not slippery. On slippery ground, the learning rate has to get smaller and smaller, because each step only shows one of the things that can happen.</p>
+    <p>Christopher Watkins described the method in 1989, and in 1992 he and Peter Dayan proved that it finds the true numbers. The proof needs two things: every action is tried in every state again and again, and the learning rate goes down in the right way.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A trap</div>
+    <h2><span class="badge">4</span> Walking along a cliff</h2>
+    <p>Here, each step costs 1, and a step over the cliff costs 100 and leads back to the start. The shortest way goes along the edge. Q-learning finds it. But it still takes random steps to explore, and next to the edge one of these is enough to fall.</p>
+    <p><dfn>Sarsa</dfn> changes one word of the update. For the next cell, it does not take the best number, but the number of the action that it will really take, which is sometimes a random one. So it learns that the edge is dangerous <em>for a robot that stumbles</em>, and takes the way above. Set the random steps to 0, and the difference is gone.</p>
+    <div class="demo" data-demo="q-learning-cliff"></div>
+    <p>Sutton and Barto describe this world in their book, and the numbers here agree with their figure. Q-learning is right about the best way, and Sarsa earns more while it learns. For a real robot that can break, this difference matters.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Limits</div>
+    <h2><span class="badge">5</span> Why a table is not enough</h2>
+    <p>The map above has 60 cells. The state of a robot arm with six joints has twelve numbers, six angles and six speeds. With only ten steps for each number, the table would need 10<sup>12</sup> rows, and the robot would have to visit all of them. So for robots, a neural network takes the place of the table. It has to guess what is good in states that it never saw, from states that are similar. The page about <a href="../policy-gradient/">policy gradients</a> does this with a pole on a cart.</p>
+    <p>If the equations of the robot are known, it is often better to use them: see the page about the <a href="../trajectory/">best motion</a>. And if the world is a known map, a search like <a href="../astar/">A*</a> finds the shortest way at once, without a single mistake.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::learning::q_learning</code> with <code>Agent::step</code> for the update, <code>value_iteration</code> for the true numbers and <code>best_way</code>, and <code>algorithms::learning::grid_world</code> for the rules of the worlds</p>
+    <ul class="sources">
+      <li>R. Sutton and A. Barto, <a href="http://incompleteideas.net/book/the-book-2nd.html">Reinforcement Learning: An Introduction</a>, second edition, 2018, a free book. Chapter 3 explains the words, and example 6.6 is the cliff</li>
+      <li>C. Watkins and P. Dayan, <a href="https://doi.org/10.1007/BF00992698">Q-learning</a>, Machine Learning 8, 1992</li>
+      <li>S. Russell and P. Norvig, Artificial Intelligence: A Modern Approach, for the slippery world that the tests compare with</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -7,4 +7,5 @@ mod optimization {
     mod kelly;
     mod minimax;
     mod newton;
+    mod trajectory;
 }

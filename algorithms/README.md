@@ -45,6 +45,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Reflection on rough surfaces (GGX) | [`microfacet`](src/rendering/microfacet.rs) | [microfacet](https://antoinebou12.github.io/Dimension/learn/microfacet/) |
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/learn/gaussian-splatting/) |
 | Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/learn/compute-shaders/) |
+| A shader language: words, tree, and 128 pixels at a time | [`shader`](src/rendering/shader) | [shaders](https://antoinebou12.github.io/Dimension/learn/shaders/) |
+| Tiles, mirrors, twists and warped clouds in a shader | [`shader`](src/rendering/shader) | [shader-patterns](https://antoinebou12.github.io/Dimension/learn/shader-patterns/) |
 
 **Images** (`images`)
 
@@ -91,6 +93,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Threads that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs) | [ogc](https://antoinebou12.github.io/Dimension/learn/ogc/) |
 | Finite elements: a rubber bar out of triangles | [`fem`](src/mechanics/fem.rs) | [fem](https://antoinebou12.github.io/Dimension/learn/fem/) |
 | Grains in a funnel (discrete element method) | [`dem`](src/mechanics/dem.rs) | [dem](https://antoinebou12.github.io/Dimension/learn/dem/) |
+| Constraints of rigid bodies: joints, contacts with friction, rounds and the exact forces | [`constraints`](src/mechanics/constraints.rs) | [constraints](https://antoinebou12.github.io/Dimension/learn/constraints/) |
+| Size of grains: mixtures, packing, flow out of a hole and the price | [`grain_size`](src/mechanics/grain_size.rs) | [grain-size](https://antoinebou12.github.io/Dimension/learn/grain-size/) |
 
 **Simulation** (`simulation`)
 
@@ -105,6 +109,9 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/learn/stable-fluids/) |
 | Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/learn/kernels/) |
 | FLIP: water from particles and a grid | [`flip`](src/simulation/flip.rs) | [flip](https://antoinebou12.github.io/Dimension/learn/flip/) |
+| Jelly, snow, sand, paste and water with the material point method (MPM) | [`mpm`](src/simulation/mpm.rs) | [mpm](https://antoinebou12.github.io/Dimension/learn/mpm/) |
+| Flow of thick liquids in layers, and balls that sink | [`viscosity`](src/simulation/viscosity.rs) | [viscosity](https://antoinebou12.github.io/Dimension/learn/viscosity/) |
+| Clothes sewn from flat pieces, with a constant matrix and conjugate gradients | [`garment`](src/simulation/garment.rs), [`pattern`](src/simulation/garment/pattern.rs), [`form`](src/simulation/garment/form.rs) | [sewn-clothes](https://antoinebou12.github.io/Dimension/learn/sewn-clothes/) |
 
 **Fields and waves** (`fields`)
 
@@ -138,6 +145,30 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Kelly criterion: how much to stake | [`kelly`](src/optimization/kelly.rs) | [kelly](https://antoinebou12.github.io/Dimension/learn/kelly/) |
 | Arbitrage: loops in prices (Bellman and Ford) | [`arbitrage`](src/optimization/arbitrage.rs) | [arbitrage](https://antoinebou12.github.io/Dimension/learn/arbitrage/) |
 | Games of two players: minimax and learning from regret | [`minimax`](src/optimization/minimax.rs) | [minimax](https://antoinebou12.github.io/Dimension/learn/minimax/) |
+| Best motion with limits: iterative LQR and prices | [`trajectory`](src/optimization/trajectory.rs) | [trajectory](https://antoinebou12.github.io/Dimension/learn/trajectory/) |
+
+**Robots** (`robots`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| Robots as text: a small XML reader, links, joints and checks | [`urdf`](src/robots/urdf.rs), [`xml`](src/robots/xml.rs), [`pose`](src/robots/pose.rs) | [urdf](https://antoinebou12.github.io/Dimension/learn/urdf/) |
+| Robot simulator: dynamics of a tree of joints, motors, friction, and a model that fits the real robot | [`dynamics`](src/robots/dynamics.rs), [`simulator`](src/robots/simulator.rs), [`sim_to_real`](src/robots/sim_to_real.rs) | [robot-sim](https://antoinebou12.github.io/Dimension/learn/robot-sim/) |
+| A way for an arm around obstacles: RRT-Connect, shortcuts, and planning on a rule | [`planning`](src/robots/planning.rs) | [config-space](https://antoinebou12.github.io/Dimension/learn/config-space/) |
+
+**Learning from reward** (`learning`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| Q-learning, Sarsa and value iteration in worlds of square cells | [`q_learning`](src/learning/q_learning.rs), [`grid_world`](src/learning/grid_world.rs) | [q-learning](https://antoinebou12.github.io/Dimension/learn/q-learning/) |
+| Policy gradients: REINFORCE, a baseline, and PPO, for a pole on a cart | [`policy_gradient`](src/learning/policy_gradient.rs), [`network`](src/learning/network.rs), [`log_trick`](src/learning/log_trick.rs), [`cart_pole`](src/learning/cart_pole.rs) | [policy-gradient](https://antoinebou12.github.io/Dimension/learn/policy-gradient/) |
+
+**Slopes of programs** (`gradients`)
+
+| Algorithm | Code | Page |
+|---|---|---|
+| Slopes of a program on a tape, throws that find their target or the wind, and a bounce with a wrong slope | [`tape`](src/gradients/tape.rs), [`simulation`](src/gradients/simulation.rs) | [diff-simulation](https://antoinebou12.github.io/Dimension/learn/diff-simulation/) |
+| A creature of springs that learns to walk, with checkpoints to save memory | [`walker`](src/gradients/walker.rs) | [learning-to-walk](https://antoinebou12.github.io/Dimension/learn/learning-to-walk/) |
+| Light and material from a picture, corners of a shape from its edges, and a relief from photos | [`shading`](src/gradients/shading.rs), [`outline`](src/gradients/outline.rs), [`photometric`](src/gradients/photometric.rs) | [inverse-rendering](https://antoinebou12.github.io/Dimension/learn/inverse-rendering/) |
 
 **Clustering** (`clustering`)
 

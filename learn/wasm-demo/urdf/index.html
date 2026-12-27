@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: URDF</title>
+  <meta name="description" content="Describe a robot as text: links, joints, frames, masses and inertia. Edit the file of an arm, a gripper or a rover, watch it change in 3D, and build your own from nothing.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: URDF</h1>
+  <p class="subtitle">How do you tell a computer what a robot looks like? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A robot is a text</div>
+    <h2><span class="badge">1</span> Change the text, and the robot changes</h2>
+    <p>Most robot programs read the same kind of file, called <dfn>URDF</dfn>, short for Unified Robot Description Format. It lists the solid parts of the robot, the <dfn>links</dfn>, and what holds them together, the <dfn>joints</dfn>. Change a number on the left, for example the size of a box, and watch the picture.</p>
+    <p>The sliders come from the file too: each joint that moves gets one, from its lower to its upper limit. Point at a slider to see the axis of its joint. Then pick a mistake from the list, and look which line is marked and what the message says.</p>
+    <div class="demo" data-demo="urdf"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One joint in slow motion</div>
+    <h2><span class="badge">2</span> Where a joint puts its child</h2>
+    <p>Each link has a <dfn>frame</dfn>: an origin and three axes of its own. A joint says how to get from the frame of the <dfn>parent</dfn> link to the frame of the <dfn>child</dfn> link. First comes a shift, <code>xyz</code>. Then come three turns, <code>rpy</code>, for roll, pitch and yaw. Last comes the motion of the joint, around or along its <code>axis</code>.</p>
+    <p>The order of the turns matters. The rule says: first roll around x, then pitch around y, then yaw around z, and these three axes belong to the parent and stand still. You get the same result with the axes that turn along with the child, but only from the other end: yaw, pitch, roll. Choose the third button to see the usual mistake.</p>
+    <div class="demo" data-demo="urdf-joint"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Your own robot</div>
+    <h2><span class="badge">3</span> A lamp from nothing, in five steps</h2>
+    <p>Go through the five buttons from left to right. Each one adds a part, and its new lines are marked. The section below explains each step. After every step, change something: make the pole longer, and see that the head no longer sits at its end. The two numbers do not know of each other, so you have to change the joint of the head as well.</p>
+    <div class="demo" data-demo="urdf-own"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Your own robot</div>
+    <h2><span class="badge">4</span> The five steps, tag by tag</h2>
+    <p>All lengths are in meters, angles in <dfn>radians</dfn> and masses in kilograms. Half a turn is π ≈ 3.1416 radians, and a quarter turn is 1.5708. In most robots, x points forward, y to the left and z up.</p>
+
+    <h3>Step 1: a link with a form</h3>
+<pre>&lt;robot name="lamp"&gt;
+  &lt;link name="base"&gt;
+    &lt;visual&gt;
+      &lt;geometry&gt;&lt;cylinder radius="0.09" length="0.03"/&gt;&lt;/geometry&gt;
+    &lt;/visual&gt;
+  &lt;/link&gt;
+&lt;/robot&gt;</pre>
+    <p>A tag is opened with <code>&lt;link …&gt;</code> and closed with <code>&lt;/link&gt;</code>. If nothing is inside, one tag with <code>/&gt;</code> at its end is enough. The form can be a <code>box</code> with the lengths of its three sides, a <code>cylinder</code> around the z axis, a <code>sphere</code>, or a <code>mesh</code>, which names a file with a 3D model.</p>
+
+    <h3>Step 2: move the form on its link</h3>
+<pre>&lt;origin xyz="0 0 0.015"/&gt;
+&lt;material name="gray"&gt;&lt;color rgba="0.55 0.6 0.66 1"/&gt;&lt;/material&gt;</pre>
+    <p>The middle of each form lies at the origin of its link. An <code>origin</code> inside of <code>visual</code> moves only the form, not the frame. The color has four parts from 0 to 1: red, green, blue, and how solid it looks.</p>
+
+    <h3>Step 3: a second link needs a joint</h3>
+<pre>&lt;joint name="lean" type="revolute"&gt;
+  &lt;parent link="base"/&gt;
+  &lt;child link="pole"/&gt;
+  &lt;origin xyz="0 0 0.03"/&gt;
+  &lt;axis xyz="0 1 0"/&gt;
+  &lt;limit lower="-0.8" upper="0.8" effort="4" velocity="2"/&gt;
+&lt;/joint&gt;</pre>
+    <p>The <code>origin</code> of the joint places the frame of the child, seen from the parent. The joint turns around the origin of the child. So put the frame of a link where it is held, and move its form with a second <code>origin</code>, as in step 2. The axis (0, 1, 0) is the y axis of the child.</p>
+    <p>There are four common types. A <code>revolute</code> joint turns between two limits, like an elbow. A <code>continuous</code> joint turns forever, like a wheel. A <code>prismatic</code> joint slides, like a drawer, and its limits are meters. A <code>fixed</code> joint does not move at all. In <code>limit</code>, <code>effort</code> is the largest torque of the motor in N·m (or its force in N), and <code>velocity</code> its largest speed in rad/s (or m/s).</p>
+
+    <h3>Step 4: the next link hangs on the last one</h3>
+    <p>The head has the pole as its parent. If the pole leans, the head goes along, because its frame is only known from there. In this way, each joint adds one link, and the robot grows like a tree. The one link that is nobody's child is the <dfn>root</dfn>.</p>
+
+    <h3>Step 5: numbers for the simulator</h3>
+<pre>&lt;inertial&gt;
+  &lt;origin xyz="0 0 0.2"/&gt;
+  &lt;mass value="0.3"/&gt;
+  &lt;inertia ixx="0.00401" iyy="0.00401" izz="0.00002" ixy="0" ixz="0" iyz="0"/&gt;
+&lt;/inertial&gt;</pre>
+    <p>For a picture, steps 1 to 4 are enough. A <a href="../robot-sim/">simulator</a> also has to know how heavy each link is, where its center of mass lies, and how hard it is to turn. The next demo shows how to get these numbers. In the joint, <code>&lt;dynamics damping="0.05" friction="0.3"/&gt;</code> describes how the joint resists: damping grows with the speed, and friction is the torque that it takes to move at all.</p>
+    <p>If the robot should notice when it bumps into things, each link also needs a <code>&lt;collision&gt;</code>. It looks like <code>visual</code>, but use few and simple forms there, because the computer tests them many times per second.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Masses</div>
+    <h2><span class="badge">5</span> How hard is it to turn?</h2>
+    <p>The <dfn>moment of inertia</dfn> tells how hard it is to start turning something, just as the mass tells how hard it is to push it. It depends on the axis. Below, all three copies get the same torque. A long box turns easily around its long axis, and slowly around the other two. Change the form and its size, and copy the lines into your file.</p>
+    <div class="demo" data-demo="urdf-inertia"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">6</span> From the text to the place of each link</h2>
+    <p>The program reads the text letter by letter and builds a tree of tags. Each tag remembers its line, so that a message can point at it. From the tags come links and joints. If they form one tree, the joints are sorted so that each parent comes before its children.</p>
+    <p>A pose is a place <b>p</b> together with a rotation <b>R</b>, a table of 3 × 3 numbers whose columns are the three axes. The pose of a child follows from the pose of its parent. The program starts at the root and needs only one step for each joint. This is called <dfn>forward kinematics</dfn>:</p>
+    <div class="formulas">
+      <div class="formula"><b>p</b><sub>child</sub> = <b>p</b><sub>parent</sub> + <b>R</b><sub>parent</sub> <b>xyz</b></div>
+      <div class="formula"><b>R</b><sub>child</sub> = <b>R</b><sub>parent</sub> <b>R</b><sub>z</sub>(yaw) <b>R</b><sub>y</sub>(pitch) <b>R</b><sub>x</sub>(roll) <b>R</b><sub>axis</sub>(<var>q</var>)</div>
+    </div>
+    <p>Here, <var>q</var> is the position of the joint. If the joint slides, <var>q</var> times the axis is added to the place instead. Read the turns from right to left if you think of axes that stand still, and from left to right if you think of axes that turn along. The other direction, from a wanted place of the hand to the angles, is harder: see <a href="../ik/">inverse kinematics</a>.</p>
+
+    <h3>Where the inertia comes from</h3>
+    <p>Cut the body into small pieces. Each piece counts with its mass times the square of its distance from the axis. For a body of the same material everywhere, the sums become short formulas:</p>
+    <div class="formulas explained">
+      <div class="formula">box: &nbsp;<var>I</var><sub>xx</sub> = <var>m</var> (<var>y</var><sup>2</sup> + <var>z</var><sup>2</sup>) / 12</div>
+      <div>with the sides <var>x</var>, <var>y</var> and <var>z</var>, and in the same way for the other two axes</div>
+      <div class="formula">cylinder: &nbsp;<var>I</var><sub>zz</sub> = <var>m</var> <var>r</var><sup>2</sup> / 2, &nbsp;<var>I</var><sub>xx</sub> = <var>I</var><sub>yy</sub> = <var>m</var> (3 <var>r</var><sup>2</sup> + <var>l</var><sup>2</sup>) / 12</div>
+      <div>with the radius <var>r</var> and the length <var>l</var> along z</div>
+      <div class="formula">ball: &nbsp;<var>I</var><sub>xx</sub> = <var>I</var><sub>yy</sub> = <var>I</var><sub>zz</sub> = 2 <var>m</var> <var>r</var><sup>2</sup> / 5</div>
+      <div>the same around every axis through the middle</div>
+    </div>
+    <p>The formulas hold around the center of mass, so the <code>origin</code> in <code>inertial</code> has to be there. The numbers <code>ixy</code>, <code>ixz</code> and <code>iyz</code> are 0 if the body has the same shape on both sides of its axes. For other shapes, a CAD program computes all six.</p>
+
+    <h3>Mistakes that no picture shows</h3>
+    <p>Wrong masses look fine in a picture, but they can make a simulator explode. Two of them can be found from the numbers alone. A link that moves needs a mass above 0. And the largest of the three main moments can never be more than the other two together. For a thin plate it is exactly their sum, and nothing is flatter than a plate. The first demo checks both.</p>
+
+    <h3>What URDF cannot say</h3>
+    <ul>
+      <li><b>Loops.</b> Each link has one parent. A leg made of four rods in a closed ring, or a crank with a piston, does not fit into a tree. People cut the ring open at one joint and close it again with an extra rule of the simulator. The page about <a href="../joints/">joints</a> shows a crank with a piston that is made of loose bodies instead.</li>
+      <li><b>Bending.</b> Links are perfectly stiff.</li>
+      <li><b>The world.</b> There is no floor, no table and no second robot in the file. A newer format, <a href="http://sdformat.org/spec">SDF</a>, describes whole worlds, and it allows loops.</li>
+      <li><b>The motors.</b> Gears, delays and the inertia of the motor itself are missing, although they matter a lot. The page about the <a href="../robot-sim/">simulator</a> shows how much.</li>
+    </ul>
+    <p>The reader on this page knows the tags that you see here. It does not open files with meshes, and it leaves out the rare types <code>floating</code> and <code>planar</code> and the tag <code>mimic</code>, which couples two joints.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::xml</code> with <code>parse</code>, the small XML reader, <code>algorithms::robots::urdf</code> with <code>Robot::read</code>, <code>Robot::poses</code>, <code>solid_moments</code> and <code>main_moments</code>, and <code>algorithms::robots::pose</code> with <code>roll_pitch_yaw</code>. The three robots are the files <code>arm.urdf</code>, <code>gripper.urdf</code> and <code>rover.urdf</code> in <code>algorithms/src/robots/models</code></p>
+    <ul class="sources">
+      <li>ROS wiki, <a href="https://mirror.umd.edu/roswiki/urdf(2f)XML(2f)link.html">URDF: link</a> and <a href="https://mirror.umd.edu/roswiki/urdf(2f)XML(2f)joint.html">URDF: joint</a>, the description of all tags, with their units</li>
+      <li><a href="https://github.com/ros/urdfdom/blob/master/xsd/urdf.xsd">urdf.xsd</a>, the formal rules of the format</li>
+      <li>K. Lynch and F. Park, <a href="https://hades.mech.northwestern.edu/index.php/Modern_Robotics">Modern Robotics</a>, 2017, free as a PDF, section 4.2 about URDF and 8.8 about its masses</li>
+      <li>W3C, <a href="https://www.w3.org/TR/xml/">Extensible Markup Language (XML) 1.0</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

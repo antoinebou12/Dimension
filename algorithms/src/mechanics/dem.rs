@@ -220,6 +220,8 @@ pub struct Grains {
     /// Acceleration of all grains.
     pub gravity: [f64; 2],
     material: Material,
+    /// Coefficient of friction between a grain and a wall.
+    wall_friction: f64,
     damping: f64,
     masses: Vec<f64>,
     /// All pairs that are close, sorted by their indices.
@@ -280,8 +282,10 @@ impl Grains {
         });
         let time_step = longest.fold(f64::MAX, f64::min);
         let largest = grains.iter().map(|g| g.radius).fold(0.0, f64::max);
+        let smallest = grains.iter().map(|g| g.radius).fold(f64::MAX, f64::min);
         Ok(Self {
             gravity: [0.0, -9.81],
+            wall_friction: material.friction,
             material,
             damping,
             masses,
@@ -289,7 +293,8 @@ impl Grains {
             listed: Default::default(),
             order: (0..grains.len()).collect(),
             forces: vec![[0.0; 3]; grains.len()],
-            gap: 0.7 * largest,
+            // A large grain among small ones would else have half of the box on its list.
+            gap: 0.7 * largest.min(1.3 * smallest),
             time_step,
             deepest: 0.0,
             grains,
@@ -309,11 +314,22 @@ impl Grains {
         self.time_step
     }
 
-    /// Changes the friction of all contacts.
+    /// Changes the friction of all contacts, also of those with walls.
     pub fn set_friction(&mut self, friction: f64) {
         self.material.friction = friction;
+        self.wall_friction = friction;
         for contact in &mut self.contacts {
             contact.law.friction = friction;
+        }
+    }
+
+    /// Changes the friction between grains and walls only.
+    pub fn set_wall_friction(&mut self, friction: f64) {
+        self.wall_friction = friction;
+        for contact in &mut self.contacts {
+            if contact.b >= self.grains.len() {
+                contact.law.friction = friction;
+            }
         }
     }
 
@@ -507,10 +523,13 @@ impl Grains {
     /// The law between a grain and another one, or a wall.
     fn law(&self, a: usize, b: usize) -> ContactLaw {
         let (r, m) = (self.grains[a].radius, self.masses[a]);
-        let (radius, mass) = self.grains.get(b).map_or((r, m), |other| {
-            let (s, n) = (other.radius, self.masses[b]);
-            (r * s / (r + s), m * n / (m + n))
-        });
+        let Some(other) = self.grains.get(b) else {
+            let mut law = ContactLaw::new(&self.material, self.damping, r, m);
+            law.friction = self.wall_friction;
+            return law;
+        };
+        let (s, n) = (other.radius, self.masses[b]);
+        let (radius, mass) = (r * s / (r + s), m * n / (m + n));
         ContactLaw::new(&self.material, self.damping, radius, mass)
     }
 }

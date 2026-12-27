@@ -8,3 +8,4 @@ pub mod kelly;
 pub mod landscape;
 pub mod minimax;
 pub mod newton;
+pub mod trajectory;

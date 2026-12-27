@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: Policy gradient</title>
+  <meta name="description" content="Watch sixteen carts learn to hold a pole up, push them, take over yourself, and look at how rewards change the chance of each action.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: Policy gradient</h1>
+  <p class="subtitle">How does a small network learn to balance a pole? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Learning live</div>
+    <h2><span class="badge">1</span> A pole on a cart</h2>
+    <p>The pole stands on a hinge without a motor. The only thing that anybody can do is push the cart to the left or to the right, 50 times per second, with 10 newtons. A small network with 113 numbers gets the state, which is the place and speed of the cart and the angle and turning of the pole. It answers with a chance to push to the right. Nobody tells it how a pole falls. It gets one point for each step until the pole leans more than 12 degrees or the cart leaves the track, and at most 500 points.</p>
+    <p>At the beginning, it pushes at random. Sixteen carts practice at the same time with the same network, and the large cart shows what the network can do now. Push this cart with the buttons, or drive it yourself with the arrow keys.</p>
+    <div class="demo" data-demo="policy-gradient"></div>
+    <p>With PPO, the network needs about 440 seconds of practice, all carts together. That is 7 minutes for a single cart. Over 50 different random starts, it was between 240 and 760 seconds. Learned means here that the mean of 100 test episodes is at least 475 of 500 points. The demo has no extra tests and looks at the last 30 practice episodes, so it says so a little later. The two simpler methods need more: about 1,300 seconds with a baseline, and 2,000 seconds without. Sometimes the network also gets worse again for a while. That is normal for these methods, and section 4 shows why.</p>
+    <p>To swing the pole up is much harder, because nothing good happens for a long time. PPO needs about 2,900 seconds for that, with a larger network of 1,281 numbers. In 3 of 21 attempts, it did not learn it in 8,000 seconds. The simpler methods never did it in 6,000 seconds, in 3 attempts each.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The idea</div>
+    <h2><span class="badge">2</span> A slope from samples</h2>
+    <p>To learn, the network has to know which change of its numbers would bring more reward. In the usual training of networks, one computes this slope with the chain rule. But here, the reward comes from the world, and the world has no formula that we could take the slope of. How can it work at all?</p>
+    <p>Think of someone who throws darts at a line. Each place has a reward, and nobody knows the rule. The darts land around the aim, as a bell curve. Here is the trick: let every dart pull the aim to the place where it landed, as strongly as its reward. If the aim follows a dart, this place becomes more likely. Places with much reward pull harder, so on average the aim moves toward more reward.</p>
+    <div class="demo" data-demo="policy-gradient-log"></div>
+    <p>This is not only a rule of thumb. The mean of the pulls is <em>exactly</em> the slope of the mean reward. The reason is one line of school math. The slope of a chance <var>p</var> is the same as <var>p</var> times the slope of its logarithm. So a sum over all places, which nobody can compute, turns into a mean over the darts, and that can be measured by throwing. The lower chart throws 400 more volleys of the same size and shows the mean pull of each. Many of them point the wrong way.</p>
+    <p>But look at the arrows. If all rewards are positive, each dart pulls to its own side, and the difference between good and bad is small compared with the noise. So take the mean reward off first. This number is called a <dfn>baseline</dfn>. The mean of the pulls stays the same, because without rewards the pulls to both sides cancel out. But now the arrows mostly agree, and fewer darts are enough.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The inside</div>
+    <h2><span class="badge">3</span> One episode, one lesson</h2>
+    <p>For the pole, the actions take the place of the darts. Which action was good? A push now can make the pole fall one second later, so an action gets the credit for everything that is earned <em>after</em> it. A reward that comes later counts a little less. The sum is called the <dfn>return</dfn>.</p>
+    <p>The baseline is a second network, the <dfn>value network</dfn>. It learns to guess the return of each state. The difference between what was earned and what was expected is the <dfn>advantage</dfn>. Here is one episode of a half-trained network. Go through it, and look at the last steps before the fall.</p>
+    <div class="demo" data-demo="policy-gradient-episode"></div>
+    <p>Switch to “All that was earned after it”. Now every action pulls for itself, also the bad ones at the end. This is REINFORCE, the oldest of these methods. It still works on average, because good actions pull harder, but it needs many more episodes.</p>
+    <p>All steps share one network, so a change for one action also moves the others. That is why some bars in the last chart point against their weight.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Not too far</div>
+    <h2><span class="badge">4</span> What a large step breaks</h2>
+    <p>The slope only says which way is up <em>from here</em>. All experience comes from the old network. After a large step, the network acts in another way and gets into states that it has never seen, so the old experience says nothing about them. The first chart shows what the experience promises for steps of different length, and the second one what really happens.</p>
+    <div class="demo" data-demo="policy-gradient-step"></div>
+    <p>Without a limit, the experience still promises a gain at lengths where the network has lost almost everything that it could do. That is worse than a bad step in other kinds of learning, because the next experience comes from the broken network. <dfn>PPO</dfn>, proximal policy optimization, uses a simple brake. It compares the chance of each action with its chance at the time of the experience. Once a good action is 20% more likely than before, it stops pulling. This is called <dfn>clipping</dfn>. With it, PPO can use the same experience several times, here four times, and so it needs less practice.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> The formulas</h2>
+    <div class="formulas explained">
+      <div class="formula">slope of the mean reward = mean of [ <var>w</var> · slope of ln <var>p</var>(action) ]</div>
+      <div>The trick with the logarithm. The weight <var>w</var> is the return, or better the advantage.</div>
+      <div class="formula"><var>δ</var> = <var>r</var> + <var>γ</var> · <var>V</var>(<var>s</var>′) − <var>V</var>(<var>s</var>)</div>
+      <div>The surprise of one step: the reward, plus what the next state is worth, minus what this state was worth.</div>
+      <div class="formula">advantage = <var>δ</var><sub>0</sub> + (<var>γλ</var>) <var>δ</var><sub>1</sub> + (<var>γλ</var>)² <var>δ</var><sub>2</sub> + …</div>
+      <div>An action gets the credit for its own surprise and for the later ones. With <var>λ</var> = 1, only measured rewards count. A smaller <var>λ</var> trusts the value network more. This has less noise, but it is wrong as long as the value network is wrong. PPO uses 0.95 here.</div>
+      <div class="formula">gain = min( <var>q</var> · <var>w</var>, clip(<var>q</var>, 0.8, 1.2) · <var>w</var> )</div>
+      <div>The goal of PPO. <var>q</var> is the new chance of the action, divided by the old one.</div>
+    </div>
+    <p>The network itself is small: five inputs, 16 numbers in the middle and one output. The gradient comes from <dfn>backpropagation</dfn>, written by hand in about 30 lines, and a test compares it with small differences. Another test takes a very short task with 64 possible episodes and adds up all of them. There, the mean of what REINFORCE does is the true slope, with and without a baseline.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">With real robots</div>
+    <h2><span class="badge">6</span> Thousands of copies</h2>
+    <p>Minutes of falling are fine for a drawing on a screen, but not for a robot of 50 kg. A walking robot needs far more practice than a pole, often years. So it learns in a simulator. The graphics card computes thousands of copies at the same time, and all of them feed the same network, like the sixteen carts above. The page about <a href="../robot-sim/">robot simulation</a> shows what happens inside such a simulator.</p>
+    <p>A simulator is never exactly right. A network that only knows one world uses its mistakes. The usual answer is to make every copy a little different, with random masses, frictions and delays. Then the network has to find a policy that works for all of them, and the real robot is hopefully just one more copy. This is called <dfn>domain randomization</dfn>.</p>
+    <p>If the equations of motion are known, there is also another way: compute the best motion from them. The page about the <a href="../trajectory/">best motion</a> does that for the same cart and compares the two. And if there are only a few states, a table is enough, see <a href="../q-learning/">Q-learning</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::learning::policy_gradient</code> with <code>Training::advance</code> for all three methods, <code>advantages</code> and <code>gain</code> for the two formulas, <code>algorithms::learning::network</code> for the network and its gradient, <code>algorithms::learning::log_trick</code> for the darts, <code>algorithms::learning::cart_pole</code> for the motion, and <code>algorithms::language::adam</code>, which changes the weights</p>
+    <ul class="sources">
+      <li>R. Sutton and A. Barto, <a href="http://incompleteideas.net/book/the-book-2nd.html">Reinforcement Learning: An Introduction</a>, second edition, 2018, a free book, chapter 13</li>
+      <li>R. Williams, <a href="https://doi.org/10.1007/BF00992696">Simple statistical gradient-following algorithms for connectionist reinforcement learning</a>, Machine Learning 8, 1992, with REINFORCE and the baseline</li>
+      <li>J. Schulman et al., <a href="https://arxiv.org/abs/1506.02438">High-Dimensional Continuous Control Using Generalized Advantage Estimation</a>, 2015</li>
+      <li>J. Schulman et al., <a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a>, 2017</li>
+      <li>A. Barto, R. Sutton and C. Anderson, <a href="https://doi.org/10.1109/TSMC.1983.6313077">Neuronlike adaptive elements that can solve difficult learning control problems</a>, 1983, for the cart, and R. Florian, <a href="https://coneural.org/florian/papers/05_cart_pole.pdf">Correct equations for the dynamics of the cart-pole system</a>, 2007</li>
+      <li>V. Makoviychuk et al., <a href="https://arxiv.org/abs/2108.10470">Isaac Gym</a>, 2021, for thousands of copies, and J. Tobin et al., <a href="https://arxiv.org/abs/1703.06907">Domain Randomization</a>, 2017</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

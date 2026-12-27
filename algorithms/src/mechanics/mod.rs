@@ -2,9 +2,11 @@
 
 pub mod adhesion;
 pub mod ccd;
+pub mod constraints;
 pub mod dem;
 pub mod fem;
 pub mod friction;
+pub mod grain_size;
 pub mod integrators;
 pub mod ogc;
 pub mod orbits;

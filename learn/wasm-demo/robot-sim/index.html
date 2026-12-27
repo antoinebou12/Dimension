@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: Robot simulator</title>
+  <meta name="description" content="Go through the loop of a robot simulator part by part: sensors, controller, motors, forward dynamics, new speeds, new angles. Then fit a model to a real arm, and practice on random ones.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: Robot simulator</h1>
+  <p class="subtitle">What happens inside a simulator? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The loop</div>
+    <h2><span class="badge">1</span> Six parts, again and again</h2>
+    <p>A <dfn>simulator</dfn> is a program that predicts how a robot will move. It never computes a whole motion at once. It takes a very short step of time, here 2 ms, and repeats the same six parts for each step. The arm comes from a text file, the one from the page about <a href="../urdf/">URDF</a>.</p>
+    <p>Press “Next part” and follow the numbers from row to row. The sentence below the arm shows the calculation for the shoulder. The orange arrows are the torques of the motors, and the faint arm is the goal. A <dfn>torque</dfn> is a force that turns something, measured in N·m.</p>
+    <p>Go back to “Real time” and try two things. Let the motors no longer hold the weight, and the arm stays below its goal. Then choose a step of 30 ms, and watch the elbow and the energy that comes from nowhere.</p>
+    <div class="demo" data-demo="robot-sim"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">From the simulator to the real world</div>
+    <h2><span class="badge">2</span> Teach the model to move like the real arm</h2>
+    <p>Below, two arms have the same controller and the same goals. One is the model, exactly as the file describes it. The other one plays the real robot. It carries something that the model does not know, its joints rub more or less, and its controller sees everything a moment too late. This is the <dfn>gap</dfn> between simulation and reality.</p>
+    <p>Move the three sliders until the blue line covers the orange one. This is hard by hand, since each number changes the whole curve. Then press “Fit the model”. The computer lets the model do the motion again and again, and finds all three numbers from the recording.</p>
+    <div class="demo" data-demo="robot-sim-real"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Practice for robots</div>
+    <h2><span class="badge">3</span> Better many wrong models than a single one</h2>
+    <p>Often nobody can measure the real robot so well. Tomorrow it carries something else, or it is the next one from the factory. So people practice on many random robots instead. This is called <dfn>domain randomization</dfn>. Here, the simulator looks for the best stiffness of the controller, on the arm of the file and on random arms.</p>
+    <p>Each thin line is one random arm. The perfect model has no delay, so for it, stiffer is always better. Many of the others start to shake. The bars show what this means for new arms. Move the first slider to 0% and slowly back up, and watch the lowest place of the blue line move.</p>
+    <div class="demo" data-demo="robot-sim-random"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From torques to motion</h2>
+    <h3>The controller and the motor</h3>
+    <p>The controller compares each joint with its goal. It pulls like a spring, and brakes like thick oil. Engineers call this a <dfn>PD controller</dfn>, for proportional and derivative:</p>
+    <div class="formulas">
+      <div class="formula">torque = stiffness · (goal − angle) − damping · speed + help against the weight</div>
+    </div>
+    <p>A motor cannot give any torque that somebody asks for. The file has a largest torque and a largest speed for each joint, and the model of the motor obeys both. A spring alone always hangs a little too low, by the torque of the weight divided by the stiffness. Therefore the controller also computes which torques hold the arm still, and adds them.</p>
+
+    <h3>Forward dynamics</h3>
+    <p>Now the central question: the motors push, so how does each joint speed up? If only the elbow moves, it is torque divided by inertia. But the forearm also pushes back on the upper arm, and the shoulder carries both. All joints depend on each other:</p>
+    <div class="formulas explained">
+      <div class="formula"><b>M</b>(<b>q</b>) <b>a</b> + <b>c</b>(<b>q</b>, <b>v</b>) = <b>τ</b></div>
+      <div>The mass matrix <b>M</b> times the accelerations <b>a</b>, plus the torques <b>c</b> from the weight and from the motion so far, equals the torques <b>τ</b> of the motors.</div>
+    </div>
+    <p>You could solve this as a system of equations, but the time grows with the cube of the number of joints. The <dfn>articulated body algorithm</dfn> of Roy Featherstone gets the same result with three walks over the robot, and its time only grows with the number of joints:</p>
+    <ol>
+      <li>From the foot to the hand: where is each link, and how fast does it move?</li>
+      <li>From the hand to the foot: how heavy does each link feel, together with everything that hangs on it? A joint gives way along its axis, so the link before feels less than the full weight.</li>
+      <li>From the foot to the hand again: how does each joint speed up, now that the link before is known?</li>
+    </ol>
+    <div class="formulas explained">
+      <div class="formula"><b>I</b><sub>before</sub> ← <b>I</b><sub>before</sub> + <b>I</b> − <span class="fraction"><span>(<b>I s</b>) (<b>I s</b>)<sup>T</sup></span><span><b>s</b><sup>T</sup> <b>I s</b></span></span></div>
+      <div>The second walk. <b>I</b> is how heavy a link feels in all directions, a table of 6 × 6 numbers: three for turns, three for shifts. <b>s</b> is the axis of the joint. The fraction is the part that gives way.</div>
+      <div class="formula"><var>a</var> = <span class="fraction"><span>τ − <b>s</b><sup>T</sup> <b>p</b> − (<b>I s</b>)<sup>T</sup> <b>a</b><sub>before</sub></span><span><b>s</b><sup>T</sup> <b>I s</b></span></span></div>
+      <div>The third walk. <b>p</b> collects the forces that keep the links behind on their curves, and <b>a</b><sub>before</sub> is the acceleration that arrives from the link before.</div>
+    </div>
+    <p>Asked the other way around, which torques lead to a wanted motion, the answer needs only two walks. This is <dfn>inverse dynamics</dfn>. The controller above uses it to hold the weight.</p>
+
+    <h3>The step of time</h3>
+    <p>During a step, the simulator acts as if nothing changed. So a shorter step is more exact, and half the step halves the error in the energy. With a long step, the controller answers to old numbers. It pushes too far, then too far to the other side, and the joint trembles. The order matters as well: first the new speed, and then the new angle with the new speed. The other way around, a swinging arm would gain energy by itself. More on this on the pages about <a href="../integrators/">integrators</a> and <a href="../stability/">stability</a>.</p>
+    <p>Friction needs special care. Dry friction holds a joint with exactly the torque that is needed, up to a limit. And the stop at the end of a joint pushes back, but never pulls. After each step, the program adjusts friction and stops in turns, until every joint is content.</p>
+
+    <h3>Angles, or loose bodies?</h3>
+    <p>There are two ways to describe a machine. Both are in use, and many simulators mix them.</p>
+    <div class="scroll-x"><table class="compare">
+      <thead><tr><th></th><th>Joint coordinates (this page)</th><th>Loose bodies with rules</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Unknowns for the arm</th><td>3 angles</td><td>6 numbers for each body</td></tr>
+        <tr><th scope="row">Can a joint come apart?</th><td>never</td><td>a little, if the solver has too little time</td></tr>
+        <tr><th scope="row">A new link</th><td>one more number</td><td>one more body and one more rule</td></tr>
+        <tr><th scope="row">Loops and contacts</th><td>need extra rules</td><td>are rules like all others</td></tr>
+      </tbody>
+    </table></div>
+    <p>The second way is on the pages about <a href="../joints/">joints</a> and <a href="../constraints/">constraints</a>.</p>
+
+    <h3>Least squares: how the fit works</h3>
+    <p>The fit changes one unknown a little, runs the motion, and notes how every angle changes. It does this for the load, the friction and the delay. Near the guess, the motion changes almost like a straight line, so the best change of all three numbers follows from three equations. After a few rounds, only the noise of the sensors is left. The method is named after Levenberg and Marquardt. It takes smaller steps if a bold one made things worse.</p>
+
+    <h3>What a simulator leaves out</h3>
+    <p>This one knows nothing of links that bend, gears with play, motors that get hot, or things that the arm touches. Every simulator leaves something out, and its programmers choose what. A model is good enough if the results still hold on the real machine, and only a test there can show that. This is also why a robot that learned to walk in a simulator has usually seen many random floors, masses and delays. How a program learns such things is on the pages about <a href="../q-learning/">Q-learning</a> and <a href="../policy-gradient/">policy gradients</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::dynamics</code> with <code>Mechanism::accelerations</code>, the three walks, <code>Mechanism::torques</code> and <code>mass_matrix</code>, <code>algorithms::robots::simulator</code> with <code>Servo::torque</code> and <code>Simulator::step</code>, and <code>algorithms::robots::sim_to_real</code> with <code>Trial::run</code>, <code>Trial::practice</code> and <code>Fit</code></p>
+    <ul class="sources">
+      <li>R. Featherstone, <a href="https://doi.org/10.1007/978-1-4899-7560-7">Rigid Body Dynamics Algorithms</a>, 2008, with the algorithm of the three walks in chapter 7. His <a href="https://users.cecs.anu.edu.au/~roy/spatial/documentation.html">notes on spatial vectors</a> are free.</li>
+      <li>K. Lynch and F. Park, <a href="https://hades.mech.northwestern.edu/index.php/Modern_Robotics">Modern Robotics</a>, 2017, free as a PDF, chapter 8 about dynamics and chapter 11 about control</li>
+      <li>E. Todorov, T. Erez and Y. Tassa, <a href="https://doi.org/10.1109/IROS.2012.6386109">MuJoCo: A physics engine for model-based control</a>, 2012, about friction and stops in joint coordinates</li>
+      <li>C. Atkeson, C. An and J. Hollerbach, <a href="https://doi.org/10.1177/027836498600500306">Estimation of Inertial Parameters of Manipulator Loads and Links</a>, 1986</li>
+      <li>J. Tobin and others, <a href="https://arxiv.org/abs/1703.06907">Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World</a>, 2017, for pictures, and X. B. Peng and others, <a href="https://arxiv.org/abs/1710.06537">Sim-to-Real Transfer of Robotic Control with Dynamics Randomization</a>, 2018, for masses, friction and delays</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -7,5 +7,6 @@ mod rendering {
     mod microfacet;
     mod path_tracing;
     mod rasterizer;
+    mod shader;
     mod splat_fitting;
 }

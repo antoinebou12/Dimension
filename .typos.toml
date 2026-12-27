@@ -46,6 +46,7 @@ brigde = "brigde"
 Traiger = "Traiger"   # author of a paper about caches
 Brin = "Brin"         # author of PageRank
 Strack = "Strack"     # author of the paper about grains
+Suh = "Suh"           # author of a paper about slopes of simulations
 
 # Case insensitive, matches inside word.
 [default.extend-words]

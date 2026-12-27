@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: Learning to walk</title>
+  <meta name="description" content="A creature of springs learns to walk with the slope of a whole simulation: the way back through time in pieces, and slopes that explode in long runs.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: Learning to walk</h1>
+  <p class="subtitle">Which muscle should move a little differently? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Two students</div>
+    <h2><span class="badge">1</span> Slopes against luck</h2>
+    <p>This creature is made of points and springs. Twelve of the springs are muscles, which get longer and shorter in a rhythm. Five numbers shape the rhythm of each muscle, so there are 60 numbers to learn. At first they are close to zero, and the creature only shivers.</p>
+    <p>The blue one learns from slopes. After each run, one pass backwards through the simulation tells how the distance changes with each of the 60 numbers, and all of them change a little. This takes five to eight times as long as a plain run. So the orange one gets eight plain runs for each lesson. It changes its best numbers by chance, and keeps what goes further.</p>
+    <p>Watch the chart for a while. At first, luck is ahead, because many large changes help a creature that only shivers. A good walk is harder to improve by chance, because most changes break something. The slopes still tell which way is up. In our first four starts, the blue one came 6.8 to 8.6 m far after 100 lessons, and the orange one 4.6 to 5.9 m.</p>
+    <div class="demo" data-demo="learning-to-walk"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Inside</div>
+    <h2><span class="badge">2</span> Back through time, piece by piece</h2>
+    <p>The way back starts at the end and asks at each moment: if this point were a bit faster now, how much further would the creature come? The arrows show the answer, and the chart shows their size. Every moment gets its answer from the one after it.</p>
+    <p>The way back needs all numbers of the way there. One tape for the whole run would be large, so the first run only keeps a state here and there. Then each piece runs again on a small tape. Change the length of the pieces to trade the size of the tape against the number of states. After that, make the run longer and look at the chart.</p>
+    <div class="demo" data-demo="learning-to-walk-inside"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Long runs</div>
+    <h2><span class="badge">3</span> When the hill gets wild</h2>
+    <p>Here only one of the 60 numbers changes, and each point of the line is one run. After 2 seconds, the line is smooth, and its slope is a good guide. Now make the run longer. Each step of the walk builds on the one before, so a small change at the start becomes a large one later. The line gets wild, and the slope at one point tells little about the next one.</p>
+    <p>The new creature that only shivers does not have this problem. It is the walk itself that makes small changes grow.</p>
+    <div class="demo" data-demo="learning-to-walk-cut"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A simulation as one long formula</h2>
+    <p>Each muscle changes its length by a factor. The numbers <var>w</var> are what the creature learns, and <var>φ</var> goes around once in half a second. The function tanh keeps the change within 12%:</p>
+    <div class="formulas">
+      <div class="formula">length = rest · (1 + 0.12 tanh(<var>w</var><sub>1</sub> sin <var>φ</var> + <var>w</var><sub>2</sub> cos <var>φ</var> + <var>w</var><sub>3</sub> sin 2<var>φ</var> + <var>w</var><sub>4</sub> cos 2<var>φ</var> + <var>w</var><sub>5</sub>))</div>
+    </div>
+    <p>Then the simulation makes 200 steps for each second. The springs pull, the ground pushes back like a stiff spring, and friction holds the feet. All of this is made of additions, products, roots and a few curves, so the <a href="../diff-simulation/">tape</a> can follow it. Every contact here is soft on purpose. With hard contacts, the slopes would be wrong, as the bouncing puck shows on the page about <a href="../diff-simulation/">simulation with gradients</a>.</p>
+
+    <h3>One lesson</h3>
+    <p>Run the simulation for two seconds. Go back and collect the slope for each number. Shorten the slope if it is very long, because then it is only true for tiny changes. Then take a small step uphill with <a href="../gradient-descent/">Adam</a>, which gives each number its own step size.</p>
+
+    <h3>Checkpoints</h3>
+    <p>A tape for 400 steps has about 630,000 lines, and that is 15 MB. With pieces of 20 steps, the tape needs 0.8 MB, and the 20 states that are kept need 12 kB. The price is a second run. If the pieces have as many steps as there are pieces, the memory only grows with the square root of the time. In our measurement, short pieces are even faster, because a small tape fits into the <a href="../cache/">cache</a> of the processor.</p>
+
+    <h3>Why slopes explode</h3>
+    <p>On the way back, the slope goes through every step of time and gets multiplied by the effect of this step. If a typical step makes small differences a bit larger, hundreds of them make them huge. For the gait of the demo, the whole slope has a length of 4 m after 2 seconds, 640 m after 4 seconds and 360,000 m after 8 seconds. None of these numbers is a mistake: the walk is that sensitive. A slope like this is no help for learning.</p>
+    <p>There are ways to live with it. Learn from short runs, as here. Shorten long slopes. Give the creature sensors, so that it can correct small errors before they grow. Or go back to runs by chance, which look at the hill from further away. With runs of 4 seconds instead of 2, luck was the better student for some of our creatures.</p>
+
+    <h3>What it does not learn</h3>
+    <p>The creature finds one walk, not the best one. Another start leads to another walk with another distance, so press “Start again” a few times. It also knows nothing about the time after its lessons, about slopes in the ground, or about falling. It just plays its rhythm. A robot that has to react needs a <a href="../policy-gradient/">policy</a>, which decides anew at each moment.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::gradients::walker</code> with <code>Creature::learn</code> for one lesson, <code>Trip</code> for the way back in pieces, <code>Training</code> for the steps uphill, and <code>Luck</code> for the other student. The tape is <code>algorithms::gradients::tape</code>.</p>
+    <ul class="sources">
+      <li>Y. Hu and others, <a href="https://arxiv.org/abs/1910.00935">DiffTaichi: Differentiable programming for physical simulation</a>, 2020, with robots made of springs in appendix E, and the pieces in appendix D</li>
+      <li>A. Griewank and A. Walther, <a href="https://doi.org/10.1145/347837.347846">Algorithm 799: revolve</a>, 2000, about the best places for the states that are kept</li>
+      <li>L. Metz and others, <a href="https://arxiv.org/abs/2111.05803">Gradients are not all you need</a>, 2021, about slopes that explode</li>
+      <li>H. Suh and others, <a href="https://arxiv.org/abs/2202.00817">Do differentiable simulators give better policy gradients?</a>, 2022</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

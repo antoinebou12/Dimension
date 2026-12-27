@@ -5,10 +5,12 @@ mod flip;
 mod fluid;
 mod height_field;
 mod joints;
+mod mpm;
 mod particles;
 mod springs;
 mod tearing;
 mod verlet;
+mod viscosity;
 mod wet_cloth;
 
 /// Answers with an error if a number from the page is outside of what the simulation can handle.

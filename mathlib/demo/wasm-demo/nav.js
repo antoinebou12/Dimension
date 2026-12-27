@@ -19,6 +19,7 @@
     physics: '<circle cx="17.5" cy="6.5" r="3"/><path d="M3 20.5h18M3.5 7C6 8 7.5 13 8 20.5c.7-5 2.5-8.5 5.5-10.5"/>',
     fields: '<circle cx="7" cy="12" r="2"/><circle cx="17" cy="12" r="2"/><path d="M8.7 10.2c2-1.8 4.6-1.8 6.6 0M8.7 13.8c2 1.8 4.6 1.8 6.6 0M6 9.8c1.5-7 10.5-7 12 0M6 14.2c1.5 7 10.5 7 12 0"/>',
     kinematics: '<path d="M3.5 20.5h7M7 20.5V14M8.6 10.6l5.3-4M17 7l2.2 4.5M17 13.6l2.2-2.1 2.6 1.4"/><circle cx="7" cy="12" r="2"/><circle cx="15.8" cy="5.3" r="2"/>',
+    robots: '<rect x="5" y="8.5" width="14" height="10.5" rx="2.5"/><path d="M12 8.5V4.8M2.5 12v4M21.5 12v4M9.5 16h5"/><circle cx="12" cy="3.7" r="1.1"/><circle cx="9.2" cy="12.6" r="0.9"/><circle cx="14.8" cy="12.6" r="0.9"/>',
     meshes: '<path d="M12 3.5l9 16H3zM7.5 11.5h9L12 19.5z"/>',
     graphs: '<path d="M7.4 7l9.3 1.5M6.5 8.8l3.9 7.3M17.8 11l-3.6 5.3"/><circle cx="5" cy="6.5" r="2.5"/><circle cx="19" cy="8.7" r="2.5"/><circle cx="12" cy="18" r="2.5"/>',
     structures: '<rect x="9" y="3.5" width="6" height="5" rx="1.2"/><rect x="3" y="15.5" width="6" height="5" rx="1.2"/><rect x="15" y="15.5" width="6" height="5" rx="1.2"/><path d="M12 8.5V12M6 15.5V12h12v3.5"/>',
