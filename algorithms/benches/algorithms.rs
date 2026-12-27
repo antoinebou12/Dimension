@@ -1,7 +1,5 @@
 //! Speed of the algorithms that other projects are most likely to use.
 
-use algorithms::chance::Pcg32;
-use algorithms::chance::pagerank::Web;
 use algorithms::clustering::kmeans::kmeans;
 use algorithms::distributed::sha256;
 use algorithms::fields::diffusion::{ConjugateGradient, POISSON, Plate};
@@ -10,6 +8,8 @@ use algorithms::images::jpeg::{ColorDetail, encode};
 use algorithms::images::picture::lighthouse;
 use algorithms::language::language_model::{LanguageModel, Shape, Trainer};
 use algorithms::language::tokenizer::Tokenizer;
+use algorithms::more_statistic::Pcg32;
+use algorithms::more_statistic::pagerank::Web;
 use algorithms::networks::routing::{Prefix, RoutingTable};
 use algorithms::rendering::gaussian_splatting::{Camera, Renderer, Style};
 use algorithms::rendering::path_tracing::{Film, Settings, cornell_box};

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D: Studio editor</title>
+  <meta name="description" content="Interactive 3D scene, physics and rendering editor written in Rust and running as WebAssembly, with URDF and USD import and shareable URL links.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../mathlib/demo.css">
+  <link rel="stylesheet" href="editor.css">
+  <script src="../mathlib/theme.js"></script>
+  <script src="../mathlib/nav.js"></script>
+</head>
+<body class="editor-page">
+  <div class="editor-shell">
+    <header class="editor-header">
+      <div class="editor-title-block">
+        <h1>Studio Editor</h1>
+        <p class="subtitle">
+          Play with physics, colors, solvers, URDF and USD scenes, then share a link.
+          <a href="../index.html#scenes">← All demos</a>
+          <span id="theme-toggle-container" class="theme-toggle-wrap"></span>
+        </p>
+      </div>
+      <div class="editor-toolbar" role="toolbar" aria-label="Editor controls">
+        <label class="tool-field" aria-label="Preset scene">
+          <span class="sr-only">Preset</span>
+          <select id="preset-select" title="Scene preset">
+            <option value="friction-ramp">Friction ramp</option>
+            <option value="box-stack">Box stack</option>
+            <option value="robot-arm">URDF robot arm</option>
+            <option value="usd-stage">USD stage</option>
+            <option value="sandbox">Empty sandbox</option>
+          </select>
+        </label>
+        <div class="tool-group" aria-label="Playback">
+          <button type="button" id="btn-play" class="btn btn-primary" aria-pressed="true" title="Play or pause simulation">Pause</button>
+          <button type="button" id="btn-step" class="btn" title="Advance one frame">Step</button>
+          <button type="button" id="btn-reset" class="btn" title="Reset bodies to start pose">Reset</button>
+        </div>
+        <div class="tool-group">
+          <button type="button" id="btn-import" class="btn" title="Import URDF, USDA, OBJ, or STL">Import</button>
+          <button type="button" id="btn-share" class="btn btn-accent" title="Copy a static link containing this scene">Share link</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="editor-grid">
+      <aside class="panel tree-panel" aria-label="Scene hierarchy">
+        <div class="panel-head">
+          <h2>Scene Tree</h2>
+          <span id="tree-count" class="badge">0</span>
+        </div>
+        <div class="quick-add" role="group" aria-label="Add shape">
+          <button type="button" class="chip-btn" data-add="box">+ Box</button>
+          <button type="button" class="chip-btn" data-add="sphere">+ Sphere</button>
+          <button type="button" class="chip-btn" data-add="capsule">+ Capsule</button>
+          <button type="button" class="chip-btn" data-add="cylinder">+ Cylinder</button>
+          <button type="button" class="chip-btn" data-add="ramp">+ Ramp</button>
+        </div>
+        <ul id="scene-tree" class="tree-list" role="tree" aria-label="Scene nodes"></ul>
+      </aside>
+
+      <section class="viewport-panel" aria-label="3D Viewport">
+        <canvas id="viewport-canvas" aria-label="Interactive 3D scene viewport"></canvas>
+        <div class="viewport-hud">
+          <span class="hud-pill"><strong id="hud-solver">soft-step</strong></span>
+          <span class="hud-pill">t = <strong id="hud-time">0.00 s</strong></span>
+          <span class="hud-pill">bodies <strong id="hud-bodies">0</strong></span>
+          <span class="hud-pill">E = <strong id="hud-energy">0.0 J</strong></span>
+        </div>
+        <div class="viewport-hint">Drag to orbit · Shift+drag to pan · Scroll to zoom · Click to select</div>
+        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+      </section>
+
+      <aside class="panel inspector-panel" aria-label="Inspector">
+        <div class="inspector-tabs" role="tablist" aria-label="Inspector tabs">
+          <button type="button" role="tab" id="tab-object" aria-selected="true" aria-controls="pane-object" class="tab-btn active">Object</button>
+          <button type="button" role="tab" id="tab-physics" aria-selected="false" aria-controls="pane-physics" class="tab-btn">Physics</button>
+          <button type="button" role="tab" id="tab-render" aria-selected="false" aria-controls="pane-render" class="tab-btn">Render</button>
+        </div>
+
+        <div id="pane-object" role="tabpanel" aria-labelledby="tab-object" class="inspector-pane"></div>
+        <div id="pane-physics" role="tabpanel" aria-labelledby="tab-physics" class="inspector-pane" hidden></div>
+        <div id="pane-render" role="tabpanel" aria-labelledby="tab-render" class="inspector-pane" hidden></div>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="import-dialog" class="editor-dialog" aria-labelledby="import-title">
+    <form method="dialog" class="dialog-card">
+      <div class="dialog-head">
+        <h2 id="import-title">Import Scene or Asset</h2>
+        <button type="button" id="import-close" class="icon-btn" aria-label="Close">×</button>
+      </div>
+      <p class="dialog-note">Load a <code>.urdf</code> robot, ASCII <code>.usda</code> USD stage, <code>.obj</code> or <code>.stl</code> mesh, or a saved <code>.json</code> scene.</p>
+      <div class="import-samples">
+        <button type="button" class="chip-btn" id="btn-sample-urdf">Load sample URDF</button>
+        <button type="button" class="chip-btn" id="btn-sample-usda">Load sample USDA</button>
+        <label class="chip-btn file-btn">Choose file<input id="import-file" type="file" accept=".urdf,.xml,.usda,.usd,.obj,.stl,.json" hidden></label>
+      </div>
+      <div class="form-row">
+        <label for="import-format">Format</label>
+        <select id="import-format">
+          <option value="urdf">URDF (.urdf)</option>
+          <option value="usda">USD ASCII (.usda)</option>
+          <option value="obj">Wavefront OBJ (.obj)</option>
+          <option value="stl">ASCII STL (.stl)</option>
+          <option value="json">Scene JSON (.json)</option>
+        </select>
+      </div>
+      <textarea id="import-text" rows="8" placeholder="Paste URDF, USDA, OBJ, STL, or JSON here..."></textarea>
+      <p id="import-status" class="import-status" role="status"></p>
+      <div class="dialog-actions">
+        <button type="button" id="import-cancel" class="btn">Cancel</button>
+        <button type="button" id="import-apply" class="btn btn-primary">Import into scene</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="editor.js"></script>
+</body>
+</html>

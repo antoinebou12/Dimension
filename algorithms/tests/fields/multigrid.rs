@@ -1,6 +1,6 @@
-use algorithms::chance::Pcg32;
 use algorithms::fields::diffusion::*;
 use algorithms::fields::multigrid::Multigrid;
+use algorithms::more_statistic::Pcg32;
 
 #[test]
 fn the_error_falls_equally_fast_on_every_size() {

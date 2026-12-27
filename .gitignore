@@ -156,6 +156,11 @@ dist/
 /playwright/.auth/
 
 # Algorithm pages: keep the pages, ignore the generated WASM bundle
-!learn/wasm-demo/**/*.html
-/learn/wasm-demo/pkg/
-/website/learn/
+!demos/wasm-demo/**/*.html
+/demos/wasm-demo/pkg/
+/website/demos/
+
+# Editor: keep the pages, ignore the generated WASM bundle
+!editor/wasm-demo/**/*.html
+/editor/wasm-demo/pkg/
+/website/editor/

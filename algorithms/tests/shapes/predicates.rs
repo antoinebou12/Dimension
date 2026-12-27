@@ -1,4 +1,4 @@
-use algorithms::chance::random::Pcg32;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::predicates::{in_circle, turn};
 
 /// The sign of `turn` with whole numbers, which are never rounded.

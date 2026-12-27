@@ -1,0 +1,157 @@
+use editor::{EditorSession, PRESET_NAMES, SAMPLE_URDF, SAMPLE_USDA, SceneDoc};
+
+#[test]
+fn every_preset_builds_and_steps_without_nan() {
+    for name in PRESET_NAMES {
+        let mut session = EditorSession::new(name);
+        for _ in 0..45 {
+            session.step(1.0 / 60.0);
+        }
+        let state = session.packed_body_state();
+        assert!(!state.is_empty(), "preset {name} produced no bodies");
+        assert!(
+            state.iter().all(|v| v.is_finite()),
+            "preset {name} produced non-finite values"
+        );
+    }
+}
+
+#[test]
+fn friction_changes_ramp_slide_distance() {
+    let mut session = EditorSession::new("friction-ramp");
+    for _ in 0..120 {
+        session.step(1.0 / 60.0);
+    }
+    let state = session.packed_body_state();
+    let x_for = |label: &str| {
+        let id = session
+            .doc
+            .nodes
+            .iter()
+            .find(|n| n.name == label)
+            .expect(label)
+            .id as f32;
+        state
+            .as_chunks::<19>()
+            .0
+            .iter()
+            .find(|row| (row[0] - id).abs() < 0.1)
+            .expect(label)[2]
+    };
+    let ice_x = x_for("Ice Block");
+    let rubber_x = x_for("Rubber Block");
+    assert!(
+        ice_x > rubber_x + 0.5,
+        "expected ice ({ice_x}) to slide further than rubber ({rubber_x})"
+    );
+}
+
+#[test]
+fn solver_switching_remains_finite() {
+    for solver in ["soft-step", "xpbd", "avbd"] {
+        let mut session = EditorSession::new("box-stack");
+        let mut sim = session.doc.sim.clone();
+        sim.solver = solver.to_string();
+        session
+            .update_sim_json(&serde_json::to_string(&sim).unwrap())
+            .unwrap();
+        session.reset();
+        for _ in 0..30 {
+            session.step(1.0 / 60.0);
+        }
+        assert!(
+            session.packed_body_state().iter().all(|v| v.is_finite()),
+            "solver {solver} blew up"
+        );
+    }
+}
+
+#[test]
+fn import_urdf_builds_hierarchy_and_joints() {
+    let mut session = EditorSession::new("sandbox");
+    let report = session.import_urdf(SAMPLE_URDF).unwrap();
+    assert!(report.added_nodes >= 4);
+    assert!(report.added_joints >= 3);
+    assert!(
+        session
+            .doc
+            .nodes
+            .iter()
+            .any(|n| n.source.as_deref() == Some("urdf"))
+    );
+    for _ in 0..20 {
+        session.step(1.0 / 60.0);
+    }
+    assert!(session.packed_body_state().iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn import_usda_parses_primitives_colors_and_mesh() {
+    let mut session = EditorSession::new("sandbox");
+    let report = session.import_usda(SAMPLE_USDA).unwrap();
+    assert!(report.added_nodes >= 4);
+    let block = session
+        .doc
+        .nodes
+        .iter()
+        .find(|n| n.name == "BlockA")
+        .expect("BlockA");
+    assert!((block.physics.friction - 0.65).abs() < 1e-4);
+    assert!((block.physics.mass - 2.0).abs() < 1e-4);
+    let pyramid = session
+        .doc
+        .nodes
+        .iter()
+        .find(|n| n.name == "Pyramid")
+        .expect("Pyramid");
+    assert_eq!(session.mesh_indices(pyramid.id).len(), 18);
+}
+
+#[test]
+fn import_obj_and_ascii_stl_create_mesh_nodes() {
+    let mut session = EditorSession::new("sandbox");
+    let obj = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 2 3 4\nf 3 1 4\n";
+    let obj_report = session.import_obj(obj, "TetOBJ").unwrap();
+    assert_eq!(obj_report.added_nodes, 1);
+    assert_eq!(session.mesh_indices(obj_report.root_id).len(), 12);
+
+    let stl = "solid tri\n  facet normal 0 0 1\n    outer loop\n      vertex 0 0 0\n      vertex 1 0 0\n      vertex 0 1 0\n    endloop\n  endfacet\nendsolid tri\n";
+    let stl_report = session.import_stl(stl.as_bytes(), "TriSTL").unwrap();
+    assert_eq!(stl_report.added_nodes, 1);
+    assert_eq!(session.mesh_indices(stl_report.root_id).len(), 3);
+}
+
+#[test]
+fn json_round_trip_preserves_scene_settings() {
+    let mut session = EditorSession::new("friction-ramp");
+    session.doc.sim.solver = "avbd".to_string();
+    session.doc.render.algorithm = "normals".to_string();
+    session.doc.nodes[2].color = "#ff5599".to_string();
+    session.doc.nodes[2].physics.friction = 0.88;
+    let json = session.export_json().unwrap();
+    let decoded = SceneDoc::from_json(&json).unwrap();
+    assert_eq!(decoded.sim.solver, "avbd");
+    assert_eq!(decoded.render.algorithm, "normals");
+    assert_eq!(decoded.nodes[2].color, "#ff5599");
+    assert!((decoded.nodes[2].physics.friction - 0.88).abs() < 1e-5);
+}
+
+#[test]
+fn crud_add_duplicate_and_delete_cascade() {
+    let mut session = EditorSession::new("robot-arm");
+    let before = session.doc.nodes.len();
+    let box_id = session.add_primitive("box");
+    assert_eq!(session.doc.nodes.len(), before + 1);
+    let copy_id = session.duplicate_node(box_id).unwrap();
+    assert_eq!(session.doc.nodes.len(), before + 2);
+    assert!(session.delete_node(copy_id));
+    let robot_root = session
+        .doc
+        .nodes
+        .iter()
+        .find(|n| n.name.starts_with("Robot:"))
+        .unwrap()
+        .id;
+    assert!(session.delete_node(robot_root));
+    assert!(session.doc.joints.is_empty());
+}

@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::annealing::{
     City, MOST_FOR_BEST, Tour, best_tour, chance_to_accept, cooled, tour_length,
 };

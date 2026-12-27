@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // All tests use the whole website, served from the source folders. One project per part of it:
-// `--project=learn` runs tests/learn.spec.ts.
+// `--project=demos` runs tests/demos.spec.ts.
 const PORT = 3104;
-const PARTS = ['dimension', 'learn', 'mathlib', 'pointsetregistration'];
+const PARTS = ['dimension', 'demos', 'editor', 'mathlib', 'pointsetregistration'];
 // These draw with WebGPU. Without a graphics card, Playwright's Chromium can only check that the
 // page says so. `BROWSER_CHANNEL=msedge` (or `chrome`) uses the browser of this computer, which draws.
 const PARTS_3D = ['physics', 'render', 'kinematics', 'geometry'];
@@ -31,7 +31,7 @@ export default defineConfig({
     ...PARTS.map((name) => ({
       name,
       // The algorithm pages have one more file per topic.
-      testMatch: name === 'learn' ? ['learn.spec.ts', 'topics/*.spec.ts'] : `${name}.spec.ts`,
+      testMatch: name === 'demos' ? ['demos.spec.ts', 'topics/*.spec.ts'] : `${name}.spec.ts`,
       use: { launchOptions: { executablePath } },
     })),
     ...PARTS_3D.map((name) => ({

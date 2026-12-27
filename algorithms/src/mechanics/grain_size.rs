@@ -12,7 +12,7 @@
 //! the flow is then: a border of the hole, about as wide as a grain, lets nothing through.
 
 use super::dem::{Grain, Grains, Hopper, Impossible, Material};
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use std::collections::VecDeque;
 use std::f64::consts::{PI, TAU};
 

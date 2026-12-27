@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::sound::filters::*;
 use algorithms::sound::sampling::sine;
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};

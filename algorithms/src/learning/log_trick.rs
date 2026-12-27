@@ -13,7 +13,7 @@
 //! R. Williams, "Simple statistical gradient-following algorithms for connectionist reinforcement
 //! learning", Machine Learning 8, 1992, section 6 for the bell curve.
 
-use crate::chance::{Pcg32, distributions::normal};
+use crate::more_statistic::{Pcg32, distributions::normal};
 
 /// One throw.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,7 +42,7 @@ pub fn log_slope(place: f64, aim: f64, spread: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// use algorithms::chance::Pcg32;
+/// use algorithms::more_statistic::Pcg32;
 /// use algorithms::learning::log_trick::throws;
 ///
 /// // The reward is the place itself, so the mean reward grows as fast as the aim: slope 1.

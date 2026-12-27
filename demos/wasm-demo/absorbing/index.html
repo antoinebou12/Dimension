@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chance: Walks with an end</title>
+  <meta name="description" content="Play snakes and ladders, see how many moves are left on each square, and find out how a small disadvantage ruins a player.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Chance: Walks with an end</h1>
+  <p class="subtitle">How long does a game of pure luck take, and who wins it? <a href="../../index.html#more_statistic">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> Snakes and ladders</h2>
+    <p>In this game, nobody decides anything. The die moves the piece, ladders take it up, and snakes take it down. So the next square depends only on the current one and on luck: the game is a <a href="../markov/">Markov chain</a> with 101 states. The last one is an end, because the piece never leaves it. Such chains are called <dfn>absorbing</dfn>.</p>
+    <div class="demo" data-demo="absorbing"></div>
+    <p>With this board, a single player needs 39.2 moves on average. But the average hides a lot. Half of all games are done after about 32 moves, and a few take more than 100. Take away the ladders, or the snakes, and compare.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Another chain with an end</div>
+    <h2><span class="badge">2</span> The ruin of the gambler</h2>
+    <p>A player bets one coin per round and stops with the goal reached or with nothing left. The red of a roulette wheel with one zero wins 18 of 37 rounds, or 48.6%. That is almost fair. Look at what it does to someone who wants to turn 50 coins into 100.</p>
+    <div class="demo" data-demo="absorbing-betting"></div>
+    <p>With a fair coin, the chance would be 50%. With red, it is less than 7%. The disadvantage of a single round is tiny, but the player needs thousands of rounds, and it adds up. With a single bet of all 50 coins, the chance would be 48.6%. If the game is in your favor instead, the page about the <a href="../kelly/">Kelly criterion</a> tells how much to bet.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One equation for each square</h2>
+    <p>Nobody has to play to find these numbers. Let <var>t<sub>i</sub></var> be the average number of moves that are left on square <var>i</var>. One move takes the piece to some other square <var>j</var>, and from there <var>t<sub>j</sub></var> moves are left. So:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>t<sub>i</sub></var> = 1 + Σ<sub><var>j</var></sub> <var>p<sub>ij</sub></var> <var>t<sub>j</sub></var>, &nbsp; <var>t</var><sub>end</sub> = 0</div>
+      <div>One move, plus the mean of what is left after it.</div>
+      <div class="formula"><var>r<sub>i</sub></var> = Σ<sub><var>j</var></sub> <var>p<sub>ij</sub></var> <var>r<sub>j</sub></var>, &nbsp; <var>r</var><sub>goal</sub> = 1, &nbsp; <var>r</var><sub>zero</sub> = 0</div>
+      <div>The chance to stop at the goal and not at another end.</div>
+      <div class="formula"><var>s<sub>i</sub></var> = 2<var>t<sub>i</sub></var> − 1 + Σ<sub><var>j</var></sub> <var>p<sub>ij</sub></var> <var>s<sub>j</sub></var></div>
+      <div>The mean of the squared number of moves, which tells how much it varies.</div>
+    </div>
+    <p>These are 100 linear equations with 100 unknowns, and Gaussian elimination solves them at once. The table is the same for all three questions, so it is solved only one time.</p>
+    <p>The line in the first chart comes from another way. Put a chance of 100% on the start, and move all chances by one roll of the die. What arrives at the end is the chance to be done after one move. Then do it again for the second move, and so on.</p>
+    <p>For the gambler, there is even a short formula. With <var>q</var> = (chance to lose) / (chance to win), the chance to get from <var>a</var> coins to <var>g</var> is</p>
+    <div class="formulas"><div class="formula">(<var>q<sup>a</sup></var> − 1) / (<var>q<sup>g</sup></var> − 1)</div></div>
+    <p>The tests compare the equations with this formula, and with thousands of played games.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::more_statistic::absorbing</code> with <code>Absorbing</code> (<code>steps</code>, <code>spread</code>, <code>reaches</code>), <code>arrivals</code>, <code>betting</code> and <code>board_game</code></p>
+    <ul class="sources">
+      <li>S. C. Althoen, L. King and K. Schilling, <a href="https://doi.org/10.2307/3619261">How long is a game of snakes and ladders?</a>, The Mathematical Gazette 77, 1993</li>
+      <li>Grinstead and Snell, <a href="https://chance.dartmouth.edu/teaching_aids/books_articles/probability_book/Chapter11.pdf">Introduction to Probability, chapter 11: Markov chains</a>, with a section about absorbing chains</li>
+      <li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Snakes_and_ladders">Snakes and ladders</a>, with the same 39.2 moves for this board</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

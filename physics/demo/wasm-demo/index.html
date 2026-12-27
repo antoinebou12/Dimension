@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../mathlib/demo.css">
   <script src="../mathlib/theme.js"></script>
   <script src="../mathlib/nav.js"></script>
-  <link rel="stylesheet" href="../learn/style.css">
+  <link rel="stylesheet" href="../demos/style.css">
 </head>
 <body>
   <h1>Physics: Everything in one basin</h1>
@@ -60,11 +60,11 @@
 
   <section class="section">
     <h2>How it works</h2>
-    <p>One <code>PhysicsWorld</code> moves everything, and the parts push each other: water carries a ball, a box squeezes the jelly. Each solver has its own page: <a href="../learn/solvers/">rigid solvers</a>, <a href="../learn/soft/">soft bodies</a>, <a href="../learn/nedo/">NeDO</a> and <a href="../learn/fluid/">water</a>.</p>
+    <p>One <code>PhysicsWorld</code> moves everything, and the parts push each other: water carries a ball, a box squeezes the jelly. Each solver has its own page: <a href="../demos/solvers/">rigid solvers</a>, <a href="../demos/soft/">soft bodies</a>, <a href="../demos/nedo/">NeDO</a> and <a href="../demos/fluid/">water</a>.</p>
   </section>
 
   <script type="module">
-    import { start3d } from "../learn/js/view3d.js";
+    import { start3d } from "../demos/js/view3d.js";
     start3d(new URL("./pkg/physics_wasm.js", location.href).href);
   </script>
 </body>

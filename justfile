@@ -23,7 +23,8 @@ _set_render_demo := "cd render/demo && " + _rust
 _set_geometry := "cd geometry && " + _rust
 _set_geometry_demo := "cd geometry/demo && " + _rust
 _set_pointsetregistration := "cd pointsetregistration && " + _rust
-_set_learn := "cd learn && " + _rust
+_set_demos := "cd demos && " + _rust
+_set_editor := "cd editor && " + _rust
 _set_algorithms := "cd algorithms && " + _rust
 
 # Default: build sequential (no extra features)
@@ -216,17 +217,31 @@ test-pointsetregistration:
 bench-pointsetregistration:
     {{_set_pointsetregistration}} cargo bench
 
-# Algorithm pages (learn/): every core algorithm of collision, physics and kinematics, live in the browser
-test-learn:
-    {{_set_learn}} cargo test
+# Algorithm pages (demos/): every core algorithm of collision, physics and kinematics, live in the browser
+test-demos:
+    {{_set_demos}} cargo test
 
-build-learn-wasm: _wasm-render-deps
-    {{_set_learn}} cargo build --profile release-wasm --target wasm32-unknown-unknown
-    wasm-bindgen target/wasm32-unknown-unknown/release-wasm/learn.wasm --out-dir learn/wasm-demo/pkg --target web --out-name learn
+build-demos-wasm: _wasm-render-deps
+    {{_set_demos}} cargo build --profile release-wasm --target wasm32-unknown-unknown
+    wasm-bindgen target/wasm32-unknown-unknown/release-wasm/demos.wasm --out-dir demos/wasm-demo/pkg --target web --out-name demos
 
 # Build and serve at http://localhost:3000
-wasm-learn-demo: build-learn-wasm
+wasm-demos: build-demos-wasm
     node e2e/serve.mjs site 3000
+
+# Studio editor (editor/): scene tree, inspector, URDF/USD import, shareable links, optional SDL3 desktop
+test-editor:
+    {{_set_editor}} cargo test
+
+build-editor-wasm: _wasm-render-deps
+    {{_set_editor}} cargo build --profile release-wasm --target wasm32-unknown-unknown
+    wasm-bindgen target/wasm32-unknown-unknown/release-wasm/editor.wasm --out-dir editor/wasm-demo/pkg --target web --out-name editor
+
+wasm-editor-demo: build-editor-wasm
+    just _serve-demo editor
+
+run-editor-sdl3:
+    {{_set_editor}} cargo run --example editor_sdl3 --features sdl3
 
 # Classic engineering algorithms without dependencies
 test-algorithms:
@@ -445,13 +460,13 @@ demo-render-stop:
     powershell -NoProfile -Command 'if (Test-Path render/demo/.serve.pid) { Stop-Process -Id (Get-Content render/demo/.serve.pid) -ErrorAction SilentlyContinue; Remove-Item render/demo/.serve.pid }; Write-Host "Stopped (or server was not running)."'
 
 # Unified website: all WASM demos in website/ (hub at /, demos at /mathlib/, /render/, etc.)
-website-build: wasm-build-gpu _wasm-render-build build-kinematics-demo-wasm build-physics-demo-wasm build-pointsetregistration-wasm build-geometry-demo-wasm build-learn-wasm _website-populate
+website-build: wasm-build-gpu _wasm-render-build build-kinematics-demo-wasm build-physics-demo-wasm build-pointsetregistration-wasm build-geometry-demo-wasm build-demos-wasm build-editor-wasm _website-populate
 
 # Same as website-build, which always includes the GPU part of mathlib.
 website-build-gpu: website-build
 
 # Website build with SIMD-enabled render and kinematics demos (can improve frame rate and Hessian path)
-website-build-simd: wasm-build-gpu _wasm-render-build-simd build-kinematics-demo-wasm-simd build-physics-demo-wasm build-pointsetregistration-wasm build-geometry-demo-wasm build-learn-wasm _website-populate
+website-build-simd: wasm-build-gpu _wasm-render-build-simd build-kinematics-demo-wasm-simd build-physics-demo-wasm build-pointsetregistration-wasm build-geometry-demo-wasm build-demos-wasm build-editor-wasm _website-populate
 
 # Full Pages pipeline locally: clean → build → fix base path → verify (default repo Dimension for local testing).
 website-pages repo="Dimension":
@@ -471,7 +486,7 @@ website-serve:
     powershell -NoProfile -Command "Set-Location website; npx serve ."
 
 # Serve the whole website straight from the source folders: edit a page, then reload. Each demo needs
-# its WASM built once (e.g. `just build-learn-wasm`). Another port: just website-dev 3001
+# its WASM built once (e.g. `just build-demos-wasm`). Another port: just website-dev 3001
 website-dev port="3000":
     node e2e/serve.mjs site {{port}}
 
@@ -521,8 +536,12 @@ e2e-ui: website-build _e2e-install
     cd e2e && npx playwright test --ui
 
 # E2E algorithm pages only (needs just that one WASM build)
-e2e-learn: build-learn-wasm _e2e-install
-    cd e2e && npx playwright test --project=learn
+e2e-demos: build-demos-wasm _e2e-install
+    cd e2e && npx playwright test --project=demos
+
+# E2E studio editor only
+e2e-editor: build-editor-wasm _e2e-install
+    cd e2e && npx playwright test --project=editor
 
 # E2E 3D arms only. BROWSER_CHANNEL=msedge (or chrome) draws them; without a graphics card they are skipped.
 e2e-kinematics: build-kinematics-demo-wasm _e2e-install

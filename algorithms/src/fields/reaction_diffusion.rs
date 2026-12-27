@@ -13,7 +13,7 @@
 //!   speeds of spreading, the start and the map of patterns.
 //! - A. Turing, "The Chemical Basis of Morphogenesis", 1952, for [`growth`].
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 
 /// The four numbers of the model. All of them are parts per unit of time.
 #[derive(Debug, Clone, Copy, PartialEq)]

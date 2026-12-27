@@ -1,7 +1,7 @@
-use algorithms::chance::Pcg32;
 use algorithms::mechanics::friction::{
     Limit, Puck, Pulled, StickSlip, Support, Surface, slip_angle, stopping_distance,
 };
+use algorithms::more_statistic::Pcg32;
 use std::f64::consts::PI;
 
 fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {

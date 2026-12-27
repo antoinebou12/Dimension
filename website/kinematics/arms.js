@@ -1,8 +1,8 @@
 // The controls of the arm page that depend on the arm that is chosen.
 
-import { drawMatrix } from "../learn/js/matrix.js";
-import { connectChoice, start3d } from "../learn/js/view3d.js";
-import { readColors } from "../learn/js/view.js";
+import { drawMatrix } from "../demos/js/matrix.js";
+import { connectChoice, start3d } from "../demos/js/view3d.js";
+import { readColors } from "../demos/js/view.js";
 
 const at = (id) => document.getElementById(id);
 const point = (text) => text.split(",").map(Number);

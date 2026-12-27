@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chance: Samples and what they tell</title>
+  <meta name="description" content="Why averages form a bell curve, what a confidence interval promises, and how sure a line through points is.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Chance: Samples and what they tell</h1>
+  <p class="subtitle">You measured five bottles. What do you know about all the others? <a href="../../index.html#more_statistic">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Averages</div>
+    <h2><span class="badge">1</span> Averages become a bell curve</h2>
+    <p>This die is odd: it shows 1 or 6 most of the time. Its average is 3.25, a value that it can never show. But throw it five times, take the average, and repeat. The averages pile up around 3.25 in the shape of a bell. This is the <dfn>central limit theorem</dfn>, and it works for almost every kind of chance.</p>
+    <p>Move the slider to 1 and see the odd shape of the die itself. Then move it up: the bell gets narrower, but slowly. Four times as many throws make it half as wide.</p>
+    <div class="demo" data-demo="statistics"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Intervals</div>
+    <h2><span class="badge">2</span> Catch the truth 95 times out of 100</h2>
+    <p>A machine fills bottles with 500 ml on average. You do not know this number, and you can only measure five bottles. A <dfn>confidence interval</dfn> is a range around the average of your sample. The recipe for a 95% interval promises: if many people take their own sample, then 95% of their intervals contain the true value. Each vertical line is one such person. The orange ones had bad luck, and they cannot know it.</p>
+    <p>Press “Repeat 100 times” and watch the share. Then compute the intervals with the normal distribution instead. For five bottles, only about 88% contain the truth, because a small sample often looks calmer than it is. The distribution of <dfn>Student</dfn> corrects this.</p>
+    <div class="demo" data-demo="statistics-intervals"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Regression</div>
+    <h2><span class="badge">3</span> How sure is a line?</h2>
+    <p>Drag the points. <dfn>Linear regression</dfn> finds the line with the smallest sum of squared errors, which are the orange lines. The number r² says how much of the ups and downs the line explains. At each place, the green band contains the true line with the confidence that you choose. It is narrow in the middle of the points and wide at the ends.</p>
+    <p>Pull one point far away and see how strongly it bends the result. Then press “No trend”. The interval of the slope now contains 0, so a flat line fits as well.</p>
+    <div class="demo" data-demo="statistics-regression"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One pass over the numbers</h2>
+    <p>The <dfn>variance</dfn> is the mean squared distance to the average. The formula in most books adds up all squares and subtracts one large number from another, which can destroy every digit. Welford found a better way in 1962. It needs one look at each value and stores three numbers:</p>
+    <pre>count   = count + 1
+before  = value − mean
+mean    = mean + before / count
+squares = squares + before · (value − mean)
+
+variance = squares / (count − 1)</pre>
+    <p>The root of the variance is the <dfn>standard deviation</dfn> s. The average of n values is typically wrong by the <dfn>standard error</dfn> s / √n. An interval reaches a few standard errors to each side:</p>
+    <pre>mean ± t · s / √n</pre>
+    <p>For 95%, the factor t is 2.78 for five values, 2.23 for eleven, and 1.96 for very many. It comes from the t distribution with n − 1 <dfn>degrees of freedom</dfn>. The code computes its area with a continued fraction and then finds t with Newton’s method.</p>
+    <p>The same idea compares two groups, with the <dfn>t-test</dfn>. In a study from 1908, one sleeping pill gave ten people 0.75 hours of extra sleep on average, and another pill gave ten people 2.33 hours. The test of Welch says: luck alone gives such a difference in 7.9% of all cases, so the study proves little. But these were the same ten people. Take the difference for each person first, and most of the variation is gone. The 95% interval of the differences goes from 0.70 to 2.46 hours, without the 0. How you compare matters as much as how much you measure.</p>
+    <p>If the values come one after the other, there is one more question: does the next one depend on the last one? The page <a href="../memory/">Memory in data</a> has a test for it.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::more_statistic::statistics</code> with <code>Summary</code>, <code>t_test</code> and <code>fit_line</code>, and <code>algorithms::more_statistic::distributions</code> with <code>normal</code>, <code>exponential</code>, <code>poisson</code>, <code>binomial</code>, <code>normal_quantile</code> and <code>student_quantile</code></p>
+    <ul class="sources">
+      <li>Student, <a href="https://www.york.ac.uk/depts/maths/histstat/student.pdf">The probable error of a mean</a>, 1908, with the data about sleep</li>
+      <li>Welford, <a href="https://doi.org/10.1080/00401706.1962.10490022">Note on a method for calculating corrected sums of squares and products</a>, 1962</li>
+      <li>Marsaglia, <a href="https://www.jstatsoft.org/article/view/v011i04">Evaluating the normal distribution</a>, 2004</li>
+      <li><a href="https://www.itl.nist.gov/div898/handbook/">NIST/SEMATECH e-Handbook of Statistical Methods</a>, a free textbook with tables. The tests of the code use its numbers.</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

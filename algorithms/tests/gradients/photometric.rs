@@ -1,8 +1,8 @@
-use algorithms::chance::Pcg32;
-use algorithms::chance::distributions::normal;
 use algorithms::gradients::photometric::{
     Patch, Photo, find_patches, heights, patches_of, photograph,
 };
+use algorithms::more_statistic::Pcg32;
+use algorithms::more_statistic::distributions::normal;
 use std::f64::consts::TAU;
 
 const WIDTH: usize = 40;

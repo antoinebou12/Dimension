@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::rendering::rasterizer::*;
 
 fn flat(x: f32, y: f32, depth: f32) -> Corner {

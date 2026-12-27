@@ -17,7 +17,7 @@
 //!   Algorithms", 1991, for contests.
 //! - G. Dantzig, "Discrete-Variable Extremum Problems", 1957, for the backpack.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 
 /// Something that could go into the backpack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

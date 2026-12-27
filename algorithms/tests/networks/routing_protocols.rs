@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::networks::distance_vector::DistanceVector;
 use algorithms::networks::link_state::LinkState;
 

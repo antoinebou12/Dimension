@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::stable_fluids::*;
 
 const FRAME: f32 = 1.0 / 60.0;

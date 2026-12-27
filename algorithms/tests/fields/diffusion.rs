@@ -1,6 +1,6 @@
-use algorithms::chance::Pcg32;
 use algorithms::fields::diffusion::*;
 use algorithms::linear::solve_in_place;
+use algorithms::more_statistic::Pcg32;
 use std::f64::consts::PI;
 
 /// A square with fixed edges and one arc of a sine in both directions. For such a wave, the

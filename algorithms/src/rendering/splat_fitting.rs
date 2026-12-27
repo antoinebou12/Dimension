@@ -11,9 +11,9 @@
 //! uses the plain difference, together with a measure for similar structures.
 
 use super::gaussian_splatting::Footprint;
-use crate::chance::Pcg32;
-use crate::chance::distributions::normal;
 use crate::language::adam::AdamW;
+use crate::more_statistic::Pcg32;
+use crate::more_statistic::distributions::normal;
 use std::f32::consts::PI;
 
 /// One soft blob in a picture.

@@ -7,7 +7,7 @@
 //! These hashes are made for speed. Somebody who wants to can easily find two inputs with the same
 //! hash. For signatures and passwords, use a cryptographic hash.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 
 /// Hash of bytes (FNV-1a with 64 bits): one step of "exclusive or" and one multiplication for each
 /// byte.

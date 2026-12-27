@@ -1,5 +1,5 @@
-use algorithms::chance::random::Pcg32;
 use algorithms::graphs::spanning_tree::{Edge, Groups, clusters, kruskal, prim, random_grid};
+use algorithms::more_statistic::random::Pcg32;
 
 fn random_edges(random: &mut Pcg32, places: usize, count: usize) -> Vec<Edge> {
     (0..count)

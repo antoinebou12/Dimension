@@ -10,69 +10,69 @@ import random
 import unittest
 import zlib
 
-from dimension import chance, circuits, fields, mechanics, meshes, networks, sound, structures
+from dimension import more_statistic, circuits, fields, mechanics, meshes, networks, sound, structures
 
 
-class Chance(unittest.TestCase):
+class MoreStatistic(unittest.TestCase):
     def test_statistics(self):
-        low, high = chance.mean_interval([4.9, 5.1, 5.0, 5.2, 4.8])
+        low, high = more_statistic.mean_interval([4.9, 5.1, 5.0, 5.2, 4.8])
         self.assertAlmostEqual((low + high) / 2, 5.0)
-        t, _, p = chance.t_test([1, 2, 3, 4], [11, 12, 13, 14])
+        t, _, p = more_statistic.t_test([1, 2, 3, 4], [11, 12, 13, 14])
         self.assertLess(t, 0)
         self.assertLess(p, 0.001)
-        slope, intercept, r_squared = chance.fit_line([0, 1, 2], [1, 3, 5])
+        slope, intercept, r_squared = more_statistic.fit_line([0, 1, 2], [1, 3, 5])
         self.assertAlmostEqual(slope, 2)
         self.assertAlmostEqual(intercept, 1)
         self.assertAlmostEqual(r_squared, 1)
-        self.assertAlmostEqual(chance.normal_cdf(chance.normal_quantile(0.3)), 0.3)
+        self.assertAlmostEqual(more_statistic.normal_cdf(more_statistic.normal_quantile(0.3)), 0.3)
         with self.assertRaises(ValueError):
-            chance.mean_interval([1.0])
+            more_statistic.mean_interval([1.0])
         with self.assertRaises(ValueError):
-            chance.fit_line([1, 2], [1])
+            more_statistic.fit_line([1, 2], [1])
 
     def test_chains(self):
-        shares = chance.long_run_shares([[0.9, 0.1], [0.5, 0.5]])
+        shares = more_statistic.long_run_shares([[0.9, 0.1], [0.5, 0.5]])
         self.assertAlmostEqual(shares[0], 5 / 6)
         with self.assertRaisesRegex(ValueError, "row 0"):
-            chance.long_run_shares([[0.9, 0.9], [0.5, 0.5]])
-        text = chance.imitate_text("banana ", 20, order=1)
+            more_statistic.long_run_shares([[0.9, 0.9], [0.5, 0.5]])
+        text = more_statistic.imitate_text("banana ", 20, order=1)
         self.assertEqual(len(text), 20)
         self.assertNotIn("nn", text)
 
     def test_chains_that_end(self):
         # A player with 1 or 2 coins bets one coin each time, until all or none of the 3 are left.
         chain = [[1, 0, 0, 0], [0.5, 0, 0.5, 0], [0, 0.5, 0, 0.5], [0, 0, 0, 1]]
-        steps, ends, reaches = chance.way_to_end(chain)
+        steps, ends, reaches = more_statistic.way_to_end(chain)
         self.assertEqual(ends, [0, 3])
         for coins, (step, reach) in enumerate(zip(steps, reaches, strict=True)):
             self.assertAlmostEqual(step, coins * (3 - coins))
             self.assertAlmostEqual(reach[1], coins / 3)
         with self.assertRaises(ValueError):
-            chance.way_to_end([[0, 1], [1, 0]])
+            more_statistic.way_to_end([[0, 1], [1, 0]])
 
     def test_hidden_states(self):
         # The second state always shows the second sign.
         model = ([1, 0], [[0.9, 0.1], [0.1, 0.9]], [[0.9, 0.1], [0, 1]])
-        story, belief = chance.hidden_states(*model, [0, 0, 1, 1, 1, 1, 1, 0])
+        story, belief = more_statistic.hidden_states(*model, [0, 0, 1, 1, 1, 1, 1, 0])
         self.assertEqual(story, [0, 0, 1, 1, 1, 1, 1, 0])
         self.assertEqual([len(row) for row in belief], [2] * 8)
         self.assertGreater(belief[4][1], 0.9)
         self.assertAlmostEqual(belief[7][0], 1)
         with self.assertRaisesRegex(ValueError, "column"):
-            chance.hidden_states(*model, [2])
+            more_statistic.hidden_states(*model, [2])
 
     def test_memory(self):
         coin = random.Random(3)
-        self.assertGreater(chance.memory_test([coin.randrange(2) for _ in range(2000)])[2], 0.01)
-        self.assertLess(chance.memory_test([i % 2 for i in range(2000)])[2], 1e-6)
-        self.assertEqual(chance.memory_test([])[2], 1)
+        self.assertGreater(more_statistic.memory_test([coin.randrange(2) for _ in range(2000)])[2], 0.01)
+        self.assertLess(more_statistic.memory_test([i % 2 for i in range(2000)])[2], 1e-6)
+        self.assertEqual(more_statistic.memory_test([])[2], 1)
 
     def test_pagerank(self):
-        ranks = chance.pagerank(3, [(0, 2), (1, 2), (2, 0)])
+        ranks = more_statistic.pagerank(3, [(0, 2), (1, 2), (2, 0)])
         self.assertAlmostEqual(sum(ranks), 1)
         self.assertEqual(max(ranks), ranks[2])
         with self.assertRaises(ValueError):
-            chance.pagerank(2, [(0, 5)])
+            more_statistic.pagerank(2, [(0, 5)])
 
 
 class Mechanics(unittest.TestCase):

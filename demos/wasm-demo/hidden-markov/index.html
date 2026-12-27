@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chance: Hidden Markov models</title>
+  <meta name="description" content="Find out when a casino uses a loaded die from the numbers alone, with the forward-backward, Viterbi and Baum-Welch algorithms.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Chance: Hidden Markov models</h1>
+  <p class="subtitle">What happened behind the curtain, if you only see its traces? <a href="../../index.html#more_statistic">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> The casino that cheats sometimes</h2>
+    <p>A casino has two dice. One is fair, and the other one shows a six half of the time. Now and then, it swaps them in secret. You only see the numbers. When was the loaded die on the table?</p>
+    <p>The dice are a <a href="../markov/">Markov chain</a> with two states, but nobody sees the state, only a sign of it. Such a pair is a <dfn>hidden Markov model</dfn>.</p>
+    <div class="demo" data-demo="hidden-markov"></div>
+    <p>The three answers differ. The orange line only knows the past, like someone who sits at the table. The blue line also knows what came later, so it is calmer and more often right. The green bar is a single story that fits the numbers best as a whole. It has no doubts, and it often misses short visits of the loaded die.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Learning</div>
+    <h2><span class="badge">2</span> Find the dice from the numbers alone</h2>
+    <p>So far, we knew both dice. Now the computer knows nothing except that there are two of them. It starts with a wrong guess and improves it round by round.</p>
+    <div class="demo" data-demo="hidden-markov-learn"></div>
+    <p>Look at the chart when there are only 300 throws. The learned model gets above the line of the true dice. This is no success. It has learned the luck of these throws too, which is called <dfn>overfitting</dfn>. With 10,000 throws, both lines almost meet.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three questions, one trick</h2>
+    <p>With 120 throws, there are 2<sup>120</sup> possible stories, far too many to try. But the chain only remembers its last state. So it is enough to keep one number for each state and to pass it on from throw to throw. Let <var>p<sub>ij</sub></var> be the chance to go from state <var>i</var> to <var>j</var>, and <var>b<sub>j</sub></var>(<var>x</var>) the chance that state <var>j</var> shows the number <var>x</var>.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>a<sub>j</sub></var> ← <var>b<sub>j</sub></var>(<var>x</var>) Σ<sub><var>i</var></sub> <var>a<sub>i</sub></var> <var>p<sub>ij</sub></var></div>
+      <div><dfn>Forward</dfn>: how likely the numbers so far are together with state <var>j</var> now. Divided by their sum, this is the orange line.</div>
+      <div class="formula"><var>c<sub>i</sub></var> ← Σ<sub><var>j</var></sub> <var>p<sub>ij</sub></var> <var>b<sub>j</sub></var>(<var>x</var>) <var>c<sub>j</sub></var></div>
+      <div><dfn>Backward</dfn>: how likely the later numbers are after state <var>i</var>. The product <var>a<sub>i</sub> c<sub>i</sub></var> gives the blue line.</div>
+      <div class="formula"><var>v<sub>j</sub></var> ← <var>b<sub>j</sub></var>(<var>x</var>) max<sub><var>i</var></sub> <var>v<sub>i</sub></var> <var>p<sub>ij</sub></var></div>
+      <div><dfn>Viterbi</dfn>: the same with the best way in place of the sum. Remember which <var>i</var> was best, and go back along these notes to get the green bar.</div>
+    </div>
+    <p>The sum over all stories is one forward pass: 120 small steps in place of 2<sup>120</sup> stories. The numbers get tiny, so the code divides each row by its sum and adds up the logarithms.</p>
+    <p>Learning, found by Baum and Welch, repeats two steps. First, compute how likely each state was at each throw, with the current model. Then count: how often did each die show a six, where a throw counts for each die as much as it was probably in use? These shares are the new model. It never explains the numbers worse than the old one. But it is slow, and it can get stuck at an answer that is not the best. So people often start it several times with different guesses.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">What it is good for</div>
+    <h2><span class="badge">4</span> Where it is in use</h2>
+    <ul>
+      <li>Speech recognition for decades: the sounds are the hidden states, and the microphone hears their signs.</li>
+      <li>Finding genes: the state says if a piece of DNA is part of a gene, and the letters are the signs.</li>
+      <li>Phones and radios: the bits that were sent are hidden, and the receiver hears them with noise. Viterbi found his algorithm for this.</li>
+      <li>If the hidden thing is a place and a speed, and all errors are Gaussian, the same forward pass is a <a href="../kalman/">Kalman filter</a>.</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::more_statistic::hidden_markov</code> with <code>HiddenMarkov</code> (<code>believe</code>, <code>best_story</code>, <code>learn</code>, <code>run</code>) and <code>casino</code></p>
+    <ul class="sources">
+      <li>L. R. Rabiner, <a href="https://doi.org/10.1109/5.18626">A tutorial on hidden Markov models and selected applications in speech recognition</a>, Proceedings of the IEEE 77, 1989</li>
+      <li>R. Durbin, S. Eddy, A. Krogh and G. Mitchison, <a href="https://doi.org/10.1017/CBO9780511790492">Biological Sequence Analysis</a>, 1998, with the casino as an example</li>
+      <li>A. Viterbi, <a href="https://doi.org/10.1109/TIT.1967.1054010">Error bounds for convolutional codes and an asymptotically optimum decoding algorithm</a>, 1967</li>
+      <li>L. E. Baum, T. Petrie, G. Soules and N. Weiss, <a href="https://doi.org/10.1214/aoms/1177697196">A Maximization Technique Occurring in the Statistical Analysis of Probabilistic Functions of Markov Chains</a>, 1970</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

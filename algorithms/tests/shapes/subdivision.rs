@@ -1,4 +1,4 @@
-use algorithms::chance::random::Pcg32;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::subdivision::{Edge, Mesh, MeshError};
 use std::collections::BTreeSet;
 

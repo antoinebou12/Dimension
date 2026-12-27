@@ -15,7 +15,7 @@
 //! - E. O. Thorp, "The Kelly Criterion in Blackjack, Sports Betting, and the Stock Market", 2006,
 //!   section 2, for uneven payouts and for the share at which the growth is zero.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use std::error::Error;
 use std::fmt;
 

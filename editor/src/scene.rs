@@ -1,0 +1,624 @@
+//! Serializable scene document for the Dimension editor.
+//!
+//! Designed to round-trip cleanly through compact JSON so an entire scene (hierarchy, colors,
+//! physics parameters, solver choice, and render settings) can be shared in a URL GET parameter.
+
+use serde::{Deserialize, Serialize};
+
+/// Current scene schema version.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Complete editable scene document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SceneDoc {
+    /// Schema version.
+    #[serde(default = "default_version")]
+    pub v: u32,
+    /// Human-readable scene title.
+    #[serde(default = "default_scene_name")]
+    pub name: String,
+    /// Global simulation settings.
+    #[serde(default)]
+    pub sim: SimSettings,
+    /// Global rendering settings.
+    #[serde(default)]
+    pub render: RenderSettings,
+    /// Scene hierarchy nodes (flat list linked by `parent`).
+    #[serde(default)]
+    pub nodes: Vec<SceneNode>,
+    /// Joints connecting pairs of nodes.
+    #[serde(default)]
+    pub joints: Vec<SceneJoint>,
+}
+
+fn default_version() -> u32 {
+    SCHEMA_VERSION
+}
+
+fn default_scene_name() -> String {
+    "Untitled Scene".to_string()
+}
+
+impl Default for SceneDoc {
+    fn default() -> Self {
+        Self {
+            v: SCHEMA_VERSION,
+            name: default_scene_name(),
+            sim: SimSettings::default(),
+            render: RenderSettings::default(),
+            nodes: Vec::new(),
+            joints: Vec::new(),
+        }
+    }
+}
+
+impl SceneDoc {
+    /// Allocates the next unused node identifier.
+    #[must_use]
+    pub fn next_id(&self) -> u32 {
+        self.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1
+    }
+
+    /// Looks up a node by id.
+    #[must_use]
+    pub fn node(&self, id: u32) -> Option<&SceneNode> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+
+    /// Looks up a mutable node by id.
+    pub fn node_mut(&mut self, id: u32) -> Option<&mut SceneNode> {
+        self.nodes.iter_mut().find(|n| n.id == id)
+    }
+
+    /// Serializes the document to compact JSON suitable for share links.
+    ///
+    /// # Errors
+    /// Returns an error if serialization fails.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|e| format!("failed to encode scene: {e}"))
+    }
+
+    /// Parses and sanitizes a scene document from JSON.
+    ///
+    /// # Errors
+    /// Returns an error if the JSON is malformed or does not match the schema.
+    pub fn from_json(text: &str) -> Result<Self, String> {
+        let mut doc: Self =
+            serde_json::from_str(text).map_err(|e| format!("failed to decode scene: {e}"))?;
+        doc.sanitize();
+        Ok(doc)
+    }
+
+    /// Clamps numeric fields into safe ranges so imported or edited URLs cannot destabilize the solver.
+    pub fn sanitize(&mut self) {
+        self.v = SCHEMA_VERSION;
+        self.sim.sanitize();
+        self.render.sanitize();
+        for node in &mut self.nodes {
+            node.sanitize();
+        }
+    }
+}
+
+/// Global physics simulation settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SimSettings {
+    /// Rigid-body solver: `"soft-step"`, `"xpbd"`, or `"avbd"`.
+    #[serde(default = "default_solver")]
+    pub solver: String,
+    /// Soft-body solver: `"vbd"`, `"xpbd"`, or `"neural"`.
+    #[serde(default = "default_soft_solver")]
+    pub soft_solver: String,
+    /// Gravity vector in m/s².
+    #[serde(default = "default_gravity")]
+    pub gravity: [f32; 3],
+    /// Fixed step size in seconds.
+    #[serde(default = "default_dt")]
+    pub dt: f32,
+    /// Number of substeps per step.
+    #[serde(default = "default_substeps")]
+    pub substeps: u32,
+    /// Solver iterations per substep.
+    #[serde(default = "default_iterations")]
+    pub iterations: u32,
+    /// Default Coulomb friction coefficient.
+    #[serde(default = "default_friction")]
+    pub global_friction: f32,
+    /// Default restitution coefficient.
+    #[serde(default = "default_restitution")]
+    pub global_restitution: f32,
+    /// Rolling friction coefficient for spheres and capsules.
+    #[serde(default = "default_rolling_friction")]
+    pub rolling_friction: f32,
+    /// Linear and angular velocity damping per second.
+    #[serde(default = "default_damping")]
+    pub damping: f32,
+    /// Whether resting bodies may fall asleep.
+    #[serde(default = "default_true")]
+    pub sleeping: bool,
+    /// Whether motion is constrained to the XY plane.
+    #[serde(default)]
+    pub dim2: bool,
+}
+
+fn default_solver() -> String {
+    "soft-step".to_string()
+}
+fn default_soft_solver() -> String {
+    "vbd".to_string()
+}
+fn default_gravity() -> [f32; 3] {
+    [0.0, -9.81, 0.0]
+}
+fn default_dt() -> f32 {
+    1.0 / 60.0
+}
+fn default_substeps() -> u32 {
+    4
+}
+fn default_iterations() -> u32 {
+    4
+}
+fn default_friction() -> f32 {
+    0.45
+}
+fn default_restitution() -> f32 {
+    0.15
+}
+fn default_rolling_friction() -> f32 {
+    0.02
+}
+fn default_damping() -> f32 {
+    0.01
+}
+fn default_true() -> bool {
+    true
+}
+
+impl Default for SimSettings {
+    fn default() -> Self {
+        Self {
+            solver: default_solver(),
+            soft_solver: default_soft_solver(),
+            gravity: default_gravity(),
+            dt: default_dt(),
+            substeps: default_substeps(),
+            iterations: default_iterations(),
+            global_friction: default_friction(),
+            global_restitution: default_restitution(),
+            rolling_friction: default_rolling_friction(),
+            damping: default_damping(),
+            sleeping: true,
+            dim2: false,
+        }
+    }
+}
+
+impl SimSettings {
+    /// Clamps simulation settings into valid finite ranges.
+    pub fn sanitize(&mut self) {
+        if !matches!(self.solver.as_str(), "soft-step" | "xpbd" | "avbd") {
+            self.solver = default_solver();
+        }
+        if !matches!(self.soft_solver.as_str(), "vbd" | "xpbd" | "neural") {
+            self.soft_solver = default_soft_solver();
+        }
+        for c in &mut self.gravity {
+            if !c.is_finite() {
+                *c = 0.0;
+            }
+            *c = c.clamp(-40.0, 40.0);
+        }
+        self.dt = if self.dt.is_finite() {
+            self.dt.clamp(1.0 / 240.0, 1.0 / 20.0)
+        } else {
+            default_dt()
+        };
+        self.substeps = self.substeps.clamp(1, 24);
+        self.iterations = self.iterations.clamp(1, 32);
+        self.global_friction = sanitize_unit_range(self.global_friction, 0.0, 2.0, 0.45);
+        self.global_restitution = sanitize_unit_range(self.global_restitution, 0.0, 1.0, 0.15);
+        self.rolling_friction = sanitize_unit_range(self.rolling_friction, 0.0, 1.0, 0.02);
+        self.damping = sanitize_unit_range(self.damping, 0.0, 1.0, 0.01);
+    }
+}
+
+/// Global rendering and shading settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RenderSettings {
+    /// Shading mode: `"shaded"`, `"flat"`, `"wireframe"`, `"normals"`, or `"contacts"`.
+    #[serde(default = "default_render_algo")]
+    pub algorithm: String,
+    /// Show the ground reference grid.
+    #[serde(default = "default_true")]
+    pub show_grid: bool,
+    /// Show world XYZ axes.
+    #[serde(default = "default_true")]
+    pub show_axes: bool,
+    /// Project soft shadows onto the ground plane.
+    #[serde(default = "default_true")]
+    pub show_shadows: bool,
+    /// Draw linear velocity arrows on dynamic bodies.
+    #[serde(default)]
+    pub show_velocities: bool,
+    /// Directional light azimuth angle in degrees.
+    #[serde(default = "default_azimuth")]
+    pub light_azimuth_deg: f32,
+    /// Directional light elevation angle in degrees.
+    #[serde(default = "default_elevation")]
+    pub light_elevation_deg: f32,
+    /// Ambient light strength in `[0, 1]`.
+    #[serde(default = "default_ambient")]
+    pub ambient: f32,
+    /// Viewport background tint hex color.
+    #[serde(default = "default_background")]
+    pub background: String,
+}
+
+fn default_render_algo() -> String {
+    "shaded".to_string()
+}
+fn default_azimuth() -> f32 {
+    42.0
+}
+fn default_elevation() -> f32 {
+    56.0
+}
+fn default_ambient() -> f32 {
+    0.34
+}
+fn default_background() -> String {
+    "#eef3f9".to_string()
+}
+
+impl Default for RenderSettings {
+    fn default() -> Self {
+        Self {
+            algorithm: default_render_algo(),
+            show_grid: true,
+            show_axes: true,
+            show_shadows: true,
+            show_velocities: false,
+            light_azimuth_deg: default_azimuth(),
+            light_elevation_deg: default_elevation(),
+            ambient: default_ambient(),
+            background: default_background(),
+        }
+    }
+}
+
+impl RenderSettings {
+    /// Clamps rendering parameters into valid ranges.
+    pub fn sanitize(&mut self) {
+        if !matches!(
+            self.algorithm.as_str(),
+            "shaded" | "flat" | "wireframe" | "normals" | "contacts"
+        ) {
+            self.algorithm = default_render_algo();
+        }
+        self.light_azimuth_deg = sanitize_unit_range(self.light_azimuth_deg, -180.0, 180.0, 42.0);
+        self.light_elevation_deg = sanitize_unit_range(self.light_elevation_deg, 5.0, 88.0, 56.0);
+        self.ambient = sanitize_unit_range(self.ambient, 0.0, 1.0, 0.34);
+        if !is_hex_color(&self.background) {
+            self.background = default_background();
+        }
+    }
+}
+
+/// Geometry kind of a scene node.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum NodeKind {
+    /// Transform-only group node (used for URDF robots and USD Xforms).
+    Group,
+    /// Infinite horizontal ground plane at `y`.
+    Ground {
+        /// Plane height along Y.
+        y: f32,
+    },
+    /// Oriented box with half-extents.
+    Box {
+        /// Half-size along local X, Y, and Z.
+        half: [f32; 3],
+    },
+    /// Sphere with radius.
+    Sphere {
+        /// Sphere radius in meters.
+        radius: f32,
+    },
+    /// Upright capsule aligned to local Y.
+    Capsule {
+        /// Cap radius in meters.
+        radius: f32,
+        /// Half-height of the cylindrical shaft in meters.
+        half_height: f32,
+    },
+    /// Upright cylinder aligned to local Y.
+    Cylinder {
+        /// Cylinder radius in meters.
+        radius: f32,
+        /// Total length along Y in meters.
+        length: f32,
+    },
+    /// Imported triangle mesh.
+    Mesh {
+        /// Vertex positions in local space.
+        vertices: Vec<[f32; 3]>,
+        /// Triangle index triplets.
+        indices: Vec<[u32; 3]>,
+    },
+}
+
+/// Per-body physics material and initial motion.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BodyPhysics {
+    /// Dynamic bodies move under gravity and contacts; static bodies stay pinned.
+    #[serde(default = "default_true")]
+    pub dynamic: bool,
+    /// Mass in kilograms (ignored for static bodies).
+    #[serde(default = "default_mass")]
+    pub mass: f32,
+    /// Local Coulomb friction coefficient.
+    #[serde(default = "default_friction")]
+    pub friction: f32,
+    /// Local restitution (bounciness) in `[0, 1]`.
+    #[serde(default = "default_restitution")]
+    pub restitution: f32,
+    /// Initial linear velocity in m/s.
+    #[serde(default)]
+    pub velocity: [f32; 3],
+}
+
+fn default_mass() -> f32 {
+    1.0
+}
+
+impl Default for BodyPhysics {
+    fn default() -> Self {
+        Self {
+            dynamic: true,
+            mass: 1.0,
+            friction: 0.45,
+            restitution: 0.15,
+            velocity: [0.0; 3],
+        }
+    }
+}
+
+/// Single node in the scene tree.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SceneNode {
+    /// Unique identifier within the document.
+    pub id: u32,
+    /// Optional parent node id (`None` means child of world root).
+    #[serde(default)]
+    pub parent: Option<u32>,
+    /// Display name shown in the hierarchy tree.
+    pub name: String,
+    /// Visibility and simulation participation toggle.
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    /// Shape or group kind.
+    pub kind: NodeKind,
+    /// Local or world position in meters (editor stores world placement for simulated bodies).
+    #[serde(default)]
+    pub position: [f32; 3],
+    /// Euler XYZ rotation in degrees.
+    #[serde(default)]
+    pub rotation_deg: [f32; 3],
+    /// Non-uniform scale factor.
+    #[serde(default = "default_scale")]
+    pub scale: [f32; 3],
+    /// Hex color string (`#rrggbb`).
+    #[serde(default = "default_color")]
+    pub color: String,
+    /// Surface roughness in `[0, 1]`.
+    #[serde(default = "default_roughness")]
+    pub roughness: f32,
+    /// Metallic sheen in `[0, 1]`.
+    #[serde(default)]
+    pub metallic: f32,
+    /// Physics material properties.
+    #[serde(default)]
+    pub physics: BodyPhysics,
+    /// Optional import source label (`"urdf"`, `"usda"`, `"obj"`, `"stl"`).
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+fn default_scale() -> [f32; 3] {
+    [1.0, 1.0, 1.0]
+}
+fn default_color() -> String {
+    "#5b8def".to_string()
+}
+fn default_roughness() -> f32 {
+    0.55
+}
+
+impl SceneNode {
+    /// Creates a new visible node with sensible defaults.
+    #[must_use]
+    pub fn new(id: u32, name: impl Into<String>, kind: NodeKind) -> Self {
+        Self {
+            id,
+            parent: None,
+            name: name.into(),
+            visible: true,
+            kind,
+            position: [0.0; 3],
+            rotation_deg: [0.0; 3],
+            scale: [1.0; 3],
+            color: default_color(),
+            roughness: default_roughness(),
+            metallic: 0.0,
+            physics: BodyPhysics::default(),
+            source: None,
+        }
+    }
+
+    /// Clamps numeric fields and colors into safe ranges.
+    pub fn sanitize(&mut self) {
+        for c in &mut self.position {
+            if !c.is_finite() {
+                *c = 0.0;
+            }
+        }
+        for c in &mut self.rotation_deg {
+            if !c.is_finite() {
+                *c = 0.0;
+            }
+        }
+        for c in &mut self.scale {
+            *c = if c.is_finite() {
+                c.clamp(0.05, 25.0)
+            } else {
+                1.0
+            };
+        }
+        if !is_hex_color(&self.color) {
+            self.color = default_color();
+        }
+        self.roughness = sanitize_unit_range(self.roughness, 0.0, 1.0, 0.55);
+        self.metallic = sanitize_unit_range(self.metallic, 0.0, 1.0, 0.0);
+        self.physics.mass = sanitize_unit_range(self.physics.mass, 0.01, 500.0, 1.0);
+        self.physics.friction = sanitize_unit_range(self.physics.friction, 0.0, 2.0, 0.45);
+        self.physics.restitution = sanitize_unit_range(self.physics.restitution, 0.0, 1.0, 0.15);
+        for c in &mut self.physics.velocity {
+            if !c.is_finite() {
+                *c = 0.0;
+            }
+            *c = c.clamp(-50.0, 50.0);
+        }
+        match &mut self.kind {
+            NodeKind::Box { half } => {
+                for c in half {
+                    *c = sanitize_unit_range(*c, 0.02, 25.0, 0.5);
+                }
+            }
+            NodeKind::Sphere { radius } => {
+                *radius = sanitize_unit_range(*radius, 0.02, 15.0, 0.45);
+            }
+            NodeKind::Capsule {
+                radius,
+                half_height,
+            } => {
+                *radius = sanitize_unit_range(*radius, 0.02, 10.0, 0.3);
+                *half_height = sanitize_unit_range(*half_height, 0.02, 15.0, 0.45);
+            }
+            NodeKind::Cylinder { radius, length } => {
+                *radius = sanitize_unit_range(*radius, 0.02, 10.0, 0.35);
+                *length = sanitize_unit_range(*length, 0.04, 20.0, 0.8);
+            }
+            NodeKind::Ground { y } => {
+                if !y.is_finite() {
+                    *y = 0.0;
+                }
+            }
+            NodeKind::Group | NodeKind::Mesh { .. } => {}
+        }
+    }
+}
+
+/// Joint linking two nodes in the physics world.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SceneJoint {
+    /// Display name.
+    pub name: String,
+    /// Joint kind: `"hinge"`, `"ball"`, `"weld"`, or `"fixed"`.
+    pub kind: String,
+    /// Parent node id.
+    pub parent_id: u32,
+    /// Child node id.
+    pub child_id: u32,
+    /// World-space anchor point.
+    pub anchor: [f32; 3],
+    /// World-space axis (used by hinges).
+    #[serde(default = "default_axis")]
+    pub axis: [f32; 3],
+}
+
+fn default_axis() -> [f32; 3] {
+    [0.0, 0.0, 1.0]
+}
+
+/// Converts Euler XYZ angles (degrees) into a unit quaternion `[w, x, y, z]`.
+#[must_use]
+pub fn euler_deg_to_quat(deg: [f32; 3]) -> [f32; 4] {
+    let (hx, hy, hz) = (
+        deg[0].to_radians() * 0.5,
+        deg[1].to_radians() * 0.5,
+        deg[2].to_radians() * 0.5,
+    );
+    let (sx, cx) = hx.sin_cos();
+    let (sy, cy) = hy.sin_cos();
+    let (sz, cz) = hz.sin_cos();
+    let w = cx * cy * cz + sx * sy * sz;
+    let x = sx * cy * cz - cx * sy * sz;
+    let y = cx * sy * cz + sx * cy * sz;
+    let z = cx * cy * sz - sx * sy * cz;
+    let len = (w * w + x * x + y * y + z * z).sqrt();
+    if len > 1e-8 {
+        [w / len, x / len, y / len, z / len]
+    } else {
+        [1.0, 0.0, 0.0, 0.0]
+    }
+}
+
+/// Converts a unit quaternion `[w, x, y, z]` into Euler XYZ angles (degrees).
+#[must_use]
+pub fn quat_to_euler_deg(q: [f32; 4]) -> [f32; 3] {
+    let [w, x, y, z] = q;
+    let sinr_cosp = 2.0 * (w * x + y * z);
+    let cosr_cosp = 1.0 - 2.0 * (x * x + y * y);
+    let rx = sinr_cosp.atan2(cosr_cosp);
+    let sinp = (2.0 * (w * y - z * x)).clamp(-1.0, 1.0);
+    let ry = sinp.asin();
+    let siny_cosp = 2.0 * (w * z + x * y);
+    let cosy_cosp = 1.0 - 2.0 * (y * y + z * z);
+    let rz = siny_cosp.atan2(cosy_cosp);
+    [rx.to_degrees(), ry.to_degrees(), rz.to_degrees()]
+}
+
+/// Converts a `#rrggbb` color string into normalized RGB floats in `[0, 1]`.
+#[must_use]
+pub fn hex_to_rgb(hex: &str) -> [f32; 3] {
+    let clean = hex.trim_start_matches('#');
+    if clean.len() == 6
+        && let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&clean[0..2], 16),
+            u8::from_str_radix(&clean[2..4], 16),
+            u8::from_str_radix(&clean[4..6], 16),
+        )
+    {
+        return [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0];
+    }
+    [0.36, 0.55, 0.94]
+}
+
+/// Formats normalized RGB floats in `[0, 1]` as a `#rrggbb` string.
+#[must_use]
+pub fn rgb_to_hex(rgb: [f32; 3]) -> String {
+    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        to_u8(rgb[0]),
+        to_u8(rgb[1]),
+        to_u8(rgb[2])
+    )
+}
+
+/// Returns true for valid `#rrggbb` strings.
+#[must_use]
+pub fn is_hex_color(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+}
+
+fn sanitize_unit_range(val: f32, min: f32, max: f32, fallback: f32) -> f32 {
+    if val.is_finite() {
+        val.clamp(min, max)
+    } else {
+        fallback
+    }
+}

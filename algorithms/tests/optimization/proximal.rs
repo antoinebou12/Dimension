@@ -1,5 +1,5 @@
-use algorithms::chance::distributions::normal;
-use algorithms::chance::random::Pcg32;
+use algorithms::more_statistic::distributions::normal;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::optimization::proximal::*;
 
 /// Measurements that only 3 of 40 columns explain, with a bit of noise.

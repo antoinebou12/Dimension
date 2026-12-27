@@ -30,7 +30,7 @@
     matrices: '<path d="M7 4H4v16h3M17 4h3v16h-3M9 9h.01M15 9h.01M9 15h.01M15 15h.01"/>',
     solving: '<path d="M4 19l6.2-5M13.9 10.9L20 6M4 7l6.2 4.2M13.9 13.8L20 18"/><circle cx="12" cy="12.5" r="2.3"/>',
     numerical: '<path d="M3 20.5h18M3.5 15C7 5 12 4 20.5 8M8 20.5V8M12.5 20.5V6.2M17 20.5V6.8"/>',
-    chance: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/>',
+    more_statistic: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/>',
     signals: '<path d="M2 12c1.7-8 3.4-8 5 0s3.3 8 5 0 3.4-8 5 0 3.3 8 5 0"/>',
     images: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="8.5" cy="9.7" r="1.5"/><path d="M4 17.5l5-5 3.5 3.5 2.5-2.5 5 5"/>',
     rendering: '<circle cx="14" cy="14.5" r="6"/><path d="M3 3l4 4M3 9l3.5-.5M9 3l-.5 3.5M11 14.5a3 3 0 0 1 3-3"/>',

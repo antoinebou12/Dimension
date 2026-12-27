@@ -7,7 +7,7 @@
 //! 1991.
 
 use super::Graph;
-use crate::chance::random::Pcg32;
+use crate::more_statistic::random::Pcg32;
 
 /// Places on their way to a good spot.
 #[derive(Debug, Clone, PartialEq)]

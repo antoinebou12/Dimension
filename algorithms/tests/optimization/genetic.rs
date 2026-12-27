@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::genetic::{Backpack, Item, Mixing, Population, Rules};
 
 fn backpack(count: usize, seed: u64) -> Backpack {

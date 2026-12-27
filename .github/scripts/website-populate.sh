@@ -27,7 +27,8 @@ cp -r render/demo/wasm-demo/* website/render/
 cp -r kinematics/demo/wasm-demo/* website/kinematics/
 cp -r physics/demo/wasm-demo/* website/physics/
 cp -r pointsetregistration/wasm-demo/* website/pointsetregistration/
-cp -r learn/wasm-demo/* website/learn/
+cp -r demos/wasm-demo/* website/demos/
+cp -r editor/wasm-demo/* website/editor/
 
 cp website/geometry-index.html website/geometry/index.html
 cp -r geometry/demo/wasm-demo/pkg website/geometry/

@@ -1,6 +1,6 @@
 // The four scenes of the render demo, one per address: ./, #allshapes, #curves and #aabb2d.
 
-import { connectChoice, start3d } from "../learn/js/view3d.js";
+import { connectChoice, start3d } from "../demos/js/view3d.js";
 
 const at = (id) => document.getElementById(id);
 

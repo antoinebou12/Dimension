@@ -1,5 +1,5 @@
-use algorithms::chance::Pcg32;
 use algorithms::learning::log_trick::{exact, log_slope, throws};
+use algorithms::more_statistic::Pcg32;
 
 fn bumpy(place: f64) -> f64 {
     3.0 + (1.3 * place).sin() + 0.4 * (3.1 * place).cos()

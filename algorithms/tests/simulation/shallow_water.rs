@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::shallow_water::*;
 
 const G: f64 = 9.81;

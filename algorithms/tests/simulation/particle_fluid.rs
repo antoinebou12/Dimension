@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::kernels::{Kernel, Shape};
 use algorithms::simulation::particle_fluid::*;
 

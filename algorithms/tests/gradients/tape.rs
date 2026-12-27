@@ -1,5 +1,5 @@
-use algorithms::chance::Pcg32;
 use algorithms::gradients::tape::{Tape, Var};
+use algorithms::more_statistic::Pcg32;
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 /// A number that carries its slope along: the forward mode without a tape.

@@ -18,7 +18,7 @@
 //!   ant marks its way.
 
 use super::annealing::{City, tour_length};
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 
 /// Who leaves scent after a round.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

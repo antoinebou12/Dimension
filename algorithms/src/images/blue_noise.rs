@@ -12,7 +12,7 @@
 //! *The void-and-cluster method for dither array generation*, 1993; R. W. Floyd and L. Steinberg,
 //! *An Adaptive Algorithm for Spatial Greyscale*, 1976; B. E. Bayer, 1973, for the ordered grid.
 
-use crate::chance::random::Pcg32;
+use crate::more_statistic::random::Pcg32;
 use std::f64::consts::{SQRT_2, TAU};
 
 /// How often to try next to a point before giving up on it.

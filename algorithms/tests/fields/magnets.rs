@@ -1,6 +1,6 @@
-use algorithms::chance::Pcg32;
 use algorithms::fields::magnetic::{PERMEABILITY, Wire, coil, field};
 use algorithms::fields::magnets::*;
+use algorithms::more_statistic::Pcg32;
 use std::f64::consts::PI;
 
 const BAR: Shape = Shape {

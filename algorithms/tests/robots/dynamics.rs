@@ -1,5 +1,5 @@
-use algorithms::chance::Pcg32;
 use algorithms::linear::solve_in_place;
+use algorithms::more_statistic::Pcg32;
 use algorithms::robots::dynamics::{EARTH, Mechanism};
 use algorithms::robots::models;
 use algorithms::robots::pose::Pose;

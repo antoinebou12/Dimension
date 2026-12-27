@@ -5,7 +5,7 @@
 //! multiplications per pixel. Many kernels are a column times a row, and then two passes with 2k
 //! multiplications give the same result.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 
 /// The number of rows, after a check that all rows are complete.
 ///

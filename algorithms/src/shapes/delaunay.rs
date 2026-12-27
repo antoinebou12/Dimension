@@ -19,7 +19,7 @@
 //! - S. P. Lloyd, "Least squares quantization in PCM", 1982, for [`even_out`].
 
 use super::predicates::{in_circle, turn};
-use crate::chance::random::Pcg32;
+use crate::more_statistic::random::Pcg32;
 use crate::structures::morton::hilbert_encode;
 
 /// The third corner of each triangle outside of the hull. It is infinitely far away.

@@ -1,4 +1,4 @@
-use algorithms::chance::random::Pcg32;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::networks::qr::{
     EcLevel, Gf256, QrError, decode_qr, encode_qr, format_bits, rs_decode, rs_encode, rs_syndromes,
 };

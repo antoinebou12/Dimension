@@ -1,9 +1,9 @@
 use std::f64::consts::{PI, SQRT_2};
 
-use algorithms::chance::Pcg32;
 use algorithms::mechanics::rough_contact::{
     Contact, Grid, Peak, RoughError, RoughSurface, Theory, Tip,
 };
+use algorithms::more_statistic::Pcg32;
 
 /// Rubber with peaks as round as a ball of 10 µm. Lengths in µm, the modulus in MPa.
 const TIP: Tip = Tip {

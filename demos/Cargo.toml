@@ -1,0 +1,22 @@
+[package]
+name = "demos"
+version = "0.1.0"
+authors = ["Dimension"]
+description = "Browser WebAssembly demo bindings for algorithms, collision, physics, kinematics and geometry (reusable pure-Rust code lives in algorithms)"
+license = "MIT"
+repository = "https://github.com/antoinebou12/Dimension"
+readme = "README.md"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+algorithms = { path = "../algorithms" }
+collision = { path = "../collision", features = ["wasm"] }
+geometry = { path = "../geometry", features = ["wasm"] }
+kinematics = { path = "../kinematics", features = ["wasm"] }
+physics = { path = "../physics", features = ["wasm"] }
+wasm-bindgen = "0.2"

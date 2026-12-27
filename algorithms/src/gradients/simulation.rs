@@ -13,9 +13,9 @@
 //!   sections 2 and 3, for the jump and for both ways to find the slope of an average.
 
 use super::tape::{Tape, Var};
-use crate::chance::Pcg32;
-use crate::chance::distributions::{normal, normal_density};
 use crate::linear::solve_in_place;
+use crate::more_statistic::Pcg32;
+use crate::more_statistic::distributions::{normal, normal_density};
 use std::f64::consts::PI;
 
 /// Pull of the earth in m/s².

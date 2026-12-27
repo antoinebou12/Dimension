@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::robots::models;
 use algorithms::robots::sim_to_real::{Fit, Traits, Trial};
 use algorithms::robots::urdf::Robot;

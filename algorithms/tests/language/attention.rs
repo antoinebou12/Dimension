@@ -1,6 +1,6 @@
-use algorithms::chance::Pcg32;
 use algorithms::language::attention::*;
 use algorithms::language::sampling::{Sampler, draw};
+use algorithms::more_statistic::Pcg32;
 
 fn numbers(random: &mut Pcg32, count: usize) -> Vec<f32> {
     (0..count).map(|_| 2.0 * random.unit_f32() - 1.0).collect()

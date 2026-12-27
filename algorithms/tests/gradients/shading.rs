@@ -1,8 +1,8 @@
-use algorithms::chance::Pcg32;
 use algorithms::gradients::shading::{
     Material, SceneFit, UNKNOWNS, difference, draw, normals, picture,
 };
 use algorithms::gradients::tape::Tape;
+use algorithms::more_statistic::Pcg32;
 
 const MATERIALS: [Material; 3] = [Material::Matte, Material::Plastic, Material::Metal];
 const TRUTH: [f64; UNKNOWNS] = [0.7, 0.5, 4.0, 3.5, 2.5, 0.7, 0.25, 0.1, 0.35];

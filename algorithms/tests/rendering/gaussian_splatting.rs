@@ -1,7 +1,7 @@
 //! Gaussian splatting against random points and against a slow renderer without any shortcut.
 
-use algorithms::chance::Pcg32;
-use algorithms::chance::distributions::normal;
+use algorithms::more_statistic::Pcg32;
+use algorithms::more_statistic::distributions::normal;
 use algorithms::rendering::gaussian_splatting::{
     Blob, Camera, Renderer, Style, sort_by_depth, to_bytes,
 };
