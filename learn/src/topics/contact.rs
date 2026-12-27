@@ -1,8 +1,10 @@
 //! Bindings for the pages about magnets, friction and stable steps.
 //!
-//! The modules are `algorithms::fields::magnets`, `algorithms::mechanics::friction` and
-//! `algorithms::mechanics::stability`. The page about magnets counts in centimeters.
+//! The modules are `algorithms::fields::magnets`, `algorithms::mechanics::friction`,
+//! `algorithms::mechanics::friction_heat` and `algorithms::mechanics::stability`. The page about
+//! magnets counts in centimeters.
 
+use super::fields::colored;
 use algorithms::chance::Pcg32;
 use algorithms::fields::magnets::{
     Hand, Magnet, Magnets, Shape, Wall, dipole_force, gap, interaction,
@@ -10,6 +12,7 @@ use algorithms::fields::magnets::{
 use algorithms::mechanics::friction::{
     Limit, Puck, Pulled, StickSlip, Support, Surface, slip_angle, stopping_distance,
 };
+use algorithms::mechanics::friction_heat::{HeatedTable, Tabletop, Warmth};
 use algorithms::mechanics::stability::{Method, Net, Spring, exact_growth, region};
 use wasm_bindgen::prelude::*;
 
@@ -651,6 +654,20 @@ pub fn friction_stopping_distance(speed: f64, coefficient: f64) -> f64 {
     stopping_distance(speed, coefficient, GRAVITY)
 }
 
+const FACE: Support = Support::Ring(0.0);
+const RIM: Support = Support::Ring(1.0);
+
+/// A puck of 1 kg with a radius of 10 cm on a flat floor.
+fn puck(support: Support, friction: f64) -> Puck {
+    Puck {
+        mass: 1.0,
+        radius: 0.1,
+        press: GRAVITY,
+        friction,
+        support,
+    }
+}
+
 /// Three pucks of 1 kg with a radius of 10 cm that turn in place, `time` seconds after they started with
 /// `start` radians per second. The first touches the floor with a point in the middle, the second with
 /// its whole face, and the third with its rim.
@@ -663,20 +680,138 @@ pub fn friction_spin(friction: f64, start: f64, time: f64) -> Result<Vec<f64>, S
     let start = within(start, -100.0, 100.0, "the spin")?;
     let time = within(time, 0.0, 1000.0, "the time")?;
     let mut numbers = Vec::with_capacity(15);
-    for support in [Support::Center, Support::Ring(0.0), Support::Ring(1.0)] {
-        let puck = Puck {
-            mass: 1.0,
-            radius: 0.1,
-            press: GRAVITY,
-            friction,
-            support,
-        };
-        let now = puck.spin(start, time).ok_or("this puck is not possible")?;
+    for support in [Support::Center, FACE, RIM] {
+        let now = puck(support, friction)
+            .spin(start, time)
+            .ok_or("this puck is not possible")?;
         let stops = f64::from(u8::from(now.stop.is_some()));
         let stop = now.stop.unwrap_or(0.0);
         numbers.extend([now.angle, now.speed, now.lost, stops, stop]);
     }
     Ok(numbers)
+}
+
+/// The table below two of the pucks of [`friction_spin`]: number 0 touches it with its whole face, and
+/// number 1 with its rim.
+///
+/// The table is a thin layer of metal, so that the little energy of a puck makes it visibly warmer.
+#[wasm_bindgen]
+pub struct FrictionHeat {
+    tables: [HeatedTable; 2],
+    now: [Warmth; 2],
+    /// Steps since the start.
+    step: usize,
+    /// Both tables after each [`HEAT_KEPT`] steps, to go back without a start from zero.
+    kept: Vec<[Warmth; 2]>,
+}
+
+/// Steps in a second.
+const HEAT_RATE: usize = 120;
+/// Steps between two moments that are kept, a quarter of a second.
+const HEAT_KEPT: usize = 30;
+
+const HEAT_TOP: Tabletop = Tabletop {
+    side: 96,
+    cell: 0.0025,
+    capacity: 25.0,
+    spreading: 4e-5,
+};
+
+#[wasm_bindgen]
+impl FrictionHeat {
+    /// `start` is the spin in radians per second. If the heat does not spread, it stays where friction
+    /// brings it.
+    #[wasm_bindgen(constructor)]
+    pub fn new(friction: f64, start: f64, spreads: bool) -> Result<Self, String> {
+        let friction = within(friction, 0.0, 3.0, "friction")?;
+        let start = within(start, -100.0, 100.0, "the spin")?;
+        let top = Tabletop {
+            spreading: if spreads { HEAT_TOP.spreading } else { 0.0 },
+            ..HEAT_TOP
+        };
+        let table = |support| {
+            HeatedTable::new(top, puck(support, friction), start)
+                .ok_or("this table is not possible")
+        };
+        let tables = [table(FACE)?, table(RIM)?];
+        let now = tables.each_ref().map(HeatedTable::cold);
+        Ok(Self {
+            tables,
+            step: 0,
+            kept: vec![now.clone()],
+            now,
+        })
+    }
+
+    /// Cells in each row of a table.
+    #[wasm_bindgen(getter)]
+    pub fn side(&self) -> usize {
+        HEAT_TOP.side
+    }
+
+    /// Width of a table in meters.
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> f64 {
+        HEAT_TOP.side as f64 * HEAT_TOP.cell
+    }
+
+    /// Radius of the pucks in meters.
+    #[wasm_bindgen(getter)]
+    pub fn radius(&self) -> f64 {
+        puck(RIM, 0.0).radius
+    }
+
+    /// Goes to a time in seconds, also backward, and returns the time of the step that is closest to
+    /// it. It starts from the last moment before that it has kept, so it takes 30 steps at most
+    /// if it was there before.
+    pub fn go(&mut self, time: f64) -> Result<f64, String> {
+        let goal = (within(time, 0.0, 60.0, "the time")? * HEAT_RATE as f64).round() as usize;
+        let last = (goal / HEAT_KEPT).min(self.kept.len() - 1);
+        if goal < self.step || last * HEAT_KEPT > self.step {
+            self.now.clone_from(&self.kept[last]);
+            self.step = last * HEAT_KEPT;
+        }
+        while self.step < goal {
+            for (table, now) in self.tables.iter_mut().zip(&mut self.now) {
+                table.step(now, 1.0 / HEAT_RATE as f64);
+            }
+            self.step += 1;
+            if self.step == self.kept.len() * HEAT_KEPT {
+                self.kept.push(self.now.clone());
+            }
+        }
+        Ok(goal as f64 / HEAT_RATE as f64)
+    }
+
+    fn warmth(&self, table: usize) -> Result<&Warmth, String> {
+        self.now
+            .get(table)
+            .ok_or_else(|| format!("there is no table {table}"))
+    }
+
+    /// Heat in a table since the start, in joules.
+    pub fn energy(&self, table: usize) -> Result<f64, String> {
+        let warmth = self.warmth(table)?;
+        Ok(self.tables[table].energy(warmth))
+    }
+
+    /// How much warmer the hottest cell of a table is than at the start, in degrees.
+    pub fn hottest(&self, table: usize) -> Result<f64, String> {
+        Ok(self.warmth(table)?.rise.iter().copied().fold(0.0, f64::max))
+    }
+
+    /// How much warmer each cell in the row through the middle of a table is.
+    pub fn cut(&self, table: usize) -> Result<Vec<f64>, String> {
+        let side = HEAT_TOP.side;
+        Ok(self.warmth(table)?.rise[side / 2 * side..][..side].to_vec())
+    }
+
+    /// Picture of a table. The colors go from the start to `most` degrees more.
+    pub fn picture(&self, table: usize, most: f64, colors: &[u8]) -> Result<Vec<u8>, String> {
+        let most = within(most, 1e-3, 1e6, "the temperature")?;
+        let rise = self.warmth(table)?.rise.iter();
+        colored(rise.map(|rise| 2.0 * rise / most - 1.0), colors)
+    }
 }
 
 /// The size of one step for `z = h λ`, for a method by its name. `exact` is the true solution.
@@ -899,5 +1034,60 @@ impl StabilityNet {
             2.0 / bound.sqrt()
         };
         vec![self.longest, quick]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_table_is_the_same_from_both_sides_of_a_moment() {
+        for spreads in [false, true] {
+            let mut straight = FrictionHeat::new(0.1, 30.0, spreads).unwrap();
+            straight.go(1.6).unwrap();
+            let mut there_and_back = FrictionHeat::new(0.1, 30.0, spreads).unwrap();
+            for time in [0.4, 3.2, 0.0, 2.5, 1.7, 1.6] {
+                there_and_back.go(time).unwrap();
+            }
+            assert_eq!(there_and_back.now, straight.now);
+            // 3.2 s are 384 steps: the start and 12 later moments.
+            assert_eq!(there_and_back.kept.len(), 13);
+            // Any moment snaps to a step, and the pucks can be shown at the same one.
+            assert_eq!(straight.go(1.603).unwrap(), 192.0 / 120.0);
+        }
+    }
+
+    #[test]
+    fn both_tables_get_the_energy_of_their_pucks() {
+        let mut heat = FrictionHeat::new(0.2, 30.0, true).unwrap();
+        for time in [0.5, 1.0, 4.0] {
+            let time = heat.go(time).unwrap();
+            let pucks = friction_spin(0.2, 30.0, time).unwrap();
+            for table in 0..2 {
+                let lost = pucks[5 * (table + 1) + 2];
+                assert!((heat.energy(table).unwrap() - lost).abs() < 1e-8);
+            }
+        }
+        let cut = heat.cut(1).unwrap();
+        assert_eq!(cut.len(), heat.side());
+        assert!(heat.hottest(1).unwrap() >= cut.iter().copied().fold(0.0, f64::max));
+    }
+
+    #[test]
+    fn wrong_input_is_an_error() {
+        assert!(FrictionHeat::new(-0.1, 30.0, true).is_err());
+        assert!(FrictionHeat::new(0.1, f64::NAN, true).is_err());
+        let mut heat = FrictionHeat::new(0.1, 30.0, true).unwrap();
+        for time in [-0.1, 1e9, f64::NAN] {
+            assert!(heat.go(time).is_err());
+        }
+        assert!(heat.energy(2).is_err() && heat.hottest(2).is_err() && heat.cut(2).is_err());
+        let colors = [0; 768];
+        assert!(heat.picture(1, 8.0, &colors).is_ok());
+        assert!(heat.picture(2, 8.0, &colors).is_err());
+        assert!(heat.picture(1, 0.0, &colors).is_err());
+        assert!(heat.picture(1, 8.0, &colors[1..]).is_err());
+        assert!(friction_spin(0.1, 30.0, -1.0).is_err());
     }
 }

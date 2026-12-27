@@ -6,6 +6,7 @@ pub mod constraints;
 pub mod dem;
 pub mod fem;
 pub mod friction;
+pub mod friction_heat;
 pub mod grain_size;
 pub mod integrators;
 pub mod ogc;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Physics: Friction</title>
-  <meta name="description" content="A block that sticks and slips, a spring that makes a door squeak, ground where friction depends on the direction, a puck that stops sooner on its rim, and the few lines of Rust that let a block stop without trembling.">
+  <meta name="description" content="A block that sticks and slips, a spring that makes a door squeak, ground where friction depends on the direction, a puck that stops sooner on its rim, the heat that it leaves on the table, and the few lines of Rust that let a block stop without trembling.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -56,9 +56,17 @@
     <div class="demo" data-demo="friction-spin"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">Heat</div>
+    <h2><span class="badge">6</span> Where does the energy go?</h2>
+    <p>Friction does not destroy the energy of a puck. It turns it into heat. These are the tables below the puck on its face and the puck on its rim from demo 5. Both get the same energy, but at different places: the face warms a large area a little, and the rim warms a thin line a lot. The puck on a point is missing here, because it loses nothing and its table stays cold.</p>
+    <p>First, the heat stays where friction makes it, so you see where the work was done. Then let it <dfn>spread</dfn>. It goes on to flow from hot places to cold ones when the pucks rest already, and the sum stays the same.</p>
+    <div class="demo" data-demo="friction-heat"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">6</span> The force that takes away the most</h2>
+    <h2><span class="badge">7</span> The force that takes away the most</h2>
     <p>Coulomb's law for dry friction does not say how large friction is. It says how large it can be: at most μ N, where N is the force between block and ground. In a plane, all possible forces fill a flat shape around zero. For even ground it is a disk with the radius μ N.</p>
     <p>Which force of the shape acts on a block that slides? The one that takes away the most energy. This is the principle of <dfn>maximum dissipation</dfn>. The dashed line in demo 3 shows it. It stands at a right angle to the velocity, and all forces on it take away the same power. Move it backward until it touches the shape for the last time. That point is the force. For an ellipse with the half axes a and b, this gives</p>
     <pre>F = −N (a² vₓ, b² vᵧ) / √(a² vₓ² + b² vᵧ²)</pre>
@@ -93,14 +101,21 @@ slip  = 2 (π − atan((F − K) / (v √(k m)))) √(m / k)</pre>
     <pre>t = I ω / (μ N r),  I = m R² / 2</pre>
     <p>The energy I ω² / 2 does not contain the lever, so face and rim lose the same amount, only at different places. Nothing here needs small steps of time: the formula gives the state at any moment, and this is why the slider can go backward. It is important that all three pucks are solid disks. A ring has its mass farther outside, so it would be harder to stop, and the comparison would not be fair.</p>
 
+    <h3>From friction to heat</h3>
+    <p>Each piece of the area rubs with the same force, but the way it slides in a second is ω times its distance r from the middle. So its share of the heat grows with r. In the middle of the face nothing gets warm, and the edge gets the most. A step in the computer has two parts:</p>
+    <pre>T += (Q(t + h) − Q(t)) · share / (c · area of a cell)
+T += α h / (width of a cell)² · (sum of the four neighbors − 4 T)</pre>
+    <p>Q is the energy that the puck has lost, from the exact formula. The grid only says where it goes, and all shares together are 1. So the table holds the right number of joules for cells of any size and steps of any length, also if the puck stops in the middle of a step. The second line is the heat equation from the page <a href="../diffusion/">Heat</a>. Unlike the spin, it has no formula for any moment. So the page keeps the tables of each quarter of a second, and when you move the slider back, it starts from the last one before.</p>
+    <p>2.25 joules are very little. To make them visible, the table is a thin layer of metal that gives no heat away: a square meter of it needs only c = 25 J to get one degree warmer, and α is 40 mm²/s. A real rim also has a width. Here it is one cell, 2.5 mm. With half of the width, the line would get about twice as hot from the same energy.</p>
+
     <h3>What is left out</h3>
-    <p>In the demos 1 to 4, the blocks touch the ground in a single point and never turn or tip over. The pucks of demo 5 turn, but they do not slide away. A thing that does both has one friction for both, so its limit gets a third direction. Farkas and others show that such a disk always stops sliding and turning at the same moment. A real puck also does not press equally hard everywhere. A hard one presses more at its edge, so its lever is a bit longer than 2/3 R.</p>
+    <p>In the demos 1 to 4, the blocks touch the ground in a single point and never turn or tip over. The pucks of demo 5 turn, but they do not slide away. A thing that does both has one friction for both, so its limit gets a third direction. Farkas and others show that such a disk always stops sliding and turning at the same moment. A real puck also does not press equally hard everywhere. A hard one presses more at its edge, so its lever is a bit longer than 2/3 R. In demo 6, all of the heat goes into the table. In truth, the puck and the air get a part of it, and hot surfaces often have another friction than cold ones.</p>
     <p>Real kinetic friction also changes with the speed. With oil between the surfaces, it often falls first and then rises again, which is called the Stribeck curve. How a pile of boxes shares its friction is on the page <a href="../solvers/">Solvers</a>.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::friction</code> with <code>Limit</code> and its functions <code>sliding</code>, <code>holds</code> and <code>nearest</code>, <code>Surface</code> with <code>step</code> and <code>naive_step</code>, <code>StickSlip</code>, <code>Puck</code> with <code>spin</code> and its <code>Support</code>, <code>slip_angle</code> and <code>stopping_distance</code></p>
+    <p><code>algorithms::mechanics::friction</code> with <code>Limit</code> and its functions <code>sliding</code>, <code>holds</code> and <code>nearest</code>, <code>Surface</code> with <code>step</code> and <code>naive_step</code>, <code>StickSlip</code>, <code>Puck</code> with <code>spin</code> and its <code>Support</code>, <code>slip_angle</code> and <code>stopping_distance</code>. The heat is in <code>algorithms::mechanics::friction_heat</code> with <code>HeatedTable</code>, <code>Tabletop</code> and <code>Warmth</code>.</p>
     <ul class="sources">
       <li>S. Goyal, A. Ruina and J. Papadopoulos, <a href="https://doi.org/10.1016/0043-1648(91)90104-3">Planar sliding with dry friction, Part 1</a>, 1991</li>
       <li>S. V. Walker and R. I. Leine, <a href="https://doi.org/10.1007/s11071-019-04829-6">Set-valued anisotropic dry friction laws</a>, 2019</li>

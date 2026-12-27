@@ -4,6 +4,7 @@
 import { View, colors, fade } from "../view.js";
 import { Plot } from "../plot.js";
 import { caption, controls, h, legend, stage } from "../ui.js";
+import { film } from "../film.js";
 import { groups } from "../fields.js";
 
 /** Radians per second at the start, and seconds in the chart. */
@@ -34,19 +35,9 @@ export function mount(root, { frictionSpin }) {
   legend(root, [["muted", "Touches the table with a point"], ["s1", "With its whole face"], ["s2", "With its rim"], ["s3", "Friction: each arrow for a twelfth of the weight"]]);
   const say = caption(root);
   const bar = controls(root);
-  const play = bar.button("Pause", () => {
-    if (!playing && time >= SECONDS) time = 0;
-    playing = !playing;
-    dirty = true;
-  });
-  play.style.minWidth = "4.6rem";
-  bar.button("Start again", () => restart());
-  const clock = bar.slider("Time", { min: 0, max: SECONDS, step: 0.01, value: 0, format: (v) => `${v.toFixed(2)} s` }, (v) => {
-    time = v;
-    playing = false;
-    dirty = true;
-  });
-  const friction = bar.slider("Friction μ", { min: 0.05, max: 0.4, step: 0.01, value: 0.1, format: (v) => v.toFixed(2) }, () => (calm ? (dirty = true) : restart()));
+  // One time for all pucks. Rust computes the state for it directly, so it may also go backward.
+  const time = film(bar, { seconds: SECONDS, still: MOMENT });
+  const friction = bar.slider("Friction μ", { min: 0.05, max: 0.4, step: 0.01, value: 0.1, format: (v) => v.toFixed(2) }, () => time.again());
 
   const cell = (id, name) => h("td", { "data-value": `${id}-${name}` }, "–");
   const cells = PUCKS.map(({ id }) => ["speed", "lost", "stop"].map((name) => cell(id, name)));
@@ -56,17 +47,7 @@ export function mount(root, { frictionSpin }) {
 
   const view = new View(table, { flat: true, target: [0, -0.12, 0], fit: [APART + 1.12, 1.35] });
   const plot = new View(chart, { flat: true });
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // One time for all pucks. Rust computes the state for it directly, so it may also go backward.
-  let time = calm ? MOMENT : 0;
-  let playing = !calm;
   let dirty = true;
-
-  function restart() {
-    time = 0;
-    playing = !calm;
-    dirty = true;
-  }
 
   const pucks = (at) =>
     groups(frictionSpin(friction.value, START, at), 5).map(([angle, speed, lost, stops, stop]) => ({ angle, speed, lost, stop: stops ? stop : null }));
@@ -84,9 +65,6 @@ export function mount(root, { frictionSpin }) {
       : face.speed
         ? "The puck on its rim has stopped. On the face, some of the friction acts close to the middle, where its lever is short, so this puck still turns."
         : `Both have stopped, and friction turned the same ${face.lost.toFixed(2)} J of each into heat. A point in the middle has no lever at all, so the third puck goes on.`);
-    clock.value = time;
-    const label = playing ? "Pause" : "Play";
-    if (play.textContent !== label) play.textContent = label;
   }
 
   function disc([x, y], radius, { fill, stroke, width = 1.5 }) {
@@ -141,20 +119,16 @@ export function mount(root, { frictionSpin }) {
       const corner = stop !== null && stop < SECONDS ? [[stop, 0]] : [];
       axes.line([[0, START], ...corner, [SECONDS, speed]], colors[color], 2.5);
     });
-    axes.line([[time, 0], [time, 1.1 * START]], colors.muted, 1.5, [6, 5]);
-    PUCKS.forEach(({ color }, i) => axes.dot([time, now[i].speed], 5, colors[color]));
+    axes.line([[time.time, 0], [time.time, 1.1 * START]], colors.muted, 1.5, [6, 5]);
+    PUCKS.forEach(({ color }, i) => axes.dot([time.time, now[i].speed], 5, colors[color]));
   }
 
   return {
     redraw: () => (dirty = true),
     frame(dt) {
-      if (playing) {
-        time = Math.min(SECONDS, time + dt);
-        playing = time < SECONDS;
-        dirty = true;
-      }
-      if (dirty || view.dirty || plot.dirty) {
-        const now = pucks(time);
+      // `tick` comes first, because it also moves the time.
+      if (time.tick(dt) || dirty || view.dirty || plot.dirty) {
+        const now = pucks(time.time);
         write(now);
         drawPucks(now);
         drawChart(now);
