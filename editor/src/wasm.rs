@@ -49,6 +49,52 @@ impl Editor {
         self.inner.load_preset(name);
     }
 
+    /// Switches project mode between `"2d"` and `"3d"`.
+    #[wasm_bindgen(js_name = setMode)]
+    pub fn set_mode(&mut self, mode: &str) {
+        self.inner.set_mode(mode);
+    }
+
+    /// Slices soft sheets, springs, and rod links crossed by the plane `(origin, normal)`.
+    #[wasm_bindgen(js_name = cutPlane)]
+    pub fn cut_plane(&mut self, ox: f32, oy: f32, oz: f32, nx: f32, ny: f32, nz: f32) -> String {
+        let report = self.inner.cut_plane([ox, oy, oz], [nx, ny, nz]);
+        serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string())
+    }
+
+    /// Adds a vertex to the interactive graph and returns its ID.
+    #[wasm_bindgen(js_name = addGraphVertex)]
+    pub fn add_graph_vertex(&mut self, x: f32, y: f32) -> u32 {
+        self.inner.add_graph_vertex(x, y)
+    }
+
+    /// Connects two graph vertices with an undirected weighted edge.
+    #[wasm_bindgen(js_name = addGraphEdge)]
+    pub fn add_graph_edge(&mut self, from: u32, to: u32, weight: f32) {
+        self.inner.add_graph_edge(from, to, weight);
+    }
+
+    /// Replaces the interactive graph from JSON.
+    #[wasm_bindgen(js_name = updateGraph)]
+    pub fn update_graph(&mut self, json: &str) -> Result<(), JsError> {
+        self.inner
+            .update_graph_json(json)
+            .map_err(|e| JsError::new(&e))
+    }
+
+    /// Solves the interactive graph and returns JSON `{ algo, path, highlight_edges, total_cost, message }`.
+    #[wasm_bindgen(js_name = solveGraphJson)]
+    #[must_use]
+    pub fn solve_graph_json(&self) -> String {
+        serde_json::to_string(&self.inner.solve_graph()).unwrap_or_else(|_| "{}".to_string())
+    }
+
+    /// Loads the built-in 7-node sample graph.
+    #[wasm_bindgen(js_name = loadSampleGraph)]
+    pub fn load_sample_graph(&mut self) {
+        self.inner.load_sample_graph();
+    }
+
     /// Serializes the full editable scene document as compact JSON.
     #[wasm_bindgen(js_name = exportJson)]
     pub fn export_json(&self) -> Result<String, JsError> {
@@ -152,6 +198,27 @@ impl Editor {
     #[must_use]
     pub fn body_state(&self) -> Vec<f32> {
         self.inner.packed_body_state()
+    }
+
+    /// Flat array of fluid water particles `[x, y, z, radius, ...]`.
+    #[wasm_bindgen(js_name = waterParticles)]
+    #[must_use]
+    pub fn water_particles(&self) -> Vec<f32> {
+        self.inner.packed_water_particles()
+    }
+
+    /// Flat array of spring coil endpoints `[ax, ay, az, bx, by, bz, node_id, ...]`.
+    #[wasm_bindgen(js_name = springSegments)]
+    #[must_use]
+    pub fn spring_segments(&self) -> Vec<f32> {
+        self.inner.packed_springs()
+    }
+
+    /// Flat array of deformable soft-body triangles (12 floats per triangle).
+    #[wasm_bindgen(js_name = softSurfaces)]
+    #[must_use]
+    pub fn soft_surfaces(&self) -> Vec<f32> {
+        self.inner.packed_soft_surfaces()
     }
 
     /// Flat vertex coordinates `[x, y, z, ...]` for a mesh node.

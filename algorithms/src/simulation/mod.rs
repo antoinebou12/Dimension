@@ -1,6 +1,7 @@
 //! Things that move: springs, cloth, joints, water and smoke.
 
 pub mod capsules;
+pub mod cellular;
 pub mod cloth;
 pub mod drops;
 pub mod flesh;

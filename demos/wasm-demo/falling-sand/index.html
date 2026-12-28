@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Falling sand and Game of Life</title>
+  <meta name="description" content="Paint sand, water, stone, wood, and fire in a pure-Rust falling sand automaton, then explore Conway's Game of Life with double-buffered synchronous updates.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Falling sand and Game of Life</h1>
+  <p class="subtitle">Simple local rules on a grid of bytes create piles, splashes, fire, and gliders. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">In-place cellular automaton</div>
+    <h2><span class="badge">1</span> Falling sand and interacting elements</h2>
+    <p>Each cell holds a single byte describing its material: <b>Empty</b>, <b>Sand</b>, <b>Water</b>, <b>Stone</b>, <b>Wood</b>, <b>Fire</b>, or <b>Steam</b>. Every step sweeps the grid from bottom to top so grains fall into newly opened space without leaving awkward vertical gaps.</p>
+    <p>Two tiny tricks keep the physics honest. First, the loop alternates column direction each step (left-to-right, then right-to-left) so sand piles stay symmetric instead of leaning to one side. Second, a 1-byte tick stamp (<code>updated[i] == tick</code>) guarantees a moving particle updates at most once per step instead of teleporting straight to the floor.</p>
+    <div class="demo" data-demo="falling-sand"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Synchronous cellular automaton</div>
+    <h2><span class="badge">2</span> Conway's Game of Life</h2>
+    <p>Unlike falling sand, which swaps cells in place, Conway's Game of Life computes every cell from the exact same frozen snapshot using a second buffer (<code>next</code>). For each cell at <code>(x, y)</code>, we count how many of its eight Moore neighbors are alive:</p>
+    <div class="math-box"><math display="block"><mi>n</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo><mo>=</mo><munder><mo>∑</mo><mrow><mi>dx</mi><mo>,</mo><mi>dy</mi><mo>∈</mo><mo>{</mo><mo>−</mo><mn>1</mn><mo>,</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>}</mo><mo>,</mo><mspace width="0.3em"/><mo>(</mo><mi>dx</mi><mo>,</mo><mi>dy</mi><mo>)</mo><mo>≠</mo><mo>(</mo><mn>0</mn><mo>,</mo><mn>0</mn><mo>)</mo></mrow></munder><mi>alive</mi><mo>(</mo><mi>x</mi><mo>+</mo><mi>dx</mi><mo>,</mo><mi>y</mi><mo>+</mo><mi>dy</mi><mo>)</mo></math></div>
+    <p>Under the classic <b>B3/S23</b> rule, a dead cell is born when <code>n = 3</code>, and a living cell survives when <code>n = 2</code> or <code>n = 3</code>. Living cells store their age in a byte so newborn pixels glow warm amber and cool toward blue as stable structures settle. Switch to <b>HighLife (B36/S23)</b> or <b>Seeds (B2/S)</b> to see how changing one digit transforms the dynamics.</p>
+    <div class="demo" data-demo="game-of-life"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p>Zero dependencies and zero <code>unsafe</code> code in <code>algorithms::simulation::cellular</code>: <code>Element</code>, <code>FallingSand</code>, <code>LifeRule</code>, and <code>GameOfLife</code>. The browser only uploads the flat RGBA byte slice to a canvas via <code>putImageData</code>.</p>
+    <ul class="sources">
+      <li>M. Gardner, <a href="https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life">Mathematical Games: The fantastic combinations of John Conway's new solitaire game "life"</a>, Scientific American, 1970</li>
+      <li>S. Wolfram, <i>A New Kind of Science</i>, Wolfram Media, 2002</li>
+      <li>P. Purho, <a href="https://www.gdcvault.com/play/1025695/Exploring-the-Tech-and-Design">Exploring the Tech and Design of Noita</a>, GDC, 2019</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

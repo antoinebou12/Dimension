@@ -155,3 +155,43 @@ fn crud_add_duplicate_and_delete_cascade() {
     assert!(session.delete_node(robot_root));
     assert!(session.doc.joints.is_empty());
 }
+
+#[test]
+fn water_springs_rods_thin_and_cut_tool_work() {
+    let mut session = EditorSession::new("water-and-thin");
+    assert!(session.packed_water_particles().len() >= 4 * 50);
+    assert!(!session.packed_soft_surfaces().is_empty());
+    let cut = session.cut_plane([1.3, 1.75, 0.0], [0.0, 1.0, 0.0]);
+    assert!(
+        cut.cut_soft_pieces >= 1,
+        "expected soft sheet to split: {cut:?}"
+    );
+
+    let mut s2d = EditorSession::new("springs-and-rods");
+    assert_eq!(s2d.doc.mode, "2d");
+    assert!(!s2d.packed_springs().is_empty());
+    let snap = s2d.cut_plane([0.0, 2.5, 0.0], [0.0, 1.0, 0.0]);
+    assert!(
+        snap.snapped_springs >= 1 && snap.snapped_joints >= 1,
+        "expected spring & rod to snap: {snap:?}"
+    );
+}
+
+#[test]
+fn graph_dijkstra_bfs_and_prim_solve_cleanly() {
+    let mut session = EditorSession::new("graph-lab");
+    let d = session.solve_graph();
+    assert_eq!(d.algo, "dijkstra");
+    assert!(!d.path.is_empty());
+    assert!(d.total_cost > 0.0);
+
+    session.doc.graph.algo = "bfs".to_string();
+    let b = session.solve_graph();
+    assert_eq!(b.algo, "bfs");
+    assert!(!b.path.is_empty());
+
+    session.doc.graph.algo = "prim".to_string();
+    let m = session.solve_graph();
+    assert_eq!(m.algo, "prim");
+    assert_eq!(m.highlight_edges.len(), session.doc.graph.nodes.len() - 1);
+}

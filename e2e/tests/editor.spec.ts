@@ -92,3 +92,25 @@ test('editor fits on a 375px phone without horizontal overflow', async ({ page }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('editor supports 2D mode, water/springs/rods/thin, cut tool, and graph lab', async ({ page }) => {
+  await page.goto('/editor/');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+
+  await page.locator('#preset-select').selectOption('water-and-thin');
+  await expect(page.locator('#hud-particles')).not.toHaveText('0');
+
+  await page.locator('#preset-select').selectOption('springs-and-rods');
+  await expect(page.locator('#hud-mode')).toHaveText('2D');
+  const stage = (await page.locator('#viewport-canvas').boundingBox())!;
+  await page.mouse.move(stage.x + stage.width * 0.15, stage.y + stage.height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + stage.width * 0.85, stage.y + stage.height * 0.4, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('#editor-comment-text')).toContainText('Cut!');
+
+  await page.locator('#preset-select').selectOption('graph-lab');
+  await expect(page.locator('#pane-graph')).toBeVisible();
+  await page.locator('#graph-algo').selectOption('prim');
+  await expect(page.locator('#pane-graph')).toContainText('Prim MST');
+});
