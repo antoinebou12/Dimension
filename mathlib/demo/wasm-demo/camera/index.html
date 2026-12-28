@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Camera matrices</title>
+  <title>mathlib: Camera 3D &amp; frustum</title>
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib: Camera</h1>
-  <p class="subtitle">Perspective and look-at 4×4 matrices (column-major). <a href="../../index.html#scenes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib: Camera 3D</h1>
+  <p class="subtitle">Interactive perspective projection, look-at matrix, frustum clipping, and depth precision. <a href="../../index.html#scenes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <div id="error-callout" class="error-callout" style="display: none;">
     <div class="error-callout-title">Setup required</div>
@@ -19,18 +19,55 @@
   </div>
 
   <section class="section" id="sec-camera">
-    <h2><span class="badge">1</span> Camera matrices</h2>
-    <p>Perspective and look-at view matrices (4×4, column-major). The diagram shows the view frustum in the y–z plane (eye at left, near and far clip planes).</p>
+    <h2><span class="badge">1</span> Interactive 3D camera &amp; frustum</h2>
+    <p>Drag on the 3D viewport to orbit around the target, or adjust the projection sliders below. Every vertex is transformed by <code>P · V · p</code> computed by <code>WasmCg.newPerspective</code> and <code>WasmCg.lookAtRh</code>.</p>
     <div class="example-selector" id="camera-examples"></div>
-    <div class="camera-visual-wrap">
+
+    <div class="camera-controls" id="camera-controls">
+      <label>FOV (°): <output id="cam-fov-out">45</output>
+        <input type="range" id="cam-fov" min="15" max="110" step="1" value="45">
+      </label>
+      <label>Near: <output id="cam-near-out">0.5</output>
+        <input type="range" id="cam-near" min="0.05" max="5" step="0.05" value="0.5">
+      </label>
+      <label>Far: <output id="cam-far-out">18</output>
+        <input type="range" id="cam-far" min="4" max="60" step="0.5" value="18">
+      </label>
+      <label>Distance: <output id="cam-dist-out">7.0</output>
+        <input type="range" id="cam-dist" min="2" max="20" step="0.2" value="7">
+      </label>
+      <label>Target Y: <output id="cam-ty-out">0.5</output>
+        <input type="range" id="cam-ty" min="-2" max="3" step="0.1" value="0.5">
+      </label>
+      <label>Aspect: <output id="cam-aspect-out">1.78</output>
+        <input type="range" id="cam-aspect" min="0.8" max="2.4" step="0.02" value="1.78">
+      </label>
+    </div>
+
+    <div class="camera-dual-views" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin: 1rem 0;">
       <div class="camera-frustum-wrap">
         <div class="plot-wrap">
-          <canvas id="canvas-frustum" width="480" height="260" aria-label="View frustum cross-section (y-z)"></canvas>
+          <canvas id="canvas-camera-3d" width="520" height="320" style="width:100%;height:auto;cursor:grab;touch-action:none;" aria-label="Interactive 3D viewport projected with perspective and look-at matrices"></canvas>
         </div>
-        <p class="plot-caption">Frustum cross-section (y–z): eye → near/far planes, FOV.</p>
+        <p class="plot-caption">Camera viewport (drag to orbit). Green = inside frustum, orange = clipped by near/far plane.</p>
       </div>
-      <div id="out-camera" class="camera-matrices-wrap">—</div>
+      <div class="camera-frustum-wrap">
+        <div class="plot-wrap">
+          <canvas id="canvas-frustum" width="520" height="320" style="width:100%;height:auto;" aria-label="View frustum top-down and side cross-section"></canvas>
+        </div>
+        <p class="plot-caption">Frustum side (y-z) and bird's-eye (x-z): eye, near/far planes, and scene object depths.</p>
+      </div>
     </div>
+
+    <div id="camera-depth-info" class="panel" style="margin: 0.75rem 0 1rem; font-size: 0.92rem;"></div>
+
+    <div id="out-camera" class="camera-matrices-wrap">-</div>
+  </section>
+
+  <section class="section">
+    <h2><span class="badge">2</span> Why near-plane distance drives z-fighting</h2>
+    <p>In a standard perspective depth buffer, normalized device depth <code>z_ndc</code> is hyperbolic in view-space distance <code>z</code>. Pushing <code>near</code> very close to <code>0</code> spends almost all 24 bits of precision on the first meter, leaving far surfaces to compete for the same quantized depth buckets.</p>
+    <div class="math-box"><math display="block"><msub><mi>z</mi><mtext>ndc</mtext></msub><mo>(</mo><mi>d</mi><mo>)</mo><mo>=</mo><mfrac><mrow><mi>f</mi><mo>+</mo><mi>n</mi></mrow><mrow><mi>f</mi><mo>−</mo><mi>n</mi></mrow></mfrac><mo>−</mo><mfrac><mrow><mn>2</mn><mi>f</mi><mi>n</mi></mrow><mrow><mo>(</mo><mi>f</mi><mo>−</mo><mi>n</mi><mo>)</mo><mi>d</mi></mrow></mfrac></math></div>
   </section>
 
   <script type="module" src="camera.js"></script>

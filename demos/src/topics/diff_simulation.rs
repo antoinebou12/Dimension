@@ -448,3 +448,78 @@ mod tests {
         assert!(ThrowYard::new(0.0, 1.0).is_err());
     }
 }
+
+/// Runs a smooth friction + bumper-restitution slide and returns interleaved `[x, v]` pairs.
+#[wasm_bindgen(js_name = frictionSlidePath)]
+#[must_use]
+pub fn friction_slide_path(
+    v0: f64,
+    mu: f64,
+    restitution: f64,
+    slope_deg: f64,
+    wall_x: f64,
+) -> Vec<f64> {
+    let tape = Tape::silent();
+    let path = algorithms::gradients::simulation::slide_with_friction(
+        tape.input(v0),
+        tape.input(mu.clamp(0.05, 1.5)),
+        tape.input(restitution.clamp(0.05, 0.98)),
+        slope_deg.clamp(-15.0, 20.0),
+        wall_x.clamp(2.0, 14.0),
+        0.03,
+        90,
+    );
+    path.into_iter()
+        .flat_map(|[x, v]| [x.value, v.value])
+        .collect()
+}
+
+/// Uses reverse-mode autodiff to optimize launch speed `v0` for a target stopping position.
+/// Returns interleaved `[v0, x_end, loss]` triples.
+#[wasm_bindgen(js_name = optimizeFrictionShot)]
+#[must_use]
+pub fn optimize_friction_shot_wasm(
+    start_v0: f64,
+    mu: f64,
+    restitution: f64,
+    slope_deg: f64,
+    wall_x: f64,
+    target_x: f64,
+    iters: usize,
+) -> Vec<f64> {
+    algorithms::gradients::simulation::optimize_friction_shot(
+        start_v0.clamp(0.5, 15.0),
+        mu.clamp(0.05, 1.5),
+        restitution.clamp(0.05, 0.98),
+        slope_deg.clamp(-15.0, 20.0),
+        wall_x.clamp(2.0, 14.0),
+        target_x.clamp(0.5, 11.0),
+        iters.min(60),
+    )
+    .into_flattened()
+}
+
+/// Uses reverse-mode autodiff to recover unknown `(mu, restitution)` from observed stopping spots.
+/// Returns interleaved `[mu_guess, e_guess, rmse]` triples.
+#[wasm_bindgen(js_name = identifyFrictionParams)]
+#[must_use]
+pub fn identify_friction_params_wasm(
+    start_mu: f64,
+    start_e: f64,
+    true_mu: f64,
+    true_e: f64,
+    slope_deg: f64,
+    wall_x: f64,
+    iters: usize,
+) -> Vec<f64> {
+    algorithms::gradients::simulation::identify_friction_params(
+        start_mu.clamp(0.05, 1.2),
+        start_e.clamp(0.05, 0.95),
+        true_mu.clamp(0.05, 1.2),
+        true_e.clamp(0.05, 0.95),
+        slope_deg.clamp(-15.0, 20.0),
+        wall_x.clamp(2.0, 14.0),
+        iters.min(60),
+    )
+    .into_flattened()
+}

@@ -237,9 +237,10 @@
 
   <section class="section" id="sec-sparse">
     <div class="section-title">Sparse</div>
-    <h2><span class="badge">14</span> Sparse formats (CSR, CCS, COO)</h2>
-    <p>For matrices with few non-zeros, sparse storage saves memory and can speed up operations. <strong>CSR</strong> (Compressed Sparse Row) stores <code>row_ptr</code> (start index per row), <code>col_ind</code> (column index of each entry), and <code>values</code>. <strong>CCS</strong> is column-wise; <strong>COO</strong> is a list of (row, col, value). mathlib provides CRS and other formats.</p>
-    <div id="out-sparse-matrix" class="solver-matrices"></div>
+    <h2><span class="badge">14</span> Sparse formats (CSR, CSC, COO) &amp; SpMV stepper</h2>
+    <p>For matrices with few non-zeros, sparse storage saves memory and skips multiplications by zero. Click any cell in the grid to toggle or cycle values, switch between <strong>CSR</strong> (row-major compressed), <strong>CSC</strong> (column-major compressed), and <strong>COO</strong> (coordinate triplets), and step through <code>y = A · x</code> row by row.</p>
+    <div id="sparse-interactive"></div>
+    <div id="out-sparse-matrix" class="solver-matrices" style="margin-top: 0.75rem;"></div>
     <div class="plot-wrap">
       <canvas id="canvas-sparse-csr" width="340" height="220" aria-label="Sparse matrix and CSR arrays"></canvas>
       <div class="plot-caption">Example 3×3 sparse matrix and its CSR representation (row_ptr, col_ind, values)</div>
@@ -249,5 +250,6 @@
   <script src="../single.js"></script>
   <script type="module" src="linear.js"></script>
   <script type="module" src="steppers.js"></script>
+  <script type="module" src="sparse.js"></script>
 </body>
 </html>

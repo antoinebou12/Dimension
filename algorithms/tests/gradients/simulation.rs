@@ -218,3 +218,21 @@ fn only_the_distances_lead_over_the_wall() {
         assert!(climb(true) < 40.0, "{}", climb(true));
     }
 }
+
+#[test]
+fn friction_autodiff_hits_target_and_recovers_mu() {
+    use algorithms::gradients::simulation::{identify_friction_params, optimize_friction_shot};
+    let shot = optimize_friction_shot(2.0, 0.32, 0.55, 0.0, 12.0, 5.5, 25);
+    let last = shot.last().unwrap();
+    assert!(
+        (last[1] - 5.5).abs() < 0.25,
+        "friction shot missed target: {last:?}"
+    );
+    let fit = identify_friction_params(0.18, 0.3, 0.42, 0.65, 0.0, 4.2, 35);
+    let fit_end = fit.last().unwrap();
+    assert!(
+        fit_end[2] < fit[0][2] * 0.35,
+        "fit failed to reduce error: {fit_end:?} vs {:?}",
+        fit[0]
+    );
+}

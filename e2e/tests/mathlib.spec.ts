@@ -137,3 +137,25 @@ test('transforms page runs FFT, DCT-II, multi-level Haar, and db4 reconstruction
     await expect(text(page, 'out-transforms')).toContainText('SNR');
   }
 });
+
+test('camera 3D renders live viewport, frustum planes, and depth precision', async ({ page }) => {
+  await page.goto('/mathlib/camera/', { waitUntil: 'networkidle' });
+  await expect(text(page, 'camera-depth-info')).toContainText('far/near');
+  await expect(page.locator('#canvas-camera-3d')).toBeVisible();
+  await expect(page.locator('#canvas-frustum')).toBeVisible();
+  await page.getByRole('button', { name: 'Near clip test' }).click();
+  await expect(text(page, 'out-camera')).toContainText('near 3.80');
+});
+
+test('sparse interactive grid switches CSR/CSC/COO and steps SpMV', async ({ page }) => {
+  await page.goto('/mathlib/linear/#sec-sparse', { waitUntil: 'networkidle' });
+  const host = page.locator('#sparse-interactive');
+  await expect(host).toContainText('row_ptr');
+  await host.getByRole('button', { name: 'CSC' }).click();
+  await expect(host).toContainText('col_ptr');
+  await host.getByRole('button', { name: 'COO' }).click();
+  await expect(host).toContainText('rows');
+  await host.getByRole('button', { name: 'CSR' }).click();
+  await host.getByRole('button', { name: 'Next' }).click();
+  await expect(host).toContainText('SpMV row 1:');
+});

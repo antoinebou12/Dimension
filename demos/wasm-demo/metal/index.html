@@ -14,7 +14,7 @@
 </head>
 <body>
   <h1>Physics: Metal that stays bent</h1>
-  <p class="subtitle">Why does a crushed can not jump back? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Why does a crushed can not jump back? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
     <div class="section-title">What it is good for</div>
@@ -26,7 +26,7 @@
   <section id="curve" class="section graph-section">
     <div class="section-title">The algorithm</div>
     <h2><span class="badge">2</span> Four lines make metal out of rubber</h2>
-    <p>Every spring in a program knows its length at rest. In rubber, this number never changes. In metal, it does: when the stress is above a limit, the <em>shape at rest</em> moves after the shape of now, until the stress is back at the limit. Pull the bar, let go, and pull again.</p>
+    <p>Every spring in a program knows its length at rest. In rubber, this number never changes. In metal, it does: when the stress is above a limit, the <em>shape at rest</em> moves after the shape of now, until the stress is back at the limit. Pull the bar, let go to verify springback equals <code>stress / E</code>, or turn on sideways shear fracture to watch a 45° band snap the bar when strain passes the limit.</p>
     <div class="demo" data-demo="metal-curve"></div>
   </section>
 
@@ -90,8 +90,8 @@
         <p>Sound runs through aluminium with 5 km in a second. The program must follow it from triangle to triangle, so the 3 milliseconds of the crash are about 8000 steps. Programs for car crashes work in the same way.</p>
       </div>
       <div>
-        <h3>What is missing</h3>
-        <p>Real sheets also get thinner where they stretch, and at last they crack. A step for that would remove triangles that have flowed too much, as on the page about <a href="../tearing/">tearing</a>.</p>
+        <h3>Fracture along 45° shear bands</h3>
+        <p>When a ductile metal bar keeps yielding, maximum shear stress acts at 45° to the pull axis. Turn on <em>Sideways shear fracture</em> above to see the bar split cleanly along a diagonal band, slip sideways, and drop stress to zero. See the dedicated <a href="../fracture/">Fracture</a> page for full 2D brittle cracks and shear-band rupture.</p>
       </div>
     </div>
   </section>

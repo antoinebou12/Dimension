@@ -48,9 +48,16 @@
     <div class="demo" data-demo="diff-simulation-wall"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">Friction and parameter identification</div>
+    <h2><span class="badge">5</span> Optimize through friction and bumper contact</h2>
+    <p>Differentiable simulation is especially useful when material parameters are unknown. Here a puck slides on a tilted track with Coulomb-like smoothed friction <code>&mu;</code> and a bumper wall with exact-moment restitution <code>e</code>. Use reverse-mode autodiff on the tape to pick the launch speed <code>v<sub>0</sub></code> that stops at a target mark, or forward-mode Gauss-Newton to recover unknown <code>(&mu;, e)</code> from observed trajectory checkpoints.</p>
+    <div class="demo" data-demo="diff-simulation-friction"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">5</span> The chain rule, in two directions</h2>
+    <h2><span class="badge">6</span> The chain rule, in two directions</h2>
     <p>A simulation is a chain of steps. If <var>x</var><sub>1</sub> comes from <var>x</var><sub>0</sub>, and <var>x</var><sub>2</sub> from <var>x</var><sub>1</sub>, then the slopes multiply:</p>
     <div class="formulas">
       <div class="formula"><span class="fraction"><span>d<var>x</var><sub>3</sub></span><span>d<var>x</var><sub>0</sub></span></span> = <span class="fraction"><span>d<var>x</var><sub>3</sub></span><span>d<var>x</var><sub>2</sub></span></span> · <span class="fraction"><span>d<var>x</var><sub>2</sub></span><span>d<var>x</var><sub>1</sub></span></span> · <span class="fraction"><span>d<var>x</var><sub>1</sub></span><span>d<var>x</var><sub>0</sub></span></span></div>
