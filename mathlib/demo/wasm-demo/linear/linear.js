@@ -518,14 +518,70 @@ if (window.location.protocol === "file:") {
     bindExampleSelector("solve-examples", ["2×2 (x=[1,1])", "2×2 (x=[1,1], LU)", "3×3 diagonal"], updateSolveOutput);
     updateSolveOutput(0);
 
-    // Custom live 2x2 solver powered by WasmMatrix.solve.
+    // Custom live 2x2 solver powered by WasmMatrix.solve, with geometric line-intersection plot.
     const csIds = ["cs-a00", "cs-a01", "cs-a10", "cs-a11", "cs-b0", "cs-b1"];
     const csInputs = csIds.map((id) => byId(id));
+    function drawCustomSolveLines(a00, a01, a10, a11, b0, b1, sol) {
+      const canvas = byId("canvas-custom-solve");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = dark ? "#25262b" : "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = sol ? sol[0] : 0;
+      const cy = sol ? sol[1] : 0;
+      const span = Math.max(3, Math.abs(cx) + 2, Math.abs(cy) + 2);
+      const sx = (x) => w * 0.5 + ((x - cx * 0.5) / span) * (w * 0.42);
+      const sy = (y) => h * 0.5 - ((y - cy * 0.5) / span) * (h * 0.42);
+
+      // Subtle grid and axes
+      ctx.strokeStyle = dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, sy(0)); ctx.lineTo(w, sy(0));
+      ctx.moveTo(sx(0), 0); ctx.lineTo(sx(0), h);
+      ctx.stroke();
+
+      const drawEq = (a, b, rhs, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        if (Math.abs(b) > 1e-6) {
+          const xMin = cx * 0.5 - span * 1.4;
+          const xMax = cx * 0.5 + span * 1.4;
+          ctx.moveTo(sx(xMin), sy((rhs - a * xMin) / b));
+          ctx.lineTo(sx(xMax), sy((rhs - a * xMax) / b));
+        } else if (Math.abs(a) > 1e-6) {
+          const xv = rhs / a;
+          ctx.moveTo(sx(xv), 0);
+          ctx.lineTo(sx(xv), h);
+        }
+        ctx.stroke();
+      };
+      drawEq(a00, a01, b0, dark ? "#60a5fa" : "#0d6efd");
+      drawEq(a10, a11, b1, dark ? "#fb923c" : "#fd7e14");
+
+      if (sol) {
+        ctx.fillStyle = "#16a34a";
+        ctx.beginPath();
+        ctx.arc(sx(sol[0]), sy(sol[1]), 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = dark ? "#e9ecef" : "#212529";
+        ctx.font = "600 11px ui-monospace, monospace";
+        ctx.fillText(`(${sol[0].toFixed(2)}, ${sol[1].toFixed(2)})`, sx(sol[0]) + 8, sy(sol[1]) - 8);
+      }
+    }
     function updateCustomSolve() {
       const out = byId("out-custom-solve");
       if (!out || csInputs.some((el) => !el)) return;
       const [a00, a01, a10, a11, b0, b1] = csInputs.map((el) => Number(el.value));
       const det = a00 * a11 - a01 * a10;
+      const frob2 = a00 * a00 + a01 * a01 + a10 * a10 + a11 * a11;
+      const condApprox = Math.abs(det) > 1e-10 ? frob2 / Math.abs(det) : Infinity;
       try {
         // Column-major layout for WasmMatrix.fromArray(rows, cols, data).
         const A = WasmMatrix.fromArray(2, 2, [a00, a10, a01, a11]);
@@ -534,9 +590,11 @@ if (window.location.protocol === "file:") {
         const r0 = a00 * x[0] + a01 * x[1] - b0;
         const r1 = a10 * x[0] + a11 * x[1] - b1;
         const res = Math.hypot(r0, r1);
-        out.textContent = `det(A) = ${det.toFixed(4)}   x = [${x[0].toFixed(4)}, ${x[1].toFixed(4)}]   ||Ax - b||_2 = ${res.toExponential(2)}`;
+        out.textContent = `det(A) = ${det.toFixed(4)}   k ~ ${Number.isFinite(condApprox) ? condApprox.toFixed(2) : "inf"}   x = [${x[0].toFixed(4)}, ${x[1].toFixed(4)}]   ||Ax - b||_2 = ${res.toExponential(2)}`;
+        drawCustomSolveLines(a00, a01, a10, a11, b0, b1, x);
       } catch (e) {
         out.textContent = `det(A) = ${det.toFixed(4)}   singular / error: ${e.message || e}`;
+        drawCustomSolveLines(a00, a01, a10, a11, b0, b1, null);
       }
     }
     for (const el of csInputs) if (el) el.addEventListener("input", updateCustomSolve);

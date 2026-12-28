@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+pub mod graph_tool;
 pub mod import;
 pub mod presets;
 pub mod scene;
@@ -15,9 +16,11 @@ pub mod session;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
+pub use graph_tool::{GraphResult, solve_graph};
 pub use import::{ImportReport, import_obj, import_stl, import_urdf, import_usda};
 pub use presets::{PRESET_NAMES, SAMPLE_URDF, SAMPLE_USDA, preset_doc};
 pub use scene::{
-    BodyPhysics, NodeKind, RenderSettings, SceneDoc, SceneJoint, SceneNode, SimSettings,
+    BodyPhysics, GraphEdge, GraphVertex, NodeKind, RenderSettings, SceneDoc, SceneGraph,
+    SceneJoint, SceneNode, SimSettings,
 };
 pub use session::EditorSession;

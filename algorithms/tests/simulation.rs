@@ -2,6 +2,7 @@
 
 mod simulation {
     mod capsules;
+    mod cellular;
     mod cloth;
     mod drops;
     mod extremes;

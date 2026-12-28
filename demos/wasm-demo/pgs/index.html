@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Optimization: Projected Gauss-Seidel</title>
+  <title>Solving equations: Projected Gauss-Seidel</title>
   <meta name="description" content="Move one unknown at a time and stop at walls, and find the contact forces in a stack of boxes as game engines do, with PGS.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -13,8 +13,8 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Optimization: Projected Gauss-Seidel</h1>
-  <p class="subtitle">How do games find the forces in a stack of boxes? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Solving equations: Projected Gauss-Seidel</h1>
+  <p class="subtitle">How do games find the forces in a stack of boxes? <a href="../../index.html#solving">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
     <div class="section-title">Try it</div>
@@ -44,6 +44,8 @@
     <div class="section-title">How it works</div>
     <h2><span class="badge">3</span> One line of code</h2>
     <p>The bowl is ½ <var>x</var>·<var>Ax</var> − <var>b</var>·<var>x</var>, with a lower and an upper limit for each number. A sweep does this for each <var>i</var>, one after the other:</p>
+    <div class="math-box"><math display="block"><msub><mi>x</mi><mi>i</mi></msub><mo>←</mo><mtext>clamp</mtext><mrow><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>ω</mi><mfrac><mrow><msub><mi>b</mi><mi>i</mi></msub><mo>−</mo><msub><mo>∑</mo><mi>j</mi></msub><msub><mi>A</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><msub><mi>x</mi><mi>j</mi></msub></mrow><msub><mi>A</mi><mrow><mi>i</mi><mi>i</mi></mrow></msub></mfrac><mo>,</mo><mspace width="0.3em"/><msub><mi>ℓ</mi><mi>i</mi></msub><mo>,</mo><mspace width="0.3em"/><msub><mi>u</mi><mi>i</mi></msub><mo>)</mo></mrow></math></div>
+    <div class="math-box"><math display="block"><mi mathvariant="bold">x</mi><mo>≥</mo><mn mathvariant="bold">0</mn><mo>,</mo><mspace width="1.2em"/><mi mathvariant="bold">A</mi><mi mathvariant="bold">x</mi><mo>−</mo><mi mathvariant="bold">b</mi><mo>≥</mo><mn mathvariant="bold">0</mn><mo>,</mo><mspace width="1.2em"/><msup><mi mathvariant="bold">x</mi><mo>⊤</mo></msup><mo>(</mo><mi mathvariant="bold">A</mi><mi mathvariant="bold">x</mi><mo>−</mo><mi mathvariant="bold">b</mi><mo>)</mo><mo>=</mo><mn>0</mn></math></div>
     <div class="formulas explained">
       <div class="formula"><var>x<sub>i</sub></var> ← clamp(<var>x<sub>i</sub></var> + <var>ω</var> (<var>b<sub>i</sub></var> − Σ<sub><var>j</var></sub> <var>A<sub>ij</sub> x<sub>j</sub></var>) / <var>A<sub>ii</sub></var>, &nbsp; low<sub><var>i</var></sub>, high<sub><var>i</var></sub>)</div>
       <div>The bracket is what is still missing in equation <var>i</var>. The overshoot <var>ω</var> is 1, or something below 2.</div>

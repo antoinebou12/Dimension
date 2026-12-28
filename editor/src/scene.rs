@@ -17,6 +17,9 @@ pub struct SceneDoc {
     /// Human-readable scene title.
     #[serde(default = "default_scene_name")]
     pub name: String,
+    /// Project mode: `"3d"` (default) or `"2d"` (XY plane orthographic simulation).
+    #[serde(default = "default_mode")]
+    pub mode: String,
     /// Global simulation settings.
     #[serde(default)]
     pub sim: SimSettings,
@@ -29,6 +32,13 @@ pub struct SceneDoc {
     /// Joints connecting pairs of nodes.
     #[serde(default)]
     pub joints: Vec<SceneJoint>,
+    /// Optional interactive graph overlay for pathfinding and spanning-tree experiments.
+    #[serde(default)]
+    pub graph: SceneGraph,
+}
+
+fn default_mode() -> String {
+    "3d".to_string()
 }
 
 fn default_version() -> u32 {
@@ -44,10 +54,12 @@ impl Default for SceneDoc {
         Self {
             v: SCHEMA_VERSION,
             name: default_scene_name(),
+            mode: default_mode(),
             sim: SimSettings::default(),
             render: RenderSettings::default(),
             nodes: Vec::new(),
             joints: Vec::new(),
+            graph: SceneGraph::default(),
         }
     }
 }
@@ -92,11 +104,15 @@ impl SceneDoc {
     /// Clamps numeric fields into safe ranges so imported or edited URLs cannot destabilize the solver.
     pub fn sanitize(&mut self) {
         self.v = SCHEMA_VERSION;
+        if self.mode != "2d" {
+            self.mode = "3d".to_string();
+        }
         self.sim.sanitize();
         self.render.sanitize();
         for node in &mut self.nodes {
             node.sanitize();
         }
+        self.graph.sanitize();
     }
 }
 
@@ -347,6 +363,46 @@ pub enum NodeKind {
         /// Triangle index triplets.
         indices: Vec<[u32; 3]>,
     },
+    /// Particle fluid block (`PhysicsWorld::add_fluid_box`).
+    Water {
+        /// Number of particles along X, Y, and Z.
+        count: [u32; 3],
+        /// Spacing between particles in meters.
+        spacing: f32,
+        /// Liquid density in kg/m³ (water is 1000).
+        density: f32,
+    },
+    /// Suspended anchor + bob connected by a damped Hookean spring (cuttable).
+    Spring {
+        /// Rest length in meters.
+        rest_length: f32,
+        /// Spring stiffness in N/m.
+        stiffness: f32,
+        /// Velocity damping.
+        damping: f32,
+        /// Radius of the suspended mass sphere.
+        bob_radius: f32,
+    },
+    /// Articulated chain of capsules linked by ball joints (cuttable).
+    Rod {
+        /// Number of rigid segments.
+        segments: u32,
+        /// Total length in meters.
+        length: f32,
+        /// Segment radius in meters.
+        radius: f32,
+    },
+    /// Thin deformable soft sheet backed by a tetrahedral mesh (cuttable with `cut_soft_body`).
+    Thin {
+        /// Cells along X.
+        cols: u32,
+        /// Cells along Y.
+        rows: u32,
+        /// Cell edge length in meters.
+        spacing: f32,
+        /// Young's modulus stiffness in Pa.
+        young: f32,
+    },
 }
 
 /// Per-body physics material and initial motion.
@@ -424,6 +480,9 @@ pub struct SceneNode {
     /// Optional import source label (`"urdf"`, `"usda"`, `"obj"`, `"stl"`).
     #[serde(default)]
     pub source: Option<String>,
+    /// Friendly user note/comment attached to this object.
+    #[serde(default)]
+    pub comment: String,
 }
 
 fn default_scale() -> [f32; 3] {
@@ -454,6 +513,7 @@ impl SceneNode {
             metallic: 0.0,
             physics: BodyPhysics::default(),
             source: None,
+            comment: String::new(),
         }
     }
 
@@ -516,7 +576,127 @@ impl SceneNode {
                 }
             }
             NodeKind::Group | NodeKind::Mesh { .. } => {}
+            NodeKind::Water {
+                count,
+                spacing,
+                density,
+            } => {
+                for c in count {
+                    *c = (*c).clamp(1, 14);
+                }
+                *spacing = sanitize_unit_range(*spacing, 0.08, 0.45, 0.16);
+                *density = sanitize_unit_range(*density, 100.0, 4000.0, 1000.0);
+            }
+            NodeKind::Spring {
+                rest_length,
+                stiffness,
+                damping,
+                bob_radius,
+            } => {
+                *rest_length = sanitize_unit_range(*rest_length, 0.3, 5.0, 1.4);
+                *stiffness = sanitize_unit_range(*stiffness, 2.0, 400.0, 45.0);
+                *damping = sanitize_unit_range(*damping, 0.0, 20.0, 1.2);
+                *bob_radius = sanitize_unit_range(*bob_radius, 0.12, 1.0, 0.3);
+            }
+            NodeKind::Rod {
+                segments,
+                length,
+                radius,
+            } => {
+                *segments = (*segments).clamp(2, 12);
+                *length = sanitize_unit_range(*length, 0.6, 6.0, 2.4);
+                *radius = sanitize_unit_range(*radius, 0.05, 0.4, 0.1);
+            }
+            NodeKind::Thin {
+                cols,
+                rows,
+                spacing,
+                young,
+            } => {
+                *cols = (*cols).clamp(2, 10);
+                *rows = (*rows).clamp(2, 10);
+                *spacing = sanitize_unit_range(*spacing, 0.12, 0.6, 0.28);
+                *young = sanitize_unit_range(*young, 1_000.0, 200_000.0, 24_000.0);
+            }
         }
+    }
+}
+
+/// One labeled vertex inside the editor's interactive graph layer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GraphVertex {
+    /// Unique vertex ID within the graph.
+    pub id: u32,
+    /// Display label (`"A"`, `"B"`, ...).
+    pub label: String,
+    /// X coordinate on the XY editor plane.
+    pub x: f32,
+    /// Y coordinate on the XY editor plane.
+    pub y: f32,
+}
+
+/// Weighted undirected edge between two vertices in [`SceneGraph`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GraphEdge {
+    /// First endpoint ID.
+    pub from: u32,
+    /// Second endpoint ID.
+    pub to: u32,
+    /// Positive edge weight.
+    pub weight: f32,
+}
+
+/// Editable graph overlay stored directly in [`SceneDoc`] so `?scene=` links share it too.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SceneGraph {
+    /// Vertices on the XY plane.
+    #[serde(default)]
+    pub nodes: Vec<GraphVertex>,
+    /// Undirected weighted edges.
+    #[serde(default)]
+    pub edges: Vec<GraphEdge>,
+    /// Algorithm: `"dijkstra"`, `"bfs"`, or `"prim"`.
+    #[serde(default = "default_graph_algo")]
+    pub algo: String,
+    /// Start vertex ID for path queries.
+    #[serde(default)]
+    pub start: u32,
+    /// Goal vertex ID for path queries.
+    #[serde(default)]
+    pub goal: u32,
+}
+
+fn default_graph_algo() -> String {
+    "dijkstra".to_string()
+}
+
+impl Default for SceneGraph {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            algo: default_graph_algo(),
+            start: 0,
+            goal: 0,
+        }
+    }
+}
+
+impl SceneGraph {
+    /// Sanitizes graph fields and clamps edge weights positive.
+    pub fn sanitize(&mut self) {
+        if !matches!(self.algo.as_str(), "dijkstra" | "bfs" | "prim") {
+            self.algo = default_graph_algo();
+        }
+        for e in &mut self.edges {
+            e.weight = sanitize_unit_range(e.weight, 0.1, 999.0, 1.0);
+        }
+    }
+
+    /// Next unused vertex ID.
+    #[must_use]
+    pub fn next_id(&self) -> u32 {
+        self.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1
     }
 }
 

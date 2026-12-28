@@ -40,7 +40,7 @@ body {
   font-family: "DM Sans", system-ui, -apple-system, sans-serif;
   font-size: 1rem;
   line-height: 1.55;
-  max-width: 56rem;
+  max-width: min(72rem, 100%);
   margin: 0 auto;
   padding: 1.5rem 1.25rem;
   background: var(--bg);

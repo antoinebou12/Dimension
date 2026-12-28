@@ -1,5 +1,6 @@
 //! Simulation: springs, cloth, joints, water and smoke. One file for each page.
 
+mod cellular;
 mod cloth;
 mod flip;
 mod flip3;

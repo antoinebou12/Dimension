@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>3D: Studio editor</title>
-  <meta name="description" content="Interactive 3D scene, physics and rendering editor written in Rust and running as WebAssembly, with URDF and USD import and shareable URL links.">
+  <meta name="description" content="Interactive 2D and 3D scene, physics, water, spring, rod, cutting, graph, URDF, and USD editor written in Rust and running as WebAssembly.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../mathlib/demo.css">
   <link rel="stylesheet" href="editor.css">
@@ -17,16 +17,23 @@
       <div class="editor-title-block">
         <h1>Studio Editor</h1>
         <p class="subtitle">
-          Play with physics, colors, solvers, URDF and USD scenes, then share a link.
+          Build 2D &amp; 3D scenes with water, springs, rods, cutting, graphs, URDF &amp; USD, then share a link.
           <a href="../index.html#scenes">← All demos</a>
           <span id="theme-toggle-container" class="theme-toggle-wrap"></span>
         </p>
       </div>
       <div class="editor-toolbar" role="toolbar" aria-label="Editor controls">
+        <div class="segmented" role="group" aria-label="Project dimension">
+          <button type="button" id="mode-3d" class="seg-btn active" aria-pressed="true">3D</button>
+          <button type="button" id="mode-2d" class="seg-btn" aria-pressed="false">2D</button>
+        </div>
         <label class="tool-field" aria-label="Preset scene">
           <span class="sr-only">Preset</span>
           <select id="preset-select" title="Scene preset">
             <option value="friction-ramp">Friction ramp</option>
+            <option value="water-and-thin">Water &amp; thin sheet</option>
+            <option value="springs-and-rods">2D springs &amp; rods</option>
+            <option value="graph-lab">2D graph lab</option>
             <option value="box-stack">Box stack</option>
             <option value="robot-arm">URDF robot arm</option>
             <option value="usd-stage">USD stage</option>
@@ -45,6 +52,11 @@
       </div>
     </header>
 
+    <div class="comment-banner" id="editor-comment" role="status" aria-live="polite">
+      <span class="banner-tag">Tip</span>
+      <span id="editor-comment-text">Click objects to edit color, friction, or notes. Switch to Cut to slice thin sheets, springs, and rods, or Graph to place nodes and run Dijkstra, BFS, or Prim MST.</span>
+    </div>
+
     <main class="editor-grid">
       <aside class="panel tree-panel" aria-label="Scene hierarchy">
         <div class="panel-head">
@@ -57,19 +69,31 @@
           <button type="button" class="chip-btn" data-add="capsule">+ Capsule</button>
           <button type="button" class="chip-btn" data-add="cylinder">+ Cylinder</button>
           <button type="button" class="chip-btn" data-add="ramp">+ Ramp</button>
+          <button type="button" class="chip-btn chip-water" data-add="water">+ Water</button>
+          <button type="button" class="chip-btn chip-spring" data-add="spring">+ Spring</button>
+          <button type="button" class="chip-btn chip-rod" data-add="rod">+ Rod</button>
+          <button type="button" class="chip-btn chip-thin" data-add="thin">+ Thin</button>
+          <button type="button" class="chip-btn chip-graph" data-add="graph">+ Graph</button>
         </div>
         <ul id="scene-tree" class="tree-list" role="tree" aria-label="Scene nodes"></ul>
       </aside>
 
-      <section class="viewport-panel" aria-label="3D Viewport">
-        <canvas id="viewport-canvas" aria-label="Interactive 3D scene viewport"></canvas>
+      <section class="viewport-panel" aria-label="Interactive Viewport">
+        <canvas id="viewport-canvas" aria-label="Interactive 2D/3D scene viewport"></canvas>
         <div class="viewport-hud">
+          <span class="hud-pill"><strong id="hud-mode">3D</strong></span>
           <span class="hud-pill"><strong id="hud-solver">soft-step</strong></span>
           <span class="hud-pill">t = <strong id="hud-time">0.00 s</strong></span>
           <span class="hud-pill">bodies <strong id="hud-bodies">0</strong></span>
+          <span class="hud-pill">particles <strong id="hud-particles">0</strong></span>
           <span class="hud-pill">E = <strong id="hud-energy">0.0 J</strong></span>
         </div>
-        <div class="viewport-hint">Drag to orbit · Shift+drag to pan · Scroll to zoom · Click to select</div>
+        <div class="viewport-tools" role="group" aria-label="Viewport tool">
+          <button type="button" class="tool-btn active" data-tool="select" aria-pressed="true">Select</button>
+          <button type="button" class="tool-btn" data-tool="cut" aria-pressed="false">Cut</button>
+          <button type="button" class="tool-btn" data-tool="graph" aria-pressed="false">Graph</button>
+        </div>
+        <div class="viewport-hint" id="viewport-hint">Drag to orbit · Shift+drag to pan · Scroll to zoom · Click to select</div>
         <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
       </section>
 
@@ -78,11 +102,13 @@
           <button type="button" role="tab" id="tab-object" aria-selected="true" aria-controls="pane-object" class="tab-btn active">Object</button>
           <button type="button" role="tab" id="tab-physics" aria-selected="false" aria-controls="pane-physics" class="tab-btn">Physics</button>
           <button type="button" role="tab" id="tab-render" aria-selected="false" aria-controls="pane-render" class="tab-btn">Render</button>
+          <button type="button" role="tab" id="tab-graph" aria-selected="false" aria-controls="pane-graph" class="tab-btn">Graph</button>
         </div>
 
         <div id="pane-object" role="tabpanel" aria-labelledby="tab-object" class="inspector-pane"></div>
         <div id="pane-physics" role="tabpanel" aria-labelledby="tab-physics" class="inspector-pane" hidden></div>
         <div id="pane-render" role="tabpanel" aria-labelledby="tab-render" class="inspector-pane" hidden></div>
+        <div id="pane-graph" role="tabpanel" aria-labelledby="tab-graph" class="inspector-pane" hidden></div>
       </aside>
     </main>
   </div>
