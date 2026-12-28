@@ -9,4 +9,5 @@ pub mod rasterizer;
 pub mod shader;
 pub mod splat_fitting;
 pub mod splat_scene;
+pub mod surface_maps;
 pub mod vector;

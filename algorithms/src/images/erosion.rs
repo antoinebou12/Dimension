@@ -7,7 +7,7 @@
 //! Source: H. T. Beyer, *Implementation of a method for hydraulic erosion*, 2015.
 
 use super::noise::{Recipe, noise};
-use crate::more_statistic::random::Pcg32;
+use crate::statistic::random::Pcg32;
 
 /// Heights of a round mountain made of noise, `size × size` of them, from 0 to 1.
 ///

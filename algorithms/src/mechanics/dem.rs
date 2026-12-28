@@ -10,7 +10,7 @@
 //! contact*, 1949. All grains are balls whose centers stay in one plane, like marbles between two
 //! panes of glass that they do not feel. A step costs O(n) for n grains.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 use std::collections::VecDeque;
 use std::f64::consts::{PI, TAU};
 use std::fmt;

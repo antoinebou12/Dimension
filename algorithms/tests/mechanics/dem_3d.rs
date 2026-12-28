@@ -1,6 +1,6 @@
 use algorithms::mechanics::dem::{self, ContactLaw, Grain, Material};
 use algorithms::mechanics::dem_3d::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 const R: f64 = 0.01;
 const G: f64 = 9.81;

@@ -1,7 +1,7 @@
 //! Bindings of `algorithms::fields::reaction_diffusion` for the page about spots and stripes.
 
 use algorithms::fields::reaction_diffusion::{Dish, Settings, even_mixes};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Length of a step. Steps of 1 as in the paper of Pearson are too long where V gets dense.

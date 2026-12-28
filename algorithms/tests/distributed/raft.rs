@@ -1,5 +1,5 @@
 use algorithms::distributed::raft::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use std::collections::HashMap;
 
 /// The safety rules of the paper (figure 3), tested after every step.

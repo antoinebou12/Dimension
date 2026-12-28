@@ -12,7 +12,7 @@
 //! - M. Clerc and J. Kennedy, "The Particle Swarm: Explosion, Stability, and Convergence in a
 //!   Multidimensional Complex Space", 2002, for numbers with which the swarm settles.
 
-use crate::more_statistic::{Pcg32, distributions::uniform};
+use crate::statistic::{Pcg32, distributions::uniform};
 
 /// How a particle changes its speed.
 #[derive(Debug, Clone, Copy, PartialEq)]

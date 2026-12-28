@@ -17,16 +17,22 @@ const KINDS = {
   cracks: ["Cracks", "How much farther away is the second closest point? In the middle between two points the answer is zero, and that draws the dark lines."],
   blocks: ["Blocks", "The same as the cracks, with another kind of distance: only the larger one of both directions counts. All borders run straight or at 45 degrees."],
   stripes: ["Stripes", "Many small pieces of a wave at random places. They all go in about the same direction. Mix the directions to turn the stripes into bubbles. This is Gabor noise, from 2009."],
+  "voronoi-smooth": ["Smooth Voronoi", "Exponential soft-min blending over cell distances removes the sharp creases of classic Voronoi so organic bumps and skin stay differentiable."],
+  caustics: ["Caustics", "Dual offset Worley distances raised to a sharp power create bright shimmering webs like sunlight refracted onto a pool floor."],
+  curl: ["Curl speed", "Magnitude of the divergence-free 2D curl vector derived from finite differences of Perlin noise. Ideal for flow masks and flame streaks."],
+  alligator: ["Alligator", "Layered F2 minus F1 cellular ridges, a classic VFX noise for rugged bark, weathered stone, and cracked rock height maps."],
+  hex: ["Hex cells", "Hexagonal lattice edge distance with per-cell hash variation, great for sci-fi armor plates, scales, and masonry tiles."],
+  tileable: ["Tileable fBm", "Periodic gradient noise whose corner hashes wrap modulo 4 in both axes. Zero seams across repeating game textures and POM height maps."],
   perlin: ["Perlin", "Each corner of the grid gets a random slope, and the height at the corner is zero. So the hills and valleys lie between the corners."],
   simplex: ["Simplex", "Random slopes again, but on a grid of triangles. Only three corners count for each place instead of four, and the grid is harder to notice."],
   value: ["Random heights", "Each corner of the grid gets a random height, and the places between are a smooth mix. Turn on the grid: the brightest and darkest spots are always at a corner."],
   snow: ["TV snow", "Pure chance. Every tiny square gets a number of its own, and neighbors have nothing in common. Look at the chart: there is no hill, only jumps."],
 };
-const LAYERED = ["layers", "ridges", "warped", "billows", "marble", "wood"];
+const LAYERED = ["layers", "ridges", "warped", "billows", "marble", "wood", "alligator", "tileable"];
 /** How far to push at first. */
-const PUSHED = { warped: 1.8, marble: 0.9, wood: 0.7 };
+const PUSHED = { warped: 1.8, marble: 0.9, wood: 0.7, "voronoi-smooth": 1.2 };
 /** Colors that suit a kind. All others look like land. */
-const SUITS = { marble: "stone", wood: "wood", billows: "sky", blocks: "gray", stripes: "gray", snow: "gray" };
+const SUITS = { marble: "stone", wood: "wood", billows: "sky", blocks: "gray", stripes: "gray", snow: "gray", caustics: "sky", curl: "gray", alligator: "stone", hex: "gray", tileable: "land" };
 /** Pixels of the page for each pixel of the noise. */
 const COARSE = 2;
 

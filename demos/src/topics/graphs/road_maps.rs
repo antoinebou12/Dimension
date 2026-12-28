@@ -3,8 +3,8 @@
 use algorithms::graphs::Graph;
 use algorithms::graphs::road_maps::{Highways, Trip, dijkstra, from_both_sides};
 use algorithms::graphs::spanning_tree::{Edge, Groups};
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::delaunay::Triangulation;
+use algorithms::statistic::random::Pcg32;
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 

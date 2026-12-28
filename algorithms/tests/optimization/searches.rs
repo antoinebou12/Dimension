@@ -2,11 +2,11 @@
 
 use std::cell::Cell;
 
-use algorithms::more_statistic::{Pcg32, distributions::uniform};
 use algorithms::optimization::differential_evolution::{Evolution, Rules};
 use algorithms::optimization::guessing::{Climber, Guesser};
 use algorithms::optimization::swarm::{Pulls, Swarm};
 use algorithms::optimization::terrain::Terrain;
+use algorithms::statistic::{Pcg32, distributions::uniform};
 
 /// Height of the best place after a number of looks, for each method in the order above.
 fn compete(terrain: Terrain, size: usize, looks: usize, seed: u64) -> [f64; 4] {

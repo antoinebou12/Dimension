@@ -1,9 +1,9 @@
 //! Cloth that the pointer can pull, and the hash grid that finds near particles.
 
 use super::{check, check_index};
-use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::cloth::{Ball, Cloth};
 use algorithms::simulation::hash_grid::HashGrid;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// A sheet of cloth.

@@ -4,7 +4,7 @@
 //! That makes it fast for games, voice, video, and peer-to-peer overlays, where a fresh packet is
 //! better than waiting for a lost old one.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// Characteristics of a simulated network link.
 #[derive(Clone, Copy, Debug, PartialEq)]

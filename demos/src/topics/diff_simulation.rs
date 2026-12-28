@@ -4,8 +4,8 @@ use algorithms::gradients::simulation::{
     Method, TICK, Try, Wall, Yard, aim, aim_by_luck, find_air, fly, miss, slide,
 };
 use algorithms::gradients::tape::{Tape, Var};
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
 use wasm_bindgen::prelude::*;
 
 /// Reads a fixed count of finite numbers.

@@ -1,7 +1,7 @@
 use algorithms::mechanics::muscle::arm::*;
 use algorithms::mechanics::muscle::flesh::Flesh;
 use algorithms::mechanics::muscle::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 #[test]
 fn the_curves_have_the_shape_that_was_measured() {

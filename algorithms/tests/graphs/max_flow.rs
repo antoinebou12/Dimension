@@ -1,5 +1,5 @@
 use algorithms::graphs::max_flow::{Hint, Net, cut_out};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 struct Pipe {
     from: usize,

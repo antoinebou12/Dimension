@@ -49,8 +49,9 @@ mod vector;
 
 pub use self::transforms::{
     apply_window_wasm, blackman_wasm, conv_1d_same_wasm, conv_1d_wasm, dct2_forward_wasm,
-    dct2_inverse_wasm, dwt_haar_forward_wasm, dwt_haar_inverse_wasm, fft_forward_real_wasm,
-    fft_inverse_wasm, hamming_wasm, hann_wasm, tukey_wasm,
+    dct2_inverse_wasm, dwt_db4_forward_wasm, dwt_db4_inverse_wasm, dwt_haar_forward_wasm,
+    dwt_haar_inverse_wasm, dwt_haar_multilevel_forward_wasm, dwt_haar_multilevel_inverse_wasm,
+    fft_forward_real_wasm, fft_inverse_wasm, hamming_wasm, hann_wasm, tukey_wasm,
 };
 pub use argmin::{
     WasmLbfgsbResult, WasmLmResult, WasmPsoResult, WasmPsoResultWithHistory, lbfgsb_minimize,

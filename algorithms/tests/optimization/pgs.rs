@@ -1,7 +1,7 @@
 use algorithms::linear::solve_in_place;
-use algorithms::more_statistic::distributions::normal;
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::optimization::pgs::*;
+use algorithms::statistic::distributions::normal;
+use algorithms::statistic::random::Pcg32;
 
 const FREE: f64 = f64::INFINITY;
 

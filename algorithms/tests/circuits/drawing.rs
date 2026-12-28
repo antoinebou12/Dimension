@@ -1,5 +1,5 @@
 use algorithms::circuits::drawing::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use std::f64::consts::{PI, TAU};
 
 const VIEWS: [View; 4] = [View::FRONT, View::TOP, View::RIGHT, View::LEFT];

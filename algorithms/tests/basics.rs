@@ -1,7 +1,7 @@
 //! The two helpers that the other modules share.
 
 use algorithms::linear::{Singular, solve_in_place};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 #[test]
 fn the_generator_gives_the_published_numbers() {

@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::rendering::rasterizer::*;
+use algorithms::statistic::Pcg32;
 
 fn flat(x: f32, y: f32, depth: f32) -> Corner {
     let w = 1.0;

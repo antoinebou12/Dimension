@@ -1,7 +1,7 @@
 //! A balanced search tree and a plain one, as pictures.
 
 use super::{unknown, within};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::search_tree::SearchTree;
 use wasm_bindgen::prelude::*;
 

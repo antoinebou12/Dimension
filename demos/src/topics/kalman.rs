@@ -1,9 +1,9 @@
-//! Bindings of `algorithms::more_statistic::kalman` for its page.
+//! Bindings of `algorithms::statistic::kalman` for its page.
 
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
-use algorithms::more_statistic::gaussian::{Ellipse, Gaussian};
-use algorithms::more_statistic::kalman::{
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
+use algorithms::statistic::gaussian::{Ellipse, Gaussian};
+use algorithms::statistic::kalman::{
     self, Estimate, Motion, MovingAverage, Sensor, place_sensor, straight_on,
 };
 use std::collections::VecDeque;

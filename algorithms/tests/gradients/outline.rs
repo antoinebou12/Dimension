@@ -1,7 +1,7 @@
 use algorithms::gradients::outline::{
     Method, Point, ShapeFit, coverage, difference, edge_slope, hard, inside, soft_slope,
 };
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use std::f64::consts::TAU;
 
 const SIDE: usize = 24;

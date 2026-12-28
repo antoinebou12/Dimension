@@ -1,6 +1,6 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::networks::fields::{Layer, fields};
 use algorithms::networks::packets::*;
+use algorithms::statistic::Pcg32;
 
 /// Random bytes, or a packet that may be cut or damaged.
 fn random_bytes(random: &mut Pcg32, length: u32) -> Vec<u8> {

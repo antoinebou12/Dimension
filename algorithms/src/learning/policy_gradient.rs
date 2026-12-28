@@ -21,7 +21,7 @@
 use super::cart_pole::{CartPole, State};
 use super::network::{Network, Trace};
 use crate::language::adam::{AdamW, limit_length};
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// Seconds between two decisions.
 pub const TIME: f64 = 0.02;
@@ -380,7 +380,7 @@ fn change(network: &mut Network, steps: &mut AdamW, slopes: &mut [f32], part: f3
 /// # Examples
 ///
 /// ```no_run
-/// use algorithms::more_statistic::Pcg32;
+/// use algorithms::statistic::Pcg32;
 /// use algorithms::learning::policy_gradient::{Method, Settings, Task, Training, mean_reward};
 ///
 /// let mut training = Training::new(Settings::usual(Method::Ppo, Task::Balance), 1);

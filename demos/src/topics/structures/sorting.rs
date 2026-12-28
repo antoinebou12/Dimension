@@ -1,7 +1,7 @@
 //! Sorting: the steps of each algorithm, and its speed.
 
 use super::{unknown, within};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::sorting::{self, Method, Step};
 use wasm_bindgen::prelude::*;
 

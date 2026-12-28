@@ -1,7 +1,7 @@
 //! Lossless compression: the Huffman tree, the copies of LZ77, and a comparison of the coders.
 
 use super::unknown;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::compression::{
     self, DecodeError, huffman, lz77, lz77::Token, run_length,
 };

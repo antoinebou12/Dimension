@@ -1,11 +1,11 @@
 //! Bindings of `algorithms::robots::simulator` and `sim_to_real` for the page about simulators.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::robots::dynamics::Mechanism;
 use algorithms::robots::models;
 use algorithms::robots::sim_to_real::{Fit, Traits, Trial};
 use algorithms::robots::simulator::{Servo, Simulator};
 use algorithms::robots::urdf::Robot;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Inertia of each motor, felt through its gears, in kg·m².

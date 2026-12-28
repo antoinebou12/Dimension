@@ -1,9 +1,9 @@
 //! Smoothing kernels, and water made of particles in 2D.
 
 use super::{check, check_index};
-use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::kernels::{Kernel, Shape};
 use algorithms::simulation::particle_fluid::ParticleFluid;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 fn kernel(name: &str, radius: f64, dimensions: usize) -> Result<Kernel, String> {

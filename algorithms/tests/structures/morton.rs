@@ -1,4 +1,4 @@
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::morton::*;
 use std::ops::RangeInclusive;
 

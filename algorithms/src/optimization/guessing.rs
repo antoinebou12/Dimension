@@ -9,7 +9,7 @@
 //! - S. Brooks, "A Discussion of Random Methods for Seeking Maxima", 1958, for guessing.
 //! - I. Rechenberg, "Evolutionsstrategie", 1973, for the rule that one step in five should help.
 
-use crate::more_statistic::{
+use crate::statistic::{
     Pcg32,
     distributions::{normal, uniform},
 };

@@ -11,7 +11,7 @@
 </head>
 <body>
   <h1>mathlib: Transforms</h1>
-  <p class="subtitle">FFT, DCT, Haar wavelet, convolution, windows. <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Compare FFT, DCT-II, multi-level Haar and Daubechies-4 wavelets with live windowing and compression. <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <div id="error-callout" class="error-callout" style="display: none;">
     <div class="error-callout-title">Setup required</div>
@@ -19,17 +19,71 @@
   </div>
 
   <section class="section" id="sec-transforms">
-    <h2><span class="badge">1</span> Signal transforms</h2>
-    <p>FFT (real), DCT-2, Haar DWT, 1D convolution. Signal length must be power of 2 for FFT/DCT.</p>
+    <h2><span class="badge">1</span> Signal transforms &amp; compression</h2>
+    <p>Choose a signal, pick a transform, apply a spectral window (for FFT) and keep only the largest <strong>K%</strong> of coefficients. The inverse transform runs in Rust (WASM) so you can compare energy compaction, ringing, and reconstruction SNR directly.</p>
+
     <div class="example-selector" id="transforms-examples"></div>
-    <pre id="out-transforms">—</pre>
+
+    <div style="display:flex;flex-wrap:wrap;gap:0.75rem 1.25rem;align-items:center;margin:0.75rem 0;">
+      <label style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
+        Signal:
+        <select id="transforms-signal-preset">
+          <option value="two-sines">Two sines (smooth)</option>
+          <option value="chirp">Chirp (rising freq)</option>
+          <option value="step-spike">Step + spike (sharp)</option>
+          <option value="square">Square wave</option>
+          <option value="noisy">Noisy sine</option>
+          <option value="impulse">Impulse</option>
+        </select>
+      </label>
+      <label id="wrap-window" style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
+        FFT Window:
+        <select id="transforms-window">
+          <option value="rect">Rectangular</option>
+          <option value="hann">Hann</option>
+          <option value="hamming">Hamming</option>
+          <option value="blackman">Blackman</option>
+          <option value="tukey">Tukey (0.5)</option>
+        </select>
+      </label>
+      <label id="wrap-levels" style="display:none;gap:0.4rem;align-items:center;font-size:0.9rem;">
+        Haar levels: <strong id="val-levels">3</strong>
+        <input id="transforms-levels" type="range" min="1" max="5" step="1" value="3">
+      </label>
+      <label id="wrap-keep" style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
+        Keep top coeffs: <strong id="val-keep">35%</strong>
+        <input id="transforms-keep" type="range" min="5" max="100" step="5" value="35">
+      </label>
+      <label style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
+        Noise: <strong id="val-noise">0.00</strong>
+        <input id="transforms-noise" type="range" min="0" max="0.6" step="0.05" value="0">
+      </label>
+    </div>
+
+    <pre id="out-transforms">-</pre>
+
     <div class="plot-wrap">
-      <canvas id="canvas-transforms-signal" width="400" height="100" aria-label="Input signal"></canvas>
-      <div class="plot-caption">Input signal</div>
+      <canvas id="canvas-transforms-signal" width="760" height="160" aria-label="Input and reconstructed signal" style="width:100%;max-width:760px;height:auto;"></canvas>
+      <div class="plot-caption">Input signal (blue) vs inverse reconstruction from kept coefficients (orange dashed)</div>
     </div>
     <div class="plot-wrap">
-      <canvas id="canvas-transforms-output" width="400" height="100" aria-label="Transform output"></canvas>
-      <div class="plot-caption">Output (spectrum / coefficients / result)</div>
+      <canvas id="canvas-transforms-output" width="760" height="170" aria-label="Transform output" style="width:100%;max-width:760px;height:auto;"></canvas>
+      <div class="plot-caption" id="transforms-output-caption">Spectrum / coefficients (dimmed bars were zeroed before inverse)</div>
+    </div>
+
+    <div class="columns" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem;margin-top:1rem;">
+      <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;">
+        <h3 style="margin:0 0 0.35rem;font-size:0.95rem;">FFT (complex sinusoids)</h3>
+        <p style="margin:0;font-size:0.86rem;">Global frequency bins using periodic <code>e^(-i 2 pi k n / N)</code> waves. Windows such as Hann or Blackman taper the edges to suppress spectral leakage when frequencies do not hit an exact bin.</p>
+      </div>
+      <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;">
+        <h3 style="margin:0 0 0.35rem;font-size:0.95rem;">DCT-II (JPEG &amp; audio)</h3>
+        <p style="margin:0;font-size:0.86rem;">Reflects the signal evenly at its borders so there is no artificial jump. Smooth signals pack nearly all energy into the first few low-frequency cosine coefficients.</p>
+      </div>
+      <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;">
+        <h3 style="margin:0 0 0.35rem;font-size:0.95rem;">Haar &amp; Daubechies-4 (db4)</h3>
+        <p style="margin:0;font-size:0.86rem;">Wavelets localize both <em>when</em> and <em>how fast</em> a signal changes. Multi-level Haar splits <code>[cA_L, cD_L, ..., cD_1]</code>; db4 uses 4-tap orthogonal filters with two vanishing moments, making ramps vanish in detail bands.</p>
+      </div>
     </div>
   </section>
 

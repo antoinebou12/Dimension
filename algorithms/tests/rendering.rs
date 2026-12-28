@@ -9,4 +9,5 @@ mod rendering {
     mod rasterizer;
     mod shader;
     mod splat_fitting;
+    mod surface_maps;
 }

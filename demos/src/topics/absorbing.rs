@@ -1,10 +1,10 @@
-//! Bindings of `algorithms::more_statistic::absorbing` for the page about walks with an end.
+//! Bindings of `algorithms::statistic::absorbing` for the page about walks with an end.
 
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::absorbing::{
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::absorbing::{
     Absorbing, LADDERS_AND_SNAKES, arrivals, betting, board_game,
 };
-use algorithms::more_statistic::markov::MarkovChain;
+use algorithms::statistic::markov::MarkovChain;
 use wasm_bindgen::prelude::*;
 
 const SQUARES: usize = 100;

@@ -4,5 +4,6 @@ mod shapes {
     mod b_spline;
     mod delaunay;
     mod predicates;
+    mod slicing;
     mod subdivision;
 }

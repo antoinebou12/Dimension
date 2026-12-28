@@ -10,7 +10,8 @@ test('shaders: each example paints its own picture', async ({ page }) => {
   const { demo } = await openDemo(page, 'shaders');
   await demo.getByRole('button', { name: 'Stop the time' }).click();
   const pictures = new Set<string>();
-  const names = ['Sun', 'Place as color', 'A curve', 'Distances', 'Flower', 'Turning', 'Tiles', 'Chance', 'Cells', 'Clouds'];
+  const names = ['Sun', 'Place as color', 'A curve', 'Distances', 'Flower', 'Turning', 'Tiles', 'Chance', 'Cells', 'Clouds',
+    'Domain warp', 'Ridged noise', 'Caustics', 'Voronoi edges'];
   for (const name of names) {
     await demo.getByRole('button', { name, exact: true }).click();
     await drawn(page);

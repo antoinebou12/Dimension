@@ -2,7 +2,7 @@
 
 use super::{Ball, Grains, Shape, Vector, Wall};
 use crate::mechanics::dem::{Impossible, Material};
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 use std::f64::consts::TAU;
 
 /// Soft grains, so that a step is not too short. Real sand is about 50 000 times stiffer.

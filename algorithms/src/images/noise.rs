@@ -42,6 +42,18 @@ pub enum NoiseKind {
     Blocks,
     /// [`stripe_noise`]: many small pieces of a wave.
     Stripes,
+    /// [`voronoi_smooth`]: Voronoi distance with smooth polynomial-exp blending between cells.
+    VoronoiSmooth,
+    /// [`caustics_noise`]: sharp underwater caustic web from dual-layer cellular ridges.
+    Caustics,
+    /// [`curl_noise_magnitude`]: magnitude of the divergence-free 2D curl flow.
+    Curl,
+    /// [`alligator_noise`]: layered cellular ridges useful for rock, bark, and rugged terrain.
+    Alligator,
+    /// [`hex_noise`]: hexagonal tiling distance to edge.
+    HexCells,
+    /// [`tileable_fbm`]: seamlessly periodic fractal Brownian motion with zero edge seams.
+    Tileable,
 }
 
 /// Mixes the numbers of a corner so well that neighbors have nothing in common.
@@ -249,6 +261,128 @@ pub fn billows(x: f64, y: f64, seed: u32, count: u32, gain: f64) -> f64 {
     })
 }
 
+/// Smooth Voronoi cell distance using exponential soft-min blending (Inigo Quilez), from 0 to 1.
+#[must_use]
+pub fn voronoi_smooth(x: f64, y: f64, seed: u32, smoothness: f64) -> f64 {
+    let k = smoothness.max(0.05) * 8.0;
+    let (i, j) = (x.floor() as i64, y.floor() as i64);
+    let mut sum = 0.0;
+    for b in j - 2..=j + 2 {
+        for a in i - 2..=i + 2 {
+            let px = a as f64 + random(a, b, seed);
+            let py = b as f64 + random(a, b, seed ^ 0x5bd1_e995);
+            let d = (px - x).hypot(py - y);
+            sum += (-k * d).exp();
+        }
+    }
+    if sum > 1e-12 {
+        (-(sum.ln()) / k).clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
+}
+
+/// Underwater caustic light web formed by raising dual offset Worley distances to a sharp power.
+#[must_use]
+pub fn caustics_noise(x: f64, y: f64, seed: u32) -> f64 {
+    let a = worley_noise(x, y, seed).0;
+    let b = worley_noise(x * 1.37 + 3.1, y * 1.37 - 1.7, seed ^ 0x9e37_79b9).0;
+    let web = (0.5 * (a + b)).clamp(0.0, 1.0);
+    web.powf(2.6).clamp(0.0, 1.0)
+}
+
+/// Speed magnitude of a 2D divergence-free curl field derived from finite differences of Perlin noise.
+#[must_use]
+pub fn curl_noise_magnitude(x: f64, y: f64, seed: u32) -> f64 {
+    const E: f64 = 0.02;
+    let dy = (perlin_noise(x, y + E, seed) - perlin_noise(x, y - E, seed)) / (2.0 * E);
+    let dx = (perlin_noise(x + E, y, seed) - perlin_noise(x - E, y, seed)) / (2.0 * E);
+    // Curl of scalar potential psi is (dpsi/dy, -dpsi/dx).
+    (dy.hypot(dx) * 0.28).clamp(0.0, 1.0)
+}
+
+/// Layered cellular ridges (`F2 - F1` folded across octaves), suited for stone, bark, and cracked soil.
+#[must_use]
+pub fn alligator_noise(x: f64, y: f64, seed: u32, count: u32, gain: f64) -> f64 {
+    add_layers(count, gain, |f, s| {
+        let (first, second) = worley_noise(x * f, y * f, seed.wrapping_add(s));
+        (second - first).clamp(0.0, 1.0)
+    })
+}
+
+/// Hexagonal grid edge distance in `[0, 1]`, modulated slightly by a per-hex hash value.
+#[must_use]
+pub fn hex_noise(x: f64, y: f64, seed: u32) -> f64 {
+    const S_Y: f64 = 1.732_050_807_568_877_2; // sqrt(3)
+    let px = x;
+    let py = y;
+    // Two offset rectangular lattices tile the plane into regular hexagons.
+    let (ax, ay) = ((px).rem_euclid(1.0) - 0.5, (py).rem_euclid(S_Y) - 0.5 * S_Y);
+    let (bx, by) = (
+        (px + 0.5).rem_euclid(1.0) - 0.5,
+        (py + 0.5 * S_Y).rem_euclid(S_Y) - 0.5 * S_Y,
+    );
+    let da = ax * ax + ay * ay;
+    let db = bx * bx + by * by;
+    let (gx, gy, cell_x, cell_y) = if da < db {
+        (ax, ay, px.floor() as i64, (py / S_Y).floor() as i64 * 2)
+    } else {
+        (
+            bx,
+            by,
+            (px + 0.5).floor() as i64,
+            ((py + 0.5 * S_Y) / S_Y).floor() as i64 * 2 + 1,
+        )
+    };
+    let hx = gx.abs();
+    let hy = gy.abs();
+    // Distance to nearest hexagon edge (flat-top orientation, inradius = 0.5).
+    let edge = 0.5 - hx.max(hx * 0.5 + hy * (0.5 * S_Y));
+    let shade = 0.65 + 0.35 * random(cell_x, cell_y, seed);
+    (edge * 2.0 * shade).clamp(0.0, 1.0)
+}
+
+/// Seamless periodic 2D Perlin noise whose corner hashes wrap modulo `period` in both axes.
+#[must_use]
+pub fn tileable_perlin(x: f64, y: f64, period: i64, seed: u32) -> f64 {
+    let p = period.max(1);
+    let (left, top) = (x.floor(), y.floor());
+    let (dx, dy) = (x - left, y - top);
+    let (i, j) = (left as i64, top as i64);
+    let wrap = |v: i64| v.rem_euclid(p);
+    let row = |b: i64| {
+        let dy = dy - b as f64;
+        between(
+            slope(wrap(i), wrap(j + b), dx, dy, seed),
+            slope(wrap(i + 1), wrap(j + b), dx - 1.0, dy, seed),
+            smooth_step(dx),
+        )
+    };
+    SQRT_2 * between(row(0), row(1), smooth_step(dy))
+}
+
+/// Seamlessly tileable fractal Brownian motion with integer octave frequencies modulo `period`.
+#[must_use]
+pub fn tileable_fbm(x: f64, y: f64, period: i64, seed: u32, count: u32, gain: f64) -> f64 {
+    let p = period.max(1);
+    let (mut sum, mut all) = (0.0, 0.0);
+    let (mut strength, mut freq) = (1.0, 1i64);
+    for layer in 0..count.max(1) {
+        let f = freq as f64;
+        sum += strength
+            * tileable_perlin(
+                x * f,
+                y * f,
+                p * freq,
+                seed.wrapping_add(layer.wrapping_mul(7919)),
+            );
+        all += strength;
+        strength *= gain;
+        freq = freq.saturating_mul(2);
+    }
+    (0.5 + 0.5 * sum / all).clamp(0.0, 1.0)
+}
+
 /// How to build the noise of [`noise`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Recipe {
@@ -309,6 +443,12 @@ pub fn noise(recipe: &Recipe, x: f64, y: f64) -> f64 {
             (TAU * (0.4 * x + 0.25 * y + warp * billows(x, y, seed, count, gain))).sin()
         }
         NoiseKind::Stripes => stripe_noise(x, y, seed, warp.clamp(0.0, 1.0)),
+        NoiseKind::VoronoiSmooth => return voronoi_smooth(x, y, seed, warp.clamp(0.1, 4.0)),
+        NoiseKind::Caustics => return caustics_noise(x, y, seed),
+        NoiseKind::Curl => return curl_noise_magnitude(x, y, seed),
+        NoiseKind::Alligator => return alligator_noise(x, y, seed, count, gain),
+        NoiseKind::HexCells => return hex_noise(x, y, seed),
+        NoiseKind::Tileable => return tileable_fbm(x, y, 4, seed, count, gain),
         NoiseKind::Perlin => perlin_noise(x, y, seed),
         NoiseKind::Simplex => simplex_noise(x, y, seed),
         NoiseKind::Layers => layers(x, y, seed, count, gain),

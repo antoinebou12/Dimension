@@ -1,7 +1,7 @@
 //! B-splines against the recursive definition, exact circles and simple geometry.
 
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::b_spline::{Basis, Curve, MOST, Point, SplineError, Surface};
+use algorithms::statistic::random::Pcg32;
 
 /// The recursive definition by Cox and de Boor, which is slow but easy to check. 0/0 counts as 0.
 fn hat(knots: &[f64], i: usize, degree: usize, t: f64, end: f64) -> f64 {

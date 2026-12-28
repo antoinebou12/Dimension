@@ -1,7 +1,7 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::minimax::{
     GameError, Learner, Match, answers_to_column, answers_to_row, draw, solve,
 };
+use algorithms::statistic::Pcg32;
 
 const ROCK_PAPER_SCISSORS: [f64; 9] = [0.0, -1.0, 1.0, 1.0, 0.0, -1.0, -1.0, 1.0, 0.0];
 

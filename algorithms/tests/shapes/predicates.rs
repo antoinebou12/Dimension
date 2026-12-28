@@ -1,5 +1,5 @@
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::predicates::{in_circle, turn};
+use algorithms::statistic::random::Pcg32;
 
 /// The sign of `turn` with whole numbers, which are never rounded.
 fn whole_turn(a: [i128; 2], b: [i128; 2], c: [i128; 2]) -> i128 {

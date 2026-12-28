@@ -11,7 +11,7 @@
 //!
 //! Drepper, *What Every Programmer Should Know About Memory*, 2007.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// A cache that throws away the line that was not used for the longest time.
 ///

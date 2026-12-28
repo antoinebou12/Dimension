@@ -1,6 +1,6 @@
 use algorithms::language::adam::{AdamW, limit_length};
 use algorithms::language::language_model::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 const SMALL: Shape = Shape {
     vocabulary: 7,

@@ -1,7 +1,7 @@
 use algorithms::graphs::Graph;
 use algorithms::graphs::communities::{karate_club, louvain, louvain_watched, modularity};
 use algorithms::graphs::layout::Layout;
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 /// The highest modularity, by trying all ways to split the places into groups.
 fn slow(graph: &Graph) -> f64 {

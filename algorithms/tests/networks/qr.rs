@@ -1,7 +1,7 @@
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::networks::qr::{
     EcLevel, Gf256, QrError, decode_qr, encode_qr, format_bits, rs_decode, rs_encode, rs_syndromes,
 };
+use algorithms::statistic::random::Pcg32;
 
 #[test]
 fn every_byte_has_an_inverse() {

@@ -1,8 +1,8 @@
 //! Sound: samples of a wave, rounding, and filters.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::sound::filters::{Biquad, finite_filter, finite_gain, windowed_sinc};
 use algorithms::sound::sampling::{alias, quantize, signal_to_noise, sine};
+use algorithms::statistic::Pcg32;
 use std::f64::consts::TAU;
 use wasm_bindgen::prelude::*;
 

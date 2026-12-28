@@ -1,5 +1,5 @@
 use algorithms::mechanics::fem::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 /// The bar of the page: 20 cm long, 4 cm high, 2 cm thick.
 const SIZE: [f64; 2] = [0.2, 0.04];

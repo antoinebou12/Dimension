@@ -3,7 +3,7 @@
 //! Without a central server, peers organize into a Distributed Hash Table (DHT) to find any key
 //! in `O(log n)` hops, and use randomized gossip to spread announcements quickly across the mesh.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// Kademlia XOR distance metric between two 16-bit peer or key identifiers.
 ///

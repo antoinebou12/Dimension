@@ -18,7 +18,7 @@
 //! - I. Karth and A. Smith, "WaveFunctionCollapse is constraint solving in the wild", 2017, for the
 //!   view as a search, and for why taking back helps.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 use std::collections::VecDeque;
 
 /// The four sides of a place, in the order of all lists here: right, below, left, above.
@@ -172,7 +172,7 @@ struct Choice {
 /// # Examples
 ///
 /// ```
-/// use algorithms::more_statistic::Pcg32;
+/// use algorithms::statistic::Pcg32;
 /// use algorithms::images::tiles::{Rules, Step, Wave, roads};
 ///
 /// let rules = Rules::of_tiles(&roads());
@@ -488,7 +488,7 @@ impl Wave {
 /// # Examples
 ///
 /// ```
-/// use algorithms::more_statistic::Pcg32;
+/// use algorithms::statistic::Pcg32;
 /// use algorithms::images::tiles::{Rules, fill};
 ///
 /// // A chessboard: the same color never lies next to itself.
@@ -608,7 +608,7 @@ pub fn land(levels: u8, calm: f64) -> Vec<Tile> {
 /// # Examples
 ///
 /// ```
-/// use algorithms::more_statistic::Pcg32;
+/// use algorithms::statistic::Pcg32;
 /// use algorithms::images::tiles::{Patterns, fill};
 ///
 /// // Stripes of two colors make a larger picture with stripes.

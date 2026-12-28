@@ -3,8 +3,8 @@
 use algorithms::clustering::kmeans::{self, MAX_ROUNDS, Rounds};
 use algorithms::clustering::mixture::{Em, Mixture};
 use algorithms::images::picture::lighthouse;
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
 use std::f64::consts::PI;
 use wasm_bindgen::prelude::*;
 

@@ -123,3 +123,17 @@ test('linear step-by-step walkthroughs advance cleanly', async ({ page }) => {
     await expect(card.locator('.stepper-count')).toContainText('Step 2 /');
   }
 });
+
+test('transforms page runs FFT, DCT-II, multi-level Haar, and db4 reconstruction', async ({ page }) => {
+  await page.goto('/mathlib/transforms/', { waitUntil: 'networkidle' });
+  await expect(text(page, 'out-transforms')).toContainText('FFT-64');
+  for (const [label, expected] of [
+    ['DCT-II', 'DCT-II'],
+    ['Haar (Multi-level)', 'Haar (3 levels)'],
+    ['Daubechies-4 (db4)', 'Daubechies-4'],
+  ] as const) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await expect(text(page, 'out-transforms')).toContainText(expected);
+    await expect(text(page, 'out-transforms')).toContainText('SNR');
+  }
+});

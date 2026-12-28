@@ -13,7 +13,7 @@
 //! Allman, Paxson and Blanton, *TCP Congestion Control*, RFC 5681, 2009. The answer to several
 //! losses in one window is from RFC 6582 (NewReno), and the timeout is from RFC 6298.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, VecDeque};
 use std::ops::Range;

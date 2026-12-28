@@ -1,5 +1,5 @@
 use algorithms::learning::network::{Network, Trace};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 #[test]
 fn the_gradient_agrees_with_small_differences() {

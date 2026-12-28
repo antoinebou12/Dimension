@@ -1,6 +1,6 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::rendering::microfacet::*;
 use algorithms::rendering::vector::{Vec3, vec3};
+use algorithms::statistic::Pcg32;
 use std::f64::consts::{FRAC_PI_2, LN_2, TAU};
 
 fn direction(angle: f64, around: f64) -> Vec3 {

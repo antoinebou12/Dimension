@@ -1,6 +1,6 @@
 use algorithms::mechanics::ogc::{Method, SHARE, Shape, Threads, closest, push};
 use algorithms::mechanics::vbd::Vec2;
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 use std::f64::consts::TAU;
 
 const FRAME: f64 = 1.0 / 60.0;

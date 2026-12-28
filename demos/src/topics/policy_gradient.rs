@@ -7,7 +7,7 @@ use algorithms::learning::policy_gradient::{
     FORCE, Method, Settings, Step, TIME, Task, Training, advantages, chance_right, episode, gain,
     mean_reward, senses, total_gain,
 };
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 fn settings(method: &str, task: &str) -> Result<Settings, String> {

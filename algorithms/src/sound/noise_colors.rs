@@ -17,7 +17,7 @@
 //! spectrum follows P. D. Welch, *The use of fast Fourier transform for the estimation of power
 //! spectra*, 1967.
 
-use crate::more_statistic::random::Pcg32;
+use crate::statistic::random::Pcg32;
 use std::f64::consts::TAU;
 
 /// How the power changes with the frequency.
