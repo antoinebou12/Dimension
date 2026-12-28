@@ -94,6 +94,7 @@ pub(crate) async fn init_inner_async(config: Option<&GpuConfig>) -> Result<GpuCo
             power_preference: cfg.power_preference.to_wgpu(),
             force_fallback_adapter: cfg.force_fallback_adapter,
             compatible_surface: None,
+            apply_limit_buckets: false,
         })
         .await
         .map_err(|_| {
@@ -122,6 +123,7 @@ pub(crate) async fn init_inner_async(config: Option<&GpuConfig>) -> Result<GpuCo
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::Performance,
             trace: wgpu::Trace::default(),
+            default_queue: wgpu::QueueDescriptor::default(),
         })
         .await
         .map_err(|e| format!("WebGPU device creation failed: {}", e))?;

@@ -147,6 +147,16 @@ test('camera 3D renders live viewport, frustum planes, and depth precision', asy
   await expect(text(page, 'out-camera')).toContainText('near 3.80');
 });
 
+test('gpu page shows CPU vs GPU verification and switches examples cleanly', async ({ page }) => {
+  await page.goto('/mathlib/gpu/', { waitUntil: 'networkidle' });
+  await expect(text(page, 'gpu-status')).toContainText(/WebGPU ready|WebGPU unavailable|no GPU support/);
+  await expect(text(page, 'out-gpu')).toContainText('A×B');
+  for (const name of ['Matrix × vector', 'Dot product', 'Vector add']) {
+    await page.locator('#gpu-examples').getByRole('button', { name, exact: true }).click();
+    await expect(text(page, 'out-gpu')).toContainText(/CPU|GPU/);
+  }
+});
+
 test('sparse interactive grid switches CSR/CSC/COO and steps SpMV', async ({ page }) => {
   await page.goto('/mathlib/linear/#sec-sparse', { waitUntil: 'networkidle' });
   const host = page.locator('#sparse-interactive');

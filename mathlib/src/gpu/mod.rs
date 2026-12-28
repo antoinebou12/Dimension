@@ -316,7 +316,10 @@ pub fn try_matmul_f32(_a: &Matrix<f32>, _b: &Matrix<f32>) -> Option<Matrix<f32>>
             timeout: None,
         });
         rx.recv().ok().and_then(|r| r.ok())?;
-        let view = buffer_slice.get_mapped_range();
+        let Ok(view) = buffer_slice.get_mapped_range() else {
+            staging.unmap();
+            return None;
+        };
         let data: &[f32] = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), size_c) };
         let mut out = Matrix::with_storage(a.rows(), b.cols(), Storage::Column);
         out.data_mut().copy_from_slice(data);
@@ -334,7 +337,10 @@ pub async fn try_matmul_f32_async(a: &Matrix<f32>, b: &Matrix<f32>) -> Option<Ma
     let (staging, rx) = run_matmul_submit_and_map_async(a, b)?;
     rx.await.ok().and_then(|r| r.ok())?;
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let size_c = a.rows() * b.cols();
     let data: &[f32] = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), size_c) };
     let mut out = Matrix::with_storage(a.rows(), b.cols(), Storage::Column);
@@ -633,7 +639,10 @@ pub fn try_dot_f32(_a: &Vector<f32>, _b: &Vector<f32>) -> Option<f32> {
             timeout: None,
         });
         rx.recv().ok().and_then(|r| r.ok())?;
-        let view = buffer_slice.get_mapped_range();
+        let Ok(view) = buffer_slice.get_mapped_range() else {
+            staging.unmap();
+            return None;
+        };
         let result = unsafe { *view.as_ptr().cast::<f32>() };
         drop(view);
         staging.unmap();
@@ -653,7 +662,10 @@ pub async fn try_dot_f32_async(a: &Vector<f32>, b: &Vector<f32>) -> Option<f32> 
     let (staging, rx) = run_dot_submit_and_map_async(a, b)?;
     rx.await.ok().and_then(|r| r.ok())?;
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result = unsafe { *view.as_ptr().cast::<f32>() };
     drop(view);
     staging.unmap();
@@ -915,7 +927,10 @@ pub fn try_matvec_f32(_a: &Matrix<f32>, _v: &Vector<f32>) -> Option<Vector<f32>>
             timeout: None,
         });
         rx.recv().ok().and_then(|r| r.ok())?;
-        let view = buffer_slice.get_mapped_range();
+        let Ok(view) = buffer_slice.get_mapped_range() else {
+            staging.unmap();
+            return None;
+        };
         let data: &[f32] = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), m) };
         let mut out = Vector::with_capacity(m);
         out.data_mut().copy_from_slice(data);
@@ -932,7 +947,10 @@ pub async fn try_matvec_f32_async(a: &Matrix<f32>, v: &Vector<f32>) -> Option<Ve
     rx.await.ok().and_then(|r| r.ok())?;
     let m = a.rows();
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let data: &[f32] = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), m) };
     let mut out = Vector::with_capacity(m);
     out.data_mut().copy_from_slice(data);
@@ -1078,7 +1096,10 @@ pub async fn try_add_f32_async(a: &[f32], b: &[f32]) -> Option<Vec<f32>> {
     rx.await.ok().and_then(|r| r.ok())?;
     let n = a.len();
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
@@ -1104,7 +1125,10 @@ pub async fn try_sub_f32_async(a: &[f32], b: &[f32]) -> Option<Vec<f32>> {
     rx.await.ok().and_then(|r| r.ok())?;
     let n = a.len();
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
@@ -1145,7 +1169,10 @@ pub async fn try_scale_f32_async(alpha: f32, a: &[f32]) -> Option<Vec<f32>> {
     rx.await.ok().and_then(|r| r.ok())?;
     let n = a.len();
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
@@ -1360,7 +1387,10 @@ fn try_scale_f32_impl(alpha: f32, a: &[f32]) -> Option<Vec<f32>> {
         timeout: None,
     });
     rx.recv().ok().and_then(|r| r.ok())?;
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
@@ -1374,7 +1404,10 @@ pub async fn try_axpy_f32_async(alpha: f32, x: &[f32], y: &[f32]) -> Option<Vec<
     rx.await.ok().and_then(|r| r.ok())?;
     let n = x.len();
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
@@ -1620,7 +1653,10 @@ fn try_axpy_f32_impl(alpha: f32, x: &[f32], y: &[f32]) -> Option<Vec<f32>> {
         timeout: None,
     });
     rx.recv().ok().and_then(|r| r.ok())?;
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
@@ -1740,7 +1776,10 @@ fn try_unary_f32_impl(a: &[f32], is_sqrt: bool) -> Option<Vec<f32>> {
         timeout: None,
     });
     rx.recv().ok().and_then(|r| r.ok())?;
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
@@ -1910,7 +1949,10 @@ pub fn try_spmv_f32(
             timeout: None,
         });
         rx.recv().ok().and_then(|r| r.ok())?;
-        let view = buffer_slice.get_mapped_range();
+        let Ok(view) = buffer_slice.get_mapped_range() else {
+            staging.unmap();
+            return None;
+        };
         let data: &[f32] = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), m) };
         let mut out = Vector::with_capacity(m);
         out.data_mut().copy_from_slice(data);
@@ -1930,7 +1972,10 @@ pub async fn try_spmv_f32_async(
     rx.await.ok().and_then(|r| r.ok())?;
     let m = sparse.rows();
     let buffer_slice = staging.slice(..);
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let data: &[f32] = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), m) };
     let mut out = Vector::with_capacity(m);
     out.data_mut().copy_from_slice(data);
@@ -2391,7 +2436,10 @@ fn try_elementwise_f32_impl(a: &[f32], b: &[f32], op: ElemOp) -> Option<Vec<f32>
         timeout: None,
     });
     rx.recv().ok().and_then(|r| r.ok())?;
-    let view = buffer_slice.get_mapped_range();
+    let Ok(view) = buffer_slice.get_mapped_range() else {
+        staging.unmap();
+        return None;
+    };
     let result: Vec<f32> = unsafe { std::slice::from_raw_parts(view.as_ptr().cast(), n) }.to_vec();
     drop(view);
     staging.unmap();
