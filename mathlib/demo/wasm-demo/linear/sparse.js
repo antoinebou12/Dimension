@@ -145,13 +145,15 @@ function mountSparseInteractive() {
       }).join("") +
       `</div>`;
 
+    const FMT_LABELS = { CSR: "CSR", CSC: "CSC", COO: "COO" };
+    const safeFormat = FMT_LABELS[format] ?? "CSR";
     let formatHtml = "";
-    if (format === "CSR") {
+    if (safeFormat === "CSR") {
       formatHtml =
         arrayRow("row_ptr", csr.rowPtr, activeRow, activeRow + 2) +
         arrayRow("col_ind", csr.colInd, rowStart, rowEnd) +
         arrayRow("values", csr.values, rowStart, rowEnd);
-    } else if (format === "CSC") {
+    } else if (safeFormat === "CSC") {
       formatHtml =
         arrayRow("col_ptr", csc.colPtr) +
         arrayRow("row_ind", csc.rowInd) +
@@ -195,7 +197,7 @@ function mountSparseInteractive() {
       `</select></label>` +
       `<div style="display:inline-flex;gap:4px;">` +
       ["CSR", "CSC", "COO"].map((fmt) =>
-        `<button type="button" data-fmt="${fmt}" class="stepper-btn ${fmt === format ? "stepper-btn-primary" : ""}">${fmt}</button>`
+        `<button type="button" data-fmt="${fmt}" class="stepper-btn ${fmt === safeFormat ? "stepper-btn-primary" : ""}">${fmt}</button>`
       ).join("") +
       `</div>` +
       `<button type="button" data-role="clear" class="stepper-btn">Clear</button>` +
@@ -207,7 +209,7 @@ function mountSparseInteractive() {
       `<div style="flex:1;min-width:250px;">` +
       `<div style="font-size:0.88rem;margin-bottom:0.5rem;">` +
       `<strong>${nnz}</strong> non-zeros / ${total} entries (<strong>${sparsity.toFixed(1)}%</strong> sparse) · ` +
-      `${format}: <strong>${sparseBytes} B</strong> vs dense ${denseBytes} B · ` +
+      `${safeFormat}: <strong>${sparseBytes} B</strong> vs dense ${denseBytes} B · ` +
       `SpMV FLOPs: <strong>${nnz * 2}</strong> vs dense ${total * 2}` +
       `</div>` +
       formatHtml +
@@ -242,8 +244,11 @@ function mountSparseInteractive() {
     });
     host.querySelectorAll("[data-fmt]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        format = btn.getAttribute("data-fmt");
-        render();
+        const picked = btn.getAttribute("data-fmt");
+        if (picked === "CSR" || picked === "CSC" || picked === "COO") {
+          format = picked;
+          render();
+        }
       });
     });
     host.querySelector("[data-role='clear']").addEventListener("click", () => {
