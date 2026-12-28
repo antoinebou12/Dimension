@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Soft &amp; unified: Fracture and shear bands</title>
+  <meta name="description" content="Cohesive-bond 2D fracture under impact, sideways shear, bending and tension, plus Mohr's circle mixed-mode crack angles.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Soft &amp; unified: Fracture</h1>
+  <p class="subtitle">Why does glass shatter straight while metal shears at 45 degrees? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Cohesive bonds</div>
+    <h2><span class="badge">1</span> Impact, sideways shear, bending and tension</h2>
+    <p>A solid plate is split into polygonal cells joined by cohesive bonds that measure both normal stretch and sideways shear. When equivalent stress exceeds the bond limit, the bond snaps and cracks propagate across the part. Raise <strong>ductility</strong> to let bonds flow plastically first, just like ductile metal before tearing.</p>
+    <div class="demo" data-demo="fracture-2d"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Mixed-mode criterion</div>
+    <h2><span class="badge">2</span> Mohr's circle and sideways shear crack angle</h2>
+    <p>Slide tensile stress <code>sigma</code> and sideways shear <code>tau</code> to watch the principal stress circle rotate. Pure tension opens a crack perpendicular to the pull (90 deg), whereas pure sideways shear tilts the principal plane straight to <strong>45 degrees</strong>.</p>
+    <div class="demo" data-demo="fracture-shear"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Equivalent stress and ductility</h2>
+    <div class="formulas explained">
+      <div><code>sigma_vm = sqrt(sigma^2 + 3 * tau^2)</code></div><div>von Mises mixed-mode criterion combining tension and sideways shear</div>
+      <div><code>sigma_1,2 = sigma/2 +/- sqrt((sigma/2)^2 + tau^2)</code></div><div>principal stresses from Mohr's circle</div>
+      <div><code>tan(2 * theta_p) = 2 * tau / sigma</code></div><div>principal direction rotating from 0 deg (tension) to 45 deg (pure shear)</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::fracture</code> with <code>FractureWorld</code> and <code>fracture_criterion</code>. Pure Rust with zero external dependencies.</p>
+    <ul class="sources">
+      <li>J. O'Brien and J. Hodgins, <a href="https://graphics.berkeley.edu/papers/Obrien-GMB-1999-08/">Graphical Modeling and Animation of Brittle Fracture</a>, SIGGRAPH 1999</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Contact reduction</title>
+  <meta name="description" content="Bullet, PhysX and Jolt 4-point persistent manifold reduction: keep the deepest, farthest, max-triangle and max-quad support points.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Contact reduction</h1>
+  <p class="subtitle">Why do physics engines solve 4 contacts instead of 40? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Persistent manifold</div>
+    <h2><span class="badge">1</span> Four points that hold up a resting body</h2>
+    <p>Solving dozens of redundant contacts inside one flat patch wastes CPU and introduces jitter. Instead, engines greedily select 4 points that maximize the support polygon area: <strong>P0</strong> deepest penetration, <strong>P1</strong> farthest from P0, <strong>P2</strong> largest triangle area, and <strong>P3</strong> largest quadrilateral area.</p>
+    <p>Click or drag anywhere on the patch to move the center of mass and check whether the reduced 4-point quad still supports the load without tipping.</p>
+    <div class="demo" data-demo="contact-reduction"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Greedy 4-step selection</h2>
+    <div class="formulas explained">
+      <div><code>P0 = argmax(depth)</code></div><div>always preserve the deepest overlapping point to stop sinking</div>
+      <div><code>P1 = argmax(|p - P0|^2)</code></div><div>maximize lever arm across the contact patch</div>
+      <div><code>P2 = argmax(|(P1 - P0) x (p - P0)|)</code></div><div>maximize signed triangle area for tipping stability</div>
+      <div><code>P3 = argmax(area(hull(P0, P1, P2, p)))</code></div><div>complete the largest possible 4-point support quad</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::manifolds::reduce_manifold_4</code> and <code>reduction_preset</code>. Pure Rust with zero external dependencies.</p>
+    <ul class="sources">
+      <li>E. Coumans, <a href="https://pybullet.org/Bullet/phpBB3/index.php">Bullet Physics persistent contact manifold reduction</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const source = readFileSync(join(__dirname, '../../website/index.html'), 'utf8');
 const TOPICS: Record<string, number> = Object.fromEntries(
   source.split('<section class="section topic"').slice(1).map((section) => [
-    section.match(/<h2[^>]*>(?:<span[^>]*><\/span>)?([^<]+)<\/h2>/)![1],
+    section.match(/<h2[^>]*>(?:<span[^>]*><\/span>)?([^<]+)<\/h2>/)![1].replace(/&amp;/g, '&'),
     section.split('class="box"').length - 1,
   ]));
 
@@ -87,7 +87,7 @@ test('the search finds a demo in any topic', async ({ page }) => {
   await page.goto('/#graphs');
   const field = page.getByRole('searchbox', { name: 'Find a demo' });
   await field.fill('avbd');
-  await expect(topic(page, 'Physics').getByRole('listitem')).toHaveCount(1);
+  await expect(topic(page, 'Rigid bodies').getByRole('listitem')).toHaveCount(1);
   await expect(topic(page, 'Graphs')).toBeHidden();
   await field.fill('nothing like this');
   await expect(page.getByRole('region')).toHaveCount(0);

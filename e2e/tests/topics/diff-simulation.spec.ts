@@ -6,6 +6,7 @@ demos({
   'diff-simulation-tape': 'diff-simulation',
   'diff-simulation-bounce': 'diff-simulation',
   'diff-simulation-wall': 'diff-simulation',
+  'diff-simulation-friction': 'diff-simulation',
 });
 
 test('diff-simulation: the slope hits the target, and finds the wind', async ({ page }) => {
@@ -67,4 +68,14 @@ test('diff-simulation-wall: only the distances lead over the wall', async ({ pag
   expect(await end()).toBeLessThan(40);
   await demo.getByRole('button', { name: 'Which throws went far' }).click();
   expect(await end()).toBeGreaterThan(45);
+});
+
+test('diff-simulation-friction: optimizes shot speed and recovers friction params', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'diff-simulation', 'diff-simulation-friction');
+  await drawn(page);
+  await expect(read('p1')).toContainText('v₀');
+  await demo.getByRole('button', { name: /Identify/ }).click();
+  await drawn(page);
+  await expect(read('p1')).toContainText('μ =');
+  await expect(read('p2')).toContainText('e =');
 });

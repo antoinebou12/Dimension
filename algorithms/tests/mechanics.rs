@@ -7,10 +7,12 @@ mod mechanics {
     mod dem;
     mod dem_3d;
     mod fem;
+    mod fracture;
     mod friction;
     mod friction_heat;
     mod grain_size;
     mod integrators;
+    mod manifolds;
     mod muscle;
     mod ogc;
     mod orbits;
