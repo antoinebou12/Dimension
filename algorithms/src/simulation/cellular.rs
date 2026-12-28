@@ -52,11 +52,11 @@ impl Element {
 
 /// Deterministic spatial hash in `0..16` for subtle grain shading without storing extra bytes.
 #[inline]
-fn shade_hash(col: usize, row: usize, salt: u32) -> i32 {
+fn shade_hash(col: usize, row: usize, phase: u32) -> i32 {
     let mut mixed = (col as u32)
         .wrapping_mul(374_761_393)
         .wrapping_add((row as u32).wrapping_mul(668_265_263))
-        .wrapping_add(salt.wrapping_mul(1_442_695_041));
+        .wrapping_add(phase.wrapping_mul(1_442_695_041));
     mixed = (mixed ^ (mixed >> 13)).wrapping_mul(1_274_126_177);
     (((mixed ^ (mixed >> 16)) & 15) as i32) - 8
 }
@@ -616,7 +616,7 @@ impl FallingSand {
     pub fn rgba(&self, dark: bool) -> Vec<u8> {
         let mut out = vec![255u8; self.cells.len() * 4];
         let bg = if dark { [16, 20, 28] } else { [244, 246, 250] };
-        let salt = self.tick as u32;
+        let phase = self.tick as u32;
 
         for row in 0..self.height {
             for col in 0..self.width {
@@ -626,7 +626,7 @@ impl FallingSand {
                     Element::Empty => bg,
                     Element::Sand => [226 + shade, 184 + shade, 98 + shade / 2],
                     Element::Water => {
-                        let shimmer = shade_hash(col, row, salt / 3) / 2;
+                        let shimmer = shade_hash(col, row, phase / 3) / 2;
                         [52 + shimmer, 134 + shimmer, 224 + shimmer]
                     }
                     Element::Stone => [102 + shade, 108 + shade, 118 + shade],
@@ -635,7 +635,7 @@ impl FallingSand {
                         [138 + grain, 92 + grain, 56 + grain / 2]
                     }
                     Element::Fire => {
-                        let flicker = shade_hash(col, row, salt);
+                        let flicker = shade_hash(col, row, phase);
                         [245, (120 + flicker * 6).clamp(60, 220), 28]
                     }
                     Element::Steam => {
