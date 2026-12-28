@@ -45,6 +45,8 @@ demos({
   'wet-cloth': 'wet-cloth',
   'wet-cloth-wick': 'wet-cloth',
   'wet-cloth-fall': 'wet-cloth',
+  'falling-sand': 'falling-sand',
+  'game-of-life': 'falling-sand',
 });
 
 const value = async (cell: Locator) => number(((await cell.textContent()) ?? '').replaceAll(',', ''));
@@ -461,4 +463,22 @@ test('wet-cloth-fall: the wet towel lands first, but not without air', async ({ 
   expect(await value(lands.nth(0))).toBeGreaterThan(1.3 * (await value(lands.nth(2))));
   await set(demo.getByLabel('Resistance of the air'), '0');
   await expect.poll(async () => (await value(lands.nth(0))) - (await value(lands.nth(2)))).toBe(0);
+});
+
+test('falling-sand: presets populate sand, water, fire, and steam', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'falling-sand');
+  await expect.poll(() => value(read('water'))).toBeGreaterThan(20);
+  await expect.poll(() => value(read('sand'))).toBeGreaterThan(20);
+  await demo.getByLabel('Preset').selectOption('hourglass');
+  await page.waitForTimeout(400);
+  await expect.poll(() => value(read('sand'))).toBeGreaterThan(100);
+});
+
+test('game-of-life: glider gun advances generations and supports stepping', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'falling-sand', 'game-of-life');
+  await demo.getByRole('button', { name: 'Pause' }).click();
+  const genBefore = await value(read('generation'));
+  await demo.getByRole('button', { name: 'Step' }).click();
+  await expect.poll(() => value(read('generation'))).toBe(genBefore + 1);
+  await expect.poll(() => value(read('alive'))).toBeGreaterThan(20);
 });

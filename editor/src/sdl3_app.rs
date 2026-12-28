@@ -204,7 +204,11 @@ fn rebuild_render_world(engine: &mut Engine, session: &EditorSession) -> HashMap
                 (Primitive3D::Cylinder, [*radius, *length, *radius])
             }
             NodeKind::Mesh { .. } => (Primitive3D::Tetrahedron, [0.7, 0.7, 0.7]),
-            NodeKind::Group => continue,
+            NodeKind::Spring { bob_radius, .. } => (Primitive3D::Sphere, [*bob_radius; 3]),
+            NodeKind::Rod { radius, .. } => {
+                (Primitive3D::Capsule, [*radius, *radius * 3.0, *radius])
+            }
+            NodeKind::Group | NodeKind::Water { .. } | NodeKind::Thin { .. } => continue,
         };
         let ent = engine.world_mut().spawn(root);
         engine

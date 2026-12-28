@@ -8,6 +8,9 @@ demos({
   'routing-news': 'routing',
   tcp: 'tcp',
   'tcp-sharing': 'tcp',
+  'udp-stream': 'p2p-udp',
+  'nat-punch': 'p2p-udp',
+  'p2p-dht': 'p2p-udp',
 });
 
 /** Stops the player at a step, or at the last one. */
@@ -124,4 +127,17 @@ test('tcp-sharing: two equal senders share fairly, and a distant one gets less',
   await demo.getByLabel('The first sender is three times as far away').check();
   await goTo(demo);
   expect(number(await read('fairness').textContent())).toBeLessThan(0.95);
+});
+
+test('p2p-udp: NAT rules, UDP vs TCP, and Kademlia DHT work', async ({ page }) => {
+  const nat = await openDemo(page, 'p2p-udp', 'nat-punch');
+  await expect(nat.read('path')).toHaveText('Direct P2P (UDP)');
+  await nat.demo.getByRole('group', { name: 'Peer A NAT' }).getByRole('button', { name: 'Symmetric' }).click();
+  await nat.demo.getByRole('group', { name: 'Peer B NAT' }).getByRole('button', { name: 'Symmetric' }).click();
+  await expect(nat.read('path')).toHaveText('Relayed via TURN');
+
+  const dht = await openDemo(page, 'p2p-udp', 'p2p-dht');
+  await expect(dht.read('metric2')).toHaveText('Exact match');
+  await dht.demo.getByRole('button', { name: 'Gossip' }).click();
+  await expect(dht.read('metric2')).toContainText('peers');
 });

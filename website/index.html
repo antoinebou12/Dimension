@@ -13,8 +13,38 @@
     /* The look comes from mathlib/demo.css, which all demo pages share. */
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { max-width: 72rem; }
+    body { max-width: min(94rem, 100%); }
     :focus-visible { outline: 3px solid var(--accent1); outline-offset: 2px; }
+
+    .editor-cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.25rem;
+      padding: 0.9rem 1.15rem;
+      margin: 0 0 1.25rem;
+      background: linear-gradient(120deg, color-mix(in srgb, var(--accent0) 11%, var(--card)), color-mix(in srgb, var(--accent1) 9%, var(--card)));
+      border: 1px solid color-mix(in srgb, var(--accent0) 38%, var(--border));
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+    .editor-cta strong { display: block; font-size: 1.02rem; }
+    .editor-cta span { display: block; font-size: 0.88rem; color: var(--muted); }
+    .editor-cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.5rem 1rem;
+      border-radius: 9px;
+      background: var(--accent0);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.9rem;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .editor-cta-btn:hover { filter: brightness(1.06); }
 
     .topics { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.5rem; }
     .topics a {
@@ -59,10 +89,18 @@
     <div id="theme-toggle-container" class="page-header-actions"></div>
   </div>
   <p class="subtitle">One demo per algorithm, written in Rust and running in your browser.</p>
+  <div class="editor-cta">
+    <div>
+      <strong>Open Studio Editor (2D &amp; 3D)</strong>
+      <span>Build interactive scenes with physics, water, springs, rods, thin soft sheets, cutting, graphs, URDF/USD import, and shareable links.</span>
+    </div>
+    <a class="editor-cta-btn" href="editor/#studio">Launch Studio Editor →</a>
+  </div>
   <nav class="topics" aria-label="Topics">
     <a href="#all"><span data-icon="all"></span>All</a>
     <a href="#collision"><span data-icon="collision"></span>Collision</a>
     <a href="#physics"><span data-icon="physics"></span>Physics</a>
+    <a href="#fluids"><span data-icon="fluids"></span>Fluids and water</a>
     <a href="#fields"><span data-icon="fields"></span>Fields and waves</a>
     <a href="#kinematics"><span data-icon="kinematics"></span>Kinematics</a>
     <a href="#robots"><span data-icon="robots"></span>Robots</a>
@@ -112,7 +150,6 @@
       <li><a href="demos/vbd/" class="box"><img src="pictures/vbd.webp" alt="" width="320" height="180" loading="lazy"><strong>Vertex block descent</strong><span>One point at a time</span></a></li>
       <li><a href="demos/ogc/" class="box"><img src="pictures/ogc.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact without crossing</strong><span>Shake threads without a single knot</span></a></li>
       <li><a href="demos/soft-cutting/" class="box"><img src="pictures/soft-cutting.webp" alt="" width="320" height="180" loading="lazy"><strong>Cutting jelly</strong><span>Slice it while it wobbles</span></a></li>
-      <li><a href="demos/fluid/" class="box"><img src="pictures/fluid.webp" alt="" width="320" height="180" loading="lazy"><strong>Water</strong><span>Position based fluids and SPH</span></a></li>
       <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
       <li><a href="demos/truss/" class="box"><img src="pictures/truss.webp" alt="" width="320" height="180" loading="lazy"><strong>Forces in bridges</strong><span>Pulled and pushed bars</span></a></li>
       <li><a href="demos/fem/" class="box"><img src="pictures/fem.webp" alt="" width="320" height="180" loading="lazy"><strong>Finite elements</strong><span>A bar cut into triangles</span></a></li>
@@ -123,6 +160,7 @@
       <li><a href="demos/friction/" class="box"><img src="pictures/friction.webp" alt="" width="320" height="180" loading="lazy"><strong>Friction</strong><span>Stick, slip and slide around curves</span></a></li>
       <li><a href="demos/dem/" class="box"><img src="pictures/dem.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains</strong><span>Why sand gets stuck in funnels</span></a></li>
       <li><a href="demos/dem-3d/" class="box"><img src="pictures/dem-3d.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains in 3D</strong><span>Heaps, an hourglass and Brazil nuts</span></a></li>
+      <li><a href="demos/falling-sand/" class="box"><img src="pictures/falling-sand.webp" alt="" width="320" height="180" loading="lazy"><strong>Falling sand &amp; Life</strong><span>Sand, water, fire and Game of Life</span></a></li>
       <li><a href="demos/grain-size/" class="box"><img src="pictures/grain-size.webp" alt="" width="320" height="180" loading="lazy"><strong>Grain size</strong><span>Why large nuts rise when shaken</span></a></li>
       <li><a href="demos/rolling/" class="box"><img src="pictures/rolling.webp" alt="" width="320" height="180" loading="lazy"><strong>Rolling friction</strong><span>A wheel rolls, slips or rests</span></a></li>
       <li><a href="demos/rough-contact/" class="box"><img src="pictures/rough-contact.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough contact</strong><span>Only the highest peaks really touch</span></a></li>
@@ -139,6 +177,17 @@
       <li><a href="demos/skinning/" class="box"><img src="pictures/skinning.webp" alt="" width="320" height="180" loading="lazy"><strong>Skin on a skeleton</strong><span>How two bones move an arm</span></a></li>
       <li><a href="demos/muscles/" class="box"><img src="pictures/muscles.webp" alt="" width="320" height="180" loading="lazy"><strong>Muscles</strong><span>An arm that lifts by pulling</span></a></li>
       <li><a href="demos/simulation-methods/" class="box"><img src="pictures/simulation-methods.webp" alt="" width="320" height="180" loading="lazy"><strong>Which method?</strong><span>One beam, simulated in four ways</span></a></li>
+      <li><a href="demos/tearing/" class="box"><img src="pictures/tearing.webp" alt="" width="320" height="180" loading="lazy"><strong>Tearing</strong><span>Pull a curtain until it rips</span></a></li>
+      <li><a href="demos/wet-cloth/" class="box"><img src="pictures/wet-cloth.webp" alt="" width="320" height="180" loading="lazy"><strong>Wet cloth</strong><span>How much water a towel holds</span></a></li>
+      <li><a href="demos/diff-simulation/" class="box"><img src="pictures/diff-simulation.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulation with gradients</strong><span>Slopes tell how to throw better</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="fluids" aria-labelledby="fluids-title">
+    <h2 id="fluids-title"><span data-icon="fluids"></span>Fluids and water</h2>
+    <p>How do water, smoke, honey and snow flow?</p>
+    <ul class="boxes" role="list">
+      <li><a href="demos/fluid/" class="box"><img src="pictures/fluid.webp" alt="" width="320" height="180" loading="lazy"><strong>Water</strong><span>Position based fluids and SPH</span></a></li>
       <li><a href="demos/height-field/" class="box"><img src="pictures/height-field.webp" alt="" width="320" height="180" loading="lazy"><strong>Height-field water</strong><span>Stir a pond with floating balls</span></a></li>
       <li><a href="demos/shallow-water/" class="box"><img src="pictures/shallow-water.webp" alt="" width="320" height="180" loading="lazy"><strong>Shallow water</strong><span>Break a dam, or send a tsunami</span></a></li>
       <li><a href="demos/stable-fluids/" class="box"><img src="pictures/stable-fluids.webp" alt="" width="320" height="180" loading="lazy"><strong>Stable fluids</strong><span>Smoke in a wind tunnel</span></a></li>
@@ -147,9 +196,6 @@
       <li><a href="demos/mpm/" class="box"><img src="pictures/mpm.webp" alt="" width="320" height="180" loading="lazy"><strong>Material points</strong><span>Jelly, snow and sand together</span></a></li>
       <li><a href="demos/viscosity/" class="box"><img src="pictures/viscosity.webp" alt="" width="320" height="180" loading="lazy"><strong>Viscosity</strong><span>Honey, ketchup and toothpaste</span></a></li>
       <li><a href="demos/drops/" class="box"><img src="pictures/drops.webp" alt="" width="320" height="180" loading="lazy"><strong>Small drops</strong><span>Water that climbs in thin tubes</span></a></li>
-      <li><a href="demos/tearing/" class="box"><img src="pictures/tearing.webp" alt="" width="320" height="180" loading="lazy"><strong>Tearing</strong><span>Pull a curtain until it rips</span></a></li>
-      <li><a href="demos/wet-cloth/" class="box"><img src="pictures/wet-cloth.webp" alt="" width="320" height="180" loading="lazy"><strong>Wet cloth</strong><span>How much water a towel holds</span></a></li>
-      <li><a href="demos/diff-simulation/" class="box"><img src="pictures/diff-simulation.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulation with gradients</strong><span>Slopes tell how to throw better</span></a></li>
     </ul>
   </section>
 
@@ -247,6 +293,7 @@
       <li><a href="demos/cache/" class="box"><img src="pictures/cache.webp" alt="" width="320" height="180" loading="lazy"><strong>Memory cache</strong><span>Why the order of reads matters</span></a></li>
       <li><a href="demos/compression/" class="box"><img src="pictures/compression.webp" alt="" width="320" height="180" loading="lazy"><strong>Compression</strong><span>Huffman, LZ77 and run lengths</span></a></li>
       <li><a href="demos/string-search/" class="box"><img src="pictures/string-search.webp" alt="" width="320" height="180" loading="lazy"><strong>String search</strong><span>Skip most of the letters</span></a></li>
+      <li><a href="demos/qr-code/" class="box"><img src="pictures/qr-code.webp" alt="" width="320" height="180" loading="lazy"><strong>QR code</strong><span>Readable even with a stain</span></a></li>
     </ul>
   </section>
 
@@ -255,9 +302,9 @@
     <p>How do computers talk and agree?</p>
     <ul class="boxes" role="list">
       <li><a href="demos/packets/" class="box"><img src="pictures/packets.webp" alt="" width="320" height="180" loading="lazy"><strong>Packets</strong><span>What really goes over the cable</span></a></li>
-      <li><a href="demos/qr-code/" class="box"><img src="pictures/qr-code.webp" alt="" width="320" height="180" loading="lazy"><strong>QR code</strong><span>Readable even with a stain</span></a></li>
       <li><a href="demos/routing/" class="box"><img src="pictures/routing.webp" alt="" width="320" height="180" loading="lazy"><strong>Routing</strong><span>How a packet finds its way</span></a></li>
       <li><a href="demos/tcp/" class="box"><img src="pictures/tcp.webp" alt="" width="320" height="180" loading="lazy"><strong>TCP</strong><span>Reliable data over unreliable networks</span></a></li>
+      <li><a href="demos/p2p-udp/" class="box"><img src="pictures/p2p-udp.webp" alt="" width="320" height="180" loading="lazy"><strong>UDP and peer-to-peer</strong><span>Datagrams, hole punching, DHT and gossip</span></a></li>
       <li><a href="demos/sha256/" class="box"><img src="pictures/sha256.webp" alt="" width="320" height="180" loading="lazy"><strong>SHA-256</strong><span>A short fingerprint for any data</span></a></li>
       <li><a href="demos/blockchain/" class="box"><img src="pictures/blockchain.webp" alt="" width="320" height="180" loading="lazy"><strong>Blockchain</strong><span>Why nobody can change old blocks</span></a></li>
       <li><a href="demos/raft/" class="box"><img src="pictures/raft.webp" alt="" width="320" height="180" loading="lazy"><strong>Raft</strong><span>Five computers agree on one list</span></a></li>
@@ -305,7 +352,6 @@
       <li><a href="demos/gradient-descent/" class="box"><img src="pictures/gradient-descent.webp" alt="" width="320" height="180" loading="lazy"><strong>Gradient descent</strong><span>Walk downhill step by step</span></a></li>
       <li><a href="demos/newton/" class="box"><img src="pictures/newton.webp" alt="" width="320" height="180" loading="lazy"><strong>Newton's method</strong><span>Jump to the lowest point</span></a></li>
       <li><a href="demos/proximal/" class="box"><img src="pictures/proximal.webp" alt="" width="320" height="180" loading="lazy"><strong>Proximal gradient</strong><span>Downhill over sharp folds</span></a></li>
-      <li><a href="demos/pgs/" class="box"><img src="pictures/pgs.webp" alt="" width="320" height="180" loading="lazy"><strong>Projected Gauss-Seidel</strong><span>How games stack boxes</span></a></li>
       <li><a href="demos/annealing/" class="box"><img src="pictures/annealing.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulated annealing</strong><span>Shake it, then cool down</span></a></li>
       <li><a href="demos/tabu-search/" class="box"><img src="pictures/tabu-search.webp" alt="" width="320" height="180" loading="lazy"><strong>Tabu search</strong><span>Never go straight back</span></a></li>
       <li><a href="demos/ant-colony/" class="box"><img src="pictures/ant-colony.webp" alt="" width="320" height="180" loading="lazy"><strong>Ant colony</strong><span>Follow the scent</span></a></li>
@@ -346,6 +392,7 @@
       <li><a href="mathlib/linear/#sec-svd" class="box"><img src="pictures/svd.webp" alt="" width="320" height="180" loading="lazy"><strong>SVD</strong><span>Turn, stretch, turn</span></a></li>
       <li><a href="mathlib/linear/#sec-damped" class="box"><img src="pictures/damped.webp" alt="" width="320" height="180" loading="lazy"><strong>Damped least squares</strong><span>Calm answers for hard cases</span></a></li>
       <li><a href="demos/conjugate-gradient/" class="box"><img src="pictures/conjugate-gradient.webp" alt="" width="320" height="180" loading="lazy"><strong>Conjugate gradient</strong><span>Downhill without a zigzag</span></a></li>
+      <li><a href="demos/pgs/" class="box"><img src="pictures/pgs.webp" alt="" width="320" height="180" loading="lazy"><strong>Projected Gauss-Seidel</strong><span>How games stack boxes</span></a></li>
     </ul>
   </section>
 

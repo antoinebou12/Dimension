@@ -88,7 +88,7 @@ export function demos(table: Readonly<Record<string, string>>) {
             if (el instanceof SVGElement) return el.querySelectorAll('path, line, text').length;
             const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
             const seen = new Set<number>();
-            for (let i = 0; i < data.length; i += 4 * 97) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+            for (let i = 0; i < data.length; i += 4 * 37) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
             return seen.size;
           }))
         .toBeGreaterThan(3);
