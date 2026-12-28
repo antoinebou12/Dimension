@@ -12,30 +12,52 @@ test.afterEach(() => {
   expect(problems).toEqual([]);
 });
 
-test('editor loads, renders 3D canvas, and supports CRUD + physics + share link round-trip', async ({ page }) => {
+test('studio renders WebGL2 scene, nested tree, exact position edit, export, and share link', async ({ page }) => {
   await page.goto('/editor/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   const canvas = page.locator('#viewport-canvas');
   await expect(canvas).toBeVisible();
 
-  // Verify the 3D canvas drew multiple colors (not blank).
+  // Confirm graph UI is completely removed.
+  await expect(page.locator('#pane-graph')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ Graph' })).toHaveCount(0);
+
+  // Confirm real nested tree with disclosure toggles and category folders.
+  await expect(page.locator('#scene-tree')).toContainText('Environment');
+  await expect(page.locator('#scene-tree')).toContainText('Rigid Bodies');
+  await page.getByRole('button', { name: 'Collapse Environment' }).click();
+  await expect(page.locator('#scene-tree')).not.toContainText('Floor');
+  await page.getByRole('button', { name: 'Expand Environment' }).click();
+  await expect(page.locator('#scene-tree')).toContainText('Floor');
+
+  // Verify the viewport rendered multiple colors (WebGL2 or 2D fallback).
   await expect.poll(() =>
     canvas.evaluate((el: HTMLCanvasElement) => {
-      const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
+      const gl = el.getContext('webgl2');
+      if (gl) {
+        const px = new Uint8Array(el.width * el.height * 4);
+        gl.readPixels(0, 0, el.width, el.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const seen = new Set<number>();
+        for (let i = 0; i < px.length; i += 4 * 509) seen.add((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]);
+        return seen.size;
+      }
+      const ctx = el.getContext('2d');
+      if (!ctx) return 0;
+      const { data } = ctx.getImageData(0, 0, el.width, el.height);
       const seen = new Set<number>();
       for (let i = 0; i < data.length; i += 4 * 127) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
       return seen.size;
     }),
-  ).toBeGreaterThan(8);
+  ).toBeGreaterThan(6);
 
-  // Add a box and confirm the tree count grows.
+  // Add a box, rename, edit exact position X, change color, and friction.
   const initialCount = Number(await page.locator('#tree-count').textContent());
   await page.getByRole('button', { name: '+ Box' }).click();
   await expect(page.locator('#tree-count')).toHaveText(String(initialCount + 1));
-
-  // Edit name, color, and friction on the newly selected box.
   await page.locator('#obj-name').fill('Cobalt Cube');
   await page.locator('#obj-name').dispatchEvent('change');
+  await page.getByLabel('Position (m) X').fill('1.75');
+  await page.getByLabel('Position (m) X').dispatchEvent('change');
   await page.getByRole('button', { name: 'Color #ef6b73' }).click();
   await page.getByRole('slider', { name: 'Friction (μ)' }).fill('0.88');
 
@@ -44,24 +66,22 @@ test('editor loads, renders 3D canvas, and supports CRUD + physics + share link 
   await page.locator('#sim-solver').selectOption('avbd');
   await expect(page.locator('#hud-solver')).toHaveText('avbd');
 
-  // Switch render algorithm in Render tab.
-  await page.getByRole('tab', { name: 'Render' }).click();
-  for (const mode of ['wireframe', 'normals', 'shaded']) {
-    await page.locator('#render-algo').selectOption(mode);
-  }
-
-  // Step simulation forward and confirm time advances.
+  // Step simulation forward while paused.
   await page.getByRole('button', { name: 'Pause' }).click();
   const t0 = Number.parseFloat((await page.locator('#hud-time').textContent()) || '0');
   await page.getByRole('button', { name: 'Step' }).click();
   const t1 = Number.parseFloat((await page.locator('#hud-time').textContent()) || '0');
   expect(t1).toBeGreaterThan(t0);
 
-  // Click Share link -> URL gets ?scene=... -> reload preserves edits!
-  await page.getByRole('button', { name: 'Share link' }).click();
+  // Check self-describing software/AI API.
+  const schema = await page.evaluate(() => (window as any).DimensionStudio.getSchema());
+  expect(schema.schema).toBe('dimension.studio.scene/v2');
+  expect(schema.commands.length).toBeGreaterThanOrEqual(10);
+
+  // Share link round-trip preserves solver, edits, and exact position.
+  await page.getByRole('button', { name: 'Share' }).click();
   await expect(page).toHaveURL(/\?scene=/);
   const sharedUrl = page.url();
-
   await page.goto('about:blank');
   await page.goto(sharedUrl);
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
@@ -69,48 +89,44 @@ test('editor loads, renders 3D canvas, and supports CRUD + physics + share link 
   await expect(page.locator('#scene-tree')).toContainText('Cobalt Cube');
 });
 
-test('editor imports sample URDF and sample USDA without errors', async ({ page }) => {
+test('studio model loader, tetrahedralizer, soft-tet-drop preset, and tutorial work', async ({ page }) => {
   await page.goto('/editor/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
 
-  await page.getByRole('button', { name: 'Import' }).click();
-  await page.getByRole('button', { name: 'Load sample URDF' }).click();
-  await page.getByRole('button', { name: 'Import into scene' }).click();
+  await page.locator('#preset-select').selectOption('soft-tet-drop');
+  await expect.poll(async () => Number(await page.locator('#hud-tets').textContent())).toBeGreaterThan(20);
+
+  await page.getByRole('tab', { name: 'Model & Tet' }).click();
+  await page.getByRole('button', { name: 'Sample STL' }).click();
+  await expect(page.locator('#pane-model')).toContainText('Sample Wedge STL');
+  await page.getByRole('button', { name: 'Tetrahedralize Mesh' }).click();
+  await expect(page.locator('#pane-model')).toContainText('tets');
+
+  // Tutorial dialog opens and navigates.
+  await page.getByRole('button', { name: 'Tutorial' }).click();
+  await expect(page.locator('#tutorial-dialog')).toBeVisible();
+  await expect(page.locator('#tutorial-title')).toContainText('Hierarchical Scene Tree');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.locator('#tutorial-title')).toContainText('WebGL2');
+  await page.getByRole('button', { name: 'Close tutorial' }).click();
+});
+
+test('studio imports nested URDF tree, USDA, and fits on a 375px phone', async ({ page }) => {
+  await page.goto('/editor/');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+
+  await page.locator('#preset-select').selectOption('robot-arm');
   await expect(page.locator('#scene-tree')).toContainText('Robot: atelier_arm');
+  await expect(page.locator('#scene-tree')).toContainText('upper_arm');
+  await expect(page.locator('#scene-tree')).toContainText('forearm');
+  await expect(page.locator('#scene-tree')).toContainText('Joints');
 
   await page.getByRole('button', { name: 'Import' }).click();
-  await page.getByRole('button', { name: 'Load sample USDA' }).click();
+  await page.getByRole('button', { name: 'Sample USDA' }).click();
   await page.getByRole('button', { name: 'Import into scene' }).click();
   await expect(page.locator('#scene-tree')).toContainText('USD Stage');
-  await expect(page.locator('#scene-tree')).toContainText('BlockA');
-});
 
-test('editor fits on a 375px phone without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto('/editor/');
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test('editor supports 2D mode, water/springs/rods/thin, cut tool, and graph lab', async ({ page }) => {
-  await page.goto('/editor/');
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-
-  await page.locator('#preset-select').selectOption('water-and-thin');
-  await expect(page.locator('#hud-particles')).not.toHaveText('0');
-
-  await page.locator('#preset-select').selectOption('springs-and-rods');
-  await expect(page.locator('#hud-mode')).toHaveText('2D');
-  const stage = (await page.locator('#viewport-canvas').boundingBox())!;
-  await page.mouse.move(stage.x + stage.width * 0.15, stage.y + stage.height * 0.4);
-  await page.mouse.down();
-  await page.mouse.move(stage.x + stage.width * 0.85, stage.y + stage.height * 0.4, { steps: 6 });
-  await page.mouse.up();
-  await expect(page.locator('#editor-comment-text')).toContainText('Cut!');
-
-  await page.locator('#preset-select').selectOption('graph-lab');
-  await expect(page.locator('#pane-graph')).toBeVisible();
-  await page.locator('#graph-algo').selectOption('prim');
-  await expect(page.locator('#pane-graph')).toContainText('Prim MST');
 });

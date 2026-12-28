@@ -91,6 +91,7 @@ pub fn import_urdf(
         let mut node = SceneNode::new(node_id, link.name.clone(), kind);
         node.parent = Some(root_id);
         node.source = Some("urdf".to_string());
+        node.role = "urdf-link".to_string();
         // URDF uses Z-up; map (x, y, z) -> Y-up (x, z, -y) so robots stand upright.
         let p = world_pose.place;
         node.position = [
@@ -117,6 +118,7 @@ pub fn import_urdf(
         added_nodes += 1;
     }
 
+    // Nest child links under their joint parent so the Scene Tree mirrors the kinematic chain.
     let mut added_joints = 0usize;
     for joint in &robot.joints {
         let (Some(&parent_id), Some(&child_id)) = (
@@ -125,6 +127,9 @@ pub fn import_urdf(
         ) else {
             continue;
         };
+        if let Some(child_node) = doc.node_mut(child_id) {
+            child_node.parent = Some(parent_id);
+        }
         let jp = link_poses[joint.parent].then(&joint.origin);
         let anchor = [
             root_pos[0] + jp.place[0] as f32,
@@ -322,7 +327,20 @@ fn add_imported_mesh(
         }
     }
     let id = doc.next_id();
-    let mut node = SceneNode::new(id, name, NodeKind::Mesh { vertices, indices });
+    let mut node = SceneNode::new(
+        id,
+        name,
+        NodeKind::Mesh {
+            vertices,
+            indices,
+            tet_vertices: Vec::new(),
+            tets: Vec::new(),
+            simulate_soft: false,
+            young: 28_000.0,
+            poisson: 0.32,
+        },
+    );
+    node.role = "imported-mesh".to_string();
     node.position = [root_pos[0], root_pos[1].max(0.8), root_pos[2]];
     node.color = "#8b5cf6".to_string();
     node.source = Some(source.to_string());
@@ -504,7 +522,15 @@ fn add_usda_prim(
                         if z_up { [p[0], p[2], -p[1]] } else { p }
                     })
                     .collect();
-                NodeKind::Mesh { vertices, indices }
+                NodeKind::Mesh {
+                    vertices,
+                    indices,
+                    tet_vertices: Vec::new(),
+                    tets: Vec::new(),
+                    simulate_soft: false,
+                    young: 28_000.0,
+                    poisson: 0.32,
+                }
             }
         }
         _ => NodeKind::Group,

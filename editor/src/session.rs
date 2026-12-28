@@ -1,18 +1,20 @@
 //! Live editor session pairing a serializable [`SceneDoc`] with a running [`physics::PhysicsWorld`].
 
-use crate::graph_tool::{GraphResult, solve_graph};
 use crate::import::{ImportReport, import_obj, import_stl, import_urdf, import_usda};
-use crate::presets::{preset_doc, sample_graph};
+use crate::model_ops::{
+    MeshStats, builtin_model, mesh_stats, smooth_mesh, tet_wireframe_edges, tetrahedralize_mesh,
+    transform_mesh,
+};
+use crate::presets::preset_doc;
 use crate::scene::{
-    GraphEdge, GraphVertex, NodeKind, RenderSettings, SceneDoc, SceneNode, SimSettings,
-    euler_deg_to_quat, hex_to_rgb,
+    NodeKind, RenderSettings, SceneDoc, SceneNode, SimSettings, euler_deg_to_quat, hex_to_rgb,
 };
 use physics::state::{SoftSolverKind, SolverKind};
-use physics::{PhysicsWorld, RigidBody};
+use physics::{PhysicsWorld, RigidBody, TetMesh as PhysicsTetMesh};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-/// Live simulation statistics exposed to the inspector HUD.
+/// Live simulation statistics exposed to the inspector HUD and software API.
 #[derive(Clone, Debug, Serialize)]
 pub struct SessionStats {
     /// Accumulated simulation time in seconds.
@@ -27,6 +29,8 @@ pub struct SessionStats {
     pub particle_count: usize,
     /// Active soft bodies in the physics world.
     pub soft_count: usize,
+    /// Total tetrahedra across all tetrahedralized meshes and soft sheets.
+    pub tet_count: usize,
     /// Active joints in the physics world.
     pub joint_count: usize,
     /// Approximate kinetic plus gravitational energy (J).
@@ -60,6 +64,8 @@ pub struct EditorSession {
     bindings: Vec<(u32, usize)>,
     /// Tracks node color for each soft body index.
     soft_colors: Vec<[f32; 3]>,
+    /// Tracks owning node ID for each soft body index (`Some(id)` for mesh soft bodies).
+    soft_node_ids: Vec<Option<u32>>,
     /// Tracks node ID owning each rigid spring index.
     spring_nodes: Vec<u32>,
     /// Elapsed simulation time in seconds.
@@ -85,6 +91,7 @@ impl EditorSession {
             world: PhysicsWorld::new(),
             bindings: Vec::new(),
             soft_colors: Vec::new(),
+            soft_node_ids: Vec::new(),
             spring_nodes: Vec::new(),
             sim_time: 0.0,
             step_count: 0,
@@ -127,6 +134,14 @@ impl EditorSession {
         self.doc.to_json()
     }
 
+    /// Exports the editable document as indented JSON for `.dimension.json` files.
+    ///
+    /// # Errors
+    /// Returns an error if encoding fails.
+    pub fn export_pretty_json(&self) -> Result<String, String> {
+        self.doc.to_pretty_json()
+    }
+
     /// Resets simulation time and rebuilds the physics world from `self.doc`.
     pub fn reset(&mut self) {
         self.sim_time = 0.0;
@@ -143,6 +158,7 @@ impl EditorSession {
         let mut id_to_body = HashMap::new();
         let mut bindings = Vec::new();
         let mut soft_colors = Vec::new();
+        let mut soft_node_ids = Vec::new();
         let mut spring_nodes = Vec::new();
         let hidden = hidden_node_ids(&self.doc);
         let is_2d = self.doc.mode == "2d";
@@ -194,27 +210,58 @@ impl EditorSession {
                     id_to_body.insert(node.id, b);
                     bindings.push((node.id, b));
                 }
-                NodeKind::Mesh { vertices, indices } => {
-                    let maybe = if mass > 0.0 {
-                        world.add_mesh(
-                            vertices,
-                            indices,
-                            (mass / mesh_volume_hint(vertices)).clamp(10.0, 10_000.0),
-                        )
+                NodeKind::Mesh {
+                    vertices,
+                    indices,
+                    tet_vertices,
+                    tets,
+                    simulate_soft,
+                    young,
+                    poisson,
+                } => {
+                    if *simulate_soft && !tet_vertices.is_empty() && !tets.is_empty() {
+                        let world_verts: Vec<[f32; 3]> = tet_vertices
+                            .iter()
+                            .map(|&v| transform_point(v, q, node.position))
+                            .collect();
+                        let tets_usize: Vec<[usize; 4]> =
+                            tets.iter().map(|t| t.map(|idx| idx as usize)).collect();
+                        let tet_mesh =
+                            PhysicsTetMesh::from_vertices_and_tets(&world_verts, tets_usize);
+                        let radius = estimate_vertex_radius(&world_verts, tets).clamp(0.03, 0.14);
+                        let idx = world.add_soft_mesh(
+                            &world_verts,
+                            tet_mesh,
+                            radius,
+                            950.0,
+                            *young,
+                            *poisson,
+                        );
+                        world.state.soft_bodies[idx].self_collision = false;
+                        soft_colors.push(hex_to_rgb(&node.color));
+                        soft_node_ids.push(Some(node.id));
                     } else {
-                        None
-                    };
-                    let b = if let Some(idx) = maybe {
-                        idx
-                    } else {
-                        let half = bounding_half_extents(vertices);
-                        world.add_box(node.position, half, mass)
-                    };
-                    let body = &mut world.state.rigid_bodies[b];
-                    body.x = node.position;
-                    set_body_state(body, node, q);
-                    id_to_body.insert(node.id, b);
-                    bindings.push((node.id, b));
+                        let maybe = if mass > 0.0 {
+                            world.add_mesh(
+                                vertices,
+                                indices,
+                                (mass / mesh_volume_hint(vertices)).clamp(10.0, 10_000.0),
+                            )
+                        } else {
+                            None
+                        };
+                        let b = if let Some(idx) = maybe {
+                            idx
+                        } else {
+                            let half = bounding_half_extents(vertices);
+                            world.add_box(node.position, half, mass)
+                        };
+                        let body = &mut world.state.rigid_bodies[b];
+                        body.x = node.position;
+                        set_body_state(body, node, q);
+                        id_to_body.insert(node.id, b);
+                        bindings.push((node.id, b));
+                    }
                 }
                 NodeKind::Water {
                     count,
@@ -292,6 +339,7 @@ impl EditorSession {
                     );
                     world.state.soft_bodies[idx].self_collision = true;
                     soft_colors.push(hex_to_rgb(&node.color));
+                    soft_node_ids.push(Some(node.id));
                 }
             }
         }
@@ -322,6 +370,7 @@ impl EditorSession {
         self.world = world;
         self.bindings = bindings;
         self.soft_colors = soft_colors;
+        self.soft_node_ids = soft_node_ids;
         self.spring_nodes = spring_nodes;
     }
 
@@ -351,7 +400,6 @@ impl EditorSession {
         }
         let n = [normal[0] / len, normal[1] / len, normal[2] / len];
         let offset = n[0] * origin[0] + n[1] * origin[1] + n[2] * origin[2];
-
         let side = |p: [f32; 3]| n[0] * p[0] + n[1] * p[1] + n[2] * p[2] - offset;
 
         // 1. Snap springs crossing the plane.
@@ -386,7 +434,7 @@ impl EditorSession {
             }
         });
 
-        // 3. Slice intersecting soft/thin sheets.
+        // 3. Slice intersecting soft/thin sheets and tetrahedralized bodies.
         let mut cut_soft_pieces = 0usize;
         let initial_soft = self.world.state.soft_bodies.len();
         for idx in 0..initial_soft {
@@ -395,6 +443,7 @@ impl EditorSession {
                 .get(idx)
                 .copied()
                 .unwrap_or([0.96, 0.45, 0.71]);
+            let owner = self.soft_node_ids.get(idx).copied().flatten();
             if let Ok(pieces) = self.world.cut_soft_body(idx, n, offset)
                 && pieces.len() > 1
             {
@@ -402,15 +451,17 @@ impl EditorSession {
                 for &piece_idx in &pieces {
                     if piece_idx >= self.soft_colors.len() {
                         self.soft_colors.resize(piece_idx + 1, color);
+                        self.soft_node_ids.resize(piece_idx + 1, owner);
                     }
                     self.soft_colors[piece_idx] = color;
+                    self.soft_node_ids[piece_idx] = owner;
                 }
             }
         }
 
         let total = cut_soft_pieces + snapped_springs + snapped_joints;
         let message = if total == 0 {
-            "Cut line missed soft sheets, springs, and rods.".to_string()
+            "Cut line missed soft bodies, springs, and rods.".to_string()
         } else {
             format!(
                 "Cut! {cut_soft_pieces} soft piece(s), {snapped_springs} spring(s), {snapped_joints} rod link(s)."
@@ -424,7 +475,7 @@ impl EditorSession {
         }
     }
 
-    /// Adds a new primitive or algorithm object to the scene and rebuilds physics.
+    /// Adds a new primitive or physics object to the scene and rebuilds physics.
     pub fn add_primitive(&mut self, kind_name: &str) -> u32 {
         let id = self.doc.next_id();
         let n = self.spawn_counter;
@@ -435,20 +486,14 @@ impl EditorSession {
         ];
         let color = palette[(n as usize) % palette.len()].to_string();
 
-        if kind_name == "graph" {
-            if self.doc.graph.nodes.is_empty() {
-                sample_graph(&mut self.doc);
-            }
-            return id;
-        }
-
-        let (label, kind, pos, rot, dynamic, comment) = match kind_name {
+        let (label, kind, pos, rot, dynamic, role, comment) = match kind_name {
             "sphere" => (
                 format!("Sphere {n}"),
                 NodeKind::Sphere { radius: 0.4 },
                 [jitter, 2.8, 0.0],
                 [0.0; 3],
                 true,
+                "rigid-sphere",
                 "Bouncy rigid sphere.",
             ),
             "capsule" => (
@@ -460,6 +505,7 @@ impl EditorSession {
                 [jitter, 3.0, 0.2],
                 [0.0; 3],
                 true,
+                "rigid-capsule",
                 "Smooth upright capsule collider.",
             ),
             "cylinder" => (
@@ -471,6 +517,7 @@ impl EditorSession {
                 [jitter, 2.9, -0.2],
                 [0.0; 3],
                 true,
+                "rigid-cylinder",
                 "Cylinder shape backed by capsule contact.",
             ),
             "ramp" => (
@@ -481,6 +528,7 @@ impl EditorSession {
                 [jitter, 1.1, 0.0],
                 [0.0, 0.0, -18.0],
                 false,
+                "ramp",
                 "Static sloped surface.",
             ),
             "water" => (
@@ -493,7 +541,8 @@ impl EditorSession {
                 [jitter, 2.1, 0.0],
                 [0.0; 3],
                 true,
-                "Fluid particle block (water = 1000 kg/m³).",
+                "fluid-emitter",
+                "Fluid particle block (water = 1000 kg/m^3).",
             ),
             "spring" => (
                 format!("Spring {n}"),
@@ -506,7 +555,8 @@ impl EditorSession {
                 [jitter, 3.2, 0.0],
                 [0.0; 3],
                 true,
-                "Cut across the coil to snap this spring!",
+                "spring",
+                "Cut across the coil to snap this spring.",
             ),
             "rod" => (
                 format!("Rod {n}"),
@@ -518,6 +568,7 @@ impl EditorSession {
                 [jitter, 3.2, 0.0],
                 [0.0; 3],
                 true,
+                "rod",
                 "Articulated rod chain; slice any link with Cut.",
             ),
             "thin" => (
@@ -531,7 +582,8 @@ impl EditorSession {
                 [jitter, 2.0, 0.0],
                 [0.0; 3],
                 true,
-                "Thin deformable sheet; slice it with Cut!",
+                "cuttable-sheet",
+                "Thin deformable sheet; slice it with Cut.",
             ),
             _ => (
                 format!("Box {n}"),
@@ -541,6 +593,7 @@ impl EditorSession {
                 [jitter, 2.8, 0.0],
                 [0.0; 3],
                 true,
+                "rigid-box",
                 "Oriented rigid box.",
             ),
         };
@@ -557,10 +610,170 @@ impl EditorSession {
         node.physics.dynamic = dynamic;
         node.physics.friction = self.doc.sim.global_friction;
         node.physics.restitution = self.doc.sim.global_restitution;
+        node.role = role.to_string();
         node.comment = comment.to_string();
         self.doc.nodes.push(node);
         self.rebuild_world();
         id
+    }
+
+    /// Adds one of the built-in watertight models (`"torus"`, `"l-bracket"`, `"icosphere"`,
+    /// `"cylinder"`, `"cube"`) as an editable mesh node.
+    ///
+    /// # Errors
+    /// Returns an error if the model name is unknown.
+    pub fn add_builtin_model(&mut self, name: &str) -> Result<u32, String> {
+        let (vertices, indices) = builtin_model(name)?;
+        let id = self.doc.next_id();
+        let n = self.spawn_counter;
+        self.spawn_counter += 1;
+        let pretty = match name {
+            "torus" => "Torus",
+            "l-bracket" => "L-Bracket",
+            "icosphere" => "Icosphere",
+            "cylinder" => "Cylinder Mesh",
+            "cube" => "Cube Mesh",
+            _ => "Model",
+        };
+        let mut node = SceneNode::new(
+            id,
+            format!("{pretty} {n}"),
+            NodeKind::Mesh {
+                vertices,
+                indices,
+                tet_vertices: Vec::new(),
+                tets: Vec::new(),
+                simulate_soft: false,
+                young: 28_000.0,
+                poisson: 0.32,
+            },
+        );
+        node.position = [((n % 5) as f32 - 2.0) * 0.45, 1.85, 0.0];
+        node.color = "#8b5cf6".to_string();
+        node.source = Some("builtin".to_string());
+        node.role = "editable-mesh".to_string();
+        node.tags = vec!["model".to_string(), name.to_string()];
+        node.comment = "Open Model & Tet tab to smooth, scale, or tetrahedralize.".to_string();
+        self.doc.nodes.push(node);
+        self.rebuild_world();
+        Ok(id)
+    }
+
+    /// Tetrahedralizes a mesh node in place using `geometry::TetMesh::tetrahedralize_surface`.
+    ///
+    /// # Errors
+    /// Returns an error if the node is missing, is not a mesh, or produces no interior tets.
+    pub fn tetrahedralize_node(
+        &mut self,
+        id: u32,
+        resolution: usize,
+        simulate_soft: bool,
+    ) -> Result<MeshStats, String> {
+        let node = self
+            .doc
+            .node_mut(id)
+            .ok_or_else(|| format!("node {id} not found"))?;
+        let NodeKind::Mesh {
+            vertices,
+            indices,
+            tet_vertices,
+            tets,
+            simulate_soft: soft_flag,
+            ..
+        } = &mut node.kind
+        else {
+            return Err(
+                "selected node is not a mesh; pick a mesh or add a built-in model".to_string(),
+            );
+        };
+        let (tv, ts, stats) = tetrahedralize_mesh(vertices, indices, resolution)?;
+        *tet_vertices = tv;
+        *tets = ts;
+        *soft_flag = simulate_soft;
+        self.doc.render.show_tets = true;
+        self.rebuild_world();
+        Ok(stats)
+    }
+
+    /// Applies uniform Laplacian smoothing to a mesh node via `geometry::smooth_uniform`.
+    ///
+    /// # Errors
+    /// Returns an error if the node is not a mesh or smoothing fails.
+    pub fn smooth_node(
+        &mut self,
+        id: u32,
+        iterations: usize,
+        lambda: f32,
+    ) -> Result<MeshStats, String> {
+        let node = self
+            .doc
+            .node_mut(id)
+            .ok_or_else(|| format!("node {id} not found"))?;
+        let NodeKind::Mesh {
+            vertices,
+            indices,
+            tet_vertices,
+            tets,
+            ..
+        } = &mut node.kind
+        else {
+            return Err("selected node is not a mesh".to_string());
+        };
+        let (new_v, new_i) = smooth_mesh(vertices, indices, iterations, lambda)?;
+        *vertices = new_v;
+        *indices = new_i;
+        let stats = mesh_stats(vertices, indices, tet_vertices, tets);
+        self.rebuild_world();
+        Ok(stats)
+    }
+
+    /// Uniformly scales a mesh node's vertices and optionally re-centers them at local origin.
+    ///
+    /// # Errors
+    /// Returns an error if the node is not a mesh.
+    pub fn scale_node_mesh(
+        &mut self,
+        id: u32,
+        factor: f32,
+        center_to_origin: bool,
+    ) -> Result<MeshStats, String> {
+        let node = self
+            .doc
+            .node_mut(id)
+            .ok_or_else(|| format!("node {id} not found"))?;
+        let NodeKind::Mesh {
+            vertices,
+            indices,
+            tet_vertices,
+            tets,
+            ..
+        } = &mut node.kind
+        else {
+            return Err("selected node is not a mesh".to_string());
+        };
+        transform_mesh(vertices, factor, center_to_origin);
+        if !tet_vertices.is_empty() {
+            transform_mesh(tet_vertices, factor, center_to_origin);
+        }
+        let stats = mesh_stats(vertices, indices, tet_vertices, tets);
+        self.rebuild_world();
+        Ok(stats)
+    }
+
+    /// Computes live mesh diagnostics for a mesh node, if present.
+    #[must_use]
+    pub fn node_mesh_stats(&self, id: u32) -> Option<MeshStats> {
+        let NodeKind::Mesh {
+            vertices,
+            indices,
+            tet_vertices,
+            tets,
+            ..
+        } = &self.doc.node(id)?.kind
+        else {
+            return None;
+        };
+        Some(mesh_stats(vertices, indices, tet_vertices, tets))
     }
 
     /// Duplicates a node (slightly offset) and returns the new id if found.
@@ -647,68 +860,6 @@ impl EditorSession {
         render.sanitize();
         self.doc.render = render;
         Ok(())
-    }
-
-    /// Adds a vertex to the interactive graph and returns its ID.
-    pub fn add_graph_vertex(&mut self, x: f32, y: f32) -> u32 {
-        let id = self.doc.graph.next_id();
-        let letter = ((b'A' + ((id - 1) % 26) as u8) as char).to_string();
-        self.doc.graph.nodes.push(GraphVertex {
-            id,
-            label: letter,
-            x,
-            y,
-        });
-        if self.doc.graph.nodes.len() == 1 {
-            self.doc.graph.start = id;
-            self.doc.graph.goal = id;
-        } else {
-            self.doc.graph.goal = id;
-        }
-        id
-    }
-
-    /// Connects two graph vertices with an undirected weighted edge.
-    pub fn add_graph_edge(&mut self, from: u32, to: u32, weight: f32) {
-        if from == to {
-            return;
-        }
-        let exists = self
-            .doc
-            .graph
-            .edges
-            .iter()
-            .any(|e| (e.from == from && e.to == to) || (e.from == to && e.to == from));
-        if !exists {
-            self.doc.graph.edges.push(GraphEdge {
-                from,
-                to,
-                weight: weight.max(0.1),
-            });
-        }
-    }
-
-    /// Replaces graph settings/topology from JSON.
-    ///
-    /// # Errors
-    /// Returns an error if the JSON is invalid.
-    pub fn update_graph_json(&mut self, json: &str) -> Result<(), String> {
-        let mut graph: crate::scene::SceneGraph =
-            serde_json::from_str(json).map_err(|e| format!("invalid graph JSON: {e}"))?;
-        graph.sanitize();
-        self.doc.graph = graph;
-        Ok(())
-    }
-
-    /// Solves the active interactive graph.
-    #[must_use]
-    pub fn solve_graph(&self) -> GraphResult {
-        solve_graph(&self.doc.graph)
-    }
-
-    /// Loads the built-in 7-node sample graph.
-    pub fn load_sample_graph(&mut self) {
-        sample_graph(&mut self.doc);
     }
 
     /// Imports a URDF robot description into the active scene and rebuilds physics.
@@ -870,6 +1021,59 @@ impl EditorSession {
         out
     }
 
+    /// Packs live deformed tetrahedral wireframe edges for soft bodies plus rigid tet meshes:
+    /// `[ax, ay, az, bx, by, bz, ...]`.
+    #[must_use]
+    pub fn packed_tet_edges(&self) -> Vec<f32> {
+        let mut out = Vec::new();
+        let particles = &self.world.state.particles;
+        // 1. Live soft bodies (includes soft tet meshes & thin sheets).
+        for body in &self.world.state.soft_bodies {
+            let mut seen: HashSet<(usize, usize)> =
+                HashSet::with_capacity(body.mesh.tets.len() * 3);
+            const PAIRS: [(usize, usize); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+            for tet in &body.mesh.tets {
+                for (a_i, b_i) in PAIRS {
+                    let ga = body.global_index(tet[a_i]);
+                    let gb = body.global_index(tet[b_i]);
+                    let key = if ga < gb { (ga, gb) } else { (gb, ga) };
+                    if seen.insert(key) {
+                        let pa = particles[ga].x;
+                        let pb = particles[gb].x;
+                        out.extend_from_slice(&[pa[0], pa[1], pa[2], pb[0], pb[1], pb[2]]);
+                    }
+                }
+            }
+        }
+        // 2. Rigid tetrahedralized meshes (transformed by live rigid body pose).
+        for &(node_id, body_idx) in &self.bindings {
+            let Some(node) = self.doc.node(node_id) else {
+                continue;
+            };
+            let NodeKind::Mesh {
+                tet_vertices,
+                tets,
+                simulate_soft: false,
+                ..
+            } = &node.kind
+            else {
+                continue;
+            };
+            if tet_vertices.is_empty() || tets.is_empty() {
+                continue;
+            }
+            let Some(body) = self.world.state.rigid_bodies.get(body_idx) else {
+                continue;
+            };
+            let world_verts: Vec<[f32; 3]> = tet_vertices
+                .iter()
+                .map(|&v| transform_point(v, body.q, body.x))
+                .collect();
+            out.extend_from_slice(&tet_wireframe_edges(&world_verts, tets));
+        }
+        out
+    }
+
     /// Returns flat `[x, y, z, ...]` vertices for a mesh node.
     #[must_use]
     pub fn mesh_vertices(&self, id: u32) -> Vec<f32> {
@@ -906,6 +1110,23 @@ impl EditorSession {
                 energy += 0.5 * m * v2 + m * (-g) * b.x[1].max(0.0);
             }
         }
+        let mut tet_count = self
+            .world
+            .state
+            .soft_bodies
+            .iter()
+            .map(|b| b.mesh.tets.len())
+            .sum::<usize>();
+        for node in &self.doc.nodes {
+            if let NodeKind::Mesh {
+                tets,
+                simulate_soft: false,
+                ..
+            } = &node.kind
+            {
+                tet_count += tets.len();
+            }
+        }
         SessionStats {
             time: self.sim_time,
             steps: self.step_count,
@@ -913,12 +1134,36 @@ impl EditorSession {
             body_count: self.world.state.rigid_bodies.len(),
             particle_count: self.world.state.particles.len(),
             soft_count: self.world.state.soft_bodies.len(),
+            tet_count,
             joint_count: self.doc.joints.len() + self.world.integrator.positional_constraints.len(),
             energy,
             solver: self.doc.sim.solver.clone(),
             mode: self.doc.mode.clone(),
         }
     }
+}
+
+fn transform_point(v: [f32; 3], q: [f32; 4], t: [f32; 3]) -> [f32; 3] {
+    let [w, x, y, z] = q;
+    let ix = w * v[0] + y * v[2] - z * v[1];
+    let iy = w * v[1] + z * v[0] - x * v[2];
+    let iz = w * v[2] + x * v[1] - y * v[0];
+    let iw = -x * v[0] - y * v[1] - z * v[2];
+    [
+        ix * w + iw * -x + iy * -z - iz * -y + t[0],
+        iy * w + iw * -y + iz * -x - ix * -z + t[1],
+        iz * w + iw * -z + ix * -y - iy * -x + t[2],
+    ]
+}
+
+fn estimate_vertex_radius(verts: &[[f32; 3]], tets: &[[u32; 4]]) -> f32 {
+    if let Some(first) = tets.first() {
+        let a = verts[first[0] as usize];
+        let b = verts[first[1] as usize];
+        let dist = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+        return dist * 0.38;
+    }
+    0.05
 }
 
 fn apply_sim_settings(world: &mut PhysicsWorld, sim: &SimSettings) {

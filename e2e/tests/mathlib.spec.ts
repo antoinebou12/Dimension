@@ -105,3 +105,21 @@ test('the speed test measures 64-bit and 32-bit numbers', async ({ page }) => {
   await expect(text(page, 'out-large-matrix')).toContainText('CPU (f64)');
   await expect(text(page, 'out-large-matrix')).toContainText('CPU (f32)');
 });
+
+test('linear step-by-step walkthroughs advance cleanly', async ({ page }) => {
+  for (const [sec, id] of [
+    ['matrix', 'matmul'],
+    ['matrix-vector', 'matvec'],
+    ['lu', 'lu'],
+    ['cholesky', 'cholesky'],
+    ['qr', 'qr'],
+    ['svd', 'svd'],
+  ] as const) {
+    await page.goto(`/mathlib/linear/#sec-${sec}`);
+    const card = page.locator(`[data-stepper="${id}"]`);
+    await expect(card).toBeVisible();
+    await expect(card.locator('.stepper-count')).toContainText('Step 1 /');
+    await card.getByRole('button', { name: 'Next' }).click();
+    await expect(card.locator('.stepper-count')).toContainText('Step 2 /');
+  }
+});
