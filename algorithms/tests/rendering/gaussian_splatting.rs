@@ -1,11 +1,11 @@
 //! Gaussian splatting against random points and against a slow renderer without any shortcut.
 
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
 use algorithms::rendering::gaussian_splatting::{
     Blob, Camera, Renderer, Style, sort_by_depth, to_bytes,
 };
 use algorithms::rendering::splat_scene::island;
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
 
 const SIZE: [usize; 2] = [96, 64];
 

@@ -8,9 +8,9 @@ use algorithms::gradients::photometric::{
 };
 use algorithms::gradients::shading::{Material, SceneFit, UNKNOWNS, normals, picture};
 use algorithms::gradients::tape::Tape;
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
 use algorithms::rendering::vector::vec3;
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
 use std::f64::consts::TAU;
 use wasm_bindgen::prelude::*;
 

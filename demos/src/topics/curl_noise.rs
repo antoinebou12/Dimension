@@ -2,7 +2,7 @@
 
 use algorithms::fields::lines::contour;
 use algorithms::images::curl_noise::{Ball, Flow, PERIOD, Vector, advance};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 use wasm_bindgen::prelude::*;
 
 const SIZE: f64 = PERIOD as f64;

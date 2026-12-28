@@ -6,17 +6,29 @@
 use serde::{Deserialize, Serialize};
 
 /// Current scene schema version.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Complete editable scene document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SceneDoc {
+    /// Self-describing schema identifier for software and future AI agents.
+    #[serde(default = "default_schema")]
+    pub schema: String,
     /// Schema version.
     #[serde(default = "default_version")]
     pub v: u32,
     /// Human-readable scene title.
     #[serde(default = "default_scene_name")]
     pub name: String,
+    /// Descriptive summary explaining what the scene demonstrates.
+    #[serde(default)]
+    pub description: String,
+    /// Searchable tags describing algorithms and objects in this scene.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Project mode: `"3d"` (default) or `"2d"` (XY plane orthographic simulation).
+    #[serde(default = "default_mode")]
+    pub mode: String,
     /// Global simulation settings.
     #[serde(default)]
     pub sim: SimSettings,
@@ -31,6 +43,14 @@ pub struct SceneDoc {
     pub joints: Vec<SceneJoint>,
 }
 
+fn default_schema() -> String {
+    "dimension.studio.scene/v2".to_string()
+}
+
+fn default_mode() -> String {
+    "3d".to_string()
+}
+
 fn default_version() -> u32 {
     SCHEMA_VERSION
 }
@@ -42,8 +62,12 @@ fn default_scene_name() -> String {
 impl Default for SceneDoc {
     fn default() -> Self {
         Self {
+            schema: default_schema(),
             v: SCHEMA_VERSION,
             name: default_scene_name(),
+            description: String::new(),
+            tags: Vec::new(),
+            mode: default_mode(),
             sim: SimSettings::default(),
             render: RenderSettings::default(),
             nodes: Vec::new(),
@@ -78,6 +102,14 @@ impl SceneDoc {
         serde_json::to_string(self).map_err(|e| format!("failed to encode scene: {e}"))
     }
 
+    /// Serializes the document to readable indented JSON for `.dimension.json` export files.
+    ///
+    /// # Errors
+    /// Returns an error if serialization fails.
+    pub fn to_pretty_json(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(self).map_err(|e| format!("failed to encode scene: {e}"))
+    }
+
     /// Parses and sanitizes a scene document from JSON.
     ///
     /// # Errors
@@ -91,7 +123,11 @@ impl SceneDoc {
 
     /// Clamps numeric fields into safe ranges so imported or edited URLs cannot destabilize the solver.
     pub fn sanitize(&mut self) {
+        self.schema = default_schema();
         self.v = SCHEMA_VERSION;
+        if self.mode != "2d" {
+            self.mode = "3d".to_string();
+        }
         self.sim.sanitize();
         self.render.sanitize();
         for node in &mut self.nodes {
@@ -226,7 +262,7 @@ impl SimSettings {
 /// Global rendering and shading settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RenderSettings {
-    /// Shading mode: `"shaded"`, `"flat"`, `"wireframe"`, `"normals"`, or `"contacts"`.
+    /// Shading mode: `"shaded"`, `"flat"`, `"wireframe"`, `"normals"`, `"contacts"`, or `"tet-wireframe"`.
     #[serde(default = "default_render_algo")]
     pub algorithm: String,
     /// Show the ground reference grid.
@@ -241,6 +277,9 @@ pub struct RenderSettings {
     /// Draw linear velocity arrows on dynamic bodies.
     #[serde(default)]
     pub show_velocities: bool,
+    /// Draw interior tetrahedral wireframe edges over tetrahedralized meshes.
+    #[serde(default)]
+    pub show_tets: bool,
     /// Directional light azimuth angle in degrees.
     #[serde(default = "default_azimuth")]
     pub light_azimuth_deg: f32,
@@ -279,6 +318,7 @@ impl Default for RenderSettings {
             show_axes: true,
             show_shadows: true,
             show_velocities: false,
+            show_tets: false,
             light_azimuth_deg: default_azimuth(),
             light_elevation_deg: default_elevation(),
             ambient: default_ambient(),
@@ -292,7 +332,7 @@ impl RenderSettings {
     pub fn sanitize(&mut self) {
         if !matches!(
             self.algorithm.as_str(),
-            "shaded" | "flat" | "wireframe" | "normals" | "contacts"
+            "shaded" | "flat" | "wireframe" | "normals" | "contacts" | "tet-wireframe"
         ) {
             self.algorithm = default_render_algo();
         }
@@ -340,12 +380,67 @@ pub enum NodeKind {
         /// Total length along Y in meters.
         length: f32,
     },
-    /// Imported triangle mesh.
+    /// Imported or built-in editable triangle mesh with optional tetrahedralization.
     Mesh {
         /// Vertex positions in local space.
         vertices: Vec<[f32; 3]>,
         /// Triangle index triplets.
         indices: Vec<[u32; 3]>,
+        /// Tetrahedralized interior vertex positions in local space.
+        #[serde(default)]
+        tet_vertices: Vec<[f32; 3]>,
+        /// Tetrahedron vertex index quadruplets.
+        #[serde(default)]
+        tets: Vec<[u32; 4]>,
+        /// When true and `tets` is non-empty, simulate as a deformable FEM soft body.
+        #[serde(default)]
+        simulate_soft: bool,
+        /// Young's modulus stiffness in Pa for soft-body tetrahedral mode.
+        #[serde(default = "default_mesh_young")]
+        young: f32,
+        /// Poisson ratio in `[0, 0.48]` for soft-body tetrahedral mode.
+        #[serde(default = "default_mesh_poisson")]
+        poisson: f32,
+    },
+    /// Particle fluid block (`PhysicsWorld::add_fluid_box`).
+    Water {
+        /// Number of particles along X, Y, and Z.
+        count: [u32; 3],
+        /// Spacing between particles in meters.
+        spacing: f32,
+        /// Liquid density in kg/m³ (water is 1000).
+        density: f32,
+    },
+    /// Suspended anchor + bob connected by a damped Hookean spring (cuttable).
+    Spring {
+        /// Rest length in meters.
+        rest_length: f32,
+        /// Spring stiffness in N/m.
+        stiffness: f32,
+        /// Velocity damping.
+        damping: f32,
+        /// Radius of the suspended mass sphere.
+        bob_radius: f32,
+    },
+    /// Articulated chain of capsules linked by ball joints (cuttable).
+    Rod {
+        /// Number of rigid segments.
+        segments: u32,
+        /// Total length in meters.
+        length: f32,
+        /// Segment radius in meters.
+        radius: f32,
+    },
+    /// Thin deformable soft sheet backed by a tetrahedral mesh (cuttable with `cut_soft_body`).
+    Thin {
+        /// Cells along X.
+        cols: u32,
+        /// Cells along Y.
+        rows: u32,
+        /// Cell edge length in meters.
+        spacing: f32,
+        /// Young's modulus stiffness in Pa.
+        young: f32,
     },
 }
 
@@ -371,6 +466,12 @@ pub struct BodyPhysics {
 
 fn default_mass() -> f32 {
     1.0
+}
+fn default_mesh_young() -> f32 {
+    28_000.0
+}
+fn default_mesh_poisson() -> f32 {
+    0.32
 }
 
 impl Default for BodyPhysics {
@@ -421,9 +522,18 @@ pub struct SceneNode {
     /// Physics material properties.
     #[serde(default)]
     pub physics: BodyPhysics,
-    /// Optional import source label (`"urdf"`, `"usda"`, `"obj"`, `"stl"`).
+    /// Optional import source label (`"urdf"`, `"usda"`, `"obj"`, `"stl"`, `"builtin"`).
     #[serde(default)]
     pub source: Option<String>,
+    /// Semantic role descriptor for software and future AI agents (e.g. `"ramp"`, `"soft-specimen"`).
+    #[serde(default)]
+    pub role: String,
+    /// Searchable tags describing this node.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Friendly user note/comment attached to this object.
+    #[serde(default)]
+    pub comment: String,
 }
 
 fn default_scale() -> [f32; 3] {
@@ -454,6 +564,9 @@ impl SceneNode {
             metallic: 0.0,
             physics: BodyPhysics::default(),
             source: None,
+            role: String::new(),
+            tags: Vec::new(),
+            comment: String::new(),
         }
     }
 
@@ -515,7 +628,53 @@ impl SceneNode {
                     *y = 0.0;
                 }
             }
-            NodeKind::Group | NodeKind::Mesh { .. } => {}
+            NodeKind::Group => {}
+            NodeKind::Mesh { young, poisson, .. } => {
+                *young = sanitize_unit_range(*young, 1_000.0, 500_000.0, 28_000.0);
+                *poisson = sanitize_unit_range(*poisson, 0.0, 0.48, 0.32);
+            }
+            NodeKind::Water {
+                count,
+                spacing,
+                density,
+            } => {
+                for c in count {
+                    *c = (*c).clamp(1, 14);
+                }
+                *spacing = sanitize_unit_range(*spacing, 0.08, 0.45, 0.16);
+                *density = sanitize_unit_range(*density, 100.0, 4000.0, 1000.0);
+            }
+            NodeKind::Spring {
+                rest_length,
+                stiffness,
+                damping,
+                bob_radius,
+            } => {
+                *rest_length = sanitize_unit_range(*rest_length, 0.3, 5.0, 1.4);
+                *stiffness = sanitize_unit_range(*stiffness, 2.0, 400.0, 45.0);
+                *damping = sanitize_unit_range(*damping, 0.0, 20.0, 1.2);
+                *bob_radius = sanitize_unit_range(*bob_radius, 0.12, 1.0, 0.3);
+            }
+            NodeKind::Rod {
+                segments,
+                length,
+                radius,
+            } => {
+                *segments = (*segments).clamp(2, 12);
+                *length = sanitize_unit_range(*length, 0.6, 6.0, 2.4);
+                *radius = sanitize_unit_range(*radius, 0.05, 0.4, 0.1);
+            }
+            NodeKind::Thin {
+                cols,
+                rows,
+                spacing,
+                young,
+            } => {
+                *cols = (*cols).clamp(2, 10);
+                *rows = (*rows).clamp(2, 10);
+                *spacing = sanitize_unit_range(*spacing, 0.12, 0.6, 0.28);
+                *young = sanitize_unit_range(*young, 1_000.0, 200_000.0, 24_000.0);
+            }
         }
     }
 }

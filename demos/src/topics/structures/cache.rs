@@ -1,7 +1,7 @@
 //! Loops in a simulated cache and in real memory.
 
 use super::{unknown, within};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::cache::{self, Cache};
 use wasm_bindgen::prelude::*;
 

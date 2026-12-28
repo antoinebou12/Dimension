@@ -5,7 +5,7 @@ use algorithms::images::jpeg::{
     self, AVERAGE_CODES, ColorDetail, DETAIL_CODES, Symbol, ZIGZAG, quantization_tables,
 };
 use algorithms::images::{filters, picture};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Number of rows, if the image is not empty and all rows are complete.

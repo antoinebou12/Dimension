@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Optimization: Conjugate gradient</title>
+  <title>Solving equations: Conjugate gradient</title>
   <meta name="description" content="Walk to the bottom of a stretched bowl in two steps, and see why 100 unknowns can need only three, with the conjugate gradient method.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -13,7 +13,7 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Optimization: Conjugate gradient</h1>
+  <h1>Solving equations: Conjugate gradient</h1>
   <p class="subtitle">How do you walk downhill without a zigzag? <a href="../../index.html#solving">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
@@ -39,6 +39,8 @@
     <h2><span class="badge">3</span> The whole algorithm</h2>
     <p>The bowl is ½ <var>x</var>·<var>Ax</var> − <var>b</var>·<var>x</var>. At its bottom, the slope is zero, and that means <var>Ax</var> = <var>b</var>. So finding the bottom and solving the equations is the same thing. The matrix <var>A</var> must be symmetric, and the bowl must curve upwards in each direction.</p>
     <p>Start with <var>r</var> = <var>b</var> − <var>Ax</var>, which points straight downhill, and with <var>d</var> = <var>r</var>. Then repeat:</p>
+    <div class="math-box"><math display="block"><msub><mi>α</mi><mi>k</mi></msub><mo>=</mo><mfrac><mrow><msubsup><mi mathvariant="bold">r</mi><mi>k</mi><mo>⊤</mo></msubsup><msub><mi mathvariant="bold">r</mi><mi>k</mi></msub></mrow><mrow><msubsup><mi mathvariant="bold">d</mi><mi>k</mi><mo>⊤</mo></msubsup><mi mathvariant="bold">A</mi><msub><mi mathvariant="bold">d</mi><mi>k</mi></msub></mrow></mfrac><mo>,</mo><mspace width="1.2em"/><msub><mi mathvariant="bold">x</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi mathvariant="bold">x</mi><mi>k</mi></msub><mo>+</mo><msub><mi>α</mi><mi>k</mi></msub><msub><mi mathvariant="bold">d</mi><mi>k</mi></msub><mo>,</mo><mspace width="1.2em"/><msub><mi mathvariant="bold">r</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi mathvariant="bold">r</mi><mi>k</mi></msub><mo>−</mo><msub><mi>α</mi><mi>k</mi></msub><mi mathvariant="bold">A</mi><msub><mi mathvariant="bold">d</mi><mi>k</mi></msub></math></div>
+    <div class="math-box"><math display="block"><msub><mi>β</mi><mi>k</mi></msub><mo>=</mo><mfrac><mrow><msubsup><mi mathvariant="bold">r</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow><mo>⊤</mo></msubsup><msub><mi mathvariant="bold">r</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><mrow><msubsup><mi mathvariant="bold">r</mi><mi>k</mi><mo>⊤</mo></msubsup><msub><mi mathvariant="bold">r</mi><mi>k</mi></msub></mrow></mfrac><mo>,</mo><mspace width="1.2em"/><msub><mi mathvariant="bold">d</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi mathvariant="bold">r</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>β</mi><mi>k</mi></msub><msub><mi mathvariant="bold">d</mi><mi>k</mi></msub></math></div>
     <div class="formulas explained">
       <div class="formula"><var>α</var> = <var>r</var>·<var>r</var> / <var>d</var>·<var>Ad</var></div>
       <div>How far it is to the lowest point along <var>d</var>.</div>
@@ -51,7 +53,7 @@
     </div>
     <p>Only four lists of numbers are needed, and one multiplication with <var>A</var> per step. The code never asks for the matrix, only for a function that multiplies with it. So <var>A</var> can stand for a <a href="../diffusion/">hot plate</a> with a million cells, where each row has only five numbers that are not zero.</p>
     <p>After <var>k</var> steps, the height above the bottom is at most this part of the first one, where <var>κ</var> is the largest curvature divided by the smallest:</p>
-    <div class="formulas"><div class="formula">4 · ((√<var>κ</var> − 1) / (√<var>κ</var> + 1))<sup>2<var>k</var></sup></div></div>
+    <div class="math-box"><math display="block"><msub><mrow><mo>‖</mo><msub><mi mathvariant="bold">e</mi><mi>k</mi></msub><mo>‖</mo></mrow><mi mathvariant="bold">A</mi></msub><mo>≤</mo><mn>2</mn><msup><mrow><mo>(</mo><mfrac><mrow><msqrt><mi>κ</mi></msqrt><mo>−</mo><mn>1</mn></mrow><mrow><msqrt><mi>κ</mi></msqrt><mo>+</mo><mn>1</mn></mrow></mfrac><mo>)</mo></mrow><mi>k</mi></msup><msub><mrow><mo>‖</mo><msub><mi mathvariant="bold">e</mi><mn>0</mn></msub><mo>‖</mo></mrow><mi mathvariant="bold">A</mi></msub></math></div>
     <p>For walking downhill, the same formula has <var>κ</var> in place of √<var>κ</var>, and no 4. If the bowl is 100 times steeper in one direction than in another, walking downhill needs about ten times as many steps for the same promise. The gray line in the chart is a slightly sharper form of this promise.</p>
     <p>On paper, the method is exact after as many steps as there are unknowns. A computer rounds, so the directions slowly lose their right angles. In practice, one just keeps going until the error is small.</p>
   </section>

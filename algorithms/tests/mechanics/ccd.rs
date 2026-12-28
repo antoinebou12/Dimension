@@ -1,7 +1,7 @@
 use algorithms::mechanics::ccd::{
     Ball, Balls, TurningBox, Vec2, Way, advance_box, ball_wall_hit, point_edge_hit,
 };
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 fn distance(p: Vec2, [a, b]: [Vec2; 2]) -> f64 {
     let edge = [b[0] - a[0], b[1] - a[1]];

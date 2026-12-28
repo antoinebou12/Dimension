@@ -2,7 +2,7 @@ use algorithms::distributed::blockchain::*;
 use algorithms::distributed::forks::MiningRace;
 use algorithms::distributed::merkle::*;
 use algorithms::distributed::sha256::hex;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 /// The first Bitcoin block, from January 2009. Every node has these 80 bytes.
 const FIRST: &str = "01000000\

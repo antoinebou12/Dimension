@@ -20,6 +20,12 @@ pub fn kind(name: &str) -> Result<NoiseKind, String> {
         "wood" => NoiseKind::Wood,
         "blocks" => NoiseKind::Blocks,
         "stripes" => NoiseKind::Stripes,
+        "voronoi-smooth" => NoiseKind::VoronoiSmooth,
+        "caustics" => NoiseKind::Caustics,
+        "curl" => NoiseKind::Curl,
+        "alligator" => NoiseKind::Alligator,
+        "hex" => NoiseKind::HexCells,
+        "tileable" => NoiseKind::Tileable,
         _ => return Err(format!("no noise is called {name}")),
     })
 }

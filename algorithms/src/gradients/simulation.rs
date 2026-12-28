@@ -14,8 +14,8 @@
 
 use super::tape::{Tape, Var};
 use crate::linear::solve_in_place;
-use crate::more_statistic::Pcg32;
-use crate::more_statistic::distributions::{normal, normal_density};
+use crate::statistic::Pcg32;
+use crate::statistic::distributions::{normal, normal_density};
 use std::f64::consts::PI;
 
 /// Pull of the earth in m/s².

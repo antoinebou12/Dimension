@@ -1,6 +1,6 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::kernels::{Kernel, Shape};
 use algorithms::simulation::particle_fluid::*;
+use algorithms::statistic::Pcg32;
 
 const FRAME: f32 = 1.0 / 60.0;
 const SPACING: f32 = 0.05;

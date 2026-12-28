@@ -1,8 +1,8 @@
 //! Bindings of `algorithms::shapes::delaunay` for the page about Delaunay triangles.
 
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::delaunay::{Triangulation, angles, area_and_middle, circle, even_out};
 use algorithms::shapes::predicates::{in_circle, turn};
+use algorithms::statistic::random::Pcg32;
 use std::collections::HashMap;
 use std::f64::consts::PI;
 use wasm_bindgen::prelude::*;

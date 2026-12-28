@@ -1,7 +1,7 @@
 //! A B+ tree with small pages to look at, and a large one to compare with a binary tree.
 
 use super::within;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::b_plus_tree::{BPlusTree, Page};
 use algorithms::structures::search_tree::SearchTree;
 use wasm_bindgen::prelude::*;

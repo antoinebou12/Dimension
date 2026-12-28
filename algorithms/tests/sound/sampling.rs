@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::sound::sampling::*;
+use algorithms::statistic::Pcg32;
 
 #[test]
 fn a_tone_and_its_alias_have_the_same_samples() {

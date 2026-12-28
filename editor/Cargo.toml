@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 algorithms = { path = "../algorithms" }
+geometry = { path = "../geometry" }
 parse = { path = "../parse", features = ["obj", "stl", "xml", "json"] }
 physics = { path = "../physics" }
 serde = { version = "1", features = ["derive"] }

@@ -13,7 +13,7 @@
 //! Good But Not Linear Set Union Algorithm*, 1975, for [`Groups`].
 
 use super::Soon;
-use crate::more_statistic::random::Pcg32;
+use crate::statistic::random::Pcg32;
 use std::collections::BinaryHeap;
 
 /// A link between two places, in both directions.

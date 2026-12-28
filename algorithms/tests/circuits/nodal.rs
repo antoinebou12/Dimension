@@ -1,7 +1,7 @@
 use algorithms::circuits::nodal::Kind::*;
 use algorithms::circuits::nodal::Rule::*;
 use algorithms::circuits::nodal::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 fn settled(parts: Vec<Part>) -> Circuit {
     let mut circuit = Circuit::new(parts).unwrap();

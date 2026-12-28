@@ -17,7 +17,7 @@
 //!   Econometrica, 2000, and T. Neller and M. Lanctot, "An Introduction to Counterfactual Regret
 //!   Minimization", 2013, for learning from regret.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 use std::error::Error;
 use std::fmt;
 

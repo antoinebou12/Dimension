@@ -1,5 +1,5 @@
 use algorithms::mechanics::truss::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9 * (1.0 + a.abs().max(b.abs()))

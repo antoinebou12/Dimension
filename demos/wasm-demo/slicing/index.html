@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: 3D printing slicers (FDM and resin)</title>
+  <meta name="description" content="How a 3D model becomes printer layers: FDM walls, clipped infill, overhangs and G-code alongside resin MSLA exposure masks, floating islands and suction cups.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: 3D printing slicers</h1>
+  <p class="subtitle">How does a 3D mesh turn into layers of plastic or cured resin? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Filament (FDM)</div>
+    <h2><span class="badge">1</span> Contours, walls, infill and overhangs</h2>
+    <p>An FDM printer draws each horizontal slice one bead at a time. The slicer cuts every triangle against a height plane <code>z</code>, stitches the segments into closed outer shells and inner holes, offsets concentric perimeter walls inward, fills the interior with a clipped pattern such as a gyroid, and warns where downward faces exceed the overhang limit.</p>
+    <p>Move the layer slider, switch infill patterns, or tilt the part to watch the 3D cut plane, the 2D toolpath, and the generated G-code update together.</p>
+    <div class="demo" data-demo="slicing-fdm"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Resin (SLA / MSLA)</div>
+    <h2><span class="badge">2</span> Exposure masks, islands and suction cups</h2>
+    <p>A resin printer flashes an entire layer at once through an LCD mask, so every pixel is either cured or dark (with optional anti-aliasing along curved borders). Instead of nozzle paths, the slicer must compare each layer with the layer underneath to catch <strong>floating islands</strong> (resin cured in mid-air with no support) and <strong>suction cups</strong> (hollow pockets sealed against the build plate that pull vacuum on the vat film).</p>
+    <p>Select <em>Hollow cup</em> upright to see a sealed suction cup across most layers, then press <em>Tilt 38 deg (fix print)</em> to watch the cavity vent to open air and the peak peel force drop.</p>
+    <div class="demo" data-demo="slicing-resin"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two printers, two slicing pipelines</h2>
+    <div class="formulas explained">
+      <div><code>t = (z - z0) / (z1 - z0)</code></div><div>plane-edge intersection along every triangle that crosses height <code>z</code></div>
+      <div><code>n_in = (-dy, dx) / len</code></div><div>inward normal used to offset each perimeter wall away from the outer boundary</div>
+      <div><code>sin(x)cos(y) + sin(y)cos(z) + sin(z)cos(x) = 0</code></div><div>implicit gyroid minimal surface sliced with 2D marching squares</div>
+      <div><code>n.z &lt; -cos(angle)</code></div><div>overhang test flagging downward-facing triangles steeper than the limit</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Loop stitching and orientation</h3>
+        <p>Each intersected triangle contributes one segment directed so the solid stays on its left. Welding matching endpoints produces counter-clockwise outer shells (positive signed area) and clockwise holes (negative area). A tiny vertical offset <code>z + 1.37e-5</code> avoids landing directly on flat vertices.</p>
+      </div>
+      <div>
+        <h3>Islands in bottom-up resin</h3>
+        <p>A 4-connected component of lit pixels on layer <code>k &gt; 0</code> that touches zero lit pixels (within a 1-pixel margin) on layer <code>k - 1</code> stays stuck to the vat film instead of lifting with the part. The slicer flags it in red and places a support touch-point at its centroid.</p>
+      </div>
+      <div>
+        <h3>Why tilting fixes suction</h3>
+        <p>Tracking which empty pixels connect to the outside resin vat from layer 0 upward reveals sealed pockets trapped against the build plate. Tilting an inverted cup by 35 to 45 degrees opens the rim to the air on the earliest cavity layers, eliminating suction and flattening sharp peel-force spikes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::shapes::slicing</code> with <code>build_part</code>, <code>rotate_and_ground</code>, <code>slice_contours</code>, <code>slice_fdm</code>, <code>slice_resin_stack</code> and <code>resin_profile</code>. Pure Rust with zero external dependencies.</p>
+    <ul class="sources">
+      <li>E. Guennebaud et al., <a href="https://en.wikipedia.org/wiki/Slicer_(3D_printing)">3D printing slicer fundamentals</a>: contour extraction, perimeters, infill and support generation</li>
+      <li>A. H. Schoen, <a href="https://ntrs.nasa.gov/citations/19700020472">Infinite periodic minimal surfaces without self-intersections</a>, NASA TN D-5541, 1970, for the gyroid infill equation</li>
+      <li>Prusa Research, <a href="https://help.prusa3d.com/article/suction-cups_112405">Suction cups and hollowing in SLA/MSLA printing</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

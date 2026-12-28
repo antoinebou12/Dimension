@@ -1,7 +1,7 @@
 //! Searching for a word, step by step.
 
 use super::{unknown, within};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::string_search::{self, Method, Step};
 use wasm_bindgen::prelude::*;
 

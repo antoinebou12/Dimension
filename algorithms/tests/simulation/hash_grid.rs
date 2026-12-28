@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::hash_grid::HashGrid;
+use algorithms::statistic::Pcg32;
 
 fn distance([a, b]: [[f32; 3]; 2]) -> f32 {
     let d = [0, 1, 2].map(|k| a[k] - b[k]);

@@ -1,7 +1,7 @@
 use algorithms::learning::cart_pole::CartPole;
 use algorithms::linear::solve_in_place;
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::trajectory::{Plan, Round, Task, curve, flight, swing_up, toll};
+use algorithms::statistic::Pcg32;
 use std::f64::consts::PI;
 
 /// Steps of the linear problems.

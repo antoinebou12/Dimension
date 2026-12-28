@@ -1,6 +1,6 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::robots::models;
 use algorithms::robots::xml::parse;
+use algorithms::statistic::Pcg32;
 
 #[test]
 fn reads_attributes_children_and_lines() {

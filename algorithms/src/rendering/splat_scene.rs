@@ -7,8 +7,8 @@
 
 use super::gaussian_splatting::Blob;
 use super::vector::{Vec3, vec3};
-use crate::more_statistic::Pcg32;
-use crate::more_statistic::distributions::normal;
+use crate::statistic::Pcg32;
+use crate::statistic::distributions::normal;
 use std::f64::consts::TAU;
 
 const UP: Vec3 = vec3(0.0, 1.0, 0.0);

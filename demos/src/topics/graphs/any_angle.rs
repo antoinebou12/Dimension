@@ -1,7 +1,7 @@
 //! Bindings of `algorithms::graphs::any_angle`.
 
 use algorithms::graphs::any_angle::{Method, Search, Step, Walls};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Walls to draw, and the last search between them.

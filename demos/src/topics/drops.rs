@@ -1,7 +1,7 @@
 //! Bindings of `algorithms::simulation::drops` for the page about small drops.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::drops::{Drops, balance, phases, pressure};
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Densities of vapor and water side by side, or nothing if they mix.

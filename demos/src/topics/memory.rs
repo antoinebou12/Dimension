@@ -1,8 +1,8 @@
-//! Bindings of `algorithms::more_statistic::memory` for the page about choices with a memory.
+//! Bindings of `algorithms::statistic::memory` for the page about choices with a memory.
 
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::markov::MarkovChain;
-use algorithms::more_statistic::memory::{Counts, Guesser};
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::markov::MarkovChain;
+use algorithms::statistic::memory::{Counts, Guesser};
 use wasm_bindgen::prelude::*;
 
 /// Someone presses one of two buttons, and the computer guesses which one.

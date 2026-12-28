@@ -1,5 +1,5 @@
 use algorithms::images::filters::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 fn random_image(count: usize, random: &mut Pcg32) -> Vec<f32> {
     (0..count).map(|_| random.below(256) as f32).collect()

@@ -1,6 +1,6 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::rendering::path_tracing::*;
 use algorithms::rendering::vector::{Vec3, vec3};
+use algorithms::statistic::Pcg32;
 use std::f64::consts::PI;
 
 const BOTH: [bool; 2] = [true, false];

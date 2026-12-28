@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Normal, roughness, height, fusion ORM and POM</title>
+  <meta name="description" content="How diffuse, normal, roughness, height and packed fusion ORM maps combine with Parallax Occlusion Mapping (POM) to give a flat 2-triangle quad deep rugged relief.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Normal, ORM and POM</h1>
+  <p class="subtitle">How can two flat triangles look deeply carved using only textures? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Textures in action</div>
+    <h2><span class="badge">1</span> Stack each map onto a flat quad</h2>
+    <p>The surface below is always a single flat rectangle made of two triangles. Switch modes from left to right to layer in the <strong>normal map</strong> (fake slopes), the <strong>roughness and AO channels</strong> from the packed <strong>fusion (ORM) map</strong>, <strong>simple parallax</strong> (one UV nudge), <strong>Parallax Occlusion Mapping (POM)</strong> (multi-layer raymarch), and finally <strong>self-shadowing</strong>.</p>
+    <p>Drag on the slab to orbit the camera angle and watch deep mortar cracks and bark furrows properly hide behind raised ridges at grazing angles. Click any map tile underneath to inspect it up close.</p>
+    <div class="demo" data-demo="surface-maps"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Inside the raymarch</div>
+    <h2><span class="badge">2</span> How POM finds the hidden point</h2>
+    <p>Simple parallax guesses the shifted UV coordinate using only the height directly under the entry point. When the surface drops sharply, that single guess overshoots into empty air. POM splits the relief band into discrete horizontal layers, walks along the tangent-space view ray until it dips below the height field, and linearly interpolates between the previous sample above the surface and the first sample below it.</p>
+    <div class="demo" data-demo="pom-diagram"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How each map works</div>
+    <h2><span class="badge">3</span> Five textures that work as one</h2>
+    <div class="formulas explained">
+      <div><code>n_t = normalize(-dh/du * s, -dh/dv * s, 1)</code></div><div>tangent-space normal computed from height slopes and packed into RGB <code>0.5 * n + 0.5</code></div>
+      <div><code>alpha = roughness^2</code></div><div>GGX microfacet spread: worn stone tops stay shiny (low roughness), dust and crevices scatter widely</div>
+      <div><code>ORM = (AO, Roughness, Height)</code></div><div>fusion map packing three grayscale channels into one RGB texture to save memory and texture fetches</div>
+      <div><code>delta_uv = (V_t.xy / V_t.z) * depth / N</code></div><div>per-layer UV step along the view ray during POM raymarching</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Normal &amp; roughness maps</h3>
+        <p>A normal map tilts the surface direction per pixel so light reacts to bumps that are not in the geometry. Pairing it with a roughness map makes raised cobblestones catch crisp specular glints while gritty mortar stays matte.</p>
+      </div>
+      <div>
+        <h3>Height &amp; fusion (ORM) maps</h3>
+        <p>A height map stores elevation from <code>0</code> (deepest crack) to <code>1</code> (highest peak). Engines pack cavity ambient occlusion (R), roughness (G), and height or metalness (B) into one <em>fusion map</em> so a shader reads all three values in a single texture lookup.</p>
+      </div>
+      <div>
+        <h3>POM &amp; self-shadowing</h3>
+        <p>POM marches the view ray through the height map so nearby peaks occlude distant cracks, creating real depth parallax without extra vertices. A second short raymarch toward the light casts soft shadows inside crevices. Its silhouette along the outer quad edge stays flat because the underlying mesh really is flat.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::surface_maps</code> with <code>generate_maps</code>, <code>normals_from_height</code>, <code>render_pom_view</code> and <code>trace_pom_ray</code>. Reuses <code>algorithms::images::noise::tileable_fbm</code> and <code>algorithms::rendering::microfacet</code> with zero external dependencies.</p>
+    <ul class="sources">
+      <li>N. Tatarchuk, <a href="https://advances.realtimerendering.com/">Practical Parallax Occlusion Mapping with Approximate Soft Shadows for Detailed Surface Rendering</a>, I3D 2006</li>
+      <li>T. Kaneko et al., <a href="https://en.wikipedia.org/wiki/Parallax_mapping">Detailed Shape Representation with Parallax Mapping</a>, 2001</li>
+      <li>B. Burley, <a href="https://media.disneyanimation.com/uploads/production/publication_asset/48/asset/s2012_pbs_disney_brdf_notes_v3.pdf">Physically based shading at Disney</a>, 2012</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

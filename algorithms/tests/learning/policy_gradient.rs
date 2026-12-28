@@ -4,7 +4,7 @@ use algorithms::learning::policy_gradient::{
     FORCE, Method, Settings, Step, TIME, Task, Training, advantages, chance_right, gain,
     mean_reward, senses,
 };
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 fn step(reward: f32, worth: f32, ahead: f32, last: bool) -> Step {
     Step {

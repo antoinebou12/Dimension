@@ -10,7 +10,7 @@
 //! The formulas are those of Bishop, *Pattern Recognition and Machine Learning*, 2006, chapter 9.
 
 use super::kmeans::{BadInput, LARGEST, check, kmeans};
-use crate::more_statistic::{Pcg32, distributions::normal};
+use crate::statistic::{Pcg32, distributions::normal};
 use std::f64::consts::TAU;
 use std::fmt;
 
@@ -33,7 +33,7 @@ pub const GROWTH: f64 = 1e-7;
 /// # Examples
 ///
 /// ```
-/// use algorithms::more_statistic::Pcg32;
+/// use algorithms::statistic::Pcg32;
 /// use algorithms::clustering::mixture::fit;
 ///
 /// let points = [0.0, 1.0, 2.0, 10.0, 12.0];

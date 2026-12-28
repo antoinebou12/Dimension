@@ -105,3 +105,35 @@ test('the speed test measures 64-bit and 32-bit numbers', async ({ page }) => {
   await expect(text(page, 'out-large-matrix')).toContainText('CPU (f64)');
   await expect(text(page, 'out-large-matrix')).toContainText('CPU (f32)');
 });
+
+test('linear step-by-step walkthroughs advance cleanly', async ({ page }) => {
+  for (const [sec, id] of [
+    ['matrix', 'matmul'],
+    ['matrix-vector', 'matvec'],
+    ['lu', 'lu'],
+    ['cholesky', 'cholesky'],
+    ['qr', 'qr'],
+    ['svd', 'svd'],
+  ] as const) {
+    await page.goto(`/mathlib/linear/#sec-${sec}`);
+    const card = page.locator(`[data-stepper="${id}"]`);
+    await expect(card).toBeVisible();
+    await expect(card.locator('.stepper-count')).toContainText('Step 1 /');
+    await card.getByRole('button', { name: 'Next' }).click();
+    await expect(card.locator('.stepper-count')).toContainText('Step 2 /');
+  }
+});
+
+test('transforms page runs FFT, DCT-II, multi-level Haar, and db4 reconstruction', async ({ page }) => {
+  await page.goto('/mathlib/transforms/', { waitUntil: 'networkidle' });
+  await expect(text(page, 'out-transforms')).toContainText('FFT-64');
+  for (const [label, expected] of [
+    ['DCT-II', 'DCT-II'],
+    ['Haar (Multi-level)', 'Haar (3 levels)'],
+    ['Daubechies-4 (db4)', 'Daubechies-4'],
+  ] as const) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await expect(text(page, 'out-transforms')).toContainText(expected);
+    await expect(text(page, 'out-transforms')).toContainText('SNR');
+  }
+});

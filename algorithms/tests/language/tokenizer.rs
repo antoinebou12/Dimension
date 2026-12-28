@@ -1,5 +1,5 @@
 use algorithms::language::tokenizer::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 /// Joins one pair everywhere, from left to right.
 fn join(tokens: &[u32], pair: Pair, token: u32) -> Vec<u32> {

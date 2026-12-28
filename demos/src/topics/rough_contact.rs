@@ -3,7 +3,7 @@
 //! Lengths are in micrometers, pressures in MPa, and forces in millionths of a newton (µN).
 
 use algorithms::mechanics::rough_contact::{Grid, RoughSurface, Theory, Tip};
-use algorithms::more_statistic::{Pcg32, distributions::normal_density};
+use algorithms::statistic::{Pcg32, distributions::normal_density};
 use wasm_bindgen::prelude::*;
 
 /// Rubber with a Young's modulus of 3 MPa, on glass. The tips are as round as a ball of 10 µm.

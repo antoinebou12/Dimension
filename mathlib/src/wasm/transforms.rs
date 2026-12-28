@@ -3,8 +3,9 @@
 use wasm_bindgen::prelude::*;
 
 use crate::transforms::{
-    apply_window, blackman, conv_1d, conv_1d_same, dct2_forward, dct2_inverse, dwt_haar_forward,
-    dwt_haar_inverse, fft_forward_real, fft_inverse, hamming, hann, tukey,
+    apply_window, blackman, conv_1d, conv_1d_same, dct2_forward, dct2_inverse, dwt_db4_forward,
+    dwt_db4_inverse, dwt_haar_forward, dwt_haar_inverse, dwt_haar_multilevel_forward,
+    dwt_haar_multilevel_inverse, fft_forward_real, fft_inverse, hamming, hann, tukey,
 };
 
 /// Forward real FFT. Input length must be power of 2.
@@ -56,6 +57,30 @@ pub fn dwt_haar_forward_wasm(signal: &[f64]) -> Vec<f64> {
 #[wasm_bindgen(js_name = dwtHaarInverse)]
 pub fn dwt_haar_inverse_wasm(coeffs: &[f64]) -> Vec<f64> {
     dwt_haar_inverse(coeffs)
+}
+
+/// Multi-level Haar DWT forward.
+#[wasm_bindgen(js_name = dwtHaarMultilevelForward)]
+pub fn dwt_haar_multilevel_forward_wasm(signal: &[f64], levels: usize) -> Vec<f64> {
+    dwt_haar_multilevel_forward(signal, levels)
+}
+
+/// Multi-level Haar DWT inverse.
+#[wasm_bindgen(js_name = dwtHaarMultilevelInverse)]
+pub fn dwt_haar_multilevel_inverse_wasm(coeffs: &[f64], levels: usize) -> Vec<f64> {
+    dwt_haar_multilevel_inverse(coeffs, levels)
+}
+
+/// Daubechies-4 (db4) forward wavelet transform.
+#[wasm_bindgen(js_name = dwtDb4Forward)]
+pub fn dwt_db4_forward_wasm(signal: &[f64]) -> Vec<f64> {
+    dwt_db4_forward(signal)
+}
+
+/// Daubechies-4 (db4) inverse wavelet transform.
+#[wasm_bindgen(js_name = dwtDb4Inverse)]
+pub fn dwt_db4_inverse_wasm(coeffs: &[f64]) -> Vec<f64> {
+    dwt_db4_inverse(coeffs)
 }
 
 /// 1D convolution (full).

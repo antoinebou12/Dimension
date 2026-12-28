@@ -1,5 +1,5 @@
 use algorithms::mechanics::dem::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 const R: f64 = 0.01;
 

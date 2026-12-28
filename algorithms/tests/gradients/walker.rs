@@ -1,5 +1,5 @@
 use algorithms::gradients::walker::{Creature, Luck, State, Training, middle};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 fn creatures() -> [Creature; 2] {
     [Creature::four_legs(), Creature::worm()]

@@ -4,7 +4,7 @@ use algorithms::language::word_vectors::{
     SkipGram, compare, cosine, count_neighbors, make_unit, nearest, positive_mutual_information,
     project, widest_view,
 };
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Groups of words that can take each other's place in a sentence.

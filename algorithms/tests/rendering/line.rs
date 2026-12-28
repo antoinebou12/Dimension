@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::rendering::line::draw_line;
+use algorithms::statistic::Pcg32;
 
 fn pixels(from: [i32; 2], to: [i32; 2]) -> Vec<[i32; 2]> {
     let mut out = Vec::new();

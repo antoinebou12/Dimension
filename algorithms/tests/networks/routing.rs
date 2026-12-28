@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::networks::routing::*;
+use algorithms::statistic::Pcg32;
 use std::collections::HashMap;
 
 #[test]

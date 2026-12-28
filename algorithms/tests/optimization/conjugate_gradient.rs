@@ -1,7 +1,7 @@
 use algorithms::linear::solve_in_place;
-use algorithms::more_statistic::distributions::normal;
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::optimization::conjugate_gradient::*;
+use algorithms::statistic::distributions::normal;
+use algorithms::statistic::random::Pcg32;
 
 /// `A x` for a table that is stored row by row.
 fn times(table: &[f64]) -> impl Fn(&[f64], &mut [f64]) + Copy {

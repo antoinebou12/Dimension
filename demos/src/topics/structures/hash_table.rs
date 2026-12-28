@@ -1,7 +1,7 @@
 //! Hash tables, Bloom filters, and how well a hash mixes the bits.
 
 use super::{unknown, within};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::bloom_filter::BloomFilter;
 use algorithms::structures::hash_table::{HashTable, Probing, Step};
 use algorithms::structures::hashing;

@@ -12,12 +12,12 @@ mod learning;
 mod linear;
 mod mechanics;
 mod meshes;
-mod more_statistic;
 mod networks;
 mod numerical;
 mod rendering;
 mod simulation;
 mod sound;
+mod statistic;
 mod structures;
 
 use pyo3::prelude::*;
@@ -47,8 +47,6 @@ mod dimension {
     #[pymodule_export]
     use meshes::meshes;
     #[pymodule_export]
-    use more_statistic::more_statistic;
-    #[pymodule_export]
     use networks::networks;
     #[pymodule_export]
     use numerical::numerical;
@@ -58,6 +56,8 @@ mod dimension {
     use simulation::simulation;
     #[pymodule_export]
     use sound::sound;
+    #[pymodule_export]
+    use statistic::statistic;
     #[pymodule_export]
     use structures::structures;
 

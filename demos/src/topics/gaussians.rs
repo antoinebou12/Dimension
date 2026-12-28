@@ -1,17 +1,15 @@
 //! Gaussians: the bell curve and its ellipse, and pictures made of soft blobs.
 
 use algorithms::images::picture::lighthouse;
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::{normal, normal_cdf};
-use algorithms::more_statistic::gaussian::{
-    Ellipse, Gaussian, PinBoard, share_inside, share_within,
-};
-use algorithms::more_statistic::statistics::Summary;
 use algorithms::rendering::gaussian_splatting::{
     Blob, Camera, Renderer, Splat, Style, sort_by_depth, to_bytes,
 };
 use algorithms::rendering::splat_fitting::{Fitter, Patch};
 use algorithms::rendering::splat_scene::island;
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::{normal, normal_cdf};
+use algorithms::statistic::gaussian::{Ellipse, Gaussian, PinBoard, share_inside, share_within};
+use algorithms::statistic::statistics::Summary;
 use wasm_bindgen::prelude::*;
 
 fn text(error: impl std::fmt::Display) -> String {

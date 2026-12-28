@@ -1,9 +1,9 @@
 use algorithms::linear::solve_in_place;
-use algorithms::more_statistic::Pcg32;
 use algorithms::robots::dynamics::{EARTH, Mechanism};
 use algorithms::robots::models;
 use algorithms::robots::pose::Pose;
 use algorithms::robots::urdf::{Inertial, Joint, Kind, Link, Robot};
+use algorithms::statistic::Pcg32;
 
 /// A chain, a comb or a bush out of random links and joints.
 fn random_robot(random: &mut Pcg32, joints: usize) -> Robot {

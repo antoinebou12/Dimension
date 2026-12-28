@@ -1,6 +1,6 @@
 use algorithms::graphs::Graph;
 use algorithms::graphs::road_maps::{Highways, Trip, dijkstra, from_both_sides};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 /// Streets of a town: a grid with random lengths, some one-way streets and a few holes.
 fn town(random: &mut Pcg32, width: usize, height: usize) -> Graph {

@@ -1,7 +1,7 @@
 use algorithms::images::tiles::{
     Order, Patterns, Rules, Step, Tile, Wave, fill, land, roads, roads_and_rivers, village,
 };
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use std::collections::BTreeSet;
 
 /// Fails if two neighbors do not fit together.

@@ -3,7 +3,7 @@
 use algorithms::graphs::Graph;
 use algorithms::graphs::communities::{karate_club, louvain_watched, modularity};
 use algorithms::graphs::layout::Layout;
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// People who know each other, and where to draw them.

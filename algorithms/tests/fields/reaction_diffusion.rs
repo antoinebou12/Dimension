@@ -1,5 +1,5 @@
 use algorithms::fields::reaction_diffusion::{Dish, Settings, even_mixes, growth};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 /// Settings where drops divide like cells.
 const CELLS: Settings = Settings {

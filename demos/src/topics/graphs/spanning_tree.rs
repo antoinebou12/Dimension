@@ -5,7 +5,7 @@ use algorithms::graphs::road_maps::dijkstra;
 use algorithms::graphs::spanning_tree::{
     Edge, clusters, kruskal, kruskal_watched, prim, random_grid,
 };
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Places, and all links between them.

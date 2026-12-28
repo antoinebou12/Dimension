@@ -1,6 +1,6 @@
-use algorithms::more_statistic::distributions::normal;
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::optimization::proximal::*;
+use algorithms::statistic::distributions::normal;
+use algorithms::statistic::random::Pcg32;
 
 /// Measurements that only 3 of 40 columns explain, with a bit of noise.
 fn few_causes(rows: usize) -> (Fit, Vec<f64>) {

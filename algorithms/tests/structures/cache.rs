@@ -1,4 +1,4 @@
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::cache::*;
 
 /// Each set as a list of lines, with the last used one at the end.

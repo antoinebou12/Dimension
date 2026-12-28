@@ -134,19 +134,19 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Heat and Poisson: conjugate gradients, multigrid, photo montage | [`diffusion`](src/fields/diffusion.rs), [`multigrid`](src/fields/multigrid.rs), [`blending`](src/fields/blending.rs) | [diffusion](https://antoinebou12.github.io/Dimension/demos/diffusion/) |
 | Spots and stripes from two substances (Gray and Scott, Turing) | [`reaction_diffusion`](src/fields/reaction_diffusion.rs) | [reaction-diffusion](https://antoinebou12.github.io/Dimension/demos/reaction-diffusion/) |
 
-**Chance** (`more_statistic`)
+**Chance** (`statistic`)
 
 | Algorithm | Code | Page |
 |---|---|---|
-| Intervals, t-test, line fit | [`statistics`](src/more_statistic/statistics.rs), [`distributions`](src/more_statistic/distributions.rs) | [statistics](https://antoinebou12.github.io/Dimension/demos/statistics/) |
-| The bell curve in one, two and three dimensions | [`gaussian`](src/more_statistic/gaussian.rs) | [gaussian](https://antoinebou12.github.io/Dimension/demos/gaussian/) |
-| Markov chains and Metropolis sampling | [`markov`](src/more_statistic/markov.rs), [`metropolis`](src/more_statistic/metropolis.rs) | [markov](https://antoinebou12.github.io/Dimension/demos/markov/) |
-| Chains that end: average time and where they stop | [`absorbing`](src/more_statistic/absorbing.rs) | [absorbing](https://antoinebou12.github.io/Dimension/demos/absorbing/) |
-| Hidden Markov models: forward-backward, Viterbi, Baum-Welch | [`hidden_markov`](src/more_statistic/hidden_markov.rs) | [hidden-markov](https://antoinebou12.github.io/Dimension/demos/hidden-markov/) |
-| Finding a memory in data, and guessing the next choice | [`memory`](src/more_statistic/memory.rs) | [memory](https://antoinebou12.github.io/Dimension/demos/memory/) |
-| PageRank | [`pagerank`](src/more_statistic/pagerank.rs) | [pagerank](https://antoinebou12.github.io/Dimension/demos/pagerank/) |
-| Random numbers (PCG) | [`random`](src/more_statistic/random.rs) |  |
-| Kalman filter for any number of values | [`kalman`](src/more_statistic/kalman.rs) | [kalman](https://antoinebou12.github.io/Dimension/demos/kalman/) |
+| Intervals, t-test, line fit | [`statistics`](src/statistic/statistics.rs), [`distributions`](src/statistic/distributions.rs) | [statistics](https://antoinebou12.github.io/Dimension/demos/statistics/) |
+| The bell curve in one, two and three dimensions | [`gaussian`](src/statistic/gaussian.rs) | [gaussian](https://antoinebou12.github.io/Dimension/demos/gaussian/) |
+| Markov chains and Metropolis sampling | [`markov`](src/statistic/markov.rs), [`metropolis`](src/statistic/metropolis.rs) | [markov](https://antoinebou12.github.io/Dimension/demos/markov/) |
+| Chains that end: average time and where they stop | [`absorbing`](src/statistic/absorbing.rs) | [absorbing](https://antoinebou12.github.io/Dimension/demos/absorbing/) |
+| Hidden Markov models: forward-backward, Viterbi, Baum-Welch | [`hidden_markov`](src/statistic/hidden_markov.rs) | [hidden-markov](https://antoinebou12.github.io/Dimension/demos/hidden-markov/) |
+| Finding a memory in data, and guessing the next choice | [`memory`](src/statistic/memory.rs) | [memory](https://antoinebou12.github.io/Dimension/demos/memory/) |
+| PageRank | [`pagerank`](src/statistic/pagerank.rs) | [pagerank](https://antoinebou12.github.io/Dimension/demos/pagerank/) |
+| Random numbers (PCG) | [`random`](src/statistic/random.rs) |  |
+| Kalman filter for any number of values | [`kalman`](src/statistic/kalman.rs) | [kalman](https://antoinebou12.github.io/Dimension/demos/kalman/) |
 
 **Optimization** (`optimization`)
 

@@ -17,8 +17,8 @@
 //!   the distance to the edge, and this version does not.
 
 use super::tape::{Tape, Var};
-use crate::more_statistic::Pcg32;
 use crate::optimization::descent::Adam;
+use crate::statistic::Pcg32;
 
 /// A point in the picture, in pixels.
 pub type Point = [f64; 2];

@@ -1,6 +1,5 @@
 //! Bindings of `algorithms::rendering` for its pages.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::rendering::line;
 use algorithms::rendering::microfacet::{Profile, Surface, width_of};
 use algorithms::rendering::path_tracing::{
@@ -8,6 +7,7 @@ use algorithms::rendering::path_tracing::{
 };
 use algorithms::rendering::rasterizer::{Canvas, Corner, STEPS_PER_PIXEL, Samples, Triangle, mix};
 use algorithms::rendering::vector::{Vec3, vec3};
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// The same number for every visitor and every test.

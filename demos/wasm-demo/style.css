@@ -33,7 +33,8 @@
 }
 
 * { box-sizing: border-box; }
-body { max-width: 62rem; }
+body { max-width: min(76rem, 100%); }
+.section > p, .section > ul { max-width: 72ch; }
 a { color: var(--accent0); }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--accent1); outline-offset: 2px; }
@@ -255,7 +256,7 @@ textarea, .text-field { width: 100%; resize: vertical; }
 .stage.paint { cursor: crosshair; touch-action: none; }
 .stage.wide { height: auto; aspect-ratio: 15 / 8; }
 .stage.photo { height: auto; aspect-ratio: 8 / 5; }
-.stage.square { height: auto; aspect-ratio: 1; }
+.stage.square { height: auto; aspect-ratio: 1; max-width: 34rem; }
 /* The colors of glow() in fields.js. */
 .heat-scale { display: flex; white-space: nowrap; gap: 0.6rem; align-items: center; margin: 0.5rem 0; font-size: 0.85rem; }
 .heat-scale i { flex: 0 1 14rem; height: 0.7rem; border-radius: 3px; background: linear-gradient(to right, #10163a, #54207d, #b5367a, #f0605d, #feb078, #fcfdbf); }

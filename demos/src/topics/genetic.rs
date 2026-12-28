@@ -1,7 +1,7 @@
 //! Bindings of `algorithms::optimization::genetic` for the page about genetic algorithms.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::genetic::{Backpack, Item, Mixing, Population, Rules};
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Most members of a population on the page.

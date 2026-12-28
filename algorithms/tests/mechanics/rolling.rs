@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use algorithms::mechanics::rolling::{Bed, Motion, Rolling, Wheel};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 const GRAVITY: f64 = 9.81;
 const SHAPES: [f64; 3] = [Wheel::BALL, Wheel::CYLINDER, Wheel::RING];

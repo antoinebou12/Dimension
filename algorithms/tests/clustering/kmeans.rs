@@ -1,6 +1,6 @@
 use algorithms::clustering::kmeans::*;
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
 
 /// Points around a few places. Some are exactly the same, and many distances are exactly equal,
 /// because all coordinates are multiples of 1/4.
