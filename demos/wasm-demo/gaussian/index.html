@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chance: Gaussian</title>
+  <meta name="description" content="What a Gaussian is, from zero: the bell curve and its formula, why it appears everywhere, and the ellipse of a covariance matrix.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Chance: Gaussian</h1>
+  <p class="subtitle">Why does the same bell show up everywhere? <a href="../../index.html#more_statistic">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One number</div>
+    <h2><span class="badge">1</span> The bell curve</h2>
+    <p>Weigh many loaves of bread from one bakery. Most of them have nearly the same weight, and a few are much lighter or heavier. A <dfn>Gaussian</dfn> is the curve for such numbers: high where values are common, low where they are rare. Other names for it are normal distribution and bell curve. It has only two settings, the middle μ (say “mew”) and the width σ (“sigma”). The width is called the <dfn>standard deviation</dfn>.</p>
+    <p>Drag the three dots. The rulers below the curve show how many values lie near the middle, and these shares are the same for every Gaussian. When you make the bell narrow, it gets higher, because its area is always 1. So the height itself is not a chance. The chance is the area above a range.</p>
+    <div class="demo" data-demo="gaussian"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Why it is everywhere</div>
+    <h2><span class="badge">2</span> Many small steps make a bell</h2>
+    <p>Each ball hits one pin in every row and falls to the left or to the right of it, by chance. The bin at the end only counts how often it went to the right. To reach the last bin, a ball must go right every single time, which almost never happens. Many different paths lead to the middle.</p>
+    <p>The place of a ball is a sum of many small steps. With n rows and the chance p to go right, the balls land at n · p on average. The <dfn>central limit theorem</dfn> says that such sums come close to a Gaussian, whatever the single step looks like. Weights, noise in a camera and errors in a measurement often have many small causes too. Set the rows to 1 and there is no bell yet. Then move the slider up. The page <a href="../statistics/">Statistics</a> does the same with an odd die.</p>
+    <div class="demo" data-demo="gaussian-board"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Two numbers</div>
+    <h2><span class="badge">3</span> In 2D, the width is an ellipse</h2>
+    <p>Now each point has two numbers, for example the height and the weight of a person. Points are common in the middle and rare far away, but one width is not enough any more. Drag the ends of the two axes to stretch and turn the ellipse, and watch the hill, which you can turn as well. The gray bells at the edges show what is left if you look at one number only.</p>
+    <p>The <dfn>covariance matrix</dfn> Σ (a large sigma) stores the shape in three numbers. Its diagonal has the squares of the widths in x and in y. The third number, the <dfn>covariance</dfn>, says whether y tends to grow with x. Set “How x and y go together” to 0, and the ellipse stands straight. The directions of the axes are the <dfn>eigenvectors</dfn> of the matrix, and the squares of their lengths are its <dfn>eigenvalues</dfn>.</p>
+    <div class="demo" data-demo="gaussian-hill"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In programs</div>
+    <h2><span class="badge">4</span> A Gaussian stays a Gaussian</h2>
+    <p>Programmers like Gaussians because they are easy to combine. Say A and B are two measurements of the same length. Multiply the curves, and you get the best guess from both. It lies closer to the sharper one, and it is sharper than each of them. The product is a Gaussian again, but with less area, so the green curve is scaled back to an area of 1. If A and B are independent and you add them instead, for example the lengths of two planks in a row, both the middles and the squares of the widths add up.</p>
+    <div class="demo" data-demo="gaussian-pair"></div>
+    <p>A third trick helps with pictures. A round Gaussian in 2D is one bell in x times one bell in y. So a <a href="../edges/">blur</a> can go over all rows first and over all columns after that, which is much less work. The page <a href="../gaussian-mixture/">Gaussian mixture</a> describes groups of points with several ellipses, and <a href="../gaussian-splatting/">Gaussian splatting</a> builds a whole 3D scene out of them.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> It is all about one distance</h2>
+    <p>Read the formula from the inside. First measure how far x is from the middle, and count this distance in widths. Call it d. Then e to the power of −½ d² gives 1 in the middle, and it falls quickly on both sides: 0.61 at a distance of 1, 0.14 at 2, and only 0.01 at 3. The fraction in front makes the area 1.</p>
+    <p>In more dimensions, only the distance changes. Dividing by σ² becomes a multiplication with the inverse of the matrix Σ:</p>
+    <div class="formulas">
+      <div class="formula"><var>d</var><sup>2</sup> = (<var>x</var> − <var>μ</var>)<sup>T</sup> · Σ<sup>−1</sup> · (<var>x</var> − <var>μ</var>)</div>
+      <div class="formula">height = <span class="fraction"><span>1</span><span>√((2π)<sup><var>N</var></sup> · det Σ)</span></span> · <i>e</i><sup> −½ · <var>d</var>²</sup></div>
+    </div>
+    <p>All points with the same d form an ellipse. In 2D, only 39.3% of the points lie within a distance of 1, and not 68.3% as before, because a point can now be off in two directions.</p>
+    <p>The code never computes the inverse. It splits Σ into a triangular matrix L times its mirror image L<sup>T</sup>. This is the <dfn>Cholesky factor</dfn>, a kind of square root. L turns a round cloud of points into the ellipse, and solving with L turns the ellipse back into a circle:</p>
+    <pre>split    Σ = L · Lᵀ
+sample   z = two independent numbers with width 1,   x = μ + L · z
+measure  solve L · y = x − μ,   d² = y₁² + y₂²</pre>
+    <p>The points in the demo above are always the same z. Only L changes, so they stretch and turn together with the ellipse.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::more_statistic::gaussian</code> with <code>Gaussian</code> (<code>density</code>, <code>sample</code>, <code>plus</code>, <code>times</code>) for any number of dimensions, <code>Ellipse</code>, <code>share_within</code>, <code>share_inside</code> and <code>PinBoard</code></p>
+    <ul class="sources">
+      <li>NIST/SEMATECH, <a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3661.htm">Normal distribution</a> and <a href="https://www.itl.nist.gov/div898/handbook/pmc/section5/pmc542.htm">Multivariate normal distribution</a>, with the two formulas for the height</li>
+      <li>Do, <a href="https://cs229.stanford.edu/section/gaussians.pdf">The multivariate Gaussian distribution</a>, 2008, about the ellipses and their axes</li>
+      <li>Rasmussen and Williams, <a href="https://gaussianprocess.org/gpml/chapters/RWA.pdf">Gaussian processes for machine learning, appendix A</a>, 2006, with the product and the samples</li>
+      <li>Weisstein, <a href="https://mathworld.wolfram.com/GaltonBoard.html">Galton board</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

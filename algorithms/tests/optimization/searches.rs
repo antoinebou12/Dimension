@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use algorithms::chance::{Pcg32, distributions::uniform};
+use algorithms::more_statistic::{Pcg32, distributions::uniform};
 use algorithms::optimization::differential_evolution::{Evolution, Rules};
 use algorithms::optimization::guessing::{Climber, Guesser};
 use algorithms::optimization::swarm::{Pulls, Swarm};

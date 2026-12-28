@@ -1,6 +1,6 @@
-use algorithms::chance::distributions::normal;
-use algorithms::chance::random::Pcg32;
 use algorithms::linear::solve_in_place;
+use algorithms::more_statistic::distributions::normal;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::optimization::conjugate_gradient::*;
 
 /// `A x` for a table that is stored row by row.

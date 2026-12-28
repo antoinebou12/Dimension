@@ -8,7 +8,7 @@
 //!
 //! Points and centers are flat slices: all coordinates of the first one, then of the second one.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use std::fmt;
 
 /// [`kmeans`] stops after this many rounds. Most data needs fewer than 50.
@@ -31,7 +31,7 @@ pub const LARGEST: f64 = 1e100;
 /// # Examples
 ///
 /// ```
-/// use algorithms::chance::Pcg32;
+/// use algorithms::more_statistic::Pcg32;
 /// use algorithms::clustering::kmeans::kmeans;
 ///
 /// // Four points in 2D: two near (0, 0) and two near (9, 9).

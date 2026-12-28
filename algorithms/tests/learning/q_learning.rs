@@ -1,8 +1,8 @@
-use algorithms::chance::Pcg32;
 use algorithms::learning::grid_world::{ACTIONS, Cell, GridWorld, WorldError};
 use algorithms::learning::q_learning::{
     Agent, Rule, Settings, best_value, best_way, value_iteration,
 };
+use algorithms::more_statistic::Pcg32;
 use std::collections::VecDeque;
 
 /// Steps from each cell to the nearest goal, by a search that knows the map.

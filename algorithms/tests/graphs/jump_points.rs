@@ -1,5 +1,5 @@
-use algorithms::chance::random::Pcg32;
 use algorithms::graphs::jump_points::search;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::structures::astar::{Guess, Map, Rule};
 
 const A_STAR: Rule = Rule {

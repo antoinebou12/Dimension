@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
-// What the tests of all algorithm pages (learn/wasm-demo) share.
+// What the tests of all algorithm pages (demos/wasm-demo) share.
 
 const problems: string[] = [];
 
@@ -20,7 +20,7 @@ export const drawn = (page: Page) =>
 
 /** Scrolls to a demo and waits until it runs and has written its first numbers. */
 export async function openDemo(page: Page, path: string, name = path, hash = '') {
-  await page.goto(`/learn/${path}/${hash}`);
+  await page.goto(`/demos/${path}/${hash}`);
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
   const demo = page.locator(`[data-demo="${name}"]`);
   await demo.scrollIntoViewIfNeeded();
@@ -59,7 +59,7 @@ export const snapshot = (demo: Locator) =>
 export function demos(table: Readonly<Record<string, string>>) {
   for (const path of new Set(Object.values(table))) {
     test(`${path}: the page explains its demos and leads back`, async ({ page }) => {
-      await page.goto(`/learn/${path}/`);
+      await page.goto(`/demos/${path}/`);
       for (const section of await page.locator('section:has([data-demo])').all()) {
         await expect(section.locator('p').first()).not.toBeEmpty();
       }

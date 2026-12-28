@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::simulation::hash_grid::HashGrid;
 
 fn distance([a, b]: [[f32; 3]; 2]) -> f32 {

@@ -1,5 +1,5 @@
-use algorithms::chance::Pcg32;
 use algorithms::mechanics::stability::*;
+use algorithms::more_statistic::Pcg32;
 use std::f64::consts::{FRAC_1_SQRT_2, PI, SQRT_2};
 
 /// The longest step for one λ of the size 1 in the direction of `angle`, in degrees.

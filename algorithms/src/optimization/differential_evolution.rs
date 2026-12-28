@@ -14,7 +14,7 @@
 //! Global Optimization over Continuous Spaces", 1997, the version DE/rand/1/bin. There, all new
 //! places enter the group together after each round. Here, each enters at once, which saves a copy.
 
-use crate::chance::{Pcg32, distributions::uniform};
+use crate::more_statistic::{Pcg32, distributions::uniform};
 
 /// The two numbers that somebody has to choose.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -1,5 +1,5 @@
-use algorithms::chance::random::Pcg32;
 use algorithms::clustering::kmeans::cell_2d;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::delaunay::{Triangulation, area_and_middle, circle, even_out, good_order};
 use algorithms::shapes::predicates::{in_circle, turn};
 use std::collections::{BTreeSet, HashMap};

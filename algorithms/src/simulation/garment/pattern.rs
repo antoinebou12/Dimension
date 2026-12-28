@@ -1,7 +1,7 @@
 //! Flat pieces of cloth, and which of their edges are sewn together.
 
 use super::form::Form;
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use crate::shapes::delaunay::Triangulation;
 use std::f64::consts::TAU;
 

@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::sound::sampling::*;
 
 #[test]

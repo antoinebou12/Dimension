@@ -13,7 +13,7 @@
 
 use super::adam::{AdamW, limit_length};
 use super::attention::{dot, rotary_speeds, softmax, turn};
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use std::ops::Range;
 
 /// Number of weights that share one scale in [`LanguageModel::to_bytes`].

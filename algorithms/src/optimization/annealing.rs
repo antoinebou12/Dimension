@@ -17,7 +17,7 @@
 //! - M. Held and R. Karp, "A Dynamic Programming Approach to Sequencing Problems", 1962, for the
 //!   exact answer.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 
 /// A place on the map.
 pub type City = [f64; 2];

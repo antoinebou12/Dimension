@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::tabu::{Building, MOST_FOR_BEST, Search, best_plan};
 
 /// Rooms on a grid and random flows.

@@ -37,7 +37,7 @@ One build works for Python 3.11 and all later versions.
 
 | Module | Functions and classes |
 |---|---|
-| `chance` | `fit_line`, `hidden_states`, `imitate_text`, `long_run_shares`, `mean_interval`, `memory_test`, `normal_cdf`, `normal_quantile`, `pagerank`, `t_test`, `way_to_end` |
+| `more_statistic` | `fit_line`, `hidden_states`, `imitate_text`, `long_run_shares`, `mean_interval`, `memory_test`, `normal_cdf`, `normal_quantile`, `pagerank`, `t_test`, `way_to_end` |
 | `circuits` | `settle`, `simulate` |
 | `fields` | `coil`, `dipole_field`, `dipole_force`, `electric_field`, `electric_potential`, `magnetic_field`, `solve_poisson`, `spread_heat` |
 | `images` | `blur`, `encode_jpeg`, `find_edges`, `lighthouse`, `median`, `similarity` |

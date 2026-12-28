@@ -10,7 +10,7 @@
 //! *Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs*, 2014.
 
 use super::vector::{Vec3, vec3};
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use std::f64::consts::{PI, TAU};
 
 /// The width of the distribution for a roughness from 0 to 1.

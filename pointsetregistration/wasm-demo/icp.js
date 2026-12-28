@@ -1,7 +1,7 @@
 // Runs ICP to the end, keeps every step, and lets the player show them.
 
-import { caption, choice, controls, digits, legend, player, readouts, stage } from "../learn/js/ui.js";
-import { colors, fade, readColors, View } from "../learn/js/view.js";
+import { caption, choice, controls, digits, legend, player, readouts, stage } from "../demos/js/ui.js";
+import { colors, fade, readColors, View } from "../demos/js/view.js";
 
 const MAX_STEPS = 40;
 const root = document.getElementById("icp");

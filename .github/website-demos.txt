@@ -5,4 +5,5 @@ physics
 geometry
 pointsetregistration
 neural
-learn
+demos
+editor

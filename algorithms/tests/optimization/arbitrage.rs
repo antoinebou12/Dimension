@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::arbitrage::{
     ArbitrageError, Pool, best_round_trip, equal_payout, find_loop, gain,
 };

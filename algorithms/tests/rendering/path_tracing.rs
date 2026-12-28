@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::rendering::path_tracing::*;
 use algorithms::rendering::vector::{Vec3, vec3};
 use std::f64::consts::PI;

@@ -1,7 +1,7 @@
 use super::decoder::decode;
-use algorithms::chance::Pcg32;
 use algorithms::images::jpeg::*;
 use algorithms::images::picture::lighthouse;
+use algorithms::more_statistic::Pcg32;
 use std::f64::consts::PI;
 
 const BOTH: [ColorDetail; 2] = [ColorDetail::Full, ColorDetail::Quarter];

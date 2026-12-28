@@ -1,5 +1,5 @@
-use algorithms::chance::Pcg32;
 use algorithms::images::edges::*;
+use algorithms::more_statistic::Pcg32;
 use std::f32::consts::TAU;
 
 const SIDE: usize = 64;

@@ -13,7 +13,7 @@ const PORT = 3190;
 const OUT = fileURLToPath(new URL("../website/pictures/", import.meta.url));
 const [WIDTH, HEIGHT] = [640, 360];
 
-// Demos of learn/: which canvases to put side by side, what to do first, how long to wait, and how
+// Demos of demos/: which canvases to put side by side, what to do first, how long to wait, and how
 // much to enlarge the middle.
 const slide = (name, value) => async (demo) => {
   const slider = demo.getByRole("slider", { name }).first();
@@ -408,7 +408,7 @@ try {
     await page.close();
   };
   await each(chosen(LEARN), async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
-    await page.goto(`http://localhost:${PORT}/learn/${path}`);
+    await page.goto(`http://localhost:${PORT}/demos/${path}`);
     const root = page.locator(`[data-demo="${demo}"]`);
     // A demo starts when it scrolls into view.
     await root.scrollIntoViewIfNeeded();

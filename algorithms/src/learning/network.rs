@@ -8,7 +8,7 @@
 //! D. Rumelhart, G. Hinton and R. Williams, "Learning representations by back-propagating errors",
 //! Nature 323, 1986.
 
-use crate::chance::{Pcg32, distributions::normal};
+use crate::more_statistic::{Pcg32, distributions::normal};
 
 /// The numbers that a network computed, and how much each of them matters. Reuse one to save memory.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -24,7 +24,7 @@ pub struct Trace {
 /// # Examples
 ///
 /// ```
-/// use algorithms::chance::Pcg32;
+/// use algorithms::more_statistic::Pcg32;
 /// use algorithms::learning::network::{Network, Trace};
 ///
 /// // Two inputs, a layer of eight numbers, and one output.

@@ -1,10 +1,10 @@
 use std::f64::consts::PI;
 
-use algorithms::chance::random::Pcg32;
 use algorithms::mechanics::integrators::DormandPrince;
 use algorithms::mechanics::orbits::{
     Body, Orbit, SUN, Transfer, Vec2, energy, figure_eight, track, triangle,
 };
+use algorithms::more_statistic::random::Pcg32;
 
 fn apart(a: Vec2, b: Vec2) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])

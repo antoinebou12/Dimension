@@ -75,7 +75,7 @@ for (const part of PARTS) {
       const title = await page.title();
       // The six arm methods share a page, which marks the method instead. The Rust tests compare the
       // titles of different pages, here it is about the demos that share one.
-      if (!box.address.includes('learn/ik/')) {
+      if (!box.address.includes('demos/ik/')) {
         expect(titles.get(title), `${box.name}: ${title}`).toBeUndefined();
         titles.set(title, box.name);
       }
@@ -98,12 +98,12 @@ test('the search finds a demo in any topic', async ({ page }) => {
   await expect(page.getByRole('region')).toHaveCount(1);
   await field.fill('cutting jelly');
   await field.press('Enter');
-  await expect(page).toHaveURL(/learn\/soft-cutting\/$/);
+  await expect(page).toHaveURL(/demos\/soft-cutting\/$/);
 });
 
 test('the bar leads to any demo, to the next one and back', async ({ page }) => {
   const all = await boxes(page);
-  await page.goto('/learn/bvh/');
+  await page.goto('/demos/bvh/');
   const menu = page.getByRole('dialog', { name: 'All demos' });
   await expect(menu).toBeHidden();
 
@@ -120,10 +120,10 @@ test('the bar leads to any demo, to the next one and back', async ({ page }) => 
   await page.keyboard.press('/');
   await page.keyboard.type('water');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/learn\/fluid\/$/);
+  await expect(page).toHaveURL(/demos\/fluid\/$/);
 
   // Next goes through all demos in the order of the start page. Kinematics shares one page.
-  const first = all.findIndex((box) => box.address.includes('learn/ik/'));
+  const first = all.findIndex((box) => box.address.includes('demos/ik/'));
   await page.goto(all[first].address);
   for (const box of all.slice(first + 1, first + 4)) {
     await page.getByRole('link', { name: `Next: ${box.name}` }).click();
@@ -137,7 +137,7 @@ test('the bar leads to any demo, to the next one and back', async ({ page }) => 
 
 test('without the start page, a demo still has its link back', async ({ page }) => {
   await page.route((url) => ['/', '/index.html'].includes(url.pathname), (route) => route.fulfill({ status: 404 }));
-  await page.goto('/learn/bvh/');
+  await page.goto('/demos/bvh/');
   await expect(page.getByRole('link', { name: 'All demos' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Toggle dark mode' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'choose another demo' })).toBeHidden();

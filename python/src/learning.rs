@@ -1,6 +1,6 @@
 use crate::convert::{Table, grid, invalid, require, rows};
-use algorithms::chance::Pcg32;
 use algorithms::clustering::mixture;
+use algorithms::more_statistic::Pcg32;
 use pyo3::prelude::*;
 
 type Rows = Vec<Vec<f64>>;

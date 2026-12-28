@@ -1,5 +1,5 @@
-use algorithms::chance::Pcg32;
 use algorithms::language::bm25::*;
+use algorithms::more_statistic::Pcg32;
 
 /// Texts of random words from `a` to `h`, where the early letters are more frequent.
 fn random_texts(random: &mut Pcg32, count: usize) -> Vec<String> {

@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::structures::string_search::*;
 
 type Search = fn(&[u8], &[u8]) -> Option<usize>;

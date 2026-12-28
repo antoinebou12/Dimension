@@ -9,7 +9,7 @@ All tests use the whole website at <http://localhost:3104>. The configuration st
 | Project | Pages | Checks |
 |---|---|---|
 | `dimension` | Start page | Topics and their boxes, every link and picture, a way back from every demo, dark mode, phone width of all pages |
-| `learn` | `/learn/bvh/` and so on | Every demo starts and draws, beams move, controls change the numbers, no errors |
+| `demos` | `/demos/bvh/` and so on | Every demo starts and draws, beams move, controls change the numbers, no errors |
 | `mathlib` | `/mathlib/graph/` and so on | One demo per address, and the results of K-means, DBSCAN, SVM, SVD and more |
 | `pointsetregistration` | `/pointsetregistration/` | ICP brings both scans together |
 | `physics`, `render`, `kinematics`, `geometry` | 3D demos | Pictures, buttons, solvers, loading a skeleton (needs WebGPU, skipped without it) |
@@ -23,14 +23,14 @@ BROWSER_CHANNEL=msedge npx playwright test --project=physics --project=render --
 ## Commands (from repo root)
 
 - **Everything**: `just e2e` (builds all demos first)
-- **Algorithm pages only**: `just e2e-learn`
+- **Algorithm pages only**: `just e2e-demos`
 - **3D arms only**: `just e2e-kinematics`
 - **With the Playwright window**: `just e2e-ui`
 
 If the WASM is already built, run one project directly:
 
 ```bash
-cd e2e && npm install && npx playwright test --project=learn
+cd e2e && npm install && npx playwright test --project=demos
 ```
 
 `pictures.mjs` is not a test. It takes the pictures for the boxes on the start page (`just website-pictures`).

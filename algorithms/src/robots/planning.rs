@@ -19,7 +19,7 @@
 //! - D. Berenson, S. Srinivasa, D. Ferguson and J. Kuffner, "Manipulation Planning on Constraint
 //!   Manifolds", 2009, algorithms 2 to 4, for the projection and the shortcuts.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use std::f64::consts::PI;
 
 /// Something in the way.

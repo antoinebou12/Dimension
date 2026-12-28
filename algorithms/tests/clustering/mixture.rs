@@ -1,7 +1,7 @@
-use algorithms::chance::Pcg32;
-use algorithms::chance::distributions::normal;
 use algorithms::clustering::kmeans::{self, BadInput, LARGEST, Rounds};
 use algorithms::clustering::mixture::*;
+use algorithms::more_statistic::Pcg32;
+use algorithms::more_statistic::distributions::normal;
 use std::f64::consts::TAU;
 
 /// Runs EM and checks after every step what must always hold.

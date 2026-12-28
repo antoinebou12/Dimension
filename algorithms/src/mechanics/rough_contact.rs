@@ -27,8 +27,8 @@ use std::error::Error;
 use std::f64::consts::PI;
 use std::fmt;
 
-use crate::chance::Pcg32;
-use crate::chance::distributions::{normal, normal_density};
+use crate::more_statistic::Pcg32;
+use crate::more_statistic::distributions::{normal, normal_density};
 
 /// Input that is not a surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,7 +212,7 @@ impl RoughSurface {
     ///
     /// # Examples
     /// ```
-    /// use algorithms::chance::Pcg32;
+    /// use algorithms::more_statistic::Pcg32;
     /// use algorithms::mechanics::rough_contact::{RoughSurface, Tip};
     ///
     /// let tip = Tip { radius: 10.0, modulus: 4.0 };

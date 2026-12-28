@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::structures::sorting::*;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;

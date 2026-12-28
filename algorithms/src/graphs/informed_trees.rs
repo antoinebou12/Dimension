@@ -17,7 +17,7 @@
 //! Path Planning Focused via Direct Sampling of an Admissible Ellipsoidal Heuristic*, 2014;
 //! F. Islam, J. Nasir, U. Malik, Y. Ayaz and O. Hasan, *RRT\*-Smart*, 2012.
 
-use crate::chance::random::Pcg32;
+use crate::more_statistic::random::Pcg32;
 use std::f64::consts::PI;
 
 /// A point in the plane.

@@ -10,7 +10,7 @@
 //! 2013, which is known as word2vec.
 
 use super::attention::dot;
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 
 /// Cosine of the angle between two arrows: 1 for the same direction, 0 for a right angle and −1 for
 /// opposite directions. An arrow of length 0 gives 0.

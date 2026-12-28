@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::structures::bloom_filter::BloomFilter;
 use algorithms::structures::hashing::{avalanche, fnv1a, mix};
 

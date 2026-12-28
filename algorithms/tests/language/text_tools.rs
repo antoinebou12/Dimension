@@ -1,9 +1,9 @@
 //! Edit distance, n-grams and naive Bayes.
 
-use algorithms::chance::Pcg32;
 use algorithms::language::bayes::NaiveBayes;
 use algorithms::language::edit_distance::{Edit, distance, edits, suggestions, table};
 use algorithms::language::ngrams::{PairModel, count_ngrams};
+use algorithms::more_statistic::Pcg32;
 
 /// The definition: tries all three edits at every letter.
 fn slow_distance(a: &[u32], b: &[u32]) -> usize {

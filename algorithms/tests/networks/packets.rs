@@ -1,4 +1,4 @@
-use algorithms::chance::Pcg32;
+use algorithms::more_statistic::Pcg32;
 use algorithms::networks::fields::{Layer, fields};
 use algorithms::networks::packets::*;
 

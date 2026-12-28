@@ -11,7 +11,7 @@
 //! - S. Russell and P. Norvig, "Artificial Intelligence: A Modern Approach", chapter 17, for ground
 //!   where the agent slips to the side.
 
-use crate::chance::Pcg32;
+use crate::more_statistic::Pcg32;
 use std::error::Error;
 use std::fmt;
 

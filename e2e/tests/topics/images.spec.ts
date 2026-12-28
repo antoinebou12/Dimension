@@ -14,7 +14,7 @@ test('jpeg: the browser reads files of every size and sees the same picture', as
   await openDemo(page, 'jpeg');
   const errors = await page.evaluate(async () => {
     // The page has already started this module.
-    const address = '/learn/pkg/learn.js';
+    const address = '/demos/pkg/demos.js';
     const { testPicture, jpegEncode, shrinkChannels } = await import(address);
     const results: { size: string; found: string; error: number; smallColors: number }[] = [];
     // The average error in steps of 255.

@@ -12,7 +12,7 @@
 //! | [`mechanics`] | Trusses, integrators and stable steps, friction, constraints, grains, adhesion, wear, muscles |
 //! | [`simulation`] | Springs, cloth, ropes, shells, metal, joints, skinning, water, drops and smoke, snow and sand, thick liquids |
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
-//! | [`chance`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |
+//! | [`more_statistic`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
 //! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, conjugate and proximal gradient, projected Gauss-Seidel, annealing, metaheuristics, games, best motions |
 //! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells |
@@ -27,7 +27,7 @@
 //! | [`gradients`] | Slopes of whole programs: simulations that can be steered, pictures traced back to their scene |
 //! | [`linear`] | A small solver for the modules above |
 //!
-//! Each algorithm has a page that shows how it works, in the folder `learn/wasm-demo` of the
+//! Each algorithm has a page that shows how it works, in the folder `demos/wasm-demo` of the
 //! repository.
 //!
 //! # Security
@@ -43,7 +43,6 @@
 #[doc = include_str!("../README.md")]
 struct Readme;
 
-pub mod chance;
 pub mod circuits;
 pub mod clustering;
 pub mod distributed;
@@ -55,6 +54,7 @@ pub mod language;
 pub mod learning;
 pub mod linear;
 pub mod mechanics;
+pub mod more_statistic;
 pub mod networks;
 pub mod optimization;
 pub mod rendering;

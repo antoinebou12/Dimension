@@ -3,7 +3,6 @@
 //! One file per topic, and no algorithms here: each function checks its input, calls the crate
 //! `algorithms`, `mathlib` or `geometry`, and hands the result back as numbers, lists and tuples.
 
-mod chance;
 mod circuits;
 mod convert;
 mod fields;
@@ -13,6 +12,7 @@ mod learning;
 mod linear;
 mod mechanics;
 mod meshes;
+mod more_statistic;
 mod networks;
 mod numerical;
 mod rendering;
@@ -31,8 +31,6 @@ mod dimension {
     use super::*;
 
     #[pymodule_export]
-    use chance::chance;
-    #[pymodule_export]
     use circuits::circuits;
     #[pymodule_export]
     use fields::fields;
@@ -48,6 +46,8 @@ mod dimension {
     use mechanics::mechanics;
     #[pymodule_export]
     use meshes::meshes;
+    #[pymodule_export]
+    use more_statistic::more_statistic;
     #[pymodule_export]
     use networks::networks;
     #[pymodule_export]

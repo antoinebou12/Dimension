@@ -1,5 +1,4 @@
 use crate::convert::{grid, invalid, require};
-use algorithms::chance::Pcg32;
 use algorithms::language::bayes::NaiveBayes;
 use algorithms::language::bm25::{Scoring, SearchIndex};
 use algorithms::language::edit_distance;
@@ -7,6 +6,7 @@ use algorithms::language::language_model::{LanguageModel, Memory, Shape, Trainer
 use algorithms::language::sampling::{Sampler, draw};
 use algorithms::language::tokenizer::{Letters, Tokenizer};
 use algorithms::language::word_vectors::SkipGram;
+use algorithms::more_statistic::Pcg32;
 use pyo3::prelude::*;
 use std::collections::HashMap;
 

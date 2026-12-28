@@ -1,6 +1,6 @@
 //! B-splines against the recursive definition, exact circles and simple geometry.
 
-use algorithms::chance::random::Pcg32;
+use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::b_spline::{Basis, Curve, MOST, Point, SplineError, Surface};
 
 /// The recursive definition by Cox and de Boor, which is slow but easy to check. 0/0 counts as 0.
