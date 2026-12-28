@@ -1,4 +1,4 @@
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::compression::huffman::{canonical_codes, code_lengths, joins};
 use algorithms::structures::compression::lz77::{self, Token, tokens};
 use algorithms::structures::compression::{DecodeError, entropy, huffman, run_length};

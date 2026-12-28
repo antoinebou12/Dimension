@@ -1,7 +1,7 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::arbitrage::{
     ArbitrageError, Pool, best_round_trip, equal_payout, find_loop, gain,
 };
+use algorithms::statistic::Pcg32;
 
 /// The highest product of all round trips, by trying every one.
 fn best_gain(rates: &[f64], count: usize) -> f64 {

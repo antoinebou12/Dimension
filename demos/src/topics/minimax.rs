@@ -1,9 +1,9 @@
 //! Bindings of `algorithms::optimization::minimax` for the page about games.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::minimax::{
     GameError, Learner, Match, answers_to_column, answers_to_row, draw, solve,
 };
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 fn text(error: impl std::fmt::Display) -> String {

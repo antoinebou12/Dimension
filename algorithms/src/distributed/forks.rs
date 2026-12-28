@@ -13,7 +13,7 @@
 
 use super::blockchain::{BlockHeader, Chain, mine};
 use super::merkle::Hash;
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 use std::collections::VecDeque;
 
 /// A target where every second hash is good enough.

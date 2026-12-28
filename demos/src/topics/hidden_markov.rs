@@ -1,8 +1,8 @@
-//! Bindings of `algorithms::more_statistic::hidden_markov` for the page about hidden Markov models.
+//! Bindings of `algorithms::statistic::hidden_markov` for the page about hidden Markov models.
 
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::hidden_markov::{HiddenMarkov, casino};
-use algorithms::more_statistic::markov::MarkovChain;
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::hidden_markov::{HiddenMarkov, casino};
+use algorithms::statistic::markov::MarkovChain;
 use wasm_bindgen::prelude::*;
 
 /// A casino that sometimes swaps a fair die (0) for a loaded one (1), and what someone who only

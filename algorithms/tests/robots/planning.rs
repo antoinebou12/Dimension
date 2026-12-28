@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::robots::planning::{Arm, Obstacle, Planner, Rule, World, length};
+use algorithms::statistic::Pcg32;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 /// Many points on the piece, against a formula.

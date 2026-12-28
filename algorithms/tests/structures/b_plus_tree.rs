@@ -1,4 +1,4 @@
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::b_plus_tree::BPlusTree;
 use std::collections::BTreeMap;
 use std::ops::Range;

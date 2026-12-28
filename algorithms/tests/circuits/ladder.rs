@@ -1,7 +1,7 @@
 use algorithms::circuits::ladder::Contact::*;
 use algorithms::circuits::ladder::Output::*;
 use algorithms::circuits::ladder::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 fn rung(blocks: &[&[Contact]], output: Output) -> Rung {
     let blocks = blocks.iter().map(|block| block.to_vec()).collect();

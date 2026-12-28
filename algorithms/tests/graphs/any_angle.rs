@@ -1,5 +1,5 @@
 use algorithms::graphs::any_angle::{Method, Spot, Walls};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 /// A map with random walls. `share` is how many of 100 cells are blocked.
 fn random_map(random: &mut Pcg32, width: usize, height: usize, share: u32) -> Walls {

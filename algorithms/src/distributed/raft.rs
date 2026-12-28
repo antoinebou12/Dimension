@@ -15,7 +15,7 @@
 //!
 //! Ongaro and Ousterhout, *In Search of an Understandable Consensus Algorithm*, 2014.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// A leader sends something to everyone at least this often. One tick is about a millisecond.
 pub const HEARTBEAT: u32 = 50;

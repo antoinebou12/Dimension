@@ -9,7 +9,7 @@
 //! - [`GameOfLife`] updates **synchronously** into a second buffer (`next`) so every cell sees
 //!   the exact same generation of its eight Moore neighbors.
 
-use crate::more_statistic::random::Pcg32;
+use crate::statistic::random::Pcg32;
 
 /// Materials that occupy a cell in [`FallingSand`].
 #[repr(u8)]

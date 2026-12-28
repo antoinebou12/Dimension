@@ -1,6 +1,6 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::sound::filters::*;
 use algorithms::sound::sampling::sine;
+use algorithms::statistic::Pcg32;
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
 const RATE: f64 = 48_000.0;

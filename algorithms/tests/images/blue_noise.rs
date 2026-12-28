@@ -1,7 +1,7 @@
 use algorithms::images::blue_noise::{
     Darts, Dither, blurred_error, distance, dither, mask, rings, waves,
 };
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 #[test]
 fn points_keep_their_distance_and_leave_no_hole() {

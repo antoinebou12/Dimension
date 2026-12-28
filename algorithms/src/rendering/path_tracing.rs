@@ -8,7 +8,7 @@
 //! Kajiya, *The Rendering Equation*, 1986.
 
 use super::vector::{Vec3, vec3};
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 use std::f64::consts::{PI, TAU};
 
 /// Hits that are closer than this belong to the surface where the ray starts.
@@ -307,7 +307,7 @@ impl Scene {
 /// # Examples
 ///
 /// ```
-/// use algorithms::more_statistic::Pcg32;
+/// use algorithms::statistic::Pcg32;
 /// use algorithms::rendering::path_tracing::*;
 /// use algorithms::rendering::vector::{Vec3, vec3};
 ///

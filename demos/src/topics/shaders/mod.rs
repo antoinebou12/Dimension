@@ -9,7 +9,7 @@ use wasm_bindgen::prelude::*;
 const MOST_PIXELS: usize = 1 << 20;
 
 /// Shaders to start from, with their names on the pages.
-pub const EXAMPLES: [(&str, &str); 11] = [
+pub const EXAMPLES: [(&str, &str); 15] = [
     ("sun", include_str!("sun.glsl")),
     ("place", include_str!("place.glsl")),
     ("curve", include_str!("curve.glsl")),
@@ -20,6 +20,10 @@ pub const EXAMPLES: [(&str, &str); 11] = [
     ("chance", include_str!("chance.glsl")),
     ("cells", include_str!("cells.glsl")),
     ("clouds", include_str!("clouds.glsl")),
+    ("fbm-warp", include_str!("fbm_warp.glsl")),
+    ("ridged-noise", include_str!("ridged_noise.glsl")),
+    ("caustics", include_str!("caustics.glsl")),
+    ("voronoi-edges", include_str!("voronoi_edges.glsl")),
     ("branch", include_str!("branch.glsl")),
 ];
 

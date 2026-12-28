@@ -1,7 +1,7 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::annealing::{
     City, MOST_FOR_BEST, Tour, best_tour, chance_to_accept, cooled, tour_length,
 };
+use algorithms::statistic::Pcg32;
 
 fn cities(count: usize, seed: u64) -> Vec<City> {
     let mut random = Pcg32::new(seed);

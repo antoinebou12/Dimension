@@ -220,7 +220,8 @@ pub use stats::covariance;
 pub use svm::{SvmError, SvmOptions, SvmRbfResult, SvmResult, svm, svm_rbf};
 pub use transforms::{
     Complex64, TransformsError, apply_window, apply_window_in_place, blackman, conv_1d,
-    conv_1d_same, conv_2d, dct2_forward, dct2_inverse, dwt_haar_forward, dwt_haar_inverse,
+    conv_1d_same, conv_2d, dct2_forward, dct2_inverse, dwt_db4_forward, dwt_db4_inverse,
+    dwt_haar_forward, dwt_haar_inverse, dwt_haar_multilevel_forward, dwt_haar_multilevel_inverse,
     fft_forward, fft_forward_real, fft_inverse, hamming, hann, tukey,
 };
 pub use trig::{

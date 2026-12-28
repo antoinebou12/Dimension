@@ -1,5 +1,5 @@
 use algorithms::images::curl_noise::{Ball, Flow, PERIOD, Vector, advance, perlin};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 const FLOW: Flow = Flow {
     seed: 5,

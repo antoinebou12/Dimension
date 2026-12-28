@@ -1,10 +1,10 @@
 //! Bindings of `algorithms::optimization::conjugate_gradient` for the page about it.
 
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
 use algorithms::optimization::conjugate_gradient::{
     ConjugateGradient, Step, leftover, promise, steepest_step,
 };
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
 use wasm_bindgen::prelude::*;
 
 /// Two searches in the bowl `½ x · A x − b · x` with two unknowns. `table` is `A`, row by row.

@@ -2,7 +2,7 @@
 
 use algorithms::gradients::tape::Step;
 use algorithms::gradients::walker::{Creature, Luck, State, TICK, Training, Trip};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Steps of time on one piece of the tape.

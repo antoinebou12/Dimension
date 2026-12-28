@@ -1,8 +1,8 @@
 //! Bindings of `algorithms::optimization::proximal` for the page about proximal gradient.
 
-use algorithms::more_statistic::Pcg32;
-use algorithms::more_statistic::distributions::normal;
 use algorithms::optimization::proximal::{Fit, ProximalGradient, into_ball, shrink};
+use algorithms::statistic::Pcg32;
+use algorithms::statistic::distributions::normal;
 use wasm_bindgen::prelude::*;
 
 /// Walks through the bowl `½ x · A x − b · x` together with a second function: `"size"` is

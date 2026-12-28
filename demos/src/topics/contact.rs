@@ -13,7 +13,7 @@ use algorithms::mechanics::friction::{
 };
 use algorithms::mechanics::friction_heat::{HeatedTable, Tabletop, Warmth};
 use algorithms::mechanics::stability::{Method, Net, Spring, exact_growth, region};
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 const CENTI: f64 = 1e-2;

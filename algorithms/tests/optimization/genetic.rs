@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::genetic::{Backpack, Item, Mixing, Population, Rules};
+use algorithms::statistic::Pcg32;
 
 fn backpack(count: usize, seed: u64) -> Backpack {
     let mut random = Pcg32::new(seed);

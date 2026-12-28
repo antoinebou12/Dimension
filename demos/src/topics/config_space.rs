@@ -1,7 +1,7 @@
 //! Bindings of `algorithms::robots::planning` for the page about the space of angles.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::robots::planning::{Arm, Obstacle, Planner, Rule, World, length};
+use algorithms::statistic::Pcg32;
 use std::f64::consts::PI;
 use wasm_bindgen::prelude::*;
 

@@ -4,7 +4,7 @@ use algorithms::language::language_model::{LanguageModel, Memory, Shape, Trainer
 use algorithms::language::ngrams::PairModel;
 use algorithms::language::sampling::{Sampler, draw};
 use algorithms::language::tokenizer::Letters;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// The text that the model learns from, written for this page.

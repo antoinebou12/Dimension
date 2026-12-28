@@ -2,8 +2,8 @@
 //!
 //! The rooms of the page lie on a grid, and people walk along its lines.
 
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::tabu::{Building, Search, Swap, best_plan};
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Most rooms on the page.

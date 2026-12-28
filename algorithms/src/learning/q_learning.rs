@@ -14,7 +14,7 @@
 //!   iteration, sections 6.4 and 6.5 for Sarsa and Q-learning, and example 6.6 for the cliff.
 
 use super::grid_world::{ACTIONS, GridWorld};
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// How an agent learns.
 #[derive(Debug, Clone, Copy, PartialEq)]

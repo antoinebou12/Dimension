@@ -1,5 +1,5 @@
-use algorithms::more_statistic::Pcg32;
 use algorithms::optimization::tabu::{Building, MOST_FOR_BEST, Search, best_plan};
+use algorithms::statistic::Pcg32;
 
 /// Rooms on a grid and random flows.
 fn building(rows: usize, columns: usize, seed: u64) -> Building {

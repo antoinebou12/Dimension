@@ -12,10 +12,10 @@
 //! | [`mechanics`] | Trusses, integrators and stable steps, friction, constraints, grains, adhesion, wear, muscles |
 //! | [`simulation`] | Springs, cloth, ropes, shells, metal, joints, skinning, water, drops and smoke, snow and sand, thick liquids, falling sand and Game of Life |
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
-//! | [`more_statistic`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |
+//! | [`statistic`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |
 //! | [`optimization`] | Kelly criterion, arbitrage, Newton's method and BFGS, gradient descent, conjugate and proximal gradient, projected Gauss-Seidel, annealing, metaheuristics, games, best motions |
-//! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells |
+//! | [`shapes`] | B-spline curves and surfaces, subdivision surfaces, Delaunay triangles and Voronoi cells, FDM and resin 3D printing slicers |
 //! | [`graphs`] | Ways at any angle, road maps, spanning trees, flows, groups |
 //! | [`structures`] | Morton codes, trees, sorting, hashing, caches, Huffman codes, text search |
 //! | [`language`] | Search with BM25, tokenizers, word vectors, a small language model |
@@ -54,7 +54,6 @@ pub mod language;
 pub mod learning;
 pub mod linear;
 pub mod mechanics;
-pub mod more_statistic;
 pub mod networks;
 pub mod optimization;
 pub mod rendering;
@@ -62,4 +61,5 @@ pub mod robots;
 pub mod shapes;
 pub mod simulation;
 pub mod sound;
+pub mod statistic;
 pub mod structures;

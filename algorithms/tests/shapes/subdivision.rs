@@ -1,5 +1,5 @@
-use algorithms::more_statistic::random::Pcg32;
 use algorithms::shapes::subdivision::{Edge, Mesh, MeshError};
+use algorithms::statistic::random::Pcg32;
 use std::collections::BTreeSet;
 
 type Points = Vec<[f64; 3]>;

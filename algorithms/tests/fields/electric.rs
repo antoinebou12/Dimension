@@ -1,5 +1,5 @@
 use algorithms::fields::electric::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 fn nano(x: f64, y: f64, amount: f64) -> Charge {
     Charge {

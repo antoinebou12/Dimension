@@ -19,7 +19,7 @@
 //! - T. Koopmans and M. Beckmann, "Assignment Problems and the Location of Economic Activities",
 //!   1957, for the building.
 
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// How much each pair of machines exchanges, and how far apart each pair of rooms is.
 #[derive(Debug, Clone, PartialEq)]

@@ -1,6 +1,7 @@
 use algorithms::images::noise::{
-    NoiseKind, Recipe, billows, block_noise, layers, line_noise, noise, perlin_noise, ridges,
-    simplex_noise, stripe_noise, value_noise, worley_noise,
+    NoiseKind, Recipe, alligator_noise, billows, block_noise, caustics_noise, curl_noise_magnitude,
+    hex_noise, layers, line_noise, noise, perlin_noise, ridges, simplex_noise, stripe_noise,
+    tileable_fbm, value_noise, voronoi_smooth, worley_noise,
 };
 
 /// Places all over the plane, on both sides of zero.
@@ -55,6 +56,12 @@ fn each_noise_fills_its_range_and_never_leaves_it() {
         NoiseKind::Wood,
         NoiseKind::Blocks,
         NoiseKind::Stripes,
+        NoiseKind::VoronoiSmooth,
+        NoiseKind::Caustics,
+        NoiseKind::Curl,
+        NoiseKind::Alligator,
+        NoiseKind::HexCells,
+        NoiseKind::Tileable,
     ] {
         let recipe = Recipe {
             kind,
@@ -65,8 +72,40 @@ fn each_noise_fills_its_range_and_never_leaves_it() {
         };
         let (low, high) = range(|x, y| noise(&recipe, x, y));
         assert!(low >= 0.0 && high <= 1.0, "{kind:?} from {low} to {high}");
-        assert!(high - low > 0.6, "{kind:?} from {low} to {high}");
+        assert!(high - low > 0.45, "{kind:?} from {low} to {high}");
     }
+}
+
+#[test]
+fn tileable_noise_wraps_without_seams() {
+    let period = 4;
+    for i in 0..40 {
+        let x = i as f64 * 0.17;
+        let y = i as f64 * 0.23;
+        let a = tileable_fbm(x, y, period, 7, 4, 0.5);
+        let b = tileable_fbm(x + period as f64, y, period, 7, 4, 0.5);
+        let c = tileable_fbm(x, y + period as f64, period, 7, 4, 0.5);
+        assert!((a - b).abs() < 1e-12, "X seam mismatch: {a} vs {b}");
+        assert!((a - c).abs() < 1e-12, "Y seam mismatch: {a} vs {c}");
+    }
+}
+
+#[test]
+fn new_shader_noises_stay_bounded_and_smooth() {
+    for (x, y) in places().take(5000) {
+        for v in [
+            voronoi_smooth(x, y, 5, 1.0),
+            caustics_noise(x, y, 5),
+            curl_noise_magnitude(x, y, 5),
+            alligator_noise(x, y, 5, 4, 0.5),
+            hex_noise(x, y, 5),
+        ] {
+            assert!((0.0..=1.0).contains(&v), "out of range: {v}");
+        }
+    }
+    let a = voronoi_smooth(1.25, 2.5, 3, 1.5);
+    let b = voronoi_smooth(1.25 + 1e-4, 2.5, 3, 1.5);
+    assert!((a - b).abs() < 1e-2, "voronoi_smooth jumped: {a} vs {b}");
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use algorithms::images::tiles::{
     Order, Patterns, Rules, Step, Tile, Wave, land, roads, roads_and_rivers, village,
 };
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Finds a set of tiles by its name on the page.

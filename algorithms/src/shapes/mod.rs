@@ -3,4 +3,5 @@
 pub mod b_spline;
 pub mod delaunay;
 pub mod predicates;
+pub mod slicing;
 pub mod subdivision;

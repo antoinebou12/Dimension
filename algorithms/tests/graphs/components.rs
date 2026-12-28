@@ -1,6 +1,6 @@
 use algorithms::graphs::Graph;
 use algorithms::graphs::components::{Step, order, plan, strong, strong_watched};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 
 fn random_graph(random: &mut Pcg32, places: usize, links: usize) -> Graph {
     let mut graph = Graph::new(places);

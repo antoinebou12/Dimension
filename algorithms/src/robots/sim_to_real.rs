@@ -17,7 +17,7 @@
 use super::simulator::{Servo, Simulator};
 use super::urdf::{Inertial, Robot};
 use crate::linear::solve_in_place;
-use crate::more_statistic::Pcg32;
+use crate::statistic::Pcg32;
 
 /// What the description of a robot does not tell, or not exactly.
 #[derive(Debug, Clone, Copy, PartialEq)]

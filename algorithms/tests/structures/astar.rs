@@ -1,4 +1,4 @@
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 use algorithms::structures::astar::{Guess, Map, Rule};
 
 const DIJKSTRA: Rule = Rule {

@@ -1,5 +1,5 @@
 use algorithms::language::word_vectors::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 #[test]
 fn neighbors_are_counted_in_a_window() {

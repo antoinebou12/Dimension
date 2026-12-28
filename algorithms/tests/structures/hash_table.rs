@@ -1,4 +1,4 @@
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use algorithms::structures::hash_table::{HashTable, Probing, Step};
 use algorithms::structures::hashing::mix;
 use std::collections::HashMap;

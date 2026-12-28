@@ -2,7 +2,7 @@
 
 use algorithms::images::blue_noise::{self as blue, Darts, Dither};
 use algorithms::images::picture::{brightness, lighthouse};
-use algorithms::more_statistic::random::Pcg32;
+use algorithms::statistic::random::Pcg32;
 use wasm_bindgen::prelude::*;
 
 /// Points that fill a square one by one.

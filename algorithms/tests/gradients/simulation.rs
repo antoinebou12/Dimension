@@ -2,7 +2,7 @@ use algorithms::gradients::simulation::{
     GRAVITY, HAND, Method, Wall, Yard, aim, aim_by_luck, find_air, fly, miss, slide,
 };
 use algorithms::gradients::tape::Tape;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 const AIR: [f64; 3] = [0.05, -4.0, 6.0];
 const TARGETS: [[f64; 2]; 4] = [[14.0, 0.0], [20.0, 6.0], [8.0, -8.0], [6.0, 3.0]];

@@ -1,8 +1,8 @@
 //! Flat pieces of cloth, and which of their edges are sewn together.
 
 use super::form::Form;
-use crate::more_statistic::Pcg32;
 use crate::shapes::delaunay::Triangulation;
+use crate::statistic::Pcg32;
 use std::f64::consts::TAU;
 
 /// A thread of a seam, or of a tape that keeps an edge from getting longer.

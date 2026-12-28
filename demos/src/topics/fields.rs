@@ -12,7 +12,7 @@ use algorithms::fields::magnetic::{self, Wire};
 use algorithms::fields::multigrid::Multigrid;
 use algorithms::fields::waves::{self, Tank, TightString};
 use algorithms::mechanics::integrators::Method;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 use std::f64::consts::{PI, TAU};
 use wasm_bindgen::prelude::*;
 

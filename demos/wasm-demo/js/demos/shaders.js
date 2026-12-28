@@ -14,6 +14,7 @@ const SHARE_OF_TIME = 0.4;
 const EXAMPLES = [
   ["sun", "Sun"], ["place", "Place as color"], ["curve", "A curve"], ["shapes", "Distances"], ["flower", "Flower"],
   ["turn", "Turning"], ["tiles", "Tiles"], ["chance", "Chance"], ["cells", "Cells"], ["clouds", "Clouds"],
+  ["fbm-warp", "Domain warp"], ["ridged-noise", "Ridged noise"], ["caustics", "Caustics"], ["voronoi-edges", "Voronoi edges"],
 ];
 
 export function mount(root, { PixelShader, shaderExample }) {

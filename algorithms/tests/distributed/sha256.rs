@@ -1,5 +1,5 @@
 use algorithms::distributed::sha256::*;
-use algorithms::more_statistic::Pcg32;
+use algorithms::statistic::Pcg32;
 
 #[test]
 fn fingerprints_match_the_examples_of_the_standard() {
