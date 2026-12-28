@@ -93,7 +93,7 @@ pub fn simulate_udp_vs_tcp(
     let base = link.latency_ms.max(1.0);
     let dup = link.duplicate_rate.clamp(0.0, 0.5);
     let step = interval_ms.max(1.0);
-    let rto = (base * 2.4 + jitter * 1.5).max(40.0);
+    let retransmit_ms = (base * 2.4 + jitter * 1.5).max(40.0);
 
     let mut events = Vec::with_capacity(count as usize);
     let mut max_arrived_udp = f64::NEG_INFINITY;
@@ -133,7 +133,7 @@ pub fn simulate_udp_vs_tcp(
         // until retransmission succeeds (head-of-line blocking).
         let raw_tcp = if dropped {
             let extra = rng.unit() * jitter;
-            sent_ms + rto + delay + extra
+            sent_ms + retransmit_ms + delay + extra
         } else {
             sent_ms + delay
         };
