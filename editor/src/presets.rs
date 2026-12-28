@@ -1,19 +1,98 @@
-//! Built-in scene presets and sample URDF / USD assets.
+//! Built-in scene presets and sample URDF / USD / STL / OBJ assets.
 
 use crate::import::{import_urdf, import_usda};
-use crate::scene::{GraphEdge, GraphVertex, NodeKind, SceneDoc, SceneNode};
+use crate::model_ops::{builtin_model, tetrahedralize_mesh};
+use crate::scene::{NodeKind, SceneDoc, SceneNode};
 
-/// Names of all built-in editor presets.
+/// Names of all built-in Studio presets.
 pub const PRESET_NAMES: &[&str] = &[
     "friction-ramp",
+    "soft-tet-drop",
     "water-and-thin",
     "springs-and-rods",
-    "graph-lab",
     "box-stack",
     "robot-arm",
     "usd-stage",
     "sandbox",
 ];
+
+/// Watertight ASCII STL wedge sample for testing STL import and tetrahedralization.
+pub const SAMPLE_STL: &str = r#"solid wedge
+  facet normal 0 0 -1
+    outer loop
+      vertex -0.5 -0.4 -0.4
+      vertex  0.5 -0.4 -0.4
+      vertex  0.0  0.5 -0.4
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex -0.5 -0.4  0.4
+      vertex  0.0  0.5  0.4
+      vertex  0.5 -0.4  0.4
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex -0.5 -0.4 -0.4
+      vertex -0.5 -0.4  0.4
+      vertex  0.5 -0.4  0.4
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex -0.5 -0.4 -0.4
+      vertex  0.5 -0.4  0.4
+      vertex  0.5 -0.4 -0.4
+    endloop
+  endfacet
+  facet normal 0.874 0.486 0
+    outer loop
+      vertex  0.5 -0.4 -0.4
+      vertex  0.5 -0.4  0.4
+      vertex  0.0  0.5  0.4
+    endloop
+  endfacet
+  facet normal 0.874 0.486 0
+    outer loop
+      vertex  0.5 -0.4 -0.4
+      vertex  0.0  0.5  0.4
+      vertex  0.0  0.5 -0.4
+    endloop
+  endfacet
+  facet normal -0.874 0.486 0
+    outer loop
+      vertex  0.0  0.5 -0.4
+      vertex  0.0  0.5  0.4
+      vertex -0.5 -0.4  0.4
+    endloop
+  endfacet
+  facet normal -0.874 0.486 0
+    outer loop
+      vertex  0.0  0.5 -0.4
+      vertex -0.5 -0.4  0.4
+      vertex -0.5 -0.4 -0.4
+    endloop
+  endfacet
+endsolid wedge"#;
+
+/// Watertight Wavefront OBJ prism sample for testing OBJ import and tetrahedralization.
+pub const SAMPLE_OBJ: &str = r#"# Watertight triangular prism
+v -0.45 -0.4 -0.45
+v  0.45 -0.4 -0.45
+v  0.0   0.55 -0.45
+v -0.45 -0.4  0.45
+v  0.45 -0.4  0.45
+v  0.0   0.55  0.45
+f 1 3 2
+f 4 5 6
+f 1 2 5
+f 1 5 4
+f 2 3 6
+f 2 6 5
+f 3 1 4
+f 3 4 6
+"#;
 
 /// Sample 3-link articulated URDF robot arm.
 pub const SAMPLE_URDF: &str = r#"<robot name="atelier_arm">
@@ -118,54 +197,13 @@ def Xform "Tabletop" {
     }
 }"#;
 
-/// Populates a friendly 7-node weighted sample graph on the XY plane.
-pub fn sample_graph(doc: &mut SceneDoc) {
-    let verts = [
-        (1, "A", -3.0, 1.2),
-        (2, "B", -1.2, 2.4),
-        (3, "C", -1.0, 0.1),
-        (4, "D", 1.0, 2.5),
-        (5, "E", 1.2, 0.4),
-        (6, "F", 3.0, 1.6),
-        (7, "G", 0.2, 1.4),
-    ];
-    doc.graph.nodes = verts
-        .into_iter()
-        .map(|(id, label, x, y)| GraphVertex {
-            id,
-            label: label.to_string(),
-            x,
-            y,
-        })
-        .collect();
-    let edges = [
-        (1, 2, 3.0),
-        (1, 3, 2.0),
-        (2, 7, 1.8),
-        (3, 7, 1.6),
-        (2, 4, 2.5),
-        (3, 5, 3.2),
-        (7, 4, 1.5),
-        (7, 5, 1.4),
-        (4, 6, 2.2),
-        (5, 6, 2.6),
-    ];
-    doc.graph.edges = edges
-        .into_iter()
-        .map(|(from, to, weight)| GraphEdge { from, to, weight })
-        .collect();
-    doc.graph.algo = "dijkstra".to_string();
-    doc.graph.start = 1;
-    doc.graph.goal = 6;
-}
-
 /// Constructs a fresh [`SceneDoc`] for the named preset.
 #[must_use]
 pub fn preset_doc(name: &str) -> SceneDoc {
     match name {
+        "soft-tet-drop" => soft_tet_drop(),
         "water-and-thin" => water_and_thin(),
         "springs-and-rods" => springs_and_rods(),
-        "graph-lab" => graph_lab(),
         "box-stack" => box_stack(),
         "robot-arm" => robot_arm(),
         "usd-stage" => usd_stage(),
@@ -178,9 +216,12 @@ fn add_ground(doc: &mut SceneDoc, friction: f32) -> u32 {
     let id = doc.next_id();
     let mut floor = SceneNode::new(id, "Floor", NodeKind::Ground { y: 0.0 });
     floor.color = "#dfe6f0".to_string();
+    floor.role = "ground".to_string();
+    floor.tags = vec!["static".to_string(), "environment".to_string()];
     floor.physics.dynamic = false;
     floor.physics.friction = friction;
     floor.physics.restitution = 0.1;
+    floor.comment = "Infinite horizontal studio ground plane at y = 0 m.".to_string();
     doc.nodes.push(floor);
     id
 }
@@ -188,6 +229,8 @@ fn add_ground(doc: &mut SceneDoc, friction: f32) -> u32 {
 fn friction_ramp() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "Friction Ramp".to_string(),
+        description: "Compare low, medium, and high Coulomb friction blocks sliding down a tilted ramp beside a rolling sphere.".to_string(),
+        tags: vec!["friction".to_string(), "rigid-body".to_string(), "ramp".to_string()],
         ..SceneDoc::default()
     };
     doc.sim.solver = "soft-step".to_string();
@@ -206,6 +249,8 @@ fn friction_ramp() -> SceneDoc {
     ramp.position = [-0.2, 1.15, 0.0];
     ramp.rotation_deg = [0.0, 0.0, -21.0];
     ramp.color = "#7c8ea6".to_string();
+    ramp.role = "ramp".to_string();
+    ramp.tags = vec!["static".to_string(), "environment".to_string()];
     ramp.physics.dynamic = false;
     ramp.physics.friction = 0.55;
     ramp.comment = "Tilted static slab; try changing its friction or angle.".to_string();
@@ -217,21 +262,21 @@ fn friction_ramp() -> SceneDoc {
             -1.0,
             0.04,
             "#67c1f5",
-            "Low friction: slides fast.",
+            "Low friction (0.04): slides quickly down the ramp.",
         ),
         (
             "Wood Block",
             0.0,
             0.38,
             "#f5a65b",
-            "Medium friction: steady slide.",
+            "Medium friction (0.38): steady controlled slide.",
         ),
         (
             "Rubber Block",
             1.0,
             0.92,
             "#ef6b73",
-            "High friction: grips the ramp.",
+            "High friction (0.92): grips the tilted ramp.",
         ),
     ];
     for (name, z, friction, color, comment) in blocks {
@@ -246,6 +291,8 @@ fn friction_ramp() -> SceneDoc {
         node.position = [-2.0, 2.25, z];
         node.rotation_deg = [0.0, 0.0, -21.0];
         node.color = color.to_string();
+        node.role = "sliding-block".to_string();
+        node.tags = vec!["dynamic".to_string(), "friction".to_string()];
         node.physics.dynamic = true;
         node.physics.mass = 1.5;
         node.physics.friction = friction;
@@ -258,6 +305,8 @@ fn friction_ramp() -> SceneDoc {
     let mut ball = SceneNode::new(ball_id, "Rolling Sphere", NodeKind::Sphere { radius: 0.32 });
     ball.position = [1.8, 2.4, 0.0];
     ball.color = "#52c4a0".to_string();
+    ball.role = "rolling-sphere".to_string();
+    ball.tags = vec!["dynamic".to_string(), "rolling".to_string()];
     ball.physics.mass = 1.2;
     ball.physics.friction = 0.6;
     ball.physics.restitution = 0.55;
@@ -267,9 +316,107 @@ fn friction_ramp() -> SceneDoc {
     doc
 }
 
+fn soft_tet_drop() -> SceneDoc {
+    let mut doc = SceneDoc {
+        name: "Soft Tet Drop (FEM)".to_string(),
+        description: "Pre-tetrahedralized torus and CAD L-bracket simulated as deformable Neo-Hookean soft bodies with live tet wireframe.".to_string(),
+        tags: vec!["tetrahedralization".to_string(), "fem".to_string(), "soft-body".to_string(), "geometry".to_string()],
+        ..SceneDoc::default()
+    };
+    doc.sim.solver = "soft-step".to_string();
+    doc.sim.soft_solver = "vbd".to_string();
+    doc.sim.substeps = 4;
+    doc.sim.iterations = 6;
+    doc.render.show_tets = true;
+    add_ground(&mut doc, 0.5);
+
+    let ramp_id = doc.next_id();
+    let mut wedge = SceneNode::new(
+        ramp_id,
+        "Deflector Slab",
+        NodeKind::Box {
+            half: [1.6, 0.14, 1.3],
+        },
+    );
+    wedge.position = [0.0, 0.55, 0.0];
+    wedge.rotation_deg = [0.0, 0.0, 14.0];
+    wedge.color = "#64748b".to_string();
+    wedge.role = "environment".to_string();
+    wedge.tags = vec!["static".to_string()];
+    wedge.physics.dynamic = false;
+    doc.nodes.push(wedge);
+
+    if let Ok((verts, tris)) = builtin_model("torus") {
+        let (tet_vertices, tets) = tetrahedralize_mesh(&verts, &tris, 6)
+            .map(|(tv, ts, _)| (tv, ts))
+            .unwrap_or_default();
+        let id = doc.next_id();
+        let mut torus = SceneNode::new(
+            id,
+            "Soft Torus",
+            NodeKind::Mesh {
+                vertices: verts,
+                indices: tris,
+                tet_vertices,
+                tets,
+                simulate_soft: true,
+                young: 62_000.0,
+                poisson: 0.34,
+            },
+        );
+        torus.position = [-0.65, 2.05, 0.0];
+        torus.rotation_deg = [28.0, 15.0, 0.0];
+        torus.color = "#38bdf8".to_string();
+        torus.source = Some("builtin".to_string());
+        torus.role = "soft-specimen".to_string();
+        torus.tags = vec!["torus".to_string(), "tet".to_string(), "soft".to_string()];
+        torus.comment =
+            "Tetrahedralized in-app with geometry::TetMesh::tetrahedralize_surface.".to_string();
+        doc.nodes.push(torus);
+    }
+
+    if let Ok((verts, tris)) = builtin_model("l-bracket") {
+        let (tet_vertices, tets) = tetrahedralize_mesh(&verts, &tris, 5)
+            .map(|(tv, ts, _)| (tv, ts))
+            .unwrap_or_default();
+        let id = doc.next_id();
+        let mut bracket = SceneNode::new(
+            id,
+            "Soft L-Bracket",
+            NodeKind::Mesh {
+                vertices: verts,
+                indices: tris,
+                tet_vertices,
+                tets,
+                simulate_soft: true,
+                young: 72_000.0,
+                poisson: 0.32,
+            },
+        );
+        bracket.position = [0.95, 1.9, 0.0];
+        bracket.rotation_deg = [0.0, 12.0, -18.0];
+        bracket.color = "#f472b6".to_string();
+        bracket.source = Some("builtin".to_string());
+        bracket.role = "soft-specimen".to_string();
+        bracket.tags = vec!["cad".to_string(), "tet".to_string(), "soft".to_string()];
+        bracket.comment = "Edit resolution or Young's modulus in the Model & Tet tab.".to_string();
+        doc.nodes.push(bracket);
+    }
+
+    doc
+}
+
 fn water_and_thin() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "Water & Thin Soft Sheet".to_string(),
+        description:
+            "PBF fluid particle block crashing beside a cuttable thin deformable jelly sheet."
+                .to_string(),
+        tags: vec![
+            "fluid".to_string(),
+            "soft-body".to_string(),
+            "cutting".to_string(),
+        ],
         ..SceneDoc::default()
     };
     doc.sim.solver = "soft-step".to_string();
@@ -290,6 +437,7 @@ fn water_and_thin() -> SceneDoc {
     );
     water.position = [-1.1, 1.3, 0.0];
     water.color = "#38bdf8".to_string();
+    water.role = "fluid-emitter".to_string();
     water.comment = "Fluid particle block (PBF/SPH). Try adding more water!".to_string();
     doc.nodes.push(water);
 
@@ -306,6 +454,7 @@ fn water_and_thin() -> SceneDoc {
     );
     thin.position = [1.3, 1.75, 0.0];
     thin.color = "#f472b6".to_string();
+    thin.role = "cuttable-sheet".to_string();
     thin.comment = "Switch to Cut tool and drag across this thin jelly sheet!".to_string();
     doc.nodes.push(thin);
 
@@ -323,6 +472,15 @@ fn water_and_thin() -> SceneDoc {
 fn springs_and_rods() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "2D Springs & Rods".to_string(),
+        description:
+            "Cuttable Hookean spring, articulated capsule rod chain, and thin 2D jelly ribbon."
+                .to_string(),
+        tags: vec![
+            "2d".to_string(),
+            "springs".to_string(),
+            "rods".to_string(),
+            "cutting".to_string(),
+        ],
         mode: "2d".to_string(),
         ..SceneDoc::default()
     };
@@ -345,6 +503,7 @@ fn springs_and_rods() -> SceneDoc {
     );
     spring.position = [-1.6, 3.2, 0.0];
     spring.color = "#52c4a0".to_string();
+    spring.role = "spring".to_string();
     spring.physics.mass = 2.0;
     spring.comment = "Use Cut tool across the coil to snap the spring!".to_string();
     doc.nodes.push(spring);
@@ -361,6 +520,7 @@ fn springs_and_rods() -> SceneDoc {
     );
     rod.position = [0.6, 3.3, 0.0];
     rod.color = "#f5a65b".to_string();
+    rod.role = "rod".to_string();
     rod.comment = "Linked capsule chain; drag Cut tool through any link to break it.".to_string();
     doc.nodes.push(rod);
 
@@ -377,33 +537,36 @@ fn springs_and_rods() -> SceneDoc {
     );
     thin.position = [2.2, 2.0, 0.0];
     thin.color = "#9f7aea".to_string();
+    thin.role = "cuttable-sheet".to_string();
     thin.comment = "2D soft deformable slab you can slice live.".to_string();
     doc.nodes.push(thin);
 
     doc
 }
 
-fn graph_lab() -> SceneDoc {
-    let mut doc = SceneDoc {
-        name: "2D Graph Lab".to_string(),
-        mode: "2d".to_string(),
-        ..SceneDoc::default()
-    };
-    doc.sim.dim2 = true;
-    add_ground(&mut doc, 0.5);
-    sample_graph(&mut doc);
-    doc
-}
-
 fn box_stack() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "Box Stack".to_string(),
+        description: "5-layer pyramid of rigid boxes struck by a heavy sphere solved with AVBD."
+            .to_string(),
+        tags: vec![
+            "stacking".to_string(),
+            "avbd".to_string(),
+            "impact".to_string(),
+        ],
         ..SceneDoc::default()
     };
     doc.sim.solver = "avbd".to_string();
     doc.sim.substeps = 6;
     doc.sim.iterations = 6;
     add_ground(&mut doc, 0.75);
+
+    let stack_group_id = doc.next_id();
+    let mut group = SceneNode::new(stack_group_id, "Pyramid Stack", NodeKind::Group);
+    group.role = "assembly".to_string();
+    group.physics.dynamic = false;
+    group.comment = "Container group for the 15-box target pyramid.".to_string();
+    doc.nodes.push(group);
 
     let colors = [
         "#f47272", "#fb9f5c", "#facc56", "#4cc3a1", "#5a9cf5", "#9f7aea",
@@ -419,10 +582,12 @@ fn box_stack() -> SceneDoc {
                     half: [0.34, 0.34, 0.34],
                 },
             );
+            node.parent = Some(stack_group_id);
             let x = (col as f32 - 0.5 * (count as f32 - 1.0)) * 0.72;
             let y = 0.35 + layer as f32 * 0.7;
             node.position = [x, y, 0.0];
             node.color = colors[(layer + col) % colors.len()].to_string();
+            node.role = "brick".to_string();
             node.physics.mass = 1.2 + layer as f32 * 0.2;
             node.physics.friction = 0.7;
             node.physics.restitution = 0.05;
@@ -434,6 +599,7 @@ fn box_stack() -> SceneDoc {
     let mut striker = SceneNode::new(striker_id, "Heavy Ball", NodeKind::Sphere { radius: 0.48 });
     striker.position = [-3.6, 1.5, 0.0];
     striker.color = "#3b4252".to_string();
+    striker.role = "projectile".to_string();
     striker.physics.mass = 8.0;
     striker.physics.friction = 0.4;
     striker.physics.restitution = 0.3;
@@ -446,6 +612,8 @@ fn box_stack() -> SceneDoc {
 fn robot_arm() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "URDF Robot Arm".to_string(),
+        description: "Nested 4-link URDF kinematic chain with revolute shoulder/elbow joints and fixed wrist.".to_string(),
+        tags: vec!["urdf".to_string(), "robotics".to_string(), "joints".to_string()],
         ..SceneDoc::default()
     };
     doc.sim.solver = "xpbd".to_string();
@@ -459,6 +627,8 @@ fn robot_arm() -> SceneDoc {
 fn usd_stage() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "USD Stage".to_string(),
+        description: "Imported ASCII USDA stage with nested Xform hierarchy, physics materials, and a custom mesh.".to_string(),
+        tags: vec!["usd".to_string(), "usda".to_string(), "hierarchy".to_string()],
         ..SceneDoc::default()
     };
     doc.sim.solver = "soft-step".to_string();
@@ -470,6 +640,10 @@ fn usd_stage() -> SceneDoc {
 fn sandbox() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "Empty Sandbox".to_string(),
+        description:
+            "Minimal workspace with a ground plane and starter cube for building custom scenes."
+                .to_string(),
+        tags: vec!["sandbox".to_string()],
         ..SceneDoc::default()
     };
     add_ground(&mut doc, 0.5);
@@ -483,8 +657,11 @@ fn sandbox() -> SceneDoc {
     );
     cube.position = [0.0, 1.4, 0.0];
     cube.color = "#5b8def".to_string();
+    cube.role = "starter-box".to_string();
     cube.physics.mass = 1.5;
-    cube.comment = "Click + Water, + Spring, + Rod, + Thin, or + Graph to build!".to_string();
+    cube.comment =
+        "Use + Add in the tree or the Model & Tet tab to load STL/OBJ or built-in models."
+            .to_string();
     doc.nodes.push(cube);
     doc
 }

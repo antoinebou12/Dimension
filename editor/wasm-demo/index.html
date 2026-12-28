@@ -3,67 +3,76 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>3D: Studio editor</title>
-  <meta name="description" content="Interactive 2D and 3D scene, physics, water, spring, rod, cutting, graph, URDF, and USD editor written in Rust and running as WebAssembly.">
+  <title>Dimension Studio: Standalone Scene Editor</title>
+  <meta name="description" content="Standalone 2D and 3D scene editor with hierarchical scene tree, hardware-depth WebGL2 rendering, STL/OBJ/URDF/USD loading, tetrahedralization, physics solvers, tutorial, and exportable JSON scenes.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../mathlib/demo.css">
   <link rel="stylesheet" href="editor.css">
   <script src="../mathlib/theme.js"></script>
   <script src="../mathlib/nav.js"></script>
 </head>
-<body class="editor-page">
-  <div class="editor-shell">
-    <header class="editor-header">
-      <div class="editor-title-block">
-        <h1>Studio Editor</h1>
-        <p class="subtitle">
-          Build 2D &amp; 3D scenes with water, springs, rods, cutting, graphs, URDF &amp; USD, then share a link.
-          <a href="../index.html#scenes">← All demos</a>
-          <span id="theme-toggle-container" class="theme-toggle-wrap"></span>
-        </p>
+<body class="studio-body">
+  <div class="studio-app">
+    <header class="studio-topbar" role="banner">
+      <div class="studio-brand">
+        <span class="brand-mark" aria-hidden="true">DS</span>
+        <div class="brand-copy">
+          <h1>Dimension Studio</h1>
+          <a class="studio-back" href="../index.html">← All demos</a>
+        </div>
       </div>
-      <div class="editor-toolbar" role="toolbar" aria-label="Editor controls">
+
+      <div class="studio-controls" role="toolbar" aria-label="Studio controls">
         <div class="segmented" role="group" aria-label="Project dimension">
           <button type="button" id="mode-3d" class="seg-btn active" aria-pressed="true">3D</button>
           <button type="button" id="mode-2d" class="seg-btn" aria-pressed="false">2D</button>
         </div>
-        <label class="tool-field" aria-label="Preset scene">
-          <span class="sr-only">Preset</span>
-          <select id="preset-select" title="Scene preset">
+
+        <label class="toolbar-select" aria-label="Preconfigured scene">
+          <span class="sr-only">Preset scene</span>
+          <select id="preset-select" title="Load a preconfigured scene">
             <option value="friction-ramp">Friction ramp</option>
+            <option value="soft-tet-drop">Soft tet drop (FEM)</option>
             <option value="water-and-thin">Water &amp; thin sheet</option>
             <option value="springs-and-rods">2D springs &amp; rods</option>
-            <option value="graph-lab">2D graph lab</option>
-            <option value="box-stack">Box stack</option>
+            <option value="box-stack">Box stack (AVBD)</option>
             <option value="robot-arm">URDF robot arm</option>
             <option value="usd-stage">USD stage</option>
             <option value="sandbox">Empty sandbox</option>
           </select>
         </label>
-        <div class="tool-group" aria-label="Playback">
-          <button type="button" id="btn-play" class="btn btn-primary" aria-pressed="true" title="Play or pause simulation">Pause</button>
-          <button type="button" id="btn-step" class="btn" title="Advance one frame">Step</button>
-          <button type="button" id="btn-reset" class="btn" title="Reset bodies to start pose">Reset</button>
+
+        <div class="toolbar-group" aria-label="Simulation playback">
+          <button type="button" id="btn-play" class="btn btn-primary" aria-pressed="true" title="Play or pause physics">Pause</button>
+          <button type="button" id="btn-step" class="btn" title="Advance one simulation frame">Step</button>
+          <button type="button" id="btn-reset" class="btn" title="Reset objects to start pose">Reset</button>
         </div>
-        <div class="tool-group">
-          <button type="button" id="btn-import" class="btn" title="Import URDF, USDA, OBJ, or STL">Import</button>
-          <button type="button" id="btn-share" class="btn btn-accent" title="Copy a static link containing this scene">Share link</button>
+
+        <div class="toolbar-group" aria-label="Files and tools">
+          <button type="button" id="btn-export" class="btn" title="Download reusable .dimension.json scene file">Export</button>
+          <button type="button" id="btn-import" class="btn" title="Import STL, OBJ, URDF, USDA, or JSON">Import</button>
+          <button type="button" id="btn-share" class="btn" title="Copy a static link with this scene">Share</button>
+          <button type="button" id="btn-tutorial" class="btn btn-accent" title="Open guided Studio tutorial">Tutorial</button>
         </div>
+
+        <span id="theme-toggle-container" class="theme-toggle-wrap"></span>
       </div>
     </header>
 
-    <div class="comment-banner" id="editor-comment" role="status" aria-live="polite">
-      <span class="banner-tag">Tip</span>
-      <span id="editor-comment-text">Click objects to edit color, friction, or notes. Switch to Cut to slice thin sheets, springs, and rods, or Graph to place nodes and run Dijkstra, BFS, or Prim MST.</span>
-    </div>
-
-    <main class="editor-grid">
-      <aside class="panel tree-panel" aria-label="Scene hierarchy">
+    <main class="studio-workspace">
+      <aside class="studio-panel tree-panel" aria-label="Scene hierarchy">
         <div class="panel-head">
           <h2>Scene Tree</h2>
-          <span id="tree-count" class="badge">0</span>
+          <span id="tree-count" class="count-badge">0</span>
         </div>
-        <div class="quick-add" role="group" aria-label="Add shape">
+
+        <div class="tree-actions">
+          <button type="button" class="mini-btn" id="btn-expand-all" title="Expand all folders">Expand</button>
+          <button type="button" class="mini-btn" id="btn-collapse-all" title="Collapse all folders">Collapse</button>
+          <button type="button" class="mini-btn mini-btn-accent" id="btn-add-model" title="Open Model &amp; Tet loader">+ Model</button>
+        </div>
+
+        <div class="quick-add" role="group" aria-label="Add object">
           <button type="button" class="chip-btn" data-add="box">+ Box</button>
           <button type="button" class="chip-btn" data-add="sphere">+ Sphere</button>
           <button type="button" class="chip-btn" data-add="capsule">+ Capsule</button>
@@ -73,75 +82,112 @@
           <button type="button" class="chip-btn chip-spring" data-add="spring">+ Spring</button>
           <button type="button" class="chip-btn chip-rod" data-add="rod">+ Rod</button>
           <button type="button" class="chip-btn chip-thin" data-add="thin">+ Thin</button>
-          <button type="button" class="chip-btn chip-graph" data-add="graph">+ Graph</button>
         </div>
-        <ul id="scene-tree" class="tree-list" role="tree" aria-label="Scene nodes"></ul>
+
+        <div class="tree-scroll">
+          <ul id="scene-tree" class="scene-tree" role="tree" aria-label="Scene hierarchy nodes"></ul>
+        </div>
       </aside>
 
-      <section class="viewport-panel" aria-label="Interactive Viewport">
-        <canvas id="viewport-canvas" aria-label="Interactive 2D/3D scene viewport"></canvas>
+      <section class="viewport-panel" id="viewport-dropzone" aria-label="Interactive Viewport">
+        <canvas id="viewport-canvas" aria-label="Real-time 3D WebGL2 scene viewport"></canvas>
+        <canvas id="viewport-overlay" class="viewport-overlay" aria-hidden="true"></canvas>
+
         <div class="viewport-hud">
+          <span class="hud-pill"><strong id="hud-backend">WebGL2</strong></span>
           <span class="hud-pill"><strong id="hud-mode">3D</strong></span>
           <span class="hud-pill"><strong id="hud-solver">soft-step</strong></span>
-          <span class="hud-pill">t = <strong id="hud-time">0.00 s</strong></span>
+          <span class="hud-pill">t <strong id="hud-time">0.00 s</strong></span>
           <span class="hud-pill">bodies <strong id="hud-bodies">0</strong></span>
+          <span class="hud-pill">tets <strong id="hud-tets">0</strong></span>
           <span class="hud-pill">particles <strong id="hud-particles">0</strong></span>
-          <span class="hud-pill">E = <strong id="hud-energy">0.0 J</strong></span>
         </div>
+
         <div class="viewport-tools" role="group" aria-label="Viewport tool">
           <button type="button" class="tool-btn active" data-tool="select" aria-pressed="true">Select</button>
           <button type="button" class="tool-btn" data-tool="cut" aria-pressed="false">Cut</button>
-          <button type="button" class="tool-btn" data-tool="graph" aria-pressed="false">Graph</button>
         </div>
-        <div class="viewport-hint" id="viewport-hint">Drag to orbit · Shift+drag to pan · Scroll to zoom · Click to select</div>
+
+        <div class="viewport-tip" id="editor-comment-text" role="status" aria-live="polite">
+          Drag to orbit (3D) or pan (2D). Drop .stl, .obj, .urdf, .usda, or .json files right onto the viewport.
+        </div>
+
         <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
       </section>
 
-      <aside class="panel inspector-panel" aria-label="Inspector">
+      <aside class="studio-panel inspector-panel" aria-label="Inspector">
         <div class="inspector-tabs" role="tablist" aria-label="Inspector tabs">
           <button type="button" role="tab" id="tab-object" aria-selected="true" aria-controls="pane-object" class="tab-btn active">Object</button>
+          <button type="button" role="tab" id="tab-model" aria-selected="false" aria-controls="pane-model" class="tab-btn">Model &amp; Tet</button>
           <button type="button" role="tab" id="tab-physics" aria-selected="false" aria-controls="pane-physics" class="tab-btn">Physics</button>
           <button type="button" role="tab" id="tab-render" aria-selected="false" aria-controls="pane-render" class="tab-btn">Render</button>
-          <button type="button" role="tab" id="tab-graph" aria-selected="false" aria-controls="pane-graph" class="tab-btn">Graph</button>
         </div>
 
-        <div id="pane-object" role="tabpanel" aria-labelledby="tab-object" class="inspector-pane"></div>
-        <div id="pane-physics" role="tabpanel" aria-labelledby="tab-physics" class="inspector-pane" hidden></div>
-        <div id="pane-render" role="tabpanel" aria-labelledby="tab-render" class="inspector-pane" hidden></div>
-        <div id="pane-graph" role="tabpanel" aria-labelledby="tab-graph" class="inspector-pane" hidden></div>
+        <div class="inspector-scroll">
+          <div id="pane-object" role="tabpanel" aria-labelledby="tab-object" class="inspector-pane"></div>
+          <div id="pane-model" role="tabpanel" aria-labelledby="tab-model" class="inspector-pane" hidden></div>
+          <div id="pane-physics" role="tabpanel" aria-labelledby="tab-physics" class="inspector-pane" hidden></div>
+          <div id="pane-render" role="tabpanel" aria-labelledby="tab-render" class="inspector-pane" hidden></div>
+        </div>
       </aside>
     </main>
   </div>
 
-  <dialog id="import-dialog" class="editor-dialog" aria-labelledby="import-title">
+  <dialog id="import-dialog" class="studio-dialog" aria-labelledby="import-title">
     <form method="dialog" class="dialog-card">
       <div class="dialog-head">
-        <h2 id="import-title">Import Scene or Asset</h2>
-        <button type="button" id="import-close" class="icon-btn" aria-label="Close">×</button>
+        <h2 id="import-title">Import Scene or 3D Model</h2>
+        <button type="button" id="import-close" class="icon-btn" aria-label="Close import dialog">×</button>
       </div>
-      <p class="dialog-note">Load a <code>.urdf</code> robot, ASCII <code>.usda</code> USD stage, <code>.obj</code> or <code>.stl</code> mesh, or a saved <code>.json</code> scene.</p>
+      <p class="dialog-note">
+        Load a reusable <code>.dimension.json</code> scene, binary or ASCII <code>.stl</code>, <code>.obj</code> mesh,
+        <code>.urdf</code> robot, or ASCII <code>.usda</code> USD stage.
+      </p>
       <div class="import-samples">
-        <button type="button" class="chip-btn" id="btn-sample-urdf">Load sample URDF</button>
-        <button type="button" class="chip-btn" id="btn-sample-usda">Load sample USDA</button>
-        <label class="chip-btn file-btn">Choose file<input id="import-file" type="file" accept=".urdf,.xml,.usda,.usd,.obj,.stl,.json" hidden></label>
+        <button type="button" class="chip-btn" id="btn-sample-stl">Sample STL</button>
+        <button type="button" class="chip-btn" id="btn-sample-obj">Sample OBJ</button>
+        <button type="button" class="chip-btn" id="btn-sample-urdf">Sample URDF</button>
+        <button type="button" class="chip-btn" id="btn-sample-usda">Sample USDA</button>
+        <label class="chip-btn file-btn">Choose file<input id="import-file" type="file" accept=".stl,.obj,.urdf,.xml,.usda,.usd,.json" hidden></label>
       </div>
       <div class="form-row">
         <label for="import-format">Format</label>
         <select id="import-format">
-          <option value="urdf">URDF (.urdf)</option>
-          <option value="usda">USD ASCII (.usda)</option>
+          <option value="stl">STL Mesh (.stl)</option>
           <option value="obj">Wavefront OBJ (.obj)</option>
-          <option value="stl">ASCII STL (.stl)</option>
-          <option value="json">Scene JSON (.json)</option>
+          <option value="urdf">URDF Robot (.urdf)</option>
+          <option value="usda">USD ASCII (.usda)</option>
+          <option value="json">Studio Scene (.dimension.json)</option>
         </select>
       </div>
-      <textarea id="import-text" rows="8" placeholder="Paste URDF, USDA, OBJ, STL, or JSON here..."></textarea>
+      <textarea id="import-text" rows="8" placeholder="Paste STL, OBJ, URDF, USDA, or .dimension.json here, or pick a file above..."></textarea>
       <p id="import-status" class="import-status" role="status"></p>
       <div class="dialog-actions">
         <button type="button" id="import-cancel" class="btn">Cancel</button>
         <button type="button" id="import-apply" class="btn btn-primary">Import into scene</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="tutorial-dialog" class="studio-dialog" aria-labelledby="tutorial-title">
+    <div class="dialog-card tutorial-card">
+      <div class="dialog-head">
+        <div>
+          <span class="tutorial-kicker" id="tutorial-progress">Step 1 of 6</span>
+          <h2 id="tutorial-title">Welcome to Dimension Studio</h2>
+        </div>
+        <button type="button" id="tutorial-close" class="icon-btn" aria-label="Close tutorial">×</button>
+      </div>
+      <p id="tutorial-body" class="tutorial-body"></p>
+      <ul id="tutorial-bullets" class="tutorial-bullets"></ul>
+      <div class="dialog-actions tutorial-actions">
+        <button type="button" id="tutorial-try" class="btn btn-accent">Try this feature</button>
+        <div class="toolbar-group">
+          <button type="button" id="tutorial-prev" class="btn">Back</button>
+          <button type="button" id="tutorial-next" class="btn btn-primary">Next</button>
+        </div>
+      </div>
+    </div>
   </dialog>
 
   <script type="module" src="editor.js"></script>

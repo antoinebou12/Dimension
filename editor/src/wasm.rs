@@ -1,6 +1,8 @@
-//! WebAssembly bindings for the Dimension editor.
+//! WebAssembly bindings for Dimension Studio.
 
-use crate::presets::{PRESET_NAMES, SAMPLE_URDF, SAMPLE_USDA};
+use crate::model_ops::BUILTIN_MODELS;
+use crate::presets::{PRESET_NAMES, SAMPLE_OBJ, SAMPLE_STL, SAMPLE_URDF, SAMPLE_USDA};
+use crate::schema::studio_manifest_json;
 use crate::session::EditorSession;
 use wasm_bindgen::prelude::*;
 
@@ -22,11 +24,25 @@ impl Editor {
         }
     }
 
+    /// Returns the self-describing JSON schema and command manifest for software/AI integration.
+    #[wasm_bindgen(js_name = studioSchemaJson)]
+    #[must_use]
+    pub fn studio_schema_json() -> String {
+        studio_manifest_json()
+    }
+
     /// Returns the list of built-in preset names as JSON.
     #[wasm_bindgen(js_name = presetNames)]
     #[must_use]
     pub fn preset_names() -> String {
         serde_json::to_string(PRESET_NAMES).unwrap_or_else(|_| "[]".to_string())
+    }
+
+    /// Returns the list of built-in watertight model names as JSON.
+    #[wasm_bindgen(js_name = builtinModelNames)]
+    #[must_use]
+    pub fn builtin_model_names() -> String {
+        serde_json::to_string(BUILTIN_MODELS).unwrap_or_else(|_| "[]".to_string())
     }
 
     /// Returns the built-in sample URDF XML.
@@ -43,6 +59,20 @@ impl Editor {
         SAMPLE_USDA.to_string()
     }
 
+    /// Returns the built-in watertight ASCII STL sample.
+    #[wasm_bindgen(js_name = sampleStl)]
+    #[must_use]
+    pub fn sample_stl() -> String {
+        SAMPLE_STL.to_string()
+    }
+
+    /// Returns the built-in watertight Wavefront OBJ sample.
+    #[wasm_bindgen(js_name = sampleObj)]
+    #[must_use]
+    pub fn sample_obj() -> String {
+        SAMPLE_OBJ.to_string()
+    }
+
     /// Loads a named preset and resets simulation state.
     #[wasm_bindgen(js_name = loadPreset)]
     pub fn load_preset(&mut self, name: &str) {
@@ -55,50 +85,25 @@ impl Editor {
         self.inner.set_mode(mode);
     }
 
-    /// Slices soft sheets, springs, and rod links crossed by the plane `(origin, normal)`.
+    /// Slices soft sheets, soft tet bodies, springs, and rod links crossed by the plane.
     #[wasm_bindgen(js_name = cutPlane)]
     pub fn cut_plane(&mut self, ox: f32, oy: f32, oz: f32, nx: f32, ny: f32, nz: f32) -> String {
         let report = self.inner.cut_plane([ox, oy, oz], [nx, ny, nz]);
         serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string())
     }
 
-    /// Adds a vertex to the interactive graph and returns its ID.
-    #[wasm_bindgen(js_name = addGraphVertex)]
-    pub fn add_graph_vertex(&mut self, x: f32, y: f32) -> u32 {
-        self.inner.add_graph_vertex(x, y)
-    }
-
-    /// Connects two graph vertices with an undirected weighted edge.
-    #[wasm_bindgen(js_name = addGraphEdge)]
-    pub fn add_graph_edge(&mut self, from: u32, to: u32, weight: f32) {
-        self.inner.add_graph_edge(from, to, weight);
-    }
-
-    /// Replaces the interactive graph from JSON.
-    #[wasm_bindgen(js_name = updateGraph)]
-    pub fn update_graph(&mut self, json: &str) -> Result<(), JsError> {
-        self.inner
-            .update_graph_json(json)
-            .map_err(|e| JsError::new(&e))
-    }
-
-    /// Solves the interactive graph and returns JSON `{ algo, path, highlight_edges, total_cost, message }`.
-    #[wasm_bindgen(js_name = solveGraphJson)]
-    #[must_use]
-    pub fn solve_graph_json(&self) -> String {
-        serde_json::to_string(&self.inner.solve_graph()).unwrap_or_else(|_| "{}".to_string())
-    }
-
-    /// Loads the built-in 7-node sample graph.
-    #[wasm_bindgen(js_name = loadSampleGraph)]
-    pub fn load_sample_graph(&mut self) {
-        self.inner.load_sample_graph();
-    }
-
     /// Serializes the full editable scene document as compact JSON.
     #[wasm_bindgen(js_name = exportJson)]
     pub fn export_json(&self) -> Result<String, JsError> {
         self.inner.export_json().map_err(|e| JsError::new(&e))
+    }
+
+    /// Serializes the full editable scene document as indented JSON for `.dimension.json` files.
+    #[wasm_bindgen(js_name = exportPrettyJson)]
+    pub fn export_pretty_json(&self) -> Result<String, JsError> {
+        self.inner
+            .export_pretty_json()
+            .map_err(|e| JsError::new(&e))
     }
 
     /// Restores the full scene document from JSON.
@@ -117,10 +122,73 @@ impl Editor {
         self.inner.reset();
     }
 
-    /// Adds a primitive node (`"box"`, `"sphere"`, `"capsule"`, `"cylinder"`, `"ramp"`).
+    /// Adds a primitive node (`"box"`, `"sphere"`, `"capsule"`, `"cylinder"`, `"ramp"`, `"water"`, `"spring"`, `"rod"`, `"thin"`).
     #[wasm_bindgen(js_name = addNode)]
     pub fn add_node(&mut self, kind: &str) -> u32 {
         self.inner.add_primitive(kind)
+    }
+
+    /// Adds a built-in watertight model (`"torus"`, `"l-bracket"`, `"icosphere"`, `"cylinder"`, `"cube"`).
+    #[wasm_bindgen(js_name = addBuiltinModel)]
+    pub fn add_builtin_model(&mut self, name: &str) -> Result<u32, JsError> {
+        self.inner
+            .add_builtin_model(name)
+            .map_err(|e| JsError::new(&e))
+    }
+
+    /// Tetrahedralizes a mesh node in place and returns its updated diagnostics JSON.
+    #[wasm_bindgen(js_name = tetrahedralizeNode)]
+    pub fn tetrahedralize_node(
+        &mut self,
+        id: u32,
+        resolution: u32,
+        simulate_soft: bool,
+    ) -> Result<String, JsError> {
+        let stats = self
+            .inner
+            .tetrahedralize_node(id, resolution as usize, simulate_soft)
+            .map_err(|e| JsError::new(&e))?;
+        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// Applies uniform Laplacian smoothing to a mesh node and returns updated diagnostics JSON.
+    #[wasm_bindgen(js_name = smoothNode)]
+    pub fn smooth_node(
+        &mut self,
+        id: u32,
+        iterations: u32,
+        lambda: f32,
+    ) -> Result<String, JsError> {
+        let stats = self
+            .inner
+            .smooth_node(id, iterations as usize, lambda)
+            .map_err(|e| JsError::new(&e))?;
+        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// Uniformly scales a mesh node's vertices and optionally re-centers them at the local origin.
+    #[wasm_bindgen(js_name = scaleNodeMesh)]
+    pub fn scale_node_mesh(
+        &mut self,
+        id: u32,
+        factor: f32,
+        center_to_origin: bool,
+    ) -> Result<String, JsError> {
+        let stats = self
+            .inner
+            .scale_node_mesh(id, factor, center_to_origin)
+            .map_err(|e| JsError::new(&e))?;
+        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// Returns geometry and tet diagnostics JSON for a mesh node (empty string if not a mesh).
+    #[wasm_bindgen(js_name = nodeMeshStatsJson)]
+    #[must_use]
+    pub fn node_mesh_stats_json(&self, id: u32) -> String {
+        self.inner
+            .node_mesh_stats(id)
+            .and_then(|s| serde_json::to_string(&s).ok())
+            .unwrap_or_default()
     }
 
     /// Duplicates an existing node and returns the new node id (or 0 if not found).
@@ -219,6 +287,13 @@ impl Editor {
     #[must_use]
     pub fn soft_surfaces(&self) -> Vec<f32> {
         self.inner.packed_soft_surfaces()
+    }
+
+    /// Flat array of tetrahedral wireframe edge endpoints `[ax, ay, az, bx, by, bz, ...]`.
+    #[wasm_bindgen(js_name = tetEdges)]
+    #[must_use]
+    pub fn tet_edges(&self) -> Vec<f32> {
+        self.inner.packed_tet_edges()
     }
 
     /// Flat vertex coordinates `[x, y, z, ...]` for a mesh node.

@@ -6,17 +6,26 @@
 use serde::{Deserialize, Serialize};
 
 /// Current scene schema version.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Complete editable scene document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SceneDoc {
+    /// Self-describing schema identifier for software and future AI agents.
+    #[serde(default = "default_schema")]
+    pub schema: String,
     /// Schema version.
     #[serde(default = "default_version")]
     pub v: u32,
     /// Human-readable scene title.
     #[serde(default = "default_scene_name")]
     pub name: String,
+    /// Descriptive summary explaining what the scene demonstrates.
+    #[serde(default)]
+    pub description: String,
+    /// Searchable tags describing algorithms and objects in this scene.
+    #[serde(default)]
+    pub tags: Vec<String>,
     /// Project mode: `"3d"` (default) or `"2d"` (XY plane orthographic simulation).
     #[serde(default = "default_mode")]
     pub mode: String,
@@ -32,9 +41,10 @@ pub struct SceneDoc {
     /// Joints connecting pairs of nodes.
     #[serde(default)]
     pub joints: Vec<SceneJoint>,
-    /// Optional interactive graph overlay for pathfinding and spanning-tree experiments.
-    #[serde(default)]
-    pub graph: SceneGraph,
+}
+
+fn default_schema() -> String {
+    "dimension.studio.scene/v2".to_string()
 }
 
 fn default_mode() -> String {
@@ -52,14 +62,16 @@ fn default_scene_name() -> String {
 impl Default for SceneDoc {
     fn default() -> Self {
         Self {
+            schema: default_schema(),
             v: SCHEMA_VERSION,
             name: default_scene_name(),
+            description: String::new(),
+            tags: Vec::new(),
             mode: default_mode(),
             sim: SimSettings::default(),
             render: RenderSettings::default(),
             nodes: Vec::new(),
             joints: Vec::new(),
-            graph: SceneGraph::default(),
         }
     }
 }
@@ -90,6 +102,14 @@ impl SceneDoc {
         serde_json::to_string(self).map_err(|e| format!("failed to encode scene: {e}"))
     }
 
+    /// Serializes the document to readable indented JSON for `.dimension.json` export files.
+    ///
+    /// # Errors
+    /// Returns an error if serialization fails.
+    pub fn to_pretty_json(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(self).map_err(|e| format!("failed to encode scene: {e}"))
+    }
+
     /// Parses and sanitizes a scene document from JSON.
     ///
     /// # Errors
@@ -103,6 +123,7 @@ impl SceneDoc {
 
     /// Clamps numeric fields into safe ranges so imported or edited URLs cannot destabilize the solver.
     pub fn sanitize(&mut self) {
+        self.schema = default_schema();
         self.v = SCHEMA_VERSION;
         if self.mode != "2d" {
             self.mode = "3d".to_string();
@@ -112,7 +133,6 @@ impl SceneDoc {
         for node in &mut self.nodes {
             node.sanitize();
         }
-        self.graph.sanitize();
     }
 }
 
@@ -242,7 +262,7 @@ impl SimSettings {
 /// Global rendering and shading settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RenderSettings {
-    /// Shading mode: `"shaded"`, `"flat"`, `"wireframe"`, `"normals"`, or `"contacts"`.
+    /// Shading mode: `"shaded"`, `"flat"`, `"wireframe"`, `"normals"`, `"contacts"`, or `"tet-wireframe"`.
     #[serde(default = "default_render_algo")]
     pub algorithm: String,
     /// Show the ground reference grid.
@@ -257,6 +277,9 @@ pub struct RenderSettings {
     /// Draw linear velocity arrows on dynamic bodies.
     #[serde(default)]
     pub show_velocities: bool,
+    /// Draw interior tetrahedral wireframe edges over tetrahedralized meshes.
+    #[serde(default)]
+    pub show_tets: bool,
     /// Directional light azimuth angle in degrees.
     #[serde(default = "default_azimuth")]
     pub light_azimuth_deg: f32,
@@ -295,6 +318,7 @@ impl Default for RenderSettings {
             show_axes: true,
             show_shadows: true,
             show_velocities: false,
+            show_tets: false,
             light_azimuth_deg: default_azimuth(),
             light_elevation_deg: default_elevation(),
             ambient: default_ambient(),
@@ -308,7 +332,7 @@ impl RenderSettings {
     pub fn sanitize(&mut self) {
         if !matches!(
             self.algorithm.as_str(),
-            "shaded" | "flat" | "wireframe" | "normals" | "contacts"
+            "shaded" | "flat" | "wireframe" | "normals" | "contacts" | "tet-wireframe"
         ) {
             self.algorithm = default_render_algo();
         }
@@ -356,12 +380,27 @@ pub enum NodeKind {
         /// Total length along Y in meters.
         length: f32,
     },
-    /// Imported triangle mesh.
+    /// Imported or built-in editable triangle mesh with optional tetrahedralization.
     Mesh {
         /// Vertex positions in local space.
         vertices: Vec<[f32; 3]>,
         /// Triangle index triplets.
         indices: Vec<[u32; 3]>,
+        /// Tetrahedralized interior vertex positions in local space.
+        #[serde(default)]
+        tet_vertices: Vec<[f32; 3]>,
+        /// Tetrahedron vertex index quadruplets.
+        #[serde(default)]
+        tets: Vec<[u32; 4]>,
+        /// When true and `tets` is non-empty, simulate as a deformable FEM soft body.
+        #[serde(default)]
+        simulate_soft: bool,
+        /// Young's modulus stiffness in Pa for soft-body tetrahedral mode.
+        #[serde(default = "default_mesh_young")]
+        young: f32,
+        /// Poisson ratio in `[0, 0.48]` for soft-body tetrahedral mode.
+        #[serde(default = "default_mesh_poisson")]
+        poisson: f32,
     },
     /// Particle fluid block (`PhysicsWorld::add_fluid_box`).
     Water {
@@ -428,6 +467,12 @@ pub struct BodyPhysics {
 fn default_mass() -> f32 {
     1.0
 }
+fn default_mesh_young() -> f32 {
+    28_000.0
+}
+fn default_mesh_poisson() -> f32 {
+    0.32
+}
 
 impl Default for BodyPhysics {
     fn default() -> Self {
@@ -477,9 +522,15 @@ pub struct SceneNode {
     /// Physics material properties.
     #[serde(default)]
     pub physics: BodyPhysics,
-    /// Optional import source label (`"urdf"`, `"usda"`, `"obj"`, `"stl"`).
+    /// Optional import source label (`"urdf"`, `"usda"`, `"obj"`, `"stl"`, `"builtin"`).
     #[serde(default)]
     pub source: Option<String>,
+    /// Semantic role descriptor for software and future AI agents (e.g. `"ramp"`, `"soft-specimen"`).
+    #[serde(default)]
+    pub role: String,
+    /// Searchable tags describing this node.
+    #[serde(default)]
+    pub tags: Vec<String>,
     /// Friendly user note/comment attached to this object.
     #[serde(default)]
     pub comment: String,
@@ -513,6 +564,8 @@ impl SceneNode {
             metallic: 0.0,
             physics: BodyPhysics::default(),
             source: None,
+            role: String::new(),
+            tags: Vec::new(),
             comment: String::new(),
         }
     }
@@ -575,7 +628,11 @@ impl SceneNode {
                     *y = 0.0;
                 }
             }
-            NodeKind::Group | NodeKind::Mesh { .. } => {}
+            NodeKind::Group => {}
+            NodeKind::Mesh { young, poisson, .. } => {
+                *young = sanitize_unit_range(*young, 1_000.0, 500_000.0, 28_000.0);
+                *poisson = sanitize_unit_range(*poisson, 0.0, 0.48, 0.32);
+            }
             NodeKind::Water {
                 count,
                 spacing,
@@ -619,84 +676,6 @@ impl SceneNode {
                 *young = sanitize_unit_range(*young, 1_000.0, 200_000.0, 24_000.0);
             }
         }
-    }
-}
-
-/// One labeled vertex inside the editor's interactive graph layer.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct GraphVertex {
-    /// Unique vertex ID within the graph.
-    pub id: u32,
-    /// Display label (`"A"`, `"B"`, ...).
-    pub label: String,
-    /// X coordinate on the XY editor plane.
-    pub x: f32,
-    /// Y coordinate on the XY editor plane.
-    pub y: f32,
-}
-
-/// Weighted undirected edge between two vertices in [`SceneGraph`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct GraphEdge {
-    /// First endpoint ID.
-    pub from: u32,
-    /// Second endpoint ID.
-    pub to: u32,
-    /// Positive edge weight.
-    pub weight: f32,
-}
-
-/// Editable graph overlay stored directly in [`SceneDoc`] so `?scene=` links share it too.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SceneGraph {
-    /// Vertices on the XY plane.
-    #[serde(default)]
-    pub nodes: Vec<GraphVertex>,
-    /// Undirected weighted edges.
-    #[serde(default)]
-    pub edges: Vec<GraphEdge>,
-    /// Algorithm: `"dijkstra"`, `"bfs"`, or `"prim"`.
-    #[serde(default = "default_graph_algo")]
-    pub algo: String,
-    /// Start vertex ID for path queries.
-    #[serde(default)]
-    pub start: u32,
-    /// Goal vertex ID for path queries.
-    #[serde(default)]
-    pub goal: u32,
-}
-
-fn default_graph_algo() -> String {
-    "dijkstra".to_string()
-}
-
-impl Default for SceneGraph {
-    fn default() -> Self {
-        Self {
-            nodes: Vec::new(),
-            edges: Vec::new(),
-            algo: default_graph_algo(),
-            start: 0,
-            goal: 0,
-        }
-    }
-}
-
-impl SceneGraph {
-    /// Sanitizes graph fields and clamps edge weights positive.
-    pub fn sanitize(&mut self) {
-        if !matches!(self.algo.as_str(), "dijkstra" | "bfs" | "prim") {
-            self.algo = default_graph_algo();
-        }
-        for e in &mut self.edges {
-            e.weight = sanitize_unit_range(e.weight, 0.1, 999.0, 1.0);
-        }
-    }
-
-    /// Next unused vertex ID.
-    #[must_use]
-    pub fn next_id(&self) -> u32 {
-        self.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1
     }
 }
 
