@@ -4,7 +4,7 @@
 import {
   initLib, byId, showError, needHttp, needBuild,
   bindExampleSelector, scaleToCanvas, renderMatrixHTML, renderMatrixHTMLWithColors, drawVectorBarsGeneric,
-  drawStorageGrid, drawSparseCSRDiagram,
+  drawStorageGrid, drawSparseCSRDiagram, getCanvasThemeColors,
 } from "../shared.js";
 
 function colMajorFlat(rows, cols, values) {
@@ -155,23 +155,23 @@ if (window.location.protocol === "file:") {
     }
     if (outMatrixFormula) outMatrixFormula.innerHTML = getMatrixFormulaHTML(matrixResults[0]);
 
+    function updateGpuBackendLabel() {
+      if (typeof gpuAvailable !== "function") return;
+      const ready = gpuAvailable();
+      const backend = ready ? "Backend: GPU" : "Backend: CPU";
+      for (const id of ["gpu-matrix-backend", "gpu-vector-backend", "gpu-vector-cpu-gpu-backend", "gpu-basic-f32-backend"]) {
+        const el = byId(id);
+        if (el) el.textContent = backend;
+      }
+      const btn = byId("gpu-init-btn");
+      if (btn) btn.disabled = ready;
+    }
+
     if (typeof initGpuAsync === "function" && typeof gpuAvailable === "function") {
       const gpuStatusEl = byId("gpu-matrix-status");
-      const gpuBackendEl = byId("gpu-matrix-backend");
       const gpuInitBtn = byId("gpu-init-btn");
-      if (gpuStatusEl && gpuBackendEl && gpuInitBtn) {
+      if (gpuStatusEl && gpuInitBtn) {
         gpuStatusEl.style.display = "block";
-        function updateGpuBackendLabel() {
-          const backend = gpuAvailable() ? "Backend: GPU" : "Backend: CPU";
-          gpuBackendEl.textContent = backend;
-          gpuInitBtn.disabled = gpuAvailable();
-          const gv = byId("gpu-vector-backend");
-          if (gv) gv.textContent = backend;
-          const gvc = byId("gpu-vector-cpu-gpu-backend");
-          if (gvc) gvc.textContent = backend;
-          const gb = byId("gpu-basic-f32-backend");
-          if (gb) gb.textContent = backend;
-        }
         updateGpuBackendLabel();
         gpuInitBtn.addEventListener("click", () => {
           gpuInitBtn.disabled = true;
@@ -201,19 +201,6 @@ if (window.location.protocol === "file:") {
     const outLargeMatrix = byId("out-large-matrix");
     const matmulPlotWrap = byId("matmul-plot-wrap");
     const canvasMatmul = byId("canvas-matmul");
-    const gpuInitBtn = byId("gpu-init-btn");
-    function updateGpuBackendLabel() {
-      if (typeof gpuAvailable === "function") {
-        const backend = gpuAvailable() ? "Backend: GPU" : "Backend: CPU";
-        const gpuBackendEl = byId("gpu-matrix-backend");
-        const gv = byId("gpu-vector-backend");
-        const gb = byId("gpu-basic-f32-backend");
-        if (gpuBackendEl) gpuBackendEl.textContent = backend;
-        if (gv) gv.textContent = backend;
-        if (gb) gb.textContent = backend;
-        if (gpuInitBtn) gpuInitBtn.disabled = gpuAvailable();
-      }
-    }
     function median(arr) {
       if (arr.length === 0) return 0;
       const s = arr.slice().sort((a, b) => a - b);
@@ -230,16 +217,16 @@ if (window.location.protocol === "file:") {
     const LARGE_SIZE_THRESHOLD = 1024;
 
     function renderMatmulResults(payload) {
-      const { n, numRuns, cpu64Ms, cpu32Ms, gpu32Ms, sample, sampleCenter, gpuMatmulUnavailable, gpuUnavailableMessage } = payload;
+      const { n, numRuns, cpu64Ms, cpu32Ms, gpu32Ms, sample, sampleCenter, gpuMaxDiff, gpuMatmulUnavailable, gpuUnavailableMessage } = payload;
       let text = n + "×" + n + " matmul (median of " + numRuns + " runs)\n";
       text += "CPU (f64): " + cpu64Ms.toFixed(2) + " ms\n";
       if (cpu32Ms > 0) text += "CPU (f32): " + cpu32Ms.toFixed(2) + " ms\n";
       if (gpu32Ms > 0) {
-        text += "GPU (f32): " + gpu32Ms.toFixed(2) + " ms" + (gpuMatmulUnavailable ? " (CPU in browser)" : "") + "\n";
+        text += "GPU (f32): " + gpu32Ms.toFixed(2) + " ms" + (gpuMatmulUnavailable ? " (fallback)" : "") + "\n";
+        if (gpuMaxDiff != null) text += "Max |GPU - CPU (f64)| = " + gpuMaxDiff.toExponential(2) + "\n";
       } else if (gpuUnavailableMessage) {
         text += "GPU (f32): " + gpuUnavailableMessage + "\n";
       }
-      if (gpuMatmulUnavailable) text += "Note: GPU (f32) runs on CPU in the browser (WebGPU matmul not yet supported).\n";
       text += "Sample C[0,0] = " + sample;
       if (sampleCenter != null) {
         const mid = Math.floor(n / 2);
@@ -249,42 +236,42 @@ if (window.location.protocol === "file:") {
 
       if (matmulPlotWrap && canvasMatmul && (cpu64Ms > 0 || cpu32Ms > 0 || gpu32Ms > 0)) {
         matmulPlotWrap.style.display = "block";
+        const theme = getCanvasThemeColors();
         const ctx = canvasMatmul.getContext("2d");
         const w = canvasMatmul.width;
         const h = canvasMatmul.height;
-        const maxMs = Math.max(cpu64Ms, cpu32Ms, gpu32Ms || 1, 1);
+        const maxMs = Math.max(cpu64Ms, cpu32Ms, gpu32Ms || 0, 1);
         const barH = Math.min(40, (h - 24) / 3);
         const gap = 10;
         const top = 16;
-        const labelWidth = 160;
+        const labelWidth = 175;
         const barLeft = labelWidth + 12;
         const maxBarW = w - barLeft - 24;
-        ctx.fillStyle = "#fff";
+        ctx.fillStyle = theme.bg;
         ctx.fillRect(0, 0, w, h);
         ctx.font = "14px \"DM Sans\", system-ui, sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = "#212529";
         let y = top;
         if (cpu64Ms > 0) {
-          ctx.fillStyle = "#0d6efd";
+          ctx.fillStyle = theme.barPos;
           ctx.fillRect(barLeft, y, (cpu64Ms / maxMs) * maxBarW, barH);
-          ctx.fillStyle = "#212529";
-          ctx.fillText("CPU (f64) " + cpu64Ms.toFixed(0) + " ms", 12, y + barH / 2);
+          ctx.fillStyle = theme.stroke;
+          ctx.fillText("CPU (f64) " + cpu64Ms.toFixed(1) + " ms", 12, y + barH / 2);
           y += barH + gap;
         }
         if (cpu32Ms > 0) {
           ctx.fillStyle = "#20c997";
           ctx.fillRect(barLeft, y, (cpu32Ms / maxMs) * maxBarW, barH);
-          ctx.fillStyle = "#212529";
-          ctx.fillText("CPU (f32) " + cpu32Ms.toFixed(0) + " ms", 12, y + barH / 2);
+          ctx.fillStyle = theme.stroke;
+          ctx.fillText("CPU (f32) " + cpu32Ms.toFixed(1) + " ms", 12, y + barH / 2);
           y += barH + gap;
         }
         if (gpu32Ms > 0) {
-          ctx.fillStyle = "#fd7e14";
+          ctx.fillStyle = theme.barNeg;
           ctx.fillRect(barLeft, y, (gpu32Ms / maxMs) * maxBarW, barH);
-          ctx.fillStyle = "#212529";
-          const gpuLabel = gpuMatmulUnavailable ? "GPU (f32) " + gpu32Ms.toFixed(0) + " ms (CPU)" : "GPU (f32) " + gpu32Ms.toFixed(0) + " ms";
+          ctx.fillStyle = theme.stroke;
+          const gpuLabel = gpuMatmulUnavailable ? "GPU (f32) " + gpu32Ms.toFixed(1) + " ms (fallback)" : "GPU (f32) " + gpu32Ms.toFixed(1) + " ms";
           ctx.fillText(gpuLabel, 12, y + barH / 2);
         }
       }
@@ -379,10 +366,10 @@ if (window.location.protocol === "file:") {
             matmulF32Cpu(A32, B32);
             await yieldToEventLoop();
           }
-          if (A32 && B32 && (typeof gpuAvailable === "function" && gpuAvailable())) {
+          if (A32 && B32 && (typeof gpuAvailable === "function" && gpuAvailable()) && matmulF32GpuAsync) {
             outLargeMatrix.textContent = n + "×" + n + " matmul\nWarmup… GPU (f32)";
             await yieldToEventLoop();
-            A32.mul(B32);
+            await matmulF32GpuAsync(A32, B32);
             await yieldToEventLoop();
           }
 

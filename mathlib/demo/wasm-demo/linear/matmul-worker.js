@@ -104,22 +104,38 @@ async function runBenchmark(n, numRuns) {
     }
     cpu32Ms = median(cpu32Times);
   }
+  let gpuMaxDiff = null;
   if (hasGpuBuild && (typeof gpuAvailable === "function" && gpuAvailable()) && A32 && B32 && matmulF32GpuAsync) {
     const gpu32Times = [];
+    let lastGpu = null;
     for (let r = 0; r < numRuns; r++) {
       postProgress(n + "×" + n + " matmul\nRunning… GPU (f32) " + (r + 1) + "/" + numRuns);
       const t0 = performance.now();
       const result = await matmulF32GpuAsync(A32, B32);
-      if (result != null) gpu32Times.push(performance.now() - t0);
+      if (result != null) {
+        gpu32Times.push(performance.now() - t0);
+        lastGpu = result;
+      }
     }
     if (gpu32Times.length > 0) gpu32Ms = median(gpu32Times);
+    if (lastGpu && typeof lastGpu.toArray === "function" && arr.length > 0) {
+      const gArr = lastGpu.toArray();
+      let maxDiff = 0;
+      const len = Math.min(arr.length, gArr.length);
+      for (let i = 0; i < len; i++) {
+        const d = Math.abs(gArr[i] - arr[i]);
+        if (d > maxDiff) maxDiff = d;
+      }
+      gpuMaxDiff = maxDiff;
+    }
   }
 
-  const gpuMatmulUnavailable = typeof gpuMatmulAvailable === "function" && !gpuMatmulAvailable();
+  const gpuReady = typeof gpuAvailable === "function" && gpuAvailable();
+  const gpuMatmulUnavailable = gpuReady && typeof gpuMatmulAvailable === "function" && !gpuMatmulAvailable();
   let gpuUnavailableMessage = null;
-  if (hasGpuBuild && !(typeof gpuAvailable === "function" && gpuAvailable())) {
+  if (hasGpuBuild && !gpuReady) {
     const err = typeof gpuLastError === "function" ? gpuLastError() : null;
-    gpuUnavailableMessage = (err && typeof err === "string" && err.trim()) ? err.trim() : "unavailable (init WebGPU first)";
+    gpuUnavailableMessage = (err && typeof err === "string" && err.trim()) ? err.trim() : "unavailable (WebGPU not supported in this browser)";
   } else if (!hasGpuBuild) {
     gpuUnavailableMessage = "build with wasm-build-gpu, then Init GPU";
   }
@@ -131,6 +147,7 @@ async function runBenchmark(n, numRuns) {
     cpu64Ms,
     cpu32Ms,
     gpu32Ms,
+    gpuMaxDiff,
     sample,
     sampleCenter,
     gpuMatmulUnavailable: gpuMatmulUnavailable || false,
