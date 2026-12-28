@@ -99,8 +99,12 @@
   <nav class="topics" aria-label="Topics">
     <a href="#all"><span data-icon="all"></span>All</a>
     <a href="#collision"><span data-icon="collision"></span>Collision</a>
-    <a href="#physics"><span data-icon="physics"></span>Physics</a>
+    <a href="#physics"><span data-icon="physics"></span>Rigid bodies</a>
+    <a href="#soft"><span data-icon="soft"></span>Soft &amp; unified</a>
+    <a href="#granular"><span data-icon="granular"></span>Grains &amp; DEM</a>
     <a href="#fluids"><span data-icon="fluids"></span>Fluids and water</a>
+    <a href="#muscles"><span data-icon="muscles"></span>Muscles</a>
+    <a href="#skinning"><span data-icon="skinning"></span>Skinning</a>
     <a href="#fields"><span data-icon="fields"></span>Fields and waves</a>
     <a href="#kinematics"><span data-icon="kinematics"></span>Kinematics</a>
     <a href="#robots"><span data-icon="robots"></span>Robots</a>
@@ -117,7 +121,8 @@
     <a href="#statistic"><span data-icon="statistic"></span>Statistic</a>
     <a href="#signals"><span data-icon="signals"></span>Signals and noise</a>
     <a href="#images"><span data-icon="images"></span>Images</a>
-    <a href="#rendering"><span data-icon="rendering"></span>Rendering</a>
+    <a href="#rendering"><span data-icon="rendering"></span>Real-time rendering</a>
+    <a href="#offline"><span data-icon="offline"></span>Offline rendering</a>
     <a href="#scenes"><span data-icon="scenes"></span>3D</a>
     <a href="#circuits"><span data-icon="circuits"></span>Circuits and machines</a>
   </nav>
@@ -140,46 +145,62 @@
   </section>
 
   <section class="section topic" id="physics" aria-labelledby="physics-title">
-    <h2 id="physics-title"><span data-icon="physics"></span>Physics</h2>
-    <p>How does everything move?</p>
+    <h2 id="physics-title"><span data-icon="physics"></span>Rigid bodies</h2>
+    <p>How do solid objects collide, stack, slide and rest?</p>
     <ul class="boxes" role="list">
       <li><a href="demos/playground/" class="box"><img src="pictures/playground.webp" alt="" width="320" height="180" loading="lazy"><strong>Playground</strong><span>Water, jelly and a wrecking ball</span></a></li>
       <li><a href="demos/solvers/" class="box"><img src="pictures/solvers.webp" alt="" width="320" height="180" loading="lazy"><strong>Rigid solvers</strong><span>Soft step, XPBD and AVBD</span></a></li>
       <li><a href="demos/iterations/" class="box"><img src="pictures/iterations.webp" alt="" width="320" height="180" loading="lazy"><strong>Iterations</strong><span>What more work per step buys</span></a></li>
+      <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
+      <li><a href="demos/contact-clustering/" class="box"><img src="pictures/contact-clustering.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact clustering</strong><span>Group raw hits into oriented patches</span></a></li>
+      <li><a href="demos/contact-reduction/" class="box"><img src="pictures/contact-reduction.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact reduction</strong><span>Keep the 4 best support points</span></a></li>
+      <li><a href="demos/islands/" class="box"><img src="pictures/islands.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulation islands</strong><span>Sleep and solve stacks independently</span></a></li>
+      <li><a href="demos/joints/" class="box"><img src="pictures/joints.webp" alt="" width="320" height="180" loading="lazy"><strong>Joints</strong><span>Ten joints, gears and a puppet</span></a></li>
+      <li><a href="demos/constraints/" class="box"><img src="pictures/constraints.webp" alt="" width="320" height="180" loading="lazy"><strong>Constraints</strong><span>How solid things keep together</span></a></li>
+      <li><a href="demos/friction/" class="box"><img src="pictures/friction.webp" alt="" width="320" height="180" loading="lazy"><strong>Friction</strong><span>Stick, slip and slide around curves</span></a></li>
+      <li><a href="demos/rolling/" class="box"><img src="pictures/rolling.webp" alt="" width="320" height="180" loading="lazy"><strong>Rolling friction</strong><span>A wheel rolls, slips or rests</span></a></li>
+      <li><a href="demos/rough-contact/" class="box"><img src="pictures/rough-contact.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough contact</strong><span>Only the highest peaks really touch</span></a></li>
+      <li><a href="demos/adhesion/" class="box"><img src="pictures/adhesion.webp" alt="" width="320" height="180" loading="lazy"><strong>Adhesion</strong><span>Why tape peels from one corner</span></a></li>
+      <li><a href="demos/wear/" class="box"><img src="pictures/wear.webp" alt="" width="320" height="180" loading="lazy"><strong>Wear</strong><span>Chalk gets shorter, the board white</span></a></li>
+      <li><a href="demos/truss/" class="box"><img src="pictures/truss.webp" alt="" width="320" height="180" loading="lazy"><strong>Forces in bridges</strong><span>Pulled and pushed bars</span></a></li>
+      <li><a href="demos/integrators/" class="box"><img src="pictures/integrators.webp" alt="" width="320" height="180" loading="lazy"><strong>Steps of time</strong><span>Euler, leapfrog and Runge-Kutta</span></a></li>
+      <li><a href="demos/orbits/" class="box"><img src="pictures/orbits.webp" alt="" width="320" height="180" loading="lazy"><strong>Orbits</strong><span>Throw planets and fly to Mars</span></a></li>
+      <li><a href="demos/stability/" class="box"><img src="pictures/stability.webp" alt="" width="320" height="180" loading="lazy"><strong>Stable steps</strong><span>Why simulations explode</span></a></li>
+      <li><a href="demos/springs/" class="box"><img src="pictures/springs.webp" alt="" width="320" height="180" loading="lazy"><strong>Springs</strong><span>Why stiff springs explode</span></a></li>
+      <li><a href="demos/rods/" class="box"><img src="pictures/rods.webp" alt="" width="320" height="180" loading="lazy"><strong>Rods</strong><span>Why a twisted cord makes loops</span></a></li>
+      <li><a href="demos/diff-simulation/" class="box"><img src="pictures/diff-simulation.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulation with gradients</strong><span>Slopes, friction and parameter fitting</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="soft" aria-labelledby="soft-title">
+    <h2 id="soft-title"><span data-icon="soft"></span>Soft &amp; unified</h2>
+    <p>How do deformable bodies, cloth, shells, plastic metal and fractures behave?</p>
+    <ul class="boxes" role="list">
+      <li><a href="demos/simulation-methods/" class="box"><img src="pictures/simulation-methods.webp" alt="" width="320" height="180" loading="lazy"><strong>Which method?</strong><span>One beam, simulated in four ways</span></a></li>
       <li><a href="demos/soft/" class="box"><img src="pictures/soft.webp" alt="" width="320" height="180" loading="lazy"><strong>Soft bodies</strong><span>VBD, XPBD and NeDO</span></a></li>
       <li><a href="demos/vbd/" class="box"><img src="pictures/vbd.webp" alt="" width="320" height="180" loading="lazy"><strong>Vertex block descent</strong><span>One point at a time</span></a></li>
       <li><a href="demos/ogc/" class="box"><img src="pictures/ogc.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact without crossing</strong><span>Shake threads without a single knot</span></a></li>
-      <li><a href="demos/soft-cutting/" class="box"><img src="pictures/soft-cutting.webp" alt="" width="320" height="180" loading="lazy"><strong>Cutting jelly</strong><span>Slice it while it wobbles</span></a></li>
-      <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
-      <li><a href="demos/truss/" class="box"><img src="pictures/truss.webp" alt="" width="320" height="180" loading="lazy"><strong>Forces in bridges</strong><span>Pulled and pushed bars</span></a></li>
       <li><a href="demos/fem/" class="box"><img src="pictures/fem.webp" alt="" width="320" height="180" loading="lazy"><strong>Finite elements</strong><span>A bar cut into triangles</span></a></li>
-      <li><a href="demos/integrators/" class="box"><img src="pictures/integrators.webp" alt="" width="320" height="180" loading="lazy"><strong>Steps of time</strong><span>Euler, leapfrog and Runge-Kutta</span></a></li>
-      <li><a href="demos/orbits/" class="box"><img src="pictures/orbits.webp" alt="" width="320" height="180" loading="lazy"><strong>Orbits</strong><span>Throw planets and fly to Mars</span></a></li>
-      <li><a href="demos/adhesion/" class="box"><img src="pictures/adhesion.webp" alt="" width="320" height="180" loading="lazy"><strong>Adhesion</strong><span>Why tape peels from one corner</span></a></li>
-      <li><a href="demos/wear/" class="box"><img src="pictures/wear.webp" alt="" width="320" height="180" loading="lazy"><strong>Wear</strong><span>Chalk gets shorter, the board white</span></a></li>
-      <li><a href="demos/friction/" class="box"><img src="pictures/friction.webp" alt="" width="320" height="180" loading="lazy"><strong>Friction</strong><span>Stick, slip and slide around curves</span></a></li>
-      <li><a href="demos/dem/" class="box"><img src="pictures/dem.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains</strong><span>Why sand gets stuck in funnels</span></a></li>
-      <li><a href="demos/dem-3d/" class="box"><img src="pictures/dem-3d.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains in 3D</strong><span>Heaps, an hourglass and Brazil nuts</span></a></li>
-      <li><a href="demos/falling-sand/" class="box"><img src="pictures/falling-sand.webp" alt="" width="320" height="180" loading="lazy"><strong>Falling sand &amp; Life</strong><span>Sand, water, fire and Game of Life</span></a></li>
-      <li><a href="demos/grain-size/" class="box"><img src="pictures/grain-size.webp" alt="" width="320" height="180" loading="lazy"><strong>Grain size</strong><span>Why large nuts rise when shaken</span></a></li>
-      <li><a href="demos/rolling/" class="box"><img src="pictures/rolling.webp" alt="" width="320" height="180" loading="lazy"><strong>Rolling friction</strong><span>A wheel rolls, slips or rests</span></a></li>
-      <li><a href="demos/rough-contact/" class="box"><img src="pictures/rough-contact.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough contact</strong><span>Only the highest peaks really touch</span></a></li>
-      <li><a href="demos/stability/" class="box"><img src="pictures/stability.webp" alt="" width="320" height="180" loading="lazy"><strong>Stable steps</strong><span>Why simulations explode</span></a></li>
-      <li><a href="demos/springs/" class="box"><img src="pictures/springs.webp" alt="" width="320" height="180" loading="lazy"><strong>Springs</strong><span>Why stiff springs explode</span></a></li>
+      <li><a href="demos/soft-cutting/" class="box"><img src="pictures/soft-cutting.webp" alt="" width="320" height="180" loading="lazy"><strong>Cutting jelly</strong><span>Slice it while it wobbles</span></a></li>
       <li><a href="demos/cloth/" class="box"><img src="pictures/cloth.webp" alt="" width="320" height="180" loading="lazy"><strong>Cloth</strong><span>A sheet that feels itself</span></a></li>
       <li><a href="demos/sewn-clothes/" class="box"><img src="pictures/sewn-clothes.webp" alt="" width="320" height="180" loading="lazy"><strong>Sewn clothes</strong><span>From flat pieces to a skirt</span></a></li>
-      <li><a href="demos/joints/" class="box"><img src="pictures/joints.webp" alt="" width="320" height="180" loading="lazy"><strong>Joints</strong><span>Ten joints, gears and a puppet</span></a></li>
-      <li><a href="demos/constraints/" class="box"><img src="pictures/constraints.webp" alt="" width="320" height="180" loading="lazy"><strong>Constraints</strong><span>How solid things keep together</span></a></li>
       <li><a href="demos/self-collision/" class="box"><img src="pictures/self-collision.webp" alt="" width="320" height="180" loading="lazy"><strong>Self-collision</strong><span>Why a knot holds</span></a></li>
-      <li><a href="demos/rods/" class="box"><img src="pictures/rods.webp" alt="" width="320" height="180" loading="lazy"><strong>Rods</strong><span>Why a twisted cord makes loops</span></a></li>
-      <li><a href="demos/shells/" class="box"><img src="pictures/shells.webp" alt="" width="320" height="180" loading="lazy"><strong>Thin shells</strong><span>A rubber dome that jumps</span></a></li>
-      <li><a href="demos/metal/" class="box"><img src="pictures/metal.webp" alt="" width="320" height="180" loading="lazy"><strong>Metal that stays bent</strong><span>Crush a tube with a press</span></a></li>
-      <li><a href="demos/skinning/" class="box"><img src="pictures/skinning.webp" alt="" width="320" height="180" loading="lazy"><strong>Skin on a skeleton</strong><span>How two bones move an arm</span></a></li>
-      <li><a href="demos/muscles/" class="box"><img src="pictures/muscles.webp" alt="" width="320" height="180" loading="lazy"><strong>Muscles</strong><span>An arm that lifts by pulling</span></a></li>
-      <li><a href="demos/simulation-methods/" class="box"><img src="pictures/simulation-methods.webp" alt="" width="320" height="180" loading="lazy"><strong>Which method?</strong><span>One beam, simulated in four ways</span></a></li>
       <li><a href="demos/tearing/" class="box"><img src="pictures/tearing.webp" alt="" width="320" height="180" loading="lazy"><strong>Tearing</strong><span>Pull a curtain until it rips</span></a></li>
       <li><a href="demos/wet-cloth/" class="box"><img src="pictures/wet-cloth.webp" alt="" width="320" height="180" loading="lazy"><strong>Wet cloth</strong><span>How much water a towel holds</span></a></li>
-      <li><a href="demos/diff-simulation/" class="box"><img src="pictures/diff-simulation.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulation with gradients</strong><span>Slopes tell how to throw better</span></a></li>
+      <li><a href="demos/shells/" class="box"><img src="pictures/shells.webp" alt="" width="320" height="180" loading="lazy"><strong>Thin shells</strong><span>A rubber dome that jumps</span></a></li>
+      <li><a href="demos/metal/" class="box"><img src="pictures/metal.webp" alt="" width="320" height="180" loading="lazy"><strong>Metal that stays bent</strong><span>Plasticity, springback and shear fracture</span></a></li>
+      <li><a href="demos/fracture/" class="box"><img src="pictures/fracture.webp" alt="" width="320" height="180" loading="lazy"><strong>Fracture</strong><span>Brittle cracks and ductile shear bands</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="granular" aria-labelledby="granular-title">
+    <h2 id="granular-title"><span data-icon="granular"></span>Grains &amp; DEM</h2>
+    <p>How do discrete grains, heaps and cellular worlds flow and jam?</p>
+    <ul class="boxes" role="list">
+      <li><a href="demos/dem/" class="box"><img src="pictures/dem.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains</strong><span>Why sand gets stuck in funnels</span></a></li>
+      <li><a href="demos/dem-3d/" class="box"><img src="pictures/dem-3d.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains in 3D</strong><span>Heaps, an hourglass and Brazil nuts</span></a></li>
+      <li><a href="demos/grain-size/" class="box"><img src="pictures/grain-size.webp" alt="" width="320" height="180" loading="lazy"><strong>Grain size</strong><span>Why large nuts rise when shaken</span></a></li>
+      <li><a href="demos/falling-sand/" class="box"><img src="pictures/falling-sand.webp" alt="" width="320" height="180" loading="lazy"><strong>Falling sand &amp; Life</strong><span>Sand, water, fire and Game of Life</span></a></li>
     </ul>
   </section>
 
@@ -196,6 +217,22 @@
       <li><a href="demos/mpm/" class="box"><img src="pictures/mpm.webp" alt="" width="320" height="180" loading="lazy"><strong>Material points</strong><span>Jelly, snow and sand together</span></a></li>
       <li><a href="demos/viscosity/" class="box"><img src="pictures/viscosity.webp" alt="" width="320" height="180" loading="lazy"><strong>Viscosity</strong><span>Honey, ketchup and toothpaste</span></a></li>
       <li><a href="demos/drops/" class="box"><img src="pictures/drops.webp" alt="" width="320" height="180" loading="lazy"><strong>Small drops</strong><span>Water that climbs in thin tubes</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="muscles" aria-labelledby="muscles-title">
+    <h2 id="muscles-title"><span data-icon="muscles"></span>Muscles</h2>
+    <p>How do active fibers pull bones and deform flesh?</p>
+    <ul class="boxes" role="list">
+      <li><a href="demos/muscles/" class="box"><img src="pictures/muscles.webp" alt="" width="320" height="180" loading="lazy"><strong>Muscles</strong><span>An arm that lifts by pulling</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="skinning" aria-labelledby="skinning-title">
+    <h2 id="skinning-title"><span data-icon="skinning"></span>Skinning</h2>
+    <p>How do animated bones drive smooth meshes without collapsing joints?</p>
+    <ul class="boxes" role="list">
+      <li><a href="demos/skinning/" class="box"><img src="pictures/skinning.webp" alt="" width="320" height="180" loading="lazy"><strong>Skin on a skeleton</strong><span>How two bones move an arm</span></a></li>
     </ul>
   </section>
 
@@ -258,6 +295,7 @@
       <li><a href="demos/subdivision/" class="box"><img src="pictures/subdivision.webp" alt="" width="320" height="180" loading="lazy"><strong>Subdivision surfaces</strong><span>Smooth shapes from a coarse cage</span></a></li>
       <li><a href="demos/delaunay/" class="box"><img src="pictures/delaunay.webp" alt="" width="320" height="180" loading="lazy"><strong>Delaunay triangles</strong><span>Connect points so circles stay empty</span></a></li>
       <li><a href="demos/slicing/" class="box"><img src="pictures/slicing.webp" alt="" width="320" height="180" loading="lazy"><strong>3D printing slicers</strong><span>FDM toolpaths, resin islands and suction cups</span></a></li>
+      <li><a href="demos/decimation/" class="box"><img src="pictures/decimation.webp" alt="" width="320" height="180" loading="lazy"><strong>Mesh simplification</strong><span>QEM edge collapse with error control</span></a></li>
     </ul>
   </section>
 
@@ -450,18 +488,26 @@
   </section>
 
   <section class="section topic" id="rendering" aria-labelledby="rendering-title">
-    <h2 id="rendering-title"><span data-icon="rendering"></span>Rendering</h2>
-    <p>Where does the light go?</p>
+    <h2 id="rendering-title"><span data-icon="rendering"></span>Real-time rendering</h2>
+    <p>How does a GPU rasterize and shade every frame in milliseconds?</p>
     <ul class="boxes" role="list">
-      <li><a href="demos/path-tracing/" class="box"><img src="pictures/path-tracing.webp" alt="" width="320" height="180" loading="lazy"><strong>Path tracing</strong><span>Random paths make a real picture</span></a></li>
       <li><a href="demos/rasterizer/" class="box"><img src="pictures/rasterizer.webp" alt="" width="320" height="180" loading="lazy"><strong>Triangles to pixels</strong><span>Edge functions, z-buffer and textures</span></a></li>
       <li><a href="demos/shaders/" class="box"><img src="pictures/shaders.webp" alt="" width="320" height="180" loading="lazy"><strong>Shaders</strong><span>Edit code that paints a picture</span></a></li>
       <li><a href="demos/shader-patterns/" class="box"><img src="pictures/shader-patterns.webp" alt="" width="320" height="180" loading="lazy"><strong>Shader patterns</strong><span>Fold one stamp into a wall</span></a></li>
-      <li><a href="demos/microfacet/" class="box"><img src="pictures/microfacet.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough mirrors</strong><span>GGX: from chrome to chalk</span></a></li>
-      <li><a href="demos/gaussian-splatting/" class="box"><img src="pictures/gaussian-splatting.webp" alt="" width="320" height="180" loading="lazy"><strong>Gaussian splatting</strong><span>A 3D scene out of blobs</span></a></li>
-      <li><a href="demos/inverse-rendering/" class="box"><img src="pictures/inverse-rendering.webp" alt="" width="320" height="180" loading="lazy"><strong>Inverse rendering</strong><span>From a picture to its scene</span></a></li>
       <li><a href="demos/compute-shaders/" class="box"><img src="pictures/compute-shaders.webp" alt="" width="320" height="180" loading="lazy"><strong>Compute shaders</strong><span>Thousands of workers share a job</span></a></li>
+      <li><a href="demos/stencil/" class="box"><img src="pictures/stencil.webp" alt="" width="320" height="180" loading="lazy"><strong>Stencil buffer</strong><span>Outlines, portals, mirrors and shadows</span></a></li>
       <li><a href="demos/parallax-maps/" class="box"><img src="pictures/parallax-maps.webp" alt="" width="320" height="180" loading="lazy"><strong>Normal, ORM and POM</strong><span>Deep rugged relief on a flat quad</span></a></li>
+      <li><a href="demos/gaussian-splatting/" class="box"><img src="pictures/gaussian-splatting.webp" alt="" width="320" height="180" loading="lazy"><strong>Gaussian splatting</strong><span>A 3D scene out of blobs</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section topic" id="offline" aria-labelledby="offline-title">
+    <h2 id="offline-title"><span data-icon="offline"></span>Offline rendering</h2>
+    <p>How do physically based renderers trace global light transport?</p>
+    <ul class="boxes" role="list">
+      <li><a href="demos/path-tracing/" class="box"><img src="pictures/path-tracing.webp" alt="" width="320" height="180" loading="lazy"><strong>Path tracing</strong><span>Random paths make a real picture</span></a></li>
+      <li><a href="demos/microfacet/" class="box"><img src="pictures/microfacet.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough mirrors</strong><span>GGX: from chrome to chalk</span></a></li>
+      <li><a href="demos/inverse-rendering/" class="box"><img src="pictures/inverse-rendering.webp" alt="" width="320" height="180" loading="lazy"><strong>Inverse rendering</strong><span>From a picture to its scene</span></a></li>
     </ul>
   </section>
 

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Simulation islands</title>
+  <meta name="description" content="Union-Find connected components partition resting stacks into independent simulation islands that sleep and solve in parallel.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Simulation islands</h1>
+  <p class="subtitle">How does one falling box avoid waking the whole world? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Union-Find graph</div>
+    <h2><span class="badge">1</span> Independent stacks, sleeping and parallel lanes</h2>
+    <p>Every frame, contact pairs connect touching bodies into a graph. Union-Find groups them into <strong>islands</strong> that can be solved on separate CPU threads and put to sleep independently once calm. The golden rule: <strong>static bodies (like the floor) never merge islands</strong>.</p>
+    <p>Let all three stacks fall asleep, then poke the left stack. Only its island wakes up. Toggle <em>Merge through static floor</em> to see the classic bug where everything fuses into one giant island.</p>
+    <div class="demo" data-demo="islands"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Why static bodies stay out of Union-Find</h2>
+    <div class="columns">
+      <div>
+        <h3>Independent sleeping</h3>
+        <p>Each island tracks the maximum speed across its members. When every block stays calm long enough, the whole island sleeps together (dashed border), costing zero solver work.</p>
+      </div>
+      <div>
+        <h3>Bridges merge islands</h3>
+        <p>Dropping a single beam across two stacks creates contact edges between them, immediately fusing both stacks into one shared island so momentum propagates cleanly.</p>
+      </div>
+      <div>
+        <h3>Parallel solving</h3>
+        <p>Because separate islands share no dynamic constraints, a solver can assign each island to its own worker thread with zero locks or race conditions.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::manifolds::IslandWorld</code> with Union-Find path compression and per-island sleep timers. Pure Rust with zero external dependencies.</p>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

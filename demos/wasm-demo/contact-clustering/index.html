@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Contact clustering</title>
+  <meta name="description" content="Group dozens of raw narrow-phase contact hits into oriented contact patches using distance and normal-cone thresholds.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Contact clustering</h1>
+  <p class="subtitle">How does a physics engine turn raw point hits into oriented patches? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Normal-cone grouping</div>
+    <h2><span class="badge">1</span> Merge nearby contacts with matching normals</h2>
+    <p>Narrow-phase collision produces a cloud of raw contact points. Two hits belong to the same patch only when they are within a spatial radius <strong>and</strong> their normals point within the allowed cone angle. Each cluster produces a centroid, average normal, tangent frame, and oriented bounding rectangle used by friction and wear passes.</p>
+    <p>Drag to orbit. Widen the normal-cone angle to watch separate faces wrongly merge into a single averaged patch.</p>
+    <div class="demo" data-demo="contact-clustering"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Clustering gates</h2>
+    <div class="formulas explained">
+      <div><code>|p_i - p_j| &lt;= r_max</code></div><div>spatial distance threshold keeps disconnected contact regions separate</div>
+      <div><code>n_i . n_j &gt;= cos(theta_max)</code></div><div>normal-cone angle keeps corners and stepped ledges from averaging across 90 degrees</div>
+      <div><code>area = 4 * h_u * h_v</code></div><div>oriented patch footprint projected onto the averaged tangent plane <code>(u, v)</code></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::manifolds::cluster_contacts</code> and <code>clustering_preset</code>. Pure Rust with zero external dependencies.</p>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

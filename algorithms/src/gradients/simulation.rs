@@ -506,3 +506,249 @@ impl Yard {
         angles
     }
 }
+
+/// One step result recorded by [`slide_with_friction`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrictionStep {
+    /// Horizontal position `x` in meters.
+    pub x: f64,
+    /// Horizontal velocity `v` in m/s.
+    pub v: f64,
+}
+
+/// Simulates a sliding block on a flat/sloped lane with smooth regularized Coulomb friction
+/// `a_f = -mu * g * cos(slope) * tanh(v / v_eps)` and a soft end-bumper wall with restitution `e`.
+///
+/// Running on a [`Tape`] makes stopping distance and final speed differentiable with respect to
+/// launch speed `v0`, friction coefficient `mu`, and restitution `restitution`.
+#[must_use]
+pub fn slide_with_friction<'t>(
+    v0: Var<'t>,
+    mu: Var<'t>,
+    restitution: Var<'t>,
+    slope_deg: f64,
+    wall_x: f64,
+    dt: f64,
+    steps: usize,
+) -> Vec<[Var<'t>; 2]> {
+    let tape = v0.tape();
+    let (sin_s, cos_s) = slope_deg.to_radians().sin_cos();
+    let g_tan = GRAVITY * sin_s;
+    let g_norm = GRAVITY * cos_s;
+    let v_eps = 0.08;
+    let mut x = tape.input(0.0);
+    let mut v = v0;
+    let mut path = Vec::with_capacity(steps + 1);
+    path.push([x, v]);
+    for _ in 0..steps {
+        // Smooth sign via tanh avoids zero-slope / jump at v = 0, guarded against exp overflow.
+        let s = v * (1.0 / v_eps);
+        let tanh_v = if s.value > 15.0 {
+            tape.input(1.0)
+        } else if s.value < -15.0 {
+            tape.input(-1.0)
+        } else {
+            let e2 = (s * 2.0).exp();
+            (e2 - 1.0) / (e2 + 1.0)
+        };
+        // Uphill slope opposes +x when slope_deg > 0.
+        let a = -(mu * g_norm * tanh_v) - g_tan;
+        v = v + a * dt;
+        // Exact-moment bumper reflection at wall_x (matches Wall::ExactMoment).
+        let x_next = x + v * dt;
+        if x_next.value > wall_x && v.value > 0.0 {
+            let dt_hit = (-(x - wall_x)) / v;
+            let dt_rem = -dt_hit + dt;
+            v = -v * restitution;
+            x = v * dt_rem + wall_x;
+        } else {
+            x = x_next;
+        }
+        path.push([x, v]);
+    }
+    path
+}
+
+/// Uses reverse-mode gradients on [`Tape`] to find the launch speed `v0` (for fixed `mu`,
+/// `restitution`, `slope_deg`) that stops the block at `target_x`.
+///
+/// Returns `(v0, x_end, loss)` after each gradient descent iteration.
+#[must_use]
+pub fn optimize_friction_shot(
+    start_v0: f64,
+    mu: f64,
+    restitution: f64,
+    slope_deg: f64,
+    wall_x: f64,
+    target_x: f64,
+    iters: usize,
+) -> Vec<[f64; 3]> {
+    let dt = 0.03;
+    let steps = 90usize;
+    let mut tape = Tape::new();
+    let mut v0 = start_v0;
+    let mut history = Vec::with_capacity(iters + 1);
+    for _ in 0..=iters {
+        tape.clear();
+        let v_in = tape.input(v0);
+        let mu_in = tape.input(mu);
+        let e_in = tape.input(restitution);
+        let path = slide_with_friction(v_in, mu_in, e_in, slope_deg, wall_x, dt, steps);
+        let x_end = path[steps][0];
+        let diff = x_end - target_x;
+        let loss = diff.square();
+        history.push([v0, x_end.value, loss.value]);
+        let g = tape.backward(loss).of(v_in);
+        if g.is_finite() {
+            v0 = (v0 - 0.14 * g).clamp(0.5, 16.0);
+        }
+    }
+    history
+}
+
+/// Recovers unknown friction coefficient `mu` and restitution `e` from observed trajectory
+/// checkpoints at launch speeds `[v_low, v_high]` via forward-mode Gauss-Newton on [`Tape`].
+///
+/// Returns `(mu_guess, e_guess, rmse)` after each optimization round.
+#[must_use]
+pub fn identify_friction_params(
+    start_mu: f64,
+    start_e: f64,
+    true_mu: f64,
+    true_e: f64,
+    slope_deg: f64,
+    wall_x: f64,
+    iters: usize,
+) -> Vec<[f64; 3]> {
+    let dt = 0.03;
+    let steps = 90usize;
+    let v_low = 2.8;
+    let v_high = 9.0;
+    let checks = [22usize, 45, 67, 90];
+    let n_obs = (checks.len() * 2) as f64;
+    struct FitCfg {
+        v_low: f64,
+        v_high: f64,
+        slope_deg: f64,
+        wall_x: f64,
+        dt: f64,
+        steps: usize,
+        checks: [usize; 4],
+    }
+    let cfg = FitCfg {
+        v_low,
+        v_high,
+        slope_deg,
+        wall_x,
+        dt,
+        steps,
+        checks,
+    };
+    fn sample<'t>(
+        tape: &'t Tape,
+        mu_val: f64,
+        e_val: f64,
+        cfg: &FitCfg,
+    ) -> (Var<'t>, Var<'t>, Vec<Var<'t>>) {
+        let mu_v = tape.input(mu_val);
+        let e_v = tape.input(e_val);
+        let p1 = slide_with_friction(
+            tape.input(cfg.v_low),
+            mu_v,
+            e_v,
+            cfg.slope_deg,
+            cfg.wall_x,
+            cfg.dt,
+            cfg.steps,
+        );
+        let p2 = slide_with_friction(
+            tape.input(cfg.v_high),
+            mu_v,
+            e_v,
+            cfg.slope_deg,
+            cfg.wall_x,
+            cfg.dt,
+            cfg.steps,
+        );
+        let mut out = Vec::with_capacity(cfg.checks.len() * 2);
+        for &idx in &cfg.checks {
+            out.push(p1[idx][0]);
+            out.push(p2[idx][0]);
+        }
+        (mu_v, e_v, out)
+    }
+    let silent = Tape::silent();
+    let observed: Vec<f64> = sample(&silent, true_mu, true_e, &cfg)
+        .2
+        .into_iter()
+        .map(|v| v.value)
+        .collect();
+
+    let mut tape = Tape::new();
+    let mut mu = start_mu;
+    let mut e = start_e;
+    let mut out = Vec::with_capacity(iters + 1);
+    let lambda = 1e-2_f64;
+    for _ in 0..=iters {
+        tape.clear();
+        let (mu_v, e_v, preds) = sample(&tape, mu, e, &cfg);
+        let residuals: Vec<f64> = preds
+            .iter()
+            .zip(&observed)
+            .map(|(p, obs)| p.value - obs)
+            .collect();
+        let cur_loss: f64 = residuals.iter().map(|r| r * r).sum();
+        let rmse = (cur_loss / n_obs).sqrt();
+        out.push([mu, e, rmse]);
+
+        // Forward mode for 2 inputs -> 8 checkpoint residuals gives exact Jacobian columns.
+        let j_mu = tape.forward(mu_v);
+        let j_e = tape.forward(e_v);
+        let (mut a00, mut a01, mut a11) = (lambda, 0.0, lambda);
+        let (mut b0, mut b1) = (0.0, 0.0);
+        for (p, r) in preds.iter().zip(&residuals) {
+            let jm = j_mu.of(*p);
+            let je = j_e.of(*p);
+            if !jm.is_finite() || !je.is_finite() {
+                continue;
+            }
+            a00 += jm * jm;
+            a01 += jm * je;
+            a11 += je * je;
+            b0 -= jm * r;
+            b1 -= je * r;
+        }
+        let det = a00 * a11 - a01 * a01;
+        if det.abs() < 1e-12 {
+            break;
+        }
+        let d_mu = (a11 * b0 - a01 * b1) / det;
+        let d_e = (-a01 * b0 + a00 * b1) / det;
+        if !d_mu.is_finite() || !d_e.is_finite() {
+            break;
+        }
+        let mut step = 1.0_f64;
+        let mut accepted = false;
+        while step >= 1.0 / 32.0 {
+            let cand_mu = (mu + step * d_mu).clamp(0.05, 1.2);
+            let cand_e = (e + step * d_e).clamp(0.05, 0.95);
+            let cand_preds = sample(&silent, cand_mu, cand_e, &cfg).2;
+            let cand_loss: f64 = cand_preds
+                .iter()
+                .zip(&observed)
+                .map(|(p, obs)| (p.value - obs).powi(2))
+                .sum();
+            if cand_loss < cur_loss {
+                mu = cand_mu;
+                e = cand_e;
+                accepted = true;
+                break;
+            }
+            step *= 0.5;
+        }
+        if !accepted || (d_mu.abs() < 1e-6 && d_e.abs() < 1e-6) {
+            break;
+        }
+    }
+    out
+}

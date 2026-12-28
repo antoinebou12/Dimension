@@ -2,6 +2,7 @@
 
 mod shapes {
     mod b_spline;
+    mod decimation;
     mod delaunay;
     mod predicates;
     mod slicing;
