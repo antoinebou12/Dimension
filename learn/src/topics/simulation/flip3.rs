@@ -66,8 +66,11 @@ impl Flip3Lab {
         if spec.len() != 7 {
             return;
         }
-        self.water
-            .stir([spec[0], spec[1], spec[2]], spec[3], [spec[4], spec[5], spec[6]]);
+        self.water.stir(
+            [spec[0], spec[1], spec[2]],
+            spec[3],
+            [spec[4], spec[5], spec[6]],
+        );
     }
 
     /// Advances the water in `steps` substeps, each with `rounds` SOR iterations.
