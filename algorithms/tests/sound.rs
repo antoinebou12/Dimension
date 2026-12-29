@@ -4,4 +4,5 @@ mod sound {
     mod filters;
     mod noise_colors;
     mod sampling;
+    mod wavelet;
 }

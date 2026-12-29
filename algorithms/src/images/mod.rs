@@ -5,6 +5,7 @@ pub mod curl_noise;
 pub mod dithering;
 pub mod edges;
 pub mod erosion;
+pub mod fft2d;
 pub mod filters;
 pub mod jpeg;
 pub mod noise;

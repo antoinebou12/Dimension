@@ -40,9 +40,23 @@
     <div class="demo" data-demo="minimax-play"></div>
   </section>
 
+  <section id="chess" class="section graph-section">
+    <div class="section-title">Turn-based search</div>
+    <h2><span class="badge">4</span> 5x5 Mini-Chess with alpha-beta pruning</h2>
+    <p>On a turn-based board, minimax alternates maximizing and minimizing score down the game tree. <strong>Alpha-beta pruning</strong> skips branches that cannot beat a move already found, returning the exact same best move while exploring far fewer nodes.</p>
+    <div class="demo" data-demo="minimax-chess"></div>
+  </section>
+
+  <section id="sudoku" class="section graph-section">
+    <div class="section-title">Constraint search</div>
+    <h2><span class="badge">5</span> Sudoku solver with MRV backtracking</h2>
+    <p>Instead of brute-forcing 81 squares in row order, <strong>Minimum Remaining Values (MRV)</strong> always branches on the empty cell with the fewest legal digits left, cutting search trees from millions of steps to a handful of backtracks.</p>
+    <div class="demo" data-demo="minimax-sudoku"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> The largest of the smallest</h2>
+    <h2><span class="badge">6</span> The largest of the smallest</h2>
     <p>The table <b>A</b> says what the row player gets. If this player mixes the rows with the parts <b>x</b> and the other one the columns with the parts <b>y</b>, the average payoff is <b>x</b><sup>T</sup><b>A y</b>. The row player looks for the mix whose worst case is best:</p>
     <div class="formulas">
       <div class="formula">max<sub><b>x</b></sub> min<sub><b>y</b></sub> <b>x</b><sup>T</sup><b>A y</b> = min<sub><b>y</b></sub> max<sub><b>x</b></sub> <b>x</b><sup>T</sup><b>A y</b> = value</div>

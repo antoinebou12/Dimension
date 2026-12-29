@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 pub mod any_angle;
 pub mod communities;
 pub mod components;
+pub mod dag;
 pub mod informed_trees;
 pub mod jump_points;
 pub mod layout;

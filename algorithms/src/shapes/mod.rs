@@ -3,6 +3,7 @@
 pub mod b_spline;
 pub mod decimation;
 pub mod delaunay;
+pub mod fast_voxels;
 pub mod predicates;
 pub mod slicing;
 pub mod subdivision;

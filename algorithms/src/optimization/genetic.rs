@@ -305,3 +305,214 @@ fn used(bits: u32) -> u64 {
 fn sort(members: &mut [Member]) {
     members.sort_by(|a, b| b.score.total_cmp(&a.score));
 }
+
+/// One circular obstacle in the [`SteeringGa`] arena.
+#[derive(Debug, Clone, Copy)]
+pub struct Obstacle {
+    /// Center `[x, y]` inside `[0, 1]^2`.
+    pub pos: [f64; 2],
+    /// Radius.
+    pub radius: f64,
+}
+
+/// One steering agent carrying a 20-step angle genome.
+#[derive(Debug, Clone)]
+pub struct SteeringAgent {
+    /// Heading delta angle per step (radians).
+    pub genes: Vec<f64>,
+    /// Simulated polyline trajectory points `[x, y]`.
+    pub path: Vec<[f64; 2]>,
+    /// Scalar fitness score (higher is better).
+    pub fitness: f64,
+    /// True if the agent reached the target circle.
+    pub reached: bool,
+    /// True if the agent struck an obstacle or arena wall.
+    pub crashed: bool,
+}
+
+/// Interactive genetic algorithm evolving 48 agents around two obstacles to a target.
+#[derive(Debug, Clone)]
+pub struct SteeringGa {
+    /// Current generation number.
+    pub generation: u32,
+    /// Spawn coordinate `[x, y]`.
+    pub start: [f64; 2],
+    /// Target coordinate `[x, y]`.
+    pub target: [f64; 2],
+    /// Two circular obstacles blocking the direct line.
+    pub obstacles: Vec<Obstacle>,
+    /// Population sorted best-first.
+    pub agents: Vec<SteeringAgent>,
+    /// Mutation rate in `[0, 1]`.
+    pub mutation_rate: f64,
+    /// History of best fitness per generation.
+    pub best_history: Vec<f64>,
+    rng: Pcg32,
+}
+
+impl SteeringGa {
+    /// Creates a new steering arena populated with 48 random agents.
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
+        let mut rng = Pcg32::new(seed);
+        let gene_len = 22usize;
+        let agents: Vec<SteeringAgent> = (0..48)
+            .map(|_| SteeringAgent {
+                genes: (0..gene_len)
+                    .map(|_| (rng.unit() * 2.0 - 1.0) * 0.65)
+                    .collect(),
+                path: Vec::new(),
+                fitness: 0.0,
+                reached: false,
+                crashed: false,
+            })
+            .collect();
+        let mut ga = Self {
+            generation: 0,
+            start: [0.12, 0.50],
+            target: [0.88, 0.50],
+            obstacles: vec![
+                Obstacle {
+                    pos: [0.42, 0.44],
+                    radius: 0.11,
+                },
+                Obstacle {
+                    pos: [0.64, 0.60],
+                    radius: 0.10,
+                },
+            ],
+            agents,
+            mutation_rate: 0.14,
+            best_history: Vec::new(),
+            rng,
+        };
+        ga.evaluate_all();
+        ga
+    }
+
+    /// Moves the target circle to `(x, y)` and re-evaluates fitness immediately.
+    pub fn set_target(&mut self, x: f64, y: f64) {
+        self.target = [x.clamp(0.18, 0.94), y.clamp(0.12, 0.88)];
+        self.evaluate_all();
+    }
+
+    /// Re-evaluates all agent trajectories and sorts best-first.
+    pub fn evaluate_all(&mut self) {
+        let step_len = 0.052;
+        for agent in &mut self.agents {
+            let mut pos = self.start;
+            let mut heading = 0.0_f64;
+            agent.path.clear();
+            agent.path.push(pos);
+            agent.reached = false;
+            agent.crashed = false;
+            let mut min_dist = (pos[0] - self.target[0]).hypot(pos[1] - self.target[1]);
+            let mut steps_taken = agent.genes.len();
+
+            for (idx, &delta) in agent.genes.iter().enumerate() {
+                heading += delta;
+                pos[0] += heading.cos() * step_len;
+                pos[1] += heading.sin() * step_len;
+                agent.path.push(pos);
+
+                let d_target = (pos[0] - self.target[0]).hypot(pos[1] - self.target[1]);
+                min_dist = min_dist.min(d_target);
+                if d_target < 0.06 {
+                    agent.reached = true;
+                    steps_taken = idx + 1;
+                    break;
+                }
+                if pos[0] < 0.02
+                    || pos[0] > 0.98
+                    || pos[1] < 0.02
+                    || pos[1] > 0.98
+                    || self
+                        .obstacles
+                        .iter()
+                        .any(|o| (pos[0] - o.pos[0]).hypot(pos[1] - o.pos[1]) < o.radius)
+                {
+                    agent.crashed = true;
+                    steps_taken = idx + 1;
+                    break;
+                }
+            }
+
+            let base = 1.0 / (min_dist + 0.04);
+            agent.fitness = if agent.reached {
+                base + 22.0 + (agent.genes.len() - steps_taken) as f64 * 0.45
+            } else if agent.crashed {
+                base * 0.35
+            } else {
+                base
+            };
+        }
+        self.agents.sort_by(|a, b| b.fitness.total_cmp(&a.fitness));
+    }
+
+    /// Runs one evolutionary generation (elitism + tournament selection + crossover + mutation).
+    pub fn step_generation(&mut self) {
+        self.generation += 1;
+        let pop = self.agents.len();
+        let gene_len = self.agents[0].genes.len();
+        let mut next: Vec<SteeringAgent> = Vec::with_capacity(pop);
+
+        // Keep top 4 elites unchanged.
+        for elite in self.agents.iter().take(4) {
+            next.push(elite.clone());
+        }
+
+        let pick_parent = |rng: &mut Pcg32| -> usize {
+            let mut best = rng.below(pop as u32) as usize;
+            for _ in 0..3 {
+                let c = rng.below(pop as u32) as usize;
+                if c < best {
+                    best = c;
+                }
+            }
+            best
+        };
+
+        while next.len() < pop {
+            let pa = pick_parent(&mut self.rng);
+            let pb = pick_parent(&mut self.rng);
+            let cut = 1 + self.rng.below((gene_len - 1) as u32) as usize;
+            let mut genes = Vec::with_capacity(gene_len);
+            for g in 0..gene_len {
+                let mut val = if g < cut {
+                    self.agents[pa].genes[g]
+                } else {
+                    self.agents[pb].genes[g]
+                };
+                if self.rng.unit() < self.mutation_rate {
+                    val += (self.rng.unit() * 2.0 - 1.0) * 0.48;
+                }
+                genes.push(val.clamp(-0.95, 0.95));
+            }
+            next.push(SteeringAgent {
+                genes,
+                path: Vec::new(),
+                fitness: 0.0,
+                reached: false,
+                crashed: false,
+            });
+        }
+        self.agents = next;
+        self.evaluate_all();
+        if self.best_history.len() >= 120 {
+            self.best_history.remove(0);
+        }
+        self.best_history.push(self.agents[0].fitness);
+    }
+
+    /// Number of agents currently reaching the target.
+    #[must_use]
+    pub fn reached_count(&self) -> usize {
+        self.agents.iter().filter(|a| a.reached).count()
+    }
+
+    /// Average fitness across the population.
+    #[must_use]
+    pub fn mean_fitness(&self) -> f64 {
+        self.agents.iter().map(|a| a.fitness).sum::<f64>() / self.agents.len().max(1) as f64
+    }
+}

@@ -23,9 +23,16 @@
     <div class="demo" data-demo="voxels"></div>
   </section>
 
+  <section id="fast-voxels" class="section graph-section">
+    <div class="section-title">CSG, smoothing and physics</div>
+    <h2><span class="badge">2</span> Fast voxel booleans, smoothing, and collapse</h2>
+    <p>On a compact 16x16x16 grid, boolean operations (<strong>Union</strong>, <strong>Subtract</strong>, <strong>Intersect</strong>) become simple per-cell logic. Density smoothing runs a 3x3x3 majority filter to round jagged stairs, and gravity collapse drops unsupported voxels downward. Drag to rotate.</p>
+    <div class="demo" data-demo="voxels-fast"></div>
+  </section>
+
   <section class="section graph-section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> Touch or not</h2>
+    <h2><span class="badge">3</span> Touch or not</h2>
     <p>A triangle can pass close to a cube without touching it. To be sure, the code looks for a direction in which both are apart. There are 13 candidates: three for the sides of the cube, one for the triangle, and nine from pairs of edges. The page about <a href="../sat/">separating axes</a> shows the same idea for two boxes.</p>
     <p>The flood only works if the surface has no holes. Because even a triangle that touches a corner of a cube fills it, the shell of a closed mesh never leaks.</p>
   </section>

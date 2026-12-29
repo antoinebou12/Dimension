@@ -32,9 +32,16 @@
     <div class="demo" data-demo="genetic-birth"></div>
   </section>
 
+  <section id="steering" class="section graph-section">
+    <div class="section-title">Steering evolution</div>
+    <h2><span class="badge">3</span> Evolve paths around obstacles</h2>
+    <p>Each of the 48 agents carries a genome of 22 steering angle deltas. Every generation keeps the top 4 elites unchanged, pairs tournament winners with single-point crossover, and mutates angles to steer around both obstacles. Click anywhere in the arena to move the green target.</p>
+    <div class="demo" data-demo="genetic-steering"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> Three forces</h2>
+    <h2><span class="badge">4</span> Three forces</h2>
     <h3>The contest</h3>
     <p>To pick a parent, the program draws a few members by chance and takes the best of them. With more rivals, only the very best become parents. Then the group improves fast, but its members soon look alike. With a single rival, there is no contest, and nothing pulls the group to better answers.</p>
     <h3>Mixing</h3>

@@ -1,7 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { demos, number, openDemo, set } from '../pages';
 
-demos({ minimax: 'minimax', 'minimax-learn': 'minimax', 'minimax-play': 'minimax' });
+demos({
+  minimax: 'minimax',
+  'minimax-learn': 'minimax',
+  'minimax-play': 'minimax',
+  'minimax-chess': 'minimax',
+  'minimax-sudoku': 'minimax',
+});
 
 test('minimax: known games have the known solution', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'minimax', 'minimax');
@@ -55,4 +61,15 @@ test('minimax-play: a habit costs points against a computer that learns', async 
   expect(Math.abs(number(await read('points').textContent()))).toBeLessThan(60);
   await demo.getByRole('button', { name: 'Paper', exact: true }).click();
   await expect(demo).toContainText('You took paper');
+});
+
+test('minimax-chess and sudoku: alpha-beta prunes nodes and MRV solves puzzles', async ({ page }) => {
+  const chess = await openDemo(page, 'minimax', 'minimax-chess');
+  expect(number(await chess.read('ab').textContent())).toBeLessThanOrEqual(number(await chess.read('raw').textContent()));
+  await chess.demo.getByRole('button', { name: 'AI play best' }).click();
+  await expect(chess.read('turn')).toHaveText('Black');
+
+  const sud = await openDemo(page, 'minimax', 'minimax-sudoku');
+  await sud.demo.getByRole('button', { name: 'Solve with MRV' }).click();
+  await expect(sud.read('status')).toHaveText('SOLVED');
 });

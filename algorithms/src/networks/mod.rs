@@ -8,4 +8,5 @@ pub mod packets;
 pub mod qr;
 pub mod routing;
 pub mod tcp;
+pub mod torrent;
 pub mod udp;

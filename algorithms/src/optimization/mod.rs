@@ -15,6 +15,7 @@ pub mod arbitrage;
 pub mod conjugate_gradient;
 pub mod descent;
 pub mod differential_evolution;
+pub mod games;
 pub mod genetic;
 pub mod guessing;
 pub mod kelly;

@@ -8,6 +8,7 @@ mod structures {
     mod hash_table;
     mod hashing;
     mod morton;
+    mod multigrid_broadphase;
     mod search_tree;
     mod sorting;
     mod string_search;
