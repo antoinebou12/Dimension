@@ -41,6 +41,72 @@ pub struct SceneDoc {
     /// Joints connecting pairs of nodes.
     #[serde(default)]
     pub joints: Vec<SceneJoint>,
+    /// Stiff PD and waypoint path controls for articulated URDF robots.
+    #[serde(default)]
+    pub robot_control: RobotControl,
+}
+
+/// Stiff PD and kinematic waypoint-path controls for URDF robots.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RobotControl {
+    /// Keep URDF links upright and stiff using PD torque/pose stabilization.
+    #[serde(default = "default_true")]
+    pub stiff_pd: bool,
+    /// Proportional stiffness gain.
+    #[serde(default = "default_robot_kp")]
+    pub kp: f32,
+    /// Derivative damping gain.
+    #[serde(default = "default_robot_kd")]
+    pub kd: f32,
+    /// Continuously move end-effector along `waypoints` when present.
+    #[serde(default = "default_true")]
+    pub kinematic_path: bool,
+    /// Traversal speed along the waypoint path (segments/s).
+    #[serde(default = "default_path_speed")]
+    pub path_speed: f32,
+    /// World-space target waypoints for the robot arm end-effector.
+    #[serde(default)]
+    pub waypoints: Vec<[f32; 3]>,
+}
+
+fn default_robot_kp() -> f32 {
+    48.0
+}
+fn default_robot_kd() -> f32 {
+    10.0
+}
+fn default_path_speed() -> f32 {
+    0.65
+}
+
+impl Default for RobotControl {
+    fn default() -> Self {
+        Self {
+            stiff_pd: true,
+            kp: default_robot_kp(),
+            kd: default_robot_kd(),
+            kinematic_path: true,
+            path_speed: default_path_speed(),
+            waypoints: Vec::new(),
+        }
+    }
+}
+
+impl RobotControl {
+    /// Clamps robot controller parameters into safe finite ranges.
+    pub fn sanitize(&mut self) {
+        self.kp = sanitize_unit_range(self.kp, 2.0, 200.0, 48.0);
+        self.kd = sanitize_unit_range(self.kd, 0.5, 60.0, 10.0);
+        self.path_speed = sanitize_unit_range(self.path_speed, 0.05, 4.0, 0.65);
+        for wp in &mut self.waypoints {
+            for c in wp {
+                if !c.is_finite() {
+                    *c = 0.0;
+                }
+                *c = c.clamp(-6.0, 6.0);
+            }
+        }
+    }
 }
 
 fn default_schema() -> String {
@@ -72,6 +138,7 @@ impl Default for SceneDoc {
             render: RenderSettings::default(),
             nodes: Vec::new(),
             joints: Vec::new(),
+            robot_control: RobotControl::default(),
         }
     }
 }
@@ -130,6 +197,7 @@ impl SceneDoc {
         }
         self.sim.sanitize();
         self.render.sanitize();
+        self.robot_control.sanitize();
         for node in &mut self.nodes {
             node.sanitize();
         }
@@ -139,7 +207,7 @@ impl SceneDoc {
 /// Global physics simulation settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SimSettings {
-    /// Rigid-body solver: `"soft-step"`, `"xpbd"`, or `"avbd"`.
+    /// Rigid-body solver: `"soft-step"`, `"pbd"`, `"xpbd"`, `"avbd"`, `"cg"`, or `"cr"`.
     #[serde(default = "default_solver")]
     pub solver: String,
     /// Soft-body solver: `"vbd"`, `"xpbd"`, or `"neural"`.
@@ -175,6 +243,25 @@ pub struct SimSettings {
     /// Whether motion is constrained to the XY plane.
     #[serde(default)]
     pub dim2: bool,
+    /// Enable self-collision on deformable soft bodies.
+    #[serde(default)]
+    pub self_collision: bool,
+    /// Enable directional asymmetric friction globally across dynamic bodies.
+    #[serde(default)]
+    pub asymmetric_friction: bool,
+    /// Friction coefficient when sliding forward (`vx >= 0`).
+    #[serde(default = "default_mu_forward")]
+    pub mu_forward: f32,
+    /// Friction coefficient when sliding backward (`vx < 0`).
+    #[serde(default = "default_mu_backward")]
+    pub mu_backward: f32,
+}
+
+fn default_mu_forward() -> f32 {
+    0.15
+}
+fn default_mu_backward() -> f32 {
+    0.85
 }
 
 fn default_solver() -> String {
@@ -226,6 +313,10 @@ impl Default for SimSettings {
             damping: default_damping(),
             sleeping: true,
             dim2: false,
+            self_collision: false,
+            asymmetric_friction: false,
+            mu_forward: default_mu_forward(),
+            mu_backward: default_mu_backward(),
         }
     }
 }
@@ -233,7 +324,10 @@ impl Default for SimSettings {
 impl SimSettings {
     /// Clamps simulation settings into valid finite ranges.
     pub fn sanitize(&mut self) {
-        if !matches!(self.solver.as_str(), "soft-step" | "xpbd" | "avbd") {
+        if !matches!(
+            self.solver.as_str(),
+            "soft-step" | "pbd" | "xpbd" | "avbd" | "cg" | "cr"
+        ) {
             self.solver = default_solver();
         }
         if !matches!(self.soft_solver.as_str(), "vbd" | "xpbd" | "neural") {
@@ -256,6 +350,8 @@ impl SimSettings {
         self.global_restitution = sanitize_unit_range(self.global_restitution, 0.0, 1.0, 0.15);
         self.rolling_friction = sanitize_unit_range(self.rolling_friction, 0.0, 1.0, 0.02);
         self.damping = sanitize_unit_range(self.damping, 0.0, 1.0, 0.01);
+        self.mu_forward = sanitize_unit_range(self.mu_forward, 0.0, 2.0, 0.15);
+        self.mu_backward = sanitize_unit_range(self.mu_backward, 0.0, 2.0, 0.85);
     }
 }
 
@@ -292,6 +388,37 @@ pub struct RenderSettings {
     /// Viewport background tint hex color.
     #[serde(default = "default_background")]
     pub background: String,
+    /// Preferred real-time rendering backend (`"auto"`, `"webgpu"`, or `"webgl2"`).
+    #[serde(default = "default_backend")]
+    pub backend: String,
+    /// Overlay oriented contact-cluster patches computed from live contacts.
+    #[serde(default)]
+    pub show_contact_clusters: bool,
+    /// Overlay Union-Find simulation island bounding hulls.
+    #[serde(default)]
+    pub show_islands: bool,
+    /// Show gizmos for placeable scene lights.
+    #[serde(default = "default_true")]
+    pub show_lights: bool,
+    /// Show frustum gizmos for placeable scene cameras.
+    #[serde(default = "default_true")]
+    pub show_cameras: bool,
+    /// Exponential atmospheric mist density used in offline Mist rendering.
+    #[serde(default = "default_mist_density")]
+    pub mist_density: f32,
+    /// Global procedural bump-map strength multiplier.
+    #[serde(default = "default_bump_strength")]
+    pub bump_strength: f32,
+}
+
+fn default_backend() -> String {
+    "auto".to_string()
+}
+fn default_mist_density() -> f32 {
+    0.024
+}
+fn default_bump_strength() -> f32 {
+    0.45
 }
 
 fn default_render_algo() -> String {
@@ -323,6 +450,13 @@ impl Default for RenderSettings {
             light_elevation_deg: default_elevation(),
             ambient: default_ambient(),
             background: default_background(),
+            backend: default_backend(),
+            show_contact_clusters: false,
+            show_islands: false,
+            show_lights: true,
+            show_cameras: true,
+            mist_density: default_mist_density(),
+            bump_strength: default_bump_strength(),
         }
     }
 }
@@ -342,6 +476,11 @@ impl RenderSettings {
         if !is_hex_color(&self.background) {
             self.background = default_background();
         }
+        if !matches!(self.backend.as_str(), "auto" | "webgpu" | "webgl2") {
+            self.backend = default_backend();
+        }
+        self.mist_density = sanitize_unit_range(self.mist_density, 0.0, 0.4, 0.045);
+        self.bump_strength = sanitize_unit_range(self.bump_strength, 0.0, 1.5, 0.45);
     }
 }
 
@@ -442,6 +581,47 @@ pub enum NodeKind {
         /// Young's modulus stiffness in Pa.
         young: f32,
     },
+    /// Placeable studio light used by WebGL2/WebGPU shading and the offline Mist renderer.
+    Light {
+        /// Light type: `"point"`, `"directional"`, or `"spot"`.
+        kind: String,
+        /// Radiant intensity multiplier.
+        intensity: f32,
+        /// Effective attenuation range in meters.
+        range: f32,
+    },
+    /// Placeable switchable camera with a visible frustum gizmo.
+    Camera {
+        /// Vertical field of view in degrees.
+        fov_deg: f32,
+        /// Look-at target in world coordinates.
+        target: [f32; 3],
+        /// Whether this camera is marked active.
+        #[serde(default)]
+        active: bool,
+    },
+    /// Articulated stick figure driven by arm and leg muscle activations.
+    StickFigure {
+        /// Arm muscle activation in `[-1, 1]`.
+        muscle_arm: f32,
+        /// Leg muscle activation in `[-1, 1]`.
+        muscle_leg: f32,
+        /// Joint PD stiffness factor.
+        stiffness: f32,
+    },
+    /// Fast voxel CSG boolean solid (`algorithms::shapes::fast_voxels`) convertible to soft tet.
+    VoxelCsg {
+        /// Boolean op: `"union"`, `"subtract"`, or `"intersect"`.
+        op: String,
+        /// Primary shape: `"sphere"`, `"box"`, `"cylinder"`, or `"torus"`.
+        shape_a: String,
+        /// Secondary shape: `"sphere"`, `"box"`, `"cylinder"`, or `"torus"`.
+        shape_b: String,
+        /// Number of 3x3x3 density smoothing passes.
+        smooth_passes: u32,
+        /// World-space voxel edge length in meters.
+        voxel_size: f32,
+    },
 }
 
 /// Per-body physics material and initial motion.
@@ -462,6 +642,15 @@ pub struct BodyPhysics {
     /// Initial linear velocity in m/s.
     #[serde(default)]
     pub velocity: [f32; 3],
+    /// Enable directional asymmetric friction for this body.
+    #[serde(default)]
+    pub asymmetric_friction: bool,
+    /// Friction when sliding forward (`vx >= 0`).
+    #[serde(default = "default_mu_forward")]
+    pub mu_forward: f32,
+    /// Friction when sliding backward (`vx < 0`).
+    #[serde(default = "default_mu_backward")]
+    pub mu_backward: f32,
 }
 
 fn default_mass() -> f32 {
@@ -482,6 +671,9 @@ impl Default for BodyPhysics {
             friction: 0.45,
             restitution: 0.15,
             velocity: [0.0; 3],
+            asymmetric_friction: false,
+            mu_forward: default_mu_forward(),
+            mu_backward: default_mu_backward(),
         }
     }
 }
@@ -519,6 +711,12 @@ pub struct SceneNode {
     /// Metallic sheen in `[0, 1]`.
     #[serde(default)]
     pub metallic: f32,
+    /// Procedural material texture: `"none"`, `"checker"`, `"wood"`, `"brick"`, `"noise"`, or `"grid"`.
+    #[serde(default = "default_texture")]
+    pub texture: String,
+    /// Per-node bump-map normal perturbation scale in `[0, 1.5]`.
+    #[serde(default = "default_bump_scale")]
+    pub bump_scale: f32,
     /// Physics material properties.
     #[serde(default)]
     pub physics: BodyPhysics,
@@ -545,6 +743,12 @@ fn default_color() -> String {
 fn default_roughness() -> f32 {
     0.55
 }
+fn default_texture() -> String {
+    "noise".to_string()
+}
+fn default_bump_scale() -> f32 {
+    0.35
+}
 
 impl SceneNode {
     /// Creates a new visible node with sensible defaults.
@@ -562,6 +766,8 @@ impl SceneNode {
             color: default_color(),
             roughness: default_roughness(),
             metallic: 0.0,
+            texture: default_texture(),
+            bump_scale: default_bump_scale(),
             physics: BodyPhysics::default(),
             source: None,
             role: String::new(),
@@ -594,9 +800,18 @@ impl SceneNode {
         }
         self.roughness = sanitize_unit_range(self.roughness, 0.0, 1.0, 0.55);
         self.metallic = sanitize_unit_range(self.metallic, 0.0, 1.0, 0.0);
+        if !matches!(
+            self.texture.as_str(),
+            "none" | "checker" | "wood" | "brick" | "noise" | "grid"
+        ) {
+            self.texture = default_texture();
+        }
+        self.bump_scale = sanitize_unit_range(self.bump_scale, 0.0, 1.5, 0.35);
         self.physics.mass = sanitize_unit_range(self.physics.mass, 0.01, 500.0, 1.0);
         self.physics.friction = sanitize_unit_range(self.physics.friction, 0.0, 2.0, 0.45);
         self.physics.restitution = sanitize_unit_range(self.physics.restitution, 0.0, 1.0, 0.15);
+        self.physics.mu_forward = sanitize_unit_range(self.physics.mu_forward, 0.0, 2.0, 0.15);
+        self.physics.mu_backward = sanitize_unit_range(self.physics.mu_backward, 0.0, 2.0, 0.85);
         for c in &mut self.physics.velocity {
             if !c.is_finite() {
                 *c = 0.0;
@@ -674,6 +889,55 @@ impl SceneNode {
                 *rows = (*rows).clamp(2, 10);
                 *spacing = sanitize_unit_range(*spacing, 0.12, 0.6, 0.28);
                 *young = sanitize_unit_range(*young, 1_000.0, 200_000.0, 24_000.0);
+            }
+            NodeKind::Light {
+                kind,
+                intensity,
+                range,
+            } => {
+                if !matches!(kind.as_str(), "point" | "directional" | "spot") {
+                    *kind = "point".to_string();
+                }
+                *intensity = sanitize_unit_range(*intensity, 0.1, 8.0, 1.5);
+                *range = sanitize_unit_range(*range, 1.0, 60.0, 14.0);
+            }
+            NodeKind::Camera {
+                fov_deg, target, ..
+            } => {
+                *fov_deg = sanitize_unit_range(*fov_deg, 20.0, 95.0, 45.0);
+                for c in target {
+                    if !c.is_finite() {
+                        *c = 0.0;
+                    }
+                    *c = c.clamp(-40.0, 40.0);
+                }
+            }
+            NodeKind::StickFigure {
+                muscle_arm,
+                muscle_leg,
+                stiffness,
+            } => {
+                *muscle_arm = sanitize_unit_range(*muscle_arm, -1.0, 1.0, 0.4);
+                *muscle_leg = sanitize_unit_range(*muscle_leg, -1.0, 1.0, 0.2);
+                *stiffness = sanitize_unit_range(*stiffness, 4.0, 120.0, 36.0);
+            }
+            NodeKind::VoxelCsg {
+                op,
+                shape_a,
+                shape_b,
+                smooth_passes,
+                voxel_size,
+            } => {
+                if !matches!(op.as_str(), "union" | "subtract" | "intersect") {
+                    *op = "subtract".to_string();
+                }
+                for sh in [shape_a, shape_b] {
+                    if !matches!(sh.as_str(), "sphere" | "box" | "cylinder" | "torus") {
+                        *sh = "sphere".to_string();
+                    }
+                }
+                *smooth_passes = (*smooth_passes).min(4);
+                *voxel_size = sanitize_unit_range(*voxel_size, 0.04, 0.22, 0.09);
             }
         }
     }

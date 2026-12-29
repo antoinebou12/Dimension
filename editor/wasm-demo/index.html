@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dimension Studio: Standalone Scene Editor</title>
-  <meta name="description" content="Standalone 2D and 3D scene editor with hierarchical scene tree, hardware-depth WebGL2 rendering, STL/OBJ/URDF/USD loading, tetrahedralization, physics solvers, tutorial, and exportable JSON scenes.">
+  <meta name="description" content="Standalone 2D and 3D scene editor with WebGPU/WebGL2 rendering, hierarchical scene tree, procedural bump textures, URDF/USD/STL/OBJ loading, voxel CSG, tetrahedralization, physics solvers, contact clusters, simulation islands, and offline Mist rendering.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../mathlib/demo.css">
   <link rel="stylesheet" href="editor.css">
@@ -13,12 +13,61 @@
 </head>
 <body class="studio-body">
   <div class="studio-app">
+    <nav class="studio-menubar" aria-label="Application menu">
+      <div class="menu-item">
+        <button type="button" class="menu-trigger" data-menu="file" aria-haspopup="true" aria-expanded="false">File</button>
+        <div class="menu-popup" id="menu-file" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="new-sandbox">New Empty Sandbox</button>
+          <button type="button" role="menuitem" data-action="import">Import STL / OBJ / URDF / USDA / JSON...</button>
+          <button type="button" role="menuitem" data-action="export">Export .dimension.json</button>
+          <button type="button" role="menuitem" data-action="share">Copy Share Link</button>
+          <button type="button" role="menuitem" data-action="offline-render">Offline Render (Mist)...</button>
+        </div>
+      </div>
+      <div class="menu-item">
+        <button type="button" class="menu-trigger" data-menu="edit" aria-haspopup="true" aria-expanded="false">Edit</button>
+        <div class="menu-popup" id="menu-edit" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="duplicate">Duplicate Selected</button>
+          <button type="button" role="menuitem" data-action="delete">Delete Selected</button>
+          <button type="button" role="menuitem" data-action="reset-sim">Reset Simulation (R)</button>
+        </div>
+      </div>
+      <div class="menu-item">
+        <button type="button" class="menu-trigger" data-menu="view" aria-haspopup="true" aria-expanded="false">View</button>
+        <div class="menu-popup" id="menu-view" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="toggle-clusters">Toggle Contact Clusters</button>
+          <button type="button" role="menuitem" data-action="toggle-islands">Toggle Simulation Islands</button>
+          <button type="button" role="menuitem" data-action="toggle-tets">Toggle Tet Wireframe</button>
+          <button type="button" role="menuitem" data-action="toggle-backend">Switch WebGPU / WebGL2</button>
+        </div>
+      </div>
+      <div class="menu-item">
+        <button type="button" class="menu-trigger" data-menu="scene" aria-haspopup="true" aria-expanded="false">Scene</button>
+        <div class="menu-popup" id="menu-scene" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="preset-robot">URDF Robot Arm (Path)</button>
+          <button type="button" role="menuitem" data-action="preset-2d">2D Drag &amp; Friction Lab</button>
+          <button type="button" role="menuitem" data-action="preset-stick">Muscle Stick Figure</button>
+          <button type="button" role="menuitem" data-action="preset-voxel">Voxel CSG Booleans</button>
+          <button type="button" role="menuitem" data-action="preset-stack">Box Stack (Islands)</button>
+        </div>
+      </div>
+      <div class="menu-item">
+        <button type="button" class="menu-trigger" data-menu="help" aria-haspopup="true" aria-expanded="false">Help</button>
+        <div class="menu-popup" id="menu-help" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="tutorial">Open Studio Tutorial</button>
+          <button type="button" role="menuitem" data-action="copy-schema">Copy AI / Software Schema</button>
+        </div>
+      </div>
+      <span class="menu-spacer"></span>
+      <span class="menu-hint">Space: Play/Pause | R: Reset</span>
+    </nav>
+
     <header class="studio-topbar" role="banner">
       <div class="studio-brand">
         <span class="brand-mark" aria-hidden="true">DS</span>
         <div class="brand-copy">
           <h1>Dimension Studio</h1>
-          <a class="studio-back" href="../index.html">← All demos</a>
+          <a class="studio-back" href="../index.html">&larr; All demos</a>
         </div>
       </div>
 
@@ -31,14 +80,21 @@
         <label class="toolbar-select" aria-label="Preconfigured scene">
           <span class="sr-only">Preset scene</span>
           <select id="preset-select" title="Load a preconfigured scene">
-            <option value="friction-ramp">Friction ramp</option>
-            <option value="soft-tet-drop">Soft tet drop (FEM)</option>
-            <option value="water-and-thin">Water &amp; thin sheet</option>
-            <option value="springs-and-rods">2D springs &amp; rods</option>
-            <option value="box-stack">Box stack (AVBD)</option>
-            <option value="robot-arm">URDF robot arm</option>
-            <option value="usd-stage">USD stage</option>
-            <option value="sandbox">Empty sandbox</option>
+            <optgroup label="3D Scenes">
+              <option value="friction-ramp">Friction ramp</option>
+              <option value="soft-tet-drop">Soft tet drop (FEM)</option>
+              <option value="water-and-thin">Water &amp; thin sheet</option>
+              <option value="box-stack">Box stack (AVBD)</option>
+              <option value="robot-arm">URDF robot arm (stiff PD)</option>
+              <option value="stick-figure">Stick figure (muscles)</option>
+              <option value="voxel-booleans">Voxel CSG booleans</option>
+              <option value="usd-stage">USD stage</option>
+              <option value="sandbox">Empty sandbox</option>
+            </optgroup>
+            <optgroup label="2D Scenes">
+              <option value="2d-playground">2D drag &amp; friction lab</option>
+              <option value="springs-and-rods">2D springs &amp; rods</option>
+            </optgroup>
           </select>
         </label>
 
@@ -49,6 +105,7 @@
         </div>
 
         <div class="toolbar-group" aria-label="Files and tools">
+          <button type="button" id="btn-offline" class="btn btn-mist" title="Render offline with shadows, bump textures, and mist">Mist Render</button>
           <button type="button" id="btn-export" class="btn" title="Download reusable .dimension.json scene file">Export</button>
           <button type="button" id="btn-import" class="btn" title="Import STL, OBJ, URDF, USDA, or JSON">Import</button>
           <button type="button" id="btn-share" class="btn" title="Copy a static link with this scene">Share</button>
@@ -82,6 +139,10 @@
           <button type="button" class="chip-btn chip-spring" data-add="spring">+ Spring</button>
           <button type="button" class="chip-btn chip-rod" data-add="rod">+ Rod</button>
           <button type="button" class="chip-btn chip-thin" data-add="thin">+ Thin</button>
+          <button type="button" class="chip-btn chip-light" data-add="light">+ Light</button>
+          <button type="button" class="chip-btn chip-cam" data-add="camera">+ Camera</button>
+          <button type="button" class="chip-btn chip-stick" data-add="stick-figure">+ Stick Fig</button>
+          <button type="button" class="chip-btn chip-voxel" data-add="voxel-csg">+ Voxel CSG</button>
         </div>
 
         <div class="tree-scroll">
@@ -91,12 +152,13 @@
 
       <section class="viewport-panel" id="viewport-dropzone" aria-label="Interactive Viewport">
         <canvas id="viewport-canvas" aria-label="Real-time 3D WebGL2 scene viewport"></canvas>
+        <canvas id="viewport-webgpu" aria-label="Real-time 3D WebGPU scene viewport" hidden></canvas>
         <canvas id="viewport-overlay" class="viewport-overlay" aria-hidden="true"></canvas>
 
         <div class="viewport-hud">
-          <span class="hud-pill"><strong id="hud-backend">WebGL2</strong></span>
-          <span class="hud-pill"><strong id="hud-mode">3D</strong></span>
-          <span class="hud-pill"><strong id="hud-solver">soft-step</strong></span>
+          <span class="hud-pill hud-backend"><strong id="hud-backend">WebGL2</strong></span>
+          <span class="hud-pill hud-mode"><strong id="hud-mode">3D</strong></span>
+          <span class="hud-pill hud-solver"><strong id="hud-solver">soft-step</strong></span>
           <span class="hud-pill">t <strong id="hud-time">0.00 s</strong></span>
           <span class="hud-pill">bodies <strong id="hud-bodies">0</strong></span>
           <span class="hud-pill">tets <strong id="hud-tets">0</strong></span>
@@ -104,8 +166,10 @@
         </div>
 
         <div class="viewport-tools" role="group" aria-label="Viewport tool">
-          <button type="button" class="tool-btn active" data-tool="select" aria-pressed="true">Select</button>
-          <button type="button" class="tool-btn" data-tool="cut" aria-pressed="false">Cut</button>
+          <button type="button" class="tool-btn active" data-tool="select" aria-pressed="true" title="Select &amp; orbit">Select</button>
+          <button type="button" class="tool-btn" data-tool="drag" aria-pressed="false" title="Drag dynamic bodies with a spring constraint">Drag 2D</button>
+          <button type="button" class="tool-btn" data-tool="path" aria-pressed="false" title="Click to add URDF robot arm path waypoints">Path</button>
+          <button type="button" class="tool-btn" data-tool="cut" aria-pressed="false" title="Slice soft sheets, springs, and rods">Cut</button>
         </div>
 
         <div class="viewport-tip" id="editor-comment-text" role="status" aria-live="polite">
@@ -137,7 +201,7 @@
     <form method="dialog" class="dialog-card">
       <div class="dialog-head">
         <h2 id="import-title">Import Scene or 3D Model</h2>
-        <button type="button" id="import-close" class="icon-btn" aria-label="Close import dialog">×</button>
+        <button type="button" id="import-close" class="icon-btn" aria-label="Close import dialog">&times;</button>
       </div>
       <p class="dialog-note">
         Load a reusable <code>.dimension.json</code> scene, binary or ASCII <code>.stl</code>, <code>.obj</code> mesh,
@@ -169,6 +233,41 @@
     </form>
   </dialog>
 
+  <dialog id="offline-render-dialog" class="studio-dialog offline-dialog" aria-labelledby="offline-title">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <div>
+          <span class="tutorial-kicker">Pure-Rust Raytracer</span>
+          <h2 id="offline-title">Offline Mist Render</h2>
+        </div>
+        <button type="button" id="offline-close" class="icon-btn" aria-label="Close offline render dialog">&times;</button>
+      </div>
+      <div class="offline-controls">
+        <label class="form-row">Resolution
+          <select id="offline-res">
+            <option value="320x200">320 x 200 (Fast)</option>
+            <option value="480x300" selected>480 x 300 (Crisp)</option>
+            <option value="640x400">640 x 400 (HD)</option>
+          </select>
+        </label>
+        <label class="form-row">Samples
+          <select id="offline-samples">
+            <option value="1">1 spp</option>
+            <option value="2" selected>2 spp</option>
+            <option value="4">4 spp</option>
+          </select>
+        </label>
+        <label class="form-row">Mist <input id="offline-mist" type="range" min="0" max="0.25" step="0.01" value="0.05"></label>
+      </div>
+      <canvas id="offline-canvas" width="480" height="300" class="offline-canvas" aria-label="Offline mist raytraced render output"></canvas>
+      <p id="offline-status" class="import-status" role="status"></p>
+      <div class="dialog-actions">
+        <button type="button" id="offline-rerender" class="btn btn-primary">Render Again</button>
+        <button type="button" id="offline-download" class="btn btn-accent">Download PNG</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="tutorial-dialog" class="studio-dialog" aria-labelledby="tutorial-title">
     <div class="dialog-card tutorial-card">
       <div class="dialog-head">
@@ -176,7 +275,7 @@
           <span class="tutorial-kicker" id="tutorial-progress">Step 1 of 6</span>
           <h2 id="tutorial-title">Welcome to Dimension Studio</h2>
         </div>
-        <button type="button" id="tutorial-close" class="icon-btn" aria-label="Close tutorial">×</button>
+        <button type="button" id="tutorial-close" class="icon-btn" aria-label="Close tutorial">&times;</button>
       </div>
       <p id="tutorial-body" class="tutorial-body"></p>
       <ul id="tutorial-bullets" class="tutorial-bullets"></ul>

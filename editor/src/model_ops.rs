@@ -1,5 +1,6 @@
 //! In-app model generation, mesh editing, diagnostics, and tetrahedralization backed by `geometry`.
 
+use algorithms::shapes::fast_voxels::{FastVoxelGrid, VoxelOp};
 use geometry::{TetMesh, TriMesh, smooth_uniform};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -294,4 +295,130 @@ pub fn tet_wireframe_edges(tet_vertices: &[[f32; 3]], tets: &[[u32; 4]]) -> Vec<
         }
     }
     out
+}
+
+/// Returns the number of solid voxels produced by a CSG boolean operation.
+#[must_use]
+pub fn voxel_csg_count(op: &str, shape_a: &str, shape_b: &str, smooth_passes: usize) -> usize {
+    let grid = FastVoxelGrid::build_csg(VoxelOp::from_name(op), shape_a, shape_b, smooth_passes);
+    grid.cells.iter().filter(|&&c| c != 0).count()
+}
+
+/// Builds a closed outward-wound surface mesh from a 16x16x16 voxel CSG grid using
+/// 6-neighbor boundary face culling, reusing `algorithms::shapes::fast_voxels`.
+#[must_use]
+pub fn voxel_csg_mesh(
+    op: &str,
+    shape_a: &str,
+    shape_b: &str,
+    smooth_passes: usize,
+    voxel_size: f32,
+) -> SurfaceMesh {
+    let grid = FastVoxelGrid::build_csg(VoxelOp::from_name(op), shape_a, shape_b, smooth_passes);
+    let s = grid.size;
+    let vs = voxel_size.clamp(0.04, 0.22);
+    let half_span = (s as f32 * 0.5) * vs;
+
+    let is_solid = |x: isize, y: isize, z: isize| -> bool {
+        if x < 0 || y < 0 || z < 0 || x >= s as isize || y >= s as isize || z >= s as isize {
+            return false;
+        }
+        grid.cells[z as usize * s * s + y as usize * s + x as usize] != 0
+    };
+
+    let mut vertices: Vec<[f32; 3]> = Vec::new();
+    let mut indices: Vec<[u32; 3]> = Vec::new();
+
+    // 6 neighbor directions paired with CCW outward quad corners.
+    const FACES: [([isize; 3], [[f32; 3]; 4]); 6] = [
+        (
+            [1, 0, 0],
+            [
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [1.0, 1.0, 1.0],
+                [1.0, 0.0, 1.0],
+            ],
+        ),
+        (
+            [-1, 0, 0],
+            [
+                [0.0, 0.0, 1.0],
+                [0.0, 1.0, 1.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0],
+            ],
+        ),
+        (
+            [0, 1, 0],
+            [
+                [0.0, 1.0, 0.0],
+                [0.0, 1.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [1.0, 1.0, 0.0],
+            ],
+        ),
+        (
+            [0, -1, 0],
+            [
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 0.0, 1.0],
+            ],
+        ),
+        (
+            [0, 0, 1],
+            [
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [0.0, 1.0, 1.0],
+            ],
+        ),
+        (
+            [0, 0, -1],
+            [
+                [1.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+            ],
+        ),
+    ];
+
+    for z in 0..s {
+        for y in 0..s {
+            for x in 0..s {
+                if grid.cells[z * s * s + y * s + x] == 0 {
+                    continue;
+                }
+                let base_pos = [
+                    x as f32 * vs - half_span,
+                    y as f32 * vs - half_span,
+                    z as f32 * vs - half_span,
+                ];
+                for (dir, corners) in FACES {
+                    if is_solid(
+                        x as isize + dir[0],
+                        y as isize + dir[1],
+                        z as isize + dir[2],
+                    ) {
+                        continue;
+                    }
+                    let start = vertices.len() as u32;
+                    for c in corners {
+                        vertices.push([
+                            base_pos[0] + c[0] * vs,
+                            base_pos[1] + c[1] * vs,
+                            base_pos[2] + c[2] * vs,
+                        ]);
+                    }
+                    indices.push([start, start + 1, start + 2]);
+                    indices.push([start, start + 2, start + 3]);
+                }
+            }
+        }
+    }
+    (vertices, indices)
 }
