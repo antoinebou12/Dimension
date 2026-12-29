@@ -1,0 +1,464 @@
+{
+  "schema": "dimension.studio.scene/v2",
+  "v": 2,
+  "name": "Muscle Runner Gallery",
+  "description": "Articulated muscle-driven stick figure flanked by textured gallery pillars and illuminated by warm/cool studio lights.",
+  "tags": [],
+  "mode": "3d",
+  "sim": {
+    "solver": "soft-step",
+    "soft_solver": "vbd",
+    "gravity": [
+      0.0,
+      -9.81,
+      0.0
+    ],
+    "dt": 0.016666668,
+    "substeps": 4,
+    "iterations": 4,
+    "global_friction": 0.45,
+    "global_restitution": 0.15,
+    "rolling_friction": 0.02,
+    "damping": 0.01,
+    "sleeping": true,
+    "dim2": false,
+    "self_collision": false,
+    "asymmetric_friction": false,
+    "mu_forward": 0.15,
+    "mu_backward": 0.85
+  },
+  "render": {
+    "algorithm": "shaded",
+    "show_grid": true,
+    "show_axes": true,
+    "show_shadows": true,
+    "show_velocities": false,
+    "show_tets": false,
+    "light_azimuth_deg": 42.0,
+    "light_elevation_deg": 56.0,
+    "ambient": 0.34,
+    "background": "#eef3f9",
+    "backend": "auto",
+    "show_contact_clusters": false,
+    "show_islands": false,
+    "show_lights": true,
+    "show_cameras": true,
+    "mist_density": 0.02,
+    "bump_strength": 0.45
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "parent": null,
+      "name": "Floor",
+      "visible": true,
+      "kind": {
+        "type": "ground",
+        "y": 0.0
+      },
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#dfe6f0",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.55,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "ground",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 2,
+      "parent": null,
+      "name": "Key Light",
+      "visible": true,
+      "kind": {
+        "type": "light",
+        "kind": "point",
+        "intensity": 1.65,
+        "range": 20.0
+      },
+      "position": [
+        2.6,
+        4.2,
+        2.6
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#fff5dc",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "light",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 3,
+      "parent": null,
+      "name": "Studio Camera",
+      "visible": true,
+      "kind": {
+        "type": "camera",
+        "fov_deg": 45.0,
+        "target": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "active": true
+      },
+      "position": [
+        4.6,
+        2.8,
+        5.6
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#38bdf8",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "camera",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 4,
+      "parent": null,
+      "name": "Gallery Runner",
+      "visible": true,
+      "kind": {
+        "type": "stickfigure",
+        "muscle_arm": 0.65,
+        "muscle_leg": 0.3,
+        "stiffness": 46.0
+      },
+      "position": [
+        0.0,
+        1.32,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#06b6d4",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "grid",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "stick-figure",
+      "tags": [],
+      "comment": "Articulated stick figure with arm and leg muscle activation sliders."
+    },
+    {
+      "id": 5,
+      "parent": null,
+      "name": "Left Pillar",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.35,
+          0.7,
+          0.35
+        ]
+      },
+      "position": [
+        -1.8,
+        0.7,
+        -0.8
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#6366f1",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "wood",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Oriented rigid box."
+    },
+    {
+      "id": 6,
+      "parent": null,
+      "name": "Right Pillar",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.35,
+          0.9,
+          0.35
+        ]
+      },
+      "position": [
+        1.8,
+        0.9,
+        -0.8
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#ec4899",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "brick",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Oriented rigid box."
+    },
+    {
+      "id": 7,
+      "parent": null,
+      "name": "Display Sphere",
+      "visible": true,
+      "kind": {
+        "type": "sphere",
+        "radius": 0.32
+      },
+      "position": [
+        -1.8,
+        1.72,
+        -0.8
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#f59e0b",
+      "roughness": 0.18,
+      "metallic": 0.65,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-sphere",
+      "tags": [],
+      "comment": "Bouncy rigid sphere."
+    },
+    {
+      "id": 8,
+      "parent": null,
+      "name": "Cyan Rim Light",
+      "visible": true,
+      "kind": {
+        "type": "light",
+        "kind": "point",
+        "intensity": 1.4,
+        "range": 16.0
+      },
+      "position": [
+        -2.6,
+        2.8,
+        1.8
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#67e8f9",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "light",
+      "tags": [],
+      "comment": "Placeable studio light affecting viewport and offline Mist render."
+    }
+  ],
+  "joints": [],
+  "robot_control": {
+    "stiff_pd": true,
+    "kp": 48.0,
+    "kd": 10.0,
+    "kinematic_path": true,
+    "path_speed": 0.65,
+    "waypoints": []
+  }
+}

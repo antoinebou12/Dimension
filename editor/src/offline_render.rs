@@ -17,10 +17,25 @@ struct LightSource {
 
 #[derive(Clone)]
 enum PrimShape {
-    Plane { y: f32 },
-    Sphere { radius: f32 },
-    Box { half: [f32; 3] },
-    Capsule { radius: f32, half_height: f32 },
+    Plane {
+        y: f32,
+    },
+    Sphere {
+        radius: f32,
+    },
+    Box {
+        half: [f32; 3],
+    },
+    Capsule {
+        radius: f32,
+        half_height: f32,
+    },
+    Tri {
+        a: [f32; 3],
+        b: [f32; 3],
+        c: [f32; 3],
+        n: [f32; 3],
+    },
 }
 
 #[derive(Clone)]
@@ -235,6 +250,36 @@ fn intersect_primitive(prim: &Primitive, ro: [f32; 3], rd: [f32; 3]) -> Option<H
                 lp[1] * 0.5 + 0.5,
             ];
             (best_t, norm3(rot_q(prim.q, best_n)), uv)
+        }
+        PrimShape::Tri { a, b, c, n } => {
+            let e1 = sub3(b, a);
+            let e2 = sub3(c, a);
+            let h = cross3(rd, e2);
+            let det = dot3(e1, h);
+            if det.abs() < 1e-6 {
+                return None;
+            }
+            let f = 1.0 / det;
+            let s = sub3(ro, a);
+            let u = f * dot3(s, h);
+            if !(0.0..=1.0).contains(&u) {
+                return None;
+            }
+            let qv = cross3(s, e1);
+            let v = f * dot3(rd, qv);
+            if v < 0.0 || u + v > 1.0 {
+                return None;
+            }
+            let t = f * dot3(e2, qv);
+            if t <= 0.002 || t > 120.0 {
+                return None;
+            }
+            let facing_n = if dot3(n, rd) > 0.0 {
+                scale3(n, -1.0)
+            } else {
+                n
+            };
+            (t, facing_n, [u, v])
         }
     };
     let pos = add3(ro, scale3(rd, t));
@@ -456,6 +501,25 @@ fn build_scene_primitives(session: &EditorSession) -> (Vec<Primitive>, Vec<Light
                 });
             }
         }
+    }
+
+    // Include live deformable soft-body triangles (e.g. tetrahedralized voxel CSG solids).
+    let soft = session.packed_soft_surfaces();
+    for tri in soft.as_chunks::<12>().0.iter().take(480) {
+        let a = [tri[0], tri[1], tri[2]];
+        let b = [tri[3], tri[4], tri[5]];
+        let c = [tri[6], tri[7], tri[8]];
+        let n = norm3(cross3(sub3(b, a), sub3(c, a)));
+        prims.push(Primitive {
+            pos: a,
+            q: [1.0, 0.0, 0.0, 0.0],
+            shape: PrimShape::Tri { a, b, c, n },
+            color: [tri[9], tri[10], tri[11]],
+            roughness: 0.42,
+            metallic: 0.08,
+            texture: "none".to_string(),
+            bump_scale: 0.0,
+        });
     }
 
     // Add a few representative water spheres so fluid scenes render visibly offline.
