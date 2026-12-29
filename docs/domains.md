@@ -28,9 +28,9 @@ Quick reference for domain taxonomy and paths. Used by contributors and LLMs.
 | **parse** | Multi-format parsers | parse/src/ | parse/tests/ | parse/benches/ | — |
 | **kinematics** | Joints, armature, IK; demo at kinematics/demo | kinematics | kinematics/tests | kinematics/benches | kinematics/examples |
 | **physics** | Rigid bodies, soft bodies, fluids and particles with switchable solvers; demo at physics/demo | physics | physics/tests | physics/benches | physics/examples |
-| **algorithms** | Classic engineering algorithms from scratch, without dependencies | algorithms/src/&lt;module&gt;/ | algorithms/tests/&lt;module&gt;/ | algorithms/benches/ | learn/wasm-demo |
+| **algorithms** | Classic engineering algorithms from scratch, without dependencies | algorithms/src/&lt;module&gt;/ | algorithms/tests/&lt;module&gt;/ | algorithms/benches/ | demos/wasm-demo |
 | **python** | Python module `dimension` with algorithms and mathlib | python/src/ | python/tests/ | | python/README.md |
-| **learn** | One explainer page per algorithm of algorithms, collision, physics, kinematics and geometry; WASM traces | learn | learn/tests, e2e/tests/learn.spec.ts, e2e/tests/topics/ | | learn/wasm-demo |
+| **demos** | One explainer page per algorithm of algorithms, collision, physics, kinematics and geometry; WASM traces | demos | demos/tests, e2e/tests/demos.spec.ts, e2e/tests/topics/ | | demos/wasm-demo |
 
 ## Running by domain
 

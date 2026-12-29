@@ -82,7 +82,7 @@ const left = arm.solve("fabrik", 3, 2.5, 0, 0.5, 30);  // method, tip, target, m
 WasmArmature.methods();                      // names of all methods
 ```
 
-`traceFabrik` and `traceCcd` return every step of a solve. The page `learn/wasm-demo/ik/` draws them: `just wasm-learn-demo`.
+`traceFabrik` and `traceCcd` return every step of a solve. The page `demos/wasm-demo/ik/` draws them: `just wasm-demos`.
 
 ## IK solver comparison
 

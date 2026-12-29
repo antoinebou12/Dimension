@@ -6,14 +6,14 @@ Every demo has its own address:
 
 | Address | Demos |
 |---|---|
-| `/learn/<name>/` | All algorithms with a page of their own, such as `/learn/bvh/` or `/learn/jpeg/` ([learn/README.md](../learn/README.md)) |
+| `/demos/<name>/` | All algorithms with a page of their own, such as `/demos/bvh/` or `/demos/jpeg/` ([demos/README.md](../demos/README.md)) |
 | `/mathlib/<page>/#sec-<name>` | Math. A page like `/mathlib/ml/` holds several demos; with a section in the address (`#sec-pca`) it shows only that one (`single.js`) |
 | `/render/`, `/render/#allshapes`, `#curves`, `#aabb2d` | 3D scenes |
 | `/physics/`, `/kinematics/`, `/geometry/`, `/pointsetregistration/` | One 3D demo each |
 
 Every demo has a bar on top (`mathlib/nav.js`): back to all demos, a menu with the boxes of each topic, a search (or press `/`), the previous and the next demo, and dark colors. It reads all of that from the start page, so there is only one list. Icons are lines in `nav.js`; a topic uses the one with the name of its section.
 
-All pages share the look of `mathlib/demo.css`; the algorithm pages and 3D demos add `learn/style.css`. 3D pages start with `learn/js/view3d.js`, which connects the controls: `<button data-call="spawn_sphere">` calls the WASM function of that name.
+All pages share the look of `mathlib/demo.css`; the algorithm pages and 3D demos add `demos/style.css`. 3D pages start with `demos/js/view3d.js`, which connects the controls: `<button data-call="spawn_sphere">` calls the WASM function of that name.
 
 ## Build
 
@@ -21,7 +21,7 @@ From **repo root**:
 
 | Command | Description |
 |---------|-------------|
-| `just website-build` | Build all WASM demos and populate `website/` (mathlib with its GPU part, learn, render, kinematics, physics, geometry, pointsetregistration). |
+| `just website-build` | Build all WASM demos and populate `website/` (mathlib with its GPU part, demos, render, kinematics, physics, geometry, pointsetregistration). |
 | `just website-build-simd` | Same as website-build, but render and kinematics demos built with SIMD (can improve frame rate). |
 
 Each build populates the `website/` directory with the built demos. No separate copy step is needed.
@@ -36,7 +36,7 @@ just website-serve
 
 This runs a static server (e.g. `npx serve`) from `website/`, typically on **port 3000**. Open <http://localhost:3000/>.
 
-While you edit pages, use `just website-dev` instead. It serves the same addresses straight from the source folders, so a reload shows your change. Only a changed Rust file needs a new build, for example `just build-learn-wasm`.
+While you edit pages, use `just website-dev` instead. It serves the same addresses straight from the source folders, so a reload shows your change. Only a changed Rust file needs a new build, for example `just build-demos-wasm`.
 
 ## Start page
 
@@ -46,7 +46,7 @@ While you edit pages, use `just website-dev` instead. It serves the same address
 2. Add a box to its topic in `website/index.html`.
 3. Add it to the table in `e2e/pictures.mjs` and run `just website-pictures`, which takes the pictures in `website/pictures/` from the running demos.
 
-`cargo test -p learn --test architecture` fails if a demo has no box, a box has no picture, or a link leads nowhere.
+`cargo test -p demos --test architecture` fails if a demo has no box, a box has no picture, or a link leads nowhere.
 
 ## Docker
 

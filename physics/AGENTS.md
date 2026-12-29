@@ -31,5 +31,5 @@ Rigid bodies, soft bodies, fluids and particles in one world. User guide: [docs/
 
 - The engine is deterministic: same input, same result. The explainer page relies on it.
 - Half-extents, meters, kilograms, seconds. Quaternions are `[w, x, y, z]`; 3×3 matrices are row-major here, but `collision::Obb` stores its rotation column by column.
-- Changing or adding a solver also means: a case in `SolverKind::ALL` or `SoftSolverKind::ALL`, a description in `learn/wasm-demo/solvers/` or `soft/`, and a visualizer in `learn/wasm-demo/js/demos/`. `learn/tests/architecture.rs` checks that the page names every solver.
-- Then run `cargo test -p physics -p learn`, `cargo fmt` and `cargo clippy`.
+- Changing or adding a solver also means: a case in `SolverKind::ALL` or `SoftSolverKind::ALL`, a description in `demos/wasm-demo/solvers/` or `soft/`, and a visualizer in `demos/wasm-demo/js/demos/`. `demos/tests/architecture.rs` checks that the page names every solver.
+- Then run `cargo test -p physics -p demos`, `cargo fmt` and `cargo clippy`.

@@ -274,4 +274,4 @@ The cryptography is here to be read. It gives the right answers, but it has no p
 
 1. Write it in the module that fits, with a doc comment that says what it does and where it comes from.
 2. Add tests in `tests/<module>/`.
-3. Show it: add bindings in [`learn/src/topics/`](../learn/src/topics) and a page as described in [learn/README.md](../learn/README.md#adding-an-algorithm).
+3. Show it: add bindings in [`demos/src/topics/`](../demos/src/topics) and a page as described in [demos/README.md](../demos/README.md#adding-an-algorithm).

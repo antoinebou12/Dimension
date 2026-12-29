@@ -43,7 +43,7 @@ For project context see [AGENTS.md](../AGENTS.md).
 | `simd` | SIMD paths (AABB union, ray_aabb slab, Aabb2 union, frustum `intersects_aabb`, point-cloud min/max with `wide`). |
 | `parallel` | Parallel BVH build via par-core/chili; enables mathlib/parallel. Not on `wasm32` (build script rejects). `BvhTree<T>` requires `T: Send + Sync` when this feature is enabled. |
 | `serde` | `HalfSpace` and `Polyhedron` can be saved. |
-| `wasm` | JavaScript classes. The [learn](../learn/README.md) module includes them. |
+| `wasm` | JavaScript classes. The [demos](../demos/README.md) module includes them. |
 
 ## BSP vs BVH
 
@@ -103,7 +103,7 @@ let gap = gjk_distance(&ConvexHull::new(&points), &sphere).distance;
 assert!((gap - 1.5).abs() < 1e-3);
 ```
 
-Every one of these algorithms has an interactive page: `just wasm-learn-demo`, then the group *Collision* on <http://localhost:3000>.
+Every one of these algorithms has an interactive page: `just wasm-demos`, then the group *Collision* on <http://localhost:3000>.
 
 ## Tests and benchmarks
 

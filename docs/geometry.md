@@ -6,17 +6,17 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 
 | Page | Functions |
 |---|---|
-| [Smoothing](../learn/wasm-demo/smoothing/index.html) | `smooth_uniform`, `smooth_cotangent`, `smooth_implicit` |
-| [Even triangles](../learn/wasm-demo/remesh/index.html) | `remesh_isotropic`, `Remesher` |
-| [Voxels](../learn/wasm-demo/voxels/index.html) | `voxelize_mesh`, `flood_fill` |
-| [Marching cubes](../learn/wasm-demo/marching-cubes/index.html) | `isosurface`, `marching_cubes` |
-| [Tetrahedra](../learn/wasm-demo/tetrahedra/index.html) | `TetMesh` |
-| [Winding numbers](../learn/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
-| [Cut and join](../learn/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
-| [Cutting](../learn/wasm-demo/cutting/index.html) | `split_by_plane`, `loose_parts` |
-| [Topology](../learn/wasm-demo/topology/index.html) | `topology`: `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
-| [Heat and geodesics](../learn/wasm-demo/geodesics/index.html) | `geodesic`: `HeatFlow`, `HeatMethod`, `SurfacePaths`, `SparseCholesky` |
-| [Exact cutting](../learn/wasm-demo/exact-cutting/index.html) | `exact`: `exact_boolean`, `ExactSolid`, `ExactGrid`, `Plane`, `Int256` |
+| [Smoothing](../demos/wasm-demo/smoothing/index.html) | `smooth_uniform`, `smooth_cotangent`, `smooth_implicit` |
+| [Even triangles](../demos/wasm-demo/remesh/index.html) | `remesh_isotropic`, `Remesher` |
+| [Voxels](../demos/wasm-demo/voxels/index.html) | `voxelize_mesh`, `flood_fill` |
+| [Marching cubes](../demos/wasm-demo/marching-cubes/index.html) | `isosurface`, `marching_cubes` |
+| [Tetrahedra](../demos/wasm-demo/tetrahedra/index.html) | `TetMesh` |
+| [Winding numbers](../demos/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
+| [Cut and join](../demos/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
+| [Cutting](../demos/wasm-demo/cutting/index.html) | `split_by_plane`, `loose_parts` |
+| [Topology](../demos/wasm-demo/topology/index.html) | `topology`: `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
+| [Heat and geodesics](../demos/wasm-demo/geodesics/index.html) | `geodesic`: `HeatFlow`, `HeatMethod`, `SurfacePaths`, `SparseCholesky` |
+| [Exact cutting](../demos/wasm-demo/exact-cutting/index.html) | `exact`: `exact_boolean`, `ExactSolid`, `ExactGrid`, `Plane`, `Int256` |
 
 They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
 

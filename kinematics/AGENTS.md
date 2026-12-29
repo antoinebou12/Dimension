@@ -14,7 +14,7 @@ Crate for forward and inverse kinematics. Uses mathlib Tree, Matrix4f, Vector3f,
 
 ## IK solvers
 
-A new method also needs a case in `IkMethod::ALL` and a description on its page (`learn/wasm-demo/ik/index.html`) and a box in `website/index.html`; `learn/tests/architecture.rs` checks this.
+A new method also needs a case in `IkMethod::ALL` and a description on its page (`demos/wasm-demo/ik/index.html`) and a box in `website/index.html`; `demos/tests/architecture.rs` checks this.
 
 - **FabrikIk**: Position-only; revolute and spherical chains (2D/3D); works on WASM; few iterations, low cost. Use for position goals on any chain type. Paper: Aristidou & Lasenby, *Graphical Models* 73(5), 2011.
 - **FabrikSqpIk**: FABRIK for the start, then a least-squares solve with joint limits.

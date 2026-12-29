@@ -2,7 +2,7 @@
 
 The **physics** crate simulates several kinds of matter in one world, and all of them push each other: boxes float, jelly dents, water flows around both. It uses **collision** to find contacts and **mathlib** for math.
 
-To see how each algorithm works, run `just wasm-learn-demo` and pick a box on <http://localhost:3000>. The source of these pages is in [learn/](../learn/README.md).
+To see how each algorithm works, run `just wasm-demos` and pick a box on <http://localhost:3000>. The source of these pages is in [demos/](../demos/README.md).
 
 ## Quick start
 
@@ -31,7 +31,7 @@ let body = &world.state.rigid_bodies[i];
 let pieces = sides.map(|m| body.piece(&m.positions, &m.indices, density));
 ```
 
-A piece without a volume is `None`. If a side has more than one part, pass it through `geometry::loose_parts` first. In JavaScript, call `addPiece` for all parts but one, and then `becomePiece` for the last. The page [Cutting](../learn/wasm-demo/cutting/index.html) does exactly this.
+A piece without a volume is `None`. If a side has more than one part, pass it through `geometry::loose_parts` first. In JavaScript, call `addPiece` for all parts but one, and then `becomePiece` for the last. The page [Cutting](../demos/wasm-demo/cutting/index.html) does exactly this.
 
 ## Cutting soft bodies
 
@@ -46,7 +46,7 @@ assert_eq!(pieces.len(), 2);
 # Ok::<(), physics::SoftCutError>(())
 ```
 
-The plane goes through the tetrahedra, and each connected part becomes a soft body with the same volume, mass, speed and stress as before. The largest one keeps its index. Vertices close to the plane count as lying on it, so no splinters appear, and crumbs that are too small to collide with anything are not cut off. Particles get new numbers: ask again for `particle_offset` (`softRange` and `softSurface` in JavaScript), and make particle constraints on the body only after the last cut. `SoftBody::cut_faces` lists the triangles that cuts have made, so you can draw the inside in another color. The page [Cutting jelly](../learn/wasm-demo/soft-cutting/index.html) shows every step.
+The plane goes through the tetrahedra, and each connected part becomes a soft body with the same volume, mass, speed and stress as before. The largest one keeps its index. Vertices close to the plane count as lying on it, so no splinters appear, and crumbs that are too small to collide with anything are not cut off. Particles get new numbers: ask again for `particle_offset` (`softRange` and `softSurface` in JavaScript), and make particle constraints on the body only after the last cut. `SoftBody::cut_faces` lists the triangles that cuts have made, so you can draw the inside in another color. The page [Cutting jelly](../demos/wasm-demo/soft-cutting/index.html) shows every step.
 
 A cut can also end inside of the body. Then the body stays in one piece and opens:
 
@@ -62,7 +62,7 @@ assert_eq!(world.state.soft_bodies[jelly].wounds.len(), 1);
 # Ok::<(), physics::SoftCutError>(())
 ```
 
-`TetMesh::split_by_blade` splits the edges under the blade and marks the faces there as open. Around each vertex, the tetrahedra that can still reach each other without crossing an open face share one copy of the vertex. At the end of the cut there is always a way around, so the vertex there stays one. The two sides of a [`Wound`](../physics/src/soft_cut.rs) collide with each other, but the rest of a soft body only collides with itself if you ask for it, see below. In JavaScript, this is `cutSoftBodyWith(index, normal, offset, ends)`, and `holdSoftBody` holds the vertices behind a plane like a clamp. The page [Partial cuts](../learn/wasm-demo/partial-cutting/index.html) shows how it works.
+`TetMesh::split_by_blade` splits the edges under the blade and marks the faces there as open. Around each vertex, the tetrahedra that can still reach each other without crossing an open face share one copy of the vertex. At the end of the cut there is always a way around, so the vertex there stays one. The two sides of a [`Wound`](../physics/src/soft_cut.rs) collide with each other, but the rest of a soft body only collides with itself if you ask for it, see below. In JavaScript, this is `cutSoftBodyWith(index, normal, offset, ends)`, and `holdSoftBody` holds the vertices behind a plane like a clamp. The page [Partial cuts](../demos/wasm-demo/partial-cutting/index.html) shows how it works.
 
 ## Soft bodies that feel themselves
 
@@ -74,7 +74,7 @@ let strip = world.add_soft_box([0.0, 1.0, 0.0], [12, 2, 3], 0.1, 800.0, 6e4, 0.3
 world.state.soft_bodies[strip].self_collision = true;
 ```
 
-Without `self_collision`, a soft body only collides with others, and its own ends pass through each other. With it, the vertices of its surface are also tested against its own triangles, except for triangles that contain the vertex, and for places that were already close when the body was at rest. It is off by default because it costs time. In JavaScript, it is `setSoftSelfCollision(body, true)`. The page [Self-collision](../learn/wasm-demo/self-collision/index.html) shows the same idea for ropes, bodies with joints, cloth and soft bodies.
+Without `self_collision`, a soft body only collides with others, and its own ends pass through each other. With it, the vertices of its surface are also tested against its own triangles, except for triangles that contain the vertex, and for places that were already close when the body was at rest. It is off by default because it costs time. In JavaScript, it is `setSoftSelfCollision(body, true)`. The page [Self-collision](../demos/wasm-demo/self-collision/index.html) shows the same idea for ropes, bodies with joints, cloth and soft bodies.
 
 ## Solvers
 
@@ -115,10 +115,10 @@ Fluids use Position Based Fluids (`Fluid`). `solver_iterations` is also the numb
 
 ## In the browser
 
-Feature `wasm` exports a `PhysicsWorld` class with the same functions in camel case, and flat typed arrays for drawing: `transforms()`, `shapes()`, `particles()`, `contacts()`. The [learn](../learn/README.md) module bundles it with collision and kinematics:
+Feature `wasm` exports a `PhysicsWorld` class with the same functions in camel case, and flat typed arrays for drawing: `transforms()`, `shapes()`, `particles()`, `contacts()`. The [demos](../demos/README.md) module bundles it with collision and kinematics:
 
 ```js
-import init, { PhysicsWorld } from "./pkg/learn.js";
+import init, { PhysicsWorld } from "./pkg/demos.js";
 await init();
 const world = new PhysicsWorld();
 world.addGround(0);

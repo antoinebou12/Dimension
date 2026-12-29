@@ -16,4 +16,4 @@ Rigid bodies, jelly and water in a basin, drawn with the **render** crate. Runs 
 
 The buttons do the same, and switch the solvers for rigid and soft bodies. The scene holds up to 64 loose bodies, 4 jellies and 3 blocks of water.
 
-To see what the solvers do, run `just wasm-learn-demo` and open a box of the group *Physics*.
+To see what the solvers do, run `just wasm-demos` and open a box of the group *Physics*.
