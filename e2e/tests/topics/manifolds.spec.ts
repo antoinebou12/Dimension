@@ -44,10 +44,8 @@ test('islands: static-floor merge bug collapses independent stacks into one isla
 
 test('contact-reduction-sim: runs live with <= 4 reduced rows vs >= 12 raw rows', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'contact-reduction', 'contact-reduction-sim');
-  await page.waitForTimeout(900);
-  const rawRows = number(await read('raw').textContent());
+  await expect.poll(async () => number(await read('raw').textContent()), { timeout: 10_000 }).toBeGreaterThanOrEqual(12);
   const redRows = number(await read('reduced').textContent());
-  expect(rawRows).toBeGreaterThanOrEqual(12);
   expect(redRows).toBeLessThanOrEqual(4);
   expect(number(await read('saved').textContent())).toBeGreaterThan(60);
   await demo.getByRole('button', { name: 'Ramp slide' }).click();
