@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Damping</title>
+  <meta name="description" content="Stop the wobble of a soft body without stopping its flight: drag, Laplacian damping between neighbors and dampers along the springs, with their limits.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Damping</h1>
+  <p class="subtitle">Can you stop a wobble without stopping the flight? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">In flight</div>
+    <h2><span class="badge">1</span> Three sheets, one throw</h2>
+    <p>Three equal sheets of jelly fly through empty space, and a ripple runs along them. The gray one wobbles forever. The other two calm down, each in its own way. <dfn>Drag</dfn> slows down every mass, as if the sheet flew through honey. With <dfn>damping between neighbors</dfn>, a mass does not care how fast it is. It only cares whether its neighbors move differently.</p>
+    <p>Look at the black dots, the <dfn>centers of mass</dfn>. Nothing pushes the sheets from outside, so they should all stay on the dashed line. Drag loses the wobble and the flight together. The neighbors lose only the wobble. Then choose a shorter ripple: neighbors calm it faster, because they differ more. Drag has to get stronger to keep up, and the flight ends even sooner.</p>
+    <p>The chart on the right only counts motion. A wobble moves its energy into the springs and back all the time, so about half of it is hidden in them, even without damping. The table counts both parts.</p>
+    <div class="demo" data-demo="damping"></div>
+  </section>
+
+  <section id="step" class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">2</span> Pass it on to your neighbors</h2>
+    <p>This is what happens inside of the sheet, for a single row of masses. Each bar is a velocity, up or down. In each step, two neighbors look at the difference between them. The faster one gives a part of it to the slower one. What one mass gets, the other one loses, so the mean, the dashed line, never moves.</p>
+    <p>Drag a bar and watch how the change spreads, just like heat. Then make the step longer. Up to the limit, nothing can go wrong. Beyond it, each mass jumps too far past its neighbors, and a zigzag grows until the numbers explode.</p>
+    <div class="demo" data-demo="damping-step"></div>
+  </section>
+
+  <section id="spin" class="section graph-section">
+    <div class="section-title">Spin</div>
+    <h2><span class="badge">3</span> What neighbors get wrong</h2>
+    <p>Now the sheets turn. In a wheel, the outside moves faster than the inside, so neighbors have different velocities although nothing wobbles. Damping between neighbors cannot tell this from a ripple. It stops the spin as well, as if the sheet turned inside of a soft brake.</p>
+    <p>There is a way out: only compare the velocities <dfn>along the line</dfn> between two neighbors. This part makes the line longer or shorter. A pure turn does not do that, so the green sheet keeps all of its spin. The price is that it calms the ripple more slowly.</p>
+    <div class="demo" data-demo="damping-spin"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Three kinds of damping</h2>
+    <p>All three change the velocities v once in each time step h, before the springs pull. γ is how much of its speed a mass loses in each second, c is the strength between two neighbors i and j, m is a mass, and n is the direction from i to j:</p>
+    <pre class="formula">drag               v = v · e^(−γ h)
+
+neighbors          J = h · c · (vⱼ − vᵢ)            vᵢ = vᵢ + J / mᵢ    vⱼ = vⱼ − J / mⱼ
+along the springs  J = h · c · n (n · (vⱼ − vᵢ))    vᵢ = vᵢ + J / mᵢ    vⱼ = vⱼ − J / mⱼ</pre>
+    <div class="columns">
+      <div>
+        <h3>Why the flight stays</h3>
+        <p>J is an <dfn>impulse</dfn>, a force times a time. One mass gets J and the other one gets −J, so the sum of all impulses is zero. This is Newton's third law, and it keeps the <dfn>momentum</dfn> of the whole body. Drag has no partner that takes what a mass loses.</p>
+      </div>
+      <div>
+        <h3>Why it is like heat</h3>
+        <p>Add up the differences to all neighbors, and you get the <dfn>graph Laplacian</dfn>, so this method is called <dfn>Laplacian damping</dfn>. The page <a href="../diffusion/">Heat and Poisson</a> uses the same rule for temperatures. Short ripples fade fast, and long ones fade slowly.</p>
+      </div>
+      <div>
+        <h3>How long a step may be</h3>
+        <p>For each mass, add up h · c / m over all of its neighbors. While no sum is larger than 1, a step cannot add energy. This is the 100 % in demo 2. All pairs look at the velocities before the step, so their order does not matter.</p>
+      </div>
+      <div>
+        <h3>Why the spin stays</h3>
+        <p>An impulse along the line between two masses has no lever. So the two opposite impulses cannot turn the pair, and the <dfn>angular momentum</dfn> stays the same. A difference across the line would need two impulses side by side, and those do turn it.</p>
+      </div>
+    </div>
+    <p>In demo 1, the drag is not chosen freely. It takes as much energy out of the ripple in the first moment as the neighbors do, so the comparison is fair. After that, the ripple changes its shape, and the two go different ways.</p>
+    <p>Dampers along the springs are the usual choice, and the masses on the page <a href="../springs/">Springs</a> have them, too. The method of Li, Liu and Kavan is more than this page shows. It solves one system of equations for the whole body in each step, so it has no limit for the time step. In real materials, the energy of the wobble turns into heat inside of the body.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::damping</code> with <code>drag</code>, <code>NeighborDamper</code>, which has <code>even_out</code>, <code>even_out_lengths</code> and <code>step_limit</code>, and <code>Motion</code>, which measures the flight, the spin and the wobble of a body</p>
+    <ul class="sources">
+      <li>Li, Liu, Kavan, <a href="https://users.cs.utah.edu/~ladislav/li18damping/li18damping.html">Laplacian damping for projective dynamics</a>, 2018</li>
+      <li>Holz, Jeske, Löschner, Bender, Yang, Andrews, <a href="https://doi.org/10.1111/cgf.70082">Multiphysics simulation methods in computer graphics</a>, 2025, an overview of how such methods work together</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
