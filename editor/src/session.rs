@@ -2,16 +2,18 @@
 
 use crate::import::{ImportReport, import_obj, import_stl, import_urdf, import_usda};
 use crate::model_ops::{
-    MeshStats, builtin_model, mesh_stats, smooth_mesh, tet_wireframe_edges, tetrahedralize_mesh,
-    transform_mesh,
+    MeshStats, SurfaceMesh, builtin_model, mesh_stats, smooth_mesh, tet_wireframe_edges,
+    tetrahedralize_mesh, transform_mesh, voxel_csg_mesh,
 };
 use crate::presets::preset_doc;
 use crate::scene::{
     NodeKind, RenderSettings, SceneDoc, SceneNode, SimSettings, euler_deg_to_quat, hex_to_rgb,
 };
-use physics::state::{SoftSolverKind, SolverKind};
+use algorithms::mechanics::manifolds::{RawContact, cluster_contacts};
+use physics::state::{RigidBilateralSolver, SoftSolverKind, SolverKind};
 use physics::{PhysicsWorld, RigidBody, TetMesh as PhysicsTetMesh};
 use serde::Serialize;
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
 /// Live simulation statistics exposed to the inspector HUD and software API.
@@ -54,6 +56,22 @@ pub struct CutReport {
     pub message: String,
 }
 
+/// Live editor rig handle for an articulated stick figure driven by muscle activations.
+struct StickFigureRig {
+    node_id: u32,
+    base_pos: [f32; 3],
+    pelvis: usize,
+    torso: usize,
+    head: usize,
+    left_arm: usize,
+    right_arm: usize,
+    left_leg: usize,
+    right_leg: usize,
+    muscle_arm: f32,
+    muscle_leg: f32,
+    stiffness: f32,
+}
+
 /// Manages the editable document and its synchronized physics simulation.
 pub struct EditorSession {
     /// Authoritative editable scene document.
@@ -68,6 +86,22 @@ pub struct EditorSession {
     soft_node_ids: Vec<Option<u32>>,
     /// Tracks node ID owning each rigid spring index.
     spring_nodes: Vec<u32>,
+    /// Cached surface meshes generated for `NodeKind::VoxelCsg` nodes.
+    voxel_meshes: HashMap<u32, SurfaceMesh>,
+    /// URDF robot links tracked for stiff PD / kinematic path control.
+    urdf_links: Vec<(usize, String)>,
+    /// World origin of the URDF base link, if present.
+    urdf_base_pos: Option<[f32; 3]>,
+    /// Active articulated stick-figure rigs.
+    stick_figures: Vec<StickFigureRig>,
+    /// Phase parameter advancing along URDF robot waypoints.
+    robot_phase: f32,
+    /// Active 2D drag constraint target `(node_id, body_idx)`.
+    drag_body: Option<(u32, usize)>,
+    /// Local anchor point on the dragged body.
+    drag_local: [f32; 3],
+    /// Desired world-space position of the dragged anchor point.
+    drag_target: [f32; 3],
     /// Elapsed simulation time in seconds.
     pub sim_time: f32,
     /// Number of steps taken since last reset.
@@ -93,6 +127,14 @@ impl EditorSession {
             soft_colors: Vec::new(),
             soft_node_ids: Vec::new(),
             spring_nodes: Vec::new(),
+            voxel_meshes: HashMap::new(),
+            urdf_links: Vec::new(),
+            urdf_base_pos: None,
+            stick_figures: Vec::new(),
+            robot_phase: 0.0,
+            drag_body: None,
+            drag_local: [0.0; 3],
+            drag_target: [0.0; 3],
             sim_time: 0.0,
             step_count: 0,
             spawn_counter: 1,
@@ -146,6 +188,8 @@ impl EditorSession {
     pub fn reset(&mut self) {
         self.sim_time = 0.0;
         self.step_count = 0;
+        self.robot_phase = 0.0;
+        self.drag_body = None;
         self.rebuild_world();
     }
 
@@ -160,6 +204,10 @@ impl EditorSession {
         let mut soft_colors = Vec::new();
         let mut soft_node_ids = Vec::new();
         let mut spring_nodes = Vec::new();
+        let mut voxel_meshes = HashMap::new();
+        let mut urdf_links = Vec::new();
+        let mut urdf_base_pos = None;
+        let mut stick_figures = Vec::new();
         let hidden = hidden_node_ids(&self.doc);
         let is_2d = self.doc.mode == "2d";
 
@@ -185,12 +233,21 @@ impl EditorSession {
                 NodeKind::Box { half } => {
                     let b = world.add_box(node.position, *half, mass);
                     set_body_state(&mut world.state.rigid_bodies[b], node, q);
+                    if node.role == "urdf-link" {
+                        urdf_links.push((b, node.name.clone()));
+                        if node.name == "base" {
+                            urdf_base_pos = Some(node.position);
+                        }
+                    }
                     id_to_body.insert(node.id, b);
                     bindings.push((node.id, b));
                 }
                 NodeKind::Sphere { radius } => {
                     let b = world.add_sphere(node.position, *radius, mass);
                     set_body_state(&mut world.state.rigid_bodies[b], node, q);
+                    if node.role == "urdf-link" {
+                        urdf_links.push((b, node.name.clone()));
+                    }
                     id_to_body.insert(node.id, b);
                     bindings.push((node.id, b));
                 }
@@ -207,6 +264,12 @@ impl EditorSession {
                     let half_height = (length * 0.5 - radius).max(0.02);
                     let b = world.add_capsule(node.position, *radius, half_height, mass);
                     set_body_state(&mut world.state.rigid_bodies[b], node, q);
+                    if node.role == "urdf-link" {
+                        urdf_links.push((b, node.name.clone()));
+                        if node.name == "base" {
+                            urdf_base_pos = Some(node.position);
+                        }
+                    }
                     id_to_body.insert(node.id, b);
                     bindings.push((node.id, b));
                 }
@@ -237,7 +300,7 @@ impl EditorSession {
                             *young,
                             *poisson,
                         );
-                        world.state.soft_bodies[idx].self_collision = false;
+                        world.state.soft_bodies[idx].self_collision = self.doc.sim.self_collision;
                         soft_colors.push(hex_to_rgb(&node.color));
                         soft_node_ids.push(Some(node.id));
                     } else {
@@ -337,9 +400,66 @@ impl EditorSession {
                         *young,
                         0.3,
                     );
-                    world.state.soft_bodies[idx].self_collision = true;
+                    world.state.soft_bodies[idx].self_collision = self.doc.sim.self_collision;
                     soft_colors.push(hex_to_rgb(&node.color));
                     soft_node_ids.push(Some(node.id));
+                }
+                NodeKind::Light { .. } | NodeKind::Camera { .. } => continue,
+                NodeKind::StickFigure {
+                    muscle_arm,
+                    muscle_leg,
+                    stiffness,
+                } => {
+                    let bp = node.position;
+                    let pelvis =
+                        world.add_box([bp[0], bp[1] - 0.15, bp[2]], [0.16, 0.08, 0.11], 0.0);
+                    let torso = world.add_capsule([bp[0], bp[1] + 0.25, bp[2]], 0.12, 0.28, 0.0);
+                    let head = world.add_sphere([bp[0], bp[1] + 0.78, bp[2]], 0.18, 0.0);
+                    let left_arm =
+                        world.add_capsule([bp[0] - 0.34, bp[1] + 0.32, bp[2]], 0.07, 0.26, 0.0);
+                    let right_arm =
+                        world.add_capsule([bp[0] + 0.34, bp[1] + 0.32, bp[2]], 0.07, 0.26, 0.0);
+                    let left_leg =
+                        world.add_capsule([bp[0] - 0.16, bp[1] - 0.62, bp[2]], 0.08, 0.32, 0.0);
+                    let right_leg =
+                        world.add_capsule([bp[0] + 0.16, bp[1] - 0.62, bp[2]], 0.08, 0.32, 0.0);
+                    for b in [
+                        pelvis, torso, head, left_arm, right_arm, left_leg, right_leg,
+                    ] {
+                        world.state.rigid_bodies[b].friction = node.physics.friction;
+                        bindings.push((node.id, b));
+                    }
+                    id_to_body.insert(node.id, torso);
+                    stick_figures.push(StickFigureRig {
+                        node_id: node.id,
+                        base_pos: bp,
+                        pelvis,
+                        torso,
+                        head,
+                        left_arm,
+                        right_arm,
+                        left_leg,
+                        right_leg,
+                        muscle_arm: *muscle_arm,
+                        muscle_leg: *muscle_leg,
+                        stiffness: *stiffness,
+                    });
+                }
+                NodeKind::VoxelCsg {
+                    op,
+                    shape_a,
+                    shape_b,
+                    smooth_passes,
+                    voxel_size,
+                } => {
+                    let (verts, tris) =
+                        voxel_csg_mesh(op, shape_a, shape_b, *smooth_passes as usize, *voxel_size);
+                    let half = bounding_half_extents(&verts);
+                    let b = world.add_box(node.position, half, mass);
+                    set_body_state(&mut world.state.rigid_bodies[b], node, q);
+                    voxel_meshes.insert(node.id, (verts, tris));
+                    id_to_body.insert(node.id, b);
+                    bindings.push((node.id, b));
                 }
             }
         }
@@ -372,6 +492,16 @@ impl EditorSession {
         self.soft_colors = soft_colors;
         self.soft_node_ids = soft_node_ids;
         self.spring_nodes = spring_nodes;
+        self.voxel_meshes = voxel_meshes;
+        self.urdf_links = urdf_links;
+        self.urdf_base_pos = urdf_base_pos;
+        self.stick_figures = stick_figures;
+        if self.doc.robot_control.stiff_pd && !self.urdf_links.is_empty() {
+            self.apply_urdf_kinematics(0.0);
+        }
+        if !self.stick_figures.is_empty() {
+            self.apply_stick_figure_muscles();
+        }
     }
 
     /// Steps the simulation forward by `dt` seconds.
@@ -381,9 +511,543 @@ impl EditorSession {
         } else {
             self.doc.sim.dt
         };
+
+        // 1. Directional asymmetric friction update before contact solving.
+        for &(node_id, body_idx) in &self.bindings {
+            let Some(node) = self.doc.node(node_id) else {
+                continue;
+            };
+            let Some(body) = self.world.state.rigid_bodies.get_mut(body_idx) else {
+                continue;
+            };
+            if body.inv_mass <= 0.0 {
+                continue;
+            }
+            if node.physics.asymmetric_friction {
+                body.friction = if body.v[0] >= 0.0 {
+                    node.physics.mu_forward
+                } else {
+                    node.physics.mu_backward
+                };
+            } else if self.doc.sim.asymmetric_friction {
+                body.friction = if body.v[0] >= 0.0 {
+                    self.doc.sim.mu_forward
+                } else {
+                    self.doc.sim.mu_backward
+                };
+            }
+        }
+
+        // 2. Active 2D drag constraint pull.
+        if let Some((_, body_idx)) = self.drag_body
+            && let Some(body) = self.world.state.rigid_bodies.get_mut(body_idx)
+            && body.inv_mass > 0.0
+        {
+            body.wake();
+            let anchor = transform_point(self.drag_local, body.q, body.x);
+            let ex = self.drag_target[0] - anchor[0];
+            let ey = self.drag_target[1] - anchor[1];
+            let ez = if self.doc.mode == "2d" {
+                -body.x[2]
+            } else {
+                self.drag_target[2] - anchor[2]
+            };
+            let gain = 18.0_f32;
+            let vx = (ex * gain).clamp(-14.0, 14.0);
+            let vy = (ey * gain).clamp(-14.0, 14.0);
+            let vz = (ez * gain).clamp(-14.0, 14.0);
+            body.v = [
+                body.v[0] * 0.35 + vx * 0.65,
+                body.v[1] * 0.35 + vy * 0.65,
+                body.v[2] * 0.35 + vz * 0.65,
+            ];
+            body.omega = [
+                body.omega[0] * 0.5,
+                body.omega[1] * 0.5,
+                body.omega[2] * 0.5,
+            ];
+        }
+
+        // 3. Stiff PD / kinematic path tracking for URDF robots.
+        if self.doc.robot_control.stiff_pd && !self.urdf_links.is_empty() {
+            self.apply_urdf_kinematics(clamped);
+        }
+
+        // 4. Muscle-driven stick figures.
+        if !self.stick_figures.is_empty() {
+            self.apply_stick_figure_muscles();
+        }
+
         self.world.step(clamped);
         self.sim_time += clamped;
         self.step_count += 1;
+
+        // Re-pin stiff URDF links and stick figures so joint gravity never makes them collapse.
+        if self.doc.robot_control.stiff_pd && !self.urdf_links.is_empty() {
+            self.apply_urdf_kinematics(0.0);
+        }
+        if !self.stick_figures.is_empty() {
+            self.apply_stick_figure_muscles();
+        }
+    }
+
+    fn apply_urdf_kinematics(&mut self, dt: f32) {
+        let rc = &self.doc.robot_control;
+        if rc.kinematic_path && !rc.waypoints.is_empty() {
+            self.robot_phase += dt * rc.path_speed;
+        }
+        let base = self.urdf_base_pos.unwrap_or([0.0, 0.12, 0.0]);
+        let shoulder = [base[0], base[1] + 0.18, base[2]];
+        let l1 = 0.88_f32;
+        let l2 = 0.74_f32;
+
+        let target = if !rc.waypoints.is_empty() {
+            let n = rc.waypoints.len();
+            if n == 1 {
+                rc.waypoints[0]
+            } else {
+                let s = self.robot_phase.rem_euclid(n as f32);
+                let i0 = s.floor() as usize % n;
+                let i1 = (i0 + 1) % n;
+                let frac = s - s.floor();
+                // Smoothstep ease between waypoints.
+                let t = frac * frac * (3.0 - 2.0 * frac);
+                let a = rc.waypoints[i0];
+                let b = rc.waypoints[i1];
+                [
+                    a[0] + (b[0] - a[0]) * t,
+                    a[1] + (b[1] - a[1]) * t,
+                    a[2] + (b[2] - a[2]) * t,
+                ]
+            }
+        } else {
+            let wave = (self.sim_time * 0.9).sin();
+            [
+                shoulder[0] + 0.76 + 0.14 * wave,
+                shoulder[1] + 0.86 + 0.18 * (self.sim_time * 0.6).cos(),
+                shoulder[2] + 0.18 * wave,
+            ]
+        };
+
+        let dx = target[0] - shoulder[0];
+        let dy = target[1] - shoulder[1];
+        let dz = target[2] - shoulder[2];
+        let yaw = (-dz).atan2(dx.max(0.05));
+        let radial = dx.hypot(dz).max(0.05);
+        let reach = radial.hypot(dy).clamp(0.22, l1 + l2 - 0.04);
+        let cos_elbow = ((reach * reach - l1 * l1 - l2 * l2) / (2.0 * l1 * l2)).clamp(-1.0, 1.0);
+        let elbow_angle = cos_elbow.acos();
+        let shoulder_angle =
+            dy.atan2(radial) + (l2 * elbow_angle.sin()).atan2(l1 + l2 * elbow_angle.cos());
+
+        let (sy, cy) = yaw.sin_cos();
+        let dir_u = [cy, 0.0, -sy];
+        let dir1 = [
+            dir_u[0] * shoulder_angle.cos(),
+            shoulder_angle.sin(),
+            dir_u[2] * shoulder_angle.cos(),
+        ];
+        let elbow_pos = [
+            shoulder[0] + dir1[0] * l1,
+            shoulder[1] + dir1[1] * l1,
+            shoulder[2] + dir1[2] * l1,
+        ];
+        let fore_angle = shoulder_angle - elbow_angle;
+        let dir2 = [
+            dir_u[0] * fore_angle.cos(),
+            fore_angle.sin(),
+            dir_u[2] * fore_angle.cos(),
+        ];
+        let wrist_pos = [
+            elbow_pos[0] + dir2[0] * l2,
+            elbow_pos[1] + dir2[1] * l2,
+            elbow_pos[2] + dir2[2] * l2,
+        ];
+        let upper_center = [
+            0.5 * (shoulder[0] + elbow_pos[0]),
+            0.5 * (shoulder[1] + elbow_pos[1]),
+            0.5 * (shoulder[2] + elbow_pos[2]),
+        ];
+        let fore_center = [
+            0.5 * (elbow_pos[0] + wrist_pos[0]),
+            0.5 * (elbow_pos[1] + wrist_pos[1]),
+            0.5 * (elbow_pos[2] + wrist_pos[2]),
+        ];
+
+        // Exact right-handed Y-up quaternions: q = R_y(yaw) * R_z(pitch) so links align
+        // end-to-end with zero Euler-order drift.
+        let q_yaw = axis_angle_quat([0.0, 1.0, 0.0], yaw);
+        let q_upper = mul_quat(
+            q_yaw,
+            axis_angle_quat(
+                [0.0, 0.0, 1.0],
+                shoulder_angle - std::f32::consts::FRAC_PI_2,
+            ),
+        );
+        let q_fore = mul_quat(q_yaw, axis_angle_quat([0.0, 0.0, 1.0], fore_angle));
+
+        for (body_idx, name) in &self.urdf_links {
+            let Some(body) = self.world.state.rigid_bodies.get_mut(*body_idx) else {
+                continue;
+            };
+            body.v = [0.0; 3];
+            body.omega = [0.0; 3];
+            body.wake();
+            match name.as_str() {
+                "upper_arm" => {
+                    body.x = upper_center;
+                    body.q = q_upper;
+                }
+                "forearm" => {
+                    body.x = fore_center;
+                    body.q = q_fore;
+                }
+                "gripper" => {
+                    body.x = wrist_pos;
+                    body.q = q_fore;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn apply_stick_figure_muscles(&mut self) {
+        let t = self.sim_time;
+        for rig in &self.stick_figures {
+            let mut arm_act = rig.muscle_arm;
+            let mut leg_act = rig.muscle_leg;
+            let mut stiff = rig.stiffness;
+            if let Some(NodeKind::StickFigure {
+                muscle_arm,
+                muscle_leg,
+                stiffness,
+            }) = self.doc.node(rig.node_id).map(|n| &n.kind)
+            {
+                arm_act = *muscle_arm;
+                leg_act = *muscle_leg;
+                stiff = *stiffness;
+            }
+            let bp = rig.base_pos;
+            let flex_amp = (stiff / 42.0).clamp(0.4, 1.8);
+            let arm_angle = arm_act * 65.0 * flex_amp + (t * 2.4).sin() * 14.0 * arm_act.abs();
+            let leg_angle = leg_act * 38.0 * flex_amp + (t * 2.0).cos() * 10.0 * leg_act.abs();
+            let squat = (leg_act.max(0.0) * 0.16).clamp(0.0, 0.22);
+            let hip = [bp[0], bp[1] - 0.12 - squat, bp[2]];
+
+            let place = |world: &mut PhysicsWorld, idx: usize, pos: [f32; 3], rot: [f32; 3]| {
+                if let Some(b) = world.state.rigid_bodies.get_mut(idx) {
+                    b.x = pos;
+                    b.q = euler_deg_to_quat(rot);
+                    b.v = [0.0; 3];
+                    b.omega = [0.0; 3];
+                }
+            };
+            place(&mut self.world, rig.pelvis, hip, [0.0, 0.0, 0.0]);
+            place(
+                &mut self.world,
+                rig.torso,
+                [hip[0], hip[1] + 0.36, hip[2]],
+                [0.0, 0.0, 0.0],
+            );
+            place(
+                &mut self.world,
+                rig.head,
+                [hip[0], hip[1] + 0.88, hip[2]],
+                [0.0, 0.0, 0.0],
+            );
+            let la_rad = (28.0 + arm_angle).to_radians();
+            place(
+                &mut self.world,
+                rig.left_arm,
+                [
+                    hip[0] - 0.18 - la_rad.sin() * 0.25,
+                    hip[1] + 0.56 - la_rad.cos() * 0.25,
+                    hip[2],
+                ],
+                [0.0, 0.0, -(28.0 + arm_angle)],
+            );
+            place(
+                &mut self.world,
+                rig.right_arm,
+                [
+                    hip[0] + 0.18 + la_rad.sin() * 0.25,
+                    hip[1] + 0.56 - la_rad.cos() * 0.25,
+                    hip[2],
+                ],
+                [0.0, 0.0, 28.0 + arm_angle],
+            );
+            let ll_rad = (12.0 + leg_angle).to_radians();
+            place(
+                &mut self.world,
+                rig.left_leg,
+                [
+                    hip[0] - 0.14 - ll_rad.sin() * 0.30,
+                    hip[1] - ll_rad.cos() * 0.36,
+                    hip[2],
+                ],
+                [0.0, 0.0, -(12.0 + leg_angle)],
+            );
+            place(
+                &mut self.world,
+                rig.right_leg,
+                [
+                    hip[0] + 0.14 + ll_rad.sin() * 0.30,
+                    hip[1] - ll_rad.cos() * 0.36,
+                    hip[2],
+                ],
+                [0.0, 0.0, 12.0 + leg_angle],
+            );
+        }
+    }
+
+    /// Starts dragging the nearest dynamic rigid body in the 2D XY plane. Returns the grabbed
+    /// node id, or `0` if nothing was within reach.
+    pub fn begin_drag_2d(&mut self, x: f32, y: f32) -> u32 {
+        let mut best: Option<(u32, usize, f32)> = None;
+        for &(node_id, body_idx) in &self.bindings {
+            let Some(body) = self.world.state.rigid_bodies.get(body_idx) else {
+                continue;
+            };
+            if body.inv_mass <= 0.0 {
+                continue;
+            }
+            let dist = (body.x[0] - x).hypot(body.x[1] - y);
+            let reach = body.shape.bounding_radius().clamp(0.25, 1.4) + 0.35;
+            if dist <= reach && best.is_none_or(|b| dist < b.2) {
+                best = Some((node_id, body_idx, dist));
+            }
+        }
+        if let Some((node_id, body_idx, _)) = best {
+            let local = self.world.state.rigid_bodies[body_idx].to_local([x, y, 0.0]);
+            self.world.state.rigid_bodies[body_idx].wake();
+            self.drag_body = Some((node_id, body_idx));
+            self.drag_local = local;
+            self.drag_target = [x, y, 0.0];
+            node_id
+        } else {
+            self.drag_body = None;
+            0
+        }
+    }
+
+    /// Updates the active 2D drag constraint target position.
+    pub fn move_drag_2d(&mut self, x: f32, y: f32) {
+        if self.drag_body.is_some() {
+            self.drag_target = [x, y, 0.0];
+        }
+    }
+
+    /// Releases the active 2D drag constraint.
+    pub fn end_drag_2d(&mut self) {
+        self.drag_body = None;
+    }
+
+    /// Returns the active drag tether endpoints `[ax, ay, az, tx, ty, tz]`, or empty when idle.
+    #[must_use]
+    pub fn packed_drag_segment(&self) -> Vec<f32> {
+        let Some((_, body_idx)) = self.drag_body else {
+            return Vec::new();
+        };
+        let Some(body) = self.world.state.rigid_bodies.get(body_idx) else {
+            return Vec::new();
+        };
+        let anchor = transform_point(self.drag_local, body.q, body.x);
+        vec![
+            anchor[0],
+            anchor[1],
+            anchor[2],
+            self.drag_target[0],
+            self.drag_target[1],
+            self.drag_target[2],
+        ]
+    }
+
+    /// Replaces the URDF robot end-effector waypoint path.
+    pub fn set_robot_waypoints(&mut self, waypoints: Vec<[f32; 3]>) {
+        self.doc.robot_control.waypoints = waypoints;
+        self.doc.robot_control.sanitize();
+        self.robot_phase = 0.0;
+    }
+
+    /// Appends a world-space waypoint to the URDF robot path.
+    pub fn append_robot_waypoint(&mut self, point: [f32; 3]) {
+        self.doc.robot_control.waypoints.push(point);
+        self.doc.robot_control.sanitize();
+    }
+
+    /// Clears all URDF robot path waypoints.
+    pub fn clear_robot_waypoints(&mut self) {
+        self.doc.robot_control.waypoints.clear();
+        self.robot_phase = 0.0;
+    }
+
+    /// Returns flat `[x, y, z, ...]` coordinates of all URDF robot waypoints.
+    #[must_use]
+    pub fn packed_robot_path(&self) -> Vec<f32> {
+        self.doc
+            .robot_control
+            .waypoints
+            .iter()
+            .copied()
+            .flatten()
+            .collect()
+    }
+
+    /// Converts a `VoxelCsg` node into a tetrahedralized `Mesh` node simulated as a soft body.
+    ///
+    /// # Errors
+    /// Returns an error if the node is missing, is not a `VoxelCsg`, or tetrahedralization fails.
+    pub fn convert_voxel_to_soft_tet(
+        &mut self,
+        id: u32,
+        resolution: usize,
+    ) -> Result<MeshStats, String> {
+        let (op, shape_a, shape_b, smooth_passes, voxel_size) = {
+            let node = self
+                .doc
+                .node(id)
+                .ok_or_else(|| format!("node {id} not found"))?;
+            let NodeKind::VoxelCsg {
+                op,
+                shape_a,
+                shape_b,
+                smooth_passes,
+                voxel_size,
+            } = &node.kind
+            else {
+                return Err("selected node is not a Voxel CSG solid".to_string());
+            };
+            (
+                op.clone(),
+                shape_a.clone(),
+                shape_b.clone(),
+                *smooth_passes as usize,
+                *voxel_size,
+            )
+        };
+        let (verts, tris) = voxel_csg_mesh(&op, &shape_a, &shape_b, smooth_passes, voxel_size);
+        let res = resolution.clamp(3, 10);
+        let (tet_vertices, tets, stats) = tetrahedralize_mesh(&verts, &tris, res)?;
+        if let Some(node) = self.doc.node_mut(id) {
+            node.kind = NodeKind::Mesh {
+                vertices: verts,
+                indices: tris,
+                tet_vertices,
+                tets,
+                simulate_soft: true,
+                young: 42_000.0,
+                poisson: 0.32,
+            };
+            node.role = "soft-specimen".to_string();
+        }
+        self.doc.render.show_tets = true;
+        self.rebuild_world();
+        Ok(stats)
+    }
+
+    /// Computes live contact clusters (`algorithms::mechanics::manifolds::cluster_contacts`)
+    /// and Union-Find simulation islands as JSON for viewport overlay visualization.
+    #[must_use]
+    pub fn debug_overlays_json(&self) -> String {
+        let bodies = &self.world.state.rigid_bodies;
+        let contacts = &self.world.integrator.rigid_contacts;
+
+        let mut raw = Vec::with_capacity(contacts.len());
+        for c in contacts {
+            if let Some(ba) = bodies.get(c.body_a) {
+                let p = ba.to_world(c.r_a);
+                raw.push(RawContact {
+                    pos: [p[0] as f64, p[1] as f64, p[2] as f64],
+                    normal: [c.normal[0] as f64, c.normal[1] as f64, c.normal[2] as f64],
+                    depth: c.depth.max(0.0) as f64,
+                });
+            }
+        }
+        let patches = cluster_contacts(&raw, 0.55, 30.0);
+        let cluster_json: Vec<_> = patches
+            .iter()
+            .map(|p| {
+                json!({
+                    "centroid": p.centroid,
+                    "normal": p.normal,
+                    "tangent_u": p.tangent_u,
+                    "tangent_v": p.tangent_v,
+                    "extents": p.extents,
+                    "count": p.member_indices.len(),
+                    "max_depth": p.max_depth,
+                })
+            })
+            .collect();
+
+        // Union-Find simulation islands over dynamic rigid bodies only (never merge through static).
+        let n = bodies.len();
+        let mut parent: Vec<usize> = (0..n).collect();
+        let find = |par: &mut [usize], mut x: usize| -> usize {
+            while par[x] != x {
+                par[x] = par[par[x]];
+                x = par[x];
+            }
+            x
+        };
+        let unite = |par: &mut [usize], a: usize, b: usize| {
+            if a >= n || b >= n || bodies[a].inv_mass <= 0.0 || bodies[b].inv_mass <= 0.0 {
+                return;
+            }
+            let ra = find(par, a);
+            let rb = find(par, b);
+            if ra != rb {
+                par[rb] = ra;
+            }
+        };
+        for c in contacts {
+            unite(&mut parent, c.body_a, c.body_b);
+        }
+        for j in &self.world.integrator.positional_constraints {
+            unite(&mut parent, j.body_a, j.body_b);
+        }
+        for j in &self.world.integrator.revolute_constraints {
+            unite(&mut parent, j.body_a, j.body_b);
+        }
+
+        let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (idx, body) in bodies.iter().enumerate() {
+            if body.inv_mass > 0.0 {
+                let root = find(&mut parent, idx);
+                groups.entry(root).or_default().push(idx);
+            }
+        }
+        let palette = [
+            "#6366f1", "#14b8a6", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6", "#f97316",
+        ];
+        let mut island_json = Vec::new();
+        for (island_id, (_, members)) in groups.into_iter().enumerate() {
+            let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+            let mut all_sleep = true;
+            for &bi in &members {
+                let b = &bodies[bi];
+                all_sleep &= b.sleeping;
+                let r = b.shape.bounding_radius().clamp(0.15, 2.5);
+                for k in 0..3 {
+                    lo[k] = lo[k].min(b.x[k] - r * 0.72);
+                    hi[k] = hi[k].max(b.x[k] + r * 0.72);
+                }
+            }
+            island_json.push(json!({
+                "id": island_id + 1,
+                "count": members.len(),
+                "sleeping": all_sleep,
+                "aabb_min": lo,
+                "aabb_max": hi,
+                "color": palette[island_id % palette.len()],
+            }));
+        }
+
+        json!({
+            "raw_contacts": raw.len(),
+            "clusters": cluster_json,
+            "islands": island_json,
+        })
+        .to_string()
     }
 
     /// Cuts any soft sheets, springs, or rod joints crossed by the plane through `origin` with
@@ -585,6 +1249,60 @@ impl EditorSession {
                 "cuttable-sheet",
                 "Thin deformable sheet; slice it with Cut.",
             ),
+            "light" => (
+                format!("Light {n}"),
+                NodeKind::Light {
+                    kind: "point".to_string(),
+                    intensity: 1.6,
+                    range: 16.0,
+                },
+                [jitter + 1.8, 3.6, 2.0],
+                [0.0; 3],
+                false,
+                "light",
+                "Placeable studio light affecting viewport and offline Mist render.",
+            ),
+            "camera" => (
+                format!("Camera {n}"),
+                NodeKind::Camera {
+                    fov_deg: 45.0,
+                    target: [0.0, 1.0, 0.0],
+                    active: false,
+                },
+                [jitter + 3.2, 2.6, 4.8],
+                [0.0; 3],
+                false,
+                "camera",
+                "Placeable camera; select it and click Look Through Camera.",
+            ),
+            "stick-figure" => (
+                format!("Stick Figure {n}"),
+                NodeKind::StickFigure {
+                    muscle_arm: 0.5,
+                    muscle_leg: 0.2,
+                    stiffness: 42.0,
+                },
+                [jitter, 1.35, 0.0],
+                [0.0; 3],
+                false,
+                "stick-figure",
+                "Articulated stick figure with arm and leg muscle activation sliders.",
+            ),
+            "voxel-csg" => (
+                format!("Voxel CSG {n}"),
+                NodeKind::VoxelCsg {
+                    op: "subtract".to_string(),
+                    shape_a: "box".to_string(),
+                    shape_b: "sphere".to_string(),
+                    smooth_passes: 0,
+                    voxel_size: 0.09,
+                },
+                [jitter, 1.4, 0.0],
+                [0.0; 3],
+                true,
+                "voxel-csg",
+                "Boolean voxel solid; smooth it or click Convert to Soft Tet.",
+            ),
             _ => (
                 format!("Box {n}"),
                 NodeKind::Box {
@@ -604,6 +1322,10 @@ impl EditorSession {
             "#38bdf8".to_string()
         } else if kind_name == "thin" {
             "#f472b6".to_string()
+        } else if kind_name == "light" {
+            "#fde047".to_string()
+        } else if kind_name == "camera" {
+            "#22d3ee".to_string()
         } else {
             color
         };
@@ -928,7 +1650,7 @@ impl EditorSession {
                     _,
                 ) => (3.0, *radius, *half_height, 0.0),
                 (NodeKind::Cylinder { radius, length }, _) => (4.0, *radius, *length, 0.0),
-                (NodeKind::Mesh { .. }, _) => (5.0, 0.0, 0.0, 0.0),
+                (NodeKind::Mesh { .. }, _) | (NodeKind::VoxelCsg { .. }, _) => (5.0, 0.0, 0.0, 0.0),
                 (_, physics::body::CollisionShape::Sphere { radius }) => (2.0, *radius, 0.0, 0.0),
                 (
                     _,
@@ -1074,18 +1796,24 @@ impl EditorSession {
         out
     }
 
-    /// Returns flat `[x, y, z, ...]` vertices for a mesh node.
+    /// Returns flat `[x, y, z, ...]` vertices for a mesh or voxel CSG node.
     #[must_use]
     pub fn mesh_vertices(&self, id: u32) -> Vec<f32> {
+        if let Some((verts, _)) = self.voxel_meshes.get(&id) {
+            return verts.iter().copied().flatten().collect();
+        }
         let Some(NodeKind::Mesh { vertices, .. }) = self.doc.node(id).map(|n| &n.kind) else {
             return Vec::new();
         };
         vertices.iter().copied().flatten().collect()
     }
 
-    /// Returns flat `[i0, i1, i2, ...]` triangle indices for a mesh node.
+    /// Returns flat `[i0, i1, i2, ...]` triangle indices for a mesh or voxel CSG node.
     #[must_use]
     pub fn mesh_indices(&self, id: u32) -> Vec<u32> {
+        if let Some((_, indices)) = self.voxel_meshes.get(&id) {
+            return indices.iter().copied().flatten().collect();
+        }
         let Some(NodeKind::Mesh { indices, .. }) = self.doc.node(id).map(|n| &n.kind) else {
             return Vec::new();
         };
@@ -1143,6 +1871,20 @@ impl EditorSession {
     }
 }
 
+fn axis_angle_quat(axis: [f32; 3], angle: f32) -> [f32; 4] {
+    let (s, c) = (angle * 0.5).sin_cos();
+    [c, axis[0] * s, axis[1] * s, axis[2] * s]
+}
+
+fn mul_quat(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
+        a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+        a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+        a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+    ]
+}
+
 fn transform_point(v: [f32; 3], q: [f32; 4], t: [f32; 3]) -> [f32; 3] {
     let [w, x, y, z] = q;
     let ix = w * v[0] + y * v[2] - z * v[1];
@@ -1167,13 +1909,46 @@ fn estimate_vertex_radius(verts: &[[f32; 3]], tets: &[[u32; 4]]) -> f32 {
 }
 
 fn apply_sim_settings(world: &mut PhysicsWorld, sim: &SimSettings) {
-    let solver = SolverKind::from_name(&sim.solver).unwrap_or(SolverKind::SoftStep);
+    let (solver, bilateral, post_stab, cg_iter, gamma) = match sim.solver.as_str() {
+        "pbd" => (SolverKind::Xpbd, RigidBilateralSolver::Pgs, false, 50, 0.3),
+        "xpbd" => (SolverKind::Xpbd, RigidBilateralSolver::Pgs, true, 50, 0.3),
+        "avbd" => (SolverKind::Avbd, RigidBilateralSolver::Pgs, true, 50, 0.3),
+        "cg" => (
+            SolverKind::SoftStep,
+            RigidBilateralSolver::ConjugateGradient,
+            true,
+            60,
+            0.35,
+        ),
+        "cr" => (
+            SolverKind::SoftStep,
+            RigidBilateralSolver::ConjugateGradient,
+            true,
+            80,
+            0.45,
+        ),
+        _ => (
+            SolverKind::SoftStep,
+            RigidBilateralSolver::Pgs,
+            true,
+            50,
+            0.3,
+        ),
+    };
     let soft_solver = SoftSolverKind::from_name(&sim.soft_solver).unwrap_or(SoftSolverKind::Vbd);
     let cfg = &mut world.state.config;
     *cfg = cfg.clone().with_solver(solver);
     cfg.soft_solver = soft_solver;
+    cfg.rigid_bilateral_solver = bilateral;
+    cfg.cg_max_iter = cg_iter;
+    cfg.constraint_gamma = gamma;
+    cfg.post_stabilize = post_stab;
     cfg.dt = sim.dt;
-    cfg.substeps = sim.substeps;
+    cfg.substeps = if sim.solver == "pbd" {
+        sim.substeps.max(10)
+    } else {
+        sim.substeps
+    };
     cfg.solver_iterations = sim.iterations;
     cfg.gravity = sim.gravity;
     cfg.contact_friction = sim.global_friction;
@@ -1182,6 +1957,9 @@ fn apply_sim_settings(world: &mut PhysicsWorld, sim: &SimSettings) {
     cfg.damping = sim.damping;
     cfg.sleep_threshold = if sim.sleeping { 0.05 } else { 0.0 };
     cfg.dim2 = sim.dim2;
+    for soft in &mut world.state.soft_bodies {
+        soft.self_collision = sim.self_collision;
+    }
 }
 
 fn set_body_state(body: &mut RigidBody, node: &SceneNode, q: [f32; 4]) {

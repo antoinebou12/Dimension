@@ -1,8 +1,8 @@
 # mathlib WASM demo
 
-Browser demo of mathlib compiled to WebAssembly. Demos are split into domain-based pages aligned with [mathlib/examples/](../examples/) and [mathlib/tests/wasm/](../tests/wasm/).
+Browser demo of mathlib compiled to WebAssembly. Demos are split into domain-based pages aligned with [mathlib/examples/](../../examples/) and [mathlib/tests/wasm/](../../tests/wasm/).
 
-**Live demo:** The demo is deployed to GitHub Pages from CI (see [.github/workflows/pages.yml](../../.github/workflows/pages.yml)). Enable **Settings → Pages → GitHub Actions** to get a live URL (e.g. `https://<owner>.github.io/<repo>/`).
+**Live demo:** The demo is deployed to GitHub Pages from CI (see [.github/workflows/pages.yml](../../../.github/workflows/pages.yml)). Enable **Settings → Pages → GitHub Actions** to get a live URL (e.g. `https://<owner>.github.io/<repo>/`).
 
 ## Structure
 

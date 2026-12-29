@@ -4,6 +4,7 @@ mod simulation {
     mod capsules;
     mod cellular;
     mod cloth;
+    mod damping;
     mod drops;
     mod extremes;
     mod flesh;

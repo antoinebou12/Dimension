@@ -143,16 +143,40 @@ test('without the start page, a demo still has its link back', async ({ page }) 
   await expect(page.getByRole('button', { name: 'choose another demo' })).toBeHidden();
 });
 
+test('an old address leads to the page that took its place', async ({ page }) => {
+  await page.goto('/');
+  for (const [old, now] of [
+    ['/learn/bvh/', '/demos/bvh/'],
+    ['/learn/rods', '/demos/rods/'],
+    ['/learn/ik/#fabrik', '/demos/ik/#fabrik'],
+    ['/learn/ik/index.html?x=1#ccd', '/demos/ik/index.html?x=1#ccd'],
+  ]) {
+    await page.goto(old);
+    await expect(page).toHaveURL(now);
+    await expect(page.getByRole('link', { name: 'All demos' })).toBeVisible();
+  }
+  // The start page of the old folder.
+  await page.goto('/learn/');
+  await expect(page).toHaveURL(/\/index\.html#collision$/);
+  // The back button does not stop at the old address, or it would lead forward again.
+  await page.goto('/#physics');
+  await page.goto('/learn/bvh/');
+  await expect(page).toHaveURL('/demos/bvh/');
+  await page.goBack();
+  await expect(page).toHaveURL('/#physics');
+  expect((await page.request.get('/learn/no-such-page/')).status()).toBe(404);
+});
+
 test('every picture loads', async ({ page }) => {
   await page.goto('/');
   const pictures = page.locator('.box img');
   expect(await pictures.count()).toBe(Object.values(TOPICS).reduce((a, b) => a + b));
-  for (const picture of await pictures.all()) {
-    await picture.scrollIntoViewIfNeeded();
-    await expect
-      .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: (await picture.getAttribute('src'))! })
-      .toBeGreaterThan(0);
-  }
+  // They only load when they come into view. All at once is much faster than scrolling to each one.
+  const broken = await pictures.evaluateAll((all) => Promise.all((all as HTMLImageElement[]).map(async (img) => {
+    img.loading = 'eager';
+    return img.decode().then(() => '', () => img.getAttribute('src'));
+  })));
+  expect(broken.filter(Boolean)).toEqual([]);
 });
 
 test('the dark mode button works and stays on', async ({ page }) => {

@@ -97,6 +97,81 @@ struct Triangle {
     volume: f64,
 }
 
+/// How a hand holds something: like a spring that pulls with a limited force.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grip {
+    /// Newtons for each meter between the hand and what it holds.
+    pub stiffness: f64,
+    /// The hand never pulls with more than this, in newtons.
+    pub strongest: f64,
+}
+
+/// A hand at a place, and the points that it holds.
+#[derive(Debug, Clone)]
+struct Hand {
+    grip: Grip,
+    place: [f64; 2],
+    /// Each point with its part of the force. The parts add up to one.
+    points: Vec<(usize, f64)>,
+}
+
+impl Hand {
+    /// The arrow from the middle of the points to the hand, and its length.
+    fn way(&self, places: &[[f64; 2]]) -> ([f64; 2], f64) {
+        let [x, y] = middle(&self.points, places);
+        let way = [self.place[0] - x, self.place[1] - y];
+        (way, way[0].hypot(way[1]))
+    }
+
+    fn force(&self, places: &[[f64; 2]]) -> [f64; 2] {
+        let (way, length) = self.way(places);
+        let Grip {
+            stiffness,
+            strongest,
+        } = self.grip;
+        way.map(|w| w * stiffness.min(strongest / length))
+    }
+
+    /// The energy of a spring, which grows with the square of the way. From the largest force on,
+    /// it only grows evenly.
+    fn energy(&self, places: &[[f64; 2]]) -> f64 {
+        let Grip {
+            stiffness,
+            strongest,
+        } = self.grip;
+        let (_, length) = self.way(places);
+        let reach = strongest / stiffness;
+        if length < reach {
+            0.5 * stiffness * length * length
+        } else {
+            strongest * (length - 0.5 * reach)
+        }
+    }
+
+    /// How much the force drops when the points move towards the hand (xx, yy and xy). From the
+    /// largest force on, the force only turns.
+    fn drop(&self, places: &[[f64; 2]]) -> [f64; 3] {
+        let Grip {
+            stiffness,
+            strongest,
+        } = self.grip;
+        let (way, length) = self.way(places);
+        if length * stiffness < strongest {
+            [stiffness, stiffness, 0.0]
+        } else {
+            let [x, y] = way.map(|w| w / length);
+            [y * y, x * x, -x * y].map(|part| part * strongest / length)
+        }
+    }
+}
+
+/// The middle of some points, with the weight of each one.
+fn middle(points: &[(usize, f64)], places: &[[f64; 2]]) -> [f64; 2] {
+    points.iter().fold([0.0; 2], |[x, y], &(point, share)| {
+        [x + share * places[point][0], y + share * places[point][1]]
+    })
+}
+
 /// A flat elastic shape of triangles.
 ///
 /// # Examples
@@ -126,6 +201,7 @@ pub struct Solid {
     /// A third of the mass of each triangle goes to each of its corners.
     masses: Vec<f64>,
     held: Vec<bool>,
+    hand: Option<Hand>,
     places: Vec<[f64; 2]>,
     speeds: Vec<[f64; 2]>,
     /// Longest side of the box around the shape at rest.
@@ -203,6 +279,7 @@ impl Solid {
             triangles: shapes,
             masses,
             held: vec![false; points.len()],
+            hand: None,
             places: points.to_vec(),
             speeds: still,
             size: side(0).max(side(1)),
@@ -400,6 +477,7 @@ impl Solid {
             let away = (x[0] - goal[0]).powi(2) + (x[1] - goal[1]).powi(2);
             energy += 0.5 * inertia * self.masses[i] * away - load[0] * x[0] - load[1] * x[1];
         }
+        energy += self.hand.as_ref().map_or(0.0, |hand| hand.energy(places));
         energy.is_finite().then_some(energy)
     }
 
@@ -420,6 +498,25 @@ impl Solid {
                 };
                 self.matrix[unknown * row + self.width] = diagonal;
                 self.moves[unknown] = force;
+            }
+        }
+        if let Some(hand) = &self.hand {
+            let (force, [xx, yy, xy]) = (hand.force(&self.places), hand.drop(&self.places));
+            let drop = [[xx, xy], [xy, yy]];
+            for &(i, share) in &hand.points {
+                for p in 0..2 {
+                    let r = 2 * i + p;
+                    self.moves[r] += share * force[p];
+                    // The points pull on each other through the hand.
+                    for &(j, other) in &hand.points {
+                        for (q, value) in drop[p].iter().enumerate() {
+                            let c = 2 * j + q;
+                            if c <= r {
+                                self.matrix[r * row + self.width + c - r] += share * other * value;
+                            }
+                        }
+                    }
+                }
             }
         }
         for triangle in &self.triangles {
@@ -560,6 +657,9 @@ pub struct Bar {
 
 /// A hand needs a moment to pull harder. It changes its force by this many newtons per second.
 const HAND: f64 = 10.0;
+/// A hand that holds the bar moves by this many meters per second. Without a limit, it could shake
+/// the bar until that crushes itself.
+const SPEED: f64 = 0.6;
 /// How fast the material changes: its stiffness by this many factors of e per second, and its
 /// Poisson's ratio by this much per second.
 const CHANGE: f64 = 2.0;
@@ -611,15 +711,44 @@ impl Bar {
     /// The force on the right end now.
     #[must_use]
     pub fn force(&self) -> [f64; 2] {
-        self.force
+        let hand = self.solid.hand.as_ref();
+        hand.map_or(self.force, |hand| hand.force(&self.solid.places))
     }
 
     /// Lets a hand pull with a new force, which it reaches bit by bit during the next steps. A
     /// force that jumps back and forth would make the bar swing until it crushes itself.
     pub fn pull_towards(&mut self, force: [f64; 2], time: f64) {
-        let way = [force[0] - self.force[0], force[1] - self.force[1]];
-        let part = (HAND * time / way[0].hypot(way[1]).max(1e-9)).min(1.0);
-        self.pull([self.force[0] + part * way[0], self.force[1] + part * way[1]]);
+        self.pull(towards(self.force(), force, HAND * time));
+    }
+
+    /// Lets a hand hold the right end and move to a place during the next steps. Any `pull` ends
+    /// this.
+    ///
+    /// The solver knows the spring of the hand, so that its force changes together with the bar.
+    /// [`pull_towards`](Self::pull_towards) with a force that depends on the last place of the bar
+    /// is not the same: it always comes too late, and the bar never stops swinging.
+    ///
+    /// # Errors
+    ///
+    /// [`FemError::Impossible`] if the hand has no stiffness or no force.
+    pub fn hold_towards(&mut self, place: [f64; 2], grip: Grip, time: f64) -> Result<(), FemError> {
+        let positive = |x: f64| x.is_finite() && x > 0.0;
+        if !(positive(grip.stiffness) && positive(grip.strongest)) {
+            return Err(FemError::Impossible("this hand"));
+        }
+        let now = self.solid.hand.as_ref().map(|hand| hand.place);
+        // At first, the hand is where it pulls with the same force as before.
+        let now = now.unwrap_or_else(|| {
+            let ([x, y], [along, up]) = (self.tip(), self.force);
+            [x + along / grip.stiffness, y + up / grip.stiffness]
+        });
+        self.pull([0.0; 2]);
+        self.solid.hand = Some(Hand {
+            grip,
+            place: towards(now, place, SPEED * time),
+            points: self.end.clone(),
+        });
+        Ok(())
     }
 
     /// Changes the material bit by bit during the next steps, as if the bar gets warmer or colder. If
@@ -638,6 +767,7 @@ impl Bar {
 
     /// Spreads a force evenly over the right end, at once.
     pub fn pull(&mut self, force: [f64; 2]) {
+        self.solid.hand = None;
         self.force = force;
         for &(point, share) in &self.end {
             self.solid.loads[point] = [share * force[0], share * force[1]];
@@ -647,10 +777,7 @@ impl Bar {
     /// Middle of the right end.
     #[must_use]
     pub fn tip(&self) -> [f64; 2] {
-        self.end.iter().fold([0.0; 2], |[x, y], &(point, share)| {
-            let place = self.solid.places[point];
-            [x + share * place[0], y + share * place[1]]
-        })
+        middle(&self.end, &self.solid.places)
     }
 
     /// How far a force across the bar moves the axis at the distance `x` from the wall, after the
@@ -671,4 +798,11 @@ impl Bar {
         let bending = x * x * (3.0 * length - x) / (6.0 * young * inertia);
         force * (bending + x / (5.0 / 6.0 * shear * area))
     }
+}
+
+/// Goes from one place to another, but not farther than `most`.
+fn towards(from: [f64; 2], to: [f64; 2], most: f64) -> [f64; 2] {
+    let way = [to[0] - from[0], to[1] - from[1]];
+    let part = (most / way[0].hypot(way[1]).max(1e-9)).min(1.0);
+    [from[0] + part * way[0], from[1] + part * way[1]]
 }

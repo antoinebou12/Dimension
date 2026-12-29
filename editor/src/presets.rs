@@ -10,8 +10,11 @@ pub const PRESET_NAMES: &[&str] = &[
     "soft-tet-drop",
     "water-and-thin",
     "springs-and-rods",
+    "2d-playground",
     "box-stack",
     "robot-arm",
+    "stick-figure",
+    "voxel-booleans",
     "usd-stage",
     "sandbox",
 ];
@@ -204,8 +207,11 @@ pub fn preset_doc(name: &str) -> SceneDoc {
         "soft-tet-drop" => soft_tet_drop(),
         "water-and-thin" => water_and_thin(),
         "springs-and-rods" => springs_and_rods(),
+        "2d-playground" => playground_2d(),
         "box-stack" => box_stack(),
         "robot-arm" => robot_arm(),
+        "stick-figure" => stick_figure_preset(),
+        "voxel-booleans" => voxel_booleans(),
         "usd-stage" => usd_stage(),
         "sandbox" => sandbox(),
         _ => friction_ramp(),
@@ -311,8 +317,16 @@ fn friction_ramp() -> SceneDoc {
     ball.physics.friction = 0.6;
     ball.physics.restitution = 0.55;
     ball.comment = "Bouncy sphere comparing rolling vs sliding.".to_string();
+    ball.texture = "checker".to_string();
     doc.nodes.push(ball);
 
+    add_studio_light_and_camera(
+        &mut doc,
+        [2.6, 4.4, 2.2],
+        "#fff3d6",
+        [5.2, 3.2, 6.4],
+        [0.0, 1.1, 0.0],
+    );
     doc
 }
 
@@ -612,15 +626,248 @@ fn box_stack() -> SceneDoc {
 fn robot_arm() -> SceneDoc {
     let mut doc = SceneDoc {
         name: "URDF Robot Arm".to_string(),
-        description: "Nested 4-link URDF kinematic chain with revolute shoulder/elbow joints and fixed wrist.".to_string(),
-        tags: vec!["urdf".to_string(), "robotics".to_string(), "joints".to_string()],
+        description: "Stiff PD-stabilized 4-link URDF robot arm following an editable 3D pick-and-place waypoint path.".to_string(),
+        tags: vec!["urdf".to_string(), "robotics".to_string(), "kinematics".to_string(), "path".to_string()],
+        ..SceneDoc::default()
+    };
+    doc.sim.solver = "xpbd".to_string();
+    doc.sim.substeps = 8;
+    doc.sim.iterations = 6;
+    doc.robot_control.stiff_pd = true;
+    doc.robot_control.kinematic_path = true;
+    doc.robot_control.path_speed = 0.65;
+    doc.robot_control.waypoints = vec![
+        [0.85, 0.95, 0.0],
+        [0.62, 1.48, 0.25],
+        [0.18, 1.32, 0.45],
+        [0.72, 0.72, -0.25],
+    ];
+    add_ground(&mut doc, 0.65);
+    let _ = import_urdf(&mut doc, SAMPLE_URDF, [0.0, 0.0, 0.0]);
+    add_studio_light_and_camera(
+        &mut doc,
+        [2.0, 3.2, 2.0],
+        "#fff7e6",
+        [2.8, 1.8, 3.2],
+        [0.25, 0.75, 0.0],
+    );
+    doc
+}
+
+fn add_studio_light_and_camera(
+    doc: &mut SceneDoc,
+    light_pos: [f32; 3],
+    light_color: &str,
+    cam_pos: [f32; 3],
+    cam_target: [f32; 3],
+) {
+    let lid = doc.next_id();
+    let mut light = SceneNode::new(
+        lid,
+        "Key Light",
+        NodeKind::Light {
+            kind: "point".to_string(),
+            intensity: 1.65,
+            range: 18.0,
+        },
+    );
+    light.position = light_pos;
+    light.color = light_color.to_string();
+    light.physics.dynamic = false;
+    light.role = "light".to_string();
+    light.comment =
+        "Placeable studio key light used in viewport and offline Mist render.".to_string();
+    doc.nodes.push(light);
+
+    let cid = doc.next_id();
+    let mut cam = SceneNode::new(
+        cid,
+        "Studio Camera",
+        NodeKind::Camera {
+            fov_deg: 45.0,
+            target: cam_target,
+            active: true,
+        },
+    );
+    cam.position = cam_pos;
+    cam.color = "#38bdf8".to_string();
+    cam.physics.dynamic = false;
+    cam.role = "camera".to_string();
+    cam.comment = "Placeable camera; click Look Through Camera in the Object tab.".to_string();
+    doc.nodes.push(cam);
+}
+
+fn playground_2d() -> SceneDoc {
+    let mut doc = SceneDoc {
+        name: "2D Drag & Friction Lab".to_string(),
+        description: "True 2D XY-plane physics scene with live Drag constraint, asymmetric friction slider, bouncy ramp, and draggable block stack.".to_string(),
+        tags: vec!["2d".to_string(), "drag".to_string(), "asymmetric-friction".to_string()],
+        mode: "2d".to_string(),
+        ..SceneDoc::default()
+    };
+    doc.sim.dim2 = true;
+    doc.sim.solver = "pbd".to_string();
+    doc.sim.substeps = 10;
+    doc.sim.iterations = 6;
+    doc.sim.asymmetric_friction = false;
+    add_ground(&mut doc, 0.55);
+
+    let slider_id = doc.next_id();
+    let mut slider = SceneNode::new(
+        slider_id,
+        "Ratchet Slider",
+        NodeKind::Box {
+            half: [0.46, 0.25, 0.35],
+        },
+    );
+    slider.position = [-2.1, 0.55, 0.0];
+    slider.color = "#f97316".to_string();
+    slider.texture = "wood".to_string();
+    slider.physics.mass = 1.8;
+    slider.physics.velocity = [3.6, 0.0, 0.0];
+    slider.physics.asymmetric_friction = true;
+    slider.physics.mu_forward = 0.08;
+    slider.physics.mu_backward = 0.92;
+    slider.role = "asymmetric-slider".to_string();
+    slider.comment =
+        "Slides easily forward (+X, mu=0.08) and grips hard backward (-X, mu=0.92).".to_string();
+    doc.nodes.push(slider);
+
+    for layer in 0..3 {
+        let id = doc.next_id();
+        let mut bx = SceneNode::new(
+            id,
+            format!("Drag Block {}", layer + 1),
+            NodeKind::Box {
+                half: [0.34, 0.34, 0.34],
+            },
+        );
+        bx.position = [1.4, 0.38 + layer as f32 * 0.72, 0.0];
+        bx.color = ["#6366f1", "#14b8a6", "#ec4899"][layer].to_string();
+        bx.texture = ["checker", "grid", "brick"][layer].to_string();
+        bx.physics.mass = 1.2;
+        bx.physics.friction = 0.65;
+        bx.comment = "Switch to Drag 2D tool and grab this block live!".to_string();
+        doc.nodes.push(bx);
+    }
+
+    let sp_id = doc.next_id();
+    let mut sp = SceneNode::new(
+        sp_id,
+        "Pendulum Spring",
+        NodeKind::Spring {
+            rest_length: 1.35,
+            stiffness: 38.0,
+            damping: 0.7,
+            bob_radius: 0.3,
+        },
+    );
+    sp.position = [-0.4, 3.3, 0.0];
+    sp.color = "#10b981".to_string();
+    sp.physics.mass = 1.6;
+    doc.nodes.push(sp);
+    doc
+}
+
+fn stick_figure_preset() -> SceneDoc {
+    let mut doc = SceneDoc {
+        name: "Muscle Stick Figure".to_string(),
+        description: "Articulated stick figure with active arm and leg muscle drivers plus studio lighting and camera.".to_string(),
+        tags: vec!["stick-figure".to_string(), "muscles".to_string(), "articulated".to_string()],
         ..SceneDoc::default()
     };
     doc.sim.solver = "xpbd".to_string();
     doc.sim.substeps = 8;
     doc.sim.iterations = 6;
     add_ground(&mut doc, 0.65);
-    let _ = import_urdf(&mut doc, SAMPLE_URDF, [0.0, 0.0, 0.0]);
+
+    let fid = doc.next_id();
+    let mut fig = SceneNode::new(
+        fid,
+        "Muscle Runner",
+        NodeKind::StickFigure {
+            muscle_arm: 0.55,
+            muscle_leg: 0.25,
+            stiffness: 42.0,
+        },
+    );
+    fig.position = [0.0, 1.35, 0.0];
+    fig.color = "#06b6d4".to_string();
+    fig.texture = "grid".to_string();
+    fig.role = "stick-figure".to_string();
+    fig.comment = "Adjust Arm Muscle, Leg Muscle, and Stiffness in the Object tab.".to_string();
+    doc.nodes.push(fig);
+
+    add_studio_light_and_camera(
+        &mut doc,
+        [2.2, 3.8, 2.5],
+        "#fef3c7",
+        [3.6, 2.1, 4.6],
+        [0.0, 1.15, 0.0],
+    );
+    doc
+}
+
+fn voxel_booleans() -> SceneDoc {
+    let mut doc = SceneDoc {
+        name: "Voxel CSG Booleans".to_string(),
+        description: "Fast 16x16x16 voxel boolean solids with smoothing. Select a solid and click Convert to Soft Tet to simulate it as FEM jelly.".to_string(),
+        tags: vec!["voxels".to_string(), "csg".to_string(), "boolean".to_string(), "tetrahedralization".to_string()],
+        ..SceneDoc::default()
+    };
+    doc.sim.solver = "soft-step".to_string();
+    doc.sim.substeps = 4;
+    doc.sim.iterations = 6;
+    add_ground(&mut doc, 0.55);
+
+    let id_sub = doc.next_id();
+    let mut carved = SceneNode::new(
+        id_sub,
+        "Carved Cube (A-B)",
+        NodeKind::VoxelCsg {
+            op: "subtract".to_string(),
+            shape_a: "box".to_string(),
+            shape_b: "sphere".to_string(),
+            smooth_passes: 0,
+            voxel_size: 0.09,
+        },
+    );
+    carved.position = [-1.05, 1.25, 0.0];
+    carved.color = "#8b5cf6".to_string();
+    carved.texture = "grid".to_string();
+    carved.role = "voxel-csg".to_string();
+    carved.comment =
+        "Boolean subtract (box minus sphere); try smoothing or converting to Soft Tet.".to_string();
+    doc.nodes.push(carved);
+
+    let id_union = doc.next_id();
+    let mut fused = SceneNode::new(
+        id_union,
+        "Smoothed Union",
+        NodeKind::VoxelCsg {
+            op: "union".to_string(),
+            shape_a: "torus".to_string(),
+            shape_b: "cylinder".to_string(),
+            smooth_passes: 1,
+            voxel_size: 0.09,
+        },
+    );
+    fused.position = [1.05, 1.4, 0.0];
+    fused.color = "#14b8a6".to_string();
+    fused.texture = "noise".to_string();
+    fused.role = "voxel-csg".to_string();
+    fused.comment =
+        "Smoothed boolean union (torus plus cylinder) built with algorithms::shapes::fast_voxels."
+            .to_string();
+    doc.nodes.push(fused);
+
+    add_studio_light_and_camera(
+        &mut doc,
+        [2.5, 4.0, 2.8],
+        "#fff5e1",
+        [4.2, 2.5, 5.2],
+        [0.0, 0.9, 0.0],
+    );
     doc
 }
 

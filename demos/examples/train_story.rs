@@ -1,7 +1,7 @@
 //! Trains the small language model and writes its weights for the page about it.
 //!
 //! Run it from the root of the repository after a change of the model or of the story:
-//! `cargo run --release -p learn --example train_story`
+//! `cargo run --release -p demos --example train_story`
 
 use demos::topics::language::model::StoryModel;
 
@@ -18,7 +18,7 @@ fn main() -> std::io::Result<()> {
     }
     let text = model.write("The ", 300, 0.6, 1);
     println!("The {}", text.expect("these letters are in the story"));
-    let path = "learn/wasm-demo/language-model/weights.bin";
+    let path = "demos/wasm-demo/language-model/weights.bin";
     let bytes = model.store();
     std::fs::write(path, &bytes)?;
     println!("{} bytes in {path}", bytes.len());

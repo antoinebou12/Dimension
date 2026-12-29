@@ -1,0 +1,647 @@
+{
+  "schema": "dimension.studio.scene/v2",
+  "v": 2,
+  "name": "URDF Robot Arm",
+  "description": "Stiff PD-stabilized 4-link URDF robot arm following an editable 3D pick-and-place waypoint path.",
+  "tags": [
+    "urdf",
+    "robotics",
+    "kinematics",
+    "path"
+  ],
+  "mode": "3d",
+  "sim": {
+    "solver": "xpbd",
+    "soft_solver": "vbd",
+    "gravity": [
+      0.0,
+      -9.81,
+      0.0
+    ],
+    "dt": 0.016666668,
+    "substeps": 8,
+    "iterations": 6,
+    "global_friction": 0.45,
+    "global_restitution": 0.15,
+    "rolling_friction": 0.02,
+    "damping": 0.01,
+    "sleeping": true,
+    "dim2": false,
+    "self_collision": false,
+    "asymmetric_friction": false,
+    "mu_forward": 0.15,
+    "mu_backward": 0.85
+  },
+  "render": {
+    "algorithm": "shaded",
+    "show_grid": true,
+    "show_axes": true,
+    "show_shadows": true,
+    "show_velocities": false,
+    "show_tets": false,
+    "light_azimuth_deg": 42.0,
+    "light_elevation_deg": 56.0,
+    "ambient": 0.34,
+    "background": "#eef3f9",
+    "backend": "auto",
+    "show_contact_clusters": false,
+    "show_islands": false,
+    "show_lights": true,
+    "show_cameras": true,
+    "mist_density": 0.022,
+    "bump_strength": 0.5
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "parent": null,
+      "name": "Floor",
+      "visible": true,
+      "kind": {
+        "type": "ground",
+        "y": 0.0
+      },
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#dfe6f0",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.65,
+        "restitution": 0.1,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "ground",
+      "tags": [
+        "static",
+        "environment"
+      ],
+      "comment": "Infinite horizontal studio ground plane at y = 0 m."
+    },
+    {
+      "id": 2,
+      "parent": null,
+      "name": "Robot: atelier_arm",
+      "visible": true,
+      "kind": {
+        "type": "group"
+      },
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#5b8def",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": "urdf",
+      "role": "",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 3,
+      "parent": 2,
+      "name": "base",
+      "visible": true,
+      "kind": {
+        "type": "cylinder",
+        "radius": 0.32,
+        "length": 0.24
+      },
+      "position": [
+        0.0,
+        0.12,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#475770",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 4.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": "urdf",
+      "role": "urdf-link",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 4,
+      "parent": 3,
+      "name": "upper_arm",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.09,
+          0.45,
+          0.09
+        ]
+      },
+      "position": [
+        0.0,
+        0.69,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#f5755c",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.6,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": "urdf",
+      "role": "urdf-link",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 5,
+      "parent": 4,
+      "name": "forearm",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.36,
+          0.065,
+          0.065
+        ]
+      },
+      "position": [
+        0.35,
+        1.12,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#33ada6",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 0.9,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": "urdf",
+      "role": "urdf-link",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 6,
+      "parent": 5,
+      "name": "gripper",
+      "visible": true,
+      "kind": {
+        "type": "sphere",
+        "radius": 0.14
+      },
+      "position": [
+        0.74,
+        1.12,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#f5b83d",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 0.3,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": "urdf",
+      "role": "urdf-link",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 7,
+      "parent": null,
+      "name": "Key Light",
+      "visible": true,
+      "kind": {
+        "type": "light",
+        "kind": "point",
+        "intensity": 1.65,
+        "range": 18.0
+      },
+      "position": [
+        2.0,
+        3.2,
+        2.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#fff7e6",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "light",
+      "tags": [],
+      "comment": "Placeable studio key light used in viewport and offline Mist render."
+    },
+    {
+      "id": 8,
+      "parent": null,
+      "name": "Studio Camera",
+      "visible": true,
+      "kind": {
+        "type": "camera",
+        "fov_deg": 45.0,
+        "target": [
+          0.25,
+          0.75,
+          0.0
+        ],
+        "active": true
+      },
+      "position": [
+        2.8,
+        1.8,
+        3.2
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#38bdf8",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "camera",
+      "tags": [],
+      "comment": "Placeable camera; click Look Through Camera in the Object tab."
+    },
+    {
+      "id": 9,
+      "parent": null,
+      "name": "Pickup Crate",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.24,
+          0.24,
+          0.24
+        ]
+      },
+      "position": [
+        1.15,
+        0.26,
+        0.15
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#ec4899",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "checker",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Oriented rigid box."
+    },
+    {
+      "id": 10,
+      "parent": null,
+      "name": "Target Pedestal",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.32,
+          0.18,
+          0.32
+        ]
+      },
+      "position": [
+        0.55,
+        0.18,
+        -0.55
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#6366f1",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "grid",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Oriented rigid box."
+    }
+  ],
+  "joints": [
+    {
+      "name": "shoulder",
+      "kind": "hinge",
+      "parent_id": 3,
+      "child_id": 4,
+      "anchor": [
+        0.0,
+        0.24,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "name": "elbow",
+      "kind": "hinge",
+      "parent_id": 4,
+      "child_id": 5,
+      "anchor": [
+        0.0,
+        1.12,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "name": "wrist",
+      "kind": "weld",
+      "parent_id": 5,
+      "child_id": 6,
+      "anchor": [
+        0.74,
+        1.12,
+        0.0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        -0.0
+      ]
+    }
+  ],
+  "robot_control": {
+    "stiff_pd": true,
+    "kp": 48.0,
+    "kd": 10.0,
+    "kinematic_path": true,
+    "path_speed": 0.55,
+    "waypoints": [
+      [
+        0.92,
+        0.85,
+        0.0
+      ],
+      [
+        0.78,
+        1.48,
+        0.28
+      ],
+      [
+        0.35,
+        1.55,
+        0.42
+      ],
+      [
+        0.42,
+        0.92,
+        -0.35
+      ],
+      [
+        0.88,
+        0.68,
+        -0.18
+      ]
+    ]
+  }
+}

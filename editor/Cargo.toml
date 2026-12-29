@@ -33,6 +33,10 @@ sdl3 = { version = "0.17", optional = true, features = ["raw-window-handle"] }
 default = []
 sdl3 = ["dep:mathlib", "dep:render", "render/sdl3", "dep:sdl3"]
 
+[[bin]]
+name = "dimension-studio-mcp"
+path = "src/bin/dimension_studio_mcp.rs"
+
 [[example]]
 name = "editor_sdl3"
 required-features = ["sdl3"]

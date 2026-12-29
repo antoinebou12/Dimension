@@ -1,9 +1,11 @@
 //! WebAssembly bindings for Dimension Studio.
 
 use crate::model_ops::BUILTIN_MODELS;
+use crate::offline_render::render_offline_rgba;
 use crate::presets::{PRESET_NAMES, SAMPLE_OBJ, SAMPLE_STL, SAMPLE_URDF, SAMPLE_USDA};
 use crate::schema::studio_manifest_json;
 use crate::session::EditorSession;
+use crate::textures::{PROCEDURAL_TEXTURES, procedural_albedo_rgba, procedural_bump_rgba};
 use wasm_bindgen::prelude::*;
 
 /// Browser handle to an [`EditorSession`].
@@ -315,5 +317,124 @@ impl Editor {
     #[must_use]
     pub fn stats_json(&self) -> String {
         serde_json::to_string(&self.inner.stats()).unwrap_or_else(|_| "{}".to_string())
+    }
+
+    /// Returns the supported procedural texture names as JSON.
+    #[wasm_bindgen(js_name = proceduralTextureNames)]
+    #[must_use]
+    pub fn procedural_texture_names() -> String {
+        serde_json::to_string(PROCEDURAL_TEXTURES).unwrap_or_else(|_| "[]".to_string())
+    }
+
+    /// Generates a tileable procedural RGBA albedo texture (`size x size x 4`).
+    #[wasm_bindgen(js_name = proceduralTextureRgba)]
+    #[must_use]
+    pub fn procedural_texture_rgba(kind: &str, size: u32) -> Vec<u8> {
+        procedural_albedo_rgba(kind, size as usize)
+    }
+
+    /// Generates a tileable procedural tangent-space bump normal map (`size x size x 4`).
+    #[wasm_bindgen(js_name = proceduralBumpRgba)]
+    #[must_use]
+    pub fn procedural_bump_rgba(kind: &str, size: u32) -> Vec<u8> {
+        procedural_bump_rgba(kind, size as usize)
+    }
+
+    /// Returns live contact clusters and simulation islands as JSON.
+    #[wasm_bindgen(js_name = debugOverlaysJson)]
+    #[must_use]
+    pub fn debug_overlays_json(&self) -> String {
+        self.inner.debug_overlays_json()
+    }
+
+    /// Grabs the nearest dynamic rigid body in the 2D XY plane for live dragging.
+    #[wasm_bindgen(js_name = beginDrag2d)]
+    pub fn begin_drag_2d(&mut self, x: f32, y: f32) -> u32 {
+        self.inner.begin_drag_2d(x, y)
+    }
+
+    /// Updates the target position of the active 2D drag constraint.
+    #[wasm_bindgen(js_name = moveDrag2d)]
+    pub fn move_drag_2d(&mut self, x: f32, y: f32) {
+        self.inner.move_drag_2d(x, y);
+    }
+
+    /// Releases the active 2D drag constraint.
+    #[wasm_bindgen(js_name = endDrag2d)]
+    pub fn end_drag_2d(&mut self) {
+        self.inner.end_drag_2d();
+    }
+
+    /// Returns the active 2D drag tether segment `[ax, ay, az, tx, ty, tz]`.
+    #[wasm_bindgen(js_name = dragSegment)]
+    #[must_use]
+    pub fn drag_segment(&self) -> Vec<f32> {
+        self.inner.packed_drag_segment()
+    }
+
+    /// Replaces the URDF robot end-effector waypoint path from JSON (`[[x, y, z], ...]`).
+    #[wasm_bindgen(js_name = setRobotWaypointsJson)]
+    pub fn set_robot_waypoints_json(&mut self, json: &str) -> Result<(), JsError> {
+        let wps: Vec<[f32; 3]> =
+            serde_json::from_str(json).map_err(|e| JsError::new(&e.to_string()))?;
+        self.inner.set_robot_waypoints(wps);
+        Ok(())
+    }
+
+    /// Appends a world-space waypoint `[x, y, z]` to the URDF robot path.
+    #[wasm_bindgen(js_name = appendRobotWaypoint)]
+    pub fn append_robot_waypoint(&mut self, x: f32, y: f32, z: f32) {
+        self.inner.append_robot_waypoint([x, y, z]);
+    }
+
+    /// Clears all URDF robot path waypoints.
+    #[wasm_bindgen(js_name = clearRobotWaypoints)]
+    pub fn clear_robot_waypoints(&mut self) {
+        self.inner.clear_robot_waypoints();
+    }
+
+    /// Returns flat `[x, y, z, ...]` coordinates of the URDF robot waypoints.
+    #[wasm_bindgen(js_name = robotPathPoints)]
+    #[must_use]
+    pub fn robot_path_points(&self) -> Vec<f32> {
+        self.inner.packed_robot_path()
+    }
+
+    /// Converts a `VoxelCsg` node into a tetrahedralized soft-body `Mesh` node.
+    #[wasm_bindgen(js_name = convertVoxelToSoft)]
+    pub fn convert_voxel_to_soft(&mut self, id: u32, resolution: u32) -> Result<String, JsError> {
+        let stats = self
+            .inner
+            .convert_voxel_to_soft_tet(id, resolution as usize)
+            .map_err(|e| JsError::new(&e))?;
+        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// Renders the scene offline with soft shadows, bump textures, reflections, and mist.
+    #[wasm_bindgen(js_name = renderOfflineRgba)]
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_offline_rgba(
+        &self,
+        width: u32,
+        height: u32,
+        samples: u32,
+        eye_x: f32,
+        eye_y: f32,
+        eye_z: f32,
+        target_x: f32,
+        target_y: f32,
+        target_z: f32,
+        fov_deg: f32,
+    ) -> Vec<u8> {
+        render_offline_rgba(
+            &self.inner,
+            width as usize,
+            height as usize,
+            samples,
+            [eye_x, eye_y, eye_z],
+            [target_x, target_y, target_z],
+            fov_deg,
+        )
     }
 }

@@ -1040,7 +1040,7 @@ pre,
   color: var(--muted);
 }
 
-/* Shared LaTeX-style MathML formatting across mathlib and learn pages. */
+/* Shared LaTeX-style MathML formatting across mathlib and demos pages. */
 math {
   font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif;
   font-size: 1.08em;

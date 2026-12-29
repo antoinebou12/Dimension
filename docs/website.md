@@ -1,15 +1,17 @@
 # Unified website (WASM demos)
 
-The Dimension **unified website** is a single static site with all WASM demos. The start page (`/`) has one panel per topic (collision, physics, fields and waves, robot arms, meshes, graphs, data structures, networks, machine learning, language, optimization, matrices, equations, numerical methods, chance, signals, images, rendering, 3D, circuits and machines) and one box per demo. The buttons on top show one topic alone, for example `/#physics`.
+The Dimension **unified website** is a single static site with all WASM demos. The start page (`/`) has one panel per topic (collision, physics, fields and waves, robot arms, meshes, graphs, data structures, networks, machine learning, language, optimization, matrices, equations, numerical methods, statistics, signals, images, rendering, 3D, circuits and machines) and one box per demo. The buttons on top show one topic alone, for example `/#physics`.
 
 Every demo has its own address:
 
 | Address | Demos |
 |---|---|
 | `/demos/<name>/` | All algorithms with a page of their own, such as `/demos/bvh/` or `/demos/jpeg/` ([demos/README.md](../demos/README.md)) |
+| `/learn/<name>/` | The old addresses of the same pages. The build puts a copy of `website/moved.html` at each one, which leads to the new address |
 | `/mathlib/<page>/#sec-<name>` | Math. A page like `/mathlib/ml/` holds several demos; with a section in the address (`#sec-pca`) it shows only that one (`single.js`) |
 | `/render/`, `/render/#allshapes`, `#curves`, `#aabb2d` | 3D scenes |
 | `/physics/`, `/kinematics/`, `/geometry/`, `/pointsetregistration/` | One 3D demo each |
+| `/editor/` | The scene editor ([editor/README.md](../editor/README.md)) |
 
 Every demo has a bar on top (`mathlib/nav.js`): back to all demos, a menu with the boxes of each topic, a search (or press `/`), the previous and the next demo, and dark colors. It reads all of that from the start page, so there is only one list. Icons are lines in `nav.js`; a topic uses the one with the name of its section.
 
@@ -21,7 +23,7 @@ From **repo root**:
 
 | Command | Description |
 |---------|-------------|
-| `just website-build` | Build all WASM demos and populate `website/` (mathlib with its GPU part, demos, render, kinematics, physics, geometry, pointsetregistration). |
+| `just website-build` | Build all WASM demos and populate `website/` (mathlib with its GPU part, demos, render, kinematics, physics, geometry, pointsetregistration, editor). |
 | `just website-build-simd` | Same as website-build, but render and kinematics demos built with SIMD (can improve frame rate). |
 
 Each build populates the `website/` directory with the built demos. No separate copy step is needed.

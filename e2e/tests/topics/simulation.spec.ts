@@ -5,6 +5,9 @@ demos({
   springs: 'springs',
   'springs-net': 'springs',
   'springs-cube': 'springs',
+  damping: 'damping',
+  'damping-step': 'damping',
+  'damping-spin': 'damping',
   cloth: 'cloth',
   'cloth-folding': 'cloth',
   'cloth-hash': 'cloth',
@@ -110,6 +113,77 @@ test('springs-cube: the stiff cube comes to rest on the floor', async ({ page })
   expect(jolt).toBeGreaterThan(10);
   expect(rest).toBeGreaterThan(0);
   expect(rest).toBeLessThan(0.6);
+});
+
+test('damping: drag stops the flight, and neighbors only stop the wobble', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'damping');
+  await set(demo.getByRole('slider', { name: 'Time' }), '5');
+  await expect(read('none-speed')).toHaveText('0.500');
+  await expect(read('neighbors-speed')).toHaveText('0.500');
+  await expect(read('neighbors-behind')).toHaveText('0.0');
+  // The drag matches the start of the ripple, and the speed follows from it: v · e^(−γ t).
+  const rate = await value(read('rate'));
+  expect(await value(read('drag-speed'))).toBeCloseTo(0.5 * Math.exp(-5 * rate), 3);
+  expect(await value(read('drag-behind'))).toBeGreaterThan(200);
+  // Without damping, the time step alone changes hardly any energy.
+  expect(Math.abs((await value(read('none-wobble'))) - 100)).toBeLessThan(2);
+  expect(await value(read('neighbors-wobble'))).toBeLessThan(1);
+  expect(await value(read('drag-wobble'))).toBeLessThan(1);
+});
+
+test('damping: the film goes backward, and a new damping starts it again', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'damping');
+  const time = demo.getByRole('slider', { name: 'Time' });
+  await set(time, '1');
+  const [picture, wobble] = [await snapshot(demo), await read('neighbors-wobble').textContent()];
+  await set(time, '4');
+  expect(await snapshot(demo)).not.toBe(picture);
+  await set(time, '1');
+  expect(await snapshot(demo)).toBe(picture);
+  await expect(read('neighbors-wobble')).toHaveText(wobble!);
+  // A shorter ripple needs a stronger drag to fade as fast as between neighbors.
+  const rate = await value(read('rate'));
+  await set(demo.getByRole('slider', { name: 'Half waves in the ripple' }), '8');
+  expect(await value(read('rate'))).toBeGreaterThan(2 * rate);
+  await set(demo.getByRole('slider', { name: 'Damping between neighbors' }), '0');
+  await set(time, '2');
+  await expect(read('drag-speed')).toHaveText('0.500');
+});
+
+test('damping-step: the mean stays, and only a step beyond the limit explodes', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'damping', 'damping-step');
+  const [length, step] = [demo.getByRole('slider', { name: 'Length of a step' }), demo.getByRole('slider', { name: /^Step/ })];
+  await demo.getByRole('button', { name: 'Zigzag' }).click();
+  await set(length, '0.5');
+  // Only the two ends need longer, because they have one neighbor instead of two.
+  await set(step, '3');
+  expect(await value(read('wobble'))).toBeLessThan(5);
+  await set(length, '1');
+  await set(step, '24');
+  expect(await value(read('wobble'))).toBeLessThan(100);
+  await expect(read('mean')).toHaveText('0.250 m/s');
+  await set(length, '1.2');
+  await set(step, '24');
+  expect(await value(read('wobble'))).toBeGreaterThan(1000);
+  await expect(read('mean')).toHaveText('0.250 m/s');
+});
+
+test('damping-step: a bar can be pulled', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'damping', 'damping-step');
+  await set(demo.getByRole('slider', { name: /^Step/ }), '0');
+  await expect(read('mean')).toHaveText('0.083 m/s');
+  // The first mass is at rest, and its bar goes up.
+  const drop = await drag(demo, [0.1, 0.56], [0.1, 0.2]);
+  await drop();
+  expect(await value(read('mean'))).toBeGreaterThan(0.1);
+});
+
+test('damping-spin: only damping along the springs keeps the spin', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'damping', 'damping-spin');
+  await set(demo.getByRole('slider', { name: 'Time' }), '5');
+  await expect(read('none')).toHaveText('100.0 %');
+  await expect(read('lengths')).toHaveText('100.0 %');
+  expect(await value(read('neighbors'))).toBeLessThan(15);
 });
 
 test('cloth: many small steps stretch less than many rounds', async ({ page }) => {

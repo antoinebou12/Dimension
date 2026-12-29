@@ -21,6 +21,14 @@ fn states(bar: &Bar) -> impl Iterator<Item = TriangleState> {
     (0..bar.solid.triangles().len()).map(|t| bar.solid.state(t))
 }
 
+/// The hand of the page: 1 N for 4.5 mm, and 5 N at most.
+const GRIP: Grip = Grip {
+    stiffness: 1.0 / 0.0045,
+    strongest: 5.0,
+};
+/// The page takes two steps for each picture.
+const STEP: f64 = 1.0 / 120.0;
+
 /// The smallest stretch of all triangles. Below 0.577, this material gives way when it is pushed.
 fn smallest_stretch(bar: &Bar) -> f64 {
     states(bar)
@@ -249,6 +257,92 @@ fn no_setting_of_the_page_crushes_a_triangle() {
             good(&bar);
         }
     }
+}
+
+#[test]
+fn a_held_bar_comes_to_rest_and_the_spring_of_the_hand_fits() {
+    for (rows, young) in [(2, 1e6), (4, 1e6), (8, 1e6), (4, 3e6), (4, 1e7)] {
+        // Below, above, next to the bar, and far away, where the hand pulls as hard as it can.
+        for place in [[0.2, -0.07], [0.2, 0.03], [0.24, 0.0], [0.1, 0.12]] {
+            let mut bar = bar(rows, young, 0.4);
+            let hold = |bar: &mut Bar| {
+                bar.hold_towards(place, GRIP, STEP).unwrap();
+                // A wrong derivative of the force would cost Newton's method many more rounds.
+                assert!(bar.solid.step(STEP).unwrap() <= 5);
+                bar.tip()
+            };
+            for _ in 0..264 {
+                hold(&mut bar);
+            }
+            let rest = bar.tip();
+            for _ in 0..60 {
+                let now = hold(&mut bar);
+                let moved = (now[0] - rest[0]).hypot(now[1] - rest[1]);
+                assert!(moved < 1e-5, "{rows} rows, {young} Pa, {place:?}: {moved}");
+            }
+
+            let force = bar.force();
+            let way = [place[0] - rest[0], place[1] - rest[1]];
+            let length = way[0].hypot(way[1]);
+            let size = (GRIP.stiffness * length).min(GRIP.strongest);
+            for axis in 0..2 {
+                assert!((force[axis] - size * way[axis] / length).abs() < 0.005);
+            }
+
+            // The same force without a hand bends the bar as far, so letting go of the pointer
+            // while the force stays changes nothing.
+            bar.pull(force);
+            assert_eq!(bar.force(), force);
+            bar.solid.settle().unwrap();
+            let without = bar.tip();
+            assert!((without[0] - rest[0]).hypot(without[1] - rest[1]) < 1e-5);
+        }
+    }
+}
+
+#[test]
+fn a_hand_takes_over_softly_and_never_crushes_the_bar() {
+    // It starts where it pulls with the force that was there before.
+    let mut swung = bar(4, 1e6, 0.4);
+    swung.pull([1.0, -2.0]);
+    swung.solid.settle().unwrap();
+    let tip = swung.tip();
+    let place = [0, 1].map(|k| tip[k] + [1.0, -2.0][k] / GRIP.stiffness);
+    for _ in 0..30 {
+        swung.hold_towards(place, GRIP, STEP).unwrap();
+        swung.solid.step(STEP).unwrap();
+        assert!((swung.tip()[1] - tip[1]).abs() < 1e-6);
+    }
+    assert!((swung.force()[1] + 2.0).abs() < 1e-3);
+
+    // The pointer jumps up and down, and then anywhere, as often as it hurts the most.
+    for (rows, steps) in [(2, 900), (4, 500), (8, 120)] {
+        for every in [9, 18, 60] {
+            let mut bar = bar(rows, 1e6, 0.49);
+            let mut random = Pcg32::new(every);
+            let mut place = [0.2, -0.14];
+            for k in 0..steps {
+                if k % every == 0 {
+                    place = if k < steps / 2 {
+                        [0.25 - place[0], -place[1]]
+                    } else {
+                        [0.28 * random.unit() - 0.03, 0.28 * random.unit() - 0.14]
+                    };
+                }
+                bar.hold_towards(place, GRIP, STEP).unwrap();
+                bar.solid.step(STEP).unwrap();
+                let least = smallest_stretch(&bar);
+                assert!(least > 0.7, "{rows} rows, every {every} steps: {least}");
+            }
+        }
+    }
+
+    let weak = Grip {
+        strongest: 0.0,
+        ..GRIP
+    };
+    let refused = swung.hold_towards(place, weak, STEP);
+    assert!(matches!(refused, Err(FemError::Impossible(_))));
 }
 
 #[test]

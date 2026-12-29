@@ -105,15 +105,13 @@ export function mount(root, { FemBar }) {
     reach: 30,
     move: (place) => (hand = place),
   }]);
-  /** The arrow is like a short spring between the end of the bar and the pointer. */
-  function follow() {
-    if (!view.busy || !hand) return void (hand = null);
-    const tip = model.tip();
-    const [fx, fy] = [(hand[0] - tip[0]) / ARROW, (hand[1] - tip[1]) / ARROW];
-    const less = Math.min(1, MOST / Math.hypot(fx, fy));
-    out.value = less * fx;
-    down.value = -less * fy;
-    wake();
+  /** One step for a picture. The arrow is a short spring between the end of the bar and the pointer. */
+  function step() {
+    if (!hand) return model.advance(out.value, -down.value, FRAME, STEPS);
+    const rounds = model.drag(hand[0], hand[1], 1 / ARROW, MOST, FRAME, STEPS);
+    const [fx, fy] = model.force();
+    [out.value, down.value] = [fx, -fy];
+    return rounds;
   }
   canvas.addEventListener("pointerdown", (event) => {
     if (view.busy) return;
@@ -222,7 +220,8 @@ export function mount(root, { FemBar }) {
   return {
     redraw: () => (dirty = true),
     frame(dt) {
-      follow();
+      if (!view.busy) hand = null;
+      else if (hand) wake();
       // One picture of the simulation for each 1/60 s, also on a screen that is faster or slower.
       spare = Math.min(spare + dt, 2 * FRAME);
       const count = Math.round(spare / FRAME);
@@ -231,7 +230,7 @@ export function mount(root, { FemBar }) {
         const before = model.tip();
         let rounds = 0;
         watch.run(() => {
-          for (let i = 0; i < count; i++) rounds = model.advance(out.value, -down.value, FRAME, STEPS) / STEPS;
+          for (let i = 0; i < count; i++) rounds = step() / STEPS;
         });
         const after = model.tip();
         const still = Math.hypot(after[0] - before[0], after[1] - before[1]) < 1e-6;

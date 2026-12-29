@@ -2,6 +2,7 @@
 
 mod cellular;
 mod cloth;
+mod damping;
 mod flip;
 mod flip3;
 mod fluid;

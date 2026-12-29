@@ -42,6 +42,7 @@ mathlib/wasm-demo/pkg/
 !mathlib/wasm-demo/index.html
 !website/geometry-index.html
 !website/index.html
+!website/moved.html
 # Demo shell files (HTML/CSS/JS) so website-build in CI can copy them into website/
 !mathlib/demo/wasm-demo/**/*.html
 !mathlib/demo/wasm-demo/**/*.css
@@ -159,6 +160,8 @@ dist/
 !demos/wasm-demo/**/*.html
 /demos/wasm-demo/pkg/
 /website/demos/
+# Forwards from the old addresses of these pages
+/website/learn/
 
 # Editor: keep the pages, ignore the generated WASM bundle
 !editor/wasm-demo/**/*.html
