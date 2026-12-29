@@ -8,9 +8,10 @@ demos({
   'routing-news': 'routing',
   tcp: 'tcp',
   'tcp-sharing': 'tcp',
-  'udp-stream': 'p2p-udp',
-  'nat-punch': 'p2p-udp',
-  'p2p-dht': 'p2p-udp',
+  'udp-stream': 'udp',
+  'nat-punch': 'udp',
+  'p2p-dht': 'p2p',
+  torrent: 'torrent',
 });
 
 /** Stops the player at a step, or at the last one. */
@@ -129,15 +130,19 @@ test('tcp-sharing: two equal senders share fairly, and a distant one gets less',
   expect(number(await read('fairness').textContent())).toBeLessThan(0.95);
 });
 
-test('p2p-udp: NAT rules, UDP vs TCP, and Kademlia DHT work', async ({ page }) => {
-  const nat = await openDemo(page, 'p2p-udp', 'nat-punch');
+test('udp and p2p: NAT rules, Kademlia DHT, and BitTorrent swarm work', async ({ page }) => {
+  const nat = await openDemo(page, 'udp', 'nat-punch');
   await expect(nat.read('path')).toHaveText('Direct P2P (UDP)');
   await nat.demo.getByRole('group', { name: 'Peer A NAT' }).getByRole('button', { name: 'Symmetric' }).click();
   await nat.demo.getByRole('group', { name: 'Peer B NAT' }).getByRole('button', { name: 'Symmetric' }).click();
   await expect(nat.read('path')).toHaveText('Relayed via TURN');
 
-  const dht = await openDemo(page, 'p2p-udp', 'p2p-dht');
+  const dht = await openDemo(page, 'p2p', 'p2p-dht');
   await expect(dht.read('metric2')).toHaveText('Exact match');
   await dht.demo.getByRole('button', { name: 'Gossip' }).click();
   await expect(dht.read('metric2')).toContainText('peers');
+
+  const tor = await openDemo(page, 'torrent', 'torrent');
+  await tor.demo.getByRole('button', { name: 'Inject corrupt piece' }).click();
+  await expect.poll(async () => number(await tor.read('dropped').textContent())).toBeGreaterThanOrEqual(1);
 });

@@ -11,6 +11,7 @@ pub mod compression;
 pub mod hash_table;
 pub mod hashing;
 pub mod morton;
+pub mod multigrid_broadphase;
 pub mod search_tree;
 pub mod sorting;
 pub mod string_search;

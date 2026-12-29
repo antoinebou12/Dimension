@@ -134,6 +134,7 @@
     <p>Which things touch, and where?</p>
     <ul class="boxes" role="list">
       <li><a href="demos/bvh/" class="box"><img src="pictures/bvh.webp" alt="" width="320" height="180" loading="lazy"><strong>Boxes in a tree</strong><span>BVH: skip most of the tests</span></a></li>
+      <li><a href="demos/multigrid/" class="box"><img src="pictures/multigrid.webp" alt="" width="320" height="180" loading="lazy"><strong>Multigrid broadphase</strong><span>Hierarchical grids vs BVH</span></a></li>
       <li><a href="demos/kdop/" class="box"><img src="pictures/kdop.webp" alt="" width="320" height="180" loading="lazy"><strong>Tighter bounds</strong><span>k-DOP, ball and turned box</span></a></li>
       <li><a href="demos/sat/" class="box"><img src="pictures/sat.webp" alt="" width="320" height="180" loading="lazy"><strong>Separating axes</strong><span>SAT for two boxes</span></a></li>
       <li><a href="demos/gjk/" class="box"><img src="pictures/gjk.webp" alt="" width="320" height="180" loading="lazy"><strong>GJK and EPA</strong><span>Distance and depth</span></a></li>
@@ -319,6 +320,7 @@
       <li><a href="demos/informed-trees/" class="box"><img src="pictures/informed-trees.webp" alt="" width="320" height="180" loading="lazy"><strong>Trees in an ellipse</strong><span>RRT*: a way without a grid</span></a></li>
       <li><a href="demos/spanning-tree/" class="box"><img src="pictures/spanning-tree.webp" alt="" width="320" height="180" loading="lazy"><strong>The cheapest net</strong><span>Kruskal, Prim and a maze</span></a></li>
       <li><a href="demos/max-flow/" class="box"><img src="pictures/max-flow.webp" alt="" width="320" height="180" loading="lazy"><strong>Flow and bottlenecks</strong><span>What holds up the whole net</span></a></li>
+      <li><a href="demos/dag/" class="box"><img src="pictures/dag.webp" alt="" width="320" height="180" loading="lazy"><strong>DAG &amp; critical path</strong><span>Topological order, slack and cycles</span></a></li>
       <li><a href="demos/components/" class="box"><img src="pictures/components.webp" alt="" width="320" height="180" loading="lazy"><strong>One-way streets and plans</strong><span>Can you get back? What comes first?</span></a></li>
       <li><a href="demos/communities/" class="box"><img src="pictures/communities.webp" alt="" width="320" height="180" loading="lazy"><strong>Groups of friends</strong><span>Louvain: who belongs together</span></a></li>
     </ul>
@@ -347,7 +349,9 @@
       <li><a href="demos/packets/" class="box"><img src="pictures/packets.webp" alt="" width="320" height="180" loading="lazy"><strong>Packets</strong><span>What really goes over the cable</span></a></li>
       <li><a href="demos/routing/" class="box"><img src="pictures/routing.webp" alt="" width="320" height="180" loading="lazy"><strong>Routing</strong><span>How a packet finds its way</span></a></li>
       <li><a href="demos/tcp/" class="box"><img src="pictures/tcp.webp" alt="" width="320" height="180" loading="lazy"><strong>TCP</strong><span>Reliable data over unreliable networks</span></a></li>
-      <li><a href="demos/p2p-udp/" class="box"><img src="pictures/p2p-udp.webp" alt="" width="320" height="180" loading="lazy"><strong>UDP and peer-to-peer</strong><span>Datagrams, hole punching, DHT and gossip</span></a></li>
+      <li><a href="demos/udp/" class="box"><img src="pictures/udp.webp" alt="" width="320" height="180" loading="lazy"><strong>UDP &amp; NAT traversal</strong><span>Datagrams, STUN and hole punching</span></a></li>
+      <li><a href="demos/p2p/" class="box"><img src="pictures/p2p.webp" alt="" width="320" height="180" loading="lazy"><strong>Peer-to-peer &amp; DHT</strong><span>Kademlia XOR routing and gossip</span></a></li>
+      <li><a href="demos/torrent/" class="box"><img src="pictures/torrent.webp" alt="" width="320" height="180" loading="lazy"><strong>BitTorrent swarm</strong><span>Rarest-first, tit-for-tat and hashes</span></a></li>
       <li><a href="demos/sha256/" class="box"><img src="pictures/sha256.webp" alt="" width="320" height="180" loading="lazy"><strong>SHA-256</strong><span>A short fingerprint for any data</span></a></li>
       <li><a href="demos/blockchain/" class="box"><img src="pictures/blockchain.webp" alt="" width="320" height="180" loading="lazy"><strong>Blockchain</strong><span>Why nobody can change old blocks</span></a></li>
       <li><a href="demos/raft/" class="box"><img src="pictures/raft.webp" alt="" width="320" height="180" loading="lazy"><strong>Raft</strong><span>Five computers agree on one list</span></a></li>
@@ -364,6 +368,7 @@
       <li><a href="mathlib/ml/#sec-pca" class="box"><img src="pictures/ml-pca.webp" alt="" width="320" height="180" loading="lazy"><strong>PCA</strong><span>The directions that matter</span></a></li>
       <li><a href="mathlib/ml/#sec-svm" class="box"><img src="pictures/ml-svm.webp" alt="" width="320" height="180" loading="lazy"><strong>SVM</strong><span>The widest gap between two groups</span></a></li>
       <li><a href="mathlib/recommendation/" class="box"><img src="pictures/recommendation.webp" alt="" width="320" height="180" loading="lazy"><strong>Similar texts</strong><span>Text as points in 3D</span></a></li>
+      <li><a href="demos/rag/" class="box"><img src="pictures/rag.webp" alt="" width="320" height="180" loading="lazy"><strong>RAG &amp; recommenders</strong><span>Zero-dep BM25 + cosine and CF</span></a></li>
       <li><a href="demos/q-learning/" class="box"><img src="pictures/q-learning.webp" alt="" width="320" height="180" loading="lazy"><strong>Q-learning</strong><span>Learn from nothing but reward</span></a></li>
       <li><a href="demos/policy-gradient/" class="box"><img src="pictures/policy-gradient.webp" alt="" width="320" height="180" loading="lazy"><strong>Policy gradient</strong><span>A network learns to balance</span></a></li>
     </ul>
@@ -490,6 +495,7 @@
       <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>Terrain from noise</span></a></li>
       <li><a href="demos/wave-collapse/" class="box"><img src="pictures/wave-collapse.webp" alt="" width="320" height="180" loading="lazy"><strong>Wave function collapse</strong><span>Tiles that fit fill a map</span></a></li>
       <li><a href="demos/dithering/" class="box"><img src="pictures/dithering.webp" alt="" width="320" height="180" loading="lazy"><strong>Dithering &amp; IGN</strong><span>Bayer, error diffusion, blue noise and IGN</span></a></li>
+      <li><a href="demos/fft-image/" class="box"><img src="pictures/fft-image.webp" alt="" width="320" height="180" loading="lazy"><strong>2D FFT on images</strong><span>Spectrum masking and notch denoising</span></a></li>
     </ul>
   </section>
 

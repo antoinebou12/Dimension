@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { demos, drawn, number, openDemo, set, snapshot } from '../pages';
 
-demos({ filters: 'filters', 'filters-response': 'filters' });
+demos({ filters: 'filters', 'filters-response': 'filters', 'sound-wavelet': 'filters' });
 
 test('filters: above half of the rate, you hear a slower tone', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'filters');
@@ -74,4 +74,13 @@ test('filters: plays the sound only after a click', async ({ page }) => {
   expect(await sounds()).toBe(0);
   await demo.getByRole('button', { name: 'Listen after' }).click();
   expect(await sounds()).toBe(1);
+});
+
+test('sound-wavelet: rock riff scalogram and Haar denoising work', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'filters', 'sound-wavelet');
+  await drawn(page);
+  await expect(read('gain')).toContainText('dB');
+  await demo.getByRole('button', { name: 'Kick & hat' }).click();
+  await drawn(page);
+  await expect(read('snrOut')).toContainText('dB');
 });

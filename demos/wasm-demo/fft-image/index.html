@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Images: 2D FFT frequency filtering</title>
+  <meta name="description" content="Pure-Rust radix-2 Cooley-Tukey 2D FFT and inverse FFT on images: visualize centered log-magnitude spectra and apply low-pass, high-pass, band-pass, and notch filters.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Images: 2D FFT frequency filtering</h1>
+  <p class="subtitle">How do you erase periodic stripe noise without blurring the real edges? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Spatial frequencies</div>
+    <h2><span class="badge">1</span> Original, shifted 2D spectrum, and inverse FFT</h2>
+    <p>Applying a 1D radix-2 Cooley-Tukey FFT to every row and then every column decomposes a 64x64 image into 2D sine waves. Shifting DC to the center lets you mask regions in red and invert cleanly back to pixels.</p>
+    <div class="demo" data-demo="fft-image"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::fft2d</code> provides <code>fft1d</code>, <code>fft2d</code>, <code>fftshift</code>, and <code>filter_image_2d</code> with zero external dependencies.</p>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

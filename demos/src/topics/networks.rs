@@ -10,7 +10,9 @@ use algorithms::networks::packets::{
 };
 use algorithms::networks::routing::{Prefix, RoutingTable, format_address, parse_address};
 use algorithms::networks::tcp::{self, Cause, Fate, Flow, Link, SECOND, Simulation};
+use algorithms::networks::torrent::{PiecePolicy, TorrentSwarm};
 use algorithms::networks::udp::{self, NatKind, UdpLink};
+use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
 
 fn text(error: impl std::fmt::Display) -> String {
@@ -584,4 +586,106 @@ pub fn p2p_gossip(peer_count: u32, fanout: u32, loss_pct: f64, seed: u32) -> Vec
         out.push(v as f64);
     }
     out
+}
+
+/// Interactive BitTorrent swarm simulator wrapper.
+#[wasm_bindgen]
+pub struct TorrentLab {
+    swarm: TorrentSwarm,
+}
+
+#[wasm_bindgen]
+impl TorrentLab {
+    /// Creates a new BitTorrent swarm (`policy`: `"rarest"` or `"sequential"`).
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(peers: usize, pieces: usize, policy: &str) -> Self {
+        let pol = if policy == "sequential" {
+            PiecePolicy::Sequential
+        } else {
+            PiecePolicy::RarestFirst
+        };
+        Self {
+            swarm: TorrentSwarm::new(peers, pieces, pol),
+        }
+    }
+
+    /// Resets the swarm with a chosen piece-selection policy.
+    pub fn reset(&mut self, policy: &str) {
+        let pol = if policy == "sequential" {
+            PiecePolicy::Sequential
+        } else {
+            PiecePolicy::RarestFirst
+        };
+        self.swarm = TorrentSwarm::new(self.swarm.peers.len(), self.swarm.piece_count, pol);
+    }
+
+    /// Injects a corrupt chunk on the next round so hash checking drops it.
+    #[wasm_bindgen(js_name = injectCorrupt)]
+    pub fn inject_corrupt(&mut self) {
+        self.swarm.inject_corrupt();
+    }
+
+    /// Advances one BitTorrent unchoke + piece exchange round.
+    pub fn step(&mut self) {
+        self.swarm.step();
+    }
+
+    /// Returns peer bitfields, availability histogram, transfers, and stats as JSON.
+    #[wasm_bindgen(js_name = stateJson)]
+    #[must_use]
+    pub fn state_json(&self) -> String {
+        let avail = self.swarm.availability();
+        let mut out = String::with_capacity(4096);
+        let _ = write!(
+            out,
+            "{{\"round\":{},\"progress\":{:.1},\"valid\":{},\"dropped\":{},\"pieces\":{},\"avail\":[",
+            self.swarm.round,
+            self.swarm.progress() * 100.0,
+            self.swarm.valid_transfers,
+            self.swarm.dropped_corrupt,
+            self.swarm.piece_count,
+        );
+        for (i, &c) in avail.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{c}");
+        }
+        out.push_str("],\"peers\":[");
+        for (i, p) in self.swarm.peers.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"id\":{},\"rej\":{},\"bits\":[",
+                p.id, p.rejected_count
+            );
+            for (k, &has) in p.pieces.iter().enumerate() {
+                if k > 0 {
+                    out.push(',');
+                }
+                let code = if p.hash_rejected[k] { 2 } else { u8::from(has) };
+                let _ = write!(out, "{code}");
+            }
+            out.push_str("]}");
+        }
+        out.push_str("],\"transfers\":[");
+        for (i, tr) in self.swarm.last_transfers.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "[{},{},{},{}]",
+                tr.from,
+                tr.to,
+                tr.piece,
+                u8::from(tr.valid)
+            );
+        }
+        out.push_str("]}");
+        out
+    }
 }

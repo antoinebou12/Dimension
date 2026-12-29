@@ -7,6 +7,7 @@ mod images {
     mod dithering;
     mod edges;
     mod erosion;
+    mod fft2d;
     mod filters;
     mod jpeg;
     mod noise;

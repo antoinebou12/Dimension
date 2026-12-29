@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { demos, number, openDemo, set } from '../pages';
 
-demos({ genetic: 'genetic', 'genetic-birth': 'genetic' });
+demos({ genetic: 'genetic', 'genetic-birth': 'genetic', 'genetic-steering': 'genetic' });
 
 test('genetic: the population comes close to the best backpack', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'genetic', 'genetic');
@@ -39,4 +39,10 @@ test('genetic-birth: the steps lead to a child', async ({ page }) => {
   await expect(demo).toContainText('flipped by chance');
   await set(step, '3');
   await expect(read('child')).toHaveText(/value \d+|\d+ too heavy/);
+});
+
+test('genetic-steering: evolves agents across generations', async ({ page }) => {
+  const { read } = await openDemo(page, 'genetic', 'genetic-steering');
+  await expect.poll(async () => number(await read('gen').textContent()), { timeout: 10_000 }).toBeGreaterThanOrEqual(5);
+  await expect(read('reached')).toContainText('/ 48');
 });

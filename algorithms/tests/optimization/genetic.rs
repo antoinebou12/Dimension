@@ -1,4 +1,4 @@
-use algorithms::optimization::genetic::{Backpack, Item, Mixing, Population, Rules};
+use algorithms::optimization::genetic::{Backpack, Item, Mixing, Population, Rules, SteeringGa};
 use algorithms::statistic::Pcg32;
 
 fn backpack(count: usize, seed: u64) -> Backpack {
@@ -178,4 +178,20 @@ fn every_length_works() {
             assert!(large.best().bits.count_ones() <= bits);
         }
     }
+}
+
+#[test]
+fn steering_ga_improves_fitness_and_reaches_target() {
+    let mut ga = SteeringGa::new(7);
+    let initial = ga.agents[0].fitness;
+    for _ in 0..45 {
+        ga.step_generation();
+    }
+    assert!(ga.agents[0].fitness > initial);
+    assert!(
+        ga.reached_count() > 0,
+        "at least one agent should reach target"
+    );
+    assert_eq!(ga.best_history.len(), 45);
+    assert!(ga.mean_fitness().is_finite());
 }

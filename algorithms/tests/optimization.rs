@@ -6,6 +6,7 @@ mod optimization {
     mod arbitrage;
     mod conjugate_gradient;
     mod descent;
+    mod games;
     mod genetic;
     mod kelly;
     mod minimax;

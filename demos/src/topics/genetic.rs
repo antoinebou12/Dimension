@@ -1,7 +1,8 @@
 //! Bindings of `algorithms::optimization::genetic` for the page about genetic algorithms.
 
-use algorithms::optimization::genetic::{Backpack, Item, Mixing, Population, Rules};
+use algorithms::optimization::genetic::{Backpack, Item, Mixing, Population, Rules, SteeringGa};
 use algorithms::statistic::Pcg32;
+use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
 
 /// Most members of a population on the page.
@@ -181,6 +182,94 @@ pub fn hits(
         population.best().score >= goal
     };
     Ok((0..runs.min(1000)).filter(|&run| hit(run)).count() as u32)
+}
+
+/// Interactive genetic algorithm evolving 48 agents around obstacles to a clickable target.
+#[wasm_bindgen]
+pub struct SteeringGaLab {
+    ga: SteeringGa,
+}
+
+#[wasm_bindgen]
+impl SteeringGaLab {
+    /// Creates a new steering arena.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(seed: u32) -> Self {
+        Self {
+            ga: SteeringGa::new(seed.into()),
+        }
+    }
+
+    /// Moves the target circle to normalized `(x, y)` inside `[0, 1]^2`.
+    #[wasm_bindgen(js_name = setTarget)]
+    pub fn set_target(&mut self, x: f64, y: f64) {
+        self.ga.set_target(x, y);
+    }
+
+    /// Sets mutation probability in `[0, 1]`.
+    #[wasm_bindgen(js_name = setMutation)]
+    pub fn set_mutation(&mut self, rate: f64) {
+        self.ga.mutation_rate = rate.clamp(0.0, 0.6);
+    }
+
+    /// Resets the population with a new seed.
+    pub fn reset(&mut self, seed: u32) {
+        self.ga = SteeringGa::new(seed.into());
+    }
+
+    /// Advances `steps` evolutionary generations.
+    #[wasm_bindgen(js_name = stepGenerations)]
+    pub fn step_generations(&mut self, steps: u32) {
+        for _ in 0..steps.clamp(1, 20) {
+            self.ga.step_generation();
+        }
+    }
+
+    /// Returns obstacles, target, best/mean fitness, reached count, and agent paths as JSON.
+    #[wasm_bindgen(js_name = stateJson)]
+    #[must_use]
+    pub fn state_json(&self) -> String {
+        let mut out = String::with_capacity(8192);
+        let _ = write!(
+            out,
+            "{{\"gen\":{},\"reached\":{},\"best\":{:.2},\"mean\":{:.2},\"start\":[{:.3},{:.3}],\"target\":[{:.3},{:.3}],\"obs\":[",
+            self.ga.generation,
+            self.ga.reached_count(),
+            self.ga.agents[0].fitness,
+            self.ga.mean_fitness(),
+            self.ga.start[0],
+            self.ga.start[1],
+            self.ga.target[0],
+            self.ga.target[1],
+        );
+        for (i, o) in self.ga.obstacles.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "[{:.3},{:.3},{:.3}]", o.pos[0], o.pos[1], o.radius);
+        }
+        out.push_str("],\"paths\":[");
+        for (i, a) in self.ga.agents.iter().take(24).enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"ok\":{},\"crash\":{},\"pts\":[",
+                a.reached, a.crashed
+            );
+            for (j, p) in a.path.iter().enumerate() {
+                if j > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "[{:.3},{:.3}]", p[0], p[1]);
+            }
+            out.push_str("]}");
+        }
+        out.push_str("]}");
+        out
+    }
 }
 
 #[cfg(test)]

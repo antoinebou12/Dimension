@@ -6,4 +6,5 @@ mod learning {
     mod network;
     mod policy_gradient;
     mod q_learning;
+    mod rag;
 }

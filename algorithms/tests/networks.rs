@@ -6,5 +6,6 @@ mod networks {
     mod routing;
     mod routing_protocols;
     mod tcp;
+    mod torrent;
     mod udp_p2p;
 }

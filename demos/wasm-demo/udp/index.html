@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: UDP datagrams and NAT traversal</title>
+  <meta name="description" content="Compare UDP datagrams against TCP head-of-line blocking and step through STUN/TURN NAT hole punching.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: UDP datagrams and NAT traversal</h1>
+  <p class="subtitle">Why do real-time games and voice apps pick UDP over TCP? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Datagrams</div>
+    <h2><span class="badge">1</span> UDP vs TCP head-of-line blocking</h2>
+    <p><dfn>UDP</dfn> sends each message as an independent datagram: no handshake, no ordering, and no automatic retry. If packet 4 vanishes, packets 5, 6, and 7 still arrive right on time. <dfn>TCP</dfn> guarantees order, so one missing segment stalls every newer segment behind it until the retry comes back.</p>
+    <div class="demo" data-demo="udp-stream"></div>
+  </section>
+
+  <section id="nat" class="section graph-section">
+    <div class="section-title">Getting through routers</div>
+    <h2><span class="badge">2</span> NAT hole punching (STUN and TURN)</h2>
+    <p>Home routers hide local devices behind one public IP address and drop unsolicited incoming UDP packets. Both peers query a <dfn>STUN</dfn> server, trade mapped addresses, and fire UDP packets simultaneously. Try setting both peers to <b>Symmetric NAT</b> to see fallback to a <dfn>TURN</dfn> relay.</p>
+    <div class="demo" data-demo="nat-punch"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::networks::udp</code> with <code>simulate_udp_vs_tcp</code>, <code>NatKind</code>, and <code>hole_punch</code>. For peer-to-peer routing and swarming, see <a href="../p2p/">Peer-to-peer overlays</a> and <a href="../torrent/">BitTorrent</a>.</p>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
