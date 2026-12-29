@@ -1,8 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import * as folder from './folder.cjs';
 
 // All tests use the whole website, served from the source folders. One project per part of it:
 // `--project=demos` runs tests/demos.spec.ts.
-const PORT = 3104;
+const PORT = Number(process.env.E2E_PORT) || folder.PORT;
 const PARTS = ['dimension', 'demos', 'editor', 'mathlib', 'pointsetregistration'];
 // These draw with WebGPU. Without a graphics card, Playwright's Chromium can only check that the
 // page says so. `BROWSER_CHANNEL=msedge` (or `chrome`) uses the browser of this computer, which draws.
@@ -48,7 +49,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `node serve.mjs site ${PORT}`,
-    port: PORT,
+    // A server that is already running is only used if it serves this folder.
+    url: `http://localhost:${PORT}${folder.SIGN}`,
     reuseExistingServer: !process.env.CI,
   },
 });

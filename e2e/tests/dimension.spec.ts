@@ -147,12 +147,12 @@ test('every picture loads', async ({ page }) => {
   await page.goto('/');
   const pictures = page.locator('.box img');
   expect(await pictures.count()).toBe(Object.values(TOPICS).reduce((a, b) => a + b));
-  for (const picture of await pictures.all()) {
-    await picture.scrollIntoViewIfNeeded();
-    await expect
-      .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: (await picture.getAttribute('src'))! })
-      .toBeGreaterThan(0);
-  }
+  // They only load when they come into view. All at once is much faster than scrolling to each one.
+  const broken = await pictures.evaluateAll((all) => Promise.all((all as HTMLImageElement[]).map(async (img) => {
+    img.loading = 'eager';
+    return img.decode().then(() => '', () => img.getAttribute('src'));
+  })));
+  expect(broken.filter(Boolean)).toEqual([]);
 });
 
 test('the dark mode button works and stays on', async ({ page }) => {
