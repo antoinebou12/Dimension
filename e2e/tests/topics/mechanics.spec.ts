@@ -7,6 +7,7 @@ demos({
   integrators: 'integrators',
   'integrators-phase': 'integrators',
   'integrators-comet': 'integrators',
+  'integrators-bdf2': 'integrators',
 });
 
 test('truss: the supports share the weight', async ({ page }) => {
@@ -81,4 +82,13 @@ test('integrators-comet: fitting steps bring the comet back', async ({ page }) =
   const before = number(await read('count').textContent());
   await set(demo.getByLabel('Allowed error per step'), '-4');
   expect(number(await read('count').textContent())).toBeLessThan(before);
+});
+
+test('integrators-bdf2: explicit solvers explode while BDF2 stays accurate', async ({ page }) => {
+  const { read } = await openDemo(page, 'integrators', 'integrators-bdf2');
+  await expect(read('euler')).toHaveText('Exploded');
+  await expect(read('rk4')).toHaveText('Exploded');
+  const bdf1 = number(await read('bdf1').textContent());
+  const bdf2 = number(await read('bdf2').textContent());
+  expect(bdf2).toBeLessThan(bdf1);
 });

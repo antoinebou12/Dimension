@@ -4,6 +4,7 @@ import { demos, drawn, number, openDemo, set } from '../pages';
 demos({
   'contact-clustering': 'contact-clustering',
   'contact-reduction': 'contact-reduction',
+  'contact-reduction-sim': 'contact-reduction',
   islands: 'islands',
 });
 
@@ -39,4 +40,25 @@ test('islands: static-floor merge bug collapses independent stacks into one isla
   await page.waitForTimeout(250);
   const merged = number(await read('islands').textContent());
   expect(merged).toBe(1);
+});
+
+test('contact-reduction-sim: runs live with <= 4 reduced rows vs >= 12 raw rows', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'contact-reduction', 'contact-reduction-sim');
+  await expect.poll(async () => number(await read('raw').textContent()), { timeout: 10_000 }).toBeGreaterThanOrEqual(12);
+  const redRows = number(await read('reduced').textContent());
+  expect(redRows).toBeLessThanOrEqual(4);
+  expect(number(await read('saved').textContent())).toBeGreaterThan(60);
+  await demo.getByRole('button', { name: 'Ramp slide' }).click();
+  await drawn(page);
+  await expect(read('saved')).toContainText('%');
+});
+
+test('islands: switches layouts to domino wave and towers', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'islands');
+  await demo.getByRole('button', { name: 'Domino wave' }).click();
+  await drawn(page);
+  expect(number(await read('islands').textContent())).toBe(5);
+  await demo.getByRole('button', { name: '4 towers' }).click();
+  await drawn(page);
+  expect(number(await read('islands').textContent())).toBe(4);
 });

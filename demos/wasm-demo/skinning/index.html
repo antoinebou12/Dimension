@@ -72,15 +72,24 @@
     </ol>
   </section>
 
+  <section id="methods" class="section graph-section">
+    <div class="section-title">New quaternion methods</div>
+    <h2><span class="badge">5</span> LBS, DQS, Spherical Blend and Bulge-Free DQS</h2>
+    <p>Dual quaternions fix the candy-wrapper collapse under twist, but inflate the outside of a sharply bent elbow. <strong>Spherical Blend Skinning (SBS)</strong> separates SLERP rotation around a joint center from linear center translation. <strong>Bulge-Free DQS</strong> keeps DQS twist preservation while clamping outward elbow radius bloat back toward the rest distance.</p>
+    <div class="demo" data-demo="skinning-methods"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">Compare</div>
-    <h2><span class="badge">5</span> Which one for what?</h2>
+    <h2><span class="badge">6</span> Which one for what?</h2>
     <div class="scroll-x">
       <table class="rows">
         <thead><tr><th>Way</th><th>Good</th><th>Bad</th><th>Used for</th></tr></thead>
         <tbody>
           <tr><th scope="row">Linear blending</th><td>a few multiplications for each point</td><td>thin elbows, and candy paper when twisted</td><td>most games</td></tr>
           <tr><th scope="row">Dual quaternions</th><td>keeps the distance to the joint</td><td>the outside of a bent joint bulges too much</td><td>shoulders and wrists</td></tr>
+          <tr><th scope="row">Spherical blend (SBS)</th><td>exact SLERP turn around joint pivot</td><td>requires choosing a joint rotation center</td><td>rigid-like character rigs</td></tr>
+          <tr><th scope="row">Bulge-free DQS</th><td>no twist pinch and reduced elbow bulge</td><td>extra bone-axis distance lookup per vertex</td><td>realtime stylized characters</td></tr>
           <tr><th scope="row">Flesh with mass</th><td>keeps its volume, swings, and touches itself</td><td>some hundred times more work</td><td>films, medicine, large animals</td></tr>
         </tbody>
       </table>
@@ -89,7 +98,7 @@
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">6</span> Good to know</h2>
+    <h2><span class="badge">7</span> Good to know</h2>
     <div class="columns">
       <div>
         <h3>Where the shares come from</h3>

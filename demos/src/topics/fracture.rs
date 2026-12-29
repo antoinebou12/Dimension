@@ -10,6 +10,8 @@ fn parse_mode(name: &str) -> Result<LoadMode, String> {
         "shear" => Ok(LoadMode::SidewaysShear),
         "bend" => Ok(LoadMode::ThreePointBend),
         "pull" => Ok(LoadMode::TensilePull),
+        "notched" => Ok(LoadMode::NotchedPlate),
+        "shatter" => Ok(LoadMode::ShatterDrop),
         _ => Err(format!("unknown load mode: {name}")),
     }
 }
@@ -44,6 +46,11 @@ impl FractureSim {
     #[wasm_bindgen(js_name = setDuctility)]
     pub fn set_ductility(&mut self, value: f64) {
         self.world.ductility = value.clamp(0.0, 1.0);
+    }
+
+    /// Applies an interactive localized impact near `(x, y)` in world coordinates.
+    pub fn strike(&mut self, x: f64, y: f64, vx: f64, vy: f64) {
+        self.world.strike(x, y, vx, vy);
     }
 
     /// Advances the simulation by `dt` seconds.

@@ -2,6 +2,7 @@
 
 pub mod blue_noise;
 pub mod curl_noise;
+pub mod dithering;
 pub mod edges;
 pub mod erosion;
 pub mod filters;

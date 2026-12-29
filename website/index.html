@@ -163,7 +163,7 @@
       <li><a href="demos/adhesion/" class="box"><img src="pictures/adhesion.webp" alt="" width="320" height="180" loading="lazy"><strong>Adhesion</strong><span>Why tape peels from one corner</span></a></li>
       <li><a href="demos/wear/" class="box"><img src="pictures/wear.webp" alt="" width="320" height="180" loading="lazy"><strong>Wear</strong><span>Chalk gets shorter, the board white</span></a></li>
       <li><a href="demos/truss/" class="box"><img src="pictures/truss.webp" alt="" width="320" height="180" loading="lazy"><strong>Forces in bridges</strong><span>Pulled and pushed bars</span></a></li>
-      <li><a href="demos/integrators/" class="box"><img src="pictures/integrators.webp" alt="" width="320" height="180" loading="lazy"><strong>Steps of time</strong><span>Euler, leapfrog and Runge-Kutta</span></a></li>
+      <li><a href="demos/integrators/" class="box"><img src="pictures/integrators.webp" alt="" width="320" height="180" loading="lazy"><strong>Steps of time</strong><span>Euler, leapfrog, RK4 and BDF2</span></a></li>
       <li><a href="demos/orbits/" class="box"><img src="pictures/orbits.webp" alt="" width="320" height="180" loading="lazy"><strong>Orbits</strong><span>Throw planets and fly to Mars</span></a></li>
       <li><a href="demos/stability/" class="box"><img src="pictures/stability.webp" alt="" width="320" height="180" loading="lazy"><strong>Stable steps</strong><span>Why simulations explode</span></a></li>
       <li><a href="demos/springs/" class="box"><img src="pictures/springs.webp" alt="" width="320" height="180" loading="lazy"><strong>Springs</strong><span>Why stiff springs explode</span></a></li>
@@ -232,7 +232,7 @@
     <h2 id="skinning-title"><span data-icon="skinning"></span>Skinning</h2>
     <p>How do animated bones drive smooth meshes without collapsing joints?</p>
     <ul class="boxes" role="list">
-      <li><a href="demos/skinning/" class="box"><img src="pictures/skinning.webp" alt="" width="320" height="180" loading="lazy"><strong>Skin on a skeleton</strong><span>How two bones move an arm</span></a></li>
+      <li><a href="demos/skinning/" class="box"><img src="pictures/skinning.webp" alt="" width="320" height="180" loading="lazy"><strong>Skin on a skeleton</strong><span>LBS, dual quaternions, SBS and flesh</span></a></li>
     </ul>
   </section>
 
@@ -413,6 +413,7 @@
       <li><a href="mathlib/linear/#sec-matrix-vector" class="box"><img src="pictures/matrix-vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Matrix × vector</strong><span>Mix the columns</span></a></li>
       <li><a href="mathlib/linear/#sec-storage" class="box"><img src="pictures/storage.webp" alt="" width="320" height="180" loading="lazy"><strong>Storage order</strong><span>By column or by row</span></a></li>
       <li><a href="mathlib/linear/#sec-sparse" class="box"><img src="pictures/linear.webp" alt="" width="320" height="180" loading="lazy"><strong>Sparse matrices</strong><span>CSR, CCS and COO</span></a></li>
+      <li><a href="mathlib/linear/#sec-precision" class="box"><img src="pictures/precision.webp" alt="" width="320" height="180" loading="lazy"><strong>Float vs Double</strong><span>f32 vs f64 speed, storage and error</span></a></li>
       <li><a href="mathlib/linear/#sec-basic-f32" class="box"><img src="pictures/basic-f32.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast 32-bit math</strong><span>Add, scale and dot</span></a></li>
       <li><a href="mathlib/gpu/" class="box"><img src="pictures/gpu.webp" alt="" width="320" height="180" loading="lazy"><strong>On the GPU</strong><span>The same with WebGPU</span></a></li>
       <li><a href="mathlib/linear/#sec-matrix-large" class="box"><img src="pictures/speed-matrix.webp" alt="" width="320" height="180" loading="lazy"><strong>Large matrices</strong><span>CPU against GPU</span></a></li>
@@ -484,6 +485,7 @@
       <li><a href="demos/erosion/" class="box"><img src="pictures/erosion.webp" alt="" width="320" height="180" loading="lazy"><strong>Erosion</strong><span>Rain carves valleys into a mountain</span></a></li>
       <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>Terrain from noise</span></a></li>
       <li><a href="demos/wave-collapse/" class="box"><img src="pictures/wave-collapse.webp" alt="" width="320" height="180" loading="lazy"><strong>Wave function collapse</strong><span>Tiles that fit fill a map</span></a></li>
+      <li><a href="demos/dithering/" class="box"><img src="pictures/dithering.webp" alt="" width="320" height="180" loading="lazy"><strong>Dithering &amp; IGN</strong><span>Bayer, error diffusion, blue noise and IGN</span></a></li>
     </ul>
   </section>
 
@@ -498,6 +500,7 @@
       <li><a href="demos/stencil/" class="box"><img src="pictures/stencil.webp" alt="" width="320" height="180" loading="lazy"><strong>Stencil buffer</strong><span>Outlines, portals, mirrors and shadows</span></a></li>
       <li><a href="demos/parallax-maps/" class="box"><img src="pictures/parallax-maps.webp" alt="" width="320" height="180" loading="lazy"><strong>Normal, ORM and POM</strong><span>Deep rugged relief on a flat quad</span></a></li>
       <li><a href="demos/gaussian-splatting/" class="box"><img src="pictures/gaussian-splatting.webp" alt="" width="320" height="180" loading="lazy"><strong>Gaussian splatting</strong><span>A 3D scene out of blobs</span></a></li>
+      <li><a href="demos/edge-shader/" class="box"><img src="pictures/edge-shader.webp" alt="" width="320" height="180" loading="lazy"><strong>3D edge-filter shader</strong><span>G-buffer Sobel and Roberts Cross outlines</span></a></li>
     </ul>
   </section>
 
@@ -508,6 +511,7 @@
       <li><a href="demos/path-tracing/" class="box"><img src="pictures/path-tracing.webp" alt="" width="320" height="180" loading="lazy"><strong>Path tracing</strong><span>Random paths make a real picture</span></a></li>
       <li><a href="demos/microfacet/" class="box"><img src="pictures/microfacet.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough mirrors</strong><span>GGX: from chrome to chalk</span></a></li>
       <li><a href="demos/inverse-rendering/" class="box"><img src="pictures/inverse-rendering.webp" alt="" width="320" height="180" loading="lazy"><strong>Inverse rendering</strong><span>From a picture to its scene</span></a></li>
+      <li><a href="demos/materials/" class="box"><img src="pictures/materials.webp" alt="" width="320" height="180" loading="lazy"><strong>Advanced materials</strong><span>Rough metal, dielectric and SSS</span></a></li>
     </ul>
   </section>
 

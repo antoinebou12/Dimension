@@ -24,9 +24,16 @@
     <div class="demo" data-demo="contact-reduction"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">Live comparison</div>
+    <h2><span class="badge">2</span> Raw contacts vs 4-point reduced simulation</h2>
+    <p>Both halves run the exact same rigid-body physics and receive the exact same gravity and nudges. The left side sends every raw contact row into the solver; the right side runs <code>reduce_manifold_4</code> every step and keeps at most 4 support points per contact face.</p>
+    <div class="demo" data-demo="contact-reduction-sim"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> Greedy 4-step selection</h2>
+    <h2><span class="badge">3</span> Greedy 4-step selection</h2>
     <div class="formulas explained">
       <div><code>P0 = argmax(depth)</code></div><div>always preserve the deepest overlapping point to stop sinking</div>
       <div><code>P1 = argmax(|p - P0|^2)</code></div><div>maximize lever arm across the contact patch</div>

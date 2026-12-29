@@ -122,3 +122,107 @@ pub fn dual_quaternion(point: [f64; 3], bones: &[Movement], shares: &[f64]) -> [
     let shift = add(sub(scale(v, turn[0]), scale(u, w)), cross(u, v));
     add(rotate(turn, point), scale(shift, 2.0))
 }
+
+fn slerp_unit(q0: [f64; 4], mut q1: [f64; 4], t: f64) -> [f64; 4] {
+    let mut c: f64 = (0..4).map(|k| q0[k] * q1[k]).sum();
+    if c < 0.0 {
+        c = -c;
+        q1 = q1.map(|v| -v);
+    }
+    if c > 0.999_5 {
+        let mut q = [0.0; 4];
+        for k in 0..4 {
+            q[k] = q0[k] + t * (q1[k] - q0[k]);
+        }
+        let n = q.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-12);
+        return q.map(|v| v / n);
+    }
+    let theta = c.clamp(-1.0, 1.0).acos();
+    let sin_t = theta.sin();
+    let w0 = ((1.0 - t) * theta).sin() / sin_t;
+    let w1 = (t * theta).sin() / sin_t;
+    [
+        w0 * q0[0] + w1 * q1[0],
+        w0 * q0[1] + w1 * q1[1],
+        w0 * q0[2] + w1 * q1[2],
+        w0 * q0[3] + w1 * q1[3],
+    ]
+}
+
+/// Spherical Blend Skinning (Kavan and Zara, 2005): separates the blended rotation around a joint
+/// pivot from the linearly blended translation of that pivot.
+#[must_use]
+pub fn spherical_blend(
+    point: [f64; 3],
+    bones: &[Movement],
+    shares: &[f64],
+    pivot: [f64; 3],
+) -> [f64; 3] {
+    if bones.is_empty() {
+        return point;
+    }
+    let q_blend = if bones.len() == 2 {
+        let total = (shares[0] + shares[1]).max(1e-12);
+        slerp_unit(
+            bones[0].turn,
+            bones[1].turn,
+            (shares[1] / total).clamp(0.0, 1.0),
+        )
+    } else {
+        let mut q = [0.0; 4];
+        for (bone, share) in bones.iter().zip(shares) {
+            let same: f64 = (0..4).map(|k| bone.turn[k] * bones[0].turn[k]).sum();
+            let w = if same < 0.0 { -share } else { *share };
+            for k in 0..4 {
+                q[k] += w * bone.turn[k];
+            }
+        }
+        let n = q.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-12);
+        q.map(|v| v / n)
+    };
+    let center_out = linear(pivot, bones, shares);
+    add(center_out, rotate(q_blend, sub(point, pivot)))
+}
+
+fn closest_on_segment(point: [f64; 3], a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    let ab = sub(b, a);
+    let denom = dot(ab, ab);
+    if denom < 1e-12 {
+        return a;
+    }
+    let t = (dot(sub(point, a), ab) / denom).clamp(0.0, 1.0);
+    add(a, scale(ab, t))
+}
+
+/// Bulge-Free Dual Quaternion Skinning (Kim and Han, 2014): keeps DQS's twist volume preservation
+/// while clamping outward elbow/knee bulge back toward the rest-pose radial distance.
+#[must_use]
+pub fn bulge_free_dqs(
+    point: [f64; 3],
+    bones: &[Movement],
+    shares: &[f64],
+    rest_bones: &[[[f64; 3]; 2]],
+) -> [f64; 3] {
+    let p_dqs = dual_quaternion(point, bones, shares);
+    if bones.len() < 2 || rest_bones.len() != bones.len() {
+        return p_dqs;
+    }
+    // Rest axis center blended by bone weights.
+    let mut c_rest = [0.0; 3];
+    for ([a, b], share) in rest_bones.iter().zip(shares) {
+        c_rest = add(c_rest, scale(closest_on_segment(point, *a, *b), *share));
+    }
+    let r_rest = length(sub(point, c_rest));
+    let c_def = dual_quaternion(c_rest, bones, shares);
+    let v = sub(p_dqs, c_def);
+    let r_dqs = length(v);
+    if r_dqs <= r_rest || r_dqs < 1e-9 {
+        return p_dqs;
+    }
+    // Apply smooth bulge correction proportional to joint blend overlap (4 * w0 * w1).
+    let w0 = shares[0].clamp(0.0, 1.0);
+    let w1 = shares[1].clamp(0.0, 1.0);
+    let blend = (4.0 * w0 * w1).clamp(0.0, 1.0);
+    let target_r = r_dqs + blend * (r_rest - r_dqs);
+    add(c_def, scale(v, target_r / r_dqs))
+}

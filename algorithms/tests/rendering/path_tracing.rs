@@ -225,3 +225,103 @@ fn an_empty_scene_shows_the_background() {
     let light = film.sample(0, &scene, &camera, settings(5, true), |_| ());
     assert_eq!(light, vec3(0.1, 0.2, 0.3));
 }
+
+#[test]
+fn advanced_materials_energy_absorption_and_sss_translucency() {
+    // 1. RoughMetal stays energy-conserving in a white furnace.
+    let furnace = Scene::new(
+        vec![Object::new(
+            sphere(vec3(0.0, 0.0, -3.0), 1.0),
+            Material::RoughMetal {
+                color: vec3(0.9, 0.7, 0.4),
+                roughness: 0.35,
+            },
+        )],
+        Vec3::ONE,
+    );
+    let ray = Ray {
+        origin: Vec3::ZERO,
+        direction: vec3(0.0, 0.0, -1.0),
+    };
+    let (mean, _) = average(&furnace, ray, settings(8, false), 1000);
+    assert!(mean.x <= 1.001 && mean.y <= 1.001 && mean.z <= 1.001);
+    assert!(
+        mean.x > 0.85,
+        "rough metal should reflect brightly: {mean:?}"
+    );
+
+    // 2. Dielectric absorption reduces transmitted brightness compared with clear glass.
+    let back_lamp = Object::lamp(
+        Shape::quad(
+            vec3(-2.0, -2.0, -5.0),
+            vec3(4.0, 0.0, 0.0),
+            vec3(0.0, 4.0, 0.0),
+        ),
+        vec3(4.0, 4.0, 4.0),
+    );
+    let clear_scene = Scene::new(
+        vec![
+            back_lamp,
+            Object::new(
+                sphere(vec3(0.0, 0.0, -2.5), 0.7),
+                Material::Dielectric {
+                    ior: 1.5,
+                    roughness: 0.0,
+                    absorption: Vec3::ZERO,
+                },
+            ),
+        ],
+        Vec3::ZERO,
+    );
+    let tinted_scene = Scene::new(
+        vec![
+            back_lamp,
+            Object::new(
+                sphere(vec3(0.0, 0.0, -2.5), 0.7),
+                Material::Dielectric {
+                    ior: 1.5,
+                    roughness: 0.0,
+                    absorption: vec3(2.2, 0.2, 1.8),
+                },
+            ),
+        ],
+        Vec3::ZERO,
+    );
+    let (clear_c, _) = average(&clear_scene, ray, settings(12, false), 1000);
+    let (tint_c, _) = average(&tinted_scene, ray, settings(12, false), 1000);
+    assert!(
+        tint_c.x < clear_c.x * 0.4,
+        "red channel should attenuate strongly: clear={clear_c:?} tint={tint_c:?}"
+    );
+    assert!(tint_c.y > tint_c.x * 2.0, "emerald green should dominate");
+
+    // 3. Subsurface sphere transmits warm light from behind.
+    let sss_scene = Scene::new(
+        vec![
+            back_lamp,
+            Object::new(
+                sphere(vec3(0.0, 0.0, -2.5), 0.6),
+                Material::Subsurface {
+                    albedo: vec3(0.95, 0.55, 0.38),
+                    scatter: vec3(0.95, 0.48, 0.30),
+                    mean_free_path: 0.35,
+                    roughness: 0.1,
+                },
+            ),
+        ],
+        Vec3::ZERO,
+    );
+    let (sss_c, _) = average(&sss_scene, ray, settings(12, false), 2000);
+    assert!(
+        sss_c.x > 0.05 && sss_c.x.is_finite(),
+        "backlit SSS should transmit warm glow: {sss_c:?}"
+    );
+
+    // 4. Showcase scene produces finite positive RGB values.
+    let (scene, cam) = materials_showcase_scene();
+    let mut film = Film::new(16, 16, 42);
+    for i in 0..256 {
+        let c = film.sample(i, &scene, &cam, settings(6, true), |_| ());
+        assert!(c.x.is_finite() && c.y.is_finite() && c.z.is_finite());
+    }
+}

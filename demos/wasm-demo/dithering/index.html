@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Images: Dithering and fractional IGN</title>
+  <meta name="description" content="Compare threshold quantization, ordered Bayer matrices, Floyd-Steinberg and Atkinson error diffusion, blue noise, and fractional Interleaved Gradient Noise.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Images: Dithering and fractional IGN</h1>
+  <p class="subtitle">How do you turn smooth gradients into a few colors without ugly bands? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Interactive comparison</div>
+    <h2><span class="badge">1</span> Ordered Bayer, error diffusion, blue noise and shader IGN</h2>
+    <p>When an image or screen buffer drops from 8-bit to 1-bit or 2-bit per channel, plain rounding creates harsh flat contours called <strong>banding</strong>. Dithering adds structured or diffused sub-step variation so your eye averages adjacent pixels back to the true tone. Move the pointer over either image to inspect a 4x magnified pixel loupe.</p>
+    <div class="demo" data-demo="dithering"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Fractional Interleaved Gradient Noise (IGN)</h2>
+    <div class="formulas explained">
+      <div><code>ign(x, y) = fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y))</code></div><div>three ALU instructions, zero texture lookups, high-frequency spectrum</div>
+      <div><code>q = round((c + (ign - 0.5) * s / (L - 1)) * (L - 1)) / (L - 1)</code></div><div>fractional dither shifts values by less than one quantization step</div>
+      <div><code>E_4x4 = sqrt(mean((avg_orig - avg_dither)^2))</code></div><div>low-pass 4x4 block error measures perceived tone fidelity</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::images::dithering</code> (reusing the void-and-cluster mask from <code>algorithms::images::blue_noise</code>). Pure Rust with zero external dependencies.</p>
+    <ul class="sources">
+      <li>J. Jimenez, <a href="https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/">Next Generation Post Processing in Call of Duty: Advanced Warfare</a>, SIGGRAPH 2014</li>
+      <li>R. Ulichney, <cite>The void-and-cluster method for dither array generation</cite>, 1993</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

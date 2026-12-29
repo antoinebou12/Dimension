@@ -19,6 +19,10 @@ pub enum LoadMode {
     ThreePointBend,
     /// Uniaxial tension pulling left and right ends apart.
     TensilePull,
+    /// Pre-notched plate pulled apart in Mode-I tension so the crack unzips from the notch tip.
+    NotchedPlate,
+    /// Free-falling block dropped onto a rigid floor to shatter on impact.
+    ShatterDrop,
 }
 
 /// One polygonal shard in the fracture simulation.
@@ -138,6 +142,7 @@ impl FractureWorld {
         let dy = h / rows as f64;
         let y_base = match mode {
             LoadMode::ImpactDrop | LoadMode::ThreePointBend => 0.45,
+            LoadMode::ShatterDrop => 2.1,
             _ => 0.1,
         };
 
@@ -175,12 +180,19 @@ impl FractureWorld {
                     LoadMode::SidewaysShear => r == 0,
                     LoadMode::ThreePointBend => r == 0 && (c == 0 || c + 1 == cols),
                     LoadMode::TensilePull => c == 0,
+                    LoadMode::NotchedPlate => c == 0,
+                    LoadMode::ShatterDrop => false,
                     LoadMode::ImpactDrop => c == 0 || c + 1 == cols,
+                };
+                let vel = if mode == LoadMode::ShatterDrop {
+                    [0.0, -3.2]
+                } else {
+                    [0.0, 0.0]
                 };
                 shards.push(Shard {
                     pos: [cx, cy],
                     angle: 0.0,
-                    vel: [0.0, 0.0],
+                    vel,
                     omega: 0.0,
                     poly,
                     pinned,
@@ -218,15 +230,58 @@ impl FractureWorld {
             }
         }
 
+        let mut broken_count = 0;
+        if mode == LoadMode::NotchedPlate {
+            // Pre-cut a sharp bottom center notch so Mode-I tension concentrates at the tip.
+            let mid_left = idx(0, 4);
+            let mid_right = idx(0, 5);
+            let upper_left = idx(1, 4);
+            let upper_right = idx(1, 5);
+            for bond in &mut bonds {
+                let is_notch = (bond.a == mid_left && bond.b == mid_right)
+                    || (bond.a == upper_left && bond.b == upper_right)
+                    || (bond.a == mid_left && bond.b == upper_right);
+                if is_notch {
+                    bond.intact = false;
+                    broken_count += 1;
+                }
+            }
+        }
+
         Self {
             shards,
             bonds,
             mode,
-            strength: 0.14,
+            strength: if mode == LoadMode::ShatterDrop {
+                0.095
+            } else {
+                0.14
+            },
             ductility: ductility.clamp(0.0, 1.0),
             time: 0.0,
-            broken_count: 0,
+            broken_count,
             striker: [0.0, 3.8, -1.8, 0.48],
+        }
+    }
+
+    /// Applies an interactive localized impulse near `(x, y)` so users can strike anywhere.
+    pub fn strike(&mut self, x: f64, y: f64, vx: f64, vy: f64) {
+        let radius = 1.05;
+        for s in &mut self.shards {
+            if s.pinned {
+                continue;
+            }
+            let dx = s.pos[0] - x;
+            let dy = s.pos[1] - y;
+            let d = dx.hypot(dy);
+            if d < radius {
+                let falloff = 1.0 - d / radius;
+                let nx = if d > 1e-4 { dx / d } else { 0.0 };
+                let ny = if d > 1e-4 { dy / d } else { 1.0 };
+                s.vel[0] += (vx + nx * 3.8) * falloff;
+                s.vel[1] += (vy + ny * 3.8) * falloff;
+                s.omega += (nx * vy - ny * vx) * 0.6 * falloff;
+            }
         }
     }
 
@@ -285,10 +340,24 @@ impl FractureWorld {
                     }
                 }
             }
-            LoadMode::TensilePull => {
+            LoadMode::TensilePull | LoadMode::NotchedPlate => {
+                let pull = if self.mode == LoadMode::NotchedPlate {
+                    6.8
+                } else {
+                    5.5
+                };
                 for s in &mut self.shards {
-                    if !s.pinned && s.pos[0] > 1.6 {
-                        s.vel[0] += 5.5 * dt;
+                    if !s.pinned && s.pos[0] > 1.35 {
+                        s.vel[0] += pull * dt;
+                    }
+                }
+            }
+            LoadMode::ShatterDrop => {
+                // Free-falling body breaks under impact recoil against the floor.
+                for s in &mut self.shards {
+                    if !s.pinned && s.pos[1] < 0.24 {
+                        s.vel[1] += 5.5 * dt;
+                        s.vel[0] += s.pos[0] * 4.2 * dt;
                     }
                 }
             }

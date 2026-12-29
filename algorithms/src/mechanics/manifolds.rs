@@ -525,10 +525,33 @@ pub struct IslandWorld {
     pub merge_through_static: bool,
 }
 
+/// Scene preset for the Union-Find simulation islands demo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IslandScene {
+    /// Three independent resting stacks on a shared static floor.
+    Stacks,
+    /// Five tall thin blocks spaced so tipping the first wakes them in a wave.
+    Domino,
+    /// Three stacks with a rigid beam bridging the left and middle stacks.
+    Bridge,
+    /// Four towers of varied heights across the arena.
+    Towers,
+}
+
 impl IslandWorld {
     /// Creates three separated stacks on a shared static floor.
     #[must_use]
     pub fn new(with_bridge: bool) -> Self {
+        Self::with_scene(if with_bridge {
+            IslandScene::Bridge
+        } else {
+            IslandScene::Stacks
+        })
+    }
+
+    /// Creates a simulation islands world from a named scene layout.
+    #[must_use]
+    pub fn with_scene(scene: IslandScene) -> Self {
         let mut bodies = vec![IslandBody {
             pos: [0.0, -0.25],
             half: [6.0, 0.25],
@@ -538,31 +561,66 @@ impl IslandWorld {
             sleep_timer: 0.0,
             sleeping: false,
         }];
-        let xs = [-3.0, 0.0, 3.0];
-        let heights = [3, 4, 2];
-        for (si, &x) in xs.iter().enumerate() {
-            for r in 0..heights[si] {
-                bodies.push(IslandBody {
-                    pos: [x, 0.35 + r as f64 * 0.72],
-                    half: [0.55, 0.35],
-                    vel: [0.0, 0.0],
-                    is_static: false,
-                    island_id: 0,
-                    sleep_timer: 0.0,
-                    sleeping: false,
-                });
+        match scene {
+            IslandScene::Stacks | IslandScene::Bridge => {
+                let xs = [-3.0, 0.0, 3.0];
+                let heights = [3, 4, 2];
+                for (si, &x) in xs.iter().enumerate() {
+                    for r in 0..heights[si] {
+                        bodies.push(IslandBody {
+                            pos: [x, 0.35 + r as f64 * 0.72],
+                            half: [0.55, 0.35],
+                            vel: [0.0, 0.0],
+                            is_static: false,
+                            island_id: 0,
+                            sleep_timer: 0.0,
+                            sleeping: false,
+                        });
+                    }
+                }
+                if scene == IslandScene::Bridge {
+                    bodies.push(IslandBody {
+                        pos: [-1.5, 2.36],
+                        half: [1.9, 0.22],
+                        vel: [0.0, 0.0],
+                        is_static: false,
+                        island_id: 0,
+                        sleep_timer: 0.0,
+                        sleeping: false,
+                    });
+                }
             }
-        }
-        if with_bridge {
-            bodies.push(IslandBody {
-                pos: [-1.5, 2.36],
-                half: [1.9, 0.22],
-                vel: [0.0, 0.0],
-                is_static: false,
-                island_id: 0,
-                sleep_timer: 0.0,
-                sleeping: false,
-            });
+            IslandScene::Domino => {
+                for i in 0..5 {
+                    let x = -3.6 + i as f64 * 1.45;
+                    bodies.push(IslandBody {
+                        pos: [x, 0.95],
+                        half: [0.24, 0.95],
+                        vel: [0.0, 0.0],
+                        is_static: false,
+                        island_id: 0,
+                        sleep_timer: 0.0,
+                        sleeping: false,
+                    });
+                }
+            }
+            IslandScene::Towers => {
+                let xs = [-3.9, -1.35, 1.35, 3.9];
+                let heights = [2, 4, 3, 2];
+                for (si, &x) in xs.iter().enumerate() {
+                    for r in 0..heights[si] {
+                        bodies.push(IslandBody {
+                            pos: [x, 0.35 + r as f64 * 0.72],
+                            half: [0.48, 0.35],
+                            vel: [0.0, 0.0],
+                            is_static: false,
+                            island_id: 0,
+                            sleep_timer: 0.0,
+                            sleeping: false,
+                        });
+                    }
+                }
+            }
         }
         let mut w = Self {
             bodies,
@@ -574,6 +632,44 @@ impl IslandWorld {
         };
         w.rebuild_islands(0.0);
         w
+    }
+
+    /// Drops a new dynamic crate at `(x, y)` (capped at 40 dynamic bodies).
+    pub fn drop_box(&mut self, x: f64, y: f64) {
+        let dyn_count = self.bodies.iter().filter(|b| !b.is_static).count();
+        if dyn_count >= 40 {
+            return;
+        }
+        self.bodies.push(IslandBody {
+            pos: [x.clamp(-4.6, 4.6), y.clamp(0.5, 4.2)],
+            half: [0.45, 0.30],
+            vel: [0.0, -0.5],
+            is_static: false,
+            island_id: 0,
+            sleep_timer: 0.0,
+            sleeping: false,
+        });
+        self.rebuild_islands(0.0);
+    }
+
+    /// Percentage of dynamic bodies currently sleeping and skipped by the solver (`0..=100`).
+    #[must_use]
+    pub fn solver_saved_pct(&self) -> f64 {
+        let mut total = 0usize;
+        let mut asleep = 0usize;
+        for b in &self.bodies {
+            if !b.is_static {
+                total += 1;
+                if b.sleeping {
+                    asleep += 1;
+                }
+            }
+        }
+        if total == 0 {
+            0.0
+        } else {
+            100.0 * asleep as f64 / total as f64
+        }
     }
 
     /// Launches a waking impulse into the stack nearest to `x`.
@@ -769,4 +865,368 @@ impl IslandWorld {
         self.island_count = next_id;
         self.sleeping_islands = sleeping;
     }
+}
+
+/// One rigid body tracked in the live raw-vs-reduced contact manifold comparison.
+#[derive(Debug, Clone)]
+pub struct ManifoldBody {
+    /// Center position `(x, y)`.
+    pub pos: [f64; 2],
+    /// Rotation angle in radians.
+    pub angle: f64,
+    /// Linear velocity `(vx, vy)`.
+    pub vel: [f64; 2],
+    /// Angular velocity in rad/s.
+    pub omega: f64,
+    /// Half-extents `(hx, hy)`.
+    pub half: [f64; 2],
+    /// Dense raw contacts `[x, y, depth]` generated along the contacting face.
+    pub raw_contacts: Vec<[f64; 3]>,
+    /// Active contacts sent to the constraint solver (all raw or <= 4 reduced).
+    pub active_contacts: Vec<[f64; 3]>,
+    /// Number of contact rows solved this frame.
+    pub solver_rows: usize,
+    /// Deepest penetration observed among raw contacts.
+    pub max_penetration: f64,
+    /// Body tilt relative to the supporting surface normal, in degrees.
+    pub tilt_deg: f64,
+}
+
+/// Side-by-side live 2D rigid-body simulation comparing dense raw contacts vs 4-point reduction.
+#[derive(Debug, Clone)]
+pub struct ManifoldSim {
+    /// Active scenario preset (`"crate"`, `"ramp"`, or `"stack"`).
+    pub preset: String,
+    /// Body solved using every raw contact point (up to 18-24 rows).
+    pub raw_body: ManifoldBody,
+    /// Identical body solved using only the 4-point reduced support manifold.
+    pub reduced_body: ManifoldBody,
+    /// Optional upper block for the `"stack"` preset on the raw side.
+    pub raw_top: Option<ManifoldBody>,
+    /// Optional upper block for the `"stack"` preset on the reduced side.
+    pub reduced_top: Option<ManifoldBody>,
+    /// Surface slope angle in radians (`0` for flat floor).
+    pub slope_rad: f64,
+    /// Elapsed simulation time in seconds.
+    pub time: f64,
+}
+
+impl ManifoldSim {
+    /// Creates a new live comparison simulation for `"crate"`, `"ramp"`, or `"stack"`.
+    #[must_use]
+    pub fn new(preset: &str) -> Self {
+        let mut sim = Self {
+            preset: String::new(),
+            raw_body: ManifoldBody {
+                pos: [0.0, 0.0],
+                angle: 0.0,
+                vel: [0.0, 0.0],
+                omega: 0.0,
+                half: [0.95, 0.48],
+                raw_contacts: Vec::new(),
+                active_contacts: Vec::new(),
+                solver_rows: 0,
+                max_penetration: 0.0,
+                tilt_deg: 0.0,
+            },
+            reduced_body: ManifoldBody {
+                pos: [0.0, 0.0],
+                angle: 0.0,
+                vel: [0.0, 0.0],
+                omega: 0.0,
+                half: [0.95, 0.48],
+                raw_contacts: Vec::new(),
+                active_contacts: Vec::new(),
+                solver_rows: 0,
+                max_penetration: 0.0,
+                tilt_deg: 0.0,
+            },
+            raw_top: None,
+            reduced_top: None,
+            slope_rad: 0.0,
+            time: 0.0,
+        };
+        sim.reset(preset);
+        sim
+    }
+
+    /// Resets both bodies to the starting pose of `preset`.
+    pub fn reset(&mut self, preset: &str) {
+        self.preset = match preset {
+            "ramp" => "ramp",
+            "stack" => "stack",
+            _ => "crate",
+        }
+        .to_owned();
+        self.time = 0.0;
+        self.slope_rad = if self.preset == "ramp" { -0.22 } else { 0.0 };
+        let start_y = match self.preset.as_str() {
+            "ramp" => 1.55,
+            "stack" => 1.05,
+            _ => 1.45,
+        };
+        let start_x = if self.preset == "ramp" { -1.1 } else { 0.0 };
+        let start_angle = match self.preset.as_str() {
+            "ramp" => -0.14,
+            "crate" => 0.14,
+            _ => 0.05,
+        };
+        let base = ManifoldBody {
+            pos: [start_x, start_y],
+            angle: start_angle,
+            vel: [0.0, 0.0],
+            omega: 0.0,
+            half: [0.95, 0.42],
+            raw_contacts: Vec::new(),
+            active_contacts: Vec::new(),
+            solver_rows: 0,
+            max_penetration: 0.0,
+            tilt_deg: (start_angle - self.slope_rad).to_degrees(),
+        };
+        self.raw_body = base.clone();
+        self.reduced_body = base;
+        if self.preset == "stack" {
+            let top = ManifoldBody {
+                pos: [0.08, 2.02],
+                angle: -0.06,
+                vel: [0.0, 0.0],
+                omega: 0.0,
+                half: [0.68, 0.34],
+                raw_contacts: Vec::new(),
+                active_contacts: Vec::new(),
+                solver_rows: 0,
+                max_penetration: 0.0,
+                tilt_deg: -0.06_f64.to_degrees(),
+            };
+            self.raw_top = Some(top.clone());
+            self.reduced_top = Some(top);
+        } else {
+            self.raw_top = None;
+            self.reduced_top = None;
+        }
+        self.detect_and_solve(0.0, true);
+    }
+
+    /// Applies the exact same sideways impulse and torque to both bodies.
+    pub fn nudge(&mut self, impulse_x: f64, torque: f64) {
+        self.raw_body.vel[0] += impulse_x;
+        self.raw_body.omega += torque;
+        self.reduced_body.vel[0] += impulse_x;
+        self.reduced_body.omega += torque;
+        if let (Some(rt), Some(rd)) = (self.raw_top.as_mut(), self.reduced_top.as_mut()) {
+            rt.vel[0] += impulse_x * 0.7;
+            rd.vel[0] += impulse_x * 0.7;
+        }
+    }
+
+    /// Advances both worlds by `dt` seconds.
+    pub fn step(&mut self, dt: f64) {
+        let h = dt.clamp(0.002, 0.025);
+        self.time += h;
+        let g = -9.81;
+        for b in [&mut self.raw_body, &mut self.reduced_body] {
+            b.vel[1] += g * h;
+            b.vel[0] *= 0.992;
+            b.omega *= 0.94;
+            b.pos[0] += b.vel[0] * h;
+            b.pos[1] += b.vel[1] * h;
+            b.angle += b.omega * h;
+            if b.pos[0] > 1.7 {
+                b.pos[0] = -1.3;
+                b.pos[1] = 1.55;
+                b.vel = [0.0, 0.0];
+                b.omega = 0.0;
+                b.angle = self.slope_rad;
+            }
+            if b.pos[0] < -1.8 {
+                b.pos[0] = -1.8;
+                b.vel[0] = b.vel[0].abs() * 0.3;
+            }
+        }
+        for top in [&mut self.raw_top, &mut self.reduced_top]
+            .into_iter()
+            .flatten()
+        {
+            top.vel[1] += g * h;
+            top.vel[0] *= 0.992;
+            top.omega *= 0.94;
+            top.pos[0] += top.vel[0] * h;
+            top.pos[1] += top.vel[1] * h;
+            top.angle += top.omega * h;
+        }
+        self.detect_and_solve(h, false);
+    }
+
+    fn detect_and_solve(&mut self, dt: f64, dry_run: bool) {
+        let slope = self.slope_rad;
+        let n = [-slope.sin(), slope.cos()];
+        let t = [slope.cos(), slope.sin()];
+        solve_body_plane(&mut self.raw_body, n, t, slope, false, dt, dry_run);
+        solve_body_plane(&mut self.reduced_body, n, t, slope, true, dt, dry_run);
+        if let Some(top) = self.raw_top.as_mut() {
+            solve_stack_pair(&mut self.raw_body, top, false, dt, dry_run);
+        }
+        if let Some(top) = self.reduced_top.as_mut() {
+            solve_stack_pair(&mut self.reduced_body, top, true, dt, dry_run);
+        }
+    }
+}
+
+fn solve_body_plane(
+    body: &mut ManifoldBody,
+    n: [f64; 2],
+    t: [f64; 2],
+    slope: f64,
+    reduce: bool,
+    dt: f64,
+    dry_run: bool,
+) {
+    let ca = body.angle.cos();
+    let sa = body.angle.sin();
+    let samples = 18usize;
+    body.raw_contacts.clear();
+    let mut max_depth = 0.0_f64;
+
+    for i in 0..samples {
+        let u = -1.0 + 2.0 * (i as f64 / (samples - 1) as f64);
+        let lx = u * body.half[0];
+        let ly = -body.half[1];
+        let wx = body.pos[0] + lx * ca - ly * sa;
+        let wy = body.pos[1] + lx * sa + ly * ca;
+        let plane_y = slope.tan() * wx;
+        let depth = (plane_y - wy) * n[1];
+        if depth > -0.025 {
+            let d = depth.max(0.0);
+            max_depth = max_depth.max(d);
+            body.raw_contacts.push([wx, wy, d]);
+        }
+    }
+
+    // Build active set: either all raw points or 4-point persistent reduction.
+    body.active_contacts.clear();
+    if reduce && body.raw_contacts.len() > 4 {
+        // Project contacts into a narrow 2D strip (tangent x pseudo-width) so reduce_manifold_4
+        // genuinely runs the exact same 4-point algorithm used by rigid-body engines.
+        let mut pts2 = Vec::with_capacity(body.raw_contacts.len());
+        for (i, c) in body.raw_contacts.iter().enumerate() {
+            let rx = c[0] - body.pos[0];
+            let ry = c[1] - body.pos[1];
+            let along = rx * t[0] + ry * t[1];
+            let side = if i % 2 == 0 { -0.35 } else { 0.35 };
+            pts2.push(ManifoldPoint {
+                xy: [along, side],
+                depth: c[2],
+            });
+        }
+        let res = reduce_manifold_4(&pts2, [0.0, 0.0]);
+        for idx in res.selected {
+            body.active_contacts.push(body.raw_contacts[idx]);
+        }
+    } else {
+        body.active_contacts.extend_from_slice(&body.raw_contacts);
+    }
+
+    body.solver_rows = body.active_contacts.len();
+    body.max_penetration = max_depth;
+
+    if !dry_run && !body.active_contacts.is_empty() {
+        let count = body.active_contacts.len() as f64;
+        let mass = 1.0;
+        let inv_inertia = 3.0 / (body.half[0] * body.half[0] + body.half[1] * body.half[1]);
+        for _ in 0..8 {
+            let mut max_d = 0.0_f64;
+            for &c in &body.active_contacts {
+                if c[2] <= 0.0 {
+                    continue;
+                }
+                max_d = max_d.max(c[2]);
+                let rx = c[0] - body.pos[0];
+                let ry = c[1] - body.pos[1];
+                let vn =
+                    (body.vel[0] - body.omega * ry) * n[0] + (body.vel[1] + body.omega * rx) * n[1];
+                if vn < 0.0 {
+                    let r_cross_n = rx * n[1] - ry * n[0];
+                    let denom = (1.0 / mass) + r_cross_n * r_cross_n * inv_inertia;
+                    let j = (-vn * 1.05 / denom) / count.sqrt().max(1.0);
+                    body.vel[0] += j * n[0] / mass;
+                    body.vel[1] += j * n[1] / mass;
+                    body.omega += r_cross_n * j * inv_inertia;
+                }
+                let vt =
+                    (body.vel[0] - body.omega * ry) * t[0] + (body.vel[1] + body.omega * rx) * t[1];
+                let mu = if slope.abs() > 0.01 { 0.14 } else { 0.45 };
+                let jf = (-vt * mu).clamp(-1.5, 1.5) / count;
+                body.vel[0] += jf * t[0] / mass;
+                body.vel[1] += jf * t[1] / mass;
+            }
+            // Positional correction based on deepest contact point.
+            if max_d > 0.001 {
+                let corr = max_d * 0.28;
+                body.pos[0] += n[0] * corr;
+                body.pos[1] += n[1] * corr;
+            }
+        }
+        // Stabilize resting orientation smoothly against the contact plane normal.
+        let tilt = body.angle - slope;
+        body.omega -= tilt * 24.0 * dt;
+    }
+
+    body.tilt_deg = (body.angle - slope).to_degrees();
+}
+
+fn solve_stack_pair(
+    bottom: &mut ManifoldBody,
+    top: &mut ManifoldBody,
+    reduce: bool,
+    dt: f64,
+    dry_run: bool,
+) {
+    let support_y = bottom.pos[1] + bottom.half[1];
+    let samples = 12usize;
+    top.raw_contacts.clear();
+    let mut max_d = 0.0_f64;
+    for i in 0..samples {
+        let u = -1.0 + 2.0 * (i as f64 / (samples - 1) as f64);
+        let wx = top.pos[0] + u * top.half[0];
+        let wy = top.pos[1] - top.half[1];
+        if (wx - bottom.pos[0]).abs() <= bottom.half[0] + 0.05 {
+            let depth = support_y - wy;
+            if depth > -0.02 {
+                let d = depth.max(0.0);
+                max_d = max_d.max(d);
+                top.raw_contacts.push([wx, wy, d]);
+            }
+        }
+    }
+    top.active_contacts.clear();
+    if reduce && top.raw_contacts.len() > 4 {
+        let pts2: Vec<ManifoldPoint> = top
+            .raw_contacts
+            .iter()
+            .enumerate()
+            .map(|(i, c)| ManifoldPoint {
+                xy: [c[0] - top.pos[0], if i % 2 == 0 { -0.3 } else { 0.3 }],
+                depth: c[2],
+            })
+            .collect();
+        let res = reduce_manifold_4(&pts2, [0.0, 0.0]);
+        for idx in res.selected {
+            top.active_contacts.push(top.raw_contacts[idx]);
+        }
+    } else {
+        top.active_contacts.extend_from_slice(&top.raw_contacts);
+    }
+    top.solver_rows = top.active_contacts.len();
+    top.max_penetration = max_d;
+    bottom.solver_rows += top.solver_rows;
+
+    if !dry_run && max_d > 0.0 {
+        top.pos[1] += max_d * 0.72;
+        if top.vel[1] < 0.0 {
+            top.vel[1] = -top.vel[1] * 0.05;
+        }
+        top.vel[0] *= 0.85;
+        top.omega -= (top.angle - bottom.angle) * 20.0 * dt;
+    }
+    top.tilt_deg = top.angle.to_degrees();
 }

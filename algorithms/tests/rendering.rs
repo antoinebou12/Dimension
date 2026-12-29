@@ -2,6 +2,7 @@
 
 mod rendering {
     mod compute;
+    mod edge_shader;
     mod gaussian_splatting;
     mod line;
     mod microfacet;

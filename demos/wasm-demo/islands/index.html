@@ -20,7 +20,7 @@
     <div class="section-title">Union-Find graph</div>
     <h2><span class="badge">1</span> Independent stacks, sleeping and parallel lanes</h2>
     <p>Every frame, contact pairs connect touching bodies into a graph. Union-Find groups them into <strong>islands</strong> that can be solved on separate CPU threads and put to sleep independently once calm. The golden rule: <strong>static bodies (like the floor) never merge islands</strong>.</p>
-    <p>Let all three stacks fall asleep, then poke the left stack. Only its island wakes up. Toggle <em>Merge through static floor</em> to see the classic bug where everything fuses into one giant island.</p>
+    <p>Let all stacks fall asleep, then poke one stack or <strong>click anywhere in the arena to drop a new crate</strong>. Only its island wakes up. Switch scenes between 3 stacks, a domino wave, a bridge beam, and 4 towers, or toggle <em>Merge through static floor</em> to see the classic bug where everything fuses into one giant island.</p>
     <div class="demo" data-demo="islands"></div>
   </section>
 
