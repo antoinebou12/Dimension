@@ -29,6 +29,7 @@
       <div id="storage-flat-array" class="storage-flat"></div>
       <div class="plot-caption">Same 3×3 matrix; colors show memory layout</div>
     </div>
+    <div id="storage-bench-host" style="margin-top: 0.9rem;"></div>
   </section>
 
   <section class="section" id="sec-vector">
@@ -247,9 +248,18 @@
     </div>
   </section>
 
+  <section class="section" id="sec-precision">
+    <div class="section-title">Precision</div>
+    <h2><span class="badge">15</span> Float (f32) vs Double (f64): speed, storage and accuracy</h2>
+    <p>Every <code>f64</code> takes <strong>8 bytes</strong> (53 bits of significand, ~15 to 17 decimal digits); every <code>f32</code> takes <strong>4 bytes</strong> (24 bits, ~7 digits). Halving memory doubles how many values fit inside one 64-byte CPU cache line (16 floats vs 8 doubles) and speeds up memory-bound sweeps, while risking rounding loss in long sums, catastrophic cancellation, and ill-conditioned solves.</p>
+    <div id="precision-lab-host"></div>
+  </section>
+
   <script src="../single.js"></script>
   <script type="module" src="linear.js"></script>
   <script type="module" src="steppers.js"></script>
   <script type="module" src="sparse.js"></script>
+  <script type="module" src="storage_bench.js"></script>
+  <script type="module" src="precision.js"></script>
 </body>
 </html>

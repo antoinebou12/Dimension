@@ -1,4 +1,6 @@
-use algorithms::simulation::skinning::{Movement, dual_quaternion, linear, shares};
+use algorithms::simulation::skinning::{
+    Movement, bulge_free_dqs, dual_quaternion, linear, shares, spherical_blend,
+};
 use std::f64::consts::PI;
 
 const X: [f64; 3] = [1.0, 0.0, 0.0];
@@ -77,4 +79,38 @@ fn shares_add_up_and_the_nearest_bone_has_the_largest_one() {
     assert!(each[2] > each[1] && each[1] > each[0]);
     // On the bone, only this bone counts.
     assert!(shares([-0.5, 0.0, 0.0], &bones, 3.0)[0] > 1.0 - 1e-9);
+}
+
+#[test]
+fn sbs_and_bulge_free_dqs_preserve_twist_and_reduce_elbow_bulge() {
+    let rest_bones = [[[-1.0, 0.0, 0.0], [0.0; 3]], [[0.0; 3], [1.0, 0.0, 0.0]]];
+    let p_twist = [0.0, 0.12, 0.0];
+    let twist_bones = [Movement::NONE, Movement::around([0.0; 3], X, PI)];
+    let w = [0.5, 0.5];
+    let rad = |p: [f64; 3]| p[1].hypot(p[2]);
+
+    assert!(rad(linear(p_twist, &twist_bones, &w)) < 0.01);
+    assert!((rad(dual_quaternion(p_twist, &twist_bones, &w)) - 0.12).abs() < 0.005);
+    assert!((rad(spherical_blend(p_twist, &twist_bones, &w, [0.0; 3])) - 0.12).abs() < 0.005);
+    assert!((rad(bulge_free_dqs(p_twist, &twist_bones, &w, &rest_bones)) - 0.12).abs() < 0.005);
+
+    // Bend the elbow strongly and check that bulge_free_dqs reduces outer-elbow radius bloat.
+    let bend_bones = [Movement::NONE, Movement::around([0.0; 3], Z, 1.9)];
+    let outer = [0.0, -0.15, 0.0];
+    let r_dqs = {
+        let p = dual_quaternion(outer, &bend_bones, &w);
+        p[0].hypot(p[1])
+    };
+    let r_bf = {
+        let p = bulge_free_dqs(outer, &bend_bones, &w, &rest_bones);
+        p[0].hypot(p[1])
+    };
+    assert!(
+        r_bf <= r_dqs + 1e-9,
+        "bulge_free_dqs ({r_bf}) should not bulge more than DQS ({r_dqs})"
+    );
+    assert!(
+        (r_bf - 0.15).abs() < (r_dqs - 0.15).abs() + 1e-6,
+        "bulge_free_dqs should stay closer to rest radius 0.15: bf={r_bf}, dqs={r_dqs}"
+    );
 }

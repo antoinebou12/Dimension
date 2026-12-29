@@ -26,6 +26,7 @@ demos({
   skinning: 'skinning',
   'skinning-point': 'skinning',
   'skinning-flesh': 'skinning',
+  'skinning-methods': 'skinning',
   methods: 'simulation-methods',
   'methods-energy': 'simulation-methods',
   'methods-meet': 'simulation-methods',
@@ -279,6 +280,20 @@ test('skinning-flesh: the flesh swings and keeps its volume', async ({ page }) =
   const { read } = await openDemo(page, 'skinning', 'skinning-flesh');
   await expect.poll(() => value(read('far')), { timeout: 20_000 }).toBeGreaterThan(5);
   expect(Math.abs((await value(read('volume'))) - 100)).toBeLessThan(5);
+});
+
+test('skinning-methods: SBS preserves twist and bulge-free DQS reduces outer elbow bulge', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'skinning', 'skinning-methods');
+  await set(demo.getByLabel('Elbow bend'), '0');
+  await set(demo.getByLabel('Forearm twist'), '180');
+  await expect(read('sbs')).toContainText('100%');
+  expect(number(await read('lbs').textContent())).toBeLessThan(10);
+
+  await set(demo.getByLabel('Elbow bend'), '110');
+  await set(demo.getByLabel('Forearm twist'), '0');
+  const dqsBulge = number(await read('dqs').textContent());
+  const bfBulge = number(await read('bf').textContent());
+  expect(bfBulge).toBeLessThanOrEqual(dqsBulge);
 });
 
 test('methods: only the two methods with the force of now explode', async ({ page }) => {

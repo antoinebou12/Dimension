@@ -32,6 +32,33 @@ pub enum Material {
     Mirror(Vec3),
     /// Lets light through and bends it, by this index of refraction. Window glass has 1.5.
     Glass(f64),
+    /// Microfacet rough conductor using GGX normal distribution and Schlick Fresnel tint.
+    RoughMetal {
+        /// Conductor base reflectance color.
+        color: Vec3,
+        /// Perceptual roughness in `[0, 1]`.
+        roughness: f64,
+    },
+    /// Frosted or tinted transmissive dielectric with Fresnel reflection, TIR, and Beer-Lambert absorption.
+    Dielectric {
+        /// Index of refraction (glass ~1.5, diamond ~2.4, water ~1.33).
+        ior: f64,
+        /// Perceptual microfacet roughness in `[0, 1]`.
+        roughness: f64,
+        /// RGB volumetric absorption coefficient per unit distance (`0` = clear).
+        absorption: Vec3,
+    },
+    /// Translucent subsurface scattering material (wax, jade, marble) using random-walk transport.
+    Subsurface {
+        /// Surface tint for diffuse/coat highlights.
+        albedo: Vec3,
+        /// Single-scatter survival albedo inside the medium.
+        scatter: Vec3,
+        /// Mean free path between internal scattering events (world units).
+        mean_free_path: f64,
+        /// Glossy dielectric coat roughness in `[0, 1]`.
+        roughness: f64,
+    },
 }
 
 /// A ball or a flat piece.
@@ -393,6 +420,134 @@ pub fn trace(
                     refract(ray.direction, normal, ratio)
                 }
             }
+            Material::RoughMetal { color, roughness } => {
+                let alpha = (roughness * roughness).clamp(0.002, 1.0);
+                let m = sample_ggx_normal(normal, alpha, random);
+                let mut dir = ray.direction.reflect(m);
+                if dir.dot(normal) <= 0.0 {
+                    dir = ray.direction.reflect(normal);
+                }
+                let cos = (-ray.direction.dot(m)).clamp(0.0, 1.0);
+                let schlick = (1.0 - cos).powi(5);
+                let f = color + (Vec3::ONE - color) * schlick;
+                weight *= f;
+                dir.unit()
+            }
+            Material::Dielectric {
+                ior,
+                roughness,
+                absorption,
+            } => {
+                if !entering {
+                    weight *= vec3(
+                        (-absorption.x * distance).exp(),
+                        (-absorption.y * distance).exp(),
+                        (-absorption.z * distance).exp(),
+                    );
+                }
+                let n_use = if roughness < 0.005 {
+                    normal
+                } else {
+                    sample_ggx_normal(normal, (roughness * roughness).clamp(0.002, 1.0), random)
+                };
+                let ratio = if entering {
+                    1.0 / ior.max(1.01)
+                } else {
+                    ior.max(1.01)
+                };
+                let cos = (-ray.direction.dot(n_use)).clamp(0.0, 1.0);
+                if random.unit() < fresnel(cos, ratio) {
+                    let r = ray.direction.reflect(n_use);
+                    if r.dot(normal) * ray.direction.dot(normal) < 0.0 {
+                        r.unit()
+                    } else {
+                        ray.direction.reflect(normal)
+                    }
+                } else {
+                    refract(ray.direction, n_use, ratio).unit()
+                }
+            }
+            Material::Subsurface {
+                albedo,
+                scatter,
+                mean_free_path,
+                roughness,
+            } => {
+                let coat_ior = 1.38;
+                let ratio = if entering { 1.0 / coat_ior } else { coat_ior };
+                let n_use = if roughness < 0.005 {
+                    normal
+                } else {
+                    sample_ggx_normal(normal, (roughness * roughness).clamp(0.002, 1.0), random)
+                };
+                let cos = (-ray.direction.dot(n_use)).clamp(0.0, 1.0);
+                if random.unit() < fresnel(cos, ratio) {
+                    let r = ray.direction.reflect(n_use);
+                    if r.dot(normal) > 0.0 {
+                        r.unit()
+                    } else {
+                        ray.direction.reflect(normal)
+                    }
+                } else {
+                    // Enter the volume and perform an internal random walk before exiting.
+                    let mfp = mean_free_path.clamp(0.015, 2.5);
+                    let mut p_in = point - normal * (NEAR * 4.0);
+                    let mut d_in = refract(ray.direction, normal, ratio).unit();
+                    let mut walked = false;
+                    let mut exited = false;
+                    let mut exit_point = point;
+                    let mut exit_dir = d_in;
+                    weight *= albedo;
+                    for _ in 0..16 {
+                        let inner_ray = Ray {
+                            origin: p_in,
+                            direction: d_in,
+                        };
+                        let Some(dist_exit) = object.shape.hit(&inner_ray, 100.0) else {
+                            break;
+                        };
+                        let step_dist = -mfp * (1.0 - random.unit()).max(1e-6).ln();
+                        if step_dist >= dist_exit {
+                            exit_point = p_in + d_in * dist_exit;
+                            let out_n = -object.shape.normal(exit_point);
+                            let out_cos = (-d_in.dot(out_n)).clamp(0.0, 1.0);
+                            if random.unit() < fresnel(out_cos, coat_ior) {
+                                // Internal reflection keeps walking.
+                                d_in = d_in.reflect(out_n).unit();
+                                p_in = exit_point + out_n * (NEAR * 4.0);
+                            } else {
+                                exit_dir = refract(d_in, out_n, coat_ior).unit();
+                                exit_point += -out_n * (NEAR * 4.0);
+                                exited = true;
+                                break;
+                            }
+                        } else {
+                            walked = true;
+                            p_in += d_in * step_dist;
+                            weight *= scatter;
+                            d_in = uniform_sphere_direction(random);
+                            if weight.largest() < 0.01 {
+                                break;
+                            }
+                        }
+                    }
+                    if exited {
+                        ray = Ray {
+                            origin: exit_point,
+                            direction: exit_dir,
+                        };
+                        // Skip the generic ray assignment below by advancing Russian roulette here.
+                        let survival = weight.largest().min(1.0);
+                        if random.unit() >= survival {
+                            break;
+                        }
+                        weight *= 1.0 / survival;
+                        continue;
+                    }
+                    let _ = walked;
+                    cosine_direction(normal, random)
+                }
+            }
         };
         ray = Ray {
             origin: point,
@@ -420,6 +575,28 @@ fn cosine_direction(normal: Vec3, random: &mut Pcg32) -> Vec3 {
     let radius = square.sqrt();
     let (a, b) = normal.frame();
     a * (radius * cos) + b * (radius * sin) + normal * (1.0 - square).sqrt()
+}
+
+/// Samples a uniform random unit direction over the full sphere (for isotropic SSS random walks).
+#[inline]
+fn uniform_sphere_direction(random: &mut Pcg32) -> Vec3 {
+    let z = 1.0 - 2.0 * random.unit();
+    let r = (1.0 - z * z).max(0.0).sqrt();
+    let (sin, cos) = (TAU * random.unit()).sin_cos();
+    vec3(r * cos, r * sin, z)
+}
+
+/// Samples a GGX microfacet half-vector around `normal` for roughness parameter `alpha`.
+#[inline]
+fn sample_ggx_normal(normal: Vec3, alpha: f64, random: &mut Pcg32) -> Vec3 {
+    let u1 = random.unit().clamp(1e-6, 0.999_999);
+    let u2 = random.unit();
+    let a2 = alpha * alpha;
+    let cos_theta = ((1.0 - u1) / (1.0 + (a2 - 1.0) * u1)).max(0.0).sqrt();
+    let sin_theta = (1.0 - cos_theta * cos_theta).max(0.0).sqrt();
+    let (sin_phi, cos_phi) = (TAU * u2).sin_cos();
+    let (a, b) = normal.frame();
+    (a * (sin_theta * cos_phi) + b * (sin_theta * sin_phi) + normal * cos_theta).unit()
 }
 
 /// The part of the light that a smooth, clear surface reflects (Fresnel's equations).
@@ -645,4 +822,180 @@ pub fn cornell_box() -> (Scene, Camera) {
     }
     let camera = Camera::new(vec3(0.0, 1.0, 4.4), vec3(0.0, 1.0, 0.0), 0.575);
     (Scene::new(objects, Vec3::ZERO), camera)
+}
+
+fn studio_room() -> Vec<Object> {
+    let mut objects = Vec::new();
+    // Checkerboard floor so refraction and reflections read unmistakably.
+    let tiles = 6;
+    let size = 0.8;
+    let start_x = -0.5 * f64::from(tiles) * size;
+    let start_z = -2.4;
+    for rz in 0..tiles {
+        for rx in 0..tiles {
+            let light = (rx + rz) % 2 == 0;
+            let color = if light {
+                vec3(0.84, 0.84, 0.86)
+            } else {
+                vec3(0.22, 0.26, 0.34)
+            };
+            objects.push(Object::new(
+                Shape::quad(
+                    vec3(
+                        start_x + f64::from(rx) * size,
+                        0.0,
+                        start_z + f64::from(rz) * size,
+                    ),
+                    vec3(0.0, 0.0, size),
+                    vec3(size, 0.0, 0.0),
+                ),
+                Material::Diffuse(color),
+            ));
+        }
+    }
+    // Warm back wall strip + overhead softbox so translucency, glass and metals shine cleanly.
+    objects.push(Object::lamp(
+        Shape::quad(
+            vec3(-1.3, 2.25, -0.5),
+            vec3(2.6, 0.0, 0.0),
+            vec3(0.0, 0.0, 1.5),
+        ),
+        vec3(4.2, 4.1, 3.9),
+    ));
+    objects.push(Object::lamp(
+        Shape::quad(
+            vec3(-1.6, 0.25, -1.75),
+            vec3(3.2, 0.0, 0.0),
+            vec3(0.0, 1.35, 0.0),
+        ),
+        vec3(3.4, 2.7, 2.0),
+    ));
+    // Cool left and warm right fill walls.
+    objects.push(Object::new(
+        Shape::quad(
+            vec3(-2.4, 0.0, -2.4),
+            vec3(0.0, 2.5, 0.0),
+            vec3(0.0, 0.0, 4.8),
+        ),
+        Material::Diffuse(vec3(0.24, 0.42, 0.72)),
+    ));
+    objects.push(Object::new(
+        Shape::quad(
+            vec3(2.4, 0.0, -2.4),
+            vec3(0.0, 0.0, 4.8),
+            vec3(0.0, 2.5, 0.0),
+        ),
+        Material::Diffuse(vec3(0.76, 0.34, 0.20)),
+    ));
+    objects
+}
+
+/// A four-material showcase studio featuring polished mirror, brushed gold, frosted emerald
+/// dielectric, and random-walk subsurface scattering wax.
+#[must_use]
+pub fn materials_showcase_scene() -> (Scene, Camera) {
+    let mut objects = studio_room();
+    objects.push(Object::new(
+        Shape::Sphere {
+            center: vec3(-1.02, 0.40, -0.25),
+            radius: 0.40,
+        },
+        Material::Mirror(vec3(0.95, 0.96, 0.98)),
+    ));
+    objects.push(Object::new(
+        Shape::Sphere {
+            center: vec3(-0.34, 0.36, 0.42),
+            radius: 0.36,
+        },
+        Material::RoughMetal {
+            color: vec3(0.96, 0.73, 0.30),
+            roughness: 0.22,
+        },
+    ));
+    objects.push(Object::new(
+        Shape::Sphere {
+            center: vec3(0.36, 0.38, 0.38),
+            radius: 0.38,
+        },
+        Material::Dielectric {
+            ior: 1.52,
+            roughness: 0.08,
+            absorption: vec3(1.9, 0.22, 1.3),
+        },
+    ));
+    objects.push(Object::new(
+        Shape::Sphere {
+            center: vec3(1.04, 0.40, -0.18),
+            radius: 0.40,
+        },
+        Material::Subsurface {
+            albedo: vec3(0.96, 0.62, 0.44),
+            scatter: vec3(0.95, 0.45, 0.28),
+            mean_free_path: 0.24,
+            roughness: 0.14,
+        },
+    ));
+    let camera = Camera::new(vec3(0.0, 1.32, 3.85), vec3(0.0, 0.42, 0.08), 0.78);
+    (Scene::new(objects, vec3(0.18, 0.24, 0.36)), camera)
+}
+
+/// Centered hero sphere studio for inspecting individual advanced material parameters.
+#[must_use]
+pub fn single_material_scene(
+    preset: &str,
+    roughness: f64,
+    ior: f64,
+    mean_free_path: f64,
+) -> (Scene, Camera) {
+    if preset == "showcase" {
+        return materials_showcase_scene();
+    }
+    let r = roughness.clamp(0.0, 1.0);
+    let n = ior.clamp(1.05, 2.6);
+    let mfp = mean_free_path.clamp(0.02, 1.2);
+    let mat = match preset {
+        "mirror" => Material::Mirror(vec3(0.96, 0.96, 0.98)),
+        "rough-metal" => Material::RoughMetal {
+            color: vec3(0.95, 0.71, 0.28),
+            roughness: r,
+        },
+        "glass" => Material::Dielectric {
+            ior: n,
+            roughness: r.min(0.04),
+            absorption: Vec3::ZERO,
+        },
+        "frosted-dielectric" => Material::Dielectric {
+            ior: n,
+            roughness: r,
+            absorption: vec3(1.8, 0.22, 1.15),
+        },
+        "subsurface-jade" => Material::Subsurface {
+            albedo: vec3(0.45, 0.90, 0.62),
+            scatter: vec3(0.28, 0.88, 0.56),
+            mean_free_path: mfp,
+            roughness: r,
+        },
+        "marble" => Material::Subsurface {
+            albedo: vec3(0.94, 0.92, 0.88),
+            scatter: vec3(0.86, 0.78, 0.68),
+            mean_free_path: mfp,
+            roughness: r.min(0.18),
+        },
+        _ => Material::Subsurface {
+            albedo: vec3(0.97, 0.60, 0.42),
+            scatter: vec3(0.96, 0.42, 0.25),
+            mean_free_path: mfp,
+            roughness: r,
+        },
+    };
+    let mut objects = studio_room();
+    objects.push(Object::new(
+        Shape::Sphere {
+            center: vec3(0.0, 0.54, 0.22),
+            radius: 0.54,
+        },
+        mat,
+    ));
+    let camera = Camera::new(vec3(0.0, 0.95, 2.25), vec3(0.0, 0.52, 0.15), 0.72);
+    (Scene::new(objects, vec3(0.18, 0.24, 0.36)), camera)
 }

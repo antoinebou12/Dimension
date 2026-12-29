@@ -2,7 +2,8 @@
 //! and simulation islands demos.
 
 use algorithms::mechanics::manifolds::{
-    IslandWorld, cluster_contacts, clustering_preset, reduce_manifold_4, reduction_preset,
+    IslandScene, IslandWorld, ManifoldBody, ManifoldSim as CoreManifoldSim, cluster_contacts,
+    clustering_preset, reduce_manifold_4, reduction_preset,
 };
 use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
@@ -126,6 +127,27 @@ impl IslandSim {
         }
     }
 
+    /// Creates a simulation islands world for `"stacks"`, `"domino"`, `"bridge"`, or `"towers"`.
+    #[wasm_bindgen(js_name = withScene)]
+    #[must_use]
+    pub fn with_scene(scene: &str) -> Self {
+        let layout = match scene {
+            "domino" => IslandScene::Domino,
+            "bridge" => IslandScene::Bridge,
+            "towers" => IslandScene::Towers,
+            _ => IslandScene::Stacks,
+        };
+        Self {
+            world: IslandWorld::with_scene(layout),
+        }
+    }
+
+    /// Drops a new dynamic crate at `(x, y)` inside the arena.
+    #[wasm_bindgen(js_name = dropBox)]
+    pub fn drop_box(&mut self, x: f64, y: f64) {
+        self.world.drop_box(x, y);
+    }
+
     /// Toggles whether static bodies wrongly merge islands.
     #[wasm_bindgen(js_name = setMergeStatic)]
     pub fn set_merge_static(&mut self, value: bool) {
@@ -150,8 +172,10 @@ impl IslandSim {
         let mut out = String::with_capacity(2048);
         let _ = write!(
             out,
-            "{{\"islands\":{},\"sleeping\":{},\"bodies\":[",
-            self.world.island_count, self.world.sleeping_islands
+            "{{\"islands\":{},\"sleeping\":{},\"saved_pct\":{:.1},\"bodies\":[",
+            self.world.island_count,
+            self.world.sleeping_islands,
+            self.world.solver_saved_pct()
         );
         for (i, b) in self.world.bodies.iter().enumerate() {
             if i > 0 {
@@ -172,6 +196,97 @@ impl IslandSim {
             let _ = write!(out, "[{},{}]", e.a, e.b);
         }
         out.push_str("]}");
+        out
+    }
+}
+
+fn write_manifold_body(out: &mut String, b: &ManifoldBody) {
+    let _ = write!(
+        out,
+        "{{\"x\":{:.3},\"y\":{:.3},\"a\":{:.4},\"hx\":{:.3},\"hy\":{:.3},\"rows\":{},\"pen\":{:.4},\"tilt\":{:.2},\"raw\":[",
+        b.pos[0],
+        b.pos[1],
+        b.angle,
+        b.half[0],
+        b.half[1],
+        b.solver_rows,
+        b.max_penetration,
+        b.tilt_deg
+    );
+    for (i, c) in b.raw_contacts.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "[{:.3},{:.3},{:.4}]", c[0], c[1], c[2]);
+    }
+    out.push_str("],\"active\":[");
+    for (i, c) in b.active_contacts.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "[{:.3},{:.3},{:.4}]", c[0], c[1], c[2]);
+    }
+    out.push_str("]}");
+}
+
+/// Live side-by-side physics simulation comparing dense raw contacts vs 4-point reduction.
+#[wasm_bindgen]
+pub struct ManifoldSim {
+    sim: CoreManifoldSim,
+}
+
+#[wasm_bindgen]
+impl ManifoldSim {
+    /// Creates a new comparison simulation for `"crate"`, `"ramp"`, or `"stack"`.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(preset: &str) -> Self {
+        Self {
+            sim: CoreManifoldSim::new(preset),
+        }
+    }
+
+    /// Resets the simulation to `preset`.
+    pub fn reset(&mut self, preset: &str) {
+        self.sim.reset(preset);
+    }
+
+    /// Applies an identical impulse and torque to both bodies.
+    pub fn nudge(&mut self, impulse_x: f64, torque: f64) {
+        self.sim.nudge(impulse_x, torque);
+    }
+
+    /// Advances both bodies by `dt` seconds.
+    pub fn step(&mut self, dt: f64) {
+        self.sim.step(dt);
+    }
+
+    /// Exports both worlds and active contact sets as JSON.
+    #[wasm_bindgen(js_name = stateJson)]
+    #[must_use]
+    pub fn state_json(&self) -> String {
+        let mut out = String::with_capacity(4096);
+        let _ = write!(
+            out,
+            "{{\"slope\":{:.4},\"time\":{:.2},\"raw\":",
+            self.sim.slope_rad, self.sim.time
+        );
+        write_manifold_body(&mut out, &self.sim.raw_body);
+        out.push_str(",\"reduced\":");
+        write_manifold_body(&mut out, &self.sim.reduced_body);
+        out.push_str(",\"raw_top\":");
+        if let Some(ref t) = self.sim.raw_top {
+            write_manifold_body(&mut out, t);
+        } else {
+            out.push_str("null");
+        }
+        out.push_str(",\"reduced_top\":");
+        if let Some(ref t) = self.sim.reduced_top {
+            write_manifold_body(&mut out, t);
+        } else {
+            out.push_str("null");
+        }
+        out.push('}');
         out
     }
 }

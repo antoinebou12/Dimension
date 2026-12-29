@@ -298,3 +298,139 @@ function mountSparseInteractive() {
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountSparseInteractive);
 else mountSparseInteractive();
+
+function mountSparseBench() {
+  const section = document.getElementById("sec-sparse");
+  if (!section) return;
+  const VALID_N = [256, 512, 1024];
+  const VALID_SP = [85, 95, 99];
+  let benchN = 512;
+  let benchSp = 95;
+
+  const panel = document.createElement("div");
+  panel.className = "panel";
+  panel.style.cssText = "padding:0.9rem;margin-top:0.85rem;";
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;flex-wrap:wrap;gap:0.6rem;align-items:center;margin-bottom:0.5rem;";
+  const title = document.createElement("strong");
+  title.textContent = "Dense vs CSR SpMV benchmark";
+
+  const lblN = document.createElement("label");
+  lblN.style.fontSize = "0.88rem";
+  lblN.textContent = "N ";
+  const selN = document.createElement("select");
+  for (const n of VALID_N) {
+    const o = document.createElement("option");
+    o.value = String(n);
+    o.textContent = `${n}x${n}`;
+    if (n === benchN) o.selected = true;
+    selN.appendChild(o);
+  }
+  lblN.appendChild(selN);
+
+  const lblS = document.createElement("label");
+  lblS.style.fontSize = "0.88rem";
+  lblS.textContent = "Sparsity ";
+  const selS = document.createElement("select");
+  for (const sp of VALID_SP) {
+    const o = document.createElement("option");
+    o.value = String(sp);
+    o.textContent = `${sp}% zeros`;
+    if (sp === benchSp) o.selected = true;
+    selS.appendChild(o);
+  }
+  lblS.appendChild(selS);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "stepper-btn stepper-btn-primary";
+  btn.textContent = "Benchmark SpMV";
+  row.append(title, lblN, lblS, btn);
+
+  const out = document.createElement("pre");
+  out.id = "out-sparse-bench";
+  out.style.cssText = "margin:0;font-size:0.83rem;white-space:pre-wrap;";
+  panel.append(row, out);
+
+  const host = document.getElementById("sparse-interactive");
+  if (host) host.insertAdjacentElement("afterend", panel);
+  else section.appendChild(panel);
+
+  function run() {
+    const n = VALID_N.includes(benchN) ? benchN : 512;
+    const sp = VALID_SP.includes(benchSp) ? benchSp : 95;
+    const targetPerRow = Math.max(1, Math.round(n * (1 - sp / 100)));
+    const dense = new Float64Array(n * n);
+    const rowPtr = new Int32Array(n + 1);
+    const colList = [];
+    const valList = [];
+    for (let i = 0; i < n; i++) {
+      rowPtr[i] = valList.length;
+      const stride = Math.max(1, Math.floor(n / targetPerRow));
+      for (let k = 0; k < targetPerRow; k++) {
+        const j = (i + k * stride) % n;
+        const v = (k === 0 ? 4 : -1) + ((i + k) % 3) * 0.1;
+        dense[i * n + j] = v;
+        colList.push(j);
+        valList.push(v);
+      }
+    }
+    rowPtr[n] = valList.length;
+    const colInd = Int32Array.from(colList);
+    const values = Float64Array.from(valList);
+    const x = new Float64Array(n);
+    const yDense = new Float64Array(n);
+    const yCsr = new Float64Array(n);
+    for (let i = 0; i < n; i++) x[i] = 1 + (i % 7) * 0.25;
+
+    const reps = 9;
+    const tDense = [];
+    const tCsr = [];
+    for (let r = 0; r < reps; r++) {
+      let t0 = performance.now();
+      for (let i = 0; i < n; i++) {
+        let s = 0;
+        const off = i * n;
+        for (let j = 0; j < n; j++) s += dense[off + j] * x[j];
+        yDense[i] = s;
+      }
+      tDense.push(performance.now() - t0);
+
+      t0 = performance.now();
+      for (let i = 0; i < n; i++) {
+        let s = 0;
+        for (let k = rowPtr[i]; k < rowPtr[i + 1]; k++) s += values[k] * x[colInd[k]];
+        yCsr[i] = s;
+      }
+      tCsr.push(performance.now() - t0);
+    }
+
+    tDense.sort((a, b) => a - b);
+    tCsr.sort((a, b) => a - b);
+    const dMs = tDense[Math.floor(reps / 2)];
+    const cMs = tCsr[Math.floor(reps / 2)];
+    const nnz = values.length;
+    const denseBytes = n * n * 8;
+    const csrBytes = (n + 1) * 4 + nnz * 4 + nnz * 8;
+    out.textContent =
+      `N=${n}x${n}, nnz=${nnz.toLocaleString()} (${((1 - nnz / (n * n)) * 100).toFixed(2)}% sparse)\n` +
+      `Memory: Dense ${(denseBytes / 1024).toFixed(1)} KB  vs  CSR ${(csrBytes / 1024).toFixed(1)} KB (${(denseBytes / csrBytes).toFixed(1)}x smaller)\n` +
+      `Time:   Dense ${dMs.toFixed(3)} ms  vs  CSR ${cMs.toFixed(3)} ms (${(dMs / Math.max(cMs, 1e-4)).toFixed(1)}x faster)`;
+  }
+
+  selN.addEventListener("change", () => {
+    const p = Number(selN.value);
+    benchN = VALID_N.includes(p) ? p : 512;
+    run();
+  });
+  selS.addEventListener("change", () => {
+    const p = Number(selS.value);
+    benchSp = VALID_SP.includes(p) ? p : 95;
+    run();
+  });
+  btn.addEventListener("click", run);
+  run();
+}
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountSparseBench);
+else mountSparseBench();

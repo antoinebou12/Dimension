@@ -1,5 +1,6 @@
 use algorithms::mechanics::manifolds::{
-    IslandWorld, cluster_contacts, clustering_preset, reduce_manifold_4, reduction_preset,
+    IslandScene, IslandWorld, ManifoldSim, cluster_contacts, clustering_preset, reduce_manifold_4,
+    reduction_preset,
 };
 
 #[test]
@@ -52,4 +53,52 @@ fn islands_keep_stacks_independent_and_sleep_calm_ones() {
         bridged.island_count, 2,
         "bridge merges left two stacks into one island"
     );
+
+    // Extra scenes, drop_box, and solver_saved_pct.
+    let mut domino = IslandWorld::with_scene(IslandScene::Domino);
+    assert_eq!(domino.island_count, 5);
+    for _ in 0..70 {
+        domino.step(1.0 / 60.0);
+    }
+    assert!((domino.solver_saved_pct() - 100.0).abs() < 1e-6);
+
+    let mut towers = IslandWorld::with_scene(IslandScene::Towers);
+    assert_eq!(towers.island_count, 4);
+    for _ in 0..70 {
+        towers.step(1.0 / 60.0);
+    }
+    towers.drop_box(-3.9, 2.5);
+    for _ in 0..10 {
+        towers.step(1.0 / 60.0);
+    }
+    assert!(towers.solver_saved_pct() < 100.0);
+    assert!(towers.solver_saved_pct() > 40.0);
+}
+
+#[test]
+fn manifold_sim_compares_raw_and_four_point_reduced_bodies() {
+    for preset in ["crate", "ramp", "stack"] {
+        let mut sim = ManifoldSim::new(preset);
+        for _ in 0..90 {
+            sim.step(1.0 / 60.0);
+        }
+        assert!(
+            sim.raw_body.solver_rows >= 12,
+            "{preset} raw rows={}",
+            sim.raw_body.solver_rows
+        );
+        let max_reduced = if preset == "stack" { 8 } else { 4 };
+        assert!(
+            sim.reduced_body.solver_rows <= max_reduced,
+            "{preset} reduced rows={}",
+            sim.reduced_body.solver_rows
+        );
+        if preset == "crate" {
+            assert!(
+                sim.reduced_body.tilt_deg.abs() < 4.0,
+                "crate should settle flat: {}",
+                sim.reduced_body.tilt_deg
+            );
+        }
+    }
 }

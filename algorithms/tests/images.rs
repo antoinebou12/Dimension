@@ -4,6 +4,7 @@ mod images {
     mod blue_noise;
     mod curl_noise;
     mod decoder;
+    mod dithering;
     mod edges;
     mod erosion;
     mod filters;

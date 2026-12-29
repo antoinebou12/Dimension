@@ -18,7 +18,7 @@ const SECTIONS = {
   optimization: ['simplex', 'linesearch', 'pso', 'lm', 'lbfgsb'],
   linear: [
     'vector', 'storage', 'matrix', 'matrix-large', 'vector-cpu-gpu', 'basic-f32', 'matrix-vector',
-    'solve', 'lu', 'cholesky', 'qr', 'svd', 'damped', 'sparse',
+    'solve', 'lu', 'cholesky', 'qr', 'svd', 'damped', 'sparse', 'precision',
   ],
   numerical: ['roots', 'quadrature', 'diff', 'ode'],
 } as const;
@@ -168,4 +168,24 @@ test('sparse interactive grid switches CSR/CSC/COO and steps SpMV', async ({ pag
   await host.getByRole('button', { name: 'CSR' }).click();
   await host.getByRole('button', { name: 'Next' }).click();
   await expect(host).toContainText('SpMV row 1:');
+  await expect(text(page, 'out-sparse-bench')).toContainText('CSR');
+});
+
+test('storage benchmark and f32 vs f64 precision lab run cleanly', async ({ page }) => {
+  await page.goto('/mathlib/linear/#sec-storage', { waitUntil: 'networkidle' });
+  await expect(page.locator('#storage-bench-host')).toContainText('Stride-1:');
+
+  await page.goto('/mathlib/linear/#sec-precision', { waitUntil: 'networkidle' });
+  await expect(text(page, 'out-precision-bench')).toContainText('2.0x smaller');
+  await expect(text(page, 'out-precision-err')).toContainText('Kahan f32');
+  await page.getByRole('button', { name: 'Catastrophic cancellation' }).click();
+  await expect(text(page, 'out-precision-err')).toContainText('naive f32');
+});
+
+test('numerical real-world examples and V-curve render cleanly', async ({ page }) => {
+  await page.goto('/mathlib/numerical/', { waitUntil: 'networkidle' });
+  await expect(page.locator('#roots-table')).toContainText('brent');
+  await expect(page.locator('#quad-table')).toContainText('simpson');
+  await expect(text(page, 'out-diff')).toContainText('4th-ord');
+  await expect(text(page, 'out-ode')).toContainText('BDF2=');
 });

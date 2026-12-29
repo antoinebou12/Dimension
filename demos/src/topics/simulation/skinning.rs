@@ -2,7 +2,10 @@
 
 use super::check;
 use algorithms::simulation::flesh::Flesh;
-use algorithms::simulation::skinning::{Movement, dual_quaternion, linear};
+use algorithms::simulation::skinning::{
+    Movement, bulge_free_dqs, dual_quaternion, linear, shares as weight_shares, spherical_blend,
+};
+use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
 
 const X: [f64; 3] = [1.0, 0.0, 0.0];
@@ -110,17 +113,25 @@ impl ArmLab {
     }
 
     fn skinned(&self, way: &str) -> Result<Vec<[f64; 3]>, String> {
-        let blend = match way {
-            "flesh" => return Ok(self.flesh.points.clone()),
-            "linear" => linear,
-            "dual" => dual_quaternion,
-            _ => return Err(format!("there is no skin called {way}")),
-        };
+        let rest_bones = [[[-0.5, 0.0, 0.0], [0.0; 3]], [[0.0; 3], [0.5, 0.0, 0.0]]];
         let each = self.flesh.start.iter().zip(&self.flesh.shares);
-        Ok(each.map(|(p, s)| blend(*p, &self.bones, s)).collect())
+        Ok(match way {
+            "flesh" => self.flesh.points.clone(),
+            "linear" => each.map(|(p, s)| linear(*p, &self.bones, s)).collect(),
+            "dual" => each
+                .map(|(p, s)| dual_quaternion(*p, &self.bones, s))
+                .collect(),
+            "sbs" => each
+                .map(|(p, s)| spherical_blend(*p, &self.bones, s, [0.0; 3]))
+                .collect(),
+            "bulge_free" => each
+                .map(|(p, s)| bulge_free_dqs(*p, &self.bones, s, &rest_bones))
+                .collect(),
+            _ => return Err(format!("there is no skin called {way}")),
+        })
     }
 
-    /// All points, three numbers for each: with "linear", "dual" or "flesh".
+    /// All points, three numbers for each: with "linear", "dual", "sbs", "bulge_free" or "flesh".
     pub fn positions(&self, way: &str) -> Result<Vec<f32>, String> {
         let points = self.skinned(way)?;
         Ok(points.iter().flatten().map(|x| *x as f32).collect())
@@ -130,4 +141,93 @@ impl ArmLab {
     pub fn volume(&self, way: &str) -> Result<f64, String> {
         Ok(self.flesh.volume_at(&self.skinned(way)?) / self.volume)
     }
+}
+
+/// Compares Linear, Dual Quaternion, Spherical Blend, and Bulge-Free DQS profiles as JSON.
+#[wasm_bindgen(js_name = skinningCompareJson)]
+#[must_use]
+pub fn skinning_compare_json(elbow_deg: f64, twist_deg: f64) -> String {
+    let elbow = elbow_deg.to_radians();
+    let twist = twist_deg.to_radians();
+    let bones = [Movement::NONE, forearm(elbow, twist)];
+    let rest_bones = [[[-1.0, 0.0, 0.0], [0.0; 3]], [[0.0; 3], [1.0, 0.0, 0.0]]];
+    let rest_r = 0.22;
+    let rings = 17usize;
+    let slices = 16usize;
+
+    let mut out = String::with_capacity(8192);
+    out.push_str("{\"methods\":{");
+    for (mi, name) in ["linear", "dual", "sbs", "bulge_free"].iter().enumerate() {
+        if mi > 0 {
+            out.push(',');
+        }
+        let eval_pt = |p: [f64; 3]| -> [f64; 3] {
+            let s = weight_shares(p, &rest_bones, 4.0);
+            match *name {
+                "linear" => linear(p, &bones, &s),
+                "dual" => dual_quaternion(p, &bones, &s),
+                "sbs" => spherical_blend(p, &bones, &s, [0.0; 3]),
+                _ => bulge_free_dqs(p, &bones, &s, &rest_bones),
+            }
+        };
+
+        // Top and bottom silhouette edges in XY.
+        let mut top = Vec::with_capacity(rings);
+        let mut bot = Vec::with_capacity(rings);
+        let mut waist_min_r = f64::INFINITY;
+        let mut outer_max_r = 0.0_f64;
+        for ri in 0..rings {
+            let x = -0.92 + 1.84 * (ri as f64 / (rings - 1) as f64);
+            let pt = eval_pt([x, rest_r, 0.0]);
+            let pb = eval_pt([x, -rest_r, 0.0]);
+            top.push([pt[0], pt[1]]);
+            bot.push([pb[0], pb[1]]);
+            if x.abs() < 0.16 {
+                let r_b = pb[0].hypot(pb[1]);
+                outer_max_r = outer_max_r.max(r_b);
+            }
+        }
+
+        // Cross-section circle right at the joint (x = 0) to expose candy-wrapper twist pinch.
+        let mut ring_yz = Vec::with_capacity(slices);
+        let mut sum_r = 0.0_f64;
+        for si in 0..slices {
+            let a = std::f64::consts::TAU * si as f64 / slices as f64;
+            let p = eval_pt([0.0, rest_r * a.cos(), rest_r * a.sin()]);
+            let r = p[1].hypot(p[2]);
+            sum_r += r;
+            waist_min_r = waist_min_r.min(r);
+            ring_yz.push([p[1], p[2]]);
+        }
+        let twist_keep_pct = (sum_r / slices as f64) / rest_r * 100.0;
+        let bulge_pct = ((outer_max_r / rest_r) - 1.0) * 100.0;
+
+        let _ = write!(
+            out,
+            "\"{name}\":{{\"twist_pct\":{twist_keep_pct:.1},\"bulge_pct\":{bulge_pct:.1},\"top\":["
+        );
+        for (i, p) in top.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "[{:.3},{:.3}]", p[0], p[1]);
+        }
+        out.push_str("],\"bot\":[");
+        for (i, p) in bot.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "[{:.3},{:.3}]", p[0], p[1]);
+        }
+        out.push_str("],\"ring\":[");
+        for (i, p) in ring_yz.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "[{:.3},{:.3}]", p[0], p[1]);
+        }
+        out.push_str("]}");
+    }
+    out.push_str("}}");
+    out
 }

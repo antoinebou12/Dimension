@@ -1,4 +1,4 @@
-// Interactive 2D cohesive-bond fracture simulator.
+// Interactive 2D cohesive-bond fracture simulator with notched plate, shatter drop, and click-to-strike.
 
 import { View, colors } from "../view.js";
 import { caption, choice, controls, h, readouts, stage } from "../ui.js";
@@ -8,6 +8,8 @@ const MODES = [
   ["shear", "Sideways shear"],
   ["bend", "3-point bend"],
   ["pull", "Tensile pull"],
+  ["notched", "Notched plate"],
+  ["shatter", "Shatter drop"],
 ];
 
 export function mount(root, { FractureSim }) {
@@ -18,7 +20,8 @@ export function mount(root, { FractureSim }) {
   grid.append(left, right);
   root.append(grid);
 
-  const canvas = stage(left, "2D fractured plate made of polygonal shards linked by cohesive bonds.", "wide");
+  const canvas = stage(left, "2D fractured plate made of polygonal shards linked by cohesive bonds. Click to strike.", "wide");
+  canvas.style.cursor = "crosshair";
   const say = caption(right);
   const stats = readouts(right, {
     broken: "Broken bonds",
@@ -37,14 +40,36 @@ export function mount(root, { FractureSim }) {
 
   const view = new View(canvas, { flat: true });
   let sim = null;
+  let ring = null;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!sim) return;
+    const r = canvas.getBoundingClientRect();
+    const w = view.width, ht = view.height;
+    const scale = Math.min(w / 6.8, ht / 4.4);
+    const px = ((e.clientX - r.left) / r.width) * w;
+    const py = ((e.clientY - r.top) / r.height) * ht;
+    const wx = (px - w * 0.5) / scale;
+    const wy = (ht * 0.88 - py) / scale;
+    sim.strike(wx, wy, 0.0, -7.5);
+    ring = { x: wx, y: wy, life: 1.0 };
+    draw();
+  });
 
   function reset() {
     sim?.free();
     sim = new FractureSim(modePick.value, ductility.value / 100);
     sim.setStrength(strength.value / 100);
-    say(modePick.value === "shear"
-      ? "Top layer pushes sideways over the pinned bottom. Watch shear stress accumulate and snap bonds."
-      : "Red-glowing bonds are near their von Mises stress limit. Low ductility shatters; high ductility yields plastically first.");
+    ring = null;
+    if (modePick.value === "shear") {
+      say("Top layer pushes sideways over the pinned bottom. Watch shear stress accumulate and snap bonds.");
+    } else if (modePick.value === "notched") {
+      say("A pre-cut notch concentrates Mode-I tensile stress so the crack unzips cleanly upward.");
+    } else if (modePick.value === "shatter") {
+      say("An unpinned brittle block drops freely onto the rigid floor. Click anywhere to strike fragments.");
+    } else {
+      say("Red-glowing bonds are near their von Mises stress limit. Click anywhere on the plate to strike it.");
+    }
     draw();
   }
 
@@ -115,12 +140,22 @@ export function mount(root, { FractureSim }) {
       c.lineWidth = 2;
       c.stroke();
     }
+
+    // Brief click-to-strike shock ring.
+    if (ring && ring.life > 0) {
+      c.beginPath();
+      c.arc(sx(ring.x), sy(ring.y), (1.15 - ring.life) * 0.9 * scale, 0, Math.PI * 2);
+      c.strokeStyle = `rgba(249, 115, 22, ${ring.life})`;
+      c.lineWidth = 2.4;
+      c.stroke();
+    }
   }
 
   reset();
   return {
     redraw: draw,
     frame(dt) {
+      if (ring) ring.life = Math.max(0, ring.life - dt * 2.5);
       if (sim && runToggle.checked) {
         sim.step(Math.min(dt, 0.018));
         draw();

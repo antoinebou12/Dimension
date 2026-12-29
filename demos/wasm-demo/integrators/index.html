@@ -39,9 +39,21 @@
     <div class="demo" data-demo="integrators-comet"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">Stiff equations</div>
+    <h2><span class="badge">4</span> Implicit Euler, Trapezoidal and BDF2</h2>
+    <p>When a system contains very fast decay alongside slow motion (for example stiff springs, cloth, RC circuits, or chemical reactions), explicit methods like Euler and RK4 explode unless the time step shrinks below the stability limit <code>h * lambda</code>. Implicit methods evaluate the slope at the <em>end</em> of the step and remain stable even for large <code>h</code>.</p>
+    <div class="formulas explained">
+      <div><code>BDF1: y_{n+1} - y_n = h f(t_{n+1}, y_{n+1})</code></div><div>1st-order implicit Euler: A-stable and L-stable, strongly damps fast modes</div>
+      <div><code>Trap: y_{n+1} - y_n = (h/2)(f_n + f_{n+1})</code></div><div>2nd-order Crank-Nicolson: A-stable, but stiff modes can ring</div>
+      <div><code>BDF2: (3/2)y_{n+1} - 2y_n + (1/2)y_{n-1} = h f_{n+1}</code></div><div>2nd-order A-stable and L-stable: accurate and damps stiff transients cleanly</div>
+    </div>
+    <div class="demo" data-demo="integrators-bdf2"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> One line makes the difference</h2>
+    <h2><span class="badge">5</span> One line makes the difference</h2>
     <p>Explicit Euler moves the planet with the old velocity. Symplectic Euler first changes the velocity, and then moves with the new one. That is all:</p>
     <div class="triple">
       <pre>explicit Euler

@@ -119,9 +119,9 @@ impl PathTracer {
                     } => {
                         let kind = match material {
                             Material::Diffuse(Vec3::ZERO) => 3.0,
-                            Material::Diffuse(_) => 0.0,
-                            Material::Mirror(_) => 1.0,
-                            Material::Glass(_) => 2.0,
+                            Material::Diffuse(_) | Material::Subsurface { .. } => 0.0,
+                            Material::Mirror(_) | Material::RoughMetal { .. } => 1.0,
+                            Material::Glass(_) | Material::Dielectric { .. } => 2.0,
                         };
                         (kind, from, to, light)
                     }

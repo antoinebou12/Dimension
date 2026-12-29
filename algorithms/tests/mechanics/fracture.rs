@@ -41,3 +41,37 @@ fn fracture_world_breaks_under_impact_and_sideways_shear() {
         "ductile shear should accumulate plastic strain before breaking"
     );
 }
+
+#[test]
+fn notched_plate_shatter_drop_and_interactive_strike() {
+    let mut notched = FractureWorld::new(LoadMode::NotchedPlate, 0.08);
+    let initial = notched.broken_count;
+    assert!(initial >= 2, "notched plate starts with pre-cut notch");
+    for _ in 0..100 {
+        notched.step(1.0 / 60.0);
+    }
+    assert!(
+        notched.broken_count > initial,
+        "crack should propagate from notch tip"
+    );
+
+    let mut shatter = FractureWorld::new(LoadMode::ShatterDrop, 0.04);
+    for _ in 0..120 {
+        shatter.step(1.0 / 60.0);
+    }
+    assert!(
+        shatter.broken_count > 3,
+        "shatter drop should break bonds on floor impact, got {}",
+        shatter.broken_count
+    );
+
+    let mut beam = FractureWorld::new(LoadMode::ThreePointBend, 0.05);
+    beam.strike(0.0, 1.2, 0.0, -14.0);
+    for _ in 0..35 {
+        beam.step(1.0 / 60.0);
+    }
+    assert!(
+        beam.broken_count > 0,
+        "interactive strike should crack the beam"
+    );
+}
