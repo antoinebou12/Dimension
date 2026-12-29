@@ -1,6 +1,6 @@
 //! Bindings of `algorithms::mechanics::fem`: a rubber bar for the page about finite elements.
 
-use algorithms::mechanics::fem::{Bar, FemError, Material};
+use algorithms::mechanics::fem::{Bar, FemError, Grip, Material};
 use wasm_bindgen::prelude::*;
 
 /// Length and height of the bar in meters.
@@ -50,17 +50,30 @@ impl FemBar {
     /// Moves the bar by `time` in `steps` steps, while a hand pulls with a force. Returns the
     /// rounds of Newton's method.
     pub fn advance(&mut self, x: f64, y: f64, time: f64, steps: usize) -> Result<usize, String> {
-        let time = time / steps.max(1) as f64;
-        let mut rounds = 0;
-        for _ in 0..steps.max(1) {
-            self.bar.pull_towards([x, y], time);
-            let [young, poisson] = self.goal;
-            self.bar
-                .stiffen_towards(young, poisson, time)
-                .map_err(text)?;
-            rounds += self.bar.solid.step(time).map_err(text)?;
-        }
-        Ok(rounds)
+        self.run(time, steps, |bar, time| {
+            bar.pull_towards([x, y], time);
+            Ok(())
+        })
+    }
+
+    /// The same, while a hand holds the end and goes to a place. It pulls with `stiffness` newtons
+    /// per meter, and with `strongest` newtons at most.
+    pub fn drag(
+        &mut self,
+        x: f64,
+        y: f64,
+        stiffness: f64,
+        strongest: f64,
+        time: f64,
+        steps: usize,
+    ) -> Result<usize, String> {
+        let grip = Grip {
+            stiffness,
+            strongest,
+        };
+        self.run(time, steps, |bar, time| {
+            bar.hold_towards([x, y], grip, time)
+        })
     }
 
     /// Lets go of the bar.
@@ -131,5 +144,27 @@ impl FemBar {
         (0..=count)
             .map(|i| self.bar.theory(force, place(i)))
             .collect()
+    }
+}
+
+impl FemBar {
+    /// Moves the bar in steps, and lets the hand act before each one.
+    fn run(
+        &mut self,
+        time: f64,
+        steps: usize,
+        mut hand: impl FnMut(&mut Bar, f64) -> Result<(), FemError>,
+    ) -> Result<usize, String> {
+        let time = time / steps.max(1) as f64;
+        let mut rounds = 0;
+        for _ in 0..steps.max(1) {
+            hand(&mut self.bar, time).map_err(text)?;
+            let [young, poisson] = self.goal;
+            self.bar
+                .stiffen_towards(young, poisson, time)
+                .map_err(text)?;
+            rounds += self.bar.solid.step(time).map_err(text)?;
+        }
+        Ok(rounds)
     }
 }

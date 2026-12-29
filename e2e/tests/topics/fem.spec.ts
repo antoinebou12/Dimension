@@ -10,6 +10,17 @@ async function pixels(canvas: Locator, x: number, y: number) {
   return { x: width / 2 + (x - 0.106) * scale, y: height / 2 - y * scale };
 }
 
+/** Waits until a number stays the same for half a second, and returns it. */
+async function settled(read: () => Promise<number>) {
+  let last = Number.NaN;
+  await expect.poll(async () => {
+    const before = last;
+    last = await read();
+    return last === before;
+  }, { timeout: 20_000, intervals: [500] }).toBe(true);
+  return last;
+}
+
 test('fem: the bar follows the hand and comes back', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'fem');
   const tip = async () => number(await read('tip').textContent());
@@ -32,8 +43,19 @@ test('fem: the bar follows the hand and comes back', async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 5 });
   await expect.poll(tip).toBeGreaterThan(50);
+  // The end comes to rest between its old place and the pointer, and the spring of the hand, with
+  // 1 N for 4.5 mm, pulls it the rest of the way.
+  const rest = await settled(tip);
+  expect(rest).toBeGreaterThan(50);
+  expect(rest).toBeLessThan(60);
+  const force = async () => Number(await demo.getByLabel('Force down').inputValue());
+  expect(await force()).toBeCloseTo((70 - rest) / 4.5, 0);
+  // It keeps its force when the pointer lets go, so nothing moves.
+  const held = await force();
   await page.mouse.up();
-  expect(Number(await demo.getByLabel('Force down').inputValue())).toBeGreaterThan(2);
+  await page.waitForTimeout(500);
+  expect(await force()).toBe(held);
+  expect(Math.abs((await tip()) - rest)).toBeLessThan(1.5);
 });
 
 test('fem: a click picks a triangle, and the upper side is pulled', async ({ page }) => {
