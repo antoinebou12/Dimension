@@ -41,22 +41,22 @@ Each picture opens its demo. There are more than 200 on the [website](https://an
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="https://antoinebou12.github.io/Dimension/learn/playground/"><img alt="Crates, a ball and a block of jelly in a pool of water" src="website/pictures/playground.webp"></a><br><strong>Physics playground</strong><br>Water, jelly and crates in one world</td>
-    <td align="center" width="33%"><a href="https://antoinebou12.github.io/Dimension/learn/solvers/"><img alt="Three towers with a heavy box on top, one per solver" src="website/pictures/solvers.webp"></a><br><strong>Rigid solvers</strong><br>Soft step, XPBD and AVBD</td>
-    <td align="center" width="33%"><a href="https://antoinebou12.github.io/Dimension/learn/soft/"><img alt="Three bending beams, one per solver" src="website/pictures/soft.webp"></a><br><strong>Soft bodies</strong><br>VBD, XPBD and a neural optimizer</td>
+    <td align="center" width="33%"><a href="https://antoinebou12.github.io/Dimension/demos/playground/"><img alt="Crates, a ball and a block of jelly in a pool of water" src="website/pictures/playground.webp"></a><br><strong>Physics playground</strong><br>Water, jelly and crates in one world</td>
+    <td align="center" width="33%"><a href="https://antoinebou12.github.io/Dimension/demos/solvers/"><img alt="Three towers with a heavy box on top, one per solver" src="website/pictures/solvers.webp"></a><br><strong>Rigid solvers</strong><br>Soft step, XPBD and AVBD</td>
+    <td align="center" width="33%"><a href="https://antoinebou12.github.io/Dimension/demos/soft/"><img alt="Three bending beams, one per solver" src="website/pictures/soft.webp"></a><br><strong>Soft bodies</strong><br>VBD, XPBD and a neural optimizer</td>
   </tr>
   <tr>
-    <td align="center"><a href="https://antoinebou12.github.io/Dimension/learn/cutting/"><img alt="A duck cut into pieces that lie on the floor" src="website/pictures/cutting.webp"></a><br><strong>Cutting</strong><br>Slice a duck, and the pieces fall</td>
-    <td align="center"><a href="https://antoinebou12.github.io/Dimension/learn/csg/"><img alt="A cube with a ball taken out of its corner" src="website/pictures/csg.webp"></a><br><strong>Cut and join</strong><br>Union, intersection, difference</td>
-    <td align="center"><a href="https://antoinebou12.github.io/Dimension/learn/tetrahedra/"><img alt="A duck filled with tetrahedra, cut open" src="website/pictures/tetrahedra.webp"></a><br><strong>Tetrahedra</strong><br>Fill a shape with solids</td>
+    <td align="center"><a href="https://antoinebou12.github.io/Dimension/demos/cutting/"><img alt="A duck cut into pieces that lie on the floor" src="website/pictures/cutting.webp"></a><br><strong>Cutting</strong><br>Slice a duck, and the pieces fall</td>
+    <td align="center"><a href="https://antoinebou12.github.io/Dimension/demos/csg/"><img alt="A cube with a ball taken out of its corner" src="website/pictures/csg.webp"></a><br><strong>Cut and join</strong><br>Union, intersection, difference</td>
+    <td align="center"><a href="https://antoinebou12.github.io/Dimension/demos/tetrahedra/"><img alt="A duck filled with tetrahedra, cut open" src="website/pictures/tetrahedra.webp"></a><br><strong>Tetrahedra</strong><br>Fill a shape with solids</td>
   </tr>
   <tr>
-    <td align="center"><a href="https://antoinebou12.github.io/Dimension/learn/gjk/"><img alt="Two convex shapes that overlap" src="website/pictures/gjk.webp"></a><br><strong>GJK and EPA</strong><br>Distance and depth</td>
-    <td align="center"><a href="https://antoinebou12.github.io/Dimension/learn/bvh/"><img alt="Many small boxes grouped into larger ones" src="website/pictures/bvh.webp"></a><br><strong>Boxes in a tree</strong><br>BVH: skip most of the tests</td>
-    <td align="center"><a href="https://antoinebou12.github.io/Dimension/learn/sdf/"><img alt="A box and a ball that melt into one shape" src="website/pictures/sdf.webp"></a><br><strong>Distance fields</strong><br>SDF and sphere tracing</td>
+    <td align="center"><a href="https://antoinebou12.github.io/Dimension/demos/gjk/"><img alt="Two convex shapes that overlap" src="website/pictures/gjk.webp"></a><br><strong>GJK and EPA</strong><br>Distance and depth</td>
+    <td align="center"><a href="https://antoinebou12.github.io/Dimension/demos/bvh/"><img alt="Many small boxes grouped into larger ones" src="website/pictures/bvh.webp"></a><br><strong>Boxes in a tree</strong><br>BVH: skip most of the tests</td>
+    <td align="center"><a href="https://antoinebou12.github.io/Dimension/demos/sdf/"><img alt="A box and a ball that melt into one shape" src="website/pictures/sdf.webp"></a><br><strong>Distance fields</strong><br>SDF and sphere tracing</td>
   </tr>
   <tr>
-    <td align="center"><a href="https://antoinebou12.github.io/Dimension/learn/ik/#fabrik"><img alt="An arm that reaches for a target" src="website/pictures/ik-fabrik.webp"></a><br><strong>Robot arms</strong><br>FABRIK, CCD, Jacobian and more</td>
+    <td align="center"><a href="https://antoinebou12.github.io/Dimension/demos/ik/#fabrik"><img alt="An arm that reaches for a target" src="website/pictures/ik-fabrik.webp"></a><br><strong>Robot arms</strong><br>FABRIK, CCD, Jacobian and more</td>
     <td align="center"><a href="https://antoinebou12.github.io/Dimension/mathlib/graph/#sec-grid-pathfinding"><img alt="A path through a grid with costs" src="website/pictures/graph.webp"></a><br><strong>Path on a grid</strong><br>A* around walls</td>
     <td align="center"><a href="https://antoinebou12.github.io/Dimension/mathlib/ml/#sec-svm"><img alt="A line that separates blue points from orange points" src="website/pictures/ml-svm.webp"></a><br><strong>SVM</strong><br>The widest gap between groups</td>
   </tr>
@@ -65,8 +65,8 @@ Each picture opens its demo. There are more than 200 on the [website](https://an
 A page explains one idea at a time. On the left, a ray counts its way out of a ring to tell whether a point is inside. On the right, six methods move the same arm, and the chart shows how fast each one gets there.
 
 <p align="center">
-  <a href="https://antoinebou12.github.io/Dimension/learn/winding/"><img alt="The page about winding numbers, at crossing 1 of 3" src="docs/images/winding.webp" width="49%"></a>
-  <a href="https://antoinebou12.github.io/Dimension/learn/ik/#fabrik-sqp"><img alt="The page about inverse kinematics, with a chart of the distance to the target for six methods" src="docs/images/ik.webp" width="49%"></a>
+  <a href="https://antoinebou12.github.io/Dimension/demos/winding/"><img alt="The page about winding numbers, at crossing 1 of 3" src="docs/images/winding.webp" width="49%"></a>
+  <a href="https://antoinebou12.github.io/Dimension/demos/ik/#fabrik-sqp"><img alt="The page about inverse kinematics, with a chart of the distance to the target for six methods" src="docs/images/ik.webp" width="49%"></a>
 </p>
 
 ## What is inside
