@@ -8,6 +8,7 @@
 #![warn(missing_docs)]
 
 pub mod import;
+pub mod mcp;
 pub mod model_ops;
 pub mod offline_render;
 pub mod presets;
@@ -21,6 +22,7 @@ pub mod textures;
 pub mod wasm;
 
 pub use import::{ImportReport, import_obj, import_stl, import_urdf, import_usda};
+pub use mcp::{StudioMcpServer, base64_standard, base64_url_nopad};
 pub use model_ops::{
     BUILTIN_MODELS, MeshStats, builtin_model, mesh_stats, smooth_mesh, tet_wireframe_edges,
     tetrahedralize_mesh, transform_mesh, voxel_csg_count, voxel_csg_mesh,

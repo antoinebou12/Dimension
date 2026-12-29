@@ -1,0 +1,419 @@
+{
+  "schema": "dimension.studio.scene/v2",
+  "v": 2,
+  "name": "Asymmetric Friction Race",
+  "description": "2D XY-plane showcase comparing two opposing ratchet sliders with directional friction, a draggable block stack, and a pendulum spring.",
+  "tags": [],
+  "mode": "2d",
+  "sim": {
+    "solver": "pbd",
+    "soft_solver": "vbd",
+    "gravity": [
+      0.0,
+      -9.81,
+      0.0
+    ],
+    "dt": 0.016666668,
+    "substeps": 10,
+    "iterations": 6,
+    "global_friction": 0.45,
+    "global_restitution": 0.15,
+    "rolling_friction": 0.02,
+    "damping": 0.01,
+    "sleeping": true,
+    "dim2": true,
+    "self_collision": false,
+    "asymmetric_friction": false,
+    "mu_forward": 0.15,
+    "mu_backward": 0.85
+  },
+  "render": {
+    "algorithm": "shaded",
+    "show_grid": true,
+    "show_axes": true,
+    "show_shadows": true,
+    "show_velocities": false,
+    "show_tets": false,
+    "light_azimuth_deg": 42.0,
+    "light_elevation_deg": 56.0,
+    "ambient": 0.34,
+    "background": "#eef3f9",
+    "backend": "auto",
+    "show_contact_clusters": true,
+    "show_islands": true,
+    "show_lights": true,
+    "show_cameras": true,
+    "mist_density": 0.018,
+    "bump_strength": 0.45
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "parent": null,
+      "name": "Floor",
+      "visible": true,
+      "kind": {
+        "type": "ground",
+        "y": 0.0
+      },
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#dfe6f0",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": false,
+        "mass": 1.0,
+        "friction": 0.55,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "ground",
+      "tags": [],
+      "comment": ""
+    },
+    {
+      "id": 2,
+      "parent": null,
+      "name": "Easy-Right Slider",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.46,
+          0.25,
+          0.35
+        ]
+      },
+      "position": [
+        -2.4,
+        0.45,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#f97316",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "wood",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.8,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          3.8,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": true,
+        "mu_forward": 0.06,
+        "mu_backward": 0.95
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Slides effortlessly right (+X) and grips hard left (-X)."
+    },
+    {
+      "id": 3,
+      "parent": null,
+      "name": "Grip-Right Slider",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.46,
+          0.25,
+          0.35
+        ]
+      },
+      "position": [
+        -2.4,
+        1.05,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#06b6d4",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "brick",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.8,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          3.8,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": true,
+        "mu_forward": 0.95,
+        "mu_backward": 0.06
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Opposing ratchet: grips hard moving right (+X)."
+    },
+    {
+      "id": 4,
+      "parent": null,
+      "name": "Stack Block 1",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.34,
+          0.34,
+          0.34
+        ]
+      },
+      "position": [
+        1.8,
+        0.38,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#6366f1",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "checker",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.2,
+        "friction": 0.65,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Oriented rigid box."
+    },
+    {
+      "id": 5,
+      "parent": null,
+      "name": "Stack Block 2",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.34,
+          0.34,
+          0.34
+        ]
+      },
+      "position": [
+        1.8,
+        1.1,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#14b8a6",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "grid",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.2,
+        "friction": 0.65,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Oriented rigid box."
+    },
+    {
+      "id": 6,
+      "parent": null,
+      "name": "Stack Block 3",
+      "visible": true,
+      "kind": {
+        "type": "box",
+        "half": [
+          0.34,
+          0.34,
+          0.34
+        ]
+      },
+      "position": [
+        1.8,
+        1.82,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#ec4899",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.2,
+        "friction": 0.65,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "rigid-box",
+      "tags": [],
+      "comment": "Oriented rigid box."
+    },
+    {
+      "id": 7,
+      "parent": null,
+      "name": "Pendulum Spring",
+      "visible": true,
+      "kind": {
+        "type": "spring",
+        "rest_length": 1.4,
+        "stiffness": 42.0,
+        "damping": 1.0,
+        "bob_radius": 0.3
+      },
+      "position": [
+        -0.2,
+        3.2,
+        0.0
+      ],
+      "rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": "#10b981",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture": "noise",
+      "bump_scale": 0.35,
+      "physics": {
+        "dynamic": true,
+        "mass": 1.5,
+        "friction": 0.45,
+        "restitution": 0.15,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "asymmetric_friction": false,
+        "mu_forward": 0.15,
+        "mu_backward": 0.85
+      },
+      "source": null,
+      "role": "spring",
+      "tags": [],
+      "comment": "Cut across the coil to snap this spring."
+    }
+  ],
+  "joints": [],
+  "robot_control": {
+    "stiff_pd": true,
+    "kp": 48.0,
+    "kd": 10.0,
+    "kinematic_path": true,
+    "path_speed": 0.65,
+    "waypoints": []
+  }
+}
