@@ -201,16 +201,16 @@ struct ConjugateGradients {
     product: Vec<[f64; 3]>,
 }
 
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(super) fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(super) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// Adds `scale` × `b` to `a`.
-fn add_scaled(a: &mut [f64; 3], b: [f64; 3], scale: f64) {
+pub(super) fn add_scaled(a: &mut [f64; 3], b: [f64; 3], scale: f64) {
     for k in 0..3 {
         a[k] += scale * b[k];
     }
@@ -222,7 +222,7 @@ fn dot_all(a: &[[f64; 3]], b: &[[f64; 3]]) -> f64 {
 }
 
 /// Direction from the first end to the second one, and the length.
-fn span(x: &[[f64; 3]], ends: [usize; 2]) -> ([f64; 3], f64) {
+pub(super) fn span(x: &[[f64; 3]], ends: [usize; 2]) -> ([f64; 3], f64) {
     let d = sub(x[ends[1]], x[ends[0]]);
     let length = dot(d, d).sqrt();
     let scale = 1.0 / length.max(1e-12);

@@ -111,6 +111,7 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   gaussian: {},
   "gaussian-splatting": { act: async (demo) => demo.getByLabel("Keep turning").uncheck(), wait: 1500, zoom: 1.05 },
   springs: { page: "springs/#net", demo: "springs-net", wait: 900, zoom: 1.2 },
+  damping: { act: slide("Time", 2.2) },
   cloth: { wait: 2500, zoom: 1.45 },
   joints: {
     page: "joints/#machine", demo: "joints-machine",
