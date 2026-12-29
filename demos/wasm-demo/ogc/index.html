@@ -45,6 +45,9 @@
     <p>The circles prevent crossings, but nothing in them keeps threads apart. For that, each thread has a zone around it. A point in the zone of another thread gets pushed straight away from it. The push starts softly, like a spring. Close to the thread it grows without end, so that no weight can press two threads together.</p>
     <p>The direction of the push matters at corners, where a point is close to two pieces of the same thread. If both pushed, the corner would be twice as hard as the rest. So only one of them pushes. The paper calls the zone of each piece its <dfn>offset geometry</dfn>, and it builds the zones so that they do not overlap.</p>
 
+    <h3>Why penetration stays mathematically zero</h3>
+    <p>Two ingredients cooperate inside every substep. First, the <strong>logarithmic contact barrier</strong> <code>B(d) = -(d - d_hat)^2 ln(d / d_hat)</code> stays zero beyond the offset zone <code>d_hat</code> and shoots toward infinity as the gap <code>d</code> approaches 0, so energy minimization can never push two surfaces together. Second, the <strong>per-vertex safe ball</strong> <code>r_i = 0.45 d_min</code> guarantees that even if two vertices move straight toward each other at their full step limit, the sum <code>0.45 d + 0.45 d = 0.90 d</code> leaves at least 10% of the gap open. Unlike global CCD, only vertices near a tight spot slow down while the rest of the cloth moves freely.</p>
+
     <h3>What is left out</h3>
     <p>This demo lives in the plane and has no friction. The paper does the same with cloth and yarn in 3D, where edges can also cross edges, on a graphics card. If a move leaves its circle, this program stops the point at the rim. A real scene with thousands of threads would not measure every point against every thread, but look for neighbors with a <a href="../bvh/">tree of boxes</a> first.</p>
   </section>

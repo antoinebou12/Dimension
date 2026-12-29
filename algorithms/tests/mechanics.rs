@@ -12,10 +12,12 @@ mod mechanics {
     mod friction_heat;
     mod grain_size;
     mod integrators;
+    mod lubrication;
     mod manifolds;
     mod muscle;
     mod ogc;
     mod orbits;
+    mod restitution;
     mod rolling;
     mod rough_contact;
     mod stability;
@@ -23,4 +25,5 @@ mod mechanics {
     mod truss;
     mod vbd;
     mod wear;
+    mod wind_suction;
 }

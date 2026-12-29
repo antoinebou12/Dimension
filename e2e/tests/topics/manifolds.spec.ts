@@ -20,6 +20,11 @@ test('contact-clustering: tightening normal angle splits faces into separate pat
   await drawn(page);
   const split = number(await read('patches').textContent());
   expect(split).toBeGreaterThan(merged);
+  const toggle = demo.getByLabel(/Show object/);
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await drawn(page);
+  await toggle.check();
 });
 
 test('contact-reduction: retains 4-point support quad inside hull', async ({ page }) => {

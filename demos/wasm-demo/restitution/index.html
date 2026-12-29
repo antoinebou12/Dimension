@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Restitution and bounce maps</title>
+  <meta name="description" content="Paint a spatial coefficient of restitution map e(x) and watch bouncing balls lose energy according to h_n = h_0 * e^(2n).">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Restitution and bounce maps</h1>
+  <p class="subtitle">Why do rubber, wood, and clay lose different energy on every bounce? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Interactive floor map</div>
+    <h2><span class="badge">1</span> Paint e(x) directly onto the ground</h2>
+    <p>Instead of one global bounce constant, real courts, roads, and workbenches vary spatially. Pick a preset or drag across the colored strip at the bottom to paint a custom restitution coefficient <code>e</code> from dead clay (<code>0.05</code>) to bouncy rubber (<code>0.98</code>). Switch to <strong>Launch ball</strong> to toss extra balls across zone boundaries.</p>
+    <div class="demo" data-demo="restitution"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The math</div>
+    <h2><span class="badge">2</span> Newton's impact law and rebound height</h2>
+    <div class="math-box"><math display="block"><msubsup><mi>v</mi><mi>n</mi><mo>+</mo></msubsup><mo>=</mo><mo>−</mo><mi>e</mi><mrow><mo>(</mo><mi>x</mi><mo>)</mo></mrow><mspace width="0.15em"/><msubsup><mi>v</mi><mi>n</mi><mo>−</mo></msubsup><mo>,</mo><mspace width="1.2em"/><msub><mi>h</mi><mi>n</mi></msub><mo>=</mo><msub><mi>h</mi><mn>0</mn></msub><msup><mi>e</mi><mrow><mn>2</mn><mi>n</mi></mrow></msup></math></div>
+    <div class="formulas explained">
+      <div><code>E_n / E_0 = e^(2n)</code></div><div>kinetic energy scales with velocity squared, so even e = 0.8 loses 36% of energy per hit</div>
+      <div><code>e = 0</code></div><div>perfectly inelastic collision: zero rebound, all normal energy dissipated</div>
+      <div><code>e = 1</code></div><div>perfectly elastic collision: peak height never decays</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::restitution</code> provides <code>RestitutionMap</code>, <code>RestitutionWorld</code>, and <code>theoretical_heights</code> with zero external dependencies.</p>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

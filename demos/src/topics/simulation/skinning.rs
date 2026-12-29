@@ -3,7 +3,8 @@
 use super::check;
 use algorithms::simulation::flesh::Flesh;
 use algorithms::simulation::skinning::{
-    Movement, bulge_free_dqs, dual_quaternion, linear, shares as weight_shares, spherical_blend,
+    Movement, bulge_free_dqs, dual_quaternion, evaluate_unreal_rig, linear,
+    shares as weight_shares, spherical_blend,
 };
 use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
@@ -229,5 +230,62 @@ pub fn skinning_compare_json(elbow_deg: f64, twist_deg: f64) -> String {
         out.push_str("]}");
     }
     out.push_str("}}");
+    out
+}
+
+/// Evaluates the 5-bone Unreal-style arm rig with twist distribution and returns JSON.
+#[wasm_bindgen(js_name = unrealRigJson)]
+#[must_use]
+pub fn unreal_rig_json(
+    shoulder_deg: f64,
+    elbow_deg: f64,
+    twist_deg: f64,
+    twist_share: f64,
+    aim_lift_deg: f64,
+) -> String {
+    let snap = evaluate_unreal_rig(
+        shoulder_deg,
+        elbow_deg,
+        twist_deg,
+        twist_share,
+        aim_lift_deg,
+    );
+    let mut out = String::with_capacity(4096);
+    let _ = write!(
+        out,
+        "{{\"elbow_twist_step_deg\":{:.2},\"names\":[",
+        snap.elbow_twist_step_deg
+    );
+    for (i, name) in snap.names.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "\"{name}\"");
+    }
+    out.push_str("],\"joints\":[");
+    for (i, p) in snap.joints.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "[{:.4},{:.4},{:.4}]", p[0], p[1], p[2]);
+    }
+    let write_curve = |out: &mut String, key: &str, pts: &[[f64; 2]]| {
+        let _ = write!(out, "],\"{key}\":[");
+        for (i, p) in pts.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "[{:.4},{:.4}]", p[0], p[1]);
+        }
+    };
+    write_curve(&mut out, "linear_top", &snap.linear_top);
+    write_curve(&mut out, "linear_bot", &snap.linear_bot);
+    write_curve(&mut out, "dual_top", &snap.dual_top);
+    write_curve(&mut out, "dual_bot", &snap.dual_bot);
+    write_curve(&mut out, "sbs_top", &snap.sbs_top);
+    write_curve(&mut out, "sbs_bot", &snap.sbs_bot);
+    write_curve(&mut out, "bf_top", &snap.bf_top);
+    write_curve(&mut out, "bf_bot", &snap.bf_bot);
+    out.push_str("]}");
     out
 }

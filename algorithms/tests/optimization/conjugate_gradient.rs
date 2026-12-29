@@ -185,3 +185,82 @@ fn it_notices_a_missing_bottom() {
     assert_eq!(search.step(map), Ok(Step { length, keep }));
     assert_eq!(steepest_step(map, &[1.0, 2.0], &mut [1.0, 1.0]), Ok(0.0));
 }
+
+#[test]
+fn conjugate_residual_solves_indefinite_saddle_point_system() {
+    // Symmetric indefinite 4x4 saddle-point KKT matrix where CG hits negative curvature.
+    let a: [f64; 16] = [
+        3.0, 0.2, 1.0, 0.0, //
+        0.2, 2.5, 0.0, 1.0, //
+        1.0, 0.0, -0.5, 0.0, //
+        0.0, 1.0, 0.0, -0.4,
+    ];
+    let b = [1.0, -0.5, 0.8, -0.3];
+    let map = times(&a);
+
+    // CG fails on negative curvature.
+    assert_eq!(solve(map, &b, 1e-10, 12), Err(NoBottom));
+
+    // CR solves monotonically in <= n iterations.
+    let mut cr = ConjugateResidual::new(map, &b, vec![0.0; 4]);
+    let mut prev_res = cr.residual_norm();
+    for _ in 0..8 {
+        let res = cr.step(map).unwrap();
+        assert!(
+            res <= prev_res + 1e-12,
+            "CR residual grew: {prev_res} -> {res}"
+        );
+        prev_res = res;
+        if res < 1e-11 {
+            break;
+        }
+    }
+    assert!(
+        cr.residual_norm() < 1e-10,
+        "CR residual = {}",
+        cr.residual_norm()
+    );
+
+    let mut ax = [0.0; 4];
+    map(cr.place(), &mut ax);
+    for (lhs, rhs) in ax.iter().zip(b) {
+        assert!((lhs - rhs).abs() < 1e-10, "{lhs} != {rhs}");
+    }
+}
+
+#[test]
+fn compare_linear_solvers_reports_all_four_methods() {
+    let spd = compare_linear_solvers("spd-stretched", 16, 40);
+    assert_eq!(spd.traces.len(), 4);
+    let cg = spd
+        .traces
+        .iter()
+        .find(|t| t.name == "Conjugate Gradient")
+        .unwrap();
+    let pcg = spd.traces.iter().find(|t| t.name == "Jacobi PCG").unwrap();
+    assert!(!cg.diverged && !pcg.diverged);
+    assert!(pcg.iters <= cg.iters);
+    assert!(*pcg.residuals.last().unwrap() < 1e-7);
+
+    let saddle = compare_linear_solvers("saddle-indefinite", 12, 40);
+    assert_eq!(saddle.traces.len(), 4);
+    let cg_s = saddle
+        .traces
+        .iter()
+        .find(|t| t.name == "Conjugate Gradient")
+        .unwrap();
+    let cr_s = saddle
+        .traces
+        .iter()
+        .find(|t| t.name == "Conjugate Residual")
+        .unwrap();
+    assert!(
+        cg_s.diverged,
+        "CG should reject indefinite saddle-point system"
+    );
+    assert!(
+        !cr_s.diverged,
+        "CR should converge on indefinite saddle-point system"
+    );
+    assert!(*cr_s.residuals.last().unwrap() < 1e-6);
+}
