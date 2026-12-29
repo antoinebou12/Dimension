@@ -11,6 +11,7 @@ Every demo has its own address:
 | `/mathlib/<page>/#sec-<name>` | Math. A page like `/mathlib/ml/` holds several demos; with a section in the address (`#sec-pca`) it shows only that one (`single.js`) |
 | `/render/`, `/render/#allshapes`, `#curves`, `#aabb2d` | 3D scenes |
 | `/physics/`, `/kinematics/`, `/geometry/`, `/pointsetregistration/` | One 3D demo each |
+| `/editor/` | The scene editor ([editor/README.md](../editor/README.md)) |
 
 Every demo has a bar on top (`mathlib/nav.js`): back to all demos, a menu with the boxes of each topic, a search (or press `/`), the previous and the next demo, and dark colors. It reads all of that from the start page, so there is only one list. Icons are lines in `nav.js`; a topic uses the one with the name of its section.
 
@@ -22,7 +23,7 @@ From **repo root**:
 
 | Command | Description |
 |---------|-------------|
-| `just website-build` | Build all WASM demos and populate `website/` (mathlib with its GPU part, demos, render, kinematics, physics, geometry, pointsetregistration). |
+| `just website-build` | Build all WASM demos and populate `website/` (mathlib with its GPU part, demos, render, kinematics, physics, geometry, pointsetregistration, editor). |
 | `just website-build-simd` | Same as website-build, but render and kinematics demos built with SIMD (can improve frame rate). |
 
 Each build populates the `website/` directory with the built demos. No separate copy step is needed.

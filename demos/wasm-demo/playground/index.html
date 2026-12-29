@@ -27,7 +27,7 @@
     <div class="section-title">JavaScript</div>
     <h2><span class="badge">2</span> Use it in your page</h2>
     <p>The classes behind these demos are ready for your own page. This is a complete simulation:</p>
-<pre><code>import init, { PhysicsWorld } from "./pkg/learn.js";
+<pre><code>import init, { PhysicsWorld } from "./pkg/demos.js";
 await init();
 
 const world = new PhysicsWorld();
@@ -45,7 +45,7 @@ requestAnimationFrame(function frame(now) {
   // draw your crate here
   requestAnimationFrame(frame);
 });</code></pre>
-    <p style="margin-top: 0.75rem">The same module contains <code>Bvh</code>, <code>Dop</code>, <code>Shape</code> with all contact tests, and <code>WasmArmature</code> for arms. Build it with <code>just build-learn-wasm</code>. Wrong input throws an <code>Error</code> with an explanation.</p>
+    <p style="margin-top: 0.75rem">The same module contains <code>Bvh</code>, <code>Dop</code>, <code>Shape</code> with all contact tests, and <code>WasmArmature</code> for arms. Build it with <code>just build-demos-wasm</code>. Wrong input throws an <code>Error</code> with an explanation.</p>
   </section>
 
   <section class="section">

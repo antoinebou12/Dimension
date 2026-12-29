@@ -31,6 +31,7 @@ Quick reference for domain taxonomy and paths. Used by contributors and LLMs.
 | **algorithms** | Classic engineering algorithms from scratch, without dependencies | algorithms/src/&lt;module&gt;/ | algorithms/tests/&lt;module&gt;/ | algorithms/benches/ | demos/wasm-demo |
 | **python** | Python module `dimension` with algorithms and mathlib | python/src/ | python/tests/ | | python/README.md |
 | **demos** | One explainer page per algorithm of algorithms, collision, physics, kinematics and geometry; WASM traces | demos | demos/tests, e2e/tests/demos.spec.ts, e2e/tests/topics/ | | demos/wasm-demo |
+| **editor** | Scene editor for the browser, with an optional desktop version | editor/src/ | editor/tests/, e2e/tests/editor.spec.ts | | editor/examples/ |
 
 ## Running by domain
 

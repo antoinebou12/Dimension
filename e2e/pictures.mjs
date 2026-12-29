@@ -19,7 +19,7 @@ const slide = (name, value) => async (demo) => {
   const slider = demo.getByRole("slider", { name }).first();
   await slider.fill(String(Math.min(value, Number(await slider.getAttribute("max")))));
 };
-const LEARN = {
+const DEMOS = {
   bvh: { act: slide("Test", 14) },
   kdop: { zoom: 1.25 },
   sat: { act: slide("Axis", 2), zoom: 1.1 },
@@ -407,7 +407,7 @@ try {
     }
     await page.close();
   };
-  await each(chosen(LEARN), async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
+  await each(chosen(DEMOS), async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
     await page.goto(`http://localhost:${PORT}/demos/${path}`);
     const root = page.locator(`[data-demo="${demo}"]`);
     // A demo starts when it scrolls into view.
