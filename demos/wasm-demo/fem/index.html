@@ -58,14 +58,16 @@
     </div>
     <h3>Why few triangles are too stiff</h3>
     <p>The corners move, and everything between them follows on straight lines. So F is the same everywhere in a triangle, and it has one stress. In a bent bar, the stress changes from the top to the bottom, and one row of triangles cannot show that. They resist with extra forces, because they are sheared where the real bar only bends. Half the size of the triangles leaves about a quarter of the error.</p>
+    <h3>Your hand belongs to the system, too</h3>
+    <p>While you drag, your hand is a spring between the pointer and the end of the bar, with 1 N for each 4.5 mm. Its force depends on where the bar is, and the bar moves with the force. So each step solves both together. If the force always came a little too late, it would push the bar on instead of holding it, and the bar would never come to rest.</p>
     <h3>What this model cannot do</h3>
-    <p>The material is the simplest one that allows large turns, named after <dfn>Saint Venant and Kirchhoff</dfn>. It has a fault: if you press it to less than about 58% of its length, it gets weaker instead of stronger, and the triangle collapses. So the hand on this page pulls with 5 N at most, and needs a moment to change its force. The stiffness also changes bit by bit. Then every triangle keeps more than 70% of its length. For stronger loads, people use other laws, such as the Neo-Hookean one. The triangles also lie flat in a thin sheet, so nothing holds them in the third direction. This is <dfn>plane stress</dfn>.</p>
+    <p>The material is the simplest one that allows large turns, named after <dfn>Saint Venant and Kirchhoff</dfn>. It has a fault: if you press it to less than about 58% of its length, it gets weaker instead of stronger, and the triangle collapses. So the hand on this page pulls with 5 N at most, and needs a moment to move or to change its force. The stiffness also changes bit by bit. Then every triangle keeps more than 70% of its length. For stronger loads, people use other laws, such as the Neo-Hookean one. The triangles also lie flat in a thin sheet, so nothing holds them in the third direction. This is <dfn>plane stress</dfn>.</p>
     <p>The page <a href="../truss/">Forces in a bridge</a> solves the same kind of system for straight bars, and <a href="../springs/">Springs</a> shows what goes wrong if a stiff net takes long explicit steps. <a href="../soft/">Soft bodies</a> gives up the exact material for speed.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::fem</code> with <code>Solid</code> for any mesh of triangles, which has <code>settle</code>, <code>step</code>, <code>state</code> and <code>corner_forces</code>, and <code>Bar</code> for this page, which has <code>pull</code> and <code>theory</code></p>
+    <p><code>algorithms::mechanics::fem</code> with <code>Solid</code> for any mesh of triangles, which has <code>settle</code>, <code>step</code>, <code>state</code> and <code>corner_forces</code>, and <code>Bar</code> for this page, which has <code>pull</code>, <code>hold_towards</code> and <code>theory</code></p>
     <ul class="sources">
       <li>Turner, Clough, Martin, Topp, <a href="https://doi.org/10.2514/8.3664">Stiffness and deflection analysis of complex structures</a>, 1956, for the triangle with one strain</li>
       <li>Sifakis, Barbič, <a href="https://viterbi-web.usc.edu/~jbarbic/femdefo/">FEM simulation of 3D deformable solids</a>, 2012, for F, the materials and their limits</li>

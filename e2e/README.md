@@ -4,7 +4,9 @@ Browser end-to-end tests for the website and its WASM demos. Requires Node.js an
 
 ## What the tests do
 
-All tests use the whole website at <http://localhost:3104>. The configuration starts a small file server for it (`serve.mjs`, no packages needed), which reads the source folders, so there is nothing to copy first.
+All tests use the whole website. The configuration starts a small file server for it (`serve.mjs`, no packages needed), which reads the source folders, so there is nothing to copy first.
+
+Each folder has its own port (`folder.cjs`), so several git worktrees can run their tests at the same time. A server that is already running is only used if it serves the same folder. `E2E_PORT` picks another port.
 
 | Project | Pages | Checks |
 |---|---|---|
