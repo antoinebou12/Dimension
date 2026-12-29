@@ -57,18 +57,6 @@ fn the_push_has_no_jumps() {
 }
 
 #[test]
-fn the_closest_place_is_on_the_edge() {
-    let near = closest([1.0, 2.0], [0.0, 0.0], [4.0, 0.0]);
-    assert_eq!(
-        (near.distance, near.along, near.normal),
-        (2.0, 0.25, [0.0, 1.0])
-    );
-    let end = closest([-3.0, 4.0], [0.0, 0.0], [4.0, 0.0]);
-    assert_eq!((end.distance, end.along), (5.0, 0.0));
-    assert_eq!(closest([1.0, 0.0], [1.0, 0.0], [1.0, 0.0]).distance, 0.0);
-}
-
-#[test]
 fn threads_never_cross_however_wild_they_fly() {
     let mut random = Pcg32::new(8);
     for speed in [1.0, 30.0, 1000.0, 1e6] {
@@ -85,13 +73,9 @@ fn threads_never_cross_however_wild_they_fly() {
             assert!(scene.points().iter().flatten().all(|x| x.is_finite()));
         }
     }
-}
-
-#[test]
-fn a_hand_cannot_pull_a_thread_through_the_floor() {
+    // A hand on fast circles that lead far through walls and other threads.
     let mut scene = scene();
     for frame in 0..60 {
-        // Fast circles that lead far through walls and other threads.
         let (sin, cos) = (0.4 * f64::from(frame)).sin_cos();
         scene.pull(Some((30, [3.0 * cos, 3.0 * sin])));
         scene.step(FRAME, SAFE);

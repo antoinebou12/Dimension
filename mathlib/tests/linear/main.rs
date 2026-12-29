@@ -5,6 +5,7 @@ mod icp;
 mod lu;
 mod pca;
 mod pinv_norms;
+mod product;
 mod qz;
 mod schur;
 mod simplex;

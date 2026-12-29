@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Machine learning: Recommendations</title>
+  <meta name="description" content="Guess the empty cells in a table of ratings from similar people, similar ratings or the same tags, and see which cells each guess comes from.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Machine learning: Recommendations</h1>
+  <p class="subtitle">How does a shop guess what you will like? <a href="../../index.html#learning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Ratings</div>
+    <h2><span class="badge">1</span> Fill in the empty cells</h2>
+    <p>Eight people gave stars to food, but nobody has tried everything. The computer guesses the empty cells of one person, and offers the food with the highest guess. It does not know what a pancake is. It only compares the numbers in the table. This is called <dfn>collaborative filtering</dfn>.</p>
+    <p>Click a cell. The green frames show the ratings that the guess comes from. Then change the stars of a green cell and watch the guess move. A filled cell works, too: its guess does not see the real rating, so you can compare both. All ratings are made up.</p>
+    <div class="demo" data-demo="recommender"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Test</div>
+    <h2><span class="badge">2</span> How wrong are the guesses?</h2>
+    <p>Hide one rating, guess it from all others, and write down the difference. Do this for every rating in the table. The curves show the average difference in stars for each method. The gray line is the simplest guess of all: the average that the other people gave to this food. A method that is not below the gray line is not worth the work.</p>
+    <p>All three are below it here, but this proves little: the table was made up so that some people like sweet, spicy or fresh food. Real tastes are less tidy.</p>
+    <div class="demo" data-demo="recommender-test"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Ask the neighbors</h2>
+    <p>Some people give five stars to nearly everything. So the first step is always the same: subtract from each rating the average of the person who gave it. What is left says if they liked it more or less than usual.</p>
+    <div class="demo" data-demo="recommender-steps"></div>
+    <h3>Who is alike?</h3>
+    <p>Take only the cells that both people have filled. Each person is then a row of numbers <var>a</var> and <var>b</var>, and the <dfn>cosine</dfn> says if both rows point in the same direction. It is 1 for the same taste, 0 for no relation, and −1 for the opposite taste.</p>
+    <div class="formulas">
+      <div class="formula">alike = <span class="fraction"><span><var>a</var> · <var>b</var></span><span>|<var>a</var>| |<var>b</var>|</span></span> · <span class="fraction"><span><var>n</var></span><span><var>n</var> + 2</span></span> &emsp; with <var>n</var> common cells</div>
+    </div>
+    <p>The last part is for caution. Two people who both rated only two things can look the same by luck, so their similarity counts half.</p>
+    <h3>Three ways to find neighbors</h3>
+    <dl class="methods">
+      <div><dt>Similar people</dt><dd>Compare two columns of the table. Take the people with the most similar taste who have rated this food.</dd></div>
+      <div><dt>Similar ratings</dt><dd>Compare two rows. If the same people like curry and ramen, then your rating of curry says something about ramen. A shop has far more customers than goods, and goods change less, so it can compute these similarities in advance.</dd></div>
+      <div><dt>Same tags</dt><dd>Compare what is written about the food, here sweet, spicy, warm and fresh. This is the only way for a new thing that nobody has rated yet. That problem is called <dfn>cold start</dfn>. But a tag does not know if something tastes good.</dd></div>
+    </dl>
+    <h3>What real systems add</h3>
+    <p>A real table has millions of rows, and about 99 % of its cells are empty, so two people rarely share many cells. <dfn>Matrix factorization</dfn> then finds a few hidden properties for each person and each thing, and a guess is the product of both. Large services also learn from clicks instead of stars, and they mix in new things on purpose. Otherwise everybody only sees more of the same.</p>
+    <p>If you want to search in texts instead of ratings, look at <a href="../rag/">RAG</a> and <a href="../../mathlib/recommendation/">similar texts</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::learning::recommender</code> with <code>Ratings</code> (<code>guess</code>, <code>recommend</code>, <code>alike_people</code>, <code>alike_things</code>, <code>alike_tags</code>, <code>error</code>), <code>Method</code> and <code>Guess</code></p>
+    <ul class="sources">
+      <li>Resnick et al., <a href="https://doi.org/10.1145/192844.192905">GroupLens: an open architecture for collaborative filtering of netnews</a>, 1994, compares people</li>
+      <li>Sarwar et al., <a href="https://doi.org/10.1145/371920.372071">Item-based collaborative filtering recommendation algorithms</a>, 2001, compares things</li>
+      <li>Herlocker et al., <a href="https://doi.org/10.1145/312624.312682">An algorithmic framework for performing collaborative filtering</a>, 1999, about caution with few common ratings</li>
+      <li>Koren, Bell and Volinsky, <a href="https://doi.org/10.1109/MC.2009.263">Matrix factorization techniques for recommender systems</a>, 2009</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

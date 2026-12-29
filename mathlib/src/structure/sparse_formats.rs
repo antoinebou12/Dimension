@@ -76,6 +76,14 @@ impl<T: Default + Clone> SparseMatrixCCS<T> {
         T::default()
     }
 
+    /// Memory of the three arrays in bytes.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        size_of_val(self.vals.data())
+            + size_of_val(self.row_indices.data())
+            + size_of_val(self.col_pointers.data())
+    }
+
     pub fn set_from_triplets(&mut self, triplets: &[Triplet<T>])
     where
         T: Copy + Default + From<u8>,
@@ -153,13 +161,13 @@ where
         }
         let mut out = Vector::with_capacity(self.rows());
         out.set_zero();
+        let y = out.data_mut();
         let col_ptr = self.col_pointers.data();
-        let row_idx = self.row_indices.data();
-        let vals = self.vals.data();
-        for j in 0..self.cols {
-            for k in (col_ptr[j] as usize)..(col_ptr[j + 1] as usize) {
-                let i = row_idx[k] as usize;
-                out.set(i, out.get(i) + vals[k] * x.get(j));
+        let (row_idx, vals) = (self.row_indices.data(), self.vals.data());
+        for (j, &weight) in x.data().iter().enumerate() {
+            let column = col_ptr[j] as usize..col_ptr[j + 1] as usize;
+            for (&value, &i) in vals[column.clone()].iter().zip(&row_idx[column]) {
+                y[i as usize] += value * weight;
             }
         }
         out

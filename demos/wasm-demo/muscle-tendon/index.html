@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Muscles with elastic tendons</title>
+  <meta name="description" content="A biceps and a triceps move an elbow in 3D. How fibers and an elastic tendon share one force, how a program finds it step by step, why muscles bulge, and why two muscles that pull at once make a joint stiff.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Muscles with elastic tendons</h1>
+  <p class="subtitle">A biceps, a triceps, and one elbow between them. <a href="../../index.html#muscles">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Elbow</div>
+    <h2><span class="badge">1</span> Two muscles against each other</h2>
+    <p>A muscle can only pull. So each joint needs at least two of them: the <dfn>biceps</dfn> bends the elbow, and the <dfn>triceps</dfn> stretches it. Turn the arm by dragging. The dark lines are the <dfn>fibers</dfn>, which do the work. The bright ends are <dfn>tendons</dfn>. They tie the fibers to the bones, lie around the elbow, and stretch by a few millimeters.</p>
+    <p>Now let both muscles pull at once. Their torques cancel, so the arm stays where it is, but it gets stiff. Hit the hand to see the difference. We do that when we catch something or carry a full cup. Then lift the upper arm over the head, and the two muscles change their roles.</p>
+    <div class="demo" data-demo="muscle-tendon"></div>
+  </section>
+
+  <section id="steps" class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> One millisecond of this arm</h2>
+    <p>The program repeats these steps 1000 times for each second. It never moves the hand itself. It only sends two signals, and the rest follows.</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>τ = torque that brings the elbow to its angle</code><span>and holds the weight</span></li>
+      <li style="--in: 0"><code>signals: one muscle gives what is missing</code><span>the other one keeps its tension</span></li>
+      <li style="--in: 0"><code><b>for each</b> muscle</code><span></span></li>
+      <li style="--in: 1"><code>activation follows the signal</code><span>up in 10 ms, down in 40 ms</span></li>
+      <li style="--in: 1"><code>L, r = way around the elbow</code><span>its length and its lever</span></li>
+      <li style="--in: 1"><code>find the length l of the fibers</code><span>so that fibers and tendon pull equally hard</span></li>
+      <li style="--in: 1"><code>F = pull of the tendon at L − l</code><span></span></li>
+      <li style="--in: 0"><code>torque = r₁ · F₁ + r₂ · F₂ − weight</code><span>r₂ is negative, because the triceps is behind the elbow</span></li>
+      <li style="--in: 0"><code>the elbow speeds up by torque / inertia</code><span>and the forearm turns</span></li>
+    </ol>
+    <p>After about eight of these steps, both bellies follow. They are soft bodies whose ends hang on the tendons, and they keep their volume. That is the only reason why they get thick.</p>
+  </section>
+
+  <section id="balance" class="section graph-section">
+    <div class="section-title">One step, slowly</div>
+    <h2><span class="badge">3</span> Find the length of the fibers</h2>
+    <p>This is the heart of the algorithm. The bones only tell how long the muscle is together with its tendon. How much of it is fiber, and how much is tendon? Both hang on each other like two links of a chain, so they have the same force. Long fibers pull hard, and a long tendon pulls hard, too. But if one of them gets longer, the other one gets shorter. So there is one length at which both forces are equal, where the curves cross.</p>
+    <p>The program finds it by <dfn>halving</dfn>. It tries the middle, looks which one pulls harder, and throws away the half where the answer can not be.</p>
+    <div class="demo" data-demo="muscle-tendon-balance"></div>
+    <p>Choose a short time step to see what changes. In one millisecond, the fibers can hardly get shorter, because a fast muscle is weak and one that is pulled longer is strong. So their curve gets as steep as a wall, right at the length that they had before.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From a signal to a torque</h2>
+    <p>F<sub>0</sub> is the strength of the muscle, a its activation, l the length and v the speed of its fibers, and L the length of the whole muscle with its tendon.</p>
+    <div class="formulas explained">
+      <div class="formula">F = F<sub>0</sub> · (a · f<sub>L</sub>(l) · f<sub>V</sub>(v) + f<sub>P</sub>(l))</div><div>the pull of the fibers. It is largest at their best length, gets smaller when they get shorter quickly, and at their fastest speed nothing is left</div>
+      <div class="formula">F = F<sub>0</sub> · f<sub>T</sub>(L − l)</div><div>the pull of the tendon. It is soft at first, because its threads are wavy, and stiff after that. At the full strength of the muscle, it is 4 % longer than at rest</div>
+      <div class="formula">v = (l<sub>before</sub> − l) / Δt</div><div>the speed belongs to the new length and not to the old one. So the step can not explode, although the tendon is so stiff</div>
+      <div class="formula">r = −dL / dq</div><div>the lever: how much shorter the muscle gets when the elbow bends by an angle q</div>
+      <div class="formula">L² = L<sub>flat</sub>² + z²</div><div>the way around the elbow. If you unroll the round bone, it is a straight line, also when both ends are shifted to the side by z</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Why both at once?</h3>
+        <p>A fiber that something pulls longer is up to one and a half times as strong as at rest. That happens at once, without any signal. So two active muscles work like two springs, and a blow moves the arm less. Nerves are too slow to help in the first moment.</p>
+      </div>
+      <div>
+        <h3>Why so much force?</h3>
+        <p>The biceps is tied to the bone about 4 cm from the elbow, and the weight is 34 cm away. So the muscle has to pull about ten times as hard as the weight. In return, the hand moves ten times as far and as fast as the muscle gets shorter.</p>
+      </div>
+      <div>
+        <h3>Why do they bulge?</h3>
+        <p>Muscles are mostly water. If the fibers get shorter, the belly has to get wider. The bone is in the way on one side, so it bulges to the other one. The demo <a href="../muscles/#flesh">Why muscles bulge</a> shows a single muscle without this rule.</p>
+      </div>
+    </div>
+    <h3>What is left out</h3>
+    <p>The elbow turns around one axis only, and the forearm can not twist. A real one has more muscles than two, so a real arm holds more than this one. The forces of the strings move the bones, and the soft bellies only follow. So their weight and their pressure on the bone do not change the motion. The nerves here know the weight at once. Real ones need time, and have to guess.</p>
+    <h3>Is the result right?</h3>
+    <p>We check that an active muscle at rest and at its best length pulls with activation times strength, and that nothing is left at its fastest speed. The arm holds each weight when the torques are equal, and it goes down or up when the signals are a fifth weaker or stronger. The way around the bone is compared with thousands of other ways, and none is shorter. The volume of both bellies stays within 2 % during a fast motion. The sizes are rounded, so do not use them for medicine.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::muscle::tendon</code> with <code>Unit</code> for a muscle with its tendon, and <code>elbow</code> with <code>Elbow</code> for the arm, <code>over</code> for the way around the bone and <code>Shape</code> for the soft bellies. The page <a href="../muscles/">Muscles on a skeleton</a> shows the curves of the force one by one, and an arm with six muscles that share their work. How a skin follows such an arm is the topic of <a href="../skinning/">Skin on a skeleton</a>.</p>
+    <ul class="sources">
+      <li>Hill, <a href="https://doi.org/10.1098/rspb.1938.0050">The heat of shortening and the dynamic constants of muscle</a>, 1938, for the force at each speed</li>
+      <li>Thelen, <a href="https://doi.org/10.1115/1.1531112">Adjustment of muscle mechanics model parameters to simulate dynamic contractions in older adults</a>, 2003, for the curves of the fibers and the tendon</li>
+      <li>Millard, Uchida, Seth, Delp, <a href="https://doi.org/10.1115/1.4023390">Flexing computational muscle: modeling and simulation of musculotendon dynamics</a>, 2013, for fibers and tendon with the same force</li>
+      <li>Holzbaur, Murray, Delp, <a href="https://doi.org/10.1007/s10439-005-3320-7">A model of the upper extremity for simulating musculoskeletal surgery and analyzing neuromuscular control</a>, 2005, for the strength and the size of the muscles</li>
+      <li>Holzbaur, Murray, Gold, Delp, <a href="https://doi.org/10.1016/j.jbiomech.2006.11.011">Upper limb muscle volumes in adult subjects</a>, 2007, for the volume of both bellies</li>
+      <li>Baraff, Witkin, <a href="https://doi.org/10.1145/280814.280821">Large steps in cloth simulation</a>, 1998, for the steps of the soft bellies</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

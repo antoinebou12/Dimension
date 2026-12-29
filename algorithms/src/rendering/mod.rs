@@ -1,6 +1,7 @@
 //! From a scene to pixels.
 
 pub mod compute;
+pub mod decals;
 pub mod edge_shader;
 pub mod gaussian_splatting;
 pub mod line;

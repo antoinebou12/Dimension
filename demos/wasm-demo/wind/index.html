@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Wind</title>
+  <meta name="description" content="A flag and boxes in a gusty wind, in 3D and in 2D: each triangle feels a push that goes with the square of the relative speed.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Wind</h1>
+  <p class="subtitle">Why does a flag wave, and which wind carries a box away? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">1</span> A flag and some boxes</h2>
+    <p>The same wind blows on a flag and on six blocks. The flag consists of 768 triangles, and each one feels its own push. Orange places face the wind, and blue ones lie along it. When a gust comes by, a wave of orange runs through the cloth.</p>
+    <p>Make the wind faster. The small foam cubes slide away, the tall empty boxes tip over and tumble, and the wood stays. Try another direction, or a flag of heavy canvas.</p>
+    <div class="demo" data-demo="wind-3d"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">From the side</div>
+    <h2><span class="badge">2</span> Twice the wind, four times the push</h2>
+    <p>Here you see the pushes one by one. Each arrow stands straight on its surface, because air can press on a surface but hardly rub it. So the ribbon lies down more and more, and its pieces turn out of the wind.</p>
+    <p>The plot shows how hard the wind pushes each block, compared with its weight. At the dashed line the push is as strong as friction, and the block slides. The empty box is tall, so the wind tips it over before that. Drag in the plot to change the wind.</p>
+    <div class="demo" data-demo="wind"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One small step</h2>
+    <p>The program does the following 240 times per second. All things feel the same air, so one function for the wind and one for the push are enough for cloth and for blocks.</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>the gusts drift with the wind by one step</code><span>so a gust reaches the pole first and then the end of the flag</span></li>
+      <li style="--in: 0"><code><b>for each</b> triangle of the cloth and of the blocks</code><span></span></li>
+      <li style="--in: 1"><code>u = velocity of the air there − velocity of the triangle</code><span>only the difference counts</span></li>
+      <li style="--in: 1"><code>split u: straight onto the triangle, and along it</code><span>with the normal of the triangle</span></li>
+      <li style="--in: 1"><code>push = ½ · ρ · C · area · |u<sub>straight</sub>| · u<sub>straight</sub></code><span>it points along the normal</span></li>
+      <li style="--in: 1"><code>share the push between the corners</code><span>for a block: push it at this place, so that it can turn</span></li>
+      <li style="--in: 0"><code>the threads of the cloth get their lengths back</code><span>this pulls on the pole</span></li>
+      <li style="--in: 0"><code><b>for each</b> corner of a block below the ground</code><span></span></li>
+      <li style="--in: 1"><code>stop it, and stop its sliding</code><span>friction can hold half of the weight, not more</span></li>
+      <li style="--in: 0"><code>move everything by one step</code><span></span></li>
+    </ol>
+
+    <h3>Why the push has a square in it</h3>
+    <div class="formulas explained">
+      <div class="formula"><var>F</var> = ½ <var>ρ C A u</var>²</div><div>A faster wind brings more air each second, and each kilogram of it is faster too. So the speed <var>u</var> counts twice. The density <var>ρ</var> of air is 1.225 kg/m³, and <var>A</var> is the area</div>
+      <div class="formula"><var>C</var></div><div>a measured number for the shape: 1.2 for a plate that faces the wind, and 1.05 for a cube. Half of the 1.05 is the push on the front, and the other half is the pull at the back</div>
+      <div class="formula"><var>u</var>′ = <var>u</var> / (1 + <var>k</var> |<var>u</var>| Δ<var>t</var>)</div><div>the speed that is left after a step, with <var>k</var> = ½ <var>ρ C A</var> / <var>m</var>. This is the exact solution for a free piece of cloth. With the push from the start of the step, a light one would be shot out faster than the wind</div>
+    </div>
+
+    <h3>Gusts</h3>
+    <p>The gusts are a sum of 14 waves from 40 cm to 6 m. In each wave, the air moves at a right angle to the direction of the wave, so it neither piles up nor thins out. Larger waves are stronger, by the third root of their size, as in real turbulence. All of them drift with the wind. This idea is from G. I. Taylor: an eddy hardly changes in the short time in which it passes by.</p>
+
+    <h3>Checked against known results</h3>
+    <p>A flat sheet that falls through still air gets a steady speed, and so does a block that slides with the wind. Both match the formula. A plate on a hinge has the angle that Robert Hooke's wind gauge shows. A block stands still in a wind just below its limit and moves just above it, both for sliding and for tipping over.</p>
+
+    <h3>What is left out</h3>
+    <p>The surfaces do not change the wind. In truth, a block shelters what stands behind it, and vortices leave the edges of a flag. They let a real flag flutter even in a perfectly steady wind, and here only gusts do that. The wind near the ground is as fast as higher up. Folds of the flag can go through each other. The page about <a href="../self-collision/">cloth on itself</a> shows how to stop that.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::wind</code> with <code>Wind</code> for the air, <code>push</code> for one triangle, <code>blow</code> for a whole cloth, and <code>Blocks</code>. The cloth is <code>simulation::cloth</code>, and the blocks use <code>mechanics::rigid_body</code>.</p>
+    <ul class="sources">
+      <li>NASA, <a href="https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-equation/">The Drag Equation</a> and <a href="https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/shape-effects-on-drag/">Shape Effects on Drag</a></li>
+      <li>S. F. Hoerner, Fluid-Dynamic Drag, 1965, with the measured numbers for plates and cubes</li>
+      <li>G. I. Taylor, <a href="https://doi.org/10.1098/rspa.1938.0032">The Spectrum of Turbulence</a>, 1938</li>
+      <li>K. Wilson and others, <a href="https://doi.org/10.1145/2614106.2614120">Simulating wind effects on cloth and hair in Disney's Frozen</a>, 2014</li>
+      <li>Met Office, <a href="https://www.metoffice.gov.uk/weather/guides/coast-and-sea/beaufort-scale">Beaufort wind force scale</a></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

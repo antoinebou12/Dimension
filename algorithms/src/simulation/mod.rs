@@ -10,6 +10,7 @@ pub mod flip3;
 pub mod garment;
 pub mod hash_grid;
 pub mod height_field;
+pub mod impact;
 pub mod joints;
 pub mod kernels;
 pub mod methods;

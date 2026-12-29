@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Offline rendering: Advanced materials</title>
-  <meta name="description" content="Progressive Monte Carlo path tracer supporting GGX rough metals, frosted tinted dielectrics with Beer-Lambert absorption, and random-walk subsurface scattering.">
+  <title>Materials: Metal, glass, milk and marble</title>
+  <meta name="description" content="What light does in rough metal, frosted glass, colored glass, skin, milk, marble, a soap film and car paint. A path tracer in the browser, with a test that no light gets lost.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -13,29 +13,67 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Offline rendering: Advanced materials</h1>
-  <p class="subtitle">How do path tracers render brushed gold, frosted glass and glowing wax? <a href="../../index.html#offline">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Materials: Metal, glass, milk and marble</h1>
+  <p class="subtitle">Why does milk look soft, gold yellow, and a soap bubble like a rainbow? <a href="../../index.html#offline">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Progressive path tracing</div>
-    <h2><span class="badge">1</span> Rough metals, dielectrics and subsurface scattering</h2>
-    <p>Beyond basic diffuse, mirror and clear glass, physically based renderers model how light scatters inside microfacets and translucent volumes. Pick the <strong>4-material showcase</strong> to see mirror chrome, brushed gold, frosted emerald glass and warm subsurface wax lit together from overhead and behind, or isolate one material and tune roughness, IOR and mean free path live.</p>
+    <div class="section-title">Twenty balls</div>
+    <h2><span class="badge">1</span> One light, many materials</h2>
+    <p>All balls have the same size and the same light. Only the rule for what light does when it hits them is different. A <a href="../path-tracing/">path tracer</a> follows random paths of light and takes the average, so the picture starts with noise and gets clean while you watch. Point at a ball to read what happens in it. Then switch to the <dfn>white furnace test</dfn>, where equal light comes from everywhere and no material may swallow any. If the rules are right, all balls disappear.</p>
     <div class="demo" data-demo="materials"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One material</div>
+    <h2><span class="badge">2</span> Change it</h2>
+    <p>The <dfn>roughness</dfn> tells how much the tiny parts of a surface point in different directions. The <dfn>index of refraction</dfn> tells how much slower light is inside: 1.33 in water, 1.5 in glass and 2.4 in diamond. The size matters as well: the same marble looks like wax in a small ball and like stone in a large one.</p>
+    <div class="demo" data-demo="materials-ball"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Single paths</div>
+    <h2><span class="badge">3</span> Follow the light into the plate</h2>
+    <p>Here is the same code with a thin beam and a plate of 40 × 16 mm. Drag the lamp, or the point that it aims at. In glass, look for the angle where the reflection gets strong. Let the light into the left side to see <dfn>total reflection</dfn>. Then pick skin with red and with blue light: red light gets much farther, and that is why a hand in front of a lamp glows red.</p>
+    <div class="demo" data-demo="materials-paths"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> Three light-transport models</h2>
+    <h2><span class="badge">4</span> Four questions for every path</h2>
+    <h3>How much is reflected?</h3>
+    <p>At the border of two clear materials, a part of the light is reflected, and the rest goes on in a new direction. <dfn>Fresnel’s equations</dfn> give the part <code>F</code>. The path takes one of the two ways by chance, with <code>F</code> as the chance for the reflection.</p>
     <div class="formulas explained">
-      <div><code>RoughMetal: F = C + (1 - C)(1 - cos)^5</code></div><div>GGX microfacet reflection tinted by Schlick conductor Fresnel</div>
-      <div><code>Dielectric: T = exp(-sigma_a * d)</code></div><div>Fresnel reflection + Snell refraction + TIR + Beer-Lambert absorption</div>
-      <div><code>Subsurface: s = -l * ln(1 - xi)</code></div><div>random walk inside the volume with mean free path <code>l</code> before refracting back out</div>
+      <div><code>sin θ = n sin θ′</code></div><div>the new direction, where <code>n</code> is the index of refraction</div>
+      <div><code>F(0°) = ((n − 1) / (n + 1))²</code></div><div>the part for a look straight at the surface, which is 4% for glass and 17% for diamond</div>
+      <div><code>sin θ′ &gt; 1 / n → F = 1</code></div><div>from inside, at a flat angle, everything is reflected</div>
     </div>
+    <h3>In which direction?</h3>
+    <p>A rough surface is a landscape of tiny mirrors, too small to see. The <a href="../microfacet/">GGX formula</a> tells how many of them point in which direction. Most programs look at the first mirror only, and rough balls get too dark, because light that hits a second mirror is lost. Here, the path walks from mirror to mirror until it gets away, so nothing gets lost.</p>
+    <h3>What happens inside?</h3>
+    <div class="formulas explained">
+      <div><code>T = e^(−σₐ d)</code></div><div>what is left of the light after the way <code>d</code> in colored glass. <code>σₐ</code> is the <dfn>absorption</dfn>: how often light is swallowed per millimeter.</div>
+      <div><code>s = −ln(1 − ξ) / σₛ</code></div><div>the way to the next particle in milk or skin, with a random number <code>ξ</code>. <code>σₛ</code> is the <dfn>scattering</dfn>. After this way, the light turns in a random direction, again and again. This is <dfn>subsurface scattering</dfn>.</div>
+    </div>
+    <h3>Which color?</h3>
+    <p>Light is a wave. In a film that is as thin as a soap bubble, the waves from its front and its back add up. For some colors, they meet hill on hill, and for others hill on valley. The sum of all bounces inside the film has a closed form, the <dfn>Airy formula</dfn>:</p>
+    <div class="formulas explained">
+      <div><code>δ = 4π n d cos θ′ / λ</code></div><div>how far the second wave is behind the first one, for a film of thickness <code>d</code> and light of wavelength <code>λ</code></div>
+      <div><code>R = k / (1 + k),  k = 4F sin²(δ/2) / (1 − F)²</code></div><div>the part of the light that the film reflects</div>
+    </div>
+    <h3>What is left out</h3>
+    <p>There are only three colors, red, green and blue, so glass does not split light into a rainbow. All directions are equally likely after a particle, while real milk sends most of the light almost straight on. The measured numbers take that into account: they are the ones that give the same picture with equal directions. The colors of the metals and of the paints are typical values, and the wax is a guess.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::rendering::path_tracing</code> with <code>Material::{RoughMetal, Dielectric, Subsurface}</code>, <code>materials_showcase_scene</code> and <code>single_material_scene</code>. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::rendering::path_tracing</code>: <code>Material</code> has all kinds of surfaces, <code>Medium</code> is what fills them, <code>MEASURED</code> has the table of real things, <code>fresnel</code>, <code>refract</code> and <code>film_reflection</code> are the formulas, and <code>furnace</code> builds the test.</p>
+    <ul class="sources">
+      <li>Jensen, Marschner, Levoy and Hanrahan, <a href="https://doi.org/10.1145/383259.383319">A practical model for subsurface light transport</a>, 2001, with the measured numbers for skin, milk, marble, potato, apple and ketchup</li>
+      <li>Walter, Marschner, Li and Torrance, <a href="https://doi.org/10.2312/EGWR/EGSR07/195-206">Microfacet models for refraction through rough surfaces</a>, 2007</li>
+      <li>Heitz, Hanika, d’Eon and Dachsbacher, <a href="https://doi.org/10.1145/2897824.2925943">Multiple-scattering microfacet BSDFs with the Smith model</a>, 2016, the walk from mirror to mirror</li>
+      <li>Belcour and Barla, <a href="https://doi.org/10.1145/3072959.3073620">A practical extension to microfacet theory for the modeling of varying iridescence</a>, 2017, thin films in pictures</li>
+      <li>Pharr, Jakob and Humphreys, <a href="https://pbr-book.org/4ed/Reflection_Models">Physically based rendering</a>, chapter 9, free to read</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>

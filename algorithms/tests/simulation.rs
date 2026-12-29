@@ -12,6 +12,7 @@ mod simulation {
     mod garment;
     mod hash_grid;
     mod height_field;
+    mod impact;
     mod joint_kinds;
     mod joints;
     mod kernels;
@@ -26,6 +27,7 @@ mod simulation {
     mod shallow_water;
     mod shell;
     mod skinning;
+    mod skinning_ways;
     mod springs;
     mod stable_fluids;
     mod tearing;

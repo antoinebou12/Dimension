@@ -1,236 +1,353 @@
-//! Newton restitution and paintable spatial restitution maps (`e(x, y)`).
+//! Balls on a floor that is bouncy at some places and dull at others.
 //!
-//! Models bouncing rigid balls against a floor whose coefficient of restitution `e` varies across
-//! space, comparing simulated rebound heights `h_n` against the analytic formula `h_0 * e^(2n)`.
+//! When a ball hits the floor with the speed `v`, it leaves with the speed `e v`. This share `e` is
+//! the coefficient of restitution of Isaac Newton. The energy of motion goes with the square of the
+//! speed, so a ball that falls from the height `h` comes back up to `e² h`. Usually, a simulation has
+//! one number `e` for each pair of materials. Here, the floor has a map of them, and the ball asks it
+//! at the place that it hits.
 //!
-//! Zero external dependencies.
+//! Between two hits, a ball flies along a parabola, and its formula also gives the moment of the
+//! next hit. So a step goes from one event to the next and never computes a ball below the floor.
+//! This way the energy only changes in the hits, whatever the length of the step is.
+//!
+//! Left out: the balls have no spin and there is neither friction nor air. In truth, `e` also gets a
+//! bit smaller for fast hits. The walls and other balls give back all energy.
+//!
+//! Source: W. J. Stronge, *Impact Mechanics*, 2018.
 
-/// 2D grid storing local coefficients of restitution `e in [0, 0.99]`.
-#[derive(Debug, Clone)]
-pub struct RestitutionMap {
-    /// Horizontal cells across the arena.
-    pub cols: usize,
-    /// Vertical cells (for texture export and future 2D pads).
-    pub rows: usize,
-    /// Row-major restitution values in `[0, 0.99]`.
-    pub values: Vec<f64>,
+/// The coefficient of restitution of each cell of a floor.
+///
+/// ```
+/// use algorithms::mechanics::restitution::BounceMap;
+///
+/// let mut map = BounceMap::new([4.0, 2.0], [8, 4], |x, _| if x < 2.0 { 0.9 } else { 0.3 });
+/// assert_eq!(map.at(1.0, 1.0), 0.9);
+/// map.paint([1.0, 1.0], 0.3, 0.5);
+/// assert_eq!((map.at(1.0, 1.0), map.at(3.0, 1.0)), (0.5, 0.3));
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct BounceMap {
+    size: [f64; 2],
+    cells: [usize; 2],
+    values: Vec<f64>,
 }
 
-impl RestitutionMap {
-    /// Creates a preset restitution map (`"zones"`, `"checker"`, `"gradient"`, or `"target"`).
+impl BounceMap {
+    /// A floor from the origin to `size`, in meters along X and Z. `value` gets the middle of each
+    /// cell and gives its coefficient, which is kept between 0 and 1.
+    ///
+    /// # Panics
+    ///
+    /// If there is no cell, or if the floor has no area.
     #[must_use]
-    pub fn new_preset(name: &str, cols: usize, rows: usize) -> Self {
-        let cols = cols.clamp(8, 96);
-        let rows = rows.clamp(1, 24);
-        let mut values = vec![0.6; cols * rows];
-        for r in 0..rows {
-            for c in 0..cols {
-                let u = (c as f64 + 0.5) / cols as f64;
-                let e = match name {
-                    "checker" => {
-                        let a = (c / (cols / 8).max(1)) % 2;
-                        let b = (r / (rows / 4).max(1)) % 2;
-                        if (a + b).is_multiple_of(2) {
-                            0.90
-                        } else {
-                            0.25
-                        }
-                    }
-                    "gradient" => 0.12 + 0.83 * u,
-                    "target" => {
-                        let d = (u - 0.5).abs() * 2.0;
-                        if d < 0.22 {
-                            0.94
-                        } else if d < 0.52 {
-                            0.65
-                        } else {
-                            0.20
-                        }
-                    }
-                    _ => {
-                        // Four distinct material zones: Rubber / Steel / Wood / Clay.
-                        if u < 0.25 {
-                            0.92
-                        } else if u < 0.50 {
-                            0.78
-                        } else if u < 0.75 {
-                            0.55
-                        } else {
-                            0.10
-                        }
-                    }
-                };
-                values[r * cols + c] = e;
+    pub fn new(size: [f64; 2], cells: [usize; 2], value: impl Fn(f64, f64) -> f64) -> Self {
+        assert!(size.iter().all(|s| *s > 0.0), "a floor needs an area");
+        assert!(cells.iter().all(|c| *c > 0), "a floor needs cells");
+        let mut map = Self {
+            size,
+            cells,
+            values: Vec::new(),
+        };
+        map.values = (0..cells[0] * cells[1])
+            .map(|cell| map.middle(cell))
+            .map(|[x, z]| value(x, z).clamp(0.0, 1.0))
+            .collect();
+        map
+    }
+
+    /// Meters along X and Z.
+    #[must_use]
+    pub const fn size(&self) -> [f64; 2] {
+        self.size
+    }
+
+    /// Cells along X and Z.
+    #[must_use]
+    pub const fn cells(&self) -> [usize; 2] {
+        self.cells
+    }
+
+    /// The coefficients of all cells, row by row along X.
+    #[must_use]
+    pub fn values(&self) -> &[f64] {
+        &self.values
+    }
+
+    fn middle(&self, cell: usize) -> [f64; 2] {
+        let place = [cell % self.cells[0], cell / self.cells[0]];
+        [0, 1].map(|k| (place[k] as f64 + 0.5) / self.cells[k] as f64 * self.size[k])
+    }
+
+    /// The coefficient at a place. Outside of the floor, it is the one of the closest cell.
+    #[must_use]
+    pub fn at(&self, x: f64, z: f64) -> f64 {
+        let [column, row] = [0, 1].map(|k| {
+            let cell = [x, z][k] / self.size[k] * self.cells[k] as f64;
+            (cell.max(0.0) as usize).min(self.cells[k] - 1)
+        });
+        self.values[row * self.cells[0] + column]
+    }
+
+    /// Changes all cells whose middle is not farther than `radius` from a place.
+    pub fn paint(&mut self, [x, z]: [f64; 2], radius: f64, value: f64) {
+        for cell in 0..self.values.len() {
+            let [cx, cz] = self.middle(cell);
+            if (cx - x).hypot(cz - z) <= radius {
+                self.values[cell] = value.clamp(0.0, 1.0);
             }
         }
-        Self { cols, rows, values }
-    }
-
-    /// Samples the map at normalized coordinates `(u, v) in [0, 1]^2`.
-    #[must_use]
-    pub fn sample(&self, u: f64, v: f64) -> f64 {
-        let cx = ((u.clamp(0.0, 0.9999)) * self.cols as f64) as usize;
-        let ry = ((v.clamp(0.0, 0.9999)) * self.rows as f64) as usize;
-        self.values[ry * self.cols + cx]
-    }
-
-    /// Paints a circular brush of restitution `e` onto the map at normalized `(u, v)`.
-    pub fn paint(&mut self, u: f64, v: f64, radius: f64, e: f64) {
-        let val = e.clamp(0.0, 0.98);
-        let rad = radius.clamp(0.02, 0.4);
-        for r in 0..self.rows {
-            let cy = (r as f64 + 0.5) / self.rows as f64;
-            for c in 0..self.cols {
-                let cx = (c as f64 + 0.5) / self.cols as f64;
-                if (cx - u).hypot(cy - v) <= rad || (cx - u).abs() <= rad && self.rows == 1 {
-                    self.values[r * self.cols + c] = val;
-                }
-            }
-        }
     }
 }
 
-/// One bouncing ball tracked inside [`RestitutionWorld`].
-#[derive(Debug, Clone)]
-pub struct BounceBall {
-    /// Position `(x, y)` in meters (`x in [0, 8]`, `y >= radius`).
-    pub pos: [f64; 2],
-    /// Velocity `(vx, vy)` in m/s.
-    pub vel: [f64; 2],
-    /// Radius in meters.
-    pub radius: f64,
-    /// Number of floor impacts so far.
-    pub bounces: u32,
-    /// Most recent restitution coefficient sampled from the map.
-    pub last_e: f64,
-    /// Remaining mechanical energy as a fraction of initial energy (`0..=1`).
-    pub energy_ratio: f64,
-    /// Initial mechanical energy per unit mass (`g * h_0 + 0.5 * v_0^2`).
-    pub initial_energy: f64,
-    /// Short trail of recent positions for drawing arcs.
-    pub trail: Vec<[f64; 2]>,
-}
-
-/// 2D arena with bouncing balls over a paintable spatial restitution map.
-#[derive(Debug, Clone)]
-pub struct RestitutionWorld {
-    /// Arena width in meters.
-    pub width: f64,
-    /// Arena height in meters.
-    pub height: f64,
-    /// Floor restitution map sampled at impact `u = x / width`.
-    pub map: RestitutionMap,
-    /// Active balls.
-    pub balls: Vec<BounceBall>,
-    /// Downward gravity magnitude (m/s^2).
-    pub gravity: f64,
-    /// Elapsed simulation time in seconds.
+/// A ball that has hit the floor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hit {
+    /// When it happened, in seconds.
     pub time: f64,
+    /// Where, along X and Z.
+    pub place: [f64; 2],
+    /// The coefficient of the floor there.
+    pub restitution: f64,
+    /// How high the ball can come after it, in meters above the place where it touches the floor.
+    pub height: f64,
 }
 
-impl RestitutionWorld {
-    /// Creates a new arena populated with 4 balls dropped over the preset map.
+/// A ball in a [`Room`]. All balls have the same mass.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ball {
+    /// Where its middle is, with Y up.
+    pub place: [f64; 3],
+    /// Meters per second.
+    pub velocity: [f64; 3],
+    /// Meters from its middle to its surface.
+    pub radius: f64,
+    /// All hits on the floor until now.
+    pub hits: Vec<Hit>,
+    /// Where its middle was at the top of each flight. The first one is the start.
+    pub tops: Vec<[f64; 3]>,
+    /// Whether it has stopped bouncing.
+    pub rests: bool,
+}
+
+impl Ball {
+    /// A ball at a place, and how fast it moves.
     #[must_use]
-    pub fn new(preset: &str) -> Self {
-        let mut world = Self {
-            width: 8.0,
-            height: 4.2,
-            map: RestitutionMap::new_preset(preset, 64, 1),
+    pub fn new(place: [f64; 3], velocity: [f64; 3], radius: f64) -> Self {
+        Self {
+            place,
+            velocity,
+            radius,
+            hits: Vec::new(),
+            tops: vec![place],
+            rests: false,
+        }
+    }
+
+    /// How high it can still come without another hit: the energy of its motion up and down, divided
+    /// by its weight.
+    #[must_use]
+    pub fn reach(&self, gravity: f64) -> f64 {
+        self.place[1] - self.radius + self.velocity[1].powi(2) / (2.0 * gravity)
+    }
+
+    /// Goes along its parabola, and remembers the top if it comes by there.
+    fn fly(&mut self, time: f64, gravity: f64) {
+        let [vx, vy, vz] = self.velocity;
+        let at = |t: f64| {
+            let [x, y, z] = self.place;
+            [x + t * vx, y + t * (vy - 0.5 * gravity * t), z + t * vz]
+        };
+        let top = vy / gravity;
+        let highest = (vy > 0.0 && top <= time).then(|| at(top));
+        self.place = at(time);
+        self.velocity[1] -= gravity * time;
+        self.tops.extend(highest);
+    }
+}
+
+/// A ball that leaves the floor slower than this, in m/s, stays there. It would come less than a
+/// hundredth of a millimeter high.
+const SLOWEST: f64 = 0.01;
+
+/// A room with walls and without a ceiling, a floor with a [`BounceMap`], and balls.
+///
+/// ```
+/// use algorithms::mechanics::restitution::{Ball, BounceMap, Room};
+///
+/// let mut room = Room::new(BounceMap::new([1.0, 1.0], [1, 1], |_, _| 0.8));
+/// room.balls.push(Ball::new([0.5, 2.1, 0.5], [0.0; 3], 0.1));
+/// room.step(1.5);
+/// // It fell from 2 m and came back to 0.8² · 2 m.
+/// assert!((room.balls[0].tops[1][1] - 0.1 - 1.28).abs() < 1e-12);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Room {
+    /// The floor at the height 0. Its edges are the walls.
+    pub floor: BounceMap,
+    /// The balls.
+    pub balls: Vec<Ball>,
+    /// Meters per second squared, downward.
+    pub gravity: f64,
+    time: f64,
+}
+
+impl Room {
+    /// An empty room with the gravity of the Earth.
+    #[must_use]
+    pub const fn new(floor: BounceMap) -> Self {
+        Self {
+            floor,
             balls: Vec::new(),
             gravity: 9.81,
             time: 0.0,
-        };
-        world.drop_row();
-        world
-    }
-
-    /// Drops 4 balls evenly across the 4 material zones.
-    pub fn drop_row(&mut self) {
-        self.balls.clear();
-        for i in 0..4 {
-            let x = (i as f64 + 0.5) * (self.width / 4.0);
-            self.launch_ball(x, 3.4, 0.0, 0.0);
         }
     }
 
-    /// Spawns a new ball at `(x, y)` with initial velocity `(vx, vy)` (capped at 16 balls).
-    pub fn launch_ball(&mut self, x: f64, y: f64, vx: f64, vy: f64) {
-        if self.balls.len() >= 16 {
-            self.balls.remove(0);
-        }
-        let r = 0.22;
-        let px = x.clamp(r, self.width - r);
-        let py = y.clamp(r + 0.1, self.height - r);
-        let e0 = (self.gravity * (py - r) + 0.5 * (vx * vx + vy * vy)).max(1e-4);
-        let last_e = self.map.sample(px / self.width, 0.5);
-        self.balls.push(BounceBall {
-            pos: [px, py],
-            vel: [vx, vy],
-            radius: r,
-            bounces: 0,
-            last_e,
-            energy_ratio: 1.0,
-            initial_energy: e0,
-            trail: vec![[px, py]],
-        });
+    /// Seconds since the start.
+    #[must_use]
+    pub const fn time(&self) -> f64 {
+        self.time
     }
 
-    /// Advances all balls by `dt` seconds using semi-implicit Euler + map-sampled restitution.
-    pub fn step(&mut self, dt: f64) {
-        let h = dt.clamp(0.001, 0.02);
-        self.time += h;
-        let g = self.gravity;
-        for b in &mut self.balls {
-            b.vel[1] -= g * h;
-            b.pos[0] += b.vel[0] * h;
-            b.pos[1] += b.vel[1] * h;
+    /// Moves all balls by `time` seconds.
+    ///
+    /// The floor and the walls are exact for any step. Balls only notice each other at the end of a
+    /// step, so it should be short if they can meet.
+    pub fn step(&mut self, time: f64) {
+        for i in 0..self.balls.len() {
+            self.move_ball(i, time);
+        }
+        self.time += time;
+        self.meet();
+    }
 
-            // Side wall bounces.
-            if b.pos[0] < b.radius {
-                b.pos[0] = b.radius;
-                b.vel[0] = b.vel[0].abs() * 0.85;
-            } else if b.pos[0] > self.width - b.radius {
-                b.pos[0] = self.width - b.radius;
-                b.vel[0] = -b.vel[0].abs() * 0.85;
+    fn move_ball(&mut self, index: usize, time: f64) {
+        let Self {
+            floor,
+            balls,
+            gravity,
+            time: start,
+        } = self;
+        let ball = &mut balls[index];
+        let mut left = time;
+        loop {
+            // The next event: the floor, a wall, or the end of the step.
+            let depth = (ball.place[1] - ball.radius).max(0.0);
+            let fall = ball.velocity[1];
+            let floor_in = if ball.rests {
+                f64::INFINITY
+            } else {
+                (fall + (fall * fall + 2.0 * *gravity * depth).sqrt()) / *gravity
+            };
+            let wall_in = |k: usize| {
+                let (x, v) = (ball.place[k], ball.velocity[k]);
+                let end = if v > 0.0 {
+                    floor.size[k / 2] - ball.radius
+                } else {
+                    ball.radius
+                };
+                if v == 0.0 {
+                    f64::INFINITY
+                } else {
+                    ((end - x) / v).max(0.0)
+                }
+            };
+            let walls = [wall_in(0), wall_in(2)];
+            let next = floor_in.min(walls[0]).min(walls[1]);
+            if ball.rests {
+                let way = next.min(left);
+                ball.place[0] += way * ball.velocity[0];
+                ball.place[2] += way * ball.velocity[2];
+            } else {
+                ball.fly(next.min(left), *gravity);
             }
-
-            // Floor bounce using local restitution map sample.
-            if b.pos[1] <= b.radius {
-                b.pos[1] = b.radius;
-                if b.vel[1] < 0.0 {
-                    let e = self.map.sample(b.pos[0] / self.width, 0.5);
-                    b.last_e = e;
-                    let v_rebound = -e * b.vel[1];
-                    if v_rebound < 0.08 || e <= 0.001 {
-                        b.vel[1] = 0.0;
-                        b.vel[0] *= 0.85;
-                    } else {
-                        b.vel[1] = v_rebound;
-                        b.bounces += 1;
-                    }
+            if next >= left {
+                return;
+            }
+            left -= next;
+            for (k, wall) in [0, 2].into_iter().zip(walls) {
+                if wall == next {
+                    ball.velocity[k] = -ball.velocity[k];
                 }
             }
-
-            let energy =
-                g * (b.pos[1] - b.radius) + 0.5 * (b.vel[0] * b.vel[0] + b.vel[1] * b.vel[1]);
-            b.energy_ratio = (energy / b.initial_energy).clamp(0.0, 1.0);
-            if b.trail.len() >= 36 {
-                b.trail.remove(0);
+            if floor_in == next {
+                let place = [ball.place[0], ball.place[2]];
+                let restitution = floor.at(place[0], place[1]);
+                let speed = -restitution * ball.velocity[1];
+                ball.rests = speed < SLOWEST;
+                ball.place[1] = ball.radius;
+                ball.velocity[1] = if ball.rests { 0.0 } else { speed };
+                ball.hits.push(Hit {
+                    time: *start + time - left,
+                    place,
+                    restitution,
+                    height: ball.reach(*gravity),
+                });
             }
-            b.trail.push(b.pos);
         }
+    }
+
+    /// Balls that touch and come closer exchange their speeds along the line between them. This keeps
+    /// both the momentum and the energy.
+    fn meet(&mut self) {
+        for i in 1..self.balls.len() {
+            let (before, after) = self.balls.split_at_mut(i);
+            let b = &mut after[0];
+            for a in before {
+                let gap = [0, 1, 2].map(|k| b.place[k] - a.place[k]);
+                let distance = gap.iter().map(|g| g * g).sum::<f64>().sqrt();
+                if distance >= a.radius + b.radius || distance == 0.0 {
+                    continue;
+                }
+                let closing: f64 = (0..3)
+                    .map(|k| (b.velocity[k] - a.velocity[k]) * gap[k] / distance)
+                    .sum();
+                if closing >= 0.0 {
+                    continue;
+                }
+                for k in 0..3 {
+                    let change = closing * gap[k] / distance;
+                    a.velocity[k] += change;
+                    b.velocity[k] -= change;
+                }
+                for ball in [&mut *a, &mut *b] {
+                    ball.rests &= ball.velocity[1] == 0.0;
+                }
+            }
+        }
+    }
+
+    /// Energy of all balls in joules for each kilogram of a ball: height and motion together.
+    #[must_use]
+    pub fn energy(&self) -> f64 {
+        let one = |ball: &Ball| {
+            let motion: f64 = ball.velocity.iter().map(|v| v * v).sum();
+            self.gravity * (ball.place[1] - ball.radius) + 0.5 * motion
+        };
+        self.balls.iter().map(one).sum()
     }
 }
 
-/// Analytic peak rebound heights `h_n = h_0 * e^(2n)` for `n = 0..count`.
+/// The heights `h`, `e² h`, `e⁴ h`, … of a ball on a floor that is the same everywhere.
+///
+/// ```
+/// use algorithms::mechanics::restitution::heights;
+///
+/// assert_eq!(heights(4.0, 0.5, 4), [4.0, 1.0, 0.25, 0.0625]);
+/// ```
 #[must_use]
-pub fn theoretical_heights(h0: f64, e: f64, count: usize) -> Vec<f64> {
-    let e2 = e.clamp(0.0, 1.0).powi(2);
-    let mut h = h0.max(0.0);
-    let mut out = Vec::with_capacity(count);
-    for _ in 0..count {
-        out.push(h);
-        h *= e2;
-    }
-    out
+pub fn heights(first: f64, restitution: f64, count: usize) -> Vec<f64> {
+    let share = restitution * restitution;
+    std::iter::successors(Some(first), |h| Some(h * share))
+        .take(count)
+        .collect()
+}
+
+/// Seconds until a ball that starts at rest at `height` has stopped bouncing, for a coefficient below 1.
+///
+/// The ball hits the floor without end, but each flight is shorter than the one before, and all of
+/// them together take a limited time.
+#[must_use]
+pub fn stops_after(height: f64, restitution: f64, gravity: f64) -> f64 {
+    (2.0 * height / gravity).sqrt() * (1.0 + restitution) / (1.0 - restitution)
 }

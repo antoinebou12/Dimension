@@ -1,99 +1,168 @@
-//! WASM bindings for Newton restitution and paintable spatial restitution maps.
+//! Bindings of `algorithms::mechanics::restitution`.
 
-use algorithms::mechanics::restitution::{
-    RestitutionMap, RestitutionWorld as CoreRestitutionWorld, theoretical_heights,
-};
-use std::fmt::Write as _;
+use algorithms::mechanics::restitution::{self, Ball, BounceMap, Room};
 use wasm_bindgen::prelude::*;
 
-/// Interactive arena of bouncing balls over a paintable spatial restitution map.
+use super::rough_contact::within;
+
+/// Radius of all balls in meters.
+const RADIUS: f64 = 0.1;
+/// More balls than this would only be in each other's way.
+const MOST: usize = 40;
+
+/// The coefficients of a floor by name, for places from 0 to 1 along both sides.
+fn pattern(name: &str, x: f64, z: f64) -> Option<f64> {
+    let from_middle = (2.0 * x - 1.0).hypot(2.0 * z - 1.0);
+    Some(match name {
+        "zones" => [0.9, 0.75, 0.55, 0.25][(4.0 * x).min(3.0) as usize],
+        "slope" => 0.15 + 0.8 * x,
+        "checker" => [0.9, 0.35][((4.0 * x) as usize + (4.0 * z) as usize) % 2],
+        "hill" => 0.25 + 0.7 * (-2.2 * from_middle * from_middle).exp(),
+        _ => return None,
+    })
+}
+
+/// Balls that bounce on a floor with a map of its coefficient of restitution.
 #[wasm_bindgen]
-pub struct RestitutionSim {
-    world: CoreRestitutionWorld,
+pub struct BounceRoom {
+    room: Room,
 }
 
 #[wasm_bindgen]
-impl RestitutionSim {
-    /// Creates a new simulation initialized with a named preset map.
+impl BounceRoom {
+    /// The floor has `width × depth` meters and `columns × rows` cells. Its `pattern` is `zones`,
+    /// `slope`, `checker` or `hill`.
     #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(preset: &str) -> Self {
-        Self {
-            world: CoreRestitutionWorld::new(preset),
+    pub fn new(
+        width: f64,
+        depth: f64,
+        columns: usize,
+        rows: usize,
+        pattern: &str,
+    ) -> Result<Self, String> {
+        let size = [
+            within(width, 0.5, 100.0, "the width")?,
+            within(depth, 0.5, 100.0, "the depth")?,
+        ];
+        let cells = [columns.clamp(1, 200), rows.clamp(1, 200)];
+        let mut made = Self {
+            room: Room::new(BounceMap::new(size, cells, |_, _| 0.5)),
+        };
+        made.lay(pattern)?;
+        Ok(made)
+    }
+
+    /// Lays another floor with the same size.
+    pub fn lay(&mut self, name: &str) -> Result<(), String> {
+        pattern(name, 0.0, 0.0).ok_or_else(|| format!("no floor is called {name}"))?;
+        let ([width, depth], cells) = (self.room.floor.size(), self.room.floor.cells());
+        self.room.floor = BounceMap::new([width, depth], cells, |x, z| {
+            pattern(name, x / width, z / depth).unwrap_or(0.5)
+        });
+        Ok(())
+    }
+
+    /// Gives all cells the same coefficient.
+    pub fn fill(&mut self, restitution: f64) {
+        let floor = &self.room.floor;
+        self.room.floor = BounceMap::new(floor.size(), floor.cells(), |_, _| restitution);
+    }
+
+    /// Gives a coefficient to all cells in a circle.
+    pub fn paint(&mut self, x: f64, z: f64, radius: f64, restitution: f64) {
+        self.room.floor.paint([x, z], radius, restitution);
+    }
+
+    /// Takes away all balls and starts a new time.
+    pub fn clear(&mut self) {
+        self.room = Room::new(self.room.floor.clone());
+    }
+
+    /// Adds a ball whose lowest point is at `height`, unless there are too many.
+    pub fn add(&mut self, x: f64, z: f64, height: f64, vx: f64, vz: f64) -> Result<(), String> {
+        let [width, depth] = self.room.floor.size();
+        let place = [
+            within(x, 0.0, width, "x")?.clamp(RADIUS, width - RADIUS),
+            within(height, 0.0, 100.0, "the height")? + RADIUS,
+            within(z, 0.0, depth, "z")?.clamp(RADIUS, depth - RADIUS),
+        ];
+        let velocity = [
+            within(vx, -20.0, 20.0, "the speed")?,
+            0.0,
+            within(vz, -20.0, 20.0, "the speed")?,
+        ];
+        if self.room.balls.len() < MOST {
+            self.room.balls.push(Ball::new(place, velocity, RADIUS));
+        }
+        Ok(())
+    }
+
+    pub fn step(&mut self, seconds: f64) {
+        if seconds > 0.0 && seconds.is_finite() {
+            // Balls look for each other after each part.
+            for _ in 0..4 {
+                self.room.step(0.25 * seconds.min(1.0));
+            }
         }
     }
 
-    /// Loads a new preset map and drops a fresh row of balls.
-    #[wasm_bindgen(js_name = setPreset)]
-    pub fn set_preset(&mut self, preset: &str) {
-        self.world.map = RestitutionMap::new_preset(preset, 64, 1);
-        self.world.drop_row();
+    #[wasm_bindgen(getter)]
+    pub fn time(&self) -> f64 {
+        self.room.time()
     }
 
-    /// Resets the four balls to their starting drop height.
-    #[wasm_bindgen(js_name = dropRow)]
-    pub fn drop_row(&mut self) {
-        self.world.drop_row();
+    #[wasm_bindgen(getter)]
+    pub fn radius(&self) -> f64 {
+        RADIUS
     }
 
-    /// Paints a brush of restitution `e` onto the floor at normalized coordinate `u in [0, 1]`.
-    pub fn paint(&mut self, u: f64, e: f64) {
-        self.world.map.paint(u, 0.5, 0.055, e);
+    /// For each ball: x, y, z, the height that it can still reach, and 1 if it rests.
+    pub fn balls(&self) -> Vec<f64> {
+        let one = |ball: &Ball| {
+            let [x, y, z] = ball.place;
+            let reach = ball.reach(self.room.gravity);
+            [x, y, z, reach, f64::from(u8::from(ball.rests))]
+        };
+        self.room.balls.iter().flat_map(one).collect()
     }
 
-    /// Spawns a ball at `(x, y)` with velocity `(vx, vy)`.
-    pub fn launch(&mut self, x: f64, y: f64, vx: f64, vy: f64) {
-        self.world.launch_ball(x, y, vx, vy);
+    /// For each hit of a ball: the time, x and z, the coefficient, and the height that follows.
+    pub fn hits(&self, ball: usize) -> Vec<f64> {
+        self.room.balls.get(ball).map_or_else(Vec::new, |ball| {
+            ball.hits
+                .iter()
+                .flat_map(|h| [h.time, h.place[0], h.place[1], h.restitution, h.height])
+                .collect()
+        })
     }
 
-    /// Advances the simulation by `dt` seconds.
-    pub fn step(&mut self, dt: f64) {
-        self.world.step(dt);
+    /// Places x, y and z of a ball at the top of each flight. The first one is its start.
+    pub fn tops(&self, ball: usize) -> Vec<f64> {
+        self.room
+            .balls
+            .get(ball)
+            .map_or_else(Vec::new, |ball| ball.tops.as_flattened().to_vec())
     }
 
-    /// Returns the floor restitution map, balls, and analytic peak predictions as JSON.
-    #[wasm_bindgen(js_name = stateJson)]
-    #[must_use]
-    pub fn state_json(&self) -> String {
-        let mut out = String::with_capacity(4096);
-        let _ = write!(
-            out,
-            "{{\"width\":{:.2},\"height\":{:.2},\"map\":[",
-            self.world.width, self.world.height
-        );
-        for (i, v) in self.world.map.values.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(out, "{v:.3}");
-        }
-        out.push_str("],\"balls\":[");
-        for (i, b) in self.world.balls.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(
-                out,
-                "{{\"x\":{:.3},\"y\":{:.3},\"r\":{:.3},\"e\":{:.2},\"bounces\":{},\"energy\":{:.3},\"trail\":[",
-                b.pos[0], b.pos[1], b.radius, b.last_e, b.bounces, b.energy_ratio
-            );
-            for (j, p) in b.trail.iter().enumerate() {
-                if j > 0 {
-                    out.push(',');
-                }
-                let _ = write!(out, "[{:.3},{:.3}]", p[0], p[1]);
-            }
-            out.push_str("]}");
-        }
-        out.push_str("],\"theory\":[");
-        let preds = theoretical_heights(3.18, 0.78, 6);
-        for (i, h) in preds.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(out, "{h:.3}");
-        }
-        out.push_str("]}");
-        out
+    /// The coefficients of all cells, row by row.
+    pub fn floor(&self) -> Vec<f64> {
+        self.room.floor.values().to_vec()
     }
+
+    /// The coefficient at a place.
+    pub fn at(&self, x: f64, z: f64) -> f64 {
+        self.room.floor.at(x, z)
+    }
+
+    /// Energy of all balls in joules for each kilogram of a ball.
+    #[wasm_bindgen(getter)]
+    pub fn energy(&self) -> f64 {
+        self.room.energy()
+    }
+}
+
+/// Seconds until a ball that falls from a height has stopped bouncing.
+#[wasm_bindgen(js_name = bounceStopsAfter)]
+pub fn bounce_stops_after(height: f64, restitution: f64) -> f64 {
+    restitution::stops_after(height, restitution.min(0.9999), 9.81)
 }

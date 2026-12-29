@@ -51,6 +51,7 @@ const LEARN = {
   "partial-cutting": { demo: "partial-cut", wait: 6500, zoom: 1.25 },
   morton: { act: slide("Position", 63), zoom: 1.85 },
   "path-tracing": { wait: 25000, zoom: 1.75 },
+  decals: { wait: 600, zoom: 1.12 },
   rasterizer: { zoom: 1.15 },
   microfacet: { wait: 2500, zoom: 1.8 },
   jpeg: { count: 2, act: slide("Quality", 15), wait: 800, zoom: 1.35 },

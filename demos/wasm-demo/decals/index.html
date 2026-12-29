@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-time rendering: Decals</title>
+  <meta name="description" content="Put bullet holes, stickers and paint on any surface with a click: projected in a shader, or as a mesh of clipped triangles.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Real-time rendering: Decals</h1>
+  <p class="subtitle">How does a bullet hole get on a wall that was finished long ago? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> Click to stick something on</h2>
+    <p>A <dfn>decal</dfn> is a small picture that is put on a surface afterwards. Nobody has to prepare the duck or the wall for it. The decal is a box, and it works like a slide projector: the picture sits on its bright side and shines through the box. Wherever a surface passes through the box, it gets the picture. Click anywhere to put one down, and drag the background to turn the view.</p>
+    <div class="demo" data-demo="decals"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">From the side</div>
+    <h2><span class="badge">2</span> Why pictures smear</h2>
+    <p>Cut the scene open and look at it from the side. The light always goes straight through the box. On ground that looks at the projector, a stripe of the picture keeps its width. On a steep side, the same stripe has to cover a much longer way. Drag the orange dot over the edge, and then switch the fade on.</p>
+    <div class="demo" data-demo="decals-section"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Into the box and out again</h2>
+    <div class="formulas explained">
+      <div class="formula"><math display="block"><msub><mi>q</mi><mi>i</mi></msub><mo>=</mo><mfrac><mrow><mo>(</mo><mi mathvariant="bold">p</mi><mo>−</mo><mi mathvariant="bold">c</mi><mo>)</mo><mo>·</mo><msub><mi mathvariant="bold">a</mi><mi>i</mi></msub></mrow><msub><mi>h</mi><mi>i</mi></msub></mfrac></math></div>
+      <div>Place of a point <b>p</b> in the box with the center <b>c</b>, the three directions <b>a</b> and half of the size, <i>h</i>. Between −1 and 1 along all three directions, the point is inside.</div>
+      <div class="formula"><math display="block"><mo>(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>+</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>(</mo><msub><mi>q</mi><mn>1</mn></msub><mo>,</mo><msub><mi>q</mi><mn>2</mn></msub><mo>)</mo></math></div>
+      <div>Place in the picture. The third number, the height above the surface, is not needed for that.</div>
+      <div class="formula"><math display="block"><mi>s</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mo>cos</mo><mi>θ</mi></mrow></mfrac><mo>=</mo><mfrac><mn>1</mn><mrow><mi mathvariant="bold">n</mi><mo>·</mo><msub><mi mathvariant="bold">a</mi><mn>3</mn></msub></mrow></mfrac></math></div>
+      <div>How many times longer the picture gets on a surface with the normal <b>n</b> that is turned away by the angle θ. It is 2 at 60° and has no limit at 90°.</div>
+      <div class="formula"><math display="block"><mi>w</mi><mo>=</mo><mi>S</mi><mo>(</mo><mfrac><mrow><mo>cos</mo><mi>θ</mi><mo>−</mo><mo>cos</mo><msub><mi>θ</mi><mi>gone</mi></msub></mrow><mrow><mo>cos</mo><msub><mi>θ</mi><mi>full</mi></msub><mo>−</mo><mo>cos</mo><msub><mi>θ</mi><mi>gone</mi></msub></mrow></mfrac><mo>)</mo></math></div>
+      <div>What is left of the picture, with the smooth ramp <i>S</i>(<i>t</i>) = 3<i>t</i>² − 2<i>t</i>³. A back side has a negative cosine and gets nothing. A second ramp of the same kind fades both ends of the depth.</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Projected</h3>
+        <p>The shader does this for every pixel. The triangles below do not matter, and a decal can move without any work. But each pixel has to ask every decal that may cover it. Games first sort the decals into parts of the screen, and many draw them after the scene: they get the point <b>p</b> back from the depth buffer.</p>
+      </div>
+      <div>
+        <h3>Clipped mesh</h3>
+        <p>The processor cuts the triangles below the box once, and the graphics card only draws a few more triangles. This is good for decals that stay for a long time. When the surface bends, as skin does, the pieces have to be moved along or cut again.</p>
+      </div>
+      <div>
+        <h3>The lift</h3>
+        <p>The pieces lie exactly in the surface. The <dfn>depth buffer</dfn> keeps only what is closest, and at the same depth, rounding decides. This is called z-fighting. So the pieces are moved a little toward the front. Graphics cards can do the same with the depth alone, as a <dfn>depth bias</dfn>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <h2><span class="badge">4</span> The lines that do the work</h2>
+    <p>These are the functions of the library, in <code>algorithms::rendering::decals</code>. The first two are all that a projected decal needs, and the shader of the demo is a copy of them.</p>
+    <pre>/// The place of a point in the box: from −1 to 1 along each axis, and more outside.
+pub fn local(&amp;self, point: Vec3) -&gt; [f64; 3] {
+    let way = point - self.center;
+    std::array::from_fn(|i| way.dot(self.axes[i]) / self.half[i])
+}
+
+pub fn strength(&amp;self, height: f64, normal: Vec3) -&gt; f64 {
+    let facing = normal.dot(self.axes[2]);
+    let (full, gone) = (self.fade.full.cos(), self.fade.gone.cos());
+    if facing &lt;= gone.max(1e-9) {
+        return 0.0;
+    }
+    let by_angle = ramp(facing - gone, full - gone);
+    by_angle * ramp(1.0 - height.abs(), self.fade.ends)
+}</pre>
+    <p>A clipped mesh needs one more function. It walks around a polygon and keeps the part on one side of a plane. Where an edge crosses the plane, it adds a new corner. Six calls, one for each side of the box, leave what is inside.</p>
+    <pre>/// Keeps the part of a polygon where `inside` is not negative. It must be linear in the place.
+fn cut(polygon: &amp;[Corner], inside: impl Fn(&amp;Corner) -&gt; f64) -&gt; Vec&lt;Corner&gt; {
+    let mut kept = Vec::with_capacity(polygon.len() + 1);
+    for (i, b) in polygon.iter().enumerate() {
+        let a = &amp;polygon[(i + polygon.len() - 1) % polygon.len()];
+        let (from, to) = (inside(a), inside(b));
+        if (from &lt; 0.0) != (to &lt; 0.0) {
+            // The side of the polygon crosses the border here.
+            let t = from / (from - to);
+            kept.push(a.toward(b, t));
+        }
+        if to &gt;= 0.0 {
+            kept.push(*b);
+        }
+    }
+    kept
+}
+
+let mut polygon = triangle_in_the_box;
+for axis in 0..3 {
+    for side in [-1.0, 1.0] {
+        polygon = cut(&amp;polygon, |corner| 1.0 - side * corner.place[axis]);
+    }
+}</pre>
+    <p>Everything is plain Rust without a library. The pictures come from formulas in the same file (<code>Picture</code>), so there are no image files. The tests compare the area of the pieces with the exact one, <i>width</i> × <i>height</i> / cos θ, and check that both ways give the same picture.</p>
+    <h3>What is left out</h3>
+    <p>Real games also change the normals and the shine of the surface, so that a bullet hole looks deep in every light. Here a decal only changes the color. The shadow of the duck is a guess from four balls, not a real shadow.</p>
+    <ul class="sources">
+      <li>Sutherland and Hodgman, <a href="https://doi.org/10.1145/360767.360802">Reentrant polygon clipping</a>, 1974</li>
+      <li>Kim, <a href="https://doi.org/10.1145/2343045.2343053">Screen space decals in Warhammer 40,000: Space Marine</a>, 2012, about decals that read the depth buffer</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

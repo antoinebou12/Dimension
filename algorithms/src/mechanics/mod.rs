@@ -1,6 +1,7 @@
 //! Forces in equilibrium, motion over time, and what happens where two things touch.
 
 pub mod adhesion;
+pub mod bdf2;
 pub mod ccd;
 pub mod constraints;
 pub mod dem;
@@ -15,13 +16,16 @@ pub mod lubrication;
 pub mod manifolds;
 pub mod muscle;
 pub mod ogc;
+pub mod ogc_3d;
 pub mod orbits;
 pub mod restitution;
+pub mod rigid_body;
 pub mod rolling;
 pub mod rough_contact;
 pub mod stability;
 pub mod sticky_block;
+pub mod suction_cup;
 pub mod truss;
 pub mod vbd;
 pub mod wear;
-pub mod wind_suction;
+pub mod wind;

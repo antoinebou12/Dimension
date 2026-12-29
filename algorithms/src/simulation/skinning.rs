@@ -9,8 +9,20 @@
 //! Both are a formula for each point, without a memory: nothing swings, and nothing is pushed away.
 //! See `flesh` for a skin with mass.
 //!
+//! - [`centers`] turns each point around the best place for it.
+//! - [`mush`] makes the skin smooth and puts its details back.
+//! - [`twist`] treats the twist and the bend of a joint in two ways.
+//! - [`arm`] has one arm for all of them, so that they can be compared.
+//! - [`rig`] is a longer chain with a helper bone for the twist.
+//!
 //! Magnenat-Thalmann, Laperrière, Thalmann, *Joint-dependent local deformations*, 1988. Kavan,
 //! Collins, Žára, O'Sullivan, *Skinning with dual quaternions*, 2007.
+
+pub mod arm;
+pub mod centers;
+pub mod mush;
+pub mod rig;
+pub mod twist;
 
 use super::joints::{add, cross, dot, length, multiply, rotate, scale, sub};
 
@@ -99,28 +111,88 @@ pub fn linear(point: [f64; 3], bones: &[Movement], shares: &[f64]) -> [f64; 3] {
     })
 }
 
+/// A movement as eight numbers: a quaternion for the turn, and a second one that holds the shift.
+///
+/// The mean of two of them is a movement again, after dividing by its length. With matrices that is
+/// not so: their mean can also shrink.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DualQuaternion {
+    /// The turn, as `w, x, y, z`.
+    pub turn: [f64; 4],
+    /// Half of the shift times the turn.
+    pub dual: [f64; 4],
+}
+
+impl From<Movement> for DualQuaternion {
+    fn from(movement: Movement) -> Self {
+        Self {
+            turn: movement.turn,
+            dual: movement.dual(),
+        }
+    }
+}
+
+impl DualQuaternion {
+    /// The mean of the movements of some bones, before dividing by its length.
+    ///
+    /// A quaternion and its negative are the same turn. So each one is taken with the sign for which
+    /// it is closer to the one of the first bone, and the mean goes the short way.
+    #[must_use]
+    pub fn mean(bones: &[Movement], shares: &[f64]) -> Self {
+        let mut mean = Self {
+            turn: [0.0; 4],
+            dual: [0.0; 4],
+        };
+        for (bone, share) in bones.iter().zip(shares) {
+            let same: f64 = (0..4).map(|k| bone.turn[k] * bones[0].turn[k]).sum();
+            let share = if same < 0.0 { -share } else { *share };
+            let own = Self::from(*bone);
+            for k in 0..4 {
+                mean.turn[k] += share * own.turn[k];
+                mean.dual[k] += share * own.dual[k];
+            }
+        }
+        mean
+    }
+
+    /// The length of the first quaternion. It is 1 for a movement, and less for a mean of different
+    /// ones.
+    #[must_use]
+    pub fn length(self) -> f64 {
+        self.turn.iter().map(|x| x * x).sum::<f64>().sqrt()
+    }
+
+    /// Divides by the length and reads the turn and the shift.
+    ///
+    /// ```
+    /// use algorithms::simulation::skinning::{DualQuaternion, Movement};
+    ///
+    /// // Halfway between nothing and a door that opens by 90 degrees, it is open by 45.
+    /// let open = |angle| Movement::around([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], angle);
+    /// let quarter = std::f64::consts::FRAC_PI_2;
+    /// let half = DualQuaternion::mean(&[Movement::NONE, open(quarter)], &[0.5, 0.5]).movement();
+    /// let [found, expected] = [half, open(quarter / 2.0)].map(|m| m.apply([0.0; 3]));
+    /// assert!((0..3).all(|k| (found[k] - expected[k]).abs() < 1e-12));
+    /// ```
+    #[must_use]
+    pub fn movement(self) -> Movement {
+        let long = self.length();
+        let turn = self.turn.map(|x| x / long);
+        let [w, x, y, z] = self.dual.map(|x| x / long);
+        let [u, v] = [[turn[1], turn[2], turn[3]], [x, y, z]];
+        // The shift is twice the second half times the turn back.
+        let shift = add(sub(scale(v, turn[0]), scale(u, w)), cross(u, v));
+        Movement {
+            turn,
+            shift: scale(shift, 2.0),
+        }
+    }
+}
+
 /// The mean of the movements of the bones, applied to the point.
 #[must_use]
 pub fn dual_quaternion(point: [f64; 3], bones: &[Movement], shares: &[f64]) -> [f64; 3] {
-    let (mut turn, mut dual) = ([0.0; 4], [0.0; 4]);
-    for (bone, share) in bones.iter().zip(shares) {
-        // A quaternion and its negative are the same turn. Take the one on the side of the first
-        // bone, so that the mean goes the short way.
-        let same: f64 = (0..4).map(|k| bone.turn[k] * bones[0].turn[k]).sum();
-        let share = if same < 0.0 { -share } else { *share };
-        let half = bone.dual();
-        for k in 0..4 {
-            turn[k] += share * bone.turn[k];
-            dual[k] += share * half[k];
-        }
-    }
-    let long = turn.iter().map(|x| x * x).sum::<f64>().sqrt();
-    let turn = turn.map(|x| x / long);
-    let [w, x, y, z] = dual.map(|x| x / long);
-    let [u, v] = [[turn[1], turn[2], turn[3]], [x, y, z]];
-    // The shift is twice the second half times the turn back.
-    let shift = add(sub(scale(v, turn[0]), scale(u, w)), cross(u, v));
-    add(rotate(turn, point), scale(shift, 2.0))
+    DualQuaternion::mean(bones, shares).movement().apply(point)
 }
 
 fn slerp_unit(q0: [f64; 4], mut q1: [f64; 4], t: f64) -> [f64; 4] {
@@ -149,8 +221,11 @@ fn slerp_unit(q0: [f64; 4], mut q1: [f64; 4], t: f64) -> [f64; 4] {
     ]
 }
 
-/// Spherical Blend Skinning (Kavan and Zara, 2005): separates the blended rotation around a joint
-/// pivot from the linearly blended translation of that pivot.
+/// The mean of the turns, around a center that moves by linear blending.
+///
+/// With the joint as the center for all points, this is *spherical blend skinning* (L. Kavan and
+/// J. Žára, *Spherical blend skinning*, 2005). With a center for each point from [`centers`], it is
+/// the newer method of 2016.
 #[must_use]
 pub fn spherical_blend(
     point: [f64; 3],
@@ -194,8 +269,17 @@ fn closest_on_segment(point: [f64; 3], a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     add(a, scale(ab, t))
 }
 
-/// Bulge-Free Dual Quaternion Skinning (Kim and Han, 2014): keeps DQS's twist volume preservation
-/// while clamping outward elbow/knee bulge back toward the rest-pose radial distance.
+/// Dual quaternions that are not allowed to get thicker at a bent joint.
+///
+/// All points move on circles around the joint, so the ones next to it swing out and the elbow swells.
+/// If a point is farther away from the bones than at rest, this pulls it back to that distance.
+/// `rest_bones` has both ends of each bone at rest.
+///
+/// After Y. Kim and J. Han, *Bulging-free dual quaternion skinning*, 2014.
+///
+/// # Panics
+///
+/// If there is no bone.
 #[must_use]
 pub fn bulge_free_dqs(
     point: [f64; 3],
@@ -203,54 +287,52 @@ pub fn bulge_free_dqs(
     shares: &[f64],
     rest_bones: &[[[f64; 3]; 2]],
 ) -> [f64; 3] {
-    let p_dqs = dual_quaternion(point, bones, shares);
-    if bones.len() < 2 || rest_bones.len() != bones.len() {
-        return p_dqs;
+    let skin = dual_quaternion(point, bones, shares);
+    let nearest = |point: [f64; 3], posed: bool| {
+        let all = rest_bones.iter().zip(bones).map(|(ends, bone)| {
+            let [a, b] = if posed {
+                ends.map(|p| bone.apply(p))
+            } else {
+                *ends
+            };
+            let place = closest_on_segment(point, a, b);
+            (length(sub(point, place)), place)
+        });
+        all.min_by(|a, b| a.0.total_cmp(&b.0))
+            .expect("a skeleton has bones")
+    };
+    let (allowed, _) = nearest(point, false);
+    let (far, place) = nearest(skin, true);
+    if far <= allowed {
+        return skin;
     }
-    // Rest axis center blended by bone weights.
-    let mut c_rest = [0.0; 3];
-    for ([a, b], share) in rest_bones.iter().zip(shares) {
-        c_rest = add(c_rest, scale(closest_on_segment(point, *a, *b), *share));
-    }
-    let r_rest = length(sub(point, c_rest));
-    let c_def = dual_quaternion(c_rest, bones, shares);
-    let v = sub(p_dqs, c_def);
-    let r_dqs = length(v);
-    if r_dqs <= r_rest || r_dqs < 1e-9 {
-        return p_dqs;
-    }
-    // Apply smooth bulge correction proportional to joint blend overlap (4 * w0 * w1).
-    let w0 = shares[0].clamp(0.0, 1.0);
-    let w1 = shares[1].clamp(0.0, 1.0);
-    let blend = (4.0 * w0 * w1).clamp(0.0, 1.0);
-    let target_r = r_dqs + blend * (r_rest - r_dqs);
-    add(c_def, scale(v, target_r / r_dqs))
+    add(place, scale(sub(skin, place), allowed / far))
 }
 
-/// One hierarchical bone in an Unreal-style skeletal rig.
+/// A bone in a [`Skeleton`].
 #[derive(Debug, Clone, Copy)]
 pub struct Bone {
-    /// Human-readable bone label (`Shoulder`, `UpperArm`, `UpperTwist`, `Forearm`, `Hand`).
+    /// Its name.
     pub name: &'static str,
-    /// Optional index of parent bone in `Skeleton::bones`.
+    /// The bone that it hangs on, as its place in [`Skeleton::bones`].
     pub parent: Option<usize>,
-    /// Rest-pose local transform relative to parent (`shift` + unit quaternion `turn`).
+    /// Where it is at rest, seen from the bone that it hangs on.
     pub rest_local: Movement,
-    /// Segment length used for drawing bone gizmos.
+    /// Its length in meters, along its own x axis.
     pub length: f64,
 }
 
-/// Minimal hierarchical skeleton storing rest bones and inverse bind matrices (`inv_bind`).
+/// Bones that hang on each other, so that each one takes along all bones after it.
 #[derive(Debug, Clone)]
 pub struct Skeleton {
-    /// Bones ordered topologically from root to leaves.
+    /// The bones. Each one comes after the one that it hangs on.
     pub bones: Vec<Bone>,
-    /// Precomputed inverse bind-pose transforms `world_bind[i]^(-1)`.
+    /// For each bone, the movement that brings it from its place at rest to the origin.
     pub inv_bind: Vec<Movement>,
 }
 
 impl Movement {
-    /// Inverse rigid transform `M^(-1)` such that `M.then(M.inverse()) == Movement::NONE`.
+    /// The movement back.
     #[must_use]
     pub fn inverse(self) -> Self {
         let inv_turn = [self.turn[0], -self.turn[1], -self.turn[2], -self.turn[3]];
@@ -263,7 +345,7 @@ impl Movement {
 }
 
 impl Skeleton {
-    /// Builds a skeleton and precomputes its inverse bind-pose transforms.
+    /// A skeleton at rest.
     #[must_use]
     pub fn new(bones: Vec<Bone>) -> Self {
         let identity = vec![Movement::NONE; bones.len()];
@@ -276,7 +358,8 @@ impl Skeleton {
         skel
     }
 
-    /// 5-bone Unreal-style humanoid arm with a dedicated `UpperTwist` driver bone.
+    /// An arm with five bones. `UpperTwist` is a helper in the upper arm that takes a part of the
+    /// twist of the hand.
     #[must_use]
     pub fn humanoid_arm_chain() -> Self {
         let bone = |name, parent, dx: f64, length: f64| Bone {
@@ -290,20 +373,21 @@ impl Skeleton {
         };
         Self::new(vec![
             bone("Shoulder", None, -1.0, 0.35),
-            bone("UpperArm", Some(0), 0.35, 0.55),
+            bone("UpperArm", Some(0), 0.35, 0.30),
             bone("UpperTwist", Some(1), 0.30, 0.30),
             bone("Forearm", Some(2), 0.30, 0.65),
             bone("Hand", Some(3), 0.65, 0.25),
         ])
     }
 
-    /// Forward kinematics from root to leaves combining rest local transform with local pose delta.
+    /// Where each bone is, from what each of them does at its own joint. Goes once from the first bone
+    /// to the last one. Bones without a movement in the list stay at rest.
     #[must_use]
     pub fn forward_kinematics(&self, local_poses: &[Movement]) -> Vec<Movement> {
         let mut world = Vec::with_capacity(self.bones.len());
         for (i, bone) in self.bones.iter().enumerate() {
             let delta = local_poses.get(i).copied().unwrap_or(Movement::NONE);
-            // Apply local animation delta in the bone's frame, then place at rest offset in parent.
+            // First the movement at the joint, then the place where this joint is.
             let local = delta.then(bone.rest_local);
             let w = match bone.parent {
                 Some(p) => local.then(world[p]),
@@ -314,7 +398,7 @@ impl Skeleton {
         world
     }
 
-    /// Computes the skinning transform palette `inv_bind[i] -> world[i]` (exact Unreal Engine 5 bone matrix array).
+    /// What each bone did since rest. This is what [`linear`] and the other methods need.
     #[must_use]
     pub fn skinning_palette(&self, local_poses: &[Movement]) -> Vec<Movement> {
         let world = self.forward_kinematics(local_poses);

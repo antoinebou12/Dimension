@@ -1,391 +1,307 @@
-// Interactive f32 vs f64 speed, memory storage, and numerical accuracy lab for #sec-precision.
+/**
+ * f32 and f64: the bits of a number, the memory of a matrix, the measured speed, and places where
+ * f32 fails or is good enough. All numbers are computed by the library (`mathlib/src/precision.rs`,
+ * `mathlib/src/summation.rs`).
+ */
+import { initLib, byId, showError, needRebuild } from "../shared.js";
+import { bars, chart, controls, digits, dot, el, figure, label, line, memory, whenSeen } from "../figure.js";
+import { Bench } from "../timing.js";
 
-import { getCanvasThemeColors } from "../shared.js";
+const SINGLE = 2; // color of f32
+const DOUBLE = 1; // color of f64
+const FIXED = 3; // color of f32 with a remedy
 
-const VALID_SIZES = [128, 256, 384];
-const SCENARIOS = [
-  ["harmonic", "Harmonic sum 1/k"],
-  ["cancel", "Catastrophic cancellation"],
-  ["quadratic", "Quadratic roots"],
-  ["illcond", "Ill-conditioned 2x2 solve"],
-];
-
-function median(xs) {
-  const s = [...xs].sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)];
+/** Meters in a fitting unit. */
+function meters(x) {
+  const size = Math.abs(x);
+  if (!size) return "0 m";
+  if (size >= 1000) return `${digits(x / 1000)} km`;
+  if (size >= 1) return `${digits(x)} m`;
+  if (size >= 1e-3) return `${digits(x * 1e3)} mm`;
+  if (size >= 1e-6) return `${digits(x * 1e6)} µm`;
+  return `${digits(x)} m`;
 }
 
-function mountPrecisionLab() {
-  const host = document.getElementById("precision-lab-host");
-  if (!host) return;
-
-  let size = 256;
-  let scenario = "harmonic";
-  let bench = null;
-
-  const root = document.createElement("div");
-  root.className = "panel";
-  root.style.padding = "1rem";
-
-  // 1. Storage table.
-  const storeTitle = document.createElement("h3");
-  storeTitle.style.margin = "0 0 0.45rem";
-  storeTitle.textContent = "1. Storage & cache-line density";
-  const tableWrap = document.createElement("div");
-  tableWrap.style.overflowX = "auto";
-  const table = document.createElement("table");
-  table.className = "matrix-table";
-  table.style.cssText = "width:100%;max-width:660px;font-size:0.84rem;border-collapse:collapse;";
-  const thead = document.createElement("thead");
-  const hr = document.createElement("tr");
-  for (const h of ["Type", "Bytes", "Values / 64 B line", "Precision digits", "1024x1024 MB", "4096x4096 MB"]) {
-    const th = document.createElement("th");
-    th.textContent = h;
-    th.style.padding = "4px 8px";
-    hr.appendChild(th);
-  }
-  thead.appendChild(hr);
-  const tbody = document.createElement("tbody");
-  for (const row of [
-    ["f32 (float)", "4 B", "16", "~7 digits (eps 1.19e-7)", "4.00 MB", "64.00 MB"],
-    ["f64 (double)", "8 B", "8", "~16 digits (eps 2.22e-16)", "8.00 MB", "128.00 MB"],
-  ]) {
-    const tr = document.createElement("tr");
-    for (const cell of row) {
-      const td = document.createElement("td");
-      td.textContent = cell;
-      td.style.padding = "4px 8px";
-      tr.appendChild(td);
-    }
-    tbody.appendChild(tr);
-  }
-  table.append(thead, tbody);
-  tableWrap.appendChild(table);
-
-  // 2. Speed benchmark controls + canvas.
-  const benchTitle = document.createElement("h3");
-  benchTitle.style.margin = "1rem 0 0.4rem";
-  benchTitle.textContent = "2. Speed benchmark (Float32Array vs Float64Array)";
-  const ctrl = document.createElement("div");
-  ctrl.style.cssText = "display:flex;flex-wrap:wrap;gap:0.6rem;align-items:center;margin-bottom:0.5rem;";
-  const lblN = document.createElement("label");
-  lblN.style.fontSize = "0.88rem";
-  lblN.textContent = "Matrix N ";
-  const selN = document.createElement("select");
-  for (const n of VALID_SIZES) {
-    const opt = document.createElement("option");
-    opt.value = String(n);
-    opt.textContent = `${n}x${n}`;
-    if (n === size) opt.selected = true;
-    selN.appendChild(opt);
-  }
-  lblN.appendChild(selN);
-  const btnRun = document.createElement("button");
-  btnRun.type = "button";
-  btnRun.className = "stepper-btn stepper-btn-primary";
-  btnRun.textContent = "Run f32 vs f64";
-  ctrl.append(lblN, btnRun);
-
-  const benchCanvas = document.createElement("canvas");
-  benchCanvas.id = "canvas-precision-bench";
-  benchCanvas.width = 560;
-  benchCanvas.height = 155;
-  benchCanvas.style.cssText = "width:100%;max-width:560px;height:auto;display:block;border:1px solid var(--border);border-radius:6px;";
-  benchCanvas.setAttribute("aria-label", "Speed comparison chart between Float32Array and Float64Array");
-
-  const benchOut = document.createElement("div");
-  benchOut.id = "out-precision-bench";
-  benchOut.style.cssText = "font-family:monospace;font-size:0.83rem;margin-top:0.45rem;";
-
-  // 3. Numerical accuracy / stability lab.
-  const accTitle = document.createElement("h3");
-  accTitle.style.margin = "1rem 0 0.4rem";
-  accTitle.textContent = "3. Accuracy & rounding stability";
-  const accCtrl = document.createElement("div");
-  accCtrl.style.cssText = "display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.55rem;";
-  const accBtns = [];
-  for (const [key, label] of SCENARIOS) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = `stepper-btn ${key === scenario ? "stepper-btn-primary" : ""}`;
-    b.textContent = label;
-    b.addEventListener("click", () => {
-      scenario = key;
-      for (const [bk, btn] of accBtns) {
-        btn.classList.toggle("stepper-btn-primary", bk === scenario);
-      }
-      renderAccuracy();
-    });
-    accBtns.push([key, b]);
-    accCtrl.appendChild(b);
-  }
-
-  const errCanvas = document.createElement("canvas");
-  errCanvas.id = "canvas-precision-err";
-  errCanvas.width = 560;
-  errCanvas.height = 170;
-  errCanvas.style.cssText = "width:100%;max-width:560px;height:auto;display:block;border:1px solid var(--border);border-radius:6px;";
-  errCanvas.setAttribute("aria-label", "Error comparison curve for f32, Kahan f32, and f64");
-
-  const accOut = document.createElement("pre");
-  accOut.id = "out-precision-err";
-  accOut.style.cssText = "margin-top:0.5rem;font-size:0.82rem;white-space:pre-wrap;";
-
-  root.append(storeTitle, tableWrap, benchTitle, ctrl, benchCanvas, benchOut, accTitle, accCtrl, errCanvas, accOut);
-  host.appendChild(root);
-
-  function drawBench() {
-    if (!bench) return;
-    const theme = getCanvasThemeColors();
-    const ctx = benchCanvas.getContext("2d");
-    const w = benchCanvas.width;
-    const h = benchCanvas.height;
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, w, h);
-
-    const groups = [
-      { label: "Dot (1M)", f32: bench.dot32, f64: bench.dot64 },
-      { label: `MatVec (${bench.n})`, f32: bench.mv32, f64: bench.mv64 },
-      { label: `MatMul (${bench.n})`, f32: bench.mm32, f64: bench.mm64 },
-    ];
-    const maxV = Math.max(...groups.flatMap((g) => [g.f32, g.f64]), 0.01);
-    const barW = w - 210;
-
-    groups.forEach((g, idx) => {
-      const y0 = 26 + idx * 42;
-      ctx.fillStyle = theme.stroke;
-      ctx.font = "600 11px system-ui, sans-serif";
-      ctx.fillText(g.label, 12, y0 + 18);
-      const w32 = Math.max(5, (g.f32 / maxV) * barW);
-      const w64 = Math.max(5, (g.f64 / maxV) * barW);
-      ctx.fillStyle = "#0d6efd";
-      ctx.fillRect(118, y0, w32, 13);
-      ctx.fillStyle = "#fd7e14";
-      ctx.fillRect(118, y0 + 16, w64, 13);
-      ctx.fillStyle = theme.stroke;
-      ctx.font = "11px monospace";
-      ctx.fillText(`${g.f32.toFixed(2)} ms`, 124 + w32, y0 + 11);
-      ctx.fillText(`${g.f64.toFixed(2)} ms`, 124 + w64, y0 + 27);
-    });
-
-    ctx.fillStyle = "#0d6efd";
-    ctx.fillRect(12, 8, 12, 8);
-    ctx.fillStyle = theme.stroke;
-    ctx.font = "600 11px system-ui, sans-serif";
-    ctx.fillText("f32 (Float32Array)", 28, 16);
-    ctx.fillStyle = "#fd7e14";
-    ctx.fillRect(156, 8, 12, 8);
-    ctx.fillStyle = theme.stroke;
-    ctx.fillText("f64 (Float64Array)", 172, 16);
-  }
-
-  function runBench() {
-    const n = VALID_SIZES.includes(size) ? size : 256;
-    const len = 1_000_000;
-    const a32 = new Float32Array(len);
-    const b32 = new Float32Array(len);
-    const a64 = new Float64Array(len);
-    const b64 = new Float64Array(len);
-    for (let i = 0; i < len; i++) {
-      const v = (i % 101) * 0.009;
-      a32[i] = v; b32[i] = 1.0 - v * 0.5;
-      a64[i] = v; b64[i] = 1.0 - v * 0.5;
-    }
-
-    const dot = (u, v) => {
-      let s = 0;
-      for (let i = 0; i < u.length; i++) s += u[i] * v[i];
-      return s;
-    };
-    const mat32 = new Float32Array(n * n);
-    const mat64 = new Float64Array(n * n);
-    const x32 = new Float32Array(n);
-    const x64 = new Float64Array(n);
-    const y32 = new Float32Array(n);
-    const y64 = new Float64Array(n);
-    const c32 = new Float32Array(n * n);
-    const c64 = new Float64Array(n * n);
-    for (let i = 0; i < n * n; i++) { mat32[i] = (i % 31) * 0.03; mat64[i] = mat32[i]; }
-    for (let i = 0; i < n; i++) { x32[i] = 0.5 + (i % 7) * 0.1; x64[i] = x32[i]; }
-
-    const mv = (m, x, y) => {
-      for (let i = 0; i < n; i++) {
-        let s = 0;
-        const off = i * n;
-        for (let j = 0; j < n; j++) s += m[off + j] * x[j];
-        y[i] = s;
-      }
-    };
-    const mm = (a, b, c) => {
-      const mSize = Math.min(n, 160);
-      for (let i = 0; i < mSize; i++) {
-        for (let k = 0; k < mSize; k++) {
-          const aik = a[i * n + k];
-          const bOff = k * n;
-          const cOff = i * n;
-          for (let j = 0; j < mSize; j++) c[cOff + j] += aik * b[bOff + j];
-        }
-      }
-    };
-
-    const tDot32 = [], tDot64 = [], tMv32 = [], tMv64 = [], tMm32 = [], tMm64 = [];
-    for (let r = 0; r < 5; r++) {
-      let t0 = performance.now(); dot(a32, b32); tDot32.push(performance.now() - t0);
-      t0 = performance.now(); dot(a64, b64); tDot64.push(performance.now() - t0);
-      t0 = performance.now(); for (let k = 0; k < 20; k++) mv(mat32, x32, y32); tMv32.push(performance.now() - t0);
-      t0 = performance.now(); for (let k = 0; k < 20; k++) mv(mat64, x64, y64); tMv64.push(performance.now() - t0);
-      t0 = performance.now(); mm(mat32, mat32, c32); tMm32.push(performance.now() - t0);
-      t0 = performance.now(); mm(mat64, mat64, c64); tMm64.push(performance.now() - t0);
-    }
-
-    bench = {
-      n,
-      dot32: median(tDot32),
-      dot64: median(tDot64),
-      mv32: median(tMv32),
-      mv64: median(tMv64),
-      mm32: median(tMm32),
-      mm64: median(tMm64),
-    };
-    const mem32 = (n * n * 4 / 1024).toFixed(0);
-    const mem64 = (n * n * 8 / 1024).toFixed(0);
-    benchOut.textContent =
-      `Matrix ${n}x${n} memory: f32 = ${mem32} KB vs f64 = ${mem64} KB (2.0x smaller)  |  ` +
-      `MatMul timings use JS IEEE-754 double arithmetic; Float32Array cuts memory traffic in half (even larger gains in WASM SIMD / GPU).`;
-    drawBench();
-  }
-
-  function renderAccuracy() {
-    const theme = getCanvasThemeColors();
-    const ctx = errCanvas.getContext("2d");
-    const w = errCanvas.width;
-    const h = errCanvas.height;
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, w, h);
-
-    const pad = { l: 54, r: 18, t: 24, b: 30 };
-    const pw = w - pad.l - pad.r;
-    const ph = h - pad.t - pad.b;
-
-    const plotCurve = (xs, errs32, errsKahan, title, xLabel) => {
-      const logMin = -10;
-      const logMax = 0;
-      const toX = (i) => pad.l + (i / (xs.length - 1)) * pw;
-      const toY = (e) => {
-        const lg = Math.max(logMin, Math.min(logMax, Math.log10(Math.max(e, 1e-12))));
-        return pad.t + ph - ((lg - logMin) / (logMax - logMin)) * ph;
-      };
-      ctx.strokeStyle = theme.stroke;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, pad.t + ph); ctx.lineTo(w - pad.r, pad.t + ph);
-      ctx.stroke();
-
-      const drawLine = (vals, color) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        vals.forEach((v, i) => (i === 0 ? ctx.moveTo(toX(i), toY(v)) : ctx.lineTo(toX(i), toY(v))));
-        ctx.stroke();
-      };
-      drawLine(errs32, "#ef4444");
-      if (errsKahan) drawLine(errsKahan, "#0d6efd");
-
-      ctx.fillStyle = theme.stroke;
-      ctx.font = "600 11px system-ui, sans-serif";
-      ctx.fillText(title, pad.l, 15);
-      ctx.font = "10px monospace";
-      ctx.fillText("1e0", 22, toY(1) + 4);
-      ctx.fillText("1e-5", 16, toY(1e-5) + 4);
-      ctx.fillText("1e-10", 12, toY(1e-10) + 4);
-      ctx.fillText(xLabel, w - pad.r - 120, h - 8);
-    };
-
-    if (scenario === "harmonic") {
-      const counts = [1000, 10000, 50000, 200000, 500000, 1000000];
-      const e32 = [];
-      const ek = [];
-      let lastLine = "";
-      for (const m of counts) {
-        let s64 = 0;
-        let s32 = Math.fround(0);
-        let sk = Math.fround(0);
-        let comp = Math.fround(0);
-        for (let k = 1; k <= m; k++) {
-          s64 += 1 / k;
-          const term = Math.fround(1 / k);
-          s32 = Math.fround(s32 + term);
-          const y = Math.fround(term - comp);
-          const t = Math.fround(sk + y);
-          comp = Math.fround(Math.fround(t - sk) - y);
-          sk = t;
-        }
-        e32.push(Math.abs(s32 - s64) / s64);
-        ek.push(Math.abs(sk - s64) / s64);
-        lastLine = `N=${m.toLocaleString()}: f64=${s64.toFixed(9)}  f32=${s32.toFixed(9)} (rel ${e32[e32.length - 1].toExponential(2)})  Kahan f32=${sk.toFixed(9)} (rel ${ek[ek.length - 1].toExponential(2)})`;
-      }
-      plotCurve(counts, e32, ek, "Relative error vs N: naive f32 (red) vs Kahan f32 (blue)", "N = 1e3 .. 1e6");
-      accOut.textContent = lastLine;
-    } else if (scenario === "cancel") {
-      const exps = [1, 2, 3, 4, 5, 6, 7];
-      const e32 = [];
-      let lines = [];
-      for (const p of exps) {
-        const x = Math.pow(10, p);
-        const exact = 1 / (Math.sqrt(x * x + 1) + x);
-        const x32 = Math.fround(x);
-        const naive32 = Math.fround(Math.sqrt(Math.fround(Math.fround(x32 * x32) + 1)) - x32);
-        const err = Math.abs(naive32 - exact) / exact;
-        e32.push(err);
-        if (p === 3 || p === 4 || p === 6) {
-          lines.push(`x=1e${p}: exact=${exact.toExponential(4)}  naive f32=${naive32.toExponential(4)}  rel err=${err.toExponential(2)}`);
-        }
-      }
-      plotCurve(exps, e32, null, "sqrt(x^2+1) - x: catastrophic cancellation in f32", "x = 1e1 .. 1e7");
-      accOut.textContent = lines.join("\n");
-    } else if (scenario === "quadratic") {
-      const bs = [1e1, 1e2, 1e3, 1e4, 1e5, 1e6];
-      const e32 = [];
-      const eStable = [];
-      for (const b of bs) {
-        const exact = 2 / (b + Math.sqrt(b * b - 4));
-        const bf = Math.fround(b);
-        const disc = Math.fround(Math.sqrt(Math.fround(Math.fround(bf * bf) - 4)));
-        const rNaive = Math.fround(Math.fround(bf - disc) / 2);
-        const rSafe = Math.fround(2 / Math.fround(bf + disc));
-        e32.push(Math.abs(rNaive - exact) / exact);
-        eStable.push(Math.abs(rSafe - exact) / exact);
-      }
-      plotCurve(bs, e32, eStable, "Small root of x^2 - b*x + 1 = 0: naive f32 (red) vs Citardauq (blue)", "b = 1e1 .. 1e6");
-      accOut.textContent = `At b=1e6: naive f32 rel err = ${e32[e32.length - 1].toExponential(2)} (loses all digits)  |  Citardauq 2/(b+sqrt(d)) rel err = ${eStable[eStable.length - 1].toExponential(2)}`;
-    } else {
-      const epsList = [1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6];
-      const e32 = [];
-      const e64 = [];
-      for (const eps of epsList) {
-        // System: [1, 1; 1, 1 + eps] * [1; 1] = [2; 2 + eps]
-        const ef = Math.fround(eps);
-        const rhs2 = Math.fround(2 + ef);
-        const x2_32 = Math.fround(Math.fround(rhs2 - 2) / ef);
-        const x2_64 = ((2 + eps) - 2) / eps;
-        e32.push(Math.abs(x2_32 - 1));
-        e64.push(Math.abs(x2_64 - 1));
-      }
-      plotCurve(epsList, e32, e64, "Ill-conditioned 2x2 solve (cond ~ 4/eps): f32 (red) vs f64 (blue)", "eps = 1e-1 .. 1e-6");
-      accOut.textContent = `At eps=1e-6 (cond ~ 4e6): f32 err = ${e32[e32.length - 1].toExponential(2)}  |  f64 err = ${e64[e64.length - 1].toExponential(2)}`;
-    }
-  }
-
-  selN.addEventListener("change", () => {
-    const parsed = Number(selN.value);
-    size = VALID_SIZES.includes(parsed) ? parsed : 256;
-    runBench();
+/** The bits of a number in both types. */
+function bits(host, lib) {
+  host.append(
+    el("h3", {}, "A number in bits"),
+    el("p", {}, "Both types store a sign, an exponent and a fraction, like 1.101 · 2⁵ with binary digits. The exponent sets the size, the fraction the precision. Neighboring numbers have a gap between them, and it grows with the number."));
+  const bar = controls(host);
+  const samples = [["0.1", "0.1"], ["16777217", "16 777 217"], ["3.141592653589793", "π"], ["1e-20", "10⁻²⁰"]];
+  const pick = bar.choice("Number", samples, "0.1", (value) => {
+    input.value = value;
+    show();
   });
-  btnRun.addEventListener("click", runBench);
-  new MutationObserver(() => { drawBench(); renderAccuracy(); }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
-  runBench();
-  renderAccuracy();
+  const input = bar.text("or", "0.1", show, { size: 18 });
+  const out = el("div", { id: "precision-bits" });
+  host.append(out);
+
+  function show() {
+    const x = Number(input.value.replace(",", "."));
+    const valid = input.value.trim() !== "" && Number.isFinite(x);
+    input.setAttribute("aria-invalid", String(!valid));
+    if (!valid) return;
+    pick.set(input.value);
+    out.replaceChildren(...[[false, "f32", 8], [true, "f64", 11]].map(([double, name, exponent]) => {
+      const text = lib.numberBits(x, double);
+      const [stored, gap] = lib.storedNumber(x, double);
+      const color = (i) => (i === 0 ? 4 : i <= exponent ? 3 : 1);
+      return el("div", {},
+        el("p", { class: "lab-note" }, el("b", {}, name), ` stores ${written(stored)}. The next number is ${digits(gap, 2)} further.`),
+        el("div", { class: "lab-bits", role: "img", "aria-label": `${name}: ${text}` },
+          ...[...text].map((bit, i) => el("span", { class: bit === "1" ? "" : "zero", style: `--key: var(--c${color(i)})` }, bit))));
+    }), keys());
+  }
+  const keys = () => el("ul", { class: "lab-legend" }, ...[["sign", 4], ["exponent", 3], ["fraction", 1]].map(([name, color]) =>
+    el("li", {}, el("i", { style: `--key: var(--c${color})` }), name)));
+  // Enough digits to see the difference, but no wall of digits.
+  const written = (x) => (Math.abs(x) >= 1e-6 && Math.abs(x) < 1e15 ? String(Number(x.toPrecision(17))) : x.toExponential(9).replace("e", " · 10^"));
+  show();
 }
 
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountPrecisionLab);
-else mountPrecisionLab();
+/** Bytes of a matrix, and the measured speed. */
+function storageAndSpeed(host) {
+  host.append(el("h3", {}, "Half the memory"));
+  const bar = controls(host);
+  const size = bar.slider("Matrix", { min: 100, max: 10000, step: 100, value: 4000, format: (v) => `${v} × ${v}` }, bytes);
+  const show = bars(host, { label: "Memory of the matrix", id: "precision-bytes", format: memory });
+  function bytes() {
+    const n = size.value;
+    show([{ name: "f64, 8 bytes each", value: 8 * n * n, color: DOUBLE }, { name: "f32, 4 bytes each", value: 4 * n * n, color: SINGLE }]);
+  }
+  bytes();
+
+  host.append(
+    el("h3", {}, "Is it faster?"),
+    el("p", {}, "One by one, both types take the same time: the processor adds two f32 as quickly as two f64. The gain comes from doing several at once (", el("dfn", {}, "SIMD"),
+      "): a register with 128 bits holds four f32, but only two f64. And if the numbers have to come from main memory, half the bytes arrive in half the time. Both are measured here, on your computer."));
+  const choice = controls(host);
+  const lengths = { short: 4000, long: 4000000 };
+  const length = choice.choice("Lists with", [["short", "4 thousand numbers"], ["long", "4 million numbers"]], "short", run);
+  const again = choice.button("Measure again", run, { id: "precision-run", icon: "again" });
+  const plot = bars(host, { label: "Time per number, for f32 and f64", id: "precision-speed", format: (v) => `${digits(v)} ns` });
+  const note = el("p", { class: "lab-note", id: "out-precision-bench", "aria-live": "polite" });
+  host.append(note, el("p", { class: "lab-note quiet" },
+    "Time per number, or per multiplication in the matrix product (256 × 256). Median of up to 15 rounds after a warm-up; the small numbers show the middle half of the rounds."));
+
+  const bench = new Bench();
+  async function run() {
+    again.disabled = true;
+    const n = lengths[length.value];
+    const work = [
+      ["sum, one by one", (double) => ["sum", n, "naive", double]],
+      ["sum, SIMD", (double) => ["sum", n, "lanes", double]],
+      ["sum, Kahan", (double) => ["sum", n, "kahan", double]],
+      ["dot product, one by one", (double) => ["dot", n, false, double]],
+      ["dot product, SIMD", (double) => ["dot", n, true, double]],
+      ["matrix product, one by one", (double) => ["product", 256, "ijk", double]],
+      ["matrix product, SIMD", (double) => ["product", 256, "blocked", double]],
+    ];
+    const rows = work.flatMap(([name]) => [
+      { name: `${name}, f64`, color: DOUBLE, value: NaN, empty: "…" },
+      { name: `${name}, f32`, color: SINGLE, value: NaN, empty: "…" },
+    ]);
+    plot(rows);
+    try {
+      const done = await bench.measure(work.flatMap(([, job]) => [job(true), job(false)]), (index, result) => {
+        const kind = Math.floor(index / 2);
+        const count = kind < 3 ? n : kind < 5 ? n : 256 ** 3;
+        const each = 1e6 / count;
+        rows[index].value = result.median * each;
+        rows[index].note = `(${digits(result.low * each)} to ${digits(result.high * each)})`;
+        plot(rows);
+        note.textContent = `Measured ${index + 1} of ${rows.length} …`;
+      });
+      if (!done) return;
+      const gain = (kind) => digits(rows[2 * kind].value / rows[2 * kind + 1].value, 2);
+      note.textContent = `f32 is ${gain(0)} times as fast one by one, ${gain(1)} times for the sum with SIMD, ${gain(4)} times for the dot product with SIMD, and ${gain(6)} times for the matrix product with SIMD.`;
+    } catch (error) {
+      note.textContent = `Could not measure: ${error.message}`;
+    }
+    again.disabled = false;
+  }
+  whenSeen(note, run);
+}
+
+/** A wheel far away from the origin of the world. */
+function farAway(host, lib) {
+  host.append(
+    el("p", {}, "A wheel of 30 cm rolls through a large game world. Each point of its rim is stored as a position in the world, in meters. Far away from the origin, the gap between two f32 numbers is wider than the detail of the wheel."));
+  const bar = controls(host);
+  const stops = [["10", "10 m"], ["100000", "100 km"], ["1000000", "1000 km"], ["5000000", "5000 km"]];
+  const pick = bar.choice("Distance", stops, "1000000", (value) => {
+    slider.set(Number(value));
+    fig.redraw();
+    tell();
+  });
+  const slider = bar.slider("", { min: 1, max: 1e7, value: 1e6, log: true, format: meters }, (value) => {
+    pick.set(String(value));
+    fig.redraw();
+    tell();
+  });
+  let turn = 0;
+  const radius = 0.3;
+  const points = 48;
+
+  function draw(ctx, width, height, c) {
+    const wide = width > 520;
+    const size = Math.min(wide ? width / 2 : width, height / (wide ? 1 : 2)) - 34;
+    [[false, "f32", SINGLE], [true, "f64", DOUBLE]].forEach(([double, name, color], k) => {
+      const cx = wide ? width * (0.25 + 0.5 * k) : width / 2;
+      const cy = wide ? height / 2 + 8 : height * (0.25 + 0.5 * k) + 8;
+      const scale = size / 2 / (radius * 1.25);
+      const flat = lib.wheelRim(slider.value, radius, turn, points, double);
+      const at = (i) => [cx + scale * flat[2 * i], cy - scale * flat[2 * i + 1]];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wide ? (k * width) / 2 : 0, wide ? 0 : (k * height) / 2, wide ? width / 2 : width, wide ? height : height / 2);
+      ctx.clip();
+      ctx.beginPath();
+      ctx.arc(cx, cy, scale * radius, 0, 2 * Math.PI);
+      ctx.strokeStyle = c.border;
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      const rim = Array.from({ length: points + 1 }, (_, i) => at(i % points));
+      line(ctx, rim, c.s[color - 1], 2.5);
+      for (let i = 0; i < points; i += 6) line(ctx, [[cx, cy], at(i)], c.s[color - 1], 1.5);
+      rim.forEach(([x, y]) => dot(ctx, x, y, c.s[color - 1], 3));
+      ctx.restore();
+      label(ctx, name, wide ? (k * width) / 2 + 14 : 14, (wide ? 0 : (k * height) / 2) + 18, c, { bold: true, size: 15 });
+    });
+  }
+  const fig = figure(host, {
+    label: "A rolling wheel far from the origin: with f32 its points jump to a coarse grid, with f64 it stays round",
+    id: "canvas-precision",
+    height: (width) => (width > 520 ? 300 : 520),
+    caption: "The wide gray ring is the true shape.",
+    draw,
+  });
+  const note = el("p", { class: "lab-note", id: "precision-far" });
+  host.append(note);
+  function tell() {
+    const distance = slider.value;
+    const [, gap] = lib.storedNumber(distance, false);
+    const [, fine] = lib.storedNumber(distance, true);
+    note.textContent = `${meters(distance)} from the origin, two neighboring f32 numbers are ${meters(gap)} apart, two f64 numbers ${meters(fine)}. ` +
+      (gap < 1e-4 ? "That is less than a tenth of a millimeter, so f32 is good enough here."
+        : gap < 2e-3 ? "The wheel still looks round, but it trembles when it rolls slowly."
+          : "The wheel falls apart. Games therefore move the origin along with the player.");
+  }
+  tell();
+
+  // Turns while it is in view.
+  let last = 0;
+  let visible = false;
+  new IntersectionObserver(([entry]) => {
+    const start = entry.isIntersecting && !visible;
+    visible = entry.isIntersecting;
+    if (start && !matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(tick);
+  }).observe(fig.canvas);
+  function tick(now) {
+    if (!visible) return;
+    turn += Math.min(0.05, (now - last) / 1000) * 0.5;
+    last = now;
+    fig.redraw();
+    requestAnimationFrame(tick);
+  }
+}
+
+/** A clock that adds the length of a frame again and again. */
+function clock(host, lib) {
+  host.append(
+    el("p", {}, "A program draws 60 pictures per second and adds 1/60 s to its clock each time. The larger the sum gets, the more digits of the small number are cut off. ",
+      el("dfn", {}, "Kahan summation"), " keeps the part that was cut off in a second number and adds it to the next frame. It is still f32."));
+  const plot = chart(host, {
+    label: "Error of the clock over the running time",
+    id: "precision-clock",
+    height: 260,
+    x: { label: "hours since the start", range: [0, 160], format: (v) => digits(v, 4) },
+    y: { label: "error of the clock", format: (v) => (Math.abs(v) >= 3600 ? `${digits(v / 3600)} h` : `${digits(v)} s`), space: 52 },
+  });
+  const note = el("p", { class: "lab-note", id: "out-precision-err", "aria-live": "polite" });
+  host.append(note);
+  const rate = 60;
+  const chunk = 3600 * rate; // one hour
+  function run() {
+    const clocks = new lib.FrameClock(rate);
+    const lines = [
+      { name: "f32", color: SINGLE, points: [[0, 0]] },
+      { name: "Kahan f32", color: FIXED, points: [[0, 0]] },
+    ];
+    const step = () => {
+      const [right, single, kahan] = clocks.advance(chunk);
+      const hours = right / 3600;
+      lines[0].points.push([hours, single - right]);
+      lines[1].points.push([hours, kahan - right]);
+      plot.update(lines);
+      note.textContent = `After ${digits(hours, 4)} hours: the f32 clock is wrong by ${digits(Math.abs(single - right))} s, with Kahan summation by ${digits(Math.abs(kahan - right))} s.`;
+      if (hours < 160) requestAnimationFrame(step);
+      else {
+        clocks.free();
+        note.textContent += " First the clock is slow or fast by a constant share. From 72.8 hours on, 1/60 s is rounded up to 1/32 s, and at 145.6 hours the clock stops: a frame is less than half of the gap.";
+      }
+    };
+    step();
+  }
+  whenSeen(plot.wrap, run);
+}
+
+/** The difference of two numbers that are almost equal. */
+function difference(host, lib) {
+  host.append(
+    el("p", {}, "The Earth is round, so the ground falls below a flat line of sight. For a way w and the radius R it falls by R · (1 − cos(w/R)). On a short way, the cosine is almost 1. The leading digits cancel out, and what is left is mostly rounding error. The same height is 2R · sin²(w/2R), a formula without a difference."));
+  const plot = chart(host, {
+    label: "How far the ground falls below a flat line, over the way",
+    id: "precision-difference",
+    height: 260,
+    x: { label: "way", format: (v) => `${digits(v)} km` },
+    y: { label: "drop of the ground", format: meters, space: 52 },
+  });
+  const steps = Array.from({ length: 101 }, (_, i) => 0.05 * i);
+  const values = steps.map((way) => lib.earthDrop(1000 * way));
+  plot.update([
+    { name: "f32, difference", color: SINGLE, points: steps.map((way, i) => [way, values[i][0]]) },
+    { name: "f64, difference", color: DOUBLE, points: steps.map((way, i) => [way, values[i][1]]) },
+    { name: "f32, sin²", color: FIXED, points: steps.map((way, i) => [way, values[i][2]]), dash: true },
+  ]);
+  const [single, double] = lib.earthDrop(1000);
+  host.append(el("p", { class: "lab-note" },
+    `After 1 km the ground is ${meters(double)} lower. The difference in f32 says ${meters(single)}. The formula with sin² is right in f32 too, so a better formula can help more than more bits.`));
+}
+
+function failures(host, lib) {
+  host.append(el("h3", {}, "Where f32 fails, and where it does not matter"));
+  const bar = controls(host);
+  const tabs = [
+    ["far", "far from the origin", farAway],
+    ["clock", "a long sum", clock],
+    ["difference", "a small difference", difference],
+  ];
+  const places = Object.fromEntries(tabs.map(([key, , build]) => {
+    const place = el("div", { hidden: true });
+    let built = false;
+    return [key, { place, open: () => built || (built = true, build(place, lib)) }];
+  }));
+  bar.choice("Example", tabs, "far", open);
+  host.append(...Object.values(places).map(({ place }) => place));
+  function open(key) {
+    for (const [name, { place }] of Object.entries(places)) place.hidden = name !== key;
+    places[key].open();
+  }
+  open("far");
+}
+
+try {
+  const lib = await initLib();
+  const host = byId("precision-lab-host");
+  if (typeof lib.FrameClock !== "function") {
+    host.textContent = needRebuild;
+  } else {
+    failures(host, lib);
+    bits(host, lib);
+    storageAndSpeed(host);
+  }
+} catch (error) {
+  showError(error.message || String(error));
+}

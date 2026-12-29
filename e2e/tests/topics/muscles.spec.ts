@@ -3,6 +3,8 @@ import { demos, number, openDemo, set, snapshot } from '../pages';
 
 demos({
   muscles: 'muscles',
+  'muscle-tendon': 'muscle-tendon',
+  'muscle-tendon-balance': 'muscle-tendon',
   'muscles-design': 'muscles',
   'muscles-force': 'muscles',
   'muscles-signal': 'muscles',
@@ -53,6 +55,64 @@ test('muscles: a weight that is too heavy goes down', async ({ page }) => {
   const { demo } = await openDemo(page, 'muscles');
   await set(demo.getByLabel('Weight in the hand'), '25');
   await expect(demo.locator('.caption')).toContainText('Too heavy', { timeout: 40_000 });
+});
+
+test('muscle-tendon: a heavier weight needs more pull, and the bellies keep their volume', async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'muscle-tendon');
+  const value = async (name: string) => number(await read(name).textContent());
+  await set(demo.getByLabel('Weight in the hand'), '2');
+  await set(demo.getByLabel('Bend the elbow'), '90');
+  await expect(read('angle')).toHaveText('90°', { timeout: 30_000 });
+  await expect(demo.locator('.caption')).toContainText('holds still', { timeout: 30_000 });
+  const [pull, thick] = [await value('biceps'), await value('thick')];
+  await set(demo.getByLabel('Weight in the hand'), '8');
+  await expect.poll(() => value('biceps'), { timeout: 30_000 }).toBeGreaterThan(2.5 * pull);
+  // 8 kg are 78 N. The biceps pulls much harder, because its lever is so short.
+  expect(await value('biceps')).toBeGreaterThan(500);
+  await set(demo.getByLabel('Bend the elbow'), '130');
+  await expect.poll(() => value('thick'), { timeout: 30_000 }).toBeGreaterThan(thick);
+  expect(await value('volume')).toBeGreaterThan(98);
+});
+
+test('muscle-tendon: both muscles can pull at once, and overhead the triceps takes over', async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'muscle-tendon');
+  const value = async (name: string) => number(await read(name).textContent());
+  await expect.poll(() => value('angle'), { timeout: 30_000 }).toBeGreaterThan(85);
+  const alone = await value('biceps');
+  await set(demo.getByLabel('Both muscles pull'), '40');
+  await expect.poll(() => value('triceps'), { timeout: 30_000 }).toBeGreaterThan(300);
+  expect(await value('biceps')).toBeGreaterThan(1.3 * alone);
+  await expect(read('angle')).toHaveText(/^(89|90|91)°$/, { timeout: 30_000 });
+  await set(demo.getByLabel('Both muscles pull'), '0');
+  await set(demo.getByLabel('Lift the upper arm'), '165');
+  await expect(demo.locator('.caption')).toContainText('the triceps has to hold', { timeout: 30_000 });
+  // Without any signal, the arm falls.
+  await demo.getByText('You are the nerve').click();
+  await set(demo.getByLabel('Lift the upper arm'), '0');
+  await set(demo.getByLabel('Signal to the biceps'), '0');
+  await expect.poll(() => value('angle'), { timeout: 30_000 }).toBeLessThan(20);
+});
+
+test('muscle-tendon-balance: halving finds the length at which both forces are equal', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'muscle-tendon', 'muscle-tendon-balance');
+  const value = async (name: string) => number(await read(name).textContent());
+  const step = demo.getByRole('slider', { name: 'Halving' });
+  await set(step, '0');
+  const wide = await value('range');
+  await set(step, '5');
+  // Five times half as long.
+  expect(Math.abs((await value('range')) - wide / 32)).toBeLessThan(0.1);
+  await set(step, '16');
+  expect(Math.abs((await value('fibers')) - (await value('tendon')))).toBeLessThan(3);
+  const strong = await value('tendon');
+  await set(demo.getByLabel('Activation'), '30');
+  await set(step, '16');
+  expect(await value('tendon')).toBeLessThan(0.6 * strong);
 });
 
 test('muscles-design: a biceps that is tied farther away pulls less, but gets shorter by more', async ({ page }) => {

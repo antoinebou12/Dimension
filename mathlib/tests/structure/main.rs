@@ -1,5 +1,6 @@
 //! Integration tests for structure: dense storage, matrix, operators, sparse matrix, sparse formats, submatrix, det.
 
+mod access;
 mod dense_storage;
 mod det;
 mod matrix;

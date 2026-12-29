@@ -120,17 +120,22 @@ pub use math::{cg, curve, dual_quaternion, easing, math3d, quantize, quaternion,
 pub mod argmin;
 pub mod decomposition;
 pub mod differentiation;
+pub mod formula;
 #[cfg(feature = "gpu")]
 pub mod gpu;
+pub mod interpolation;
 pub mod matrix;
+pub mod models;
 pub mod monte_carlo;
 pub mod norms;
 pub mod ode;
 pub mod operators;
+pub mod precision;
 pub mod quadrature;
 pub mod rootfinding;
 pub mod simplex;
 pub mod stats;
+pub mod summation;
 pub mod svm;
 pub mod transforms;
 pub mod vector;
@@ -167,13 +172,17 @@ pub use decomposition::procrustes_orthogonal;
 pub use decomposition::svd::{Svd, SvdEcon, pinv, svd_econ};
 pub use decomposition::tsne::{TsneOptions, tsne};
 pub use decomposition::umap::{UmapOptions, umap};
-pub use differentiation::{default_step, diff_backward, diff_central, diff_forward, diff2_central};
+pub use differentiation::{
+    default_step, diff_backward, diff_central, diff_forward, diff_richardson, diff2_central,
+    fitted_slopes,
+};
 pub use distance::{
     chebyshev, chebyshev_rows, cosine_distance, cosine_similarity, euclidean, euclidean_rows,
     manhattan, manhattan_rows, minkowski, minkowski_rows, squared_euclidean,
     squared_euclidean_rows,
 };
 pub use dual_quaternion::DualQuat4f;
+pub use formula::{Formula, FormulaError};
 #[cfg(feature = "genetic")]
 pub use genetic::{CmaEs, CmaEsBuilder, CmaEsResult};
 pub use graph::disjoint::UnionFind;
@@ -187,6 +196,7 @@ pub use graph::{
     is_bipartite, path_to_traversal_mapping, reverse_graph,
 };
 pub use hash::HashableElement;
+pub use interpolation::{InterpolationError, Polynomial, Spline};
 pub use lane::{
     LaneCount, LaneScalar, SimdLane, as_f32x4_chunks, as_f32x4_chunks_mut, as_f64x4_chunks,
     as_f64x4_chunks_mut,
@@ -203,8 +213,13 @@ pub use math3d::{
 pub use matrix::Matrix;
 pub use monte_carlo::{estimate_pi, integrate_1d};
 pub use norms::{frobenius_norm_f32, frobenius_norm_f64, spectral_norm_f64};
-pub use ode::{OdeResult, euler, euler_step, rk4, rk4_step, trapezoidal_step};
-pub use quadrature::{gauss_legendre, simpson, trapezoidal};
+pub use ode::{
+    AdaptivePath, OdeError, OdeResult, bdf2, dormand_prince, euler, euler_step, heun,
+    implicit_euler, rk4, rk4_step, trapezoidal_step,
+};
+pub use quadrature::{
+    AdaptiveIntegral, adaptive_simpson, gauss_legendre, simpson, trapezoidal, trapezoidal_samples,
+};
 pub use quantize::{
     decode_half, decode_snorm, decode_unorm, normalize_f32_in_0_1, normalize_f32_in_neg1_pos1,
     pack_4_f32_to_snorm, pack_4_f32_to_unorm, quantize_half, quantize_snorm, quantize_unorm,
@@ -217,6 +232,7 @@ pub use schur::{Schur, SchurError, schur};
 pub use simplex::{SimplexError, SimplexResult, SimplexStatus, simplex_solve};
 pub use solve::{SolveError, damped_least_squares, solve};
 pub use stats::covariance;
+pub use summation::{KahanSum, kahan_sum, naive_sum, pairwise_sum};
 pub use svm::{SvmError, SvmOptions, SvmRbfResult, SvmResult, svm, svm_rbf};
 pub use transforms::{
     Complex64, TransformsError, apply_window, apply_window_in_place, blackman, conv_1d,

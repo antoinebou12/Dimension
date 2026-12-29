@@ -6,6 +6,7 @@ import { percent, split } from "../mesh.js";
 import { cross, dot, normalize, sub } from "../math.js";
 import { Skin, Solids } from "../solids.js";
 import { ArmPicture, Tube, ball, bone, flesh, tendon } from "../muscle-arm.js";
+import { iconButton } from "../icons.js";
 
 const LENGTH = 0.2;
 const RADIUS = 0.025;
@@ -23,7 +24,7 @@ export function mount(root, { MuscleFlesh, exciteMuscle }) {
   const weight = bar.slider("Weight", { min: 0, max: 20, value: 5, format: (v) => `${v} kg` });
   const water = bar.toggle("The muscle keeps its volume", true);
   const lines = bar.toggle("Show the fibers", true);
-  bar.button("Pull and rest", () => {
+  iconButton(bar, "exercise", "Pull and rest", () => {
     playing = true;
     clock = 0;
   });

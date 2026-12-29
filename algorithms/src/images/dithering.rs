@@ -83,127 +83,150 @@ fn quantize_channel(val: f32, levels: u8) -> f32 {
     (val.clamp(0.0, 1.0) * max_step).round() / max_step
 }
 
-/// Renders a continuous linear-ish sRGB test scene (`[0, 1]` per channel, row-major).
+/// Renders a continuous test scene (`[0, 1]` per channel, row-major), as sRGB values.
+///
+/// One unit of a scene has as many pixels across as down, so round things stay round in a picture
+/// of any shape. The edges of objects are blended with what is behind them.
 #[must_use]
 pub fn render_dither_scene(scene: DitherScene, width: usize, height: usize) -> Vec<[f32; 3]> {
-    let w = width.max(1);
-    let h = height.max(1);
-    let mut img = vec![[0.0; 3]; w * h];
-    let inv_w = 1.0 / w as f32;
-    let inv_h = 1.0 / h as f32;
-    let aspect = w as f32 / h as f32;
-
+    let (w, h) = (width.max(1), height.max(1));
+    let size = [w as f32, h as f32];
+    let mut img = Vec::with_capacity(w * h);
     for row in 0..h {
-        let v = (row as f32 + 0.5) * inv_h;
         for col in 0..w {
-            let u = (col as f32 + 0.5) * inv_w;
-            let color = match scene {
-                DitherScene::SphereRamp => {
-                    // Bottom strip is a pure linear grayscale ramp to expose banding clearly.
-                    if v > 0.80 {
-                        let g = u;
-                        [g, g, g]
-                    } else {
-                        let px = (u - 0.5) * 2.0 * aspect;
-                        let py = (0.40 - v) * 2.2;
-                        let r2 = px * px + py * py;
-                        let bg = 0.08 + 0.36 * u + 0.16 * (1.0 - v);
-                        if r2 < 0.56 * 0.56 {
-                            let nz = (0.56 * 0.56 - r2).max(0.0).sqrt() / 0.56;
-                            let nx = px / 0.56;
-                            let ny = py / 0.56;
-                            let l = [0.48_f32, 0.56, 0.67];
-                            let ndotl = (nx * l[0] + ny * l[1] + nz * l[2]).max(0.0);
-                            let hx = l[0];
-                            let hy = l[1];
-                            let hz = l[2] + 1.0;
-                            let hlen = (hx * hx + hy * hy + hz * hz).sqrt();
-                            let spec = ((nx * hx + ny * hy + nz * hz) / hlen).max(0.0).powf(28.0);
-                            let shade = 0.08 + 0.78 * ndotl + 0.38 * spec;
-                            [
-                                (shade * 0.92).min(1.0),
-                                (shade * 0.95).min(1.0),
-                                (shade * 1.02).min(1.0),
-                            ]
-                        } else {
-                            [bg * 0.90, bg * 0.96, bg * 1.06]
-                        }
-                    }
-                }
-                DitherScene::TorusShaded => {
-                    let px = (u - 0.5) * 2.1 * aspect;
-                    let py = (0.5 - v) * 2.1;
-                    let bg_g = (0.12 + 0.52 * (1.0 - v)).clamp(0.0, 1.0);
-                    let mut out = [bg_g * 0.85, bg_g * 0.92, bg_g * 1.05];
-                    // Quick raymarch of a tilted torus.
-                    let ro = [0.0_f32, 0.45, 2.75];
-                    let dir_len = (px * px + (py - 0.16) * (py - 0.16) + 2.6 * 2.6).sqrt();
-                    let rd = [px / dir_len, (py - 0.16) / dir_len, -2.6 / dir_len];
-                    let mut dist = 0.0_f32;
-                    let ca = 0.45_f32.cos();
-                    let sa = 0.45_f32.sin();
-                    let sdf = |p: [f32; 3]| {
-                        let y = p[1] * ca - p[2] * sa;
-                        let z = p[1] * sa + p[2] * ca;
-                        let q = (p[0] * p[0] + z * z).sqrt() - 0.62;
-                        (q * q + y * y).sqrt() - 0.27
-                    };
-                    for _ in 0..38 {
-                        let p = [
-                            ro[0] + rd[0] * dist,
-                            ro[1] + rd[1] * dist,
-                            ro[2] + rd[2] * dist,
-                        ];
-                        let d = sdf(p);
-                        if d < 0.004 {
-                            let eps = 0.005;
-                            let nx = sdf([p[0] + eps, p[1], p[2]]) - sdf([p[0] - eps, p[1], p[2]]);
-                            let ny = sdf([p[0], p[1] + eps, p[2]]) - sdf([p[0], p[1] - eps, p[2]]);
-                            let nz = sdf([p[0], p[1], p[2] + eps]) - sdf([p[0], p[1], p[2] - eps]);
-                            let nl = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-6);
-                            let (nx, ny, nz) = (nx / nl, ny / nl, nz / nl);
-                            let ndotl = (nx * 0.5 + ny * 0.65 + nz * 0.57).max(0.0);
-                            let rim = (1.0 - (nx * -rd[0] + ny * -rd[1] + nz * -rd[2]).max(0.0))
-                                .powf(2.5);
-                            let base = 0.14 + 0.72 * ndotl + 0.22 * rim;
-                            out = [
-                                (base * 0.96).min(1.0),
-                                (base * 0.72 + 0.12 * rim).min(1.0),
-                                (base * 0.52 + 0.28 * rim).min(1.0),
-                            ];
-                            break;
-                        }
-                        dist += d;
-                        if dist > 6.5 {
-                            break;
-                        }
-                    }
-                    out
-                }
-                DitherScene::ColorGradient => {
-                    let horizon = 0.62;
-                    if v < horizon {
-                        let t = v / horizon;
-                        let sun_d = ((u - 0.52) * aspect).hypot(v - 0.44);
-                        let glow = (-sun_d * 4.8).exp();
-                        let r = 0.14 + 0.80 * t.powf(0.85) + 0.45 * glow;
-                        let g = 0.22 + 0.46 * t.powf(1.3) + 0.35 * glow;
-                        let b = 0.58 + 0.22 * (1.0 - t) - 0.28 * t + 0.18 * glow;
-                        [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0)]
-                    } else {
-                        let t = (v - horizon) / (1.0 - horizon);
-                        let ripple = ((u * 26.0 + (t * 14.0).sin()) * 0.04) * (1.0 - t);
-                        let r = 0.38 * (1.0 - t) + 0.08 * t + ripple;
-                        let g = 0.28 * (1.0 - t) + 0.18 * t + ripple * 0.6;
-                        let b = 0.48 * (1.0 - t) + 0.32 * t;
-                        [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0)]
-                    }
-                }
-            };
-            img[row * w + col] = color;
+            let at = [col as f32 + 0.5, row as f32 + 0.5];
+            img.push(match scene {
+                DitherScene::SphereRamp => sphere_ramp(at, size),
+                DitherScene::TorusShaded => torus(at, size),
+                DitherScene::ColorGradient => sunset(at, size),
+            });
         }
     }
     img
+}
+
+/// A color between two others: `a` for 0 and `b` for 1.
+fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+/// The radius of the sphere, if the shorter side of the picture has the length 2.2.
+const SPHERE: f32 = 0.56;
+
+/// A shiny ball in front of a smooth background, and a ramp from black to white below.
+fn sphere_ramp([x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 3] {
+    let (u, v) = (x / w, y / h);
+    if v > 0.80 {
+        return [u; 3];
+    }
+    let bg = 0.08 + 0.36 * u + 0.16 * (1.0 - v);
+    let bg = [bg * 0.90, bg * 0.96, bg * 1.06];
+    // The same factor for both directions, or the sphere would be an ellipse.
+    let unit = 2.2 / w.min(h);
+    let (px, py) = ((x - 0.5 * w) * unit, (0.40 * h - y) * unit);
+    let distance = px.hypot(py);
+    // The part of the pixel that the sphere covers. The edge goes through the outermost pixels.
+    let covered = ((SPHERE - distance) / unit + 0.5).clamp(0.0, 1.0);
+    if covered == 0.0 {
+        return bg;
+    }
+    // The pixels at the edge get the light of the edge itself.
+    let inward = (SPHERE / distance.max(1e-6)).min(1.0) / SPHERE;
+    let (nx, ny) = (px * inward, py * inward);
+    let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+    let light = [0.48_f32, 0.56, 0.67];
+    let ndotl = (nx * light[0] + ny * light[1] + nz * light[2]).max(0.0);
+    let half = [light[0], light[1], light[2] + 1.0];
+    let length = (half[0] * half[0] + half[1] * half[1] + half[2] * half[2]).sqrt();
+    let shine = ((nx * half[0] + ny * half[1] + nz * half[2]) / length)
+        .max(0.0)
+        .powf(28.0);
+    let shade = 0.08 + 0.78 * ndotl + 0.38 * shine;
+    let ball = [shade * 0.92, shade * 0.95, shade * 1.02].map(|c| c.min(1.0));
+    blend(bg, ball, covered)
+}
+
+/// A tilted ring. Four rays per pixel blend its edges.
+fn torus([x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 3] {
+    let bg = 0.12 + 0.52 * (1.0 - y / h);
+    let bg = [bg * 0.85, bg * 0.92, bg * 1.05];
+    let unit = 2.1 / w.min(h);
+    let mut sum = [0.0; 3];
+    for (dx, dy) in [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] {
+        let (px, py) = ((x + dx - 0.5 * w) * unit, (0.5 * h - y - dy) * unit);
+        let color = torus_ray(px, py).unwrap_or(bg);
+        sum = std::array::from_fn(|i| sum[i] + 0.25 * color[i]);
+    }
+    sum
+}
+
+/// The distance from a point to the surface of the ring.
+fn torus_distance(p: [f32; 3]) -> f32 {
+    let (sin, cos) = 0.45_f32.sin_cos();
+    let y = p[1] * cos - p[2] * sin;
+    let z = p[1] * sin + p[2] * cos;
+    ((p[0].hypot(z) - 0.62).powi(2) + y * y).sqrt() - 0.27
+}
+
+/// The light of the ring along one ray, or nothing if the ray misses it.
+fn torus_ray(px: f32, py: f32) -> Option<[f32; 3]> {
+    let length = (px * px + (py - 0.16).powi(2) + 2.6 * 2.6).sqrt();
+    let ray = [px / length, (py - 0.16) / length, -2.6 / length];
+    let mut way = 0.0;
+    for _ in 0..38 {
+        let p = [ray[0] * way, 0.45 + ray[1] * way, 2.75 + ray[2] * way];
+        let d = torus_distance(p);
+        if d < 0.004 {
+            let slope: [f32; 3] = std::array::from_fn(|i| {
+                let (mut a, mut b) = (p, p);
+                a[i] += 0.005;
+                b[i] -= 0.005;
+                torus_distance(a) - torus_distance(b)
+            });
+            let steepness = (slope.iter().map(|s| s * s).sum::<f32>()).sqrt().max(1e-6);
+            let [nx, ny, nz] = slope.map(|s| s / steepness);
+            let ndotl = (nx * 0.5 + ny * 0.65 + nz * 0.57).max(0.0);
+            let facing = -(nx * ray[0] + ny * ray[1] + nz * ray[2]);
+            let rim = (1.0 - facing.max(0.0)).powf(2.5);
+            let base = 0.14 + 0.72 * ndotl + 0.22 * rim;
+            let color = [
+                base * 0.96,
+                base * 0.72 + 0.12 * rim,
+                base * 0.52 + 0.28 * rim,
+            ];
+            return Some(color.map(|c| c.min(1.0)));
+        }
+        way += d;
+        if way > 6.5 {
+            break;
+        }
+    }
+    None
+}
+
+/// An evening sky above water.
+fn sunset([x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 3] {
+    let (u, v) = (x / w, y / h);
+    let horizon = 0.62;
+    let color = if v < horizon {
+        let t = v / horizon;
+        // Both ways as a part of the height, so the glow of the sun is round.
+        let glow = (-4.8 * ((u - 0.52) * w / h).hypot(v - 0.44)).exp();
+        [
+            0.14 + 0.80 * t.powf(0.85) + 0.45 * glow,
+            0.22 + 0.46 * t.powf(1.3) + 0.35 * glow,
+            0.58 + 0.22 * (1.0 - t) - 0.28 * t + 0.18 * glow,
+        ]
+    } else {
+        let t = (v - horizon) / (1.0 - horizon);
+        let ripple = ((u * 26.0 + (t * 14.0).sin()) * 0.04) * (1.0 - t);
+        [
+            0.38 * (1.0 - t) + 0.08 * t + ripple,
+            0.28 * (1.0 - t) + 0.18 * t + ripple * 0.6,
+            0.48 * (1.0 - t) + 0.32 * t,
+        ]
+    };
+    color.map(|c| c.clamp(0.0, 1.0))
 }
 
 fn to_rgba(img: &[[f32; 3]]) -> Vec<u8> {

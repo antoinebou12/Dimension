@@ -6,6 +6,7 @@ mod flip;
 mod flip3;
 mod fluid;
 mod height_field;
+mod impact;
 mod joints;
 mod methods;
 mod mpm;

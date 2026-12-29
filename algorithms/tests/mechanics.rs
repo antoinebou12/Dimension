@@ -2,10 +2,12 @@
 
 mod mechanics {
     mod adhesion;
+    mod bdf2;
     mod ccd;
     mod constraints;
     mod dem;
     mod dem_3d;
+    mod elbow;
     mod fem;
     mod fracture;
     mod friction;
@@ -16,14 +18,17 @@ mod mechanics {
     mod manifolds;
     mod muscle;
     mod ogc;
+    mod ogc_3d;
     mod orbits;
     mod restitution;
+    mod rigid_body;
     mod rolling;
     mod rough_contact;
     mod stability;
     mod sticky_block;
+    mod suction_cup;
     mod truss;
     mod vbd;
     mod wear;
-    mod wind_suction;
+    mod wind;
 }

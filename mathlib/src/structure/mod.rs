@@ -1,9 +1,11 @@
 //! Data structures and storage layouts: types, dense/sparse storage, matrix base, cube, sparse formats.
 
+pub mod access;
 pub mod cube_base;
 pub mod cube_slice;
 pub mod dense_storage;
 pub mod matrix_base;
+pub mod patterns;
 pub mod sparse;
 pub mod sparse_cube;
 pub mod sparse_formats;

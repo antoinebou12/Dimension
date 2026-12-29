@@ -27,6 +27,7 @@
 //! - **3D raw**: `mat3Det`, `mat3Inverse`, `mat3Mul`, `quatRotateVec`, `vec3Cross`, etc.
 
 mod argmin;
+mod bench;
 mod camera;
 mod clustering;
 mod colormap;
@@ -39,10 +40,13 @@ mod graph;
 mod icp;
 mod math3d;
 mod matrix;
+mod methods;
 mod monte_carlo;
 mod noise;
 mod numerical;
+mod precision;
 mod simplex;
+mod storage;
 mod svm;
 mod transforms;
 mod vector;
@@ -57,6 +61,7 @@ pub use argmin::{
     WasmLbfgsbResult, WasmLmResult, WasmPsoResult, WasmPsoResultWithHistory, lbfgsb_minimize,
     line_search_backtracking, lm_minimize, pso_minimize, pso_minimize_with_history,
 };
+pub use bench::BenchJob;
 pub use camera::WasmCg;
 pub use clustering::{WasmDbscan, WasmKmeans, dbscan_noise_label};
 pub use colormap::height_to_rgb_wasm;
@@ -72,6 +77,10 @@ pub use math3d::{
     quat_to_mat3_wasm, vec3_cross_wasm, vec3_dot_wasm,
 };
 pub use matrix::{WasmMatrix, WasmMatrix32, WasmSvd};
+pub use methods::{
+    Curve, OdeLab, OdePath, cable_height, cable_length, curve_through, fitted_slopes, gauss_rule,
+    measured_area, normal_errors, orbit_place, pump_work, shot_path,
+};
 pub use monte_carlo::{estimate_pi_wasm, integrate_x_squared_wasm};
 pub use noise::{fbm2d_perlin, perlin2d, wave2d, wave2d_params};
 pub use numerical::{
@@ -79,7 +88,9 @@ pub use numerical::{
     diff_central_wasm, euler_wasm, gauss_legendre_wasm, newton_wasm, rk4_wasm, secant_wasm,
     simpson_wasm, trapezoidal_wasm,
 };
+pub use precision::{FrameClock, earth_drop, number_bits, stored_number, wheel_rim};
 pub use simplex::WasmSimplexResult;
+pub use storage::{SparseLab, product_misses, product_steps, storage_walk};
 pub use svm::{WasmSvm, WasmSvmRbf, WasmSvmRbfResult, WasmSvmResult};
 pub use vector::{WasmVector, dot_f32};
 

@@ -41,10 +41,12 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Path tracing with direct light and Russian roulette | [`path_tracing`](src/rendering/path_tracing.rs) | [path-tracing](https://antoinebou12.github.io/Dimension/demos/path-tracing/) |
+| What light does in metal, glass, milk, marble, skin, soap film and clear coat | [`path_tracing/materials`](src/rendering/path_tracing/materials.rs) | [materials](https://antoinebou12.github.io/Dimension/demos/materials/) |
 | Triangles, depth buffer, anti-aliasing, Bresenham lines | [`rasterizer`](src/rendering/rasterizer.rs), [`line`](src/rendering/line.rs) | [rasterizer](https://antoinebou12.github.io/Dimension/demos/rasterizer/) |
 | Reflection on rough surfaces (GGX) | [`microfacet`](src/rendering/microfacet.rs) | [microfacet](https://antoinebou12.github.io/Dimension/demos/microfacet/) |
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/demos/gaussian-splatting/) |
 | Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/demos/compute-shaders/) |
+| Decals: pictures on any surface, projected or as clipped triangles | [`decals`](src/rendering/decals.rs) | [decals](https://antoinebou12.github.io/Dimension/demos/decals/) |
 | A shader language: words, tree, and 128 pixels at a time | [`shader`](src/rendering/shader) | [shaders](https://antoinebou12.github.io/Dimension/demos/shaders/) |
 | Tiles, mirrors, twists and warped clouds in a shader | [`shader`](src/rendering/shader) | [shader-patterns](https://antoinebou12.github.io/Dimension/demos/shader-patterns/) |
 
@@ -58,6 +60,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Mountains worn down by rain | [`erosion`](src/images/erosion.rs) | [erosion](https://antoinebou12.github.io/Dimension/demos/erosion/) |
 | Curl noise: swirls for smoke, also around a ball | [`curl_noise`](src/images/curl_noise.rs) | [curl-noise](https://antoinebou12.github.io/Dimension/demos/curl-noise/) |
 | Blue noise: Poisson disk points, void-and-cluster tiles, dithering | [`blue_noise`](src/images/blue_noise.rs) | [blue-noise](https://antoinebou12.github.io/Dimension/demos/blue-noise/) |
+| Dithering: error diffusion, ordered patterns and gradient noise | [`dithering`](src/images/dithering.rs) | [dithering](https://antoinebou12.github.io/Dimension/demos/dithering/) |
 | Wave function collapse: tiles that fit, with choices taken back | [`tiles`](src/images/tiles.rs) | [wave-collapse](https://antoinebou12.github.io/Dimension/demos/wave-collapse/) |
 
 **Shapes** (`shapes`)
@@ -91,10 +94,15 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Orbits, a flight to Mars, and three bodies | [`orbits`](src/mechanics/orbits.rs) | [orbits](https://antoinebou12.github.io/Dimension/demos/orbits/) |
 | Vertex block descent (VBD) | [`vbd`](src/mechanics/vbd.rs) | [vbd](https://antoinebou12.github.io/Dimension/demos/vbd/) |
 | Threads that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs) | [ogc](https://antoinebou12.github.io/Dimension/demos/ogc/) |
+| A pad on a film of oil, in 2D and in 3D (Reynolds, Stribeck) | [`lubrication`](src/mechanics/lubrication.rs) | [lubrication](https://antoinebou12.github.io/Dimension/demos/lubrication/) |
+| Balls on a floor with a map of its bounciness | [`restitution`](src/mechanics/restitution.rs) | [restitution](https://antoinebou12.github.io/Dimension/demos/restitution/) |
+| Wind that pushes a flag and tips over boxes | [`wind`](src/mechanics/wind.rs) | [wind](https://antoinebou12.github.io/Dimension/demos/wind/) |
+| A suction cup that leaks and opens from one side | [`suction_cup`](src/mechanics/suction_cup.rs) | [suction-cup](https://antoinebou12.github.io/Dimension/demos/suction-cup/) |
 | Finite elements: a rubber bar out of triangles | [`fem`](src/mechanics/fem.rs) | [fem](https://antoinebou12.github.io/Dimension/demos/fem/) |
 | Grains in a funnel (discrete element method) | [`dem`](src/mechanics/dem.rs) | [dem](https://antoinebou12.github.io/Dimension/demos/dem/) |
 | Grains in 3D: heaps, an hourglass and a shaken box | [`dem_3d`](src/mechanics/dem_3d.rs) | [dem-3d](https://antoinebou12.github.io/Dimension/demos/dem-3d/) |
-| Muscles on a skeleton: an arm that lifts weights, and a soft muscle that bulges | [`muscle`](src/mechanics/muscle.rs) | [muscles](https://antoinebou12.github.io/Dimension/demos/muscles/) |
+| Muscles on a skeleton: an arm that lifts weights, and a soft muscle that bulges | [`muscle`](src/mechanics/muscle.rs), [`arm`](src/mechanics/muscle/arm.rs), [`flesh`](src/mechanics/muscle/flesh.rs) | [muscles](https://antoinebou12.github.io/Dimension/demos/muscles/) |
+| Muscles with elastic tendons: a biceps against a triceps in space | [`tendon`](src/mechanics/muscle/tendon.rs), [`elbow`](src/mechanics/muscle/elbow.rs) | [muscle-tendon](https://antoinebou12.github.io/Dimension/demos/muscle-tendon/) |
 | Constraints of rigid bodies: joints, contacts with friction, rounds and the exact forces | [`constraints`](src/mechanics/constraints.rs) | [constraints](https://antoinebou12.github.io/Dimension/demos/constraints/) |
 | Size of grains: mixtures, packing, flow out of a hole and the price | [`grain_size`](src/mechanics/grain_size.rs) | [grain-size](https://antoinebou12.github.io/Dimension/demos/grain-size/) |
 
@@ -196,6 +204,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | k-means with a good start | [`kmeans`](src/clustering/kmeans.rs) | [kmeans](https://antoinebou12.github.io/Dimension/demos/kmeans/) |
+| Recommendations from similar people, similar ratings, or tags | [`recommender`](src/learning/recommender.rs) | [recommender](https://antoinebou12.github.io/Dimension/demos/recommender/) |
 | Gaussian mixtures with EM | [`mixture`](src/clustering/mixture.rs) | [gaussian-mixture](https://antoinebou12.github.io/Dimension/demos/gaussian-mixture/) |
 
 **Language** (`language`)
@@ -207,6 +216,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Word vectors (skip-gram) | [`word_vectors`](src/language/word_vectors.rs) | [word-vectors](https://antoinebou12.github.io/Dimension/demos/word-vectors/) |
 | Attention with rotary positions | [`attention`](src/language/attention.rs) | [attention](https://antoinebou12.github.io/Dimension/demos/attention/) |
 | A small GPT with training and sampling | [`language_model`](src/language/language_model.rs), [`adam`](src/language/adam.rs), [`sampling`](src/language/sampling.rs) | [language-model](https://antoinebou12.github.io/Dimension/demos/language-model/) |
+| Retrieval-augmented generation: chunks, two searches, merged rankings, and a prompt with sources | [`rag`](src/learning/rag.rs) | [rag](https://antoinebou12.github.io/Dimension/demos/rag/) |
 | Edit distance, naive Bayes, n-grams | [`edit_distance`](src/language/edit_distance.rs), [`bayes`](src/language/bayes.rs), [`ngrams`](src/language/ngrams.rs) | [text-tools](https://antoinebou12.github.io/Dimension/demos/text-tools/) |
 
 **Data structures** (`structures`)

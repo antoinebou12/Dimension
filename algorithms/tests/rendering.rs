@@ -2,9 +2,11 @@
 
 mod rendering {
     mod compute;
+    mod decals;
     mod edge_shader;
     mod gaussian_splatting;
     mod line;
+    mod materials;
     mod microfacet;
     mod path_tracing;
     mod rasterizer;

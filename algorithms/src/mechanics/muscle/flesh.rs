@@ -9,8 +9,9 @@
 //! Nothing tells the muscle to bulge. It has to, because it gets shorter and keeps its volume.
 //!
 //! It hangs from a bone and holds a weight at its lower end, which can be a hundred times heavier
-//! than the muscle. So each step looks for the speeds that fit to the forces at its end, not at its
-//! start. That is one system of linear equations for all points together, and the method of
+//! than the muscle. Or both ends are tied to tendons that move them, and the muscle lies on a bone,
+//! as in [`super::elbow`]. Each step looks for the speeds that fit to the forces at its end, not at
+//! its start. That is one system of linear equations for all points together, and the method of
 //! conjugate gradients solves it (D. Baraff and A. Witkin, *Large Steps in Cloth Simulation*, 1998).
 
 /// A place or an arrow in space.
@@ -42,6 +43,8 @@ const TENDON_PART: f64 = 0.12;
 const STEP: f64 = 1.0 / 120.0;
 /// How fast a swing dies out, for each second.
 const FRICTION: f64 = 5.0;
+/// How hard a bone pushes a point of the muscle away, in newtons for each meter.
+const PRESS: f64 = 4e3;
 
 /// What a spring does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +64,15 @@ struct Spring {
     /// Force in newtons for each meter. For a fiber, at full activation.
     hard: f64,
     kind: Kind,
+}
+
+/// A straight round bone that the muscle can not go into.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bone {
+    /// The middle of both ends.
+    pub ends: [Vec3; 2],
+    /// Its radius.
+    pub radius: f64,
 }
 
 /// How the force of a spring changes when its ends move.
@@ -92,8 +104,15 @@ pub struct Flesh {
     pub activation: f64,
     /// Whether it keeps its volume. Real muscles do.
     pub keeps_volume: bool,
-    /// Mass at the lower end in kilograms.
+    /// Mass at the lower end in kilograms. Without a meaning if both ends are tied.
     pub load: f64,
+    /// Acceleration of all points.
+    pub gravity: Vec3,
+    /// Where something holds the middle of the upper and of the lower end. Without it, the upper end
+    /// is fixed and the lower one goes up and down with the load.
+    pub tied: Option<[Vec3; 2]>,
+    /// A bone that the muscle lies on.
+    pub bone: Option<Bone>,
     points: Vec<Vec3>,
     speeds: Vec<Vec3>,
     masses: Vec<f64>,
@@ -103,6 +122,8 @@ pub struct Flesh {
     /// Volume between two slices at rest.
     spaces: Vec<f64>,
     start: [f64; 2],
+    /// Points of the first and the last slice around their middle, for a muscle that hangs down.
+    plates: [[Vec3; SLICE]; 2],
 }
 
 fn sub(a: Vec3, b: Vec3) -> Vec3 {
@@ -121,11 +142,34 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+/// The same direction with the length 1.
+fn unit(a: Vec3) -> Vec3 {
+    let part = 1.0 / dot(a, a).sqrt().max(1e-12);
+    a.map(|x| part * x)
+}
+
 /// Moves a point along a direction.
 fn shift(point: &mut Vec3, way: Vec3, far: f64) {
     point[0] += far * way[0];
     point[1] += far * way[1];
     point[2] += far * way[2];
+}
+
+/// Turns a way that belongs to a muscle that hangs down, so that it fits to one along `along`.
+fn turned(way: Vec3, along: Vec3) -> Vec3 {
+    // The shortest turn from straight down.
+    let axis = cross([0.0, -1.0, 0.0], along);
+    let cosine = -along[1];
+    let mut out = cross(axis, way);
+    shift(&mut out, way, cosine);
+    shift(&mut out, axis, dot(axis, way) / (1.0 + cosine).max(1e-9));
+    out
+}
+
+/// Whether a slice belongs to one of the two tendons.
+fn is_tendon(slice: usize, slices: usize) -> bool {
+    let t = (slice as f64 + 0.5) / slices as f64;
+    t.min(1.0 - t) < TENDON_PART
 }
 
 /// Radius of the muscle at a height from 0 to 1, compared to its thickest place. The ends are
@@ -215,8 +259,7 @@ impl Flesh {
                 let [a, b] = [first + a, first + b];
                 springs.push(spring(a, b, FLESH * far(a, b), Kind::Flesh));
             }
-            let t = (slice as f64 + 0.5) / slices as f64;
-            let tendon = t.min(1.0 - t) < TENDON_PART;
+            let tendon = is_tendon(slice, slices);
             for fiber in first..first + SLICE {
                 let [a, b] = [fiber, fiber + SLICE];
                 let slack = SLACK * if tendon { TENDON } else { 1.0 };
@@ -232,6 +275,11 @@ impl Flesh {
             activation: 0.0,
             keeps_volume: true,
             load,
+            gravity: [0.0, -GRAVITY, 0.0],
+            tied: None,
+            bone: None,
+            plates: [0, slices * SLICE]
+                .map(|first| std::array::from_fn(|k| sub(points[first + k], points[first]))),
             speeds: vec![[0.0; 3]; points.len()],
             masses: vec![0.0; points.len()],
             points,
@@ -254,6 +302,47 @@ impl Flesh {
 
     fn slices(&self) -> usize {
         self.spaces.len()
+    }
+
+    /// The part of the length of a muscle with this many slices that is tendon, at both ends
+    /// together.
+    #[must_use]
+    pub fn tendon_part(slices: usize) -> f64 {
+        let count = (0..slices).filter(|s| is_tendon(*s, slices)).count();
+        count as f64 / slices.max(1) as f64
+    }
+
+    /// Ties both ends to these places and puts the muscle there at once, at rest and straight.
+    pub fn place(&mut self, ends: [Vec3; 2]) {
+        let slices = self.slices();
+        let way = sub(ends[1], ends[0]);
+        let along = unit(way);
+        for slice in 0..=slices {
+            let t = slice as f64 / slices as f64;
+            let old = self.points[slice * SLICE];
+            let mut middle = ends[0];
+            shift(&mut middle, way, t);
+            for point in &mut self.points[slice * SLICE..(slice + 1) * SLICE] {
+                let out = turned(sub(*point, old), along);
+                *point = middle;
+                shift(point, out, 1.0);
+            }
+        }
+        self.speeds.fill([0.0; 3]);
+        self.tied = Some(ends);
+    }
+
+    /// Speeds that bring the first and the last slice to their places within a step.
+    fn carry(&mut self, ends: [Vec3; 2], step: f64) {
+        let along = unit(sub(ends[1], ends[0]));
+        let firsts = [0, self.slices() * SLICE];
+        for ((end, first), plate) in ends.into_iter().zip(firsts).zip(self.plates) {
+            for (k, out) in plate.into_iter().enumerate() {
+                let mut goal = end;
+                shift(&mut goal, turned(out, along), 1.0);
+                self.speeds[first + k] = sub(goal, self.points[first + k]).map(|x| x / step);
+            }
+        }
     }
 
     /// The points of the muscle.
@@ -287,17 +376,27 @@ impl Flesh {
         (0..SLICE).map(line).collect()
     }
 
+    /// The way from the middle of the upper end to the middle of the lower one.
+    fn axis(&self) -> Vec3 {
+        sub(self.points[self.slices() * SLICE], self.points[0])
+    }
+
     /// Length compared to the start.
     #[must_use]
     pub fn length(&self) -> f64 {
-        (self.points[0][1] - self.points[self.slices() * SLICE][1]) / self.start[0]
+        dot(self.axis(), self.axis()).sqrt() / self.start[0]
     }
 
     /// The largest radius compared to the start.
     #[must_use]
     pub fn thickness(&self) -> f64 {
+        let along = unit(self.axis());
         let mean = |slice: &[Vec3; SLICE]| {
-            let far = |p: &Vec3| (p[0] - slice[0][0]).hypot(p[2] - slice[0][2]);
+            // The distance from a line through the middle.
+            let far = |p: &Vec3| {
+                let out = cross(along, sub(*p, slice[0]));
+                dot(out, out).sqrt()
+            };
             slice[1 + AROUND..].iter().map(far).sum::<f64>() / AROUND as f64
         };
         let slices = self.points.as_chunks::<SLICE>().0.iter().map(mean);
@@ -307,8 +406,13 @@ impl Flesh {
     /// Volume compared to the start.
     #[must_use]
     pub fn volume(&self) -> f64 {
-        let now: f64 = (0..self.slices()).map(|s| self.space(s)).sum();
-        now / self.spaces.iter().sum::<f64>()
+        self.cubic_meters() / self.spaces.iter().sum::<f64>()
+    }
+
+    /// Volume in cubic meters.
+    #[must_use]
+    pub fn cubic_meters(&self) -> f64 {
+        (0..self.slices()).map(|s| self.space(s)).sum()
     }
 
     /// Volume between a slice and the next one.
@@ -330,6 +434,9 @@ impl Flesh {
 
     fn step(&mut self, step: f64) {
         let end = self.slices() * SLICE;
+        if let Some(ends) = self.tied {
+            self.carry(ends, step);
+        }
         let mut masses = self.masses.clone();
         for mass in &mut masses[end..] {
             *mass += self.load / SLICE as f64;
@@ -337,7 +444,7 @@ impl Flesh {
         // What the points would do without any change of the forces: mass times speed.
         let mut push: Vec<Vec3> = self.speeds.clone();
         for (push, mass) in push.iter_mut().zip(&masses) {
-            push[1] -= step * GRAVITY;
+            shift(push, self.gravity, step);
             *push = push.map(|v| mass * v);
         }
         let mut diagonal: Vec<f64> = masses.iter().map(|m| m * (1.0 + step * FRICTION)).collect();
@@ -387,6 +494,16 @@ impl Flesh {
             }
             spaces.push((ways, hard));
         }
+        // Points that are in the bone. It pushes them straight away from its middle.
+        let mut walls = Vec::new();
+        for (p, point) in self.points.iter().enumerate() {
+            let inside = self.bone.map(|bone| bone.inside(*point));
+            if let Some((depth, away)) = inside.filter(|(depth, _)| *depth > 0.0) {
+                shift(&mut push[p], away, step * PRESS * depth);
+                diagonal[p] += step * step * PRESS / 3.0;
+                walls.push((p, away));
+            }
+        }
         // What the forces do against these speeds, until the end of the step.
         let against = |speeds: &[Vec3], out: &mut [Vec3]| {
             for ((out, speed), mass) in out.iter_mut().zip(speeds).zip(&friction) {
@@ -416,10 +533,15 @@ impl Flesh {
                     shift(out, *way, hard * grows);
                 }
             }
+            for (p, away) in &walls {
+                let part = step * step * PRESS * dot(speeds[*p], *away);
+                shift(&mut out[*p], *away, part);
+            }
         };
         let mean = diagonal[end..].iter().sum::<f64>() / SLICE as f64;
         diagonal[end..].fill(mean);
-        solve(&mut self.speeds, &push, &diagonal, against);
+        let tied = self.tied.is_some();
+        solve(&mut self.speeds, &push, &diagonal, tied, against);
         for (point, speed) in self.points.iter_mut().zip(&self.speeds) {
             shift(point, *speed, step);
         }
@@ -451,11 +573,27 @@ impl Flesh {
     }
 }
 
-/// The upper end is fixed to the bone. The lower end is a plate that only goes up and down.
-fn hold(speeds: &mut [Vec3]) {
+impl Bone {
+    /// How deep a point is in the bone, and the direction that leads out of it.
+    fn inside(&self, point: Vec3) -> (f64, Vec3) {
+        let [from, to] = self.ends;
+        let (way, mut out) = (sub(to, from), sub(point, from));
+        let along = dot(out, way) / dot(way, way).max(1e-12);
+        shift(&mut out, way, -along.clamp(0.0, 1.0));
+        (self.radius - dot(out, out).sqrt(), unit(out))
+    }
+}
+
+/// The upper end is fixed to the bone. The lower end is a plate that only goes up and down. If both
+/// ends are tied, no force can change their speeds.
+fn hold(speeds: &mut [Vec3], tied: bool) {
     speeds[..SLICE].fill([0.0; 3]);
     let end = speeds.len() - SLICE;
     let lower = &mut speeds[end..];
+    if tied {
+        lower.fill([0.0; 3]);
+        return;
+    }
     let mean = lower.iter().map(|v| v[1]).sum::<f64>() / SLICE as f64;
     lower.fill([0.0, mean, 0.0]);
 }
@@ -466,6 +604,7 @@ fn solve(
     speeds: &mut [Vec3],
     push: &[Vec3],
     diagonal: &[f64],
+    tied: bool,
     against: impl Fn(&[Vec3], &mut [Vec3]),
 ) {
     let sum = |a: &[Vec3], b: &[Vec3]| a.iter().zip(b).map(|(a, b)| dot(*a, *b)).sum::<f64>();
@@ -481,7 +620,7 @@ fn solve(
     let mut out = vec![[0.0; 3]; push.len()];
     against(speeds, &mut out);
     let mut rest: Vec<Vec3> = push.iter().zip(&out).map(|(p, o)| sub(*p, *o)).collect();
-    hold(&mut rest);
+    hold(&mut rest, tied);
     ease(&rest, &mut eased);
     let mut way = eased.clone();
     let mut size = sum(&rest, &eased);
@@ -490,7 +629,7 @@ fn solve(
             break;
         }
         against(&way, &mut out);
-        hold(&mut out);
+        hold(&mut out, tied);
         let far = size / sum(&way, &out);
         for i in 0..way.len() {
             shift(&mut speeds[i], way[i], far);

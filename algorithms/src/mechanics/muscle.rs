@@ -8,12 +8,16 @@
 //! - [`path`] lays a muscle around a joint like a string around a pulley.
 //! - [`arm`] puts six muscles on a skeleton and finds out which of them have to pull.
 //! - [`flesh`] is a muscle as soft matter, which gets thick when it gets short.
+//! - [`tendon`] is the elastic string between a muscle and its bone.
+//! - [`elbow`] is a joint in space with two muscles that work against each other.
 //!
 //! The curves are from D. G. Thelen, *Adjustment of muscle mechanics model parameters to simulate
 //! dynamic contractions in older adults*, 2003.
 
 pub mod arm;
+pub mod elbow;
 pub mod flesh;
+pub mod tendon;
 
 /// A place or an arrow in the plane.
 pub type Vec2 = [f64; 2];

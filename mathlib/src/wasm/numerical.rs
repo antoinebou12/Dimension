@@ -3,7 +3,7 @@
 use js_sys::Float64Array;
 use wasm_bindgen::prelude::*;
 
-use crate::rootfinding::{bisection, brent, newton_1d, secant};
+use crate::rootfinding::{RootResult, bisection_steps, brent, newton_steps, secant};
 use crate::{differentiation, ode, quadrature};
 
 /// Result of root-finding: x, fx, iterations, converged.
@@ -49,27 +49,27 @@ fn eval_df(df: &js_sys::Function, x: f64) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
-/// Bisection: f(a)*f(b) < 0. Returns RootResult; converged=false if invalid bracket.
-#[wasm_bindgen(js_name = bisectionRoot)]
-pub fn bisection_wasm(f: &js_sys::Function, a: f64, b: f64, tol: f64) -> WasmRootResult {
-    let f_clone = |x: f64| eval_f(f, x);
-    match bisection(f_clone, a, b, tol) {
-        Some(x) => WasmRootResult {
-            x,
-            fx: eval_f(f, x),
-            iterations: 0, // bisection doesn't return iter count
-            converged: true,
-        },
-        None => WasmRootResult {
-            x: a,
-            fx: eval_f(f, a),
-            iterations: 0,
-            converged: false,
-        },
+impl From<RootResult> for WasmRootResult {
+    fn from(result: RootResult) -> Self {
+        Self {
+            x: result.x,
+            fx: result.fx,
+            iterations: result.iterations,
+            converged: result.converged,
+        }
     }
 }
 
-/// Bisection with iteration tracking. Uses internal loop.
+/// The most halvings that `bisectionRoot` tries. That is enough for any two numbers.
+const MAX_HALVINGS: usize = 2200;
+
+/// Bisection: f(a)*f(b) < 0. Returns RootResult; converged=false if invalid bracket.
+#[wasm_bindgen(js_name = bisectionRoot)]
+pub fn bisection_wasm(f: &js_sys::Function, a: f64, b: f64, tol: f64) -> WasmRootResult {
+    bisection_steps(|x| eval_f(f, x), a, b, tol, MAX_HALVINGS, |_| {}).into()
+}
+
+/// Bisection with at most `max_iter` steps.
 #[wasm_bindgen(js_name = bisectionRootResult)]
 pub fn bisection_result_wasm(
     f: &js_sys::Function,
@@ -78,43 +78,7 @@ pub fn bisection_result_wasm(
     tol: f64,
     max_iter: u32,
 ) -> WasmRootResult {
-    let f_clone = |x: f64| eval_f(f, x);
-    let mut lo = a;
-    let mut hi = b;
-    let fa = f_clone(lo);
-    let fb = f_clone(hi);
-    if fa * fb >= 0.0 {
-        return WasmRootResult {
-            x: lo,
-            fx: fa,
-            iterations: 0,
-            converged: false,
-        };
-    }
-    for iter in 0..max_iter {
-        let mid = 0.5 * (lo + hi);
-        let fm = f_clone(mid);
-        if fm.abs() <= tol || (hi - lo) <= tol {
-            return WasmRootResult {
-                x: mid,
-                fx: fm,
-                iterations: iter + 1,
-                converged: true,
-            };
-        }
-        if fa * fm < 0.0 {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    let mid = 0.5 * (lo + hi);
-    WasmRootResult {
-        x: mid,
-        fx: f_clone(mid),
-        iterations: max_iter,
-        converged: false,
-    }
+    bisection_steps(|x| eval_f(f, x), a, b, tol, max_iter as usize, |_| {}).into()
 }
 
 /// Newton's method. f: x => f(x), df: x => f'(x).
@@ -126,22 +90,8 @@ pub fn newton_wasm(
     tol: f64,
     max_iter: u32,
 ) -> WasmRootResult {
-    let f_clone = |x: f64| eval_f(f, x);
-    let df_clone = |x: f64| eval_df(df, x);
-    match newton_1d(f_clone, df_clone, x0, tol, max_iter as usize) {
-        Some(x) => WasmRootResult {
-            x,
-            fx: eval_f(f, x),
-            iterations: 0,
-            converged: true,
-        },
-        None => WasmRootResult {
-            x: x0,
-            fx: eval_f(f, x0),
-            iterations: max_iter,
-            converged: false,
-        },
-    }
+    let (f, df) = (|x| eval_f(f, x), |x| eval_df(df, x));
+    newton_steps(f, df, x0, tol, max_iter as usize, |_| {}).into()
 }
 
 /// Secant method. f: x => f(x).
@@ -154,26 +104,14 @@ pub fn secant_wasm(
     max_iter: u32,
 ) -> WasmRootResult {
     let f_clone = |x: f64| eval_f(f, x);
-    let r = secant(f_clone, x0, x1, tol, max_iter as usize);
-    WasmRootResult {
-        x: r.x,
-        fx: r.fx,
-        iterations: r.iterations,
-        converged: r.converged,
-    }
+    secant(f_clone, x0, x1, tol, max_iter as usize).into()
 }
 
 /// Brent's method. f(a)*f(b) < 0.
 #[wasm_bindgen(js_name = brentRoot)]
 pub fn brent_wasm(f: &js_sys::Function, a: f64, b: f64, tol: f64, max_iter: u32) -> WasmRootResult {
     let f_clone = |x: f64| eval_f(f, x);
-    let r = brent(f_clone, a, b, tol, max_iter as usize);
-    WasmRootResult {
-        x: r.x,
-        fx: r.fx,
-        iterations: r.iterations,
-        converged: r.converged,
-    }
+    brent(f_clone, a, b, tol, max_iter as usize).into()
 }
 
 /// Trapezoidal quadrature. f: x => f(x).

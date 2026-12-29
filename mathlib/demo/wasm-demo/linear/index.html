@@ -20,16 +20,16 @@
 
   <section class="section" id="sec-storage">
     <div class="section-title">Storage</div>
-    <h2><span class="badge">1</span> Column vs Row Major</h2>
-    <p>Column-major: elements in same column are consecutive. mathlib uses column-major (like BLAS, Fortran, MATLAB). In matrix multiply and matvec, <strong>rows</strong> of A are used as dot-product vectors with columns of B or with v; <strong>columns</strong> of A are the vectors that get scaled and summed in A×v. Storage order does not change the math, only how the same numbers are laid out in a flat array.</p>
-    <div class="math-box"><math display="block"><msub><mtext>idx</mtext><mtext>col</mtext></msub><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo><mo>=</mo><mi>i</mi><mo>+</mo><mi>j</mi><mi>m</mi><mo>,</mo><mspace width="1.6em"/><msub><mtext>idx</mtext><mtext>row</mtext></msub><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo><mo>=</mo><mi>i</mi><mi>n</mi><mo>+</mo><mi>j</mi></math></div>
-    <div class="example-selector" id="storage-examples"></div>
-    <div class="plot-wrap storage-grid-wrap">
-      <canvas id="canvas-storage" width="320" height="200" aria-label="Matrix storage layout"></canvas>
-      <div id="storage-flat-array" class="storage-flat"></div>
-      <div class="plot-caption">Same 3×3 matrix; colors show memory layout</div>
-    </div>
-    <div id="storage-bench-host" style="margin-top: 0.9rem;"></div>
+    <h2><span class="badge">1</span> Storage order: by column or by row</h2>
+    <p>Memory is one long line of numbers, but a matrix has rows and columns. So it is cut into pieces that are lined up: column by column (<dfn>column-major</dfn>, as in this library, Fortran and MATLAB) or row by row (<dfn>row-major</dfn>, as in C and NumPy). For a matrix with <var>m</var> rows and <var>n</var> columns, the number in row <var>i</var> and column <var>j</var> is at this place:</p>
+    <div class="math-box"><math display="block"><mtext>by column:</mtext><mspace width="0.5em"/><mi>i</mi><mo>+</mo><mi>j</mi><mo>·</mo><mi>m</mi><mspace width="1.6em"/><mtext>by row:</mtext><mspace width="0.5em"/><mi>i</mi><mo>·</mo><mi>n</mi><mo>+</mo><mi>j</mi></math></div>
+    <p>The numbers are the same either way. But a loop that follows the line is faster than one that jumps, because the processor never fetches a single number. It fetches a <dfn>cache line</dfn> of 64 bytes, which holds eight numbers of 64 bits, and keeps the last lines in a small and fast memory, the <dfn>cache</dfn>.</p>
+    <div id="storage-lab" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>Matrix::with_storage</code> takes <code>Storage::Column</code> or <code>Storage::Row</code>. The steps of the loop, the model of the cache and the timed sums are in <code>mathlib::structure::access</code> with <code>walk</code>, <code>CacheModel</code> and <code>sum_walk</code>.</p>
+    <ul class="lab-sources">
+      <li>U. Drepper, <a href="https://lwn.net/Articles/250967/">What every programmer should know about memory</a>, 2007, with the same measurement for lists in section 3.3</li>
+    </ul>
   </section>
 
   <section class="section" id="sec-vector">
@@ -47,29 +47,27 @@
 
   <section class="section" id="sec-matrix">
     <div class="section-title">Matrices</div>
-    <h2><span class="badge">3</span> Matrix 2D (A × B)</h2>
-    <p>Two matrices; C = A × B. Column-major storage.</p>
+    <h2><span class="badge">3</span> Matrix product A · B</h2>
+    <p>A product of matrices combines two tables. Here, A says what goes into one bread, one cake and one waffle, and B how many of them are baked on each day. A · B says what to buy for each day.</p>
+    <p>Each number of the result belongs to one row of A and one column of B: multiply the first with the first, the second with the second and so on, and add it all up. So a row of A must be as long as a column of B.</p>
     <div class="math-box"><math display="block"><msub><mi>C</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo><munder><mo>∑</mo><mi>k</mi></munder><msub><mi>A</mi><mrow><mi>i</mi><mi>k</mi></mrow></msub><msub><mi>B</mi><mrow><mi>k</mi><mi>j</mi></mrow></msub></math></div>
-    <div id="gpu-matrix-status" class="gpu-status" style="display: none;"><span id="gpu-matrix-backend">Backend: CPU</span> <button type="button" id="gpu-init-btn">Init GPU</button></div>
-    <div class="example-selector" id="matrix-examples"></div>
-    <div id="out-matrix">—</div>
-    <div id="out-matrix-formula" class="matrix-formula-block"></div>
+    <div id="matrix-product" class="lab"></div>
+    <div id="matrix-loops" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>&amp;a * &amp;b</code> or <code>a.mul_into(&amp;b, &amp;mut c)</code>. The four loop orders are in <code>mathlib::linear::product</code> with <code>multiply</code> and <code>LoopOrder</code>; the operator uses the one with blocks.</p>
+    <ul class="lab-sources">
+      <li>M. Lam, E. Rothberg and M. Wolf, <a href="https://doi.org/10.1145/106972.106981">The Cache Performance and Optimizations of Blocked Algorithms</a>, 1991</li>
+      <li>K. Goto and R. van de Geijn, <a href="https://doi.org/10.1145/1356052.1356053">Anatomy of High-Performance Matrix Multiplication</a>, 2008, about the block of A that stays in the cache</li>
+    </ul>
   </section>
 
   <section class="section" id="sec-matrix-large">
     <div class="section-title">Matrices</div>
-    <h2><span class="badge">4</span> Large matrices: CPU against GPU</h2>
-    <p>How long does A × B take with 64-bit and with 32-bit numbers, and on the graphics card? The time is the median of several runs.</p>
-    <div class="mc-controls">
-      <label for="large-matrix-size">Size</label>
-      <select id="large-matrix-size"><option value="64">64×64</option><option value="128">128×128</option><option value="256" selected>256×256</option><option value="512">512×512</option><option value="1024">1024×1024</option><option value="2000">2000×2000</option></select>
-      <button type="button" id="large-matrix-run">Run</button>
-    </div>
-    <pre id="out-large-matrix">—</pre>
-    <div class="plot-wrap matmul-chart-wrap" id="matmul-plot-wrap" style="display: none;">
-      <canvas id="canvas-matmul" width="720" height="200" aria-label="Bar chart: time of one matrix product on CPU and GPU, in milliseconds"></canvas>
-      <div class="plot-caption">Shorter is faster. The runs happen in a Web Worker, so the page stays usable.</div>
-    </div>
+    <h2><span class="badge">4</span> Large matrices: processor against graphics card</h2>
+    <p>Twice as many rows and columns mean eight times as many multiplications. A graphics card does very many of them at the same time, but the matrices have to travel to the card first, and the result back. From which size on is that worth it on your computer?</p>
+    <div id="matrix-large" class="lab"></div>
+    <h3>In the code</h3>
+    <p>On the processor, <code>&amp;a * &amp;b</code> for <code>Matrix&lt;f64&gt;</code> and <code>Matrix&lt;f32&gt;</code>, on one core. On the graphics card, <code>mathlib::gpu</code> runs a WebGPU program.</p>
   </section>
 
   <section class="section" id="sec-vector-cpu-gpu">
@@ -238,21 +236,31 @@
 
   <section class="section" id="sec-sparse">
     <div class="section-title">Sparse</div>
-    <h2><span class="badge">14</span> Sparse formats (CSR, CSC, COO) &amp; SpMV stepper</h2>
-    <p>For matrices with few non-zeros, sparse storage saves memory and skips multiplications by zero. Click any cell in the grid to toggle or cycle values, switch between <strong>CSR</strong> (row-major compressed), <strong>CSC</strong> (column-major compressed), and <strong>COO</strong> (coordinate triplets), and step through <code>y = A · x</code> row by row.</p>
-    <div id="sparse-interactive"></div>
-    <div id="out-sparse-matrix" class="solver-matrices" style="margin-top: 0.75rem;"></div>
-    <div class="plot-wrap">
-      <canvas id="canvas-sparse-csr" width="340" height="220" aria-label="Sparse matrix and CSR arrays"></canvas>
-      <div class="plot-caption">Example 3×3 sparse matrix and its CSR representation (row_ptr, col_ind, values)</div>
-    </div>
+    <h2><span class="badge">14</span> Sparse matrices: COO, CSR and CSC</h2>
+    <p>Most large matrices are nearly empty. In a model of heat, of a bridge or of a road network, each point only knows its neighbors, and all other numbers of its row are zero. A <dfn>sparse matrix</dfn> only stores the numbers that are not zero. That saves memory, and time, because nothing has to be multiplied by zero.</p>
+    <div class="math-box"><math display="block"><msub><mi>y</mi><mrow><mi>i</mi></mrow></msub><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><msub><mtext>start</mtext><mrow><mi>i</mi></mrow></msub></mrow><mrow><msub><mtext>start</mtext><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><mn>1</mn></mrow></munderover><msub><mtext>value</mtext><mrow><mi>k</mi></mrow></msub><mo>·</mo><msub><mi>x</mi><msub><mtext>column</mtext><mi>k</mi></msub></msub></math></div>
+    <p class="lab-caption">Matrix times vector in the CSR format: row <var>i</var> only visits its own entries.</p>
+    <div id="sparse-lab" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>SparseMatrixCRS::from_triplets</code> (another name for CSR), <code>SparseMatrixCCS</code> (CSC) and <code>structure::sparse::mul_triplets</code> (COO) multiply with <code>*</code> or <code>mul_vector</code>. The matrix of the plate comes from <code>structure::patterns::plate</code>, and <a href="../optimization/">conjugate gradients</a> (<code>solve_cg_sparse</code>) find the temperatures.</p>
+    <ul class="lab-sources">
+      <li>R. Barrett et al., <a href="https://doi.org/10.1137/1.9781611971538">Templates for the Solution of Linear Systems</a>, 1994, section 4.3 describes the formats</li>
+      <li>Y. Saad, <a href="https://doi.org/10.1137/1.9780898718003">Iterative Methods for Sparse Linear Systems</a>, 2003</li>
+    </ul>
   </section>
 
   <section class="section" id="sec-precision">
     <div class="section-title">Precision</div>
-    <h2><span class="badge">15</span> Float (f32) vs Double (f64): speed, storage and accuracy</h2>
-    <p>Every <code>f64</code> takes <strong>8 bytes</strong> (53 bits of significand, ~15 to 17 decimal digits); every <code>f32</code> takes <strong>4 bytes</strong> (24 bits, ~7 digits). Halving memory doubles how many values fit inside one 64-byte CPU cache line (16 floats vs 8 doubles) and speeds up memory-bound sweeps, while risking rounding loss in long sums, catastrophic cancellation, and ill-conditioned solves.</p>
-    <div id="precision-lab-host"></div>
+    <h2><span class="badge">15</span> Float or double: memory, speed and accuracy</h2>
+    <p>A computer has a fixed number of bits for each number. A <dfn>float</dfn> (<code>f32</code>) has 32 of them and keeps about 7 decimal digits, a <dfn>double</dfn> (<code>f64</code>) has 64 and keeps about 16. Which one is right for a job? Both are stored in the same way, with a sign <var>s</var>, a fraction <var>f</var> and an exponent <var>e</var>:</p>
+    <div class="math-box"><math display="block"><mi>x</mi><mo>=</mo><msup><mrow><mo>(</mo><mo>−</mo><mn>1</mn><mo>)</mo></mrow><mi>s</mi></msup><mo>·</mo><mn>1</mn><mo>.</mo><mi>f</mi><mo>·</mo><msup><mn>2</mn><mi>e</mi></msup><mspace width="1.6em"/><mtext>gap to the next number:</mtext><mspace width="0.5em"/><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>23</mn></mrow></msup><mspace width="0.4em"/><mtext>(f32)</mtext><mo>,</mo><mspace width="0.5em"/><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>52</mn></mrow></msup><mspace width="0.4em"/><mtext>(f64)</mtext></math></div>
+    <div id="precision-lab-host" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>naive_sum</code>, <code>kahan_sum</code>, <code>pairwise_sum</code> and the running <code>KahanSum</code> are in <code>mathlib::summation</code>. The wheel, the clock and the round Earth are in <code>mathlib::precision</code>.</p>
+    <ul class="lab-sources">
+      <li>D. Goldberg, <a href="https://doi.org/10.1145/103162.103163">What Every Computer Scientist Should Know About Floating-Point Arithmetic</a>, 1991</li>
+      <li>W. Kahan, <a href="https://doi.org/10.1145/363707.363723">Further remarks on reducing truncation errors</a>, 1965, the sum with a correction</li>
+    </ul>
   </section>
 
   <script src="../single.js"></script>

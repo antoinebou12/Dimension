@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Physics: Restitution and bounce maps</title>
-  <meta name="description" content="Paint a spatial coefficient of restitution map e(x) and watch bouncing balls lose energy according to h_n = h_0 * e^(2n).">
+  <title>Physics: Restitution maps</title>
+  <meta name="description" content="Balls on a floor with a map of its coefficient of restitution, in 3D and in 2D: paint how bouncy each place is, and watch the energy go.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -13,30 +13,67 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Physics: Restitution and bounce maps</h1>
-  <p class="subtitle">Why do rubber, wood, and clay lose different energy on every bounce? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Physics: Restitution maps</h1>
+  <p class="subtitle">Why does a ball never come back up to where it fell from? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Interactive floor map</div>
-    <h2><span class="badge">1</span> Paint e(x) directly onto the ground</h2>
-    <p>Instead of one global bounce constant, real courts, roads, and workbenches vary spatially. Pick a preset or drag across the colored strip at the bottom to paint a custom restitution coefficient <code>e</code> from dead clay (<code>0.05</code>) to bouncy rubber (<code>0.98</code>). Switch to <strong>Launch ball</strong> to toss extra balls across zone boundaries.</p>
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">1</span> A floor with a map</h2>
+    <p>Thirty-six balls fall from the same height. The blue parts of the floor are bouncy, and the orange ones are dull. A ball leaves the floor with a share of the speed that it came with. This share is the <dfn>coefficient of restitution</dfn>, or e. Here, the whole floor is a map of it, like a picture that is stretched over the ground, and a ball asks the map at the place that it hits.</p>
+    <p>The thin surface above the floor shows how high each place throws a ball that falls from the start. So after their first hit, all balls just touch it. Take the brush and drag it over the floor. The surface changes with the paint. With some speed to the side, a ball meets another color at each hit.</p>
+    <div class="demo" data-demo="restitution-3d"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">From the side</div>
+    <h2><span class="badge">2</span> Each hit takes its share</h2>
+    <p>Four balls fall from the same height on four kinds of ground. With e = 1, nothing is lost, and with e = 0, the ball stays on the floor.</p>
+    <p>The lines mark the top of each flight. Look at the numbers: on the left, each one is 0.81 times the one before. In the plot, the energy of a ball is a staircase. In the air it stays the same, and each hit takes one step down.</p>
+    <p>Drag on the colored floor to paint it with another e. Click into the air to drop one more ball, or on a ball to follow it.</p>
     <div class="demo" data-demo="restitution"></div>
   </section>
 
   <section class="section">
-    <div class="section-title">The math</div>
-    <h2><span class="badge">2</span> Newton's impact law and rebound height</h2>
-    <div class="math-box"><math display="block"><msubsup><mi>v</mi><mi>n</mi><mo>+</mo></msubsup><mo>=</mo><mo>−</mo><mi>e</mi><mrow><mo>(</mo><mi>x</mi><mo>)</mo></mrow><mspace width="0.15em"/><msubsup><mi>v</mi><mi>n</mi><mo>−</mo></msubsup><mo>,</mo><mspace width="1.2em"/><msub><mi>h</mi><mi>n</mi></msub><mo>=</mo><msub><mi>h</mi><mn>0</mn></msub><msup><mi>e</mi><mrow><mn>2</mn><mi>n</mi></mrow></msup></math></div>
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One number for all the losses</h2>
+    <p>When a ball hits the floor, both get squeezed and jump back. A part of the energy stays behind as heat, as sound and as dents. To follow all of that would need far more work than the rest of the simulation. Isaac Newton measured that the speeds before and after a hit have almost the same ratio, whether the hit is fast or slow. So one number is enough:</p>
     <div class="formulas explained">
-      <div><code>E_n / E_0 = e^(2n)</code></div><div>kinetic energy scales with velocity squared, so even e = 0.8 loses 36% of energy per hit</div>
-      <div><code>e = 0</code></div><div>perfectly inelastic collision: zero rebound, all normal energy dissipated</div>
-      <div><code>e = 1</code></div><div>perfectly elastic collision: peak height never decays</div>
+      <div class="formula"><var>v</var>′ = −<var>e v</var></div><div>speed up from the floor after the hit, for the speed <var>v</var> before it</div>
+      <div class="formula"><var>h</var><sub>n</sub> = <var>e</var>² <var>h</var><sub>n−1</sub></div><div>height of the next flight, because the energy goes with the square of the speed. A floor with e = 0.8 takes 36 % at each hit</div>
+      <div class="formula"><var>h</var><sub>n</sub> = <var>e</var><sub>1</sub>² <var>e</var><sub>2</sub>² … <var>e</var><sub>n</sub>² <var>h</var><sub>0</sub></div><div>on a floor with a map, where each hit has its own e</div>
+      <div class="formula"><var>T</var> = √(2 <var>h</var><sub>0</sub> / <var>g</var>) (1 + <var>e</var>) / (1 − <var>e</var>)</div><div>time until the ball lies still. It hits the floor more and more often, without end, but all these flights together take a limited time</div>
     </div>
+
+    <h3>From hit to hit</h3>
+    <p>The program does not move the balls bit by bit. It jumps from one event to the next:</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>for each</b> ball, until the step is over</code><span></span></li>
+      <li style="--in: 1"><code>when does its parabola meet the floor or a wall?</code><span>a quadratic equation for the floor, a division for a wall</span></li>
+      <li style="--in: 1"><code><b>if</b> the step ends before that</code><span></span></li>
+      <li style="--in: 2"><code>fly along the parabola to the end of the step</code><span>exact, however long it is</span></li>
+      <li style="--in: 1"><code><b>else</b></code><span></span></li>
+      <li style="--in: 2"><code>fly exactly to this place</code><span>never a bit too deep</span></li>
+      <li style="--in: 2"><code>e = map at the place of the hit</code><span></span></li>
+      <li style="--in: 2"><code>speed up = e · speed down</code><span>at a wall: only turn the speed around</span></li>
+      <li style="--in: 2"><code>write down the hit, and go on with the rest of the step</code><span>there may be more than one</span></li>
+      <li style="--in: 0"><code><b>for each</b> two balls that touch and come closer</code><span></span></li>
+      <li style="--in: 1"><code>exchange their speeds along the line between them</code><span>equal masses, nothing is lost</span></li>
+    </ol>
+
+    <h3>No ball below the floor</h3>
+    <p>A simple program moves the ball by a small step and then looks whether it is in the floor. By then it is too late: the ball is too deep and too fast, and each hit adds or takes a bit of energy that has nothing to do with e. This program asks the parabola of the flight when it meets the floor, goes exactly there, turns the speed around and flies on for the rest of the step. So the heights are right to the last digits, even with steps of 0.3 seconds. The tests check this.</p>
+
+    <h3>What is left out</h3>
+    <p>The balls have no spin, and there is neither friction nor air. A real e also gets a little smaller for faster hits, and it belongs to the pair of ball and floor, not to the floor alone. The walls and other balls give back all energy here. A ball that leaves the floor with less than 1 cm/s stays there, because nobody would see its next flight.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::restitution</code> provides <code>RestitutionMap</code>, <code>RestitutionWorld</code>, and <code>theoretical_heights</code> with zero external dependencies.</p>
+    <p><code>algorithms::mechanics::restitution</code> with <code>BounceMap</code> for the floor, <code>Room</code> and <code>Ball</code> for the motion, and the formulas <code>heights</code> and <code>stops_after</code>. The page about <a href="../ccd/">collisions between two pictures</a> has more ways to find the moment of a hit.</p>
+    <ul class="sources">
+      <li>I. Newton, <a href="https://www.gutenberg.org/ebooks/28233">Philosophiæ Naturalis Principia Mathematica</a>, 1687, with his measurements after the laws of motion</li>
+      <li>W. J. Stronge, <a href="https://doi.org/10.1017/9781139050227">Impact Mechanics</a>, second edition, 2018</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>
