@@ -1,6 +1,6 @@
 # Unified website (WASM demos)
 
-The Dimension **unified website** is a single static site with all WASM demos. The start page (`/`) has one panel per topic (collision, physics, fields and waves, robot arms, meshes, graphs, data structures, networks, machine learning, language, optimization, matrices, equations, numerical methods, chance, signals, images, rendering, 3D, circuits and machines) and one box per demo. The buttons on top show one topic alone, for example `/#physics`.
+The Dimension **unified website** is a single static site with all WASM demos. The start page (`/`) has one panel per topic (collision, physics, fields and waves, robot arms, meshes, graphs, data structures, networks, machine learning, language, optimization, matrices, equations, numerical methods, statistics, signals, images, rendering, 3D, circuits and machines) and one box per demo. The buttons on top show one topic alone, for example `/#physics`.
 
 Every demo has its own address:
 

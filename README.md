@@ -88,6 +88,7 @@ Each folder is a Rust crate. All of them except `demos` work without the website
 | **network** | gRPC, HTTP and WebSocket for multiplayer | | [network.md](docs/network.md) |
 | **python** | The module `dimension`: these algorithms, called from Python | | [README](python/README.md) |
 | **demos** | The pages that explain the algorithms | [All demos](https://antoinebou12.github.io/Dimension/) | [README](demos/README.md) |
+| **editor** | A studio for scenes with physics, in the browser or as a desktop app | [Editor](https://antoinebou12.github.io/Dimension/editor/) | [README](editor/README.md) |
 
 ## Use it in your project
 
