@@ -62,11 +62,14 @@ body.studio-body {
   flex-direction: column;
   height: 100dvh;
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* --- Desktop Menu Bar --- */
 .studio-menubar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.15rem;
   padding: 0.18rem 0.65rem;
@@ -202,8 +205,18 @@ body.studio-body {
 
 .toolbar-group {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
+}
+
+.toolbar-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.toolbar-select select {
+  max-width: 100%;
 }
 
 .segmented {
@@ -878,17 +891,21 @@ body.studio-body {
 
 /* --- Responsive Mobile Layout (375px = 0 horizontal overflow) --- */
 @media (max-width: 960px) {
-  .studio-app { height: auto; min-height: 100vh; }
+  .studio-app { height: auto; min-height: 100vh; overflow-x: clip; }
   .menu-hint { display: none; }
+  .studio-topbar, .studio-controls { max-width: 100%; min-width: 0; }
+  .studio-controls { width: 100%; }
   .studio-workspace {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     background: var(--studio-surface);
     padding: 0.45rem;
+    max-width: 100%;
   }
-  .studio-panel { border: 1px solid var(--studio-border); border-radius: 12px; }
+  .studio-panel { border: 1px solid var(--studio-border); border-radius: 12px; min-width: 0; max-width: 100%; overflow: hidden; }
+  .inspector-pane select, .inspector-pane input, .inspector-pane textarea { max-width: 100%; }
   .tree-scroll { max-height: 14rem; }
-  .viewport-panel { border: 1px solid var(--studio-border); border-radius: 12px; height: 22rem; }
+  .viewport-panel { border: 1px solid var(--studio-border); border-radius: 12px; height: 22rem; max-width: 100%; }
   .viewport-hud { right: 0.6rem; }
   .viewport-tools { top: auto; bottom: 2.3rem; flex-wrap: wrap; max-width: calc(100% - 1.2rem); }
   .tutorial-actions { flex-direction: column; align-items: stretch; }
