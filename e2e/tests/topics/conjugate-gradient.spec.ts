@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { demos, number, openDemo, set } from '../pages';
 
-demos({ 'conjugate-gradient': 'conjugate-gradient', 'conjugate-gradient-curvatures': 'conjugate-gradient' });
+demos({
+  'conjugate-gradient': 'conjugate-gradient',
+  'conjugate-gradient-curvatures': 'conjugate-gradient',
+  'conjugate-residual': 'conjugate-gradient',
+});
 
 test('conjugate-gradient: two steps for any bowl and any start', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'conjugate-gradient');
@@ -31,4 +35,12 @@ test('conjugate-gradient-curvatures: three groups need three steps', async ({ pa
   await set(step, '3');
   expect(await left()).toBeGreaterThan(0.1);
   expect(number(await read('downhill').textContent())).toBeGreaterThan(await left());
+});
+
+test('conjugate-residual: solves indefinite saddle-point where CG diverges', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'conjugate-gradient', 'conjugate-residual');
+  await expect(read('cg')).toContainText('diverged');
+  await expect(read('cr')).not.toContainText('diverged');
+  await demo.getByRole('button', { name: /SPD stretched/ }).click();
+  await expect(read('pcg')).toContainText('1 it');
 });

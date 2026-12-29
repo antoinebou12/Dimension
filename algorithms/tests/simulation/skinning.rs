@@ -1,5 +1,6 @@
 use algorithms::simulation::skinning::{
-    Movement, bulge_free_dqs, dual_quaternion, linear, shares, spherical_blend,
+    Movement, Skeleton, bulge_free_dqs, dual_quaternion, evaluate_unreal_rig, linear, shares,
+    spherical_blend,
 };
 use std::f64::consts::PI;
 
@@ -113,4 +114,51 @@ fn sbs_and_bulge_free_dqs_preserve_twist_and_reduce_elbow_bulge() {
         (r_bf - 0.15).abs() < (r_dqs - 0.15).abs() + 1e-6,
         "bulge_free_dqs should stay closer to rest radius 0.15: bf={r_bf}, dqs={r_dqs}"
     );
+}
+
+#[test]
+fn skeleton_inverse_bind_fk_and_twist_driver_work() {
+    let skel = Skeleton::humanoid_arm_chain();
+    assert_eq!(skel.bones.len(), 5);
+    assert_eq!(skel.inv_bind.len(), 5);
+
+    // At identity pose, skinning palette entries are all identity.
+    let identity = vec![Movement::NONE; 5];
+    let pal = skel.skinning_palette(&identity);
+    let probe = [0.25, -0.1, 0.05];
+    for m in pal {
+        assert!(near(m.apply(probe), probe));
+    }
+
+    // FK preserves exact segment lengths under arbitrary rotations.
+    let pose = [
+        Movement::around([0.0; 3], Z, 0.3),
+        Movement::around([0.0; 3], Z, -0.4),
+        Movement::around([0.0; 3], X, 0.7),
+        Movement::around([0.0; 3], Z, 0.9),
+        Movement::around([0.0; 3], Z, 0.2),
+    ];
+    let world = skel.forward_kinematics(&pose);
+    for (i, bone) in skel.bones.iter().enumerate() {
+        if let Some(p) = bone.parent {
+            let a = world[p].shift;
+            let b = world[i].shift;
+            let d = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+            let rest_len = (bone.rest_local.shift[0].powi(2)
+                + bone.rest_local.shift[1].powi(2)
+                + bone.rest_local.shift[2].powi(2))
+            .sqrt();
+            assert!((d - rest_len).abs() < 1e-12);
+        }
+    }
+
+    // Twist share 0.5 halves the elbow twist step.
+    let full = evaluate_unreal_rig(15.0, 50.0, 120.0, 0.0, 5.0);
+    let split = evaluate_unreal_rig(15.0, 50.0, 120.0, 0.5, 5.0);
+    assert!((full.elbow_twist_step_deg - 120.0).abs() < 1e-9);
+    assert!((split.elbow_twist_step_deg - 60.0).abs() < 1e-9);
+    assert_eq!(split.joints.len(), 5);
+    assert_eq!(split.names.len(), 5);
+    assert_eq!(split.linear_top.len(), 19);
+    assert_eq!(split.bf_top.len(), 19);
 }

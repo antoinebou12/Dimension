@@ -243,3 +243,312 @@ pub fn promise(stretch: f64, steps: i32) -> f64 {
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(a, b)| a * b).sum()
 }
+
+/// Conjugate Residual (CR) solver for symmetric systems including **indefinite** saddle-point KKT
+/// matrices where Conjugate Gradient fails.
+///
+/// Minimizes `||b - A x||_2` monotonically at every step (Saad, Alg. 6.20).
+#[derive(Debug, Clone)]
+pub struct ConjugateResidual {
+    place: Vec<f64>,
+    rest: Vec<f64>,
+    direction: Vec<f64>,
+    ar: Vec<f64>,
+    ap: Vec<f64>,
+    r_ar: f64,
+    next_ar: Vec<f64>,
+}
+
+impl ConjugateResidual {
+    /// Creates a new Conjugate Residual solver starting at `place`.
+    #[must_use]
+    pub fn new(map: impl FnOnce(&[f64], &mut [f64]), goal: &[f64], place: Vec<f64>) -> Self {
+        let n = place.len();
+        let mut ax = vec![0.0; n];
+        map(&place, &mut ax);
+        let rest: Vec<f64> = goal.iter().zip(&ax).map(|(b, a)| b - a).collect();
+        let direction = rest.clone();
+        Self {
+            place,
+            rest,
+            direction,
+            ar: vec![0.0; n],
+            ap: vec![0.0; n],
+            r_ar: f64::NAN,
+            next_ar: vec![0.0; n],
+        }
+    }
+
+    /// Current iterate `x`.
+    #[must_use]
+    pub fn place(&self) -> &[f64] {
+        &self.place
+    }
+
+    /// Current residual norm `||b - A x||_2`.
+    #[must_use]
+    pub fn residual_norm(&self) -> f64 {
+        dot(&self.rest, &self.rest).sqrt()
+    }
+
+    /// Advances one Conjugate Residual step and returns the new residual norm.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NoBottom`] if `A p` becomes zero while the residual is still nonzero.
+    pub fn step(&mut self, mut map: impl FnMut(&[f64], &mut [f64])) -> Result<f64, NoBottom> {
+        if self.residual_norm() < 1e-15 {
+            return Ok(0.0);
+        }
+        if self.r_ar.is_nan() {
+            map(&self.rest, &mut self.ar);
+            self.ap.copy_from_slice(&self.ar);
+            self.r_ar = dot(&self.rest, &self.ar);
+        }
+        let denom = dot(&self.ap, &self.ap);
+        if !denom.is_finite() || denom <= 1e-30 {
+            return Err(NoBottom);
+        }
+        let alpha = self.r_ar / denom;
+        let n = self.place.len();
+        for i in 0..n {
+            self.place[i] += alpha * self.direction[i];
+            self.rest[i] -= alpha * self.ap[i];
+        }
+        map(&self.rest, &mut self.next_ar);
+        let next_r_ar = dot(&self.rest, &self.next_ar);
+        let beta = if self.r_ar.abs() > 1e-30 {
+            next_r_ar / self.r_ar
+        } else {
+            0.0
+        };
+        for i in 0..n {
+            self.direction[i] = self.rest[i] + beta * self.direction[i];
+            self.ap[i] = self.next_ar[i] + beta * self.ap[i];
+        }
+        self.ar.copy_from_slice(&self.next_ar);
+        self.r_ar = next_r_ar;
+        Ok(self.residual_norm())
+    }
+}
+
+/// One solver's relative residual history from [`compare_linear_solvers`].
+#[derive(Debug, Clone)]
+pub struct SolverTrace {
+    /// Solver name.
+    pub name: &'static str,
+    /// Relative residual `||r_k|| / ||r_0||` after each iteration (`k = 0..`).
+    pub residuals: Vec<f64>,
+    /// True if the solver aborted (`NoBottom`) or exceeded `1e6` relative residual.
+    pub diverged: bool,
+    /// Iterations completed before converging (`< 1e-8`) or stopping.
+    pub iters: usize,
+}
+
+/// Side-by-side comparison of Steepest Descent, CG, Jacobi PCG, and Conjugate Residual.
+#[derive(Debug, Clone)]
+pub struct SolverBenchReport {
+    /// Selected matrix class name.
+    pub kind: String,
+    /// Problem size `n`.
+    pub size: usize,
+    /// Traces for SD, CG, PCG, and CR.
+    pub traces: Vec<SolverTrace>,
+}
+
+/// Compares Steepest Descent, CG, Jacobi PCG, and Conjugate Residual on `"spd-stretched"`,
+/// `"saddle-indefinite"`, or `"poisson-1d"`.
+#[must_use]
+pub fn compare_linear_solvers(kind: &str, size: usize, max_iters: usize) -> SolverBenchReport {
+    let n = size.clamp(4, 64);
+    let iters = max_iters.clamp(4, 80);
+    let mut diag = vec![1.0; n];
+    let mut goal = vec![1.0; n];
+    let mut saddle = false;
+
+    match kind {
+        "saddle-indefinite" => {
+            saddle = true;
+            for i in 0..n {
+                diag[i] = if i < n / 2 {
+                    2.0 + (i as f64) * 0.4
+                } else {
+                    -0.3 - ((i - n / 2) as f64) * 0.1
+                };
+                goal[i] = if i.is_multiple_of(2) { 1.0 } else { -0.6 };
+            }
+        }
+        "poisson-1d" => {
+            for (i, d) in diag.iter_mut().enumerate() {
+                *d = 2.0;
+                goal[i] = if i == n / 2 { 1.0 } else { 0.1 };
+            }
+        }
+        _ => {
+            for (i, d) in diag.iter_mut().enumerate() {
+                let t = i as f64 / (n - 1).max(1) as f64;
+                *d = 1.0 + 149.0 * t * t;
+                goal[i] = ((i as f64 * 0.7).sin() + 1.2) * 0.8;
+            }
+        }
+    }
+
+    let apply = |x: &[f64], out: &mut [f64]| {
+        if saddle {
+            let half = n / 2;
+            for i in 0..n {
+                let mut s = diag[i] * x[i];
+                if i < half && i + half < n {
+                    s += 0.65 * x[i + half];
+                } else if i >= half && i - half < half {
+                    s += 0.65 * x[i - half];
+                }
+                out[i] = s;
+            }
+        } else if kind == "poisson-1d" {
+            for i in 0..n {
+                let mut s = 2.0 * x[i];
+                if i > 0 {
+                    s -= x[i - 1];
+                }
+                if i + 1 < n {
+                    s -= x[i + 1];
+                }
+                out[i] = s;
+            }
+        } else {
+            for i in 0..n {
+                out[i] = diag[i] * x[i];
+            }
+        }
+    };
+
+    let r0 = dot(&goal, &goal).sqrt().max(1e-12);
+    let tol = 1e-8;
+
+    // 1. Steepest descent
+    let mut sd_x = vec![0.0; n];
+    let mut sd_res = vec![1.0];
+    let mut sd_div = false;
+    let mut sd_it = 0usize;
+    for k in 1..=iters {
+        if steepest_step(apply, &goal, &mut sd_x).is_err() {
+            sd_div = true;
+            break;
+        }
+        let mut ax = vec![0.0; n];
+        apply(&sd_x, &mut ax);
+        let rel = goal
+            .iter()
+            .zip(&ax)
+            .map(|(b, a)| (b - a).powi(2))
+            .sum::<f64>()
+            .sqrt()
+            / r0;
+        sd_res.push(rel.min(1e6));
+        sd_it = k;
+        if rel < tol {
+            break;
+        }
+    }
+
+    // 2. Conjugate Gradient
+    let mut cg = ConjugateGradient::new(apply, &goal, vec![0.0; n]);
+    let mut cg_res = vec![1.0];
+    let mut cg_div = false;
+    let mut cg_it = 0usize;
+    for k in 1..=iters {
+        if cg.step(apply).is_err() {
+            cg_div = true;
+            break;
+        }
+        let rel = cg.error() / r0;
+        if !rel.is_finite() || rel > 1e6 {
+            cg_div = true;
+            cg_res.push(1e6);
+            break;
+        }
+        cg_res.push(rel);
+        cg_it = k;
+        if rel < tol {
+            break;
+        }
+    }
+
+    // 3. Jacobi Preconditioned CG
+    let pcg_diag: Vec<f64> = diag.iter().map(|d| d.abs().max(1e-6)).collect();
+    let mut pcg = ConjugateGradient::scaled(apply, &goal, vec![0.0; n], &pcg_diag);
+    let mut pcg_res = vec![1.0];
+    let mut pcg_div = false;
+    let mut pcg_it = 0usize;
+    for k in 1..=iters {
+        if pcg.step(apply).is_err() {
+            pcg_div = true;
+            break;
+        }
+        let rel = pcg.error() / r0;
+        if !rel.is_finite() || rel > 1e6 {
+            pcg_div = true;
+            pcg_res.push(1e6);
+            break;
+        }
+        pcg_res.push(rel);
+        pcg_it = k;
+        if rel < tol {
+            break;
+        }
+    }
+
+    // 4. Conjugate Residual (handles indefinite saddle-point systems!).
+    let mut cr = ConjugateResidual::new(apply, &goal, vec![0.0; n]);
+    let mut cr_res = vec![1.0];
+    let mut cr_div = false;
+    let mut cr_it = 0usize;
+    for k in 1..=iters {
+        match cr.step(apply) {
+            Ok(norm) => {
+                let rel = norm / r0;
+                cr_res.push(rel.min(1e6));
+                cr_it = k;
+                if rel < tol {
+                    break;
+                }
+            }
+            Err(_) => {
+                cr_div = true;
+                break;
+            }
+        }
+    }
+
+    SolverBenchReport {
+        kind: kind.to_owned(),
+        size: n,
+        traces: vec![
+            SolverTrace {
+                name: "Steepest Descent",
+                residuals: sd_res,
+                diverged: sd_div,
+                iters: sd_it,
+            },
+            SolverTrace {
+                name: "Conjugate Gradient",
+                residuals: cg_res,
+                diverged: cg_div,
+                iters: cg_it,
+            },
+            SolverTrace {
+                name: "Jacobi PCG",
+                residuals: pcg_res,
+                diverged: pcg_div,
+                iters: pcg_it,
+            },
+            SolverTrace {
+                name: "Conjugate Residual",
+                residuals: cr_res,
+                diverged: cr_div,
+                iters: cr_it,
+            },
+        ],
+    }
+}

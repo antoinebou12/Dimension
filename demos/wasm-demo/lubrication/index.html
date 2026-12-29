@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Lubrication and Stribeck curve</title>
+  <meta name="description" content="Solve the 1D Reynolds equation for a tilted-pad slider bearing and explore boundary, mixed, and hydrodynamic lubrication regimes on the Stribeck curve.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Lubrication and Stribeck curve</h1>
+  <p class="subtitle">How does a thin film of oil float a heavy steel pad? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Slider bearing</div>
+    <h2><span class="badge">1</span> Reynolds wedge pressure and live Stribeck marker</h2>
+    <p>When a flat runner slides under a slightly tilted pad, viscous oil is dragged into a narrowing wedge. Because the gap shrinks, fluid pressure builds sharply to support the load without solid-to-solid contact. Adjust inlet gap, outlet gap, viscosity, runner speed, and RMS surface roughness to move the operating point across boundary, mixed, and hydrodynamic regimes.</p>
+    <div class="demo" data-demo="lubrication"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The equation</div>
+    <h2><span class="badge">2</span> 1D incompressible Reynolds equation</h2>
+    <div class="math-box"><math display="block"><mfrac><mi>d</mi><mrow><mi>d</mi><mi>x</mi></mrow></mfrac><mrow><mo>(</mo><msup><mi>h</mi><mn>3</mn></msup><mfrac><mrow><mi>d</mi><mi>p</mi></mrow><mrow><mi>d</mi><mi>x</mi></mrow></mfrac><mo>)</mo></mrow><mo>=</mo><mn>6</mn><mi>η</mi><mi>U</mi><mfrac><mrow><mi>d</mi><mi>h</mi></mrow><mrow><mi>d</mi><mi>x</mi></mrow></mfrac></math></div>
+    <div class="formulas explained">
+      <div><code>p(0) = p(L) = 0</code></div><div>gauge pressure vanishes at both bearing edges; negative values clamp to 0 (half-Sommerfeld cavitation)</div>
+      <div><code>Lambda = h_min / sigma</code></div><div>below 1: boundary contact; 1 to 3: mixed asperity sharing; above 3: full fluid film</div>
+      <div><code>H = eta * U / p_avg</code></div><div>dimensionless Hersey number plotting the Stribeck transition from dry wear to viscous drag</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::lubrication</code> solves the tridiagonal discrete Reynolds operator with the Thomas algorithm using zero external dependencies.</p>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

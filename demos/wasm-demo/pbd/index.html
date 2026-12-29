@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Soft &amp; unified: PBD vs XPBD</title>
+  <meta name="description" content="Side-by-side hanging chains showing why classic PBD stiffens with iteration count while XPBD stays physically invariant via compliance scaling.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Soft &amp; unified: PBD vs XPBD</h1>
+  <p class="subtitle">Why does changing solver iterations ruin classic PBD stiffness? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Side-by-side chains</div>
+    <h2><span class="badge">1</span> Raise iterations and watch which chain changes</h2>
+    <p>Both chains start from the exact same horizontal rest pose and run under identical gravity and time step <code>dt</code>. Sweep <strong>Iterations</strong> from 2 to 20: classic Position-Based Dynamics (PBD) applies raw stiffness <code>k</code> on every pass, so doubling iterations artificially makes the chain stiffer. Extended PBD (XPBD) accumulates a Lagrange multiplier <code>lambda</code> with scaled compliance <code>alpha / dt^2</code> so the physical sag stays consistent.</p>
+    <div class="demo" data-demo="pbd"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The update</div>
+    <h2><span class="badge">2</span> One extra multiplier makes stiffness physical</h2>
+    <div class="math-box"><math display="block"><mover><mi>α</mi><mo>~</mo></mover><mo>=</mo><mfrac><mi>α</mi><mrow><mi>Δ</mi><msup><mi>t</mi><mn>2</mn></msup></mrow></mfrac><mo>,</mo><mspace width="1.2em"/><mi>Δ</mi><mi>λ</mi><mo>=</mo><mfrac><mrow><mo>−</mo><mi>C</mi><mrow><mo>(</mo><mi>x</mi><mo>)</mo></mrow><mo>−</mo><mover><mi>α</mi><mo>~</mo></mover><mi>λ</mi></mrow><mrow><mo>∑</mo><msub><mi>w</mi><mi>i</mi></msub><mo>+</mo><mover><mi>α</mi><mo>~</mo></mover></mrow></mfrac></math></div>
+    <div class="formulas explained">
+      <div><code>PBD: dx = k * C / sum(w)</code></div><div>repeating the projection compounds stiffness as <code>1 - (1 - k)^N</code></div>
+      <div><code>XPBD: lambda += dlambda</code></div><div>tracks total applied impulse across iterations so extra passes converge to the exact same elastic equilibrium</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::pbd</code> implements <code>PbdComparison</code> in zero-dependency Rust. Compare with <a href="../vbd/">Vertex block descent</a> and <a href="../soft/">Soft bodies</a>.</p>
+    <ul class="sources">
+      <li>M. Macklin, M. Muller, N. Chentanez, <cite>XPBD: Position-Based Simulation of Compliant Constrained Dynamics</cite>, MIG 2016</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

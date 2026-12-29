@@ -16,6 +16,7 @@ pub mod methods;
 pub mod mpm;
 pub mod mpm3;
 pub mod particle_fluid;
+pub mod pbd;
 pub mod rod;
 pub mod rope;
 pub mod shallow_water;

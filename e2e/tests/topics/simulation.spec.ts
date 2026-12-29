@@ -27,6 +27,7 @@ demos({
   'skinning-point': 'skinning',
   'skinning-flesh': 'skinning',
   'skinning-methods': 'skinning',
+  'skinning-skeleton': 'skinning',
   methods: 'simulation-methods',
   'methods-energy': 'simulation-methods',
   'methods-meet': 'simulation-methods',
@@ -294,6 +295,13 @@ test('skinning-methods: SBS preserves twist and bulge-free DQS reduces outer elb
   const dqsBulge = number(await read('dqs').textContent());
   const bfBulge = number(await read('bf').textContent());
   expect(bfBulge).toBeLessThanOrEqual(dqsBulge);
+});
+
+test('skinning-skeleton: twist driver bone cuts elbow twist jump in half', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'skinning', 'skinning-skeleton');
+  await expect(read('twistStep')).toContainText('60.0 deg');
+  await set(demo.getByLabel('Twist driver share'), '0');
+  await expect(read('twistStep')).toContainText('120.0 deg');
 });
 
 test('methods: only the two methods with the force of now explode', async ({ page }) => {

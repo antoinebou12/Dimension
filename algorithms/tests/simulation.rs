@@ -20,6 +20,7 @@ mod simulation {
     mod mpm;
     mod mpm3;
     mod particle_fluid;
+    mod pbd;
     mod rod;
     mod rope;
     mod shallow_water;

@@ -1,10 +1,11 @@
 //! Bindings of `algorithms::optimization::conjugate_gradient` for the page about it.
 
 use algorithms::optimization::conjugate_gradient::{
-    ConjugateGradient, Step, leftover, promise, steepest_step,
+    ConjugateGradient, Step, compare_linear_solvers, leftover, promise, steepest_step,
 };
 use algorithms::statistic::Pcg32;
 use algorithms::statistic::distributions::normal;
+use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
 
 /// Two searches in the bowl `½ x · A x − b · x` with two unknowns. `table` is `A`, row by row.
@@ -121,6 +122,38 @@ impl CurvatureLab {
             .map(|c| leftover(&self.steps, *c))
             .collect()
     }
+}
+
+/// Compares Steepest Descent, CG, Jacobi PCG, and Conjugate Residual and returns JSON.
+#[wasm_bindgen(js_name = linearSolversCompareJson)]
+#[must_use]
+pub fn linear_solvers_compare_json(kind: &str, size: usize, max_iters: usize) -> String {
+    let report = compare_linear_solvers(kind, size, max_iters);
+    let mut out = String::with_capacity(4096);
+    let _ = write!(
+        out,
+        "{{\"kind\":\"{}\",\"size\":{},\"traces\":[",
+        report.kind, report.size
+    );
+    for (ti, t) in report.traces.iter().enumerate() {
+        if ti > 0 {
+            out.push(',');
+        }
+        let _ = write!(
+            out,
+            "{{\"name\":\"{}\",\"diverged\":{},\"iters\":{},\"residuals\":[",
+            t.name, t.diverged, t.iters
+        );
+        for (i, r) in t.residuals.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{r:.4e}");
+        }
+        out.push_str("]}");
+    }
+    out.push_str("]}");
+    out
 }
 
 #[cfg(test)]

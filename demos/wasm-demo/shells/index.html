@@ -43,7 +43,12 @@
       <li style="--in: 0"><code>speed += force / mass · time</code><span></span></li>
       <li style="--in: 0"><code>place += speed · time</code><span>less than sound needs for one triangle</span></li>
     </ol>
-    <p>When the angles at rest can change too, the sheet stays bent. This one more line makes <a href="../metal/">metal</a> out of it.</p>
+    <p>When the angles at rest can change too, the sheet stays bent. This one more line makes <a href="../metal/">plasticity</a> out of it.</p>
+    <div class="formulas explained">
+      <div><code>E_stretch ~ t * E * eps^2</code></div><div>in-plane membrane energy grows linearly with thickness <code>t</code></div>
+      <div><code>E_bend ~ (t^3 * E / 12) * theta^2</code></div><div>hinge bending rigidity grows as <code>t^3</code>, which is why halving thickness makes a shell 8x easier to fold</div>
+      <div><code>c = sqrt(E / rho)</code></div><div>in-plane wave speed sets the explicit substep stability limit <code>dt &lt; h / c</code></div>
+    </div>
   </section>
 
   <section id="fold" class="section graph-section">

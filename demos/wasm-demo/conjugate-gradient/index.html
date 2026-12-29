@@ -34,9 +34,16 @@
     <p>This is also why people change the bowl before they start. A <dfn>preconditioner</dfn> is a cheap guess of the shape that pushes the curvatures together. The simplest one divides each unknown by its own curvature.</p>
   </section>
 
+  <section id="residual" class="section graph-section">
+    <div class="section-title">Indefinite systems</div>
+    <h2><span class="badge">3</span> Conjugate Residual (CR) vs CG, Jacobi PCG and SD</h2>
+    <p>Classic Conjugate Gradient requires a symmetric <em>positive-definite</em> matrix. Saddle-point KKT systems in constrained physics have negative eigenvalues, so CG hits negative curvature and aborts. <strong>Conjugate Residual (CR)</strong> minimizes the Euclidean residual <code>||b - A x||_2</code> monotonically and solves symmetric indefinite systems cleanly. Click <strong>Export JSON</strong> to download the exact residual traces.</p>
+    <div class="demo" data-demo="conjugate-residual"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> The whole algorithm</h2>
+    <h2><span class="badge">4</span> The whole algorithm</h2>
     <p>The bowl is ½ <var>x</var>·<var>Ax</var> − <var>b</var>·<var>x</var>. At its bottom, the slope is zero, and that means <var>Ax</var> = <var>b</var>. So finding the bottom and solving the equations is the same thing. The matrix <var>A</var> must be symmetric, and the bowl must curve upwards in each direction.</p>
     <p>Start with <var>r</var> = <var>b</var> − <var>Ax</var>, which points straight downhill, and with <var>d</var> = <var>r</var>. Then repeat:</p>
     <div class="math-box"><math display="block"><msub><mi>α</mi><mi>k</mi></msub><mo>=</mo><mfrac><mrow><msubsup><mi mathvariant="bold">r</mi><mi>k</mi><mo>⊤</mo></msubsup><msub><mi mathvariant="bold">r</mi><mi>k</mi></msub></mrow><mrow><msubsup><mi mathvariant="bold">d</mi><mi>k</mi><mo>⊤</mo></msubsup><mi mathvariant="bold">A</mi><msub><mi mathvariant="bold">d</mi><mi>k</mi></msub></mrow></mfrac><mo>,</mo><mspace width="1.2em"/><msub><mi mathvariant="bold">x</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi mathvariant="bold">x</mi><mi>k</mi></msub><mo>+</mo><msub><mi>α</mi><mi>k</mi></msub><msub><mi mathvariant="bold">d</mi><mi>k</mi></msub><mo>,</mo><mspace width="1.2em"/><msub><mi mathvariant="bold">r</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi mathvariant="bold">r</mi><mi>k</mi></msub><mo>−</mo><msub><mi>α</mi><mi>k</mi></msub><mi mathvariant="bold">A</mi><msub><mi mathvariant="bold">d</mi><mi>k</mi></msub></math></div>

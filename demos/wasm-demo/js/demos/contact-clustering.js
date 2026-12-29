@@ -41,6 +41,7 @@ export function mount(root, { clusterContactsJson }) {
   const bar = controls(right);
   const dist = bar.slider("Max distance", { min: 20, max: 200, step: 5, value: 65, format: (v) => (v / 100).toFixed(2) + " m" }, () => update());
   const angle = bar.slider("Max normal angle", { min: 10, max: 140, step: 5, value: 30, format: (v) => `${v} deg` }, () => update());
+  const showObject = bar.toggle("Show object", true, () => draw());
   const showNormals = bar.toggle("Show normals", true, () => draw());
 
   const view = new View(canvas, { flat: true });
@@ -90,6 +91,65 @@ export function mount(root, { clusterContactsJson }) {
       c.moveTo(d[0], d[1]); c.lineTo(e[0], e[1]);
     }
     c.stroke();
+
+    // Optional translucent 3D contacting body silhouette so patches can be inspected with or without occlusion.
+    if (showObject.checked) {
+      const boxFaces = (x0, x1, y0, y1, z0, z1, fill, stroke) => {
+        const faces = [
+          [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+          [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
+          [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]],
+          [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+          [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
+          [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]],
+        ];
+        faces.forEach((quad) => {
+          const pts = quad.map((q) => proj(q, yaw, pitch, scale, cx, cy));
+          c.beginPath();
+          pts.forEach((p, i) => (i === 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])));
+          c.closePath();
+          c.fillStyle = fill;
+          c.fill();
+          c.strokeStyle = stroke;
+          c.lineWidth = 1.1;
+          c.stroke();
+        });
+      };
+      if (pick.value === "curved-roller") {
+        // Wireframe cylinder silhouette resting on the roller line.
+        const segs = 16;
+        const r = 0.52;
+        const rings = [-0.85, 0.85].map((z) =>
+          Array.from({ length: segs }, (_, i) => {
+            const a = (i / segs) * Math.PI * 2;
+            return proj([Math.cos(a) * r, 0.08 + Math.sin(a) * r, z], yaw, pitch, scale, cx, cy);
+          }),
+        );
+        c.fillStyle = "rgba(100, 116, 139, 0.14)";
+        c.strokeStyle = "rgba(71, 85, 105, 0.5)";
+        c.lineWidth = 1.1;
+        rings.forEach((ring) => {
+          c.beginPath();
+          ring.forEach((p, i) => (i === 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])));
+          c.closePath();
+          c.fill();
+          c.stroke();
+        });
+        c.beginPath();
+        for (let i = 0; i < segs; i += 2) {
+          c.moveTo(rings[0][i][0], rings[0][i][1]);
+          c.lineTo(rings[1][i][0], rings[1][i][1]);
+        }
+        c.stroke();
+      } else if (pick.value === "corner-wedge") {
+        boxFaces(-0.75, 0.75, -0.45, 0.45, -0.55, 0.55, "rgba(100, 116, 139, 0.13)", "rgba(71, 85, 105, 0.45)");
+      } else if (pick.value === "box-on-ramp") {
+        boxFaces(-0.85, 0.85, -0.35, 0.55, -0.65, 0.65, "rgba(100, 116, 139, 0.13)", "rgba(71, 85, 105, 0.45)");
+      } else {
+        boxFaces(-1.0, 0.05, -0.5, 0.35, -0.7, 0.7, "rgba(100, 116, 139, 0.14)", "rgba(71, 85, 105, 0.48)");
+        boxFaces(0.05, 1.0, -0.5, 0.05, -0.7, 0.7, "rgba(100, 116, 139, 0.14)", "rgba(71, 85, 105, 0.48)");
+      }
+    }
 
     // Draw patch rectangles and member contacts.
     const memberPatch = new Array(data.contacts.length).fill(0);

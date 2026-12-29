@@ -79,9 +79,16 @@
     <div class="demo" data-demo="skinning-methods"></div>
   </section>
 
+  <section id="skeleton" class="section graph-section">
+    <div class="section-title">Game-engine rig</div>
+    <h2><span class="badge">6</span> Unreal-style hierarchy and twist driver bone</h2>
+    <p>Real rigs like Unreal Engine's <strong>Control Rig</strong> evaluate a hierarchical chain of bones via forward kinematics (<code>world[i] = local[i] * world[parent]</code>) and precompute inverse bind poses (<code>palette[i] = inv_bind[i] * world[i]</code>). A PoseDriver splits wrist roll onto a helper <code>UpperTwist</code> bone so the elbow never twists 120 degrees across one joint.</p>
+    <div class="demo" data-demo="skinning-skeleton"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">Compare</div>
-    <h2><span class="badge">6</span> Which one for what?</h2>
+    <h2><span class="badge">7</span> Which one for what?</h2>
     <div class="scroll-x">
       <table class="rows">
         <thead><tr><th>Way</th><th>Good</th><th>Bad</th><th>Used for</th></tr></thead>
@@ -98,7 +105,7 @@
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">7</span> Good to know</h2>
+    <h2><span class="badge">8</span> Good to know</h2>
     <div class="columns">
       <div>
         <h3>Where the shares come from</h3>
