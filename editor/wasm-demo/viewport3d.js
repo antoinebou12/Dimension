@@ -1,6 +1,9 @@
-// Real-time WebGL2 renderer with 24-bit hardware depth buffer, polygon offset to eliminate
-// z-fighting between ground, grid, solids, and tetrahedral wireframes, plus a crisp transparent
-// 2D overlay canvas for axes, spring coils, velocity arrows, selection rings, and the Cut laser.
+// Real-time switchable WebGPU / WebGL2 renderer with 24-bit hardware depth buffer,
+// procedural bump/albedo textures generated in Rust, polygon offset to prevent z-fighting,
+// plus a crisp 2D overlay canvas for axes, lights, cameras, contact clusters, simulation
+// islands, spring coils, velocity arrows, URDF robot paths, 2D drag tethers, and the Cut laser.
+
+import { WebGpuBackend } from "./webgpu_backend.js";
 
 const UNIT_CUBE_VERTS = [
   [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
@@ -165,25 +168,54 @@ uniform vec3 u_eye;
 uniform float u_ambient;
 uniform int u_mode;
 uniform float u_alpha;
+uniform float u_bump_strength;
+uniform sampler2D u_albedo_tex;
+uniform sampler2D u_bump_tex;
+uniform int u_extra_light_count;
+uniform vec4 u_extra_light_pos[4];
+uniform vec3 u_extra_light_col[4];
 out vec4 o_color;
 void main() {
   vec3 n = normalize(v_norm);
   if (!gl_FrontFacing) n = -n;
+
+  vec3 an = abs(n);
+  vec2 uv = (an.y >= an.x && an.y >= an.z) ? v_pos.xz * 0.45
+          : (an.x >= an.z) ? v_pos.zy * 0.45 : v_pos.xy * 0.45;
+  vec3 texA = texture(u_albedo_tex, uv).rgb;
+  vec3 bumpN = texture(u_bump_tex, uv).xyz * 2.0 - 1.0;
+  vec3 refUp = abs(n.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+  vec3 t = normalize(cross(refUp, n));
+  vec3 b = cross(n, t);
+  float bs = u_bump_strength * 0.34;
+  n = normalize(n + t * (bumpN.x * bs) + b * (bumpN.y * bs));
+
   if (u_mode == 3) {
     o_color = vec4(n * 0.5 + 0.5, u_alpha);
     return;
   }
-  float ndl = max(dot(n, normalize(u_light)), 0.0);
+  vec3 base = v_col * mix(vec3(1.0), texA, clamp(u_bump_strength * 0.72, 0.0, 0.85));
+  vec3 ldir = normalize(u_light);
+  float ndl = max(dot(n, ldir), 0.0);
   vec3 viewDir = normalize(u_eye - v_pos);
-  vec3 halfVec = normalize(normalize(u_light) + viewDir);
-  float spec = pow(max(dot(n, halfVec), 0.0), 40.0) * 0.22;
+  vec3 halfVec = normalize(ldir + viewDir);
+  float spec = pow(max(dot(n, halfVec), 0.0), 38.0) * 0.24;
   float hemi = 0.72 + 0.28 * (0.5 + 0.5 * n.y);
   float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.14;
   vec3 col;
   if (u_mode == 1) {
-    col = v_col * (0.42 + 0.62 * ndl);
+    col = base * (0.42 + 0.62 * ndl);
   } else {
-    col = v_col * (u_ambient * hemi + (1.0 - u_ambient) * ndl * 0.92) + vec3(spec + rim);
+    col = base * (u_ambient * hemi + (1.0 - u_ambient) * ndl * 0.92) + vec3(spec + rim);
+    for (int i = 0; i < 4; i++) {
+      if (i >= u_extra_light_count) break;
+      vec3 toL = u_extra_light_pos[i].xyz - v_pos;
+      float d = max(length(toL), 0.1);
+      float range = max(u_extra_light_pos[i].w, 1.0);
+      float att = clamp(1.0 - d / range, 0.0, 1.0);
+      float pDiff = max(dot(n, toL / d), 0.0) * att * att * 0.65;
+      col += base * u_extra_light_col[i] * pDiff;
+    }
   }
   o_color = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }`;
@@ -231,14 +263,25 @@ function compileProgram(gl, vsSrc, fsSrc) {
 }
 
 export class Viewport3D {
-  constructor(canvas, overlayCanvas, { onSelect, onCut } = {}) {
+  constructor(canvas, webgpuCanvas, overlayCanvas, callbacks = {}) {
     this.canvas = canvas;
+    this.webgpuCanvas = webgpuCanvas;
     this.overlay = overlayCanvas;
     this.octx = overlayCanvas.getContext("2d");
-    this.onSelect = onSelect;
-    this.onCut = onCut;
+    this.onSelect = callbacks.onSelect;
+    this.onCut = callbacks.onCut;
+    this.onDragStart = callbacks.onDragStart;
+    this.onDragMove = callbacks.onDragMove;
+    this.onDragEnd = callbacks.onDragEnd;
+    this.onAddWaypoint = callbacks.onAddWaypoint;
+    this.onBackendChange = callbacks.onBackendChange;
+
     this.mode = "3d";
     this.tool = "select";
+    this.backendPreference = "auto";
+    this.gpu = null;
+    this.gpuTried = false;
+    this.activeTextureKind = "";
     this.camera = { yaw: 0.54, pitch: 0.36, distance: 8.6, target: [0.0, 1.1, 0.0] };
     this.ortho = { cx: 0.0, cy: 1.6, zoom: 82 };
     this.meshCache = new Map();
@@ -268,6 +311,22 @@ export class Viewport3D {
     this.resize();
   }
 
+  async setBackendPreference(pref) {
+    this.backendPreference = pref || "auto";
+    if ((this.backendPreference === "auto" || this.backendPreference === "webgpu") && !this.gpuTried && this.webgpuCanvas) {
+      this.gpuTried = true;
+      const backend = await WebGpuBackend.tryCreate(this.webgpuCanvas);
+      if (backend) {
+        this.gpu = backend;
+        this.activeTextureKind = "";
+      }
+    }
+    const useGpu = this.gpu && this.backendPreference !== "webgl2" && this.mode === "3d";
+    if (this.webgpuCanvas) this.webgpuCanvas.hidden = !useGpu;
+    this.backendName = useGpu ? "WebGPU" : (this.gl ? "WebGL2" : "Canvas 2D");
+    this.onBackendChange?.(this.backendName, Boolean(this.gpu));
+  }
+
   initGl(gl) {
     this.triProg = compileProgram(gl, TRI_VS, TRI_FS);
     this.triLoc = {
@@ -277,6 +336,12 @@ export class Viewport3D {
       ambient: gl.getUniformLocation(this.triProg, "u_ambient"),
       mode: gl.getUniformLocation(this.triProg, "u_mode"),
       alpha: gl.getUniformLocation(this.triProg, "u_alpha"),
+      bumpStrength: gl.getUniformLocation(this.triProg, "u_bump_strength"),
+      albedoTex: gl.getUniformLocation(this.triProg, "u_albedo_tex"),
+      bumpTex: gl.getUniformLocation(this.triProg, "u_bump_tex"),
+      extraCount: gl.getUniformLocation(this.triProg, "u_extra_light_count"),
+      extraPos: gl.getUniformLocation(this.triProg, "u_extra_light_pos"),
+      extraCol: gl.getUniformLocation(this.triProg, "u_extra_light_col"),
     };
     this.triVao = gl.createVertexArray();
     this.triBuf = gl.createBuffer();
@@ -289,6 +354,10 @@ export class Viewport3D {
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, triStride, 12);
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 3, gl.FLOAT, false, triStride, 24);
+
+    // Default 2x2 procedural texture handles.
+    this.glAlbedoTex = this.createGlTex(gl, 2, new Uint8Array(16).fill(255));
+    this.glBumpTex = this.createGlTex(gl, 2, new Uint8Array([128, 128, 255, 128, 128, 128, 255, 128, 128, 128, 255, 128, 128, 128, 255, 128]));
 
     this.lineProg = compileProgram(gl, LINE_VS, LINE_FS);
     this.lineLoc = {
@@ -307,6 +376,32 @@ export class Viewport3D {
     gl.bindVertexArray(null);
   }
 
+  createGlTex(gl, size, bytes) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    return tex;
+  }
+
+  syncProceduralTexture(kind, albedoBytes, bumpBytes, size) {
+    if (!kind || kind === this.activeTextureKind) return;
+    this.activeTextureKind = kind;
+    if (this.gl) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, this.glAlbedoTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, albedoBytes);
+      gl.bindTexture(gl.TEXTURE_2D, this.glBumpTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, bumpBytes);
+    }
+    if (this.gpu) {
+      this.gpu.uploadProceduralMaps(albedoBytes, bumpBytes, size);
+    }
+  }
+
   resize() {
     const rect = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -314,29 +409,24 @@ export class Viewport3D {
     const h = Math.max(120, Math.round(rect.height || 560));
     const pw = Math.round(w * dpr);
     const ph = Math.round(h * dpr);
-    if (this.canvas.width !== pw || this.canvas.height !== ph) {
-      this.canvas.width = pw;
-      this.canvas.height = ph;
-    }
-    if (this.overlay.width !== pw || this.overlay.height !== ph) {
-      this.overlay.width = pw;
-      this.overlay.height = ph;
+    for (const c of [this.canvas, this.webgpuCanvas, this.overlay]) {
+      if (c && (c.width !== pw || c.height !== ph)) {
+        c.width = pw;
+        c.height = ph;
+      }
     }
     this.width = w;
     this.height = h;
     this.octx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.gl) this.gl.viewport(0, 0, pw, ph);
     if (this.ctx2d) this.ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.pw = pw;
+    this.ph = ph;
   }
 
   basis() {
     if (this.mode === "2d") {
-      return {
-        eye: [this.ortho.cx, this.ortho.cy, 12],
-        forward: [0, 0, -1],
-        right: [1, 0, 0],
-        up: [0, 1, 0],
-      };
+      return { eye: [this.ortho.cx, this.ortho.cy, 12], forward: [0, 0, -1], right: [1, 0, 0], up: [0, 1, 0] };
     }
     const { yaw, pitch, distance, target } = this.camera;
     const cp = Math.cos(pitch);
@@ -399,87 +489,119 @@ export class Viewport3D {
 
   bindInput() {
     let dragging = false;
+    let bodyGrabbed = false;
     let moved = false;
     let lastX = 0;
     let lastY = 0;
     let panMode = false;
 
-    this.canvas.addEventListener("pointerdown", (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
-      dragging = true;
-      moved = false;
-      panMode = e.shiftKey || e.button === 2;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      this.canvas.setPointerCapture?.(e.pointerId);
-      if (this.tool === "cut") {
-        this.cutLine = { x0: px, y0: py, x1: px, y1: py };
-      }
-    });
+    const attach = (target) => {
+      if (!target) return;
+      target.addEventListener("pointerdown", (e) => {
+        const rect = target.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        dragging = true;
+        bodyGrabbed = false;
+        moved = false;
+        panMode = e.shiftKey || e.button === 2;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        target.setPointerCapture?.(e.pointerId);
 
-    this.canvas.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      const rect = this.canvas.getBoundingClientRect();
-      if (this.tool === "cut" && this.cutLine) {
-        this.cutLine.x1 = e.clientX - rect.left;
-        this.cutLine.y1 = e.clientY - rect.top;
-        moved = true;
-        return;
-      }
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      if (this.mode === "2d") {
-        this.ortho.cx -= dx / this.ortho.zoom;
-        this.ortho.cy += dy / this.ortho.zoom;
-      } else if (panMode) {
-        const cam = this.basis();
-        const scale = this.camera.distance * 0.0014;
-        for (let k = 0; k < 3; k++) {
-          this.camera.target[k] -= cam.right[k] * dx * scale - cam.up[k] * dy * scale;
+        if (this.tool === "cut") {
+          this.cutLine = { x0: px, y0: py, x1: px, y1: py };
+        } else if (this.tool === "path") {
+          const wp = this.screenToWorldPlane(px, py);
+          this.onAddWaypoint?.(wp);
+        } else if (this.tool === "drag") {
+          const wp = this.screenToWorldPlane(px, py);
+          bodyGrabbed = Boolean(this.onDragStart?.(wp[0], wp[1]));
         }
-      } else {
-        this.camera.yaw -= dx * 0.007;
-        this.camera.pitch = Math.max(-1.42, Math.min(1.42, this.camera.pitch + dy * 0.007));
-      }
-    });
+      });
 
-    const finish = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      if (this.tool === "cut" && this.cutLine) {
-        const line = this.cutLine;
+      target.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const rect = target.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        if (this.tool === "cut" && this.cutLine) {
+          this.cutLine.x1 = px;
+          this.cutLine.y1 = py;
+          moved = true;
+          return;
+        }
+        if (bodyGrabbed) {
+          const wp = this.screenToWorldPlane(px, py);
+          this.onDragMove?.(wp[0], wp[1]);
+          moved = true;
+          return;
+        }
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        if (this.mode === "2d") {
+          this.ortho.cx -= dx / this.ortho.zoom;
+          this.ortho.cy += dy / this.ortho.zoom;
+        } else if (panMode) {
+          const cam = this.basis();
+          const scale = this.camera.distance * 0.0014;
+          for (let k = 0; k < 3; k++) {
+            this.camera.target[k] -= cam.right[k] * dx * scale - cam.up[k] * dy * scale;
+          }
+        } else {
+          this.camera.yaw -= dx * 0.007;
+          this.camera.pitch = Math.max(-1.42, Math.min(1.42, this.camera.pitch + dy * 0.007));
+        }
+      });
+
+      const finish = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        if (bodyGrabbed) {
+          bodyGrabbed = false;
+          this.onDragEnd?.();
+          return;
+        }
+        if (this.tool === "cut" && this.cutLine) {
+          const line = this.cutLine;
+          this.cutLine = null;
+          if (Math.hypot(line.x1 - line.x0, line.y1 - line.y0) > 12) {
+            const p0 = this.screenToWorldPlane(line.x0, line.y0);
+            const p1 = this.screenToWorldPlane(line.x1, line.y1);
+            const dir = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+            const normal = normalize(cross(dir, this.basis().forward));
+            this.onCut?.([(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5], normal);
+          }
+          return;
+        }
+        if (!moved && this.tool !== "path") {
+          const rect = target.getBoundingClientRect();
+          const hit = this.pick(e.clientX - rect.left, e.clientY - rect.top);
+          if (hit !== null) this.onSelect?.(hit);
+        }
+      };
+      target.addEventListener("pointerup", finish);
+      target.addEventListener("pointercancel", () => {
+        dragging = false;
+        if (bodyGrabbed) { bodyGrabbed = false; this.onDragEnd?.(); }
         this.cutLine = null;
-        if (Math.hypot(line.x1 - line.x0, line.y1 - line.y0) > 12) {
-          const p0 = this.screenToWorldPlane(line.x0, line.y0);
-          const p1 = this.screenToWorldPlane(line.x1, line.y1);
-          const dir = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-          const normal = normalize(cross(dir, this.basis().forward));
-          this.onCut?.([(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5], normal);
+      });
+      target.addEventListener("contextmenu", (e) => e.preventDefault());
+      target.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        if (this.mode === "2d") {
+          this.ortho.zoom = Math.max(24, Math.min(260, this.ortho.zoom * Math.exp(-e.deltaY * 0.0014)));
+        } else {
+          this.camera.distance = Math.max(1.8, Math.min(26, this.camera.distance * Math.exp(e.deltaY * 0.0012)));
         }
-        return;
-      }
-      if (!moved) {
-        const rect = this.canvas.getBoundingClientRect();
-        const hit = this.pick(e.clientX - rect.left, e.clientY - rect.top);
-        if (hit !== null) this.onSelect?.(hit);
-      }
+      }, { passive: false });
     };
-    this.canvas.addEventListener("pointerup", finish);
-    this.canvas.addEventListener("pointercancel", () => { dragging = false; this.cutLine = null; });
-    this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    this.canvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      if (this.mode === "2d") {
-        this.ortho.zoom = Math.max(24, Math.min(260, this.ortho.zoom * Math.exp(-e.deltaY * 0.0014)));
-      } else {
-        this.camera.distance = Math.max(1.8, Math.min(26, this.camera.distance * Math.exp(e.deltaY * 0.0012)));
-      }
-    }, { passive: false });
+
+    attach(this.canvas);
+    attach(this.webgpuCanvas);
   }
 
   pick(px, py) {
@@ -547,45 +669,9 @@ export class Viewport3D {
     }
   }
 
-  render(editor, bodyState, renderCfg, selectedId, extra = {}) {
-    this.resize();
-    const dark = document.documentElement.getAttribute("data-theme") === "dark";
-    const bgHex = dark ? "#141a24" : (renderCfg.background || "#eaf0f7");
-    const bg = hexToRgb(bgHex, dark ? [0.08, 0.1, 0.14] : [0.92, 0.94, 0.97]);
-    const cam = this.basis();
-    const aspect = this.width / Math.max(1, this.height);
-    const vp = this.mode === "2d"
-      ? null
-      : mulMat4(makePerspective(Math.PI / 4, aspect, 0.15, 140.0), makeLookAt(cam.eye, this.camera.target, [0, 1, 0]));
-    this.lastVp = vp;
-
-    if (this.gl && this.mode === "3d") {
-      this.renderGl(this.gl, editor, bodyState, renderCfg, selectedId, extra, cam, vp, bg, dark);
-    } else {
-      this.renderOverlayOnly2d(editor, bodyState, renderCfg, selectedId, extra, bgHex, dark);
-      return;
-    }
-
-    this.drawOverlay(bodyState, renderCfg, selectedId, extra, vp, dark);
-  }
-
-  renderGl(gl, editor, bodyState, renderCfg, selectedId, extra, cam, vp, bg, dark) {
-    gl.clearColor(bg[0], bg[1], bg[2], 1.0);
-    gl.clearDepth(1.0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-
-    const az = ((renderCfg.light_azimuth_deg ?? 42) * Math.PI) / 180;
-    const el = ((renderCfg.light_elevation_deg ?? 56) * Math.PI) / 180;
-    const lightDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
-    const ambient = renderCfg.ambient ?? 0.36;
+  buildGeometry(editor, bodyState, renderCfg, selectedId, extra, vp, dark) {
     const algo = renderCfg.algorithm || "shaded";
     const showTets = Boolean(renderCfg.show_tets || algo === "tet-wireframe");
-    const modeInt = algo === "normals" ? 3 : algo === "flat" ? 1 : 0;
-
     const floorVerts = [];
     const gridLines = [];
     const solidVerts = [];
@@ -595,9 +681,8 @@ export class Viewport3D {
     const pickItems = [];
     const stride = 19;
 
-    // Ground slab at y = -0.004 with grid lines at y = +0.003 so they never z-fight.
     const floorSize = 22;
-    const fc = dark ? [0.13, 0.17, 0.23] : [0.89, 0.92, 0.96];
+    const fc = dark ? [0.13, 0.17, 0.25] : [0.87, 0.91, 0.96];
     floorVerts.push(
       -floorSize, -0.004, -floorSize, 0, 1, 0, fc[0], fc[1], fc[2],
       -floorSize, -0.004, floorSize, 0, 1, 0, fc[0], fc[1], fc[2],
@@ -608,8 +693,8 @@ export class Viewport3D {
     );
 
     if (renderCfg.show_grid !== false) {
-      const gc = dark ? [0.24, 0.3, 0.4] : [0.72, 0.78, 0.86];
-      const major = dark ? [0.34, 0.42, 0.55] : [0.58, 0.65, 0.76];
+      const gc = dark ? [0.24, 0.31, 0.44] : [0.7, 0.77, 0.86];
+      const major = dark ? [0.39, 0.47, 0.65] : [0.54, 0.62, 0.75];
       for (let g = -10; g <= 10; g++) {
         const col = g === 0 ? major : gc;
         gridLines.push(g, 0.003, -10, col[0], col[1], col[2], g, 0.003, 10, col[0], col[1], col[2]);
@@ -617,7 +702,6 @@ export class Viewport3D {
       }
     }
 
-    // Rigid bodies
     for (let i = 0; i + stride - 1 < bodyState.length; i += stride) {
       const id = bodyState[i];
       const kind = bodyState[i + 1];
@@ -639,7 +723,8 @@ export class Viewport3D {
 
       const isSel = id === selectedId;
       const rgb = algo === "contacts" ? (sleeping ? [0.46, 0.56, 0.72] : [0.96, 0.45, 0.36]) : baseRgb;
-      const edgeCol = isSel ? [0.98, 0.62, 0.14] : (algo === "wireframe" ? rgb : null);
+      // Only outline crisp box edges when selected so curved/voxel meshes stay clean.
+      const edgeCol = algo === "wireframe" ? rgb : (isSel && kind === 1 ? [0.98, 0.62, 0.14] : null);
 
       let mesh;
       let scale = [1, 1, 1];
@@ -648,11 +733,9 @@ export class Viewport3D {
       else if (kind === 3) { mesh = CYL_MESH; scale = [a, 2 * (a + b), a]; }
       else if (kind === 4) { mesh = CYL_MESH; scale = [a, b, a]; }
       else { mesh = this.getMesh(editor, id); }
-
       this.pushMesh(solidVerts, wireVerts, mesh, pos, q, scale, rgb, edgeCol);
     }
 
-    // Fluid water particles
     const water = extra.waterParticles || [];
     for (let i = 0; i + 3 < water.length; i += 4) {
       const p = [water[i], water[i + 1], water[i + 2]];
@@ -660,7 +743,6 @@ export class Viewport3D {
       this.pushMesh(solidVerts, wireVerts, LOW_SPHERE_MESH, p, [1, 0, 0, 0], [r, r, r], [0.16, 0.68, 0.97], null);
     }
 
-    // Soft bodies (deformable thin sheets & tetrahedralized meshes)
     const soft = extra.softSurfaces || [];
     for (let i = 0; i + 11 < soft.length; i += 12) {
       const p0 = [soft[i], soft[i + 1], soft[i + 2]];
@@ -682,19 +764,102 @@ export class Viewport3D {
       }
     }
 
-    // Tetrahedral wireframe edges
     if (showTets && extra.tetEdges?.length) {
       const te = extra.tetEdges;
       const tc = dark ? [0.99, 0.85, 0.36] : [0.08, 0.2, 0.42];
       for (let i = 0; i + 5 < te.length; i += 6) {
-        tetVerts.push(
-          te[i], te[i + 1], te[i + 2], tc[0], tc[1], tc[2],
-          te[i + 3], te[i + 4], te[i + 5], tc[0], tc[1], tc[2],
-        );
+        tetVerts.push(te[i], te[i + 1], te[i + 2], tc[0], tc[1], tc[2], te[i + 3], te[i + 4], te[i + 5], tc[0], tc[1], tc[2]);
       }
     }
 
-    const drawTris = (arr, alpha, offsetFill, modeOverride) => {
+    return { floorVerts, gridLines, solidVerts, softVerts, wireVerts, tetVerts, pickItems };
+  }
+
+  render(editor, bodyState, renderCfg, selectedId, extra = {}) {
+    this.resize();
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    const bgHex = dark ? "#11162a" : (renderCfg.background || "#eaf0f9");
+    const bg = hexToRgb(bgHex, dark ? [0.07, 0.09, 0.16] : [0.92, 0.94, 0.98]);
+    const cam = this.basis();
+    const aspect = this.width / Math.max(1, this.height);
+    const vp = this.mode === "2d"
+      ? null
+      : mulMat4(makePerspective(Math.PI / 4, aspect, 0.15, 140.0), makeLookAt(cam.eye, this.camera.target, [0, 1, 0]));
+    this.lastVp = vp;
+
+    if (this.mode === "2d") {
+      if (this.webgpuCanvas) this.webgpuCanvas.hidden = true;
+      this.renderOverlayOnly2d(editor, bodyState, renderCfg, selectedId, extra, bgHex, dark);
+      return;
+    }
+
+    const az = ((renderCfg.light_azimuth_deg ?? 42) * Math.PI) / 180;
+    const el = ((renderCfg.light_elevation_deg ?? 56) * Math.PI) / 180;
+    const lightDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+    const ambient = renderCfg.ambient ?? 0.36;
+    const algo = renderCfg.algorithm || "shaded";
+    const modeInt = algo === "normals" ? 3 : algo === "flat" ? 1 : 0;
+    const bumpStrength = renderCfg.bump_strength ?? 0.45;
+    const geom = this.buildGeometry(editor, bodyState, renderCfg, selectedId, extra, vp, dark);
+    this.lastPicked = geom.pickItems;
+
+    const useGpu = Boolean(this.gpu && this.backendPreference !== "webgl2");
+    if (this.webgpuCanvas) this.webgpuCanvas.hidden = !useGpu;
+    if (useGpu) {
+      this.backendName = "WebGPU";
+      this.gpu.renderFrame({
+        pw: this.pw,
+        ph: this.ph,
+        bg,
+        vp,
+        lightDir,
+        eye: cam.eye,
+        ambient,
+        modeInt,
+        bumpStrength,
+        floorVerts: geom.floorVerts,
+        solidVerts: algo === "wireframe" ? [] : geom.solidVerts,
+        softVerts: algo === "wireframe" ? [] : geom.softVerts,
+        lineVerts: [...geom.gridLines, ...geom.wireVerts],
+        tetVerts: geom.tetVerts,
+      });
+    } else if (this.gl) {
+      this.backendName = "WebGL2";
+      this.renderGl(this.gl, geom, renderCfg, extra, cam, vp, bg, lightDir, ambient, algo, modeInt, bumpStrength);
+    } else {
+      this.backendName = "Canvas 2D";
+      this.renderOverlayOnly2d(editor, bodyState, renderCfg, selectedId, extra, bgHex, dark);
+      return;
+    }
+
+    this.drawOverlay(bodyState, renderCfg, selectedId, extra, vp, dark);
+  }
+
+  renderGl(gl, geom, _renderCfg, extra, cam, vp, bg, lightDir, ambient, algo, modeInt, bumpStrength) {
+    gl.clearColor(bg[0], bg[1], bg[2], 1.0);
+    gl.clearDepth(1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const lights = (extra.nodes || []).filter((n) => n.visible && n.kind?.type === "light").slice(0, 4);
+    const lPos = new Float32Array(16);
+    const lCol = new Float32Array(12);
+    lights.forEach((l, i) => {
+      lPos[i * 4] = l.position[0];
+      lPos[i * 4 + 1] = l.position[1];
+      lPos[i * 4 + 2] = l.position[2];
+      lPos[i * 4 + 3] = l.kind.range || 16.0;
+      const rgb = hexToRgb(l.color, [1, 0.96, 0.88]);
+      const inten = l.kind.intensity || 1.2;
+      lCol[i * 3] = rgb[0] * inten;
+      lCol[i * 3 + 1] = rgb[1] * inten;
+      lCol[i * 3 + 2] = rgb[2] * inten;
+    });
+
+    const drawTris = (arr, alpha, offsetFill, modeOverride, useBump) => {
       if (!arr.length) return;
       gl.useProgram(this.triProg);
       gl.uniformMatrix4fv(this.triLoc.vp, false, vp);
@@ -703,6 +868,17 @@ export class Viewport3D {
       gl.uniform1f(this.triLoc.ambient, ambient);
       gl.uniform1i(this.triLoc.mode, modeOverride ?? modeInt);
       gl.uniform1f(this.triLoc.alpha, alpha);
+      gl.uniform1f(this.triLoc.bumpStrength, useBump ? bumpStrength : 0.0);
+      gl.uniform1i(this.triLoc.extraCount, lights.length);
+      gl.uniform4fv(this.triLoc.extraPos, lPos);
+      gl.uniform3fv(this.triLoc.extraCol, lCol);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.glAlbedoTex);
+      gl.uniform1i(this.triLoc.albedoTex, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.glBumpTex);
+      gl.uniform1i(this.triLoc.bumpTex, 1);
+
       if (offsetFill) {
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1.6, 1.6);
@@ -727,28 +903,201 @@ export class Viewport3D {
       gl.depthMask(true);
     };
 
-    // Pass 1: Studio floor + recessed polygon offset
-    drawTris(floorVerts, 1.0, true, 0);
-    // Pass 2: Grid lines cleanly above floor (zero z-fighting)
-    drawLines(gridLines, 0.85, false);
-    // Pass 3: Solid rigid & water bodies
+    drawTris(geom.floorVerts, 1.0, true, 0, false);
+    drawLines(geom.gridLines, 0.85, false);
     if (algo !== "wireframe") {
-      drawTris(solidVerts, algo === "tet-wireframe" ? 0.52 : 1.0, true);
-      drawTris(softVerts, algo === "tet-wireframe" ? 0.42 : 0.94, true);
+      drawTris(geom.solidVerts, algo === "tet-wireframe" ? 0.52 : 1.0, true, undefined, true);
+      drawTris(geom.softVerts, algo === "tet-wireframe" ? 0.42 : 0.94, true, undefined, true);
     }
-    // Pass 4: Wireframes & selection outlines with polygon offset separating them from faces
-    drawLines(wireVerts, 0.95, false);
-    // Pass 5: Tetrahedral interior wireframe
-    drawLines(tetVerts, algo === "tet-wireframe" ? 0.92 : 0.65, false);
+    drawLines(geom.wireVerts, 0.95, false);
+    drawLines(geom.tetVerts, algo === "tet-wireframe" ? 0.92 : 0.65, false);
+  }
 
-    this.lastPicked = pickItems;
+  drawGizmosAndOverlays(ctx, renderCfg, selectedId, extra, vp, dark) {
+    // 1. Placeable Light & Camera gizmos
+    const nodes = extra.nodes || [];
+    for (const node of nodes) {
+      if (!node.visible) continue;
+      if (node.kind?.type === "light" && renderCfg.show_lights !== false) {
+        const sp = this.projectPoint(node.position, vp);
+        if (!sp) continue;
+        const isSel = node.id === selectedId;
+        ctx.save();
+        ctx.strokeStyle = isSel ? "#f59e0b" : "#facc15";
+        ctx.fillStyle = node.color || "#fde047";
+        ctx.lineWidth = isSel ? 2.4 : 1.6;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(sp.x + Math.cos(a) * 10, sp.y + Math.sin(a) * 10);
+          ctx.lineTo(sp.x + Math.cos(a) * 15, sp.y + Math.sin(a) * 15);
+          ctx.stroke();
+        }
+        ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = dark ? "#fef08a" : "#854d0e";
+        ctx.fillText(node.name, sp.x + 12, sp.y - 8);
+        ctx.restore();
+      } else if (node.kind?.type === "camera" && renderCfg.show_cameras !== false) {
+        const sp = this.projectPoint(node.position, vp);
+        const tp = this.projectPoint(node.kind.target || [0, 1, 0], vp);
+        if (!sp) continue;
+        ctx.save();
+        if (tp) {
+          ctx.strokeStyle = "rgba(34, 211, 238, 0.45)";
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(sp.x, sp.y);
+          ctx.lineTo(tp.x, tp.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle = node.id === selectedId ? "#f59e0b" : "#06b6d4";
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(sp.x - 8, sp.y - 6, 16, 12, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = dark ? "#67e8f9" : "#0e7490";
+        ctx.fillText("CAM", sp.x + 11, sp.y + 3);
+        ctx.restore();
+      }
+    }
+
+    // 2. URDF Robot Waypoint Path
+    const rpath = extra.robotPath || [];
+    if (rpath.length >= 3) {
+      ctx.save();
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i + 2 < rpath.length; i += 3) {
+        const sp = this.projectPoint([rpath[i], rpath[i + 1], rpath[i + 2]], vp);
+        if (!sp) continue;
+        if (!started) { ctx.moveTo(sp.x, sp.y); started = true; }
+        else ctx.lineTo(sp.x, sp.y);
+      }
+      if (rpath.length >= 6) {
+        const first = this.projectPoint([rpath[0], rpath[1], rpath[2]], vp);
+        if (first) ctx.lineTo(first.x, first.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = "700 10px ui-monospace, monospace";
+      for (let i = 0; i + 2 < rpath.length; i += 3) {
+        const sp = this.projectPoint([rpath[i], rpath[i + 1], rpath[i + 2]], vp);
+        if (!sp) continue;
+        ctx.fillStyle = "#10b981";
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = dark ? "#a7f3d0" : "#065f46";
+        ctx.fillText(String(i / 3 + 1), sp.x + 6, sp.y - 5);
+      }
+      ctx.restore();
+    }
+
+    // 3. Built-in Contact Clusters & Simulation Islands
+    const dbg = extra.debugOverlays;
+    if (dbg && renderCfg.show_contact_clusters && dbg.clusters?.length) {
+      for (const patch of dbg.clusters) {
+        const c = patch.centroid;
+        const n = patch.normal;
+        const u = patch.tangent_u;
+        const v = patch.tangent_v;
+        const hu = Math.max(0.08, patch.extents[0]);
+        const hv = Math.max(0.08, patch.extents[1]);
+        const corners = [
+          [c[0] + u[0] * hu + v[0] * hv, c[1] + u[1] * hu + v[1] * hv, c[2] + u[2] * hu + v[2] * hv],
+          [c[0] - u[0] * hu + v[0] * hv, c[1] - u[1] * hu + v[1] * hv, c[2] - u[2] * hu + v[2] * hv],
+          [c[0] - u[0] * hu - v[0] * hv, c[1] - u[1] * hu - v[1] * hv, c[2] - u[2] * hu - v[2] * hv],
+          [c[0] + u[0] * hu - v[0] * hv, c[1] + u[1] * hu - v[1] * hv, c[2] + u[2] * hu - v[2] * hv],
+        ].map((p) => this.projectPoint(p, vp));
+        if (corners.every(Boolean)) {
+          ctx.fillStyle = "rgba(249, 115, 22, 0.25)";
+          ctx.strokeStyle = "#f97316";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(corners[0].x, corners[0].y);
+          for (let k = 1; k < 4; k++) ctx.lineTo(corners[k].x, corners[k].y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        const cp = this.projectPoint(c, vp);
+        const np = this.projectPoint([c[0] + n[0] * 0.4, c[1] + n[1] * 0.4, c[2] + n[2] * 0.4], vp);
+        if (cp && np) {
+          ctx.strokeStyle = "#ea580c";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cp.x, cp.y);
+          ctx.lineTo(np.x, np.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    if (dbg && renderCfg.show_islands && dbg.islands?.length) {
+      ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+      for (const isl of dbg.islands) {
+        const lo = isl.aabb_min;
+        const hi = isl.aabb_max;
+        const pts = [
+          [lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]],
+          [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]],
+          [lo[0], lo[1], hi[2]], [hi[0], lo[1], hi[2]],
+          [hi[0], hi[1], hi[2]], [lo[0], hi[1], hi[2]],
+        ].map((p) => this.projectPoint(p, vp)).filter(Boolean);
+        if (pts.length < 2) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const p of pts) {
+          x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
+          x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+        }
+        ctx.save();
+        ctx.strokeStyle = isl.color;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8);
+        ctx.setLineDash([]);
+        ctx.fillStyle = isl.color;
+        ctx.fillText(`Island ${isl.id} (${isl.count}${isl.sleeping ? " zzz" : ""})`, x0 - 2, y0 - 7);
+        ctx.restore();
+      }
+    }
+
+    // 4. Active 2D Drag Constraint Tether
+    const drag = extra.dragSegment || [];
+    if (drag.length === 6) {
+      const a = this.projectPoint([drag[0], drag[1], drag[2]], vp);
+      const b = this.projectPoint([drag[3], drag[4], drag[5]], vp);
+      if (a && b) {
+        ctx.strokeStyle = "#06b6d4";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.fillStyle = "#22d3ee";
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 4.5, 0, Math.PI * 2);
+        ctx.arc(b.x, b.y, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   drawOverlay(bodyState, renderCfg, selectedId, extra, vp, dark) {
     const ctx = this.octx;
     ctx.clearRect(0, 0, this.width, this.height);
 
-    // Axes gizmo
     if (renderCfg.show_axes !== false) {
       const origin = this.projectPoint([0, 0.015, 0], vp);
       if (origin) {
@@ -773,15 +1122,12 @@ export class Viewport3D {
       }
     }
 
-    // Spring coils
     const springs = extra.springs || [];
     for (let i = 0; i + 6 < springs.length; i += 7) {
       const pa = [springs[i], springs[i + 1], springs[i + 2]];
       const pb = [springs[i + 3], springs[i + 4], springs[i + 5]];
       const coils = 10;
-      const dx = pb[0] - pa[0];
-      const dy = pb[1] - pa[1];
-      const dz = pb[2] - pa[2];
+      const dx = pb[0] - pa[0], dy = pb[1] - pa[1], dz = pb[2] - pa[2];
       const side = normalize(cross([dx, dy, dz], [0, 0, 1]));
       ctx.strokeStyle = dark ? "#34d399" : "#0f766e";
       ctx.lineWidth = 2.4;
@@ -797,7 +1143,6 @@ export class Viewport3D {
       ctx.stroke();
     }
 
-    // Velocity arrows
     if (renderCfg.show_velocities || renderCfg.algorithm === "contacts") {
       const stride = 19;
       ctx.strokeStyle = dark ? "#fb923c" : "#ea580c";
@@ -817,7 +1162,8 @@ export class Viewport3D {
       }
     }
 
-    // Selected body subtle corner marker
+    this.drawGizmosAndOverlays(ctx, renderCfg, selectedId, extra, vp, dark);
+
     const sel = this.lastPicked.find((item) => item.id === selectedId);
     if (sel) {
       ctx.strokeStyle = "rgba(245, 158, 11, 0.9)";
@@ -829,7 +1175,6 @@ export class Viewport3D {
       ctx.setLineDash([]);
     }
 
-    // Active Cut laser
     if (this.cutLine) {
       ctx.strokeStyle = "#f43f5e";
       ctx.lineWidth = 2.6;
@@ -843,9 +1188,8 @@ export class Viewport3D {
   }
 
   renderOverlayOnly2d(editor, bodyState, renderCfg, selectedId, extra, bgHex, dark) {
-    // 2D orthographic mode renders crisp shapes on the overlay canvas and clears WebGL2 behind it.
     if (this.gl) {
-      const bg = hexToRgb(bgHex, dark ? [0.08, 0.1, 0.14] : [0.92, 0.94, 0.97]);
+      const bg = hexToRgb(bgHex, dark ? [0.07, 0.09, 0.16] : [0.92, 0.94, 0.98]);
       this.gl.clearColor(bg[0], bg[1], bg[2], 1.0);
       this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT);
     }
@@ -857,33 +1201,23 @@ export class Viewport3D {
     }
 
     if (renderCfg.show_grid !== false) {
-      const gridColor = dark ? "rgba(148,163,184,0.16)" : "rgba(71,85,105,0.16)";
-      ctx.strokeStyle = gridColor;
+      ctx.strokeStyle = dark ? "rgba(148,163,184,0.16)" : "rgba(71,85,105,0.16)";
       ctx.lineWidth = 1;
       for (let gx = -12; gx <= 12; gx++) {
         const a = this.projectPoint([gx, -6, 0], null);
         const b = this.projectPoint([gx, 10, 0], null);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       }
       for (let gy = -4; gy <= 10; gy++) {
         const a = this.projectPoint([-12, gy, 0], null);
         const b = this.projectPoint([12, gy, 0], null);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       }
-      const gl = this.projectPoint([-12, 0, 0], null);
-      const gr = this.projectPoint([12, 0, 0], null);
+      const glp = this.projectPoint([-12, 0, 0], null);
+      const grp = this.projectPoint([12, 0, 0], null);
       ctx.strokeStyle = dark ? "#94a3b8" : "#334155";
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(gl.x, gl.y);
-      ctx.lineTo(gr.x, gr.y);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(glp.x, glp.y); ctx.lineTo(grp.x, grp.y); ctx.stroke();
     }
 
     const pickItems = [];
@@ -899,31 +1233,23 @@ export class Viewport3D {
       const rgb = [bodyState[i + 12], bodyState[i + 13], bodyState[i + 14]];
       const fill = `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
       const sp = this.projectPoint(pos, null);
-      const rPx = Math.max(12, a * this.ortho.zoom);
-      pickItems.push({ id, x: sp.x, y: sp.y, z: 1, r: rPx });
+      pickItems.push({ id, x: sp.x, y: sp.y, z: 1, r: Math.max(12, a * this.ortho.zoom) });
 
       ctx.save();
       ctx.translate(sp.x, sp.y);
       const angle = Math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] * q[2] + q[3] * q[3]));
       ctx.rotate(-angle);
       ctx.fillStyle = fill;
-      ctx.strokeStyle = id === selectedId ? "#f59e0b" : (dark ? "rgba(255,255,255,0.28)" : "rgba(15,23,42,0.28)");
-      ctx.lineWidth = id === selectedId ? 2.5 : 1.1;
+      ctx.strokeStyle = id === selectedId ? "#f59e0b" : (dark ? "rgba(255,255,255,0.3)" : "rgba(15,23,42,0.28)");
+      ctx.lineWidth = id === selectedId ? 2.6 : 1.2;
       if (kind === 2) {
-        ctx.beginPath();
-        ctx.arc(0, 0, a * this.ortho.zoom, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, a * this.ortho.zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (kind === 1) {
-        const w = a * 2 * this.ortho.zoom;
-        const h = b * 2 * this.ortho.zoom;
-        ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
-        ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+        const w = a * 2 * this.ortho.zoom, h = b * 2 * this.ortho.zoom;
+        ctx.fillRect(-w * 0.5, -h * 0.5, w, h); ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
       } else if (kind === 3 || kind === 4) {
-        const w = a * 2 * this.ortho.zoom;
-        const h = (kind === 3 ? 2 * (a + b) : b) * this.ortho.zoom;
-        ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
-        ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+        const w = a * 2 * this.ortho.zoom, h = (kind === 3 ? 2 * (a + b) : b) * this.ortho.zoom;
+        ctx.fillRect(-w * 0.5, -h * 0.5, w, h); ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
       } else {
         const mesh = this.getMesh(editor, id);
         ctx.beginPath();
@@ -937,71 +1263,54 @@ export class Viewport3D {
           }
           ctx.closePath();
         }
-        ctx.fill();
-        ctx.stroke();
+        ctx.fill(); ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Water particles
     const water = extra.waterParticles || [];
-    ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
+    ctx.fillStyle = "rgba(56, 189, 248, 0.86)";
     for (let i = 0; i + 3 < water.length; i += 4) {
       const sp = this.projectPoint([water[i], water[i + 1], water[i + 2]], null);
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, Math.max(3, water[i + 3] * this.ortho.zoom), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, Math.max(3, water[i + 3] * this.ortho.zoom), 0, Math.PI * 2); ctx.fill();
     }
 
-    // Soft surfaces
     const soft = extra.softSurfaces || [];
     for (let i = 0; i + 11 < soft.length; i += 12) {
       const s0 = this.projectPoint([soft[i], soft[i + 1], soft[i + 2]], null);
       const s1 = this.projectPoint([soft[i + 3], soft[i + 4], soft[i + 5]], null);
       const s2 = this.projectPoint([soft[i + 6], soft[i + 7], soft[i + 8]], null);
       ctx.fillStyle = `rgb(${Math.round(soft[i + 9] * 255)},${Math.round(soft[i + 10] * 255)},${Math.round(soft[i + 11] * 255)})`;
-      ctx.beginPath();
-      ctx.moveTo(s0.x, s0.y);
-      ctx.lineTo(s1.x, s1.y);
-      ctx.lineTo(s2.x, s2.y);
-      ctx.closePath();
-      ctx.fill();
+      ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.lineTo(s2.x, s2.y); ctx.closePath(); ctx.fill();
     }
 
     this.lastPicked = pickItems;
-    // Draw axes, springs, selection, and cut laser on top!
-    if (extra.springs?.length) {
-      const springs = extra.springs;
-      for (let i = 0; i + 6 < springs.length; i += 7) {
-        const pa = [springs[i], springs[i + 1], 0];
-        const pb = [springs[i + 3], springs[i + 4], 0];
-        const coils = 10;
-        const dx = pb[0] - pa[0];
-        const dy = pb[1] - pa[1];
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len;
-        const ny = dx / len;
-        ctx.strokeStyle = dark ? "#34d399" : "#0f766e";
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        for (let s = 0; s <= coils; s++) {
-          const t = s / coils;
-          const off = s === 0 || s === coils ? 0 : (s % 2 === 0 ? 0.14 : -0.14);
-          const sp = this.projectPoint([pa[0] + dx * t + nx * off, pa[1] + dy * t + ny * off, 0], null);
-          if (s === 0) ctx.moveTo(sp.x, sp.y);
-          else ctx.lineTo(sp.x, sp.y);
-        }
-        ctx.stroke();
+    const springs = extra.springs || [];
+    for (let i = 0; i + 6 < springs.length; i += 7) {
+      const pa = [springs[i], springs[i + 1], 0];
+      const pb = [springs[i + 3], springs[i + 4], 0];
+      const coils = 10, dx = pb[0] - pa[0], dy = pb[1] - pa[1];
+      const len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      ctx.strokeStyle = dark ? "#34d399" : "#0f766e";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let s = 0; s <= coils; s++) {
+        const t = s / coils;
+        const off = s === 0 || s === coils ? 0 : (s % 2 === 0 ? 0.14 : -0.14);
+        const sp = this.projectPoint([pa[0] + dx * t + nx * off, pa[1] + dy * t + ny * off, 0], null);
+        if (s === 0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
       }
+      ctx.stroke();
     }
+
+    this.drawGizmosAndOverlays(ctx, renderCfg, selectedId, extra, null, dark);
+
     if (this.cutLine) {
       ctx.strokeStyle = "#f43f5e";
       ctx.lineWidth = 2.6;
       ctx.setLineDash([7, 5]);
-      ctx.beginPath();
-      ctx.moveTo(this.cutLine.x0, this.cutLine.y0);
-      ctx.lineTo(this.cutLine.x1, this.cutLine.y1);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(this.cutLine.x0, this.cutLine.y0); ctx.lineTo(this.cutLine.x1, this.cutLine.y1); ctx.stroke();
       ctx.setLineDash([]);
     }
   }

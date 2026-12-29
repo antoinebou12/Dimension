@@ -1,6 +1,8 @@
 use editor::{
-    BUILTIN_MODELS, EditorSession, PRESET_NAMES, SAMPLE_OBJ, SAMPLE_STL, SAMPLE_URDF, SAMPLE_USDA,
-    STUDIO_SCHEMA_ID, SceneDoc, studio_manifest_json,
+    BUILTIN_MODELS, EditorSession, PRESET_NAMES, PROCEDURAL_TEXTURES, SAMPLE_OBJ, SAMPLE_STL,
+    SAMPLE_URDF, SAMPLE_USDA, STUDIO_SCHEMA_ID, SceneDoc, encode_png_rgba, procedural_albedo_rgba,
+    procedural_bump_rgba, render_offline_rgba, studio_manifest_json, voxel_csg_count,
+    voxel_csg_mesh,
 };
 
 #[test]
@@ -59,7 +61,7 @@ fn friction_changes_ramp_slide_distance() {
 
 #[test]
 fn solver_switching_remains_finite() {
-    for solver in ["soft-step", "xpbd", "avbd"] {
+    for solver in ["soft-step", "pbd", "xpbd", "avbd", "cg", "cr"] {
         let mut session = EditorSession::new("box-stack");
         let mut sim = session.doc.sim.clone();
         sim.solver = solver.to_string();
@@ -230,4 +232,181 @@ fn water_springs_rods_thin_and_cut_tool_work() {
         snap.snapped_springs >= 1 && snap.snapped_joints >= 1,
         "expected spring & rod to snap: {snap:?}"
     );
+}
+
+#[test]
+fn stiff_urdf_robot_stays_upright_and_tracks_waypoints() {
+    let mut session = EditorSession::new("robot-arm");
+    session.set_robot_waypoints(vec![[0.9, 1.0, 0.0], [0.5, 1.45, 0.25], [0.3, 1.15, -0.2]]);
+    let gripper_id = session
+        .doc
+        .nodes
+        .iter()
+        .find(|n| n.name == "gripper")
+        .unwrap()
+        .id;
+    let upper_id = session
+        .doc
+        .nodes
+        .iter()
+        .find(|n| n.name == "upper_arm")
+        .unwrap()
+        .id;
+    let mut positions = Vec::new();
+    for step in 0..120 {
+        session.step(1.0 / 60.0);
+        if step == 20 || step == 80 {
+            let state = session.packed_body_state();
+            let row_for = |id: u32| {
+                state
+                    .as_chunks::<19>()
+                    .0
+                    .iter()
+                    .find(|r| (r[0] - id as f32).abs() < 0.1)
+                    .copied()
+                    .unwrap()
+            };
+            let upper = row_for(upper_id);
+            let grip = row_for(gripper_id);
+            assert!(upper[3] > 0.35, "upper arm collapsed: y={}", upper[3]);
+            assert!(grip[3] > 0.5, "gripper collapsed: y={}", grip[3]);
+            positions.push([grip[2], grip[3], grip[4]]);
+        }
+    }
+    let moved = ((positions[0][0] - positions[1][0]).powi(2)
+        + (positions[0][1] - positions[1][1]).powi(2)
+        + (positions[0][2] - positions[1][2]).powi(2))
+    .sqrt();
+    assert!(moved > 0.08, "expected gripper to move along path: {moved}");
+}
+
+#[test]
+fn drag_2d_constraint_grabs_and_pulls_dynamic_body() {
+    let mut session = EditorSession::new("2d-playground");
+    let slider = session
+        .doc
+        .nodes
+        .iter()
+        .find(|n| n.name == "Ratchet Slider")
+        .unwrap();
+    let slider_id = slider.id;
+    let start_x = slider.position[0];
+    let start_y = slider.position[1];
+    let grabbed = session.begin_drag_2d(start_x, start_y);
+    assert_eq!(grabbed, slider_id);
+    session.move_drag_2d(start_x, start_y + 1.8);
+    assert_eq!(session.packed_drag_segment().len(), 6);
+    for _ in 0..35 {
+        session.step(1.0 / 60.0);
+    }
+    let state = session.packed_body_state();
+    let row = state
+        .as_chunks::<19>()
+        .0
+        .iter()
+        .find(|r| (r[0] - grabbed as f32).abs() < 0.1)
+        .unwrap();
+    assert!(
+        row[3] > start_y + 0.5,
+        "expected drag constraint to lift body: y={}",
+        row[3]
+    );
+    session.end_drag_2d();
+    assert!(session.packed_drag_segment().is_empty());
+}
+
+#[test]
+fn asymmetric_friction_depends_on_slide_direction() {
+    let run_dir = |vx: f32| {
+        let mut session = EditorSession::new("sandbox");
+        let id = session.add_primitive("box");
+        let mut node = session.doc.node(id).unwrap().clone();
+        node.position = [0.0, 0.45, 0.0];
+        node.physics.velocity = [vx, 0.0, 0.0];
+        node.physics.asymmetric_friction = true;
+        node.physics.mu_forward = 0.05;
+        node.physics.mu_backward = 1.25;
+        session
+            .update_node_json(id, &serde_json::to_string(&node).unwrap())
+            .unwrap();
+        for _ in 0..90 {
+            session.step(1.0 / 60.0);
+        }
+        let state = session.packed_body_state();
+        let row = state
+            .as_chunks::<19>()
+            .0
+            .iter()
+            .find(|r| (r[0] - id as f32).abs() < 0.1)
+            .unwrap();
+        row[2].abs()
+    };
+    let forward_dist = run_dir(4.0);
+    let backward_dist = run_dir(-4.0);
+    assert!(
+        forward_dist > backward_dist + 0.4,
+        "expected forward ({forward_dist}) > backward ({backward_dist})"
+    );
+}
+
+#[test]
+fn stick_figure_muscles_and_voxel_csg_soft_conversion_work() {
+    let mut sf = EditorSession::new("stick-figure");
+    for _ in 0..30 {
+        sf.step(1.0 / 60.0);
+    }
+    assert!(sf.packed_body_state().iter().all(|v| v.is_finite()));
+    assert!(sf.bindings().len() >= 7);
+
+    let count_sub = voxel_csg_count("subtract", "box", "sphere", 0);
+    let (verts, tris) = voxel_csg_mesh("subtract", "box", "sphere", 0, 0.09);
+    assert!(count_sub > 100);
+    assert!(!verts.is_empty() && !tris.is_empty());
+
+    let mut vx = EditorSession::new("voxel-booleans");
+    let csg_id = vx
+        .doc
+        .nodes
+        .iter()
+        .find(|n| n.name.starts_with("Carved Cube"))
+        .unwrap()
+        .id;
+    assert!(!vx.mesh_vertices(csg_id).is_empty());
+    let stats = vx.convert_voxel_to_soft_tet(csg_id, 4).unwrap();
+    assert!(stats.tet_count > 0);
+    assert!(!vx.packed_soft_surfaces().is_empty());
+}
+
+#[test]
+fn procedural_textures_overlays_and_offline_mist_render() {
+    for kind in PROCEDURAL_TEXTURES {
+        let albedo = procedural_albedo_rgba(kind, 32);
+        let bump = procedural_bump_rgba(kind, 32);
+        assert_eq!(albedo.len(), 32 * 32 * 4);
+        assert_eq!(bump.len(), 32 * 32 * 4);
+    }
+
+    let mut stack = EditorSession::new("box-stack");
+    for _ in 0..25 {
+        stack.step(1.0 / 60.0);
+    }
+    let overlay: serde_json::Value = serde_json::from_str(&stack.debug_overlays_json()).unwrap();
+    assert!(!overlay["islands"].as_array().unwrap().is_empty());
+    assert!(overlay["raw_contacts"].as_u64().unwrap() > 0);
+    assert!(!overlay["clusters"].as_array().unwrap().is_empty());
+
+    let rgba = render_offline_rgba(&stack, 96, 64, 1, [4.8, 2.8, 6.2], [0.0, 1.2, 0.0], 45.0);
+    assert_eq!(rgba.len(), 96 * 64 * 4);
+    let distinct: std::collections::HashSet<(u8, u8, u8)> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .step_by(7)
+        .map(|p| (p[0], p[1], p[2]))
+        .collect();
+    assert!(distinct.len() > 12, "offline render looked too uniform");
+
+    let png = encode_png_rgba(96, 64, &rgba);
+    assert!(png.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]));
+    assert!(png.len() > 200);
 }

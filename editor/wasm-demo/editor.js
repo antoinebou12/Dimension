@@ -1,10 +1,11 @@
 // Dimension Studio standalone SPA:
-// - Genuine collapsible nested Scene Tree with category folders & parent-child branching
-// - Hardware depth-tested WebGL2 viewport + transparent 2D overlay (zero z-fighting)
-// - Built-in watertight Model Loader + STL/OBJ/URDF/USDA/JSON importer + Drag-and-Drop
-// - In-app Mesh Editor & Tetrahedralizer backed by geometry::TetMesh / smooth_uniform
-// - Exportable .dimension.json files & self-describing window.DimensionStudio API for future AI
-// - Interactive 6-step Tutorial dialog
+// - Desktop Menu Bar (File / Edit / View / Scene / Help) + colorful vibrant UI/UX
+// - Switchable WebGPU / WebGL2 viewport with Rust procedural albedo + bump textures
+// - Collapsible nested Scene Tree with crisp SVG icons & parent-child branching
+// - True 2D & 3D scenes with Drag 2D constraint, Draw Path for stiff URDF robot, and Cut tool
+// - Lights, Cameras, Stick Figure muscles, Voxel CSG booleans + Soft Tet conversion
+// - Built-in Contact Clusters & Simulation Islands overlays
+// - Pure-Rust Offline Mist Render dialog with PNG download
 
 import init, { Editor } from "./pkg/editor.js";
 import { Viewport3D } from "./viewport3d.js";
@@ -17,14 +18,19 @@ const BUILTIN_MODELS = [
   ["cylinder", "Cylinder"],
   ["cube", "Cube"],
 ];
+const TEXTURE_KINDS = ["none", "noise", "checker", "wood", "brick", "grid"];
+const CSG_SHAPES = ["box", "sphere", "cylinder", "torus"];
 
 const PRESET_CAMERAS = {
   "friction-ramp": { yaw: 0.54, pitch: 0.36, distance: 8.6, target: [0.0, 1.1, 0.0] },
   "soft-tet-drop": { yaw: 0.45, pitch: 0.28, distance: 5.4, target: [0.1, 1.25, 0.0] },
   "water-and-thin": { yaw: 0.42, pitch: 0.3, distance: 6.4, target: [0.1, 1.2, 0.0] },
   "springs-and-rods": { cx: 0.3, cy: 1.9, zoom: 86 },
+  "2d-playground": { cx: 0.0, cy: 1.7, zoom: 82 },
   "box-stack": { yaw: 0.35, pitch: 0.28, distance: 8.6, target: [-0.4, 1.5, 0.0] },
-  "robot-arm": { yaw: 0.65, pitch: 0.32, distance: 3.8, target: [0.2, 0.65, 0.0] },
+  "robot-arm": { yaw: 0.52, pitch: 0.26, distance: 3.9, target: [0.35, 0.78, 0.0] },
+  "stick-figure": { yaw: 0.28, pitch: 0.22, distance: 4.5, target: [0.0, 1.25, 0.0] },
+  "voxel-booleans": { yaw: 0.46, pitch: 0.32, distance: 5.2, target: [0.0, 1.0, 0.0] },
   "usd-stage": { yaw: 0.55, pitch: 0.36, distance: 4.8, target: [0.0, 0.75, 0.0] },
   sandbox: { yaw: 0.52, pitch: 0.36, distance: 5.5, target: [0.0, 0.85, 0.0] },
 };
@@ -32,68 +38,68 @@ const PRESET_CAMERAS = {
 const TUTORIAL_STEPS = [
   {
     title: "1. Real Hierarchical Scene Tree",
-    body: "The left panel organizes every object in your scene as a real collapsible tree with branch connectors.",
+    body: "The left panel organizes every object, light, camera, robot link, and joint as a real collapsible tree with SVG icons and branch connectors.",
     bullets: [
-      "Top-level folders group Environment, Rigid Bodies, Models & Soft Tets, Fluids/Springs/Rods, and Joints.",
+      "Top-level folders group Environment, Rigid Bodies, Lights & Cameras, Models & Soft Tets, Fluids/Springs/Rods, and Joints.",
       "URDF robots and USD assemblies nest child links right under their parent link.",
-      "Click the eye icon to hide/disable any branch, or use + Box / + Water / + Model to add items.",
+      "Use + Light, + Camera, + Stick Fig, or + Voxel CSG to author rich scenes fast.",
     ],
     actionLabel: "Load URDF tree",
     action: (ctx) => ctx.loadPreset("robot-arm"),
   },
   {
-    title: "2. Zero-Z-Fighting WebGL2 Viewport & Cut Tool",
-    body: "The center viewport uses a 24-bit hardware WebGL2 depth buffer with polygon offset so grids, solids, and tetrahedral wireframes never flicker or z-fight.",
+    title: "2. WebGL2 & WebGPU Viewport + Interactive Tools",
+    body: "The viewport runs WebGPU when available (or WebGL2 fallback) with hardware depth testing and procedural bump textures generated in Rust.",
     bullets: [
       "Drag to orbit (3D), Shift+drag to pan, scroll to zoom, and click any body to select it.",
-      "Switch to Cut and drag a line across any soft sheet, tet mesh, spring, or rod chain to slice it live.",
-      "Drag-and-drop .stl, .obj, .urdf, .usda, or .dimension.json files straight onto the viewport.",
+      "Use Drag 2D to grab and pull dynamic bodies live in 2D scenes.",
+      "Use Path to add waypoints for the stiff URDF robot arm, or Cut to slice soft sheets and springs.",
     ],
-    actionLabel: "Try Water & Cut",
-    action: (ctx) => { ctx.loadPreset("water-and-thin"); ctx.setTool("cut"); },
+    actionLabel: "Try 2D Drag Lab",
+    action: (ctx) => { ctx.loadPreset("2d-playground"); ctx.setTool("drag"); },
   },
   {
-    title: "3. Exact Numeric Positions & Materials",
-    body: "Select any item in the Scene Tree or viewport to inspect and edit its exact coordinates, rotation, color, mass, friction, and semantic role.",
+    title: "3. Exact Transforms, Textures & Asymmetric Friction",
+    body: "Select any item to edit exact coordinates, rotation, color, procedural texture, bump scale, and directional asymmetric friction.",
     bullets: [
-      "Position (X, Y, Z) in meters and Rotation (X, Y, Z) in degrees update the live physics world immediately.",
-      "Role, tags, and comment fields keep scenes descriptive for both teammates and future AI agents.",
+      "Switch textures between noise, checker, wood, brick, and grid with live bump strength.",
+      "Enable Asymmetric Friction to set separate forward (+X) and backward (-X) friction coefficients.",
+      "Add placeable Lights and Cameras directly in the scene tree.",
     ],
     actionLabel: "Open Object tab",
     action: (ctx) => ctx.switchTab("object"),
   },
   {
-    title: "4. Model Loader & In-App Tetrahedralizer",
-    body: "Load binary or ASCII STL files, Wavefront OBJ meshes, or built-in watertight CAD shapes, edit them, and tetrahedralize their interior inside Studio.",
+    title: "4. Voxel CSG Booleans & Tetrahedralizer",
+    body: "Build carved boolean solids using fast 16x16x16 voxel CSG, smooth them, or load STL/OBJ meshes and tetrahedralize them inside Studio.",
     bullets: [
-      "Smooth Mesh runs uniform Laplacian smoothing via geometry::smooth_uniform.",
-      "Tetrahedralize uses geometry::TetMesh::tetrahedralize_surface with automatic vertex welding and winding repair.",
-      "Enable Simulate as Soft Body (FEM) to turn any closed STL into a deformable Neo-Hookean object.",
+      "Choose union, subtract, or intersect with smoothing passes.",
+      "Click Convert to Soft Tet to turn any voxel CSG solid into deformable FEM jelly.",
+      "Model & Tet also supports built-in Torus, L-Bracket, and binary/ASCII STL import.",
     ],
-    actionLabel: "Load Soft Tet Drop",
-    action: (ctx) => { ctx.loadPreset("soft-tet-drop"); ctx.switchTab("model"); },
+    actionLabel: "Load Voxel CSG",
+    action: (ctx) => { ctx.loadPreset("voxel-booleans"); ctx.switchTab("object"); },
   },
   {
-    title: "5. Physics Solvers & Play / Pause",
-    body: "Switch rigid and soft solvers live while exploring preconfigured scenes with Play, Pause, Step, and Reset.",
+    title: "5. Solvers, Contact Clusters & Simulation Islands",
+    body: "Compare six rigid solvers (soft-step, pbd, xpbd, avbd, cg, cr) and visualize live contact patches and simulation islands.",
     bullets: [
-      "Rigid solvers: soft-step (balanced), xpbd (stiff joints), and avbd (tall stacks).",
-      "Soft solvers: vbd (vertex block descent), xpbd, and neural.",
-      "Use Render tab to toggle Shaded, Flat, Wireframe, Normals, Contacts, or Tet Wireframe modes.",
+      "Toggle Self-Collisions and global Asymmetric Friction in Physics.",
+      "Enable Contact Clusters and Simulation Islands in Render or View menu.",
     ],
-    actionLabel: "Open Physics tab",
-    action: (ctx) => ctx.switchTab("physics"),
+    actionLabel: "Show Stack Islands",
+    action: (ctx) => ctx.showStackIslands(),
   },
   {
-    title: "6. Reusable Scene Files & Future AI Schema",
-    body: "Every scene exports to a self-describing .dimension.json file containing units, semantic roles, solver config, and geometry.",
+    title: "6. Offline Mist Render & Exportable JSON",
+    body: "Click Mist Render for a pure-Rust raytraced render with shadows, glossy reflections, bump textures, and exponential atmospheric mist.",
     bullets: [
-      "Click Export in the top bar to download a reusable .dimension.json file.",
-      "Software and future AI agents can read window.DimensionStudio.getSchema() and call applyCommand(...).",
-      "Share copies a static ?scene=... URL without needing any backend database.",
+      "Download PNG renders directly from the Offline Mist dialog.",
+      "Export reusable .dimension.json files or copy static ?scene=... share links.",
+      "Read window.DimensionStudio.getSchema() for software and MCP automation.",
     ],
-    actionLabel: "Open Render & API",
-    action: (ctx) => ctx.switchTab("render"),
+    actionLabel: "Open Mist Render",
+    action: (ctx) => ctx.openOfflineRender(),
   },
 ];
 
@@ -122,6 +128,52 @@ function el(tag, attrs = {}, ...children) {
   }
   node.append(...children);
   return node;
+}
+
+function svgIcon(kind, color = "#6366f1") {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", color);
+  svg.setAttribute("stroke-width", "1.6");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const add = (tag, attrs) => {
+    const p = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) p.setAttribute(k, String(v));
+    svg.append(p);
+  };
+  switch (kind) {
+    case "sphere": add("circle", { cx: 8, cy: 8, r: 5.5 }); break;
+    case "light":
+      add("circle", { cx: 8, cy: 8, r: 3 });
+      add("path", { d: "M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" });
+      break;
+    case "camera":
+      add("rect", { x: 2, y: 4.5, width: 8.5, height: 7, rx: 1.5 });
+      add("path", { d: "M10.5 6.8l3.5-2v6.4l-3.5-2z" });
+      break;
+    case "stickfigure":
+      add("circle", { cx: 8, cy: 3.3, r: 1.6 });
+      add("path", { d: "M8 5v4.8M4.2 6.8L8 6l3.8.8M8 9.8l-2.6 4.4M8 9.8l2.6 4.4" });
+      break;
+    case "voxelcsg":
+      add("path", { d: "M8 2l5.5 3v6L8 14l-5.5-3V5L8 2zM8 8l5.5-3M8 8L2.5 5M8 8v6" });
+      break;
+    case "water": add("path", { d: "M8 2.2C6 5.4 4 7.8 4 10a4 4 0 0 0 8 0c0-2.2-2-4.6-4-7.8z" }); break;
+    case "spring": add("path", { d: "M8 2v2l3 1.4-6 2 6 2-6 2L8 12.8V14" }); break;
+    case "rod": add("path", { d: "M3 13L13 3" }); add("circle", { cx: 3, cy: 13, r: 1.4 }); add("circle", { cx: 13, cy: 3, r: 1.4 }); break;
+    case "thin": add("path", { d: "M2.5 6.5c3-2 8 2 11 0v4.5c-3 2-8-2-11 0z" }); break;
+    case "ground": add("path", { d: "M1.5 11.5h13M3.5 13.5h9M5.5 11.5l1.5-2M9 11.5l1.5-2" }); break;
+    case "group": add("path", { d: "M2 4.5h4l1.5 2H14v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" }); break;
+    case "mesh": add("path", { d: "M8 2.2L13.5 12H2.5L8 2.2zM8 2.2v9.8M5.2 7.2h5.6" }); break;
+    case "capsule":
+    case "cylinder": add("rect", { x: 5, y: 2.2, width: 6, height: 11.6, rx: 3 }); break;
+    default: add("rect", { x: 3, y: 3, width: 10, height: 10, rx: 1.5 }); break;
+  }
+  return el("span", { class: "tree-icon" }, svg);
 }
 
 function sliderControl({ label, value, min, max, step, format = (v) => v.toFixed(2), onInput }) {
@@ -176,9 +228,12 @@ async function main() {
   let smoothIters = 2;
   let modelScaleFactor = 1.15;
   let tutorialStep = 0;
+  let lastOverlayTick = 0;
+  let cachedDebugOverlays = null;
   const collapsedFolders = new Set();
 
   const canvas = document.getElementById("viewport-canvas");
+  const webgpuCanvas = document.getElementById("viewport-webgpu");
   const overlay = document.getElementById("viewport-overlay");
   const dropzone = document.getElementById("viewport-dropzone");
   const treeList = document.getElementById("scene-tree");
@@ -194,10 +249,7 @@ async function main() {
   const commentText = document.getElementById("editor-comment-text");
   const toastEl = document.getElementById("toast");
 
-  function setTip(text) {
-    commentText.textContent = text;
-  }
-
+  function setTip(text) { commentText.textContent = text; }
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.hidden = false;
@@ -205,11 +257,19 @@ async function main() {
     toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
   }
 
-  const viewport = new Viewport3D(canvas, overlay, {
+  function applyProceduralTexture(kind) {
+    const texKind = TEXTURE_KINDS.includes(kind) ? kind : "noise";
+    const albedo = Editor.proceduralTextureRgba(texKind, 64);
+    const bump = Editor.proceduralBumpRgba(texKind, 64);
+    viewport.syncProceduralTexture(texKind, albedo, bump, 64);
+  }
+
+  const viewport = new Viewport3D(canvas, webgpuCanvas, overlay, {
     onSelect: (id) => {
       selectedId = id;
       const node = doc.nodes.find((n) => n.id === id);
       if (node?.comment) setTip(`${node.name}: ${node.comment}`);
+      if (node?.texture) applyProceduralTexture(node.texture);
       renderTree();
       renderObjectInspector();
       renderModelInspector();
@@ -220,8 +280,28 @@ async function main() {
       setTip(report.message);
       updateHud();
     },
+    onDragStart: (x, y) => {
+      const hit = editor.beginDrag2d(x, y);
+      if (hit) {
+        selectedId = hit;
+        renderTree();
+        return true;
+      }
+      return false;
+    },
+    onDragMove: (x, y) => editor.moveDrag2d(x, y),
+    onDragEnd: () => editor.endDrag2d(),
+    onAddWaypoint: (wp) => {
+      editor.appendRobotWaypoint(wp[0], Math.max(0.25, wp[1]), wp[2]);
+      syncDoc();
+      showToast(`Added path waypoint (${wp[0].toFixed(2)}, ${Math.max(0.25, wp[1]).toFixed(2)})`);
+    },
+    onBackendChange: (name) => {
+      document.getElementById("hud-backend").textContent = name;
+    },
   });
-  document.getElementById("hud-backend").textContent = viewport.backendName;
+  applyProceduralTexture("noise");
+  viewport.setBackendPreference(doc.render.backend || "auto").catch(() => {});
 
   function syncDoc() {
     doc = JSON.parse(editor.exportJson());
@@ -235,6 +315,7 @@ async function main() {
     mode3dBtn.classList.toggle("active", !is2d);
     mode3dBtn.setAttribute("aria-pressed", String(!is2d));
     document.getElementById("hud-mode").textContent = is2d ? "2D" : "3D";
+    document.getElementById("hud-backend").textContent = viewport.backendName;
   }
 
   function switchTab(name) {
@@ -250,17 +331,24 @@ async function main() {
 
   function setTool(name) {
     viewport.tool = name;
-    canvas.classList.toggle("tool-cut", name === "cut");
+    for (const c of [canvas, webgpuCanvas]) {
+      if (!c) continue;
+      c.classList.toggle("tool-cut", name === "cut");
+      c.classList.toggle("tool-drag", name === "drag");
+      c.classList.toggle("tool-path", name === "path");
+    }
     for (const btn of document.querySelectorAll("[data-tool]")) {
       const active = btn.dataset.tool === name;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
     }
-    setTip(
-      name === "cut"
-        ? "Cut mode: drag a line across any soft sheet, tetrahedralized body, spring coil, or rod chain."
-        : "Drag to orbit (3D) or pan (2D). Drop .stl, .obj, .urdf, .usda, or .json files right onto the viewport.",
-    );
+    const tips = {
+      cut: "Cut mode: drag a line across any soft sheet, tet body, spring coil, or rod chain.",
+      drag: "Drag 2D mode: grab and pull any dynamic body with a live spring constraint.",
+      path: "Path mode: click in the viewport to append waypoints for the stiff URDF robot arm.",
+      select: "Drag to orbit (3D) or pan (2D). Drop .stl, .obj, .urdf, .usda, or .json files onto the viewport.",
+    };
+    setTip(tips[name] || tips.select);
   }
 
   function applyPresetCamera(preset) {
@@ -274,8 +362,10 @@ async function main() {
     editor.loadPreset(preset);
     presetSelect.value = preset;
     viewport.meshCache.clear();
+    cachedDebugOverlays = null;
     applyPresetCamera(preset);
     syncDoc();
+    if (viewport.mode === "3d" && viewport.tool === "drag") setTool("select");
     renderAll();
     setTip(doc.description || `Loaded preset: ${doc.name}`);
   }
@@ -311,10 +401,17 @@ async function main() {
   function categoryForNode(node) {
     const t = node.kind?.type;
     if (t === "ground" || node.role === "ramp" || node.role === "environment") return "Environment";
-    if (t === "mesh" || t === "thin") return "Models & Soft Tets";
+    if (t === "light" || t === "camera") return "Lights & Cameras";
+    if (t === "mesh" || t === "thin" || t === "voxelcsg") return "Models & Soft Tets";
     if (t === "water" || t === "spring" || t === "rod") return "Fluids, Springs & Rods";
     return "Rigid Bodies";
   }
+
+  const iconStroke = (kind, hex) => {
+    if (kind === "light") return "#d97706";
+    if (kind === "camera") return "#0891b2";
+    return hex || "#6366f1";
+  };
 
   function buildNodeItem(node, childrenByParent) {
     const children = childrenByParent.get(node.id) || [];
@@ -323,7 +420,11 @@ async function main() {
     const isCollapsed = collapsedFolders.has(key);
     const kindType = node.kind?.type || "item";
     const tetCount = kindType === "mesh" ? (node.kind.tets?.length || 0) : 0;
-    const shortKind = { ground: "gnd", group: "grp", box: "box", sphere: "sph", capsule: "cap", cylinder: "cyl", mesh: "mesh", water: "h2o", spring: "spr", rod: "rod", thin: "thin" };
+    const shortKind = {
+      ground: "gnd", group: "grp", box: "box", sphere: "sph", capsule: "cap", cylinder: "cyl",
+      mesh: "mesh", water: "h2o", spring: "spr", rod: "rod", thin: "thin",
+      light: "lgt", camera: "cam", stickfigure: "rig", voxelcsg: "csg",
+    };
     const badge = tetCount > 0 ? `${tetCount}t` : (shortKind[kindType] || kindType);
 
     const toggle = hasKids
@@ -348,12 +449,14 @@ async function main() {
         onclick: () => {
           selectedId = node.id;
           if (node.comment) setTip(`${node.name}: ${node.comment}`);
+          if (node.texture) applyProceduralTexture(node.texture);
           renderTree();
           renderObjectInspector();
           renderModelInspector();
         },
       },
       toggle,
+      svgIcon(kindType, iconStroke(kindType, node.color)),
       el("span", { class: "tree-swatch", style: `background:${node.color}` }),
       el("span", { class: "tree-label", text: node.name }),
       el("span", {
@@ -428,7 +531,7 @@ async function main() {
 
   function renderTree() {
     treeCount.textContent = String(doc.nodes.length);
-    treeList.innerHTML = "";
+    treeList.replaceChildren();
     const byId = new Map(doc.nodes.map((n) => [n.id, n]));
     const childrenByParent = new Map();
     const roots = [];
@@ -444,23 +547,25 @@ async function main() {
 
     const buckets = new Map([
       ["Environment", []],
+      ["Lights & Cameras", []],
       ["Rigid Bodies", []],
       ["Models & Soft Tets", []],
       ["Fluids, Springs & Rods", []],
     ]);
     for (const node of roots) {
-      const cat = categoryForNode(node);
-      buckets.get(cat).push(buildNodeItem(node, childrenByParent));
+      buckets.get(categoryForNode(node)).push(buildNodeItem(node, childrenByParent));
     }
 
     const folderColors = {
       Environment: "#64748b",
-      "Rigid Bodies": "#3b82f6",
-      "Models & Soft Tets": "#ec4899",
-      "Fluids, Springs & Rods": "#0ea5e9",
+      "Lights & Cameras": "#0891b2",
+      "Rigid Bodies": "#4f46e5",
+      "Models & Soft Tets": "#db2777",
+      "Fluids, Springs & Rods": "#0d9488",
     };
     const folderGlyphs = {
       Environment: "E",
+      "Lights & Cameras": "L",
       "Rigid Bodies": "R",
       "Models & Soft Tets": "M",
       "Fluids, Springs & Rods": "F",
@@ -474,24 +579,23 @@ async function main() {
         el("li", { class: "tree-item", role: "treeitem" },
           el("div", { class: "tree-row" },
             el("span", { class: "tree-toggle spacer" }),
-            el("span", { class: "tree-glyph", style: "background:#f59e0b", text: "J" }),
+            el("span", { class: "tree-glyph", style: "background:#d97706", text: "J" }),
             el("span", { class: "tree-label", text: j.name }),
             el("span", { class: "tree-meta", text: j.kind }),
           ),
         ),
       );
-      topFolders.push(buildFolder("cat-Joints", "Joints", "J", "#f59e0b", jointItems));
+      topFolders.push(buildFolder("cat-Joints", "Joints", "J", "#d97706", jointItems));
     }
 
-    const rootItem = buildFolder("root-scene", doc.name || "Scene", "S", "#6366f1", topFolders);
-    treeList.append(rootItem);
+    treeList.append(buildFolder("root-scene", doc.name || "Scene", "S", "#6366f1", topFolders));
   }
 
   function renderObjectInspector() {
-    paneObject.innerHTML = "";
+    paneObject.replaceChildren();
     const node = doc.nodes.find((n) => n.id === selectedId);
     if (!node) {
-      paneObject.append(el("p", { class: "note-box", text: "Select any item in the Scene Tree or viewport to edit its exact position, material, and metadata." }));
+      paneObject.append(el("p", { class: "note-box", text: "Select any item in the Scene Tree or viewport to edit its exact position, texture, material, and metadata." }));
       return;
     }
 
@@ -517,11 +621,20 @@ async function main() {
     picker.addEventListener("input", () => patchNode(node.id, (n) => ({ ...n, color: picker.value })));
     swatches.append(picker);
 
+    const texSelect = el("select", { id: "obj-texture" }, ...TEXTURE_KINDS.map((t) => el("option", { value: t, text: t })));
+    texSelect.value = node.texture || "noise";
+    texSelect.addEventListener("change", () => {
+      patchNode(node.id, (n) => ({ ...n, texture: texSelect.value }));
+      applyProceduralTexture(texSelect.value);
+    });
+
     paneObject.append(
       el("div", { class: "field-row" }, el("label", { for: "obj-name", text: "Name" }), nameInput),
       el("div", { class: "field-row" }, el("label", { for: "obj-role", text: "Role" }), roleInput),
-      el("p", { class: "section-label", text: "Color" }),
+      el("p", { class: "section-label", text: "Color & Procedural Texture" }),
       swatches,
+      el("div", { class: "field-row" }, el("label", { for: "obj-texture", text: "Texture" }), texSelect),
+      sliderControl({ label: "Bump scale", value: node.bump_scale ?? 0.35, min: 0, max: 1.5, step: 0.05, onInput: (bump_scale) => patchNode(node.id, (n) => ({ ...n, bump_scale })) }),
       vec3Control("Position (m)", node.position, 0.1, (position) => {
         patchNode(node.id, (n) => ({ ...n, position }));
         renderObjectInspector();
@@ -533,7 +646,84 @@ async function main() {
     );
 
     const k = node.kind;
-    if (k?.type === "water") {
+    if (k?.type === "light") {
+      const lKind = el("select", { id: "light-kind" }, ...["point", "directional", "spot"].map((opt) => el("option", { value: opt, text: opt })));
+      lKind.value = k.kind || "point";
+      lKind.addEventListener("change", () => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, kind: lKind.value } })));
+      paneObject.append(
+        el("p", { class: "section-label", text: "Light Settings" }),
+        el("div", { class: "field-row" }, el("label", { for: "light-kind", text: "Light type" }), lKind),
+        sliderControl({ label: "Intensity", value: k.intensity ?? 1.5, min: 0.1, max: 6.0, step: 0.1, onInput: (intensity) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, intensity } })) }),
+        sliderControl({ label: "Range (m)", value: k.range ?? 16, min: 2, max: 40, step: 1, format: (v) => v.toFixed(0), onInput: (range) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, range } })) }),
+      );
+    } else if (k?.type === "camera") {
+      paneObject.append(
+        el("p", { class: "section-label", text: "Camera Settings" }),
+        sliderControl({ label: "FOV (deg)", value: k.fov_deg ?? 45, min: 25, max: 90, step: 1, format: (v) => v.toFixed(0), onInput: (fov_deg) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, fov_deg } })) }),
+        vec3Control("Look target", k.target || [0, 1, 0], 0.2, (target) => {
+          patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, target } }));
+          renderObjectInspector();
+        }),
+        el("button", {
+          type: "button",
+          class: "btn btn-primary btn-full",
+          text: "Look Through Camera",
+          onclick: () => {
+            const dx = node.position[0] - k.target[0];
+            const dy = node.position[1] - k.target[1];
+            const dz = node.position[2] - k.target[2];
+            const dist = Math.max(1.8, Math.hypot(dx, dy, dz));
+            viewport.camera = {
+              target: [...k.target],
+              distance: dist,
+              yaw: Math.atan2(dx, dz),
+              pitch: Math.max(-1.2, Math.min(1.2, Math.asin(dy / dist))),
+            };
+            showToast(`Viewing through ${node.name}`);
+          },
+        }),
+      );
+    } else if (k?.type === "stickfigure") {
+      paneObject.append(
+        el("p", { class: "section-label", text: "Muscle Drivers" }),
+        sliderControl({ label: "Arm muscle", value: k.muscle_arm ?? 0.5, min: -1, max: 1, step: 0.05, onInput: (muscle_arm) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, muscle_arm } })) }),
+        sliderControl({ label: "Leg muscle", value: k.muscle_leg ?? 0.2, min: -1, max: 1, step: 0.05, onInput: (muscle_leg) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, muscle_leg } })) }),
+        sliderControl({ label: "Joint stiffness", value: k.stiffness ?? 42, min: 8, max: 100, step: 2, format: (v) => v.toFixed(0), onInput: (stiffness) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, stiffness } })) }),
+      );
+    } else if (k?.type === "voxelcsg") {
+      const opSel = el("select", { id: "csg-op" }, ...["union", "subtract", "intersect"].map((o) => el("option", { value: o, text: o })));
+      opSel.value = k.op || "subtract";
+      opSel.addEventListener("change", () => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, op: opSel.value } })));
+      const aSel = el("select", { id: "csg-a" }, ...CSG_SHAPES.map((s) => el("option", { value: s, text: s })));
+      aSel.value = k.shape_a || "box";
+      aSel.addEventListener("change", () => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, shape_a: aSel.value } })));
+      const bSel = el("select", { id: "csg-b" }, ...CSG_SHAPES.map((s) => el("option", { value: s, text: s })));
+      bSel.value = k.shape_b || "sphere";
+      bSel.addEventListener("change", () => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, shape_b: bSel.value } })));
+      paneObject.append(
+        el("p", { class: "section-label", text: "Voxel CSG Booleans" }),
+        el("div", { class: "field-row" }, el("label", { for: "csg-op", text: "Operation" }), opSel),
+        el("div", { class: "field-row" }, el("label", { for: "csg-a", text: "Shape A" }), aSel),
+        el("div", { class: "field-row" }, el("label", { for: "csg-b", text: "Shape B" }), bSel),
+        sliderControl({ label: "Smooth passes", value: k.smooth_passes ?? 0, min: 0, max: 4, step: 1, format: (v) => String(v), onInput: (smooth_passes) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, smooth_passes: Math.round(smooth_passes) } })) }),
+        el("button", {
+          type: "button",
+          class: "btn btn-primary btn-full",
+          text: "Convert to Soft Tet",
+          onclick: () => {
+            try {
+              const res = JSON.parse(editor.convertVoxelToSoft(node.id, 4));
+              viewport.invalidateMesh(node.id);
+              syncDoc();
+              renderAll();
+              showToast(`Converted to ${res.tet_count} soft tetrahedra`);
+            } catch (err) {
+              showToast(String(err));
+            }
+          },
+        }),
+      );
+    } else if (k?.type === "water") {
       paneObject.append(
         sliderControl({ label: "Spacing (m)", value: k.spacing, min: 0.1, max: 0.36, step: 0.02, onInput: (spacing) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, spacing } })) }),
         sliderControl({ label: "Density (kg/m^3)", value: k.density, min: 200, max: 3000, step: 50, format: (v) => v.toFixed(0), onInput: (density) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, density } })) }),
@@ -550,9 +740,40 @@ async function main() {
       );
     }
 
+    if (node.role === "urdf-link" || node.name.startsWith("Robot:")) {
+      paneObject.append(
+        el("p", { class: "section-label", text: "URDF Path Control (Stiff PD)" }),
+        el("div", { class: "btn-row" },
+          el("button", { type: "button", class: "btn btn-accent", text: "Draw Path", onclick: () => setTool("path") }),
+          el("button", {
+            type: "button",
+            class: "btn",
+            text: "Preset Arc",
+            onclick: () => {
+              editor.setRobotWaypointsJson(JSON.stringify([[0.85, 0.95, 0.0], [0.62, 1.48, 0.25], [0.18, 1.32, 0.45], [0.72, 0.72, -0.25]]));
+              syncDoc();
+              showToast("Loaded arc waypoint path");
+            },
+          }),
+        ),
+        el("button", {
+          type: "button",
+          class: "btn btn-full",
+          text: "Clear Path",
+          onclick: () => { editor.clearRobotWaypoints(); syncDoc(); showToast("Cleared robot waypoints"); },
+        }),
+      );
+    }
+
     const dynCheck = el("input", { id: "obj-dynamic", type: "checkbox" });
     dynCheck.checked = Boolean(node.physics.dynamic);
     dynCheck.addEventListener("change", () => patchNode(node.id, (n) => ({ ...n, physics: { ...n.physics, dynamic: dynCheck.checked } })));
+    const asymCheck = el("input", { id: "obj-asym", type: "checkbox" });
+    asymCheck.checked = Boolean(node.physics.asymmetric_friction);
+    asymCheck.addEventListener("change", () => {
+      patchNode(node.id, (n) => ({ ...n, physics: { ...n.physics, asymmetric_friction: asymCheck.checked } }));
+      renderObjectInspector();
+    });
     const noteArea = el("textarea", { rows: 2, placeholder: "Descriptive note for humans and AI..." });
     noteArea.value = node.comment || "";
     noteArea.addEventListener("change", () => patchNode(node.id, (n) => ({ ...n, comment: noteArea.value })));
@@ -563,6 +784,16 @@ async function main() {
       sliderControl({ label: "Mass (kg)", value: node.physics.mass, min: 0.1, max: 20, step: 0.1, onInput: (mass) => patchNode(node.id, (n) => ({ ...n, physics: { ...n.physics, mass } })) }),
       sliderControl({ label: "Friction (μ)", value: node.physics.friction, min: 0, max: 1.5, step: 0.02, onInput: (friction) => patchNode(node.id, (n) => ({ ...n, physics: { ...n.physics, friction } })) }),
       sliderControl({ label: "Restitution", value: node.physics.restitution, min: 0, max: 1.0, step: 0.02, onInput: (restitution) => patchNode(node.id, (n) => ({ ...n, physics: { ...n.physics, restitution } })) }),
+      el("label", { class: "check-row" }, el("span", { text: "Asymmetric friction" }), asymCheck),
+    );
+    if (node.physics.asymmetric_friction) {
+      paneObject.append(
+        sliderControl({ label: "mu forward (+X)", value: node.physics.mu_forward ?? 0.15, min: 0, max: 1.5, step: 0.02, onInput: (mu_forward) => patchNode(node.id, (n) => ({ ...n, physics: { ...n.physics, mu_forward } })) }),
+        sliderControl({ label: "mu backward (-X)", value: node.physics.mu_backward ?? 0.85, min: 0, max: 1.5, step: 0.02, onInput: (mu_backward) => patchNode(node.id, (n) => ({ ...n, physics: { ...n.physics, mu_backward } })) }),
+      );
+    }
+
+    paneObject.append(
       el("p", { class: "section-label", text: "Note / Description" }),
       noteArea,
       el("div", { class: "btn-row" },
@@ -592,7 +823,7 @@ async function main() {
   }
 
   function renderModelInspector() {
-    paneModel.innerHTML = "";
+    paneModel.replaceChildren();
     const addGrid = el("div", { class: "model-grid" });
     for (const [id, label] of BUILTIN_MODELS) {
       addGrid.append(el("button", {
@@ -606,9 +837,7 @@ async function main() {
             syncDoc();
             renderAll();
             showToast(`Added ${label} mesh`);
-          } catch (err) {
-            showToast(String(err));
-          }
+          } catch (err) { showToast(String(err)); }
         },
       }));
     }
@@ -616,19 +845,13 @@ async function main() {
       el("p", { class: "section-label", text: "Add Built-In Watertight Model" }),
       addGrid,
       el("div", { class: "btn-row" },
-        el("button", {
-          type: "button",
-          class: "btn btn-accent",
-          text: "Load STL / OBJ",
-          onclick: () => openImportDialog("stl"),
-        }),
+        el("button", { type: "button", class: "btn btn-accent", text: "Load STL / OBJ", onclick: () => openImportDialog("stl") }),
         el("button", {
           type: "button",
           class: "btn",
           text: "Sample STL",
           onclick: () => {
-            const raw = Editor.sampleStl();
-            const rep = JSON.parse(editor.importStl(new TextEncoder().encode(raw), "Sample Wedge STL"));
+            const rep = JSON.parse(editor.importStl(new TextEncoder().encode(Editor.sampleStl()), "Sample Wedge STL"));
             selectedId = rep.root_id;
             viewport.meshCache.clear();
             syncDoc();
@@ -641,10 +864,7 @@ async function main() {
 
     const node = doc.nodes.find((n) => n.id === selectedId);
     if (!node || node.kind?.type !== "mesh") {
-      paneModel.append(el("p", {
-        class: "note-box",
-        text: "Select a mesh node (or add Torus, L-Bracket, or an STL file above) to inspect diagnostics, smooth, scale, and tetrahedralize it.",
-      }));
+      paneModel.append(el("p", { class: "note-box", text: "Select a mesh node (or add Torus, L-Bracket, or an STL file above) to inspect diagnostics, smooth, scale, and tetrahedralize it." }));
       return;
     }
 
@@ -677,38 +897,8 @@ async function main() {
       el("p", { class: "section-label", text: "Model Editor" }),
       sliderControl({ label: "Scale factor", value: modelScaleFactor, min: 0.5, max: 2.0, step: 0.05, onInput: (v) => { modelScaleFactor = v; } }),
       el("div", { class: "btn-row" },
-        el("button", {
-          type: "button",
-          class: "btn",
-          text: "Scale & Center",
-          onclick: () => {
-            try {
-              editor.scaleNodeMesh(node.id, modelScaleFactor, true);
-              viewport.invalidateMesh(node.id);
-              syncDoc();
-              renderModelInspector();
-              showToast(`Scaled by ${modelScaleFactor.toFixed(2)}x`);
-            } catch (err) {
-              showToast(String(err));
-            }
-          },
-        }),
-        el("button", {
-          type: "button",
-          class: "btn",
-          text: "Smooth Mesh",
-          onclick: () => {
-            try {
-              editor.smoothNode(node.id, smoothIters, 0.35);
-              viewport.invalidateMesh(node.id);
-              syncDoc();
-              renderModelInspector();
-              showToast(`Smoothed (${smoothIters} passes)`);
-            } catch (err) {
-              showToast(String(err));
-            }
-          },
-        }),
+        el("button", { type: "button", class: "btn", text: "Scale & Center", onclick: () => { editor.scaleNodeMesh(node.id, modelScaleFactor, true); viewport.invalidateMesh(node.id); syncDoc(); renderModelInspector(); } }),
+        el("button", { type: "button", class: "btn", text: "Smooth Mesh", onclick: () => { editor.smoothNode(node.id, smoothIters, 0.35); viewport.invalidateMesh(node.id); syncDoc(); renderModelInspector(); } }),
       ),
       sliderControl({ label: "Smooth iterations", value: smoothIters, min: 1, max: 8, step: 1, format: (v) => String(v), onInput: (v) => { smoothIters = Math.round(v); } }),
       el("p", { class: "section-label", text: "Tetrahedralizer (geometry::TetMesh)" }),
@@ -724,43 +914,16 @@ async function main() {
           try {
             const res = JSON.parse(editor.tetrahedralizeNode(node.id, tetResolution, softCheck.checked));
             viewport.invalidateMesh(node.id);
-            syncDoc();
-            renderTree();
-            renderModelInspector();
-            updateHud();
+            syncDoc(); renderTree(); renderModelInspector(); updateHud();
             showToast(`Generated ${res.tet_count} tetrahedra (q=${res.mean_tet_quality.toFixed(2)})`);
-          } catch (err) {
-            showToast(String(err));
-          }
+          } catch (err) { showToast(String(err)); }
         },
       }),
     );
-
-    if (node.kind.simulate_soft) {
-      paneModel.append(
-        sliderControl({
-          label: "Young's modulus (Pa)",
-          value: node.kind.young ?? 28000,
-          min: 2000,
-          max: 150000,
-          step: 1000,
-          format: (v) => v.toFixed(0),
-          onInput: (young) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, young } })),
-        }),
-        sliderControl({
-          label: "Poisson ratio",
-          value: node.kind.poisson ?? 0.32,
-          min: 0.0,
-          max: 0.45,
-          step: 0.01,
-          onInput: (poisson) => patchNode(node.id, (n) => ({ ...n, kind: { ...n.kind, poisson } })),
-        }),
-      );
-    }
   }
 
   function renderPhysicsInspector() {
-    panePhysics.innerHTML = "";
+    panePhysics.replaceChildren();
     const sim = doc.sim;
     const saveSim = (patch) => {
       editor.updateSim(JSON.stringify({ ...doc.sim, ...patch }));
@@ -769,8 +932,11 @@ async function main() {
     };
     const solverSelect = el("select", { id: "sim-solver" },
       el("option", { value: "soft-step", text: "soft-step (balanced)" }),
+      el("option", { value: "pbd", text: "pbd (position-based)" }),
       el("option", { value: "xpbd", text: "xpbd (stiff joints)" }),
       el("option", { value: "avbd", text: "avbd (stacks)" }),
+      el("option", { value: "cg", text: "cg (conjugate gradient)" }),
+      el("option", { value: "cr", text: "cr (conjugate residual)" }),
     );
     solverSelect.value = sim.solver;
     solverSelect.addEventListener("change", () => saveSim({ solver: solverSelect.value }));
@@ -787,7 +953,16 @@ async function main() {
     sleepCheck.checked = Boolean(sim.sleeping);
     sleepCheck.addEventListener("change", () => saveSim({ sleeping: sleepCheck.checked }));
 
+    const selfColCheck = el("input", { id: "sim-self-collision", type: "checkbox" });
+    selfColCheck.checked = Boolean(sim.self_collision);
+    selfColCheck.addEventListener("change", () => saveSim({ self_collision: selfColCheck.checked }));
+
+    const asymGlobal = el("input", { id: "sim-asym", type: "checkbox" });
+    asymGlobal.checked = Boolean(sim.asymmetric_friction);
+    asymGlobal.addEventListener("change", () => { saveSim({ asymmetric_friction: asymGlobal.checked }); renderPhysicsInspector(); });
+
     panePhysics.append(
+      el("div", { class: "note-box", text: doc.mode === "2d" ? "Active scene solver: true 2D XY plane (z locked, Drag 2D enabled)." : "Active scene solver: full 3D rigid/soft/fluid pipeline." }),
       el("div", { class: "field-row" }, el("label", { for: "sim-solver", text: "Rigid solver" }), solverSelect),
       el("div", { class: "field-row" }, el("label", { for: "sim-soft-solver", text: "Soft solver" }), softSelect),
       vec3Control("Gravity (m/s^2)", sim.gravity, 0.5, (gravity) => saveSim({ gravity })),
@@ -796,19 +971,38 @@ async function main() {
       sliderControl({ label: "Global friction", value: sim.global_friction, min: 0, max: 1.5, step: 0.02, onInput: (global_friction) => saveSim({ global_friction }) }),
       sliderControl({ label: "Rolling friction", value: sim.rolling_friction, min: 0, max: 0.5, step: 0.01, onInput: (rolling_friction) => saveSim({ rolling_friction }) }),
       sliderControl({ label: "Damping", value: sim.damping, min: 0, max: 0.5, step: 0.01, onInput: (damping) => saveSim({ damping }) }),
+      el("label", { class: "check-row" }, el("span", { text: "Soft self-collisions" }), selfColCheck),
       el("label", { class: "check-row" }, el("span", { text: "Allow sleeping" }), sleepCheck),
+      el("label", { class: "check-row" }, el("span", { text: "Global asymmetric friction" }), asymGlobal),
     );
+    if (sim.asymmetric_friction) {
+      panePhysics.append(
+        sliderControl({ label: "mu forward (+X)", value: sim.mu_forward ?? 0.15, min: 0, max: 1.5, step: 0.02, onInput: (mu_forward) => saveSim({ mu_forward }) }),
+        sliderControl({ label: "mu backward (-X)", value: sim.mu_backward ?? 0.85, min: 0, max: 1.5, step: 0.02, onInput: (mu_backward) => saveSim({ mu_backward }) }),
+      );
+    }
   }
 
   function renderRenderInspector() {
-    paneRender.innerHTML = "";
+    paneRender.replaceChildren();
     const r = doc.render;
     const saveRender = (patch) => {
       editor.updateRender(JSON.stringify({ ...doc.render, ...patch }));
       syncDoc();
     };
+    const backendSel = el("select", { id: "render-backend" },
+      el("option", { value: "auto", text: "Auto (WebGPU -> WebGL2)" }),
+      el("option", { value: "webgpu", text: "WebGPU" }),
+      el("option", { value: "webgl2", text: "WebGL2" }),
+    );
+    backendSel.value = r.backend || "auto";
+    backendSel.addEventListener("change", () => {
+      saveRender({ backend: backendSel.value });
+      viewport.setBackendPreference(backendSel.value).catch(() => {});
+    });
+
     const algoSelect = el("select", { id: "render-algo" },
-      el("option", { value: "shaded", text: "Shaded (Phong + Rim)" }),
+      el("option", { value: "shaded", text: "Shaded (Bump + Lights)" }),
       el("option", { value: "flat", text: "Flat facets" }),
       el("option", { value: "wireframe", text: "Wireframe" }),
       el("option", { value: "normals", text: "Surface normals" }),
@@ -818,8 +1012,8 @@ async function main() {
     algoSelect.value = r.algorithm;
     algoSelect.addEventListener("change", () => saveRender({ algorithm: algoSelect.value }));
 
-    const toggleRow = (label, key) => {
-      const box = el("input", { type: "checkbox" });
+    const toggleRow = (label, key, id) => {
+      const box = el("input", { type: "checkbox", id });
       box.checked = Boolean(r[key]);
       box.addEventListener("change", () => saveRender({ [key]: box.checked }));
       return el("label", { class: "check-row" }, el("span", { text: label }), box);
@@ -829,17 +1023,25 @@ async function main() {
     preview.value = editor.exportPrettyJson();
 
     paneRender.append(
+      el("div", { class: "field-row" }, el("label", { for: "render-backend", text: "Backend" }), backendSel),
       el("div", { class: "field-row" }, el("label", { for: "render-algo", text: "Algorithm" }), algoSelect),
+      sliderControl({ label: "Bump intensity", value: r.bump_strength ?? 0.45, min: 0, max: 1.5, step: 0.05, onInput: (bump_strength) => saveRender({ bump_strength }) }),
+      sliderControl({ label: "Mist density", value: r.mist_density ?? 0.045, min: 0, max: 0.25, step: 0.01, onInput: (mist_density) => saveRender({ mist_density }) }),
       sliderControl({ label: "Ambient light", value: r.ambient, min: 0.05, max: 0.85, step: 0.02, onInput: (ambient) => saveRender({ ambient }) }),
       sliderControl({ label: "Light azimuth", value: r.light_azimuth_deg, min: -180, max: 180, step: 2, format: (v) => `${v.toFixed(0)} deg`, onInput: (light_azimuth_deg) => saveRender({ light_azimuth_deg }) }),
       sliderControl({ label: "Light elevation", value: r.light_elevation_deg, min: 10, max: 85, step: 1, format: (v) => `${v.toFixed(0)} deg`, onInput: (light_elevation_deg) => saveRender({ light_elevation_deg }) }),
-      toggleRow("Show grid", "show_grid"),
-      toggleRow("Show XYZ axes", "show_axes"),
-      toggleRow("Show velocity vectors", "show_velocities"),
-      toggleRow("Show tet wireframe", "show_tets"),
+      toggleRow("Show contact clusters", "show_contact_clusters", "chk-clusters"),
+      toggleRow("Show simulation islands", "show_islands", "chk-islands"),
+      toggleRow("Show lights", "show_lights", "chk-lights"),
+      toggleRow("Show cameras", "show_cameras", "chk-cameras"),
+      toggleRow("Show grid", "show_grid", "chk-grid"),
+      toggleRow("Show XYZ axes", "show_axes", "chk-axes"),
+      toggleRow("Show velocity vectors", "show_velocities", "chk-vel"),
+      toggleRow("Show tet wireframe", "show_tets", "chk-tets"),
+      el("button", { type: "button", class: "btn btn-mist btn-full", text: "Offline Render (Mist)", onclick: openOfflineRender }),
       el("p", { class: "section-label", text: "Reusable File & Software / AI API" }),
       el("div", { class: "btn-row" },
-        el("button", { type: "button", class: "btn btn-primary", text: "Download JSON", onclick: () => exportSceneFile() }),
+        el("button", { type: "button", class: "btn btn-primary", text: "Download JSON", onclick: exportSceneFile }),
         el("button", {
           type: "button",
           class: "btn",
@@ -854,10 +1056,60 @@ async function main() {
     );
   }
 
+  // --- Offline Mist Render Dialog ---
+  const offlineDialog = document.getElementById("offline-render-dialog");
+  const offlineCanvas = document.getElementById("offline-canvas");
+  const offlineStatus = document.getElementById("offline-status");
+  const offlineRes = document.getElementById("offline-res");
+  const offlineSamples = document.getElementById("offline-samples");
+  const offlineMist = document.getElementById("offline-mist");
+
+  function runOfflineMistRender() {
+    const [w, h] = offlineRes.value.split("x").map((v) => Number.parseInt(v, 10));
+    const spp = Number.parseInt(offlineSamples.value, 10) || 2;
+    const mistVal = Number.parseFloat(offlineMist.value) || 0.045;
+    editor.updateRender(JSON.stringify({ ...doc.render, mist_density: mistVal }));
+    syncDoc();
+    const cam = viewport.basis();
+    const target = viewport.mode === "2d" ? [viewport.ortho.cx, viewport.ortho.cy, 0] : viewport.camera.target;
+    const t0 = performance.now();
+    const rgba = editor.renderOfflineRgba(w, h, spp, cam.eye[0], cam.eye[1], cam.eye[2], target[0], target[1], target[2], 45.0);
+    offlineCanvas.width = w;
+    offlineCanvas.height = h;
+    const ctx = offlineCanvas.getContext("2d");
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), w, h), 0, 0);
+    const ms = Math.round(performance.now() - t0);
+    offlineStatus.textContent = `Rendered ${w} x ${h} at ${spp} spp in ${ms} ms (mist=${mistVal.toFixed(2)})`;
+  }
+
+  function openOfflineRender() {
+    offlineMist.value = String(doc.render.mist_density ?? 0.045);
+    offlineDialog.showModal();
+    runOfflineMistRender();
+  }
+
+  document.getElementById("btn-offline").addEventListener("click", openOfflineRender);
+  document.getElementById("offline-close").addEventListener("click", () => offlineDialog.close());
+  document.getElementById("offline-rerender").addEventListener("click", runOfflineMistRender);
+  document.getElementById("offline-download").addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.download = "dimension-studio-mist.png";
+    link.href = offlineCanvas.toDataURL("image/png");
+    link.click();
+  });
+
   function exportSceneFile() {
     const slug = (doc.name || "scene").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "scene";
     downloadText(`${slug}.dimension.json`, editor.exportPrettyJson());
     showToast(`Exported ${slug}.dimension.json`);
+  }
+
+  function showStackIslands() {
+    loadPreset("box-stack");
+    editor.updateRender(JSON.stringify({ ...doc.render, show_contact_clusters: true, show_islands: true }));
+    syncDoc();
+    switchTab("render");
+    renderRenderInspector();
   }
 
   function renderAll() {
@@ -867,6 +1119,63 @@ async function main() {
     renderPhysicsInspector();
     renderRenderInspector();
     updateHud();
+  }
+
+  // --- Desktop Menu Bar ---
+  function closeMenus() {
+    for (const popup of document.querySelectorAll(".menu-popup")) popup.hidden = true;
+    for (const trig of document.querySelectorAll(".menu-trigger")) trig.setAttribute("aria-expanded", "false");
+  }
+  for (const trig of document.querySelectorAll(".menu-trigger")) {
+    trig.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const target = document.getElementById(`menu-${trig.dataset.menu}`);
+      const wasOpen = !target.hidden;
+      closeMenus();
+      if (!wasOpen) {
+        target.hidden = false;
+        trig.setAttribute("aria-expanded", "true");
+      }
+    });
+  }
+  document.addEventListener("click", closeMenus);
+  for (const item of document.querySelectorAll("[data-action]")) {
+    item.addEventListener("click", () => {
+      closeMenus();
+      switch (item.dataset.action) {
+        case "new-sandbox": loadPreset("sandbox"); break;
+        case "import": openImportDialog("stl"); break;
+        case "export": exportSceneFile(); break;
+        case "share": document.getElementById("btn-share").click(); break;
+        case "offline-render": openOfflineRender(); break;
+        case "duplicate": if (selectedId) { selectedId = editor.duplicateNode(selectedId) || selectedId; syncDoc(); renderAll(); } break;
+        case "delete": if (selectedId) { editor.deleteNode(selectedId); syncDoc(); renderAll(); } break;
+        case "reset-sim": editor.reset(); updateHud(); showToast("Reset simulation"); break;
+        case "toggle-clusters":
+          editor.updateRender(JSON.stringify({ ...doc.render, show_contact_clusters: !doc.render.show_contact_clusters }));
+          syncDoc(); renderRenderInspector(); break;
+        case "toggle-islands":
+          editor.updateRender(JSON.stringify({ ...doc.render, show_islands: !doc.render.show_islands }));
+          syncDoc(); renderRenderInspector(); break;
+        case "toggle-tets":
+          editor.updateRender(JSON.stringify({ ...doc.render, show_tets: !doc.render.show_tets }));
+          syncDoc(); renderRenderInspector(); break;
+        case "toggle-backend": {
+          const next = viewport.backendName === "WebGPU" ? "webgl2" : "webgpu";
+          editor.updateRender(JSON.stringify({ ...doc.render, backend: next }));
+          syncDoc(); viewport.setBackendPreference(next).catch(() => {}); renderRenderInspector(); break;
+        }
+        case "preset-robot": loadPreset("robot-arm"); break;
+        case "preset-2d": loadPreset("2d-playground"); setTool("drag"); break;
+        case "preset-stick": loadPreset("stick-figure"); break;
+        case "preset-voxel": loadPreset("voxel-booleans"); break;
+        case "preset-stack": showStackIslands(); break;
+        case "tutorial": document.getElementById("btn-tutorial").click(); break;
+        case "copy-schema":
+          navigator.clipboard?.writeText(Editor.studioSchemaJson()).catch(() => {});
+          showToast("Copied AI/software schema"); break;
+      }
+    });
   }
 
   // --- Import Dialog & Drag-and-Drop ---
@@ -916,28 +1225,10 @@ async function main() {
   document.getElementById("btn-import").addEventListener("click", () => openImportDialog("stl"));
   document.getElementById("import-close").addEventListener("click", () => importDialog.close());
   document.getElementById("import-cancel").addEventListener("click", () => importDialog.close());
-  document.getElementById("btn-sample-stl").addEventListener("click", () => {
-    pendingBinary = null;
-    pendingName = "Wedge STL";
-    importFormat.value = "stl";
-    importText.value = Editor.sampleStl();
-  });
-  document.getElementById("btn-sample-obj").addEventListener("click", () => {
-    pendingBinary = null;
-    pendingName = "Prism OBJ";
-    importFormat.value = "obj";
-    importText.value = Editor.sampleObj();
-  });
-  document.getElementById("btn-sample-urdf").addEventListener("click", () => {
-    pendingBinary = null;
-    importFormat.value = "urdf";
-    importText.value = Editor.sampleUrdf();
-  });
-  document.getElementById("btn-sample-usda").addEventListener("click", () => {
-    pendingBinary = null;
-    importFormat.value = "usda";
-    importText.value = Editor.sampleUsda();
-  });
+  document.getElementById("btn-sample-stl").addEventListener("click", () => { pendingBinary = null; pendingName = "Wedge STL"; importFormat.value = "stl"; importText.value = Editor.sampleStl(); });
+  document.getElementById("btn-sample-obj").addEventListener("click", () => { pendingBinary = null; pendingName = "Prism OBJ"; importFormat.value = "obj"; importText.value = Editor.sampleObj(); });
+  document.getElementById("btn-sample-urdf").addEventListener("click", () => { pendingBinary = null; pendingName = "URDF Arm"; importFormat.value = "urdf"; importText.value = Editor.sampleUrdf(); });
+  document.getElementById("btn-sample-usda").addEventListener("click", () => { pendingBinary = null; pendingName = "USDA Stage"; importFormat.value = "usda"; importText.value = Editor.sampleUsda(); });
   document.getElementById("import-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -967,7 +1258,6 @@ async function main() {
     }
   });
 
-  // Drag-and-drop onto viewport
   dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
   dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
   dropzone.addEventListener("drop", async (e) => {
@@ -983,9 +1273,7 @@ async function main() {
       else if (lower.endsWith(".urdf") || lower.endsWith(".xml")) applyImportedBytes("urdf", await file.text(), stem);
       else if (lower.endsWith(".usda") || lower.endsWith(".usd")) applyImportedBytes("usda", await file.text(), stem);
       else applyImportedBytes("json", await file.text(), stem);
-    } catch (err) {
-      showToast(`Drop failed: ${err.message || err}`);
-    }
+    } catch (err) { showToast(`Drop failed: ${err.message || err}`); }
   });
 
   // --- Tutorial Dialog ---
@@ -996,57 +1284,43 @@ async function main() {
     document.getElementById("tutorial-title").textContent = step.title;
     document.getElementById("tutorial-body").textContent = step.body;
     const list = document.getElementById("tutorial-bullets");
-    list.innerHTML = "";
-    for (const bullet of step.bullets) list.append(el("li", { text: bullet }));
+    list.replaceChildren(...step.bullets.map((b) => el("li", { text: b })));
     document.getElementById("tutorial-try").textContent = step.actionLabel;
     document.getElementById("tutorial-prev").disabled = tutorialStep === 0;
     document.getElementById("tutorial-next").textContent = tutorialStep === TUTORIAL_STEPS.length - 1 ? "Done" : "Next";
   }
-  document.getElementById("btn-tutorial").addEventListener("click", () => {
-    tutorialStep = 0;
-    renderTutorial();
-    tutorialDialog.showModal();
-  });
+  document.getElementById("btn-tutorial").addEventListener("click", () => { tutorialStep = 0; renderTutorial(); tutorialDialog.showModal(); });
   document.getElementById("tutorial-close").addEventListener("click", () => tutorialDialog.close());
-  document.getElementById("tutorial-prev").addEventListener("click", () => {
-    if (tutorialStep > 0) { tutorialStep -= 1; renderTutorial(); }
-  });
-  document.getElementById("tutorial-next").addEventListener("click", () => {
-    if (tutorialStep < TUTORIAL_STEPS.length - 1) { tutorialStep += 1; renderTutorial(); }
-    else tutorialDialog.close();
-  });
+  document.getElementById("tutorial-prev").addEventListener("click", () => { if (tutorialStep > 0) { tutorialStep -= 1; renderTutorial(); } });
+  document.getElementById("tutorial-next").addEventListener("click", () => { if (tutorialStep < TUTORIAL_STEPS.length - 1) { tutorialStep += 1; renderTutorial(); } else tutorialDialog.close(); });
   document.getElementById("tutorial-try").addEventListener("click", () => {
-    const step = TUTORIAL_STEPS[tutorialStep];
-    step.action({ loadPreset, setTool, switchTab });
+    TUTORIAL_STEPS[tutorialStep].action({ loadPreset, setTool, switchTab, showStackIslands, openOfflineRender });
     tutorialDialog.close();
   });
 
-  // --- Topbar & Tree Controls ---
+  // --- Topbar, Keyboard Shortcuts & Tree Controls ---
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, textarea, select")) return;
+    if (e.code === "Space") { e.preventDefault(); setPlaying(!playing); }
+    else if (e.key === "r" || e.key === "R") { editor.reset(); updateHud(); showToast("Reset scene"); }
+    else if (e.key === "Escape") closeMenus();
+  });
   mode3dBtn.addEventListener("click", () => { editor.setMode("3d"); syncDoc(); renderAll(); });
   mode2dBtn.addEventListener("click", () => { editor.setMode("2d"); syncDoc(); renderAll(); });
   presetSelect.addEventListener("change", () => loadPreset(presetSelect.value));
   playBtn.addEventListener("click", () => setPlaying(!playing));
-  document.getElementById("btn-step").addEventListener("click", () => {
-    setPlaying(false);
-    editor.step(doc.sim.dt || 1 / 60);
-    updateHud();
-  });
-  document.getElementById("btn-reset").addEventListener("click", () => {
-    editor.reset();
-    updateHud();
-    showToast("Reset scene to start pose");
-  });
+  document.getElementById("btn-step").addEventListener("click", () => { setPlaying(false); editor.step(doc.sim.dt || 1 / 60); updateHud(); });
+  document.getElementById("btn-reset").addEventListener("click", () => { editor.reset(); updateHud(); showToast("Reset scene to start pose"); });
   document.getElementById("btn-export").addEventListener("click", exportSceneFile);
   document.getElementById("btn-share").addEventListener("click", async () => {
     const encoded = encodeShare(editor.exportJson());
-    const nextUrl = `${window.location.pathname}?scene=${encoded}`;
-    window.history.replaceState(null, "", nextUrl);
+    window.history.replaceState(null, "", `${window.location.pathname}?scene=${encoded}`);
     await navigator.clipboard?.writeText(window.location.href).catch(() => {});
     showToast("Share link copied to URL");
   });
   document.getElementById("btn-expand-all").addEventListener("click", () => { collapsedFolders.clear(); renderTree(); });
   document.getElementById("btn-collapse-all").addEventListener("click", () => {
-    for (const key of ["cat-Environment", "cat-Rigid Bodies", "cat-Models & Soft Tets", "cat-Fluids, Springs & Rods", "cat-Joints"]) {
+    for (const key of ["cat-Environment", "cat-Lights & Cameras", "cat-Rigid Bodies", "cat-Models & Soft Tets", "cat-Fluids, Springs & Rods", "cat-Joints"]) {
       collapsedFolders.add(key);
     }
     renderTree();
@@ -1068,11 +1342,12 @@ async function main() {
     document.getElementById(`tab-${tab}`).addEventListener("click", () => switchTab(tab));
   }
 
-  // --- Self-Describing Software / Future AI API ---
+  // --- Self-Describing Software / Future AI & MCP API ---
   window.DimensionStudio = {
     getSchema: () => JSON.parse(Editor.studioSchemaJson()),
     getState: () => JSON.parse(editor.exportJson()),
     getStats: () => JSON.parse(editor.statsJson()),
+    getDebugOverlays: () => JSON.parse(editor.debugOverlaysJson()),
     exportScene: () => editor.exportPrettyJson(),
     loadScene: (jsonOrObj) => {
       const text = typeof jsonOrObj === "string" ? jsonOrObj : JSON.stringify(jsonOrObj);
@@ -1088,15 +1363,11 @@ async function main() {
         case "set_mode": editor.setMode(cmd.mode); syncDoc(); renderAll(); break;
         case "add_node": selectedId = editor.addNode(cmd.kind); syncDoc(); renderAll(); break;
         case "add_model": selectedId = editor.addBuiltinModel(cmd.name); viewport.meshCache.clear(); syncDoc(); renderAll(); break;
-        case "tetrahedralize":
-          editor.tetrahedralizeNode(cmd.id ?? selectedId, cmd.resolution ?? 5, Boolean(cmd.simulate_soft));
-          syncDoc(); renderAll(); break;
-        case "smooth_mesh":
-          editor.smoothNode(cmd.id ?? selectedId, cmd.iterations ?? 2, cmd.lambda ?? 0.35);
-          viewport.invalidateMesh(cmd.id ?? selectedId); syncDoc(); renderAll(); break;
-        case "scale_mesh":
-          editor.scaleNodeMesh(cmd.id ?? selectedId, cmd.factor ?? 1.0, Boolean(cmd.center));
-          viewport.invalidateMesh(cmd.id ?? selectedId); syncDoc(); renderAll(); break;
+        case "tetrahedralize": editor.tetrahedralizeNode(cmd.id ?? selectedId, cmd.resolution ?? 5, Boolean(cmd.simulate_soft)); syncDoc(); renderAll(); break;
+        case "convert_voxel_to_soft": editor.convertVoxelToSoft(cmd.id ?? selectedId, cmd.resolution ?? 4); viewport.invalidateMesh(cmd.id ?? selectedId); syncDoc(); renderAll(); break;
+        case "set_robot_path": editor.setRobotWaypointsJson(JSON.stringify(cmd.waypoints || [])); syncDoc(); break;
+        case "smooth_mesh": editor.smoothNode(cmd.id ?? selectedId, cmd.iterations ?? 2, cmd.lambda ?? 0.35); viewport.invalidateMesh(cmd.id ?? selectedId); syncDoc(); renderAll(); break;
+        case "scale_mesh": editor.scaleNodeMesh(cmd.id ?? selectedId, cmd.factor ?? 1.0, Boolean(cmd.center)); viewport.invalidateMesh(cmd.id ?? selectedId); syncDoc(); renderAll(); break;
         case "set_position": {
           const n = doc.nodes.find((item) => item.id === (cmd.id ?? selectedId));
           if (n && Array.isArray(cmd.position)) updateNode({ ...n, position: cmd.position });
@@ -1109,6 +1380,7 @@ async function main() {
         }
         case "set_solver": editor.updateSim(JSON.stringify({ ...doc.sim, solver: cmd.solver })); syncDoc(); renderPhysicsInspector(); break;
         case "set_render": editor.updateRender(JSON.stringify({ ...doc.render, algorithm: cmd.algorithm })); syncDoc(); renderRenderInspector(); break;
+        case "render_offline": openOfflineRender(); break;
         case "play": setPlaying(true); break;
         case "pause": setPlaying(false); break;
         case "step": setPlaying(false); editor.step(doc.sim.dt || 1 / 60); updateHud(); break;
@@ -1119,7 +1391,6 @@ async function main() {
     },
   };
 
-  // Restore ?scene= link if present
   const shared = new URLSearchParams(window.location.search).get("scene");
   if (shared) {
     try {
@@ -1140,11 +1411,19 @@ async function main() {
     const dt = Math.min(0.033, Math.max(0.001, (now - lastFrame) / 1000));
     lastFrame = now;
     if (playing) editor.step(Math.min(dt, doc.sim.dt || 1 / 60));
+    if ((doc.render.show_contact_clusters || doc.render.show_islands) && now - lastOverlayTick > 90) {
+      lastOverlayTick = now;
+      cachedDebugOverlays = JSON.parse(editor.debugOverlaysJson());
+    }
     viewport.render(editor, editor.bodyState(), doc.render, selectedId, {
+      nodes: doc.nodes,
       waterParticles: editor.waterParticles(),
       springs: editor.springSegments(),
       softSurfaces: editor.softSurfaces(),
       tetEdges: (doc.render.show_tets || doc.render.algorithm === "tet-wireframe") ? editor.tetEdges() : null,
+      robotPath: editor.robotPathPoints(),
+      dragSegment: editor.dragSegment(),
+      debugOverlays: cachedDebugOverlays,
     });
     updateHud();
     requestAnimationFrame(tick);
@@ -1154,5 +1433,8 @@ async function main() {
 
 main().catch((err) => {
   console.error("Studio failed to start:", err);
-  document.body.innerHTML = `<pre style="padding:2rem;color:#b91c1c;">Studio failed to start:\n${err}</pre>`;
+  const pre = document.createElement("pre");
+  pre.style.cssText = "padding:2rem;color:#b91c1c;";
+  pre.textContent = `Studio failed to start:\n${err}`;
+  document.body.replaceChildren(pre);
 });
