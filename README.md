@@ -71,12 +71,12 @@ A page explains one idea at a time. On the left, a ray counts its way out of a r
 
 ## What is inside
 
-Each folder is a Rust crate. All of them except `learn` work without the website.
+Each folder is a Rust crate. All of them except `demos` work without the website.
 
 | Crate | What it does | Demos | Guide |
 |---|---|---|---|
 | **mathlib** | Dense and sparse matrices, LU, Cholesky, QR and SVD, 3D math, graphs, clustering, optimization, FFT, noise | [Matrices](https://antoinebou12.github.io/Dimension/#matrices), [solving](https://antoinebou12.github.io/Dimension/#solving), [graphs](https://antoinebou12.github.io/Dimension/#graphs), [machine learning](https://antoinebou12.github.io/Dimension/#learning), [optimization](https://antoinebou12.github.io/Dimension/#optimization), [numerical](https://antoinebou12.github.io/Dimension/#numerical), [signals](https://antoinebou12.github.io/Dimension/#signals) | [DOCS.md](docs/DOCS.md) |
-| **algorithms** | Short classics without dependencies: rendering, JPEG, cloth and fluids, fields and waves, data structures, compression, packets, SHA-256, Raft, a small GPT, circuits | [Rendering](https://antoinebou12.github.io/Dimension/#rendering), [images](https://antoinebou12.github.io/Dimension/#images), [fields](https://antoinebou12.github.io/Dimension/#fields), [data structures](https://antoinebou12.github.io/Dimension/#structures), [networks](https://antoinebou12.github.io/Dimension/#networks), [language](https://antoinebou12.github.io/Dimension/#language), [chance](https://antoinebou12.github.io/Dimension/#chance), [circuits](https://antoinebou12.github.io/Dimension/#circuits) | [README](algorithms/README.md) |
+| **algorithms** | Short classics without dependencies: rendering, JPEG, cloth and fluids, fields and waves, data structures, compression, packets, SHA-256, Raft, a small GPT, circuits | [Rendering](https://antoinebou12.github.io/Dimension/#rendering), [images](https://antoinebou12.github.io/Dimension/#images), [fields](https://antoinebou12.github.io/Dimension/#fields), [data structures](https://antoinebou12.github.io/Dimension/#structures), [networks](https://antoinebou12.github.io/Dimension/#networks), [language](https://antoinebou12.github.io/Dimension/#language), [statistics](https://antoinebou12.github.io/Dimension/#statistic), [circuits](https://antoinebou12.github.io/Dimension/#circuits) | [README](algorithms/README.md) |
 | **collision** | Bounding volumes, BVH, ray tests, contacts with SAT and GJK/EPA, distance fields | [Collision](https://antoinebou12.github.io/Dimension/#collision) | [collision.md](docs/collision.md) |
 | **physics** | Rigid bodies, soft bodies, water and particles that push each other | [Physics](https://antoinebou12.github.io/Dimension/#physics) | [physics.md](docs/physics.md) |
 | **kinematics** | Joints, arms and six methods for inverse kinematics | [Kinematics](https://antoinebou12.github.io/Dimension/#kinematics) | [README](kinematics/README.md) |
@@ -87,7 +87,7 @@ Each folder is a Rust crate. All of them except `learn` work without the website
 | **neural** | Embeddings for text, images, graphs and point clouds | [Similar texts](https://antoinebou12.github.io/Dimension/mathlib/recommendation/) | [neural.md](docs/neural.md) |
 | **network** | gRPC, HTTP and WebSocket for multiplayer | | [network.md](docs/network.md) |
 | **python** | The module `dimension`: these algorithms, called from Python | | [README](python/README.md) |
-| **learn** | The pages that explain the algorithms | [All demos](https://antoinebou12.github.io/Dimension/) | [README](learn/README.md) |
+| **demos** | The pages that explain the algorithms | [All demos](https://antoinebou12.github.io/Dimension/) | [README](demos/README.md) |
 
 ## Use it in your project
 
