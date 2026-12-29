@@ -37,9 +37,15 @@ function roots() {
   return [...sources.filter(([, path]) => isFolder(path)), ["/", join(repository, "website")]];
 }
 const ROOTS = roots();
+/** Old addresses of the algorithm pages. The website has a copy of website/moved.html at each one. */
+const MOVED = folder === "site" ? /^\/learn(?=\/)/ : null;
 
 /** Path of the file to send, or null. Folders send their index.html, or website/<name>-index.html. */
 function find(path) {
+  if (MOVED?.test(path)) {
+    const page = find(path.replace(MOVED, "/demos"));
+    return page?.endsWith(`${sep}index.html`) ? join(ROOTS.at(-1)[1], "moved.html") : null;
+  }
   const [, name] = path.match(/^\/(\w+)\/$/) ?? [];
   const page = name && join(ROOTS.at(-1)[1], `${name}-index.html`);
   if (page && statSync(page, { throwIfNoEntry: false })) return page;

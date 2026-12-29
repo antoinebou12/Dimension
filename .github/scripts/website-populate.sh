@@ -28,6 +28,13 @@ cp -r kinematics/demo/wasm-demo/* website/kinematics/
 cp -r physics/demo/wasm-demo/* website/physics/
 cp -r pointsetregistration/wasm-demo/* website/pointsetregistration/
 cp -r demos/wasm-demo/* website/demos/
+# These pages were in learn/ before. Each old address leads to the new one.
+rm -rf website/learn
+for page in demos/wasm-demo/index.html demos/wasm-demo/*/index.html; do
+  old="website/learn${page#demos/wasm-demo}"
+  mkdir -p "$(dirname "$old")"
+  cp website/moved.html "$old"
+done
 cp -r editor/wasm-demo/* website/editor/
 
 cp website/geometry-index.html website/geometry/index.html

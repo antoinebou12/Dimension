@@ -271,6 +271,29 @@ fn every_box_opens_an_existing_demo() {
     }
 }
 
+/// Nobody notices when a renamed folder breaks a link from outside of the website.
+#[test]
+fn every_link_of_a_readme_opens_an_existing_demo() {
+    let topics = read("website/index.html");
+    for file in ["README.md", "algorithms/README.md"] {
+        let text = read(file);
+        let links = text
+            .split("https://antoinebou12.github.io/Dimension/")
+            .skip(1)
+            .map(|rest| rest.split(['"', ')', '>', ' ']).next().unwrap());
+        for link in links {
+            let (page, section) = link.split_once('#').unwrap_or((link, ""));
+            if page.is_empty() {
+                let known = section.is_empty() || topics.contains(&format!("id=\"{section}\""));
+                assert!(known, "{file}: no topic {section}");
+            } else {
+                let source = source_of(page);
+                assert!(root().join(&source).is_file(), "{file}: {link}");
+            }
+        }
+    }
+}
+
 #[test]
 fn every_page_has_a_title_of_its_own() {
     let mut titles = BTreeMap::new();
