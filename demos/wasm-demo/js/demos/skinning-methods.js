@@ -48,13 +48,14 @@ export function mount(root, { SkinLab }) {
   /** Rows and columns that fit to the shape of the picture. */
   function layout() {
     const columns = view.width < 520 ? 2 : 4;
+    const wide = columns === 2 ? 0.85 : WIDE;
     const rows = WAYS.length / columns;
-    const fit = [0.5 * WIDE * columns, 0.5 * HIGH * rows + (columns === 2 ? 0.1 : 0.02)];
+    const fit = [0.5 * wide * columns, 0.5 * HIGH * rows + (columns === 2 ? 0.1 : 0.02)];
     if (view.fit[0] !== fit[0]) {
       view.fit = fit;
       view.resize();
     }
-    return WAYS.map((_, i) => [((i % columns) - (columns - 1) / 2) * WIDE, ((rows - 1) / 2 - Math.floor(i / columns)) * HIGH]);
+    return WAYS.map((_, i) => [((i % columns) - (columns - 1) / 2) * wide, ((rows - 1) / 2 - Math.floor(i / columns)) * HIGH]);
   }
 
   /** The color of skin that lost nothing, and the one that lost a lot. More volume goes the other way. */

@@ -95,7 +95,8 @@ export function lineChart(root, { title, x, y, log = false, format = digits, hei
       const last = points.at(-1);
       if (!line.quiet) {
         svg.append(s("circle", { class: "end", cx: px(last[0]), cy: py(last[1]), r: 4, fill: color }));
-        ends.push([py(last[1]), px(last[0]), line.name]);
+        // A line that comes back would run through its own name.
+        if (points.every((p) => p[0] <= last[0])) ends.push([py(last[1]), px(last[0]), line.name]);
       }
     }
     ends.sort((a, b) => a[0] - b[0]);
