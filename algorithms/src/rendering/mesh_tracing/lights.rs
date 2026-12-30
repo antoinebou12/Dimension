@@ -149,7 +149,7 @@ impl Lamp {
         // The chord stays exact where the cosine is too close to 1.
         let chord = direction - middle;
         let inside = chord.dot(chord) <= 2.0 * opening;
-        (inside && distance - self.light.size < limit).then(|| (light, 1.0 / (TAU * opening)))
+        (inside && distance - self.light.size < limit).then_some((light, 1.0 / (TAU * opening)))
     }
 }
 
