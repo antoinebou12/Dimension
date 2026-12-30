@@ -8,11 +8,6 @@ import { h } from "../../demos/js/ui.js";
 
 const TURN = 2 * Math.PI;
 
-// view.js knows three colors for series, and matrix-grid.css has a fourth one.
-Object.defineProperty(colors, "s4", {
-  get: () => (document.documentElement.dataset.theme === "dark" ? "#b97be0" : "#9b51c9"),
-});
-
 document.head.append(h("link", { rel: "stylesheet", href: new URL("decompositions.css", import.meta.url).href }));
 
 /** Matrix (rows × cols) times a vector. */

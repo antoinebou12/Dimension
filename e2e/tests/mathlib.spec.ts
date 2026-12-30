@@ -128,6 +128,56 @@ test('vectors add, multiply and measure', async ({ page }) => {
   await expect(caption).toContainText('√9 = 3');
 });
 
+const distanceDemo = async (page: Page, name: string) => {
+  await page.goto('/mathlib/distance/');
+  const demo = page.locator(`[data-demo="${name}"]`);
+  await demo.scrollIntoViewIfNeeded();
+  await expect(demo).toHaveAttribute('data-state', 'ready');
+  return {
+    demo,
+    value: (key: string) => demo.locator(`[data-value="${key}"]`),
+    caption: demo.locator('.caption'),
+    pick: (label: string) => demo.getByRole('button', { name: label, exact: true }).click(),
+  };
+};
+
+test('distance: one number leads from the streets to the chess king', async ({ page }) => {
+  const { demo, value, caption, pick } = await distanceDemo(page, 'ways');
+  await expect(value('now')).toHaveText('6');
+  await demo.getByRole('slider', { name: 'Exponent p' }).fill('0.5');
+  await expect(value('now')).toHaveText('4.47');
+  await pick('Chess king');
+  await expect(caption).toContainText('form a square');
+  await expect(value('now')).toHaveText('4');
+  await pick('3D');
+  await expect(value('streets')).toHaveText('6');
+  await expect(value('now')).toHaveText('3');
+  await expect(caption).toContainText('form a cube');
+});
+
+test('distance: the angle does not care how long an arrow is', async ({ page }) => {
+  const { demo, value, pick } = await distanceDemo(page, 'angle');
+  await expect(value('similarity')).toHaveText('0.71');
+  const before = await value('straight').textContent();
+  await demo.getByRole('slider', { name: 'Length of a' }).fill('5');
+  await expect(value('similarity')).toHaveText('0.71');
+  await expect(value('straight')).not.toHaveText(before!);
+  await pick('3D');
+  await pick('Opposite');
+  await expect(value('angular')).toHaveText('2.00');
+});
+
+test('distance: each way to measure has another nearest point', async ({ page }) => {
+  const { demo, caption, pick } = await distanceDemo(page, 'nearest');
+  const winner = (row: string) => demo.locator(`[data-row="${row}"] .winner`);
+  for (const [row, far] of Object.entries({ streets: '3.20', straight: '2.95', king: '2.30', angle: '0.00' })) await expect(winner(row)).toHaveText(far);
+  await pick('Along streets');
+  await expect(caption).toContainText('nearest to A');
+  await pick('3D');
+  await pick('Angle');
+  await expect(caption).toContainText('D lies most in your direction');
+});
+
 test('matrix times vector mixes the columns', async ({ page }) => {
   const { demo, value, caption, cell, pick, step } = await matrixDemo(page, 'matrix-vector');
   await pick('Shear');

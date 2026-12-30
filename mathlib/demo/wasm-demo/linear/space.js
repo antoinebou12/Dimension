@@ -6,6 +6,11 @@
 import { View, colors, draggable, fade, mix } from "../../demos/js/view.js";
 import { stage } from "../../demos/js/ui.js";
 
+// view.js knows three colors for series, and matrix-grid.css has a fourth one.
+Object.defineProperty(colors, "s4", {
+  get: () => (document.documentElement.dataset.theme === "dark" ? "#b97be0" : "#9b51c9"),
+});
+
 /** From a point of the textbook to the axes of `View`, where y is up, and back. */
 const toView = (p) => (p.length > 2 ? [p[0], p[2], -p[1]] : [p[0], p[1], 0]);
 const fromView = (p, size) => (size > 2 ? [p[0], -p[2], p[1]] : [p[0], p[1]]);
