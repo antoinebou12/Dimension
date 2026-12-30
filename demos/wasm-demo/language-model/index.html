@@ -37,7 +37,9 @@
   <section class="section">
     <div class="section-title">How it works</div>
     <h2><span class="badge">3</span> From letters to a guess</h2>
-    <p>Each letter first becomes a row of 48 numbers, its vector <var>x</var>, from a table that the training fills. Then two <dfn>blocks</dfn> change the vectors, one after the other. Each block has two parts:</p>
+    <p>Each letter first becomes a row of 48 numbers, its vector <var>x</var>, from a table that the training fills. Then two <dfn>blocks</dfn> change the vectors, one after the other.</p>
+    <div class="demo" data-demo="language-model-flow"></div>
+    <p>Each block has two parts:</p>
     <div class="formulas">
       <div class="formula"><var>x</var> ← <var>x</var> + attention(norm(<var>x</var>))</div>
       <div class="formula"><var>x</var> ← <var>x</var> + max(0, norm(<var>x</var>) · <var>U</var>) · <var>D</var></div>

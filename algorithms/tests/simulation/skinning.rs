@@ -1,7 +1,5 @@
-use algorithms::simulation::skinning::{
-    Movement, Skeleton, bulge_free_dqs, dual_quaternion, evaluate_unreal_rig, linear, shares,
-    spherical_blend,
-};
+use algorithms::simulation::skinning::rig::{Rig, RigWay};
+use algorithms::simulation::skinning::{Movement, Skeleton, dual_quaternion, linear, shares};
 use std::f64::consts::PI;
 
 const X: [f64; 3] = [1.0, 0.0, 0.0];
@@ -83,82 +81,40 @@ fn shares_add_up_and_the_nearest_bone_has_the_largest_one() {
 }
 
 #[test]
-fn sbs_and_bulge_free_dqs_preserve_twist_and_reduce_elbow_bulge() {
-    let rest_bones = [[[-1.0, 0.0, 0.0], [0.0; 3]], [[0.0; 3], [1.0, 0.0, 0.0]]];
-    let p_twist = [0.0, 0.12, 0.0];
-    let twist_bones = [Movement::NONE, Movement::around([0.0; 3], X, PI)];
-    let w = [0.5, 0.5];
-    let rad = |p: [f64; 3]| p[1].hypot(p[2]);
-
-    assert!(rad(linear(p_twist, &twist_bones, &w)) < 0.01);
-    assert!((rad(dual_quaternion(p_twist, &twist_bones, &w)) - 0.12).abs() < 0.005);
-    assert!((rad(spherical_blend(p_twist, &twist_bones, &w, [0.0; 3])) - 0.12).abs() < 0.005);
-    assert!((rad(bulge_free_dqs(p_twist, &twist_bones, &w, &rest_bones)) - 0.12).abs() < 0.005);
-
-    // Bend the elbow strongly and check that bulge_free_dqs reduces outer-elbow radius bloat.
-    let bend_bones = [Movement::NONE, Movement::around([0.0; 3], Z, 1.9)];
-    let outer = [0.0, -0.15, 0.0];
-    let r_dqs = {
-        let p = dual_quaternion(outer, &bend_bones, &w);
-        p[0].hypot(p[1])
-    };
-    let r_bf = {
-        let p = bulge_free_dqs(outer, &bend_bones, &w, &rest_bones);
-        p[0].hypot(p[1])
-    };
-    assert!(
-        r_bf <= r_dqs + 1e-9,
-        "bulge_free_dqs ({r_bf}) should not bulge more than DQS ({r_dqs})"
-    );
-    assert!(
-        (r_bf - 0.15).abs() < (r_dqs - 0.15).abs() + 1e-6,
-        "bulge_free_dqs should stay closer to rest radius 0.15: bf={r_bf}, dqs={r_dqs}"
-    );
+fn bones_take_along_the_bones_after_them() {
+    let skel = Skeleton::humanoid_arm_chain();
+    for bone in skel.skinning_palette(&[]) {
+        assert!(near(bone.apply([0.25, -0.1, 0.05]), [0.25, -0.1, 0.05]));
+    }
+    // A turn at the shoulder takes along all bones after it.
+    let lifted = skel.forward_kinematics(&[Movement::around([0.0; 3], Z, 1.0)]);
+    let start = lifted[0].shift;
+    for (now, before) in lifted.iter().zip(skel.forward_kinematics(&[])) {
+        let far = before.shift[0] - start[0];
+        let expected = [start[0] + far * 1.0_f64.cos(), far * 1.0_f64.sin(), 0.0];
+        assert!(near(now.shift, expected));
+    }
 }
 
 #[test]
-fn skeleton_inverse_bind_fk_and_twist_driver_work() {
-    let skel = Skeleton::humanoid_arm_chain();
-    assert_eq!(skel.bones.len(), 5);
-    assert_eq!(skel.inv_bind.len(), 5);
-
-    // At identity pose, skinning palette entries are all identity.
-    let identity = vec![Movement::NONE; 5];
-    let pal = skel.skinning_palette(&identity);
-    let probe = [0.25, -0.1, 0.05];
-    for m in pal {
-        assert!(near(m.apply(probe), probe));
+fn a_helper_bone_makes_the_worst_twist_smaller() {
+    let mut rig = Rig::new();
+    let twist = 150_f64.to_radians();
+    let mut last = 0.0;
+    for share in [0.0, 0.25, 0.5] {
+        rig.pose(0.2, 0.0, twist, share);
+        assert!((rig.step - (1.0 - share) * twist).abs() < 1e-12);
+        let thin = rig.thinnest(&rig.skin(RigWay::Linear));
+        assert!(thin > last + 0.1, "{share}: {thin}");
+        last = thin;
+        // Quaternions do not need the helper.
+        assert!(rig.thinnest(&rig.skin(RigWay::DualQuaternion)) > 0.99);
     }
-
-    // FK preserves exact segment lengths under arbitrary rotations.
-    let pose = [
-        Movement::around([0.0; 3], Z, 0.3),
-        Movement::around([0.0; 3], Z, -0.4),
-        Movement::around([0.0; 3], X, 0.7),
-        Movement::around([0.0; 3], Z, 0.9),
-        Movement::around([0.0; 3], Z, 0.2),
-    ];
-    let world = skel.forward_kinematics(&pose);
-    for (i, bone) in skel.bones.iter().enumerate() {
-        if let Some(p) = bone.parent {
-            let a = world[p].shift;
-            let b = world[i].shift;
-            let d = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
-            let rest_len = (bone.rest_local.shift[0].powi(2)
-                + bone.rest_local.shift[1].powi(2)
-                + bone.rest_local.shift[2].powi(2))
-            .sqrt();
-            assert!((d - rest_len).abs() < 1e-12);
-        }
-    }
-
-    // Twist share 0.5 halves the elbow twist step.
-    let full = evaluate_unreal_rig(15.0, 50.0, 120.0, 0.0, 5.0);
-    let split = evaluate_unreal_rig(15.0, 50.0, 120.0, 0.5, 5.0);
-    assert!((full.elbow_twist_step_deg - 120.0).abs() < 1e-9);
-    assert!((split.elbow_twist_step_deg - 60.0).abs() < 1e-9);
-    assert_eq!(split.joints.len(), 5);
-    assert_eq!(split.names.len(), 5);
-    assert_eq!(split.linear_top.len(), 19);
-    assert_eq!(split.bf_top.len(), 19);
+    // The hand turns by the whole angle, with and without the helper.
+    let hand = |share: f64| {
+        let mut rig = Rig::new();
+        rig.pose(0.2, 0.9, twist, share);
+        rig.joints()[5]
+    };
+    assert!(near(hand(0.0), hand(1.0)));
 }

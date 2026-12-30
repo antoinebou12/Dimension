@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Real-time rendering: 3D edge-filter shader</title>
-  <meta name="description" content="Software G-buffer rasterizer with Sobel and Roberts Cross edge-detection shaders over depth and view-space normals, toon bands, and fractional IGN dithering.">
+  <title>Edge shader: Ink lines around things in 3D</title>
+  <meta name="description" content="How games draw outlines in real time: a Sobel or Roberts cross filter over the color, the distance and the normals of each pixel, live on a 3D scene that you can turn.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -14,29 +14,67 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Real-time rendering: 3D edge-filter shader</h1>
-  <p class="subtitle">How do games draw crisp ink outlines around 3D objects in real time? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Edge shader: Ink lines around things in 3D</h1>
+  <p class="subtitle">How does a game draw outlines like in a comic, many times per second? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">G-buffer post-process</div>
-    <h2><span class="badge">1</span> Sobel and Roberts Cross over depth and view normals</h2>
-    <p>Instead of tracing edges on a color image (which confuses shadows with geometry), real-time renderers read the <strong>depth</strong> and <strong>view-space normal</strong> G-buffers. Depth jumps catch outer silhouettes; normal jumps catch interior creases like the edges of a cube. Drag the canvas to orbit the 3D object, inspect individual buffers, or switch on toon shading with fractional IGN dithering.</p>
+    <div class="section-title">Live</div>
+    <h2><span class="badge">1</span> Three buffers, three kinds of lines</h2>
+    <p>A renderer knows more than the picture. While it draws, it also stores how far away each pixel is, and in which direction the surface looks there. This direction is called the <dfn>normal</dfn>, and such a stored picture is called a <dfn>buffer</dfn>. A second small program then compares every pixel with its neighbors in all buffers. Where the numbers jump, it puts ink. Switch the three buffers on and off to see which lines each one finds.</p>
     <div class="demo" data-demo="edge-shader"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">From the side</div>
+    <h2><span class="badge">2</span> Why a floor turns black, and how to stop it</h2>
+    <p>The hard part is the distance. An eye close to the floor sees very different distances in neighbor pixels, although nothing ends there. Here is one column of pixels. The bars show what they know, and a pixel gets a line if the change is above the dashed limit. Drag the eye down, and then forgive flat surfaces.</p>
+    <div class="demo" data-demo="edge-shader-column"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">On a picture</div>
+    <h2><span class="badge">3</span> The same filter, but only with color</h2>
+    <p>A photo has no buffers. The same filter still works on its colors, and that is how the <a href="../edges/">edge filters for images</a> start. But it cannot know if a change comes from a thing, a shadow or a cloud. Compare the duck here with the one above.</p>
+    <div class="demo" data-demo="edge-shader-photo"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> Depth vs normal edge signals</h2>
+    <h2><span class="badge">4</span> Compare the neighbors</h2>
     <div class="formulas explained">
-      <div><code>G_sobel = hypot(Gx, Gy)</code></div><div>3x3 gradient kernel over depth and normal vectors (smooth, robust)</div>
-      <div><code>G_roberts = hypot(p00 - p11, p10 - p01)</code></div><div>2x2 diagonal difference kernel (fast, sharp 1-pixel outlines)</div>
-      <div><code>edge = (Gd > t_d) OR (Gn > t_n)</code></div><div>cyan = depth silhouette, amber = normal crease, white = both</div>
+      <div class="formula"><math display="block"><msub><mi>G</mi><mi>x</mi></msub><mo>=</mo><mfrac><mn>1</mn><mn>4</mn></mfrac><mrow><mo>(</mo><msub><mi>r</mi><mn>1</mn></msub><mo>+</mo><mn>2</mn><msub><mi>r</mi><mn>2</mn></msub><mo>+</mo><msub><mi>r</mi><mn>3</mn></msub><mo>−</mo><msub><mi>l</mi><mn>1</mn></msub><mo>−</mo><mn>2</mn><msub><mi>l</mi><mn>2</mn></msub><mo>−</mo><msub><mi>l</mi><mn>3</mn></msub><mo>)</mo></mrow></math></div>
+      <div>The <dfn>Sobel</dfn> filter: the change from the three pixels on the left to those on the right. <i>G<sub>y</sub></i> is the same for the change down. The factor ¼ makes the result as large as the step.</div>
+      <div class="formula"><math display="block"><msub><mi>G</mi><mn>1</mn></msub><mo>=</mo><mfrac><mrow><mi>d</mi><mo>−</mo><mi>a</mi></mrow><msqrt><mn>2</mn></msqrt></mfrac><mspace width="1.5em"></mspace><msub><mi>G</mi><mn>2</mn></msub><mo>=</mo><mfrac><mrow><mi>b</mi><mo>−</mo><mi>c</mi></mrow><msqrt><mn>2</mn></msqrt></mfrac></math></div>
+      <div>The <dfn>Roberts cross</dfn>: both diagonals of a square with the pixels <i>a b</i> above <i>c d</i>. It needs 4 pixels instead of 8.</div>
+      <div class="formula"><math display="block"><mi>G</mi><mo>=</mo><msqrt><msubsup><mi>G</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>G</mi><mi>y</mi><mn>2</mn></msubsup></msqrt></math></div>
+      <div>The change in both directions together. For colors and normals, it adds up the squares of all three numbers.</div>
+      <div class="formula"><math display="block"><mi>w</mi><mo>=</mo><mfrac><mn>1</mn><mi>z</mi></mfrac></math></div>
+      <div>One divided by the distance <i>z</i>. On a flat surface, it grows by the same amount from pixel to pixel, no matter how steep it is.</div>
+      <div class="formula"><math display="block"><mi>B</mi><mo>=</mo><mrow><mo>(</mo><msub><mi>w</mi><mn>+1</mn></msub><mo>−</mo><msub><mi>w</mi><mn>0</mn></msub><mo>)</mo></mrow><mo>−</mo><mrow><mo>(</mo><msub><mi>w</mi><mn>0</mn></msub><mo>−</mo><msub><mi>w</mi><mn>−1</mn></msub><mo>)</mo></mrow></math></div>
+      <div>The step to the next pixel minus the step from the last one. This bend is 0 on every flat surface, and as large as the jump where something ends.</div>
+      <div class="formula"><math display="block"><mi>ink</mi><mo>=</mo><mi>S</mi><mrow><mo>(</mo><mfrac><mrow><mi>G</mi><mo>−</mo><mi>L</mi></mrow><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>L</mi></mrow></mfrac><mo>)</mo></mrow></math></div>
+      <div>No ink below the limit <i>L</i>, full ink from 1.5 <i>L</i> on, and in between the smooth ramp <i>S</i>(<i>t</i>) = 3<i>t</i>² − 2<i>t</i>³.</div>
     </div>
+    <p>For wide lines, the filter compares pixels that are further apart. Then a line gets <code>2 × reach</code> pixels wide with Sobel, and <code>reach</code> pixels with Roberts. The distance counts as a part of itself: a step of 1% is a line close to the eye and also far away.</p>
+    <p>The picture is drawn with four pixels for each one on the screen, and then made smaller. This gives smooth lines. On a slow graphics card, the page goes back to one pixel.</p>
+    <h3>What is left out</h3>
+    <p>The filter looks at a few pixels only. Very thin things can fall between them when the lines are wide. Many games draw outlines in another way: they draw the back of each thing once more, a little larger and black. The page about the <a href="../stencil/">stencil buffer</a> shows a similar trick.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::rendering::edge_shader</code> reusing <code>algorithms::shapes::decimation::build_shape</code> for meshes and <code>algorithms::images::dithering::ign</code> for mid-tone dithering. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::rendering::edge_shader</code> with <code>change</code>, <code>bend</code>, <code>ink</code> and <code>Filter</code>. The second and the third demo run it. The first one has the same lines in the shader language of the graphics card, and the button with the check mark compares both for every pixel.</p>
+    <pre>pub fn bend(at: impl Fn(Shift) -&gt; f32) -&gt; f32 {
+    let twice = 2.0 * at([0, 0]);
+    let across = at([-1, 0]) + at([1, 0]) - twice;
+    let down = at([0, -1]) + at([0, 1]) - twice;
+    across.hypot(down)
+}</pre>
+    <ul class="sources">
+      <li>Saito and Takahashi, <a href="https://doi.org/10.1145/97879.97901">Comprehensible rendering of 3-D shapes</a>, 1990, the first lines from buffers</li>
+      <li>Decaudin, <a href="https://inria.hal.science/inria-00073778">Cartoon-looking rendering of 3D scenes</a>, 1996, with depth and normals</li>
+      <li>Fisher and others, <a href="https://homepages.inf.ed.ac.uk/rbf/HIPR2/sobel.htm">Sobel</a> and <a href="https://homepages.inf.ed.ac.uk/rbf/HIPR2/roberts.htm">Roberts cross</a>, with example pictures</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>

@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use bytemuck::Pod;
+use crate::backend::bytes::{bytes_of, cast_slice, Pod};
 
 use crate::error::RenderError;
 
@@ -254,7 +254,8 @@ fn adapter_name(info: &wgpu::AdapterInfo) -> String {
 /// Format of all light before the tone map.
 pub(super) const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Format of pictures for the screen. The shaders write sRGB values into it.
-pub(super) const PICTURE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Format of the finished picture.
+pub const PICTURE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub(super) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 pub(super) struct Shape {
@@ -352,7 +353,7 @@ impl Stream {
         if data.is_empty() {
             return;
         }
-        let bytes: &[u8] = bytemuck::cast_slice(data);
+        let bytes: &[u8] = cast_slice(data);
         let needed = bytes.len() as u64;
         let buffer = match self.buffer.take() {
             Some(buffer) if buffer.raw.size() >= needed => buffer,
@@ -376,8 +377,7 @@ pub(super) struct Uniform<T> {
 
 impl<T: Pod> Uniform<T> {
     pub fn write(&self, gpu: &Gpu, value: &T) {
-        gpu.queue
-            .write_buffer(&self.buffer.raw, 0, bytemuck::bytes_of(value));
+        gpu.queue.write_buffer(&self.buffer.raw, 0, bytes_of(value));
     }
 
     pub fn read(&self) -> wgpu::BindingResource<'_> {

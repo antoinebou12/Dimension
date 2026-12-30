@@ -7,7 +7,7 @@ mod draw;
 mod environment;
 mod gpu;
 mod lens;
-mod math;
+pub(crate) mod math;
 mod meshes;
 mod passes;
 mod pipelines;
@@ -21,6 +21,7 @@ mod timer;
 mod types;
 mod uniforms;
 
+pub use gpu::PICTURE;
 pub use lens::Lens;
 pub use readback::{Picture, Reading};
 pub use renderer::StudioRenderer;

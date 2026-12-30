@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Optimized centers of rotation</title>
+  <meta name="description" content="Skinning with optimized centers of rotation in 3D: how a program finds the best center for each point of the skin from its shares, once and before the arm moves.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Optimized centers of rotation</h1>
+  <p class="subtitle">Around which place should this point of the skin turn? <a href="../../index.html#skinning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Centers</div>
+    <h2><span class="badge">1</span> A center for each point</h2>
+    <p>If a door opens, all of it turns around the hinge. But the skin of a bent elbow is no door. A point a bit above the joint should turn around a place a bit above the joint. So each point of the skin gets a <dfn>center of rotation</dfn> of its own. Its turn is the mean of the turns of the bones, and its center moves by linear blending.</p>
+    <p>Move the point along the arm to see its center move, too. Then choose the joint as the center for all points, and compare.</p>
+    <div class="demo" data-demo="rotation-centers"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Find the centers once, use them for each picture</h2>
+    <div class="columns">
+      <div>
+        <h3>Once, with the arm at rest</h3>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>for each</b> point of the skin</code><span></span></li>
+      <li style="--in: 1"><code><b>for each</b> triangle</code><span></span></li>
+      <li style="--in: 2"><code>s = area · similarity of the shares</code><span>does it want to move like me?</span></li>
+      <li style="--in: 2"><code>sum += s · middle of the triangle</code><span></span></li>
+      <li style="--in: 2"><code>whole += s</code><span></span></li>
+      <li style="--in: 1"><code>center = sum / whole</code><span>the middle of all skin like me</span></li>
+    </ol>
+      </div>
+      <div>
+        <h3>For each picture</h3>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>for each</b> point of the skin</code><span></span></li>
+      <li style="--in: 1"><code>q = mean of the turns of the bones</code><span>normalized, on the short way</span></li>
+      <li style="--in: 1"><code>c = Σ share · bone(center)</code><span>the center after linear blending</span></li>
+      <li style="--in: 1"><code>place = q(start − center) + c</code><span></span></li>
+    </ol>
+      </div>
+    </div>
+    <p>The first part compares each point with each triangle, which takes a while for a large character. But it only has to run when the shape or the shares change. The second part costs about as much as <a href="../dual-quaternions/">dual quaternions</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Skin that wants to stay together</h2>
+    <p>The shares say which parts of the skin belong together. Two points with the same shares get the same turn. If they also turn around the same center, nothing between them gets stretched or squeezed. So the best center for a point is the one that all points like it have in common. The method looks for the center that moves this skin with the smallest error, and there is a formula for it: the weighted middle.</p>
+    <div class="formulas explained">
+      <div class="formula">s(p, v) = Σ<sub>j≠k</sub> p<sub>j</sub> p<sub>k</sub> v<sub>j</sub> v<sub>k</sub> · exp(−(p<sub>j</sub> v<sub>k</sub> − p<sub>k</sub> v<sub>j</sub>)² / σ²)</div><div>how similar two points are. p<sub>j</sub> is the share of bone j for the point p, and v<sub>j</sub> the one for the point v. We use σ = 0.1</div>
+      <div class="formula">c = ∫ s(p, v) · v dv / ∫ s(p, v) dv</div><div>the center: the middle of the skin, weighted with s. The integral is a sum over the triangles</div>
+    </div>
+    <p>If one bone has all of the point, s is 0 everywhere, and the point has no center. It does not need one: it just goes where the bone goes.</p>
+    <div class="columns">
+      <div>
+        <h3>The older version</h3>
+        <p><dfn>Spherical blend skinning</dfn> from 2005 already mixed the turns and the shifts in two different ways. It has one center for all points between the same bones. That is right at the joint, and wrong next to it.</p>
+      </div>
+      <div>
+        <h3>Where it is weak</h3>
+        <p>The centers depend on the shares. If those are painted badly, the centers are bad, too. The elbow does not swell as much as with dual quaternions, but it can lose a bit of volume instead. Look at the numbers in the demo.</p>
+      </div>
+      <div>
+        <h3>What is left out</h3>
+        <p>The authors group points with similar shares, so that a large character is ready sooner. We go through all triangles for each point. And skin that touches itself is not noticed.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::skinning::centers</code> finds the centers, and <code>spherical_blend</code> moves a point around the one that it gets. The tests check that the centers of a round arm lie on its axis. The page <a href="../skinning/">Skin on a skeleton</a> compares all methods on the same arm.</p>
+    <ul class="sources">
+      <li>Le, Hodgins, <a href="https://doi.org/10.1145/2897824.2925959">Real-time skeletal skinning with optimized centers of rotation</a>, 2016</li>
+      <li>Kavan, Žára, <a href="https://doi.org/10.1145/1053427.1053429">Spherical blend skinning: a real-time deformation of articulated models</a>, 2005, for one center</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

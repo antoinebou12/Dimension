@@ -28,7 +28,7 @@ All 3D output types use mathlib (`Point3`, `Vector3f`, `Matrix4f`). Shared types
 | `gltf` | glTF / GLB |
 | `vrm` | VRM (GLB + VRM 0.x / VRMC_vrm 1.0 extensions) |
 | `ply` | PLY |
-| `image` | PNG, JPEG |
+| `image` | PNG, JPEG, and JPEG with a second picture for the real brightness (HDR) |
 | `archive` | ZIP, TAR |
 | `simd` | SIMD in mathlib |
 | `parallel` | Threads in mathlib (native only) |
@@ -60,6 +60,7 @@ let bvh = parse::bvh::parse(bvh_bytes)?;
 
 // PNG
 let img = parse::image::parse_png(png_bytes)?;
+let png_bytes = img.to_png();
 
 // VRM (requires feature "vrm")
 let vrm = parse::vrm::parse(vrm_bytes)?;

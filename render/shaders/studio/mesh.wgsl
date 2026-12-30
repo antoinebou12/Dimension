@@ -19,6 +19,7 @@ struct Corner {
     @location(11) uv_scale: vec4f,
     // Color, and the flags.
     @location(12) tint: vec4f,
+    @location(13) relief: f32,
 }
 
 struct Point {
@@ -31,6 +32,7 @@ struct Point {
     @location(5) @interpolate(flat) surface: vec4f,
     @location(6) @interpolate(flat) emissive: vec4f,
     @location(7) @interpolate(flat) tint: vec4f,
+    @location(8) @interpolate(flat) relief: f32,
 }
 
 fn placed(c: Corner) -> vec3f {
@@ -75,7 +77,8 @@ fn vs_mesh(c: Corner) -> Point {
         c.base * c.color,
         c.surface,
         c.emissive,
-        c.tint);
+        c.tint,
+        c.relief);
 }
 
 @vertex

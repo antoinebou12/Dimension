@@ -29,6 +29,8 @@
     <div class="section-title">How it works</div>
     <h2><span class="badge">2</span> How deep is the overlap?</h2>
     <p>If the origin is inside, GJK stops, because it cannot tell how deep the overlap is. Then <dfn>EPA</dfn> takes over. It starts with the small polygon that GJK found, looks for the side closest to the origin, and pushes that side outward. When it cannot be pushed any farther, it is the true border, and its distance is the depth.</p>
+    <p>The two loops, with the box of the step that the player shows:</p>
+    <div class="demo" data-demo="gjk-flow"></div>
     <p>Balls and capsules are treated as a point or a segment with a rounding radius. As long as only the rounding overlaps, GJK alone finds the contact.</p>
   </section>
 

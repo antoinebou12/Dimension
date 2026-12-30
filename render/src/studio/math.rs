@@ -1,32 +1,32 @@
 //! Vectors and matrices as plain arrays, without a heap. Matrices are lists of columns.
 
-pub(super) type Vec3 = [f32; 3];
-pub(super) type Mat4 = [[f32; 4]; 4];
+pub(crate) type Vec3 = [f32; 3];
+pub(crate) type Mat4 = [[f32; 4]; 4];
 
-pub(super) const IDENTITY: Mat4 = [
+pub(crate) const IDENTITY: Mat4 = [
     [1.0, 0.0, 0.0, 0.0],
     [0.0, 1.0, 0.0, 0.0],
     [0.0, 0.0, 1.0, 0.0],
     [0.0, 0.0, 0.0, 1.0],
 ];
 
-pub(super) fn add(a: Vec3, b: Vec3) -> Vec3 {
+pub(crate) fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-pub(super) fn sub(a: Vec3, b: Vec3) -> Vec3 {
+pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-pub(super) fn scale(a: Vec3, s: f32) -> Vec3 {
+pub(crate) fn scale(a: Vec3, s: f32) -> Vec3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
-pub(super) fn dot(a: Vec3, b: Vec3) -> f32 {
+pub(crate) fn dot(a: Vec3, b: Vec3) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-pub(super) fn cross(a: Vec3, b: Vec3) -> Vec3 {
+pub(crate) fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -34,12 +34,12 @@ pub(super) fn cross(a: Vec3, b: Vec3) -> Vec3 {
     ]
 }
 
-pub(super) fn length(a: Vec3) -> f32 {
+pub(crate) fn length(a: Vec3) -> f32 {
     dot(a, a).sqrt()
 }
 
 /// The unit vector, or `fallback` if there is no direction.
-pub(super) fn unit_or(a: Vec3, fallback: Vec3) -> Vec3 {
+pub(crate) fn unit_or(a: Vec3, fallback: Vec3) -> Vec3 {
     let size = length(a);
     if size > 1e-12 && size.is_finite() {
         scale(a, 1.0 / size)
@@ -49,7 +49,7 @@ pub(super) fn unit_or(a: Vec3, fallback: Vec3) -> Vec3 {
 }
 
 /// Two unit vectors that stand on `forward` and on each other: right and up.
-pub(super) fn frame(forward: Vec3, up: Vec3) -> (Vec3, Vec3) {
+pub(crate) fn frame(forward: Vec3, up: Vec3) -> (Vec3, Vec3) {
     let mut side = cross(forward, up);
     if length(side) < 1e-4 {
         let other = if forward[1].abs() > 0.9 {
@@ -63,20 +63,20 @@ pub(super) fn frame(forward: Vec3, up: Vec3) -> (Vec3, Vec3) {
     (right, cross(right, forward))
 }
 
-pub(super) fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
+pub(crate) fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
     std::array::from_fn(|column| transform(a, b[column]))
 }
 
-pub(super) fn transform(m: &Mat4, v: [f32; 4]) -> [f32; 4] {
+pub(crate) fn transform(m: &Mat4, v: [f32; 4]) -> [f32; 4] {
     std::array::from_fn(|row| (0..4).map(|k| m[k][row] * v[k]).sum())
 }
 
-pub(super) fn point(p: Vec3) -> [f32; 4] {
+pub(crate) fn point(p: Vec3) -> [f32; 4] {
     [p[0], p[1], p[2], 1.0]
 }
 
 /// World to eye: x to the right, y up, -z forward.
-pub(super) fn look(eye: Vec3, forward: Vec3, right: Vec3, up: Vec3) -> Mat4 {
+pub(crate) fn look(eye: Vec3, forward: Vec3, right: Vec3, up: Vec3) -> Mat4 {
     [
         [right[0], up[0], -forward[0], 0.0],
         [right[1], up[1], -forward[1], 0.0],
@@ -86,7 +86,7 @@ pub(super) fn look(eye: Vec3, forward: Vec3, right: Vec3, up: Vec3) -> Mat4 {
 }
 
 /// Perspective with depth 1 at `near` and 0 at `far`, which keeps far distances exact.
-pub(super) fn perspective(half: [f32; 2], near: f32, far: f32) -> Mat4 {
+pub(crate) fn perspective(half: [f32; 2], near: f32, far: f32) -> Mat4 {
     let depth = near / (far - near);
     [
         [1.0 / half[0], 0.0, 0.0, 0.0],
@@ -97,7 +97,7 @@ pub(super) fn perspective(half: [f32; 2], near: f32, far: f32) -> Mat4 {
 }
 
 /// Parallel projection with depth 1 at `near` and 0 at `far`.
-pub(super) fn orthographic(half: [f32; 2], near: f32, far: f32) -> Mat4 {
+pub(crate) fn orthographic(half: [f32; 2], near: f32, far: f32) -> Mat4 {
     let depth = 1.0 / (far - near);
     [
         [1.0 / half[0], 0.0, 0.0, 0.0],
@@ -109,7 +109,7 @@ pub(super) fn orthographic(half: [f32; 2], near: f32, far: f32) -> Mat4 {
 
 /// A box along the axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Bounds {
+pub(crate) struct Bounds {
     pub min: Vec3,
     pub max: Vec3,
 }
@@ -167,7 +167,7 @@ impl Bounds {
 
 /// The six planes around what a camera or a lamp sees.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Frustum([[f32; 4]; 6]);
+pub(crate) struct Frustum([[f32; 4]; 6]);
 
 impl Frustum {
     pub fn new(view_projection: &Mat4) -> Self {

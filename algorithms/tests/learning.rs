@@ -7,4 +7,5 @@ mod learning {
     mod policy_gradient;
     mod q_learning;
     mod rag;
+    mod recommender;
 }

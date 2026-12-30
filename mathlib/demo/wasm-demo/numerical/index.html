@@ -3,17 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Numerical (roots, quadrature, differentiation, ODE)</title>
-  <link rel="icon" type="image/svg+xml" href="../icon.svg">
-  <link rel="apple-touch-icon" href="../icon.png">
+  <title>mathlib: Numerical methods (roots, integrals, derivatives, differential equations, splines)</title>
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib: Numerical</h1>
-  <p class="subtitle">Root-finding, quadrature, numerical differentiation, ODE solvers. <a href="../../index.html#numerical">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib: Numerical methods</h1>
+  <p class="subtitle">Answers to questions that no formula solves, step by step. <a href="../../index.html#numerical">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <div id="error-callout" class="error-callout" style="display: none;">
     <div class="error-callout-title">Setup required</div>
@@ -21,63 +19,83 @@
   </div>
 
   <section class="section" id="sec-roots">
-    <div class="section-title">Root-finding</div>
-    <h2><span class="badge">1</span> Roots of f(x) = 0</h2>
-    <p>Real-world nonlinear equations solved with Bisection, Newton, Secant, and Brent's method.</p>
-    <div class="example-selector" id="roots-examples"></div>
-    <p>Method: <select id="roots-method"><option value="bisection">Bisection</option><option value="newton">Newton</option><option value="secant">Secant</option><option value="brent">Brent</option></select></p>
-    <div class="plot-wrap">
-      <canvas id="canvas-roots" width="440" height="240" aria-label="f(x) and root"></canvas>
-      <div class="plot-caption">f(x) on [a,b]; dot = found root.</div>
-    </div>
-    <pre id="out-roots">—</pre>
-    <div id="roots-table" style="overflow-x:auto;margin-top:0.5rem;"></div>
+    <div class="section-title">Root finding</div>
+    <h2><span class="badge">1</span> Root finding</h2>
+    <p>Many questions end in an equation that no formula solves. Move everything to one side, and the question becomes: at which x is f(x) zero? That place is a <dfn>root</dfn>. All methods guess, look at f, and guess better:</p>
+    <ul>
+      <li><b>Bisection</b> keeps two places where f has different signs and looks in the middle. Each step halves the bracket, so three steps give almost one more digit.</li>
+      <li><b>Secant</b> draws a line through the last two points and goes to where it is zero.</li>
+      <li><b>Newton</b> follows the tangent. Close to the root, the number of correct digits doubles in each step, but far away it can get lost.</li>
+      <li><b>Brent</b> tries a parabola or a line, and falls back to the middle if the guess leaves the bracket. It is quick and always arrives.</li>
+    </ul>
+    <div class="math-box"><math display="block"><mtext>Newton:</mtext><mspace width="0.6em"/><msub><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>x</mi><mrow><mi>n</mi></mrow></msub><mo>−</mo><mfrac><mrow><mi>f</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mrow><mi>n</mi></mrow></msub><mo stretchy="false">)</mo></mrow><mrow><msup><mi>f</mi><mo>′</mo></msup><mo stretchy="false">(</mo><msub><mi>x</mi><mrow><mi>n</mi></mrow></msub><mo stretchy="false">)</mo></mrow></mfrac></math> <math display="block"><mtext>bisection:</mtext><mspace width="0.6em"/><mi>m</mi><mo>=</mo><mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac></math></div>
+    <div id="roots-lab" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>mathlib::rootfinding</code> has <code>bisection</code>, <code>secant</code>, <code>newton_1d</code> and <code>brent</code>, and each of them as <code>*_steps</code> to watch it. <code>brackets</code> looks for places to start. The planet and the throw are in <code>mathlib::models</code>, and <code>mathlib::Formula</code> reads formulas and knows their slope.</p>
+    <ul class="lab-sources">
+      <li>R. P. Brent, <a href="https://doi.org/10.1093/comjnl/14.4.422">An algorithm with guaranteed convergence for finding a zero of a function</a>, 1971</li>
+      <li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Kepler%27s_equation">Kepler's equation</a></li>
+    </ul>
   </section>
 
   <section class="section" id="sec-quadrature">
-    <div class="section-title">Quadrature</div>
-    <h2><span class="badge">2</span> Deterministic integration</h2>
-    <p>Normal probabilities, arc lengths, and nonlinear work using Trapezoidal, Simpson, and Gauss-Legendre rules.</p>
-    <div class="example-selector" id="quad-examples"></div>
-    <p>Rule: <select id="quad-rule"><option value="trapezoidal">Trapezoidal</option><option value="simpson">Simpson</option><option value="gauss">Gauss-Legendre</option></select> n: <input type="number" id="quad-n" value="12" min="2" max="100"></p>
-    <div class="plot-wrap">
-      <canvas id="canvas-quad" width="440" height="210" aria-label="f(x) and integral"></canvas>
-      <div class="plot-caption">f(x) on [a,b]; shaded strips show panel approximation.</div>
-    </div>
-    <pre id="out-quad">—</pre>
-    <div id="quad-table" style="overflow-x:auto;margin-top:0.5rem;"></div>
+    <div class="section-title">Integration</div>
+    <h2><span class="badge">2</span> Integration</h2>
+    <p>An <dfn>integral</dfn> adds up a quantity that changes on the way: force along a way gives work, speed over time gives distance. On a picture, it is the area below a curve. A computer looks at the curve at some places and fills in the rest: with straight lines (<b>trapezoid</b>), with parabolas through three places (<b>Simpson</b>), or with places and weights that are chosen so well that n of them are exact for every polynomial up to the power 2n − 1 (<b>Gauss</b>). The <b>adaptive</b> rule cuts a piece in half until both halves agree with the whole.</p>
+    <div class="math-box"><math display="block"><msubsup><mo>∫</mo><mi>a</mi><mi>b</mi></msubsup><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mi>d</mi><mi>x</mi><mo>≈</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mrow><mi>i</mi></mrow></msub><mi>f</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mrow><mi>i</mi></mrow></msub><mo stretchy="false">)</mo></math> <math display="block"><mtext>trapezoid:</mtext><mspace width="0.5em"/><mi>w</mi><mo>=</mo><mi>h</mi><mo>·</mo><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>,</mo><mn>1</mn><mo>,</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></math> <math display="block"><mtext>Simpson:</mtext><mspace width="0.5em"/><mi>w</mi><mo>=</mo><mfrac><mi>h</mi><mn>3</mn></mfrac><mo>·</mo><mo>(</mo><mn>1</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>4</mn><mo>,</mo><mo>…</mo><mo>,</mo><mn>1</mn><mo>)</mo></math></div>
+    <div id="quad-lab" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>mathlib::quadrature</code> has <code>trapezoidal</code>, <code>simpson</code>, <code>gauss_legendre</code>, <code>adaptive_simpson</code> and, for measured points, <code>trapezoidal_samples</code>.</p>
+    <ul class="lab-sources">
+      <li>G. H. Golub and J. H. Welsch, <a href="https://doi.org/10.1090/S0025-5718-69-99647-1">Calculation of Gauss Quadrature Rules</a>, 1969</li>
+      <li>J. N. Lyness, <a href="https://doi.org/10.1145/321526.321537">Notes on the Adaptive Simpson Quadrature Routine</a>, 1969</li>
+      <li>L. N. Trefethen and J. A. C. Weideman, <a href="https://doi.org/10.1137/130932132">The Exponentially Convergent Trapezoidal Rule</a>, 2014, why it is so good on a full turn</li>
+    </ul>
   </section>
 
   <section class="section" id="sec-diff">
-    <div class="section-title">Differentiation</div>
-    <h2><span class="badge">3</span> Numerical derivative &amp; truncation vs roundoff</h2>
-    <p>Compare Forward O(h), Central O(h^2), and 4th-order Richardson O(h^4) finite differences, and inspect the classic V-curve where too-small <code>h</code> amplifies floating-point roundoff.</p>
-    <div class="example-selector" id="diff-examples"></div>
-    <p>h: <input type="text" id="diff-h" value="1e-4" style="width:6em"> x range: [<input type="text" id="diff-a" value="0" style="width:4em">, <input type="text" id="diff-b" value="3" style="width:4em">]</p>
-    <div class="plot-wrap" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:flex-start;">
-      <div>
-        <canvas id="canvas-diff" width="380" height="210" aria-label="f and f'"></canvas>
-        <div class="plot-caption">f(x) (blue) and f'(x) via finite diff (orange).</div>
-      </div>
-      <div>
-        <canvas id="canvas-diff-vcurve" width="340" height="210" aria-label="Truncation vs roundoff V-curve"></canvas>
-        <div class="plot-caption">Log-log error vs step h: optimal h balances truncation and roundoff.</div>
-      </div>
-    </div>
-    <pre id="out-diff">—</pre>
+    <div class="section-title">Derivatives</div>
+    <h2><span class="badge">3</span> Derivatives from values</h2>
+    <p>A <dfn>derivative</dfn> says how fast something changes: speed is the derivative of the place. If only values are known, the slope of a line through two of them has to do. The question is how far apart they should be. Too far, and the curve bends in between. Too close, and small errors of the values decide.</p>
+    <div class="math-box"><math display="block"><msup><mi>f</mi><mo>′</mo></msup><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>≈</mo><mfrac><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo>+</mo><mi>h</mi><mo stretchy="false">)</mo><mo>−</mo><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo>−</mo><mi>h</mi><mo stretchy="false">)</mo></mrow><mrow><mn>2</mn><mi>h</mi></mrow></mfrac></math> <math display="block"><mtext>error</mtext><mo>≈</mo><mfrac><msup><mi>h</mi><mn>2</mn></msup><mn>6</mn></mfrac><mo>·</mo><mrow><mo>|</mo><msup><mi>f</mi><mo>‴</mo></msup><mo>|</mo></mrow><mo>+</mo><mfrac><mrow><mtext>error of f</mtext></mrow><mi>h</mi></mfrac></math></div>
+    <div id="diff-lab" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>mathlib::differentiation</code> has <code>diff_forward</code>, <code>diff_central</code>, <code>diff_richardson</code> and, for measured points, <code>fitted_slopes</code>. Richardson's method takes two central differences with the steps h and h/2. Their difference tells the error, which is then taken off.</p>
+    <ul class="lab-sources">
+      <li>A. Savitzky and M. J. E. Golay, <a href="https://doi.org/10.1021/ac60214a047">Smoothing and Differentiation of Data by Simplified Least Squares Procedures</a>, 1964</li>
+      <li>L. F. Richardson, <a href="https://doi.org/10.1098/rsta.1911.0009">The Approximate Arithmetical Solution by Finite Differences of Physical Problems</a>, 1911</li>
+    </ul>
   </section>
 
   <section class="section" id="sec-ode">
-    <div class="section-title">ODE</div>
-    <h2><span class="badge">4</span> ODE solvers: Euler, RK4, BDF1 and BDF2</h2>
-    <p>dy/dt = f(t,y). Compare explicit Euler and RK4 against A-stable implicit Euler (BDF1) and BDF2 on stiff circuits, harvesting models, and damped oscillators.</p>
-    <div class="example-selector" id="ode-examples"></div>
-    <p>dt: <input type="text" id="ode-dt" value="0.08" style="width:4.5em"> steps: <input type="number" id="ode-n" value="40" min="5" max="500"></p>
-    <div class="plot-wrap">
-      <canvas id="canvas-ode" width="460" height="230" aria-label="y(t) vs t"></canvas>
-      <div class="plot-caption">Euler (red), RK4 (orange), BDF1 (purple), BDF2 (blue), exact (dashed).</div>
-    </div>
-    <pre id="out-ode">—</pre>
+    <div class="section-title">Differential equations</div>
+    <h2><span class="badge">4</span> Differential equations</h2>
+    <p>A <dfn>differential equation</dfn> does not say what something is, but how fast it changes: y′ = f(t, y). From a start, the computer walks into the future in small steps of the length h. Euler's method takes the rate at the start of the step for the whole step. Heun and Runge-Kutta look at the rate at several places in the step and mix them. The adaptive method takes two results of different order, and makes the step smaller where they disagree.</p>
+    <div class="math-box"><math display="block"><mtext>Euler:</mtext><mspace width="0.5em"/><msub><mi>y</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>y</mi><mrow><mi>n</mi></mrow></msub><mo>+</mo><mi>h</mi><mo>·</mo><mi>f</mi><mo stretchy="false">(</mo><msub><mi>t</mi><mrow><mi>n</mi></mrow></msub><mo>,</mo><msub><mi>y</mi><mrow><mi>n</mi></mrow></msub><mo stretchy="false">)</mo></math> <math display="block"><mtext>implicit Euler:</mtext><mspace width="0.5em"/><msub><mi>y</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>y</mi><mrow><mi>n</mi></mrow></msub><mo>+</mo><mi>h</mi><mo>·</mo><mi>f</mi><mo stretchy="false">(</mo><msub><mi>t</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>,</mo><msub><mi>y</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo></math></div>
+    <div id="ode-lab" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>mathlib::ode</code> has <code>euler</code>, <code>heun</code>, <code>rk4</code>, <code>dormand_prince</code> (the adaptive one), <code>implicit_euler</code> and <code>bdf2</code>. The implicit ones solve an equation for the new state in each step, with Newton's method. The problems are in <code>mathlib::models</code>.</p>
+    <ul class="lab-sources">
+      <li>J. R. Dormand and P. J. Prince, <a href="https://doi.org/10.1016/0771-050X(80)90013-3">A family of embedded Runge-Kutta formulae</a>, 1980</li>
+      <li>C. F. Curtiss and J. O. Hirschfelder, <a href="https://doi.org/10.1073/pnas.38.3.235">Integration of Stiff Equations</a>, 1952</li>
+      <li>B. Carpenter, <a href="https://mc-stan.org/users/documentation/case-studies/lotka-volterra-predator-prey.html">Predator-Prey Population Dynamics</a>, 2018, with the numbers for hares and lynxes, from furs that were traded in Canada</li>
+      <li>W. O. Kermack and A. G. McKendrick, <a href="https://doi.org/10.1098/rspa.1927.0118">A Contribution to the Mathematical Theory of Epidemics</a>, 1927</li>
+    </ul>
+  </section>
+
+  <section class="section" id="sec-interpolation">
+    <div class="section-title">Interpolation</div>
+    <h2><span class="badge">5</span> Interpolation with splines</h2>
+    <p>Measurements are points, but we often want to know what happened in between. <dfn>Interpolation</dfn> draws a curve through all points. Straight lines are safe, but have corners. A <dfn>spline</dfn> bends like a thin ruler that is held at the points: between two points it is a polynomial of degree three, and at each point the slope and the bend of both sides agree. One single polynomial through all points looks tempting, but often swings wildly at the ends.</p>
+    <div class="math-box"><math display="block"><mfrac><msub><mi>h</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mn>6</mn></mfrac><msub><mi>b</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mfrac><mrow><msub><mi>h</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>h</mi><mrow><mi>i</mi></mrow></msub></mrow><mn>3</mn></mfrac><msub><mi>b</mi><mrow><mi>i</mi></mrow></msub><mo>+</mo><mfrac><msub><mi>h</mi><mrow><mi>i</mi></mrow></msub><mn>6</mn></mfrac><msub><mi>b</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></math> <math display="block"><mo>=</mo><mfrac><mrow><msub><mi>y</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>y</mi><mrow><mi>i</mi></mrow></msub></mrow><msub><mi>h</mi><mrow><mi>i</mi></mrow></msub></mfrac><mo>−</mo><mfrac><mrow><msub><mi>y</mi><mrow><mi>i</mi></mrow></msub><mo>−</mo><msub><mi>y</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><msub><mi>h</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub></mfrac></math></div>
+    <p>Here b is the bend at each point and h the distance to the next one. Each equation only knows its two neighbors, so the system is solved in one pass over the points and one pass back.</p>
+    <div id="interpolation-lab" class="lab"></div>
+    <h3>In the code</h3>
+    <p><code>mathlib::interpolation</code> has <code>linear</code>, <code>Spline</code> with its slope and its area, and <code>Polynomial</code>.</p>
+    <ul class="lab-sources">
+      <li>J.-P. Berrut and L. N. Trefethen, <a href="https://doi.org/10.1137/S0036144502417715">Barycentric Lagrange Interpolation</a>, 2004, how to compute one polynomial through all points</li>
+      <li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Runge%27s_phenomenon">Runge's phenomenon</a></li>
+    </ul>
   </section>
 
   <script src="../single.js"></script>

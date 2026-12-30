@@ -2,8 +2,9 @@
 //!
 //! Requires the `sdl3` feature.
 
-use crate::demo::build_demo_scene;
+use crate::demo::{build_demo_scene, press_key};
 use crate::engine::Engine;
+use crate::places::PLACES;
 use crate::platform::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
 use crate::platform::RunDemo;
 use mathlib::executor::block_on;
@@ -13,8 +14,8 @@ use sdl3::video::WindowBuilder;
 
 /// Run the render loop with SDL3.
 ///
-/// Creates an 800x600 window, initializes wgpu, and runs the event loop with orbit/zoom
-/// and optional UI interaction. Requires the `sdl3` feature.
+/// Creates an 800x600 window, initializes wgpu, and runs the event loop with orbit, zoom
+/// and the keys of [`press_key`]. Requires the `sdl3` feature.
 ///
 /// # Errors
 /// Returns error if SDL init, window creation, or engine init fails.
@@ -28,8 +29,8 @@ pub fn run_sdl3() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let mut engine = block_on(Engine::new_sdl3(window)).map_err(|e| format!("Engine init: {e}"))?;
 
-    let _ = engine.enable_ui();
-    build_demo_scene(&mut engine, RunDemo::Default);
+    let _ = engine.set_place(PLACES[0]);
+    let _ = build_demo_scene(&mut engine, RunDemo::Default);
 
     let mut event_pump = sdl.event_pump()?;
     let mut orbit_pressing = false;
@@ -62,25 +63,25 @@ pub fn run_sdl3() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     keycode: Some(Keycode::LShift | Keycode::RShift),
                     ..
                 } => shift_held = false,
+                Event::KeyDown {
+                    keycode: Some(key), ..
+                } => press_key(&mut engine, &key.name().to_lowercase()),
                 Event::MouseButtonDown {
                     mouse_btn, x, y, ..
                 } => {
                     if mouse_btn == sdl3::mouse::MouseButton::Left {
-                        engine.ui_mouse_down();
-                        orbit_pressing = !engine.is_cursor_over_ui();
+                        orbit_pressing = true;
                         last_cursor = Some((x as f32, y as f32));
                     }
                 }
                 Event::MouseButtonUp { mouse_btn, .. } => {
                     if mouse_btn == sdl3::mouse::MouseButton::Left {
-                        engine.ui_mouse_up();
                         orbit_pressing = false;
                         last_cursor = None;
                     }
                 }
                 Event::MouseMotion { x, y, .. } => {
                     let (x, y) = (x as f32, y as f32);
-                    engine.ui_mouse_move(x, y);
                     if orbit_pressing {
                         if !shift_held {
                             if let Some((lx, ly)) = last_cursor {

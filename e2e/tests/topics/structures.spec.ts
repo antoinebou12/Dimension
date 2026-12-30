@@ -228,8 +228,8 @@ test('compression-compare: each file has its best coder, and random bytes have n
   const { demo, read } = await openDemo(page, 'compression', 'compression-compare');
   const sizes = async () => (await demo.locator('.bar-value').allTextContents()).map(whole);
   for (const [name, best] of [
-    ['English text', 'Huffman,'], ['This web page', 'LZ77, then Huffman'], ['Simple picture', 'Run lengths'],
-    ['Repeated pattern', 'LZ77,'], ['Two letters', 'Huffman,'],
+    ['English text', 'DEFLATE'], ['This web page', 'DEFLATE'], ['Simple picture', 'DEFLATE'],
+    ['Repeated pattern', 'DEFLATE'], ['Two letters', 'Huffman'],
   ]) {
     await press(demo, name);
     await expect(read('best')).toContainText(best);
@@ -239,7 +239,7 @@ test('compression-compare: each file has its best coder, and random bytes have n
   const [before, ...after] = await sizes();
   for (const size of after) expect(size).toBeGreaterThan(before);
   await press(demo, 'Damage one byte in each file');
-  await expect(demo.locator('.caption').last()).toContainText(/wrong byte|error/);
+  await expect(demo.locator('.caption').last()).toContainText(/DEFLATE: error/);
 });
 
 test('string-search: Horspool skips most letters, and all find the same place', async ({ page }) => {

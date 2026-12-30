@@ -3,34 +3,70 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Viz (heightmap)</title>
+  <title>mathlib: Heightmap</title>
+  <meta name="description" content="From a table of heights to a picture of land, in 2D and 3D: triangles, normals from the neighbors, light, colors and lines of equal height. Paint your own land.">
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
   <link rel="apple-touch-icon" href="../icon.png">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="viz.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib: Viz</h1>
-  <p class="subtitle">Procedural heightmap from noise (waves, FBM Perlin). <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib: Heightmap</h1>
+  <p class="subtitle">A table of heights becomes land <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <section class="section part" id="sec-viz">
+    <div class="section">
+      <div class="section-title">The whole way</div>
+      <h3><span class="badge">1</span> From numbers to a landscape</h3>
+      <p>A <dfn>heightmap</dfn> is a table: for each point of a grid, it says how high the ground is. That is all a computer needs to draw mountains. Go through the steps, turn the land, and look at it from above.</p>
+      <div class="demo" data-demo="heights"></div>
+    </div>
 
-  <section class="section" id="sec-viz">
-    <h2><span class="badge">1</span> Heightmap</h2>
-    <p>Procedural terrain-like heightmap using wave2d and FBM Perlin. Same noise as the noise page, different presets.</p>
-    <div class="example-selector" id="viz-examples"></div>
-    <pre id="out-viz">—</pre>
-    <div class="plot-wrap">
-      <canvas id="canvas-viz" width="320" height="280" aria-label="Heightmap"></canvas>
-      <div class="plot-caption">64×64 heightmap</div>
+    <div class="section">
+      <div class="section-title">One point</div>
+      <h3><span class="badge">2</span> Where does the light come from?</h3>
+      <p>The table has only heights. The tilt of the ground is hidden in the differences between neighbors. The <dfn>normal</dfn> stands at a right angle on the ground, and the angle between the normal and the sun decides how bright the point is. Drag the points and the sun. Move the point in the middle too: its own height changes nothing.</p>
+      <div class="demo" data-demo="normal"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>s<sub>x</sub></var> = <span class="fraction"><span><var>h</var><sub>right</sub> − <var>h</var><sub>left</sub></span><span>2 <var>d</var></span></span> &nbsp; <var>s<sub>y</sub></var> = <span class="fraction"><span><var>h</var><sub>back</sub> − <var>h</var><sub>front</sub></span><span>2 <var>d</var></span></span></div>
+        <div>The slope in both directions, from the four neighbors. <var>d</var> is the distance between two points. At the edge of the map, one neighbor is missing, and the point itself takes its place.</div>
+        <div class="formula"><var>n</var> = (−<var>s<sub>x</sub></var>, −<var>s<sub>y</sub></var>, 1) / length</div>
+        <div>The normal. If the ground rises to the right, the normal leans to the left. Divided by its length, it is 1 long.</div>
+        <div class="formula">light = max(0, <var>n</var> · <var>sun</var>)</div>
+        <div>The <a href="../linear/#sec-vector">dot product</a> of two directions of length 1 is the cosine of the angle between them. Below 0, the ground looks away from the sun.</div>
+      </div>
+      <h4>Between the points</h4>
+      <p>The light is known only at the corners of the triangles. In between, the three values are blended. So a few triangles already look round, although they are flat. Only the edge of the land against the sky gives them away.</p>
+      <h4>Lines of equal height</h4>
+      <p>Take one height and look at one triangle. If one corner is above the height and another one below, the line enters through one edge and leaves through another. Where exactly, the heights at both ends say. All these short pieces fit together to the lines on a hiking map.</p>
+      <h4>Where it fails</h4>
+      <p>The table has one height for each place. So there are no caves, no bridges and no rock that hangs over: they would need two heights or more. A vertical wall does not work either, because the next point is always a step away. Pick the cliff above: its triangles are few and stretched, just where there is the most to see. For such shapes, there are <a href="../../demos/voxels/">voxels</a> and <a href="../../demos/marching-cubes/">marching cubes</a>.</p>
+      <p>This version throws no shadows. The ground is dark only where it looks away from the sun, and not where a mountain stands in the light. And it draws all triangles, near and far. Games use larger ones far away.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::noise::HeightMap</code> has all steps: <code>triangles</code>, <code>normal</code>, <code>light</code>, <code>contour</code>, and <code>raise</code> for the brush. The colors come from <code>mathlib::colormap</code>. The hills are <a href="../noise/">Perlin noise</a> with six layers, and the waves <code>mathlib::wave_2d</code>, which rounds its heights to 256 levels like a gray picture.</p>
+      <ul class="sources">
+        <li>H. Gouraud, <a href="https://doi.org/10.1109/T-C.1971.223313">Continuous Shading of Curved Surfaces</a>, 1971, about the blending between the corners</li>
+        <li>B. Horn, <a href="https://doi.org/10.1109/PROC.1981.11918">Hill Shading and the Reflectance Map</a>, 1981, about light on maps</li>
+        <li>J. Biland and A. Çöltekin, <a href="https://doi.org/10.1080/15230406.2016.1185647">An Empirical Assessment of the Impact of the Light Direction on the Relief Inversion Effect in Shaded Relief Maps</a>, 2016, about hills that look like holes</li>
+      </ul>
+      <p class="see-also">See also: <a href="../noise/">Perlin noise</a> for where the hills come from, <a href="../../demos/erosion/">erosion</a> for rain on a heightmap, and <a href="../../demos/height-field/">height-field water</a> for a pond that is a table of heights.</p>
     </div>
   </section>
 
-  <script type="module" src="viz.js"></script>
+  <script src="../single.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

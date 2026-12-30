@@ -25,6 +25,19 @@ impl StudioRenderer {
     /// # Errors
     /// Fails if the graphics device was lost. A canvas that changed its size is not an error.
     pub fn draw(&mut self, frame: &Frame<'_>) -> Result<FrameReport, RenderError> {
+        self.draw_under(frame, |_, _| {})
+    }
+
+    /// Like [`Self::draw`]. Before the picture is shown, `cover` can draw on top of it. Its colors
+    /// are sRGB, and its format is [`PICTURE`](super::PICTURE).
+    ///
+    /// # Errors
+    /// Fails if the graphics device was lost.
+    pub fn draw_under(
+        &mut self,
+        frame: &Frame<'_>,
+        cover: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+    ) -> Result<FrameReport, RenderError> {
         #[cfg(not(target_arch = "wasm32"))]
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
         self.gpu.check()?;
@@ -86,6 +99,9 @@ impl StudioRenderer {
                 label: Some("studio"),
             });
         let report = self.encode(&mut encoder, frame, &shadows, extras, clear_from);
+        if let Some(targets) = &self.targets {
+            cover(&mut encoder, &targets.picture.view);
+        }
         if let (Some(texture), Some(show), Some(group)) =
             (&texture, &self.finish.show, &self.groups.show)
         {

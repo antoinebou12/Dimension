@@ -1,69 +1,59 @@
 import { test, expect } from '@playwright/test';
-import { demos, drawn, number, openDemo, set } from '../pages';
+import { demos, number, openDemo, set } from '../pages';
 
 demos({
-  'contact-clustering': 'contact-clustering',
   'contact-reduction': 'contact-reduction',
-  'contact-reduction-sim': 'contact-reduction',
+  'contact-reduction-pile': 'contact-reduction',
+  'contact-clustering': 'contact-clustering',
+  'contact-clustering-3d': 'contact-clustering',
   islands: 'islands',
+  'islands-3d': 'islands',
 });
 
-test('contact-clustering: tightening normal angle splits faces into separate patches', async ({ page }) => {
+test('contact-reduction: four contacts carry the weight of a plate with 16 corners', async ({ page }) => {
+  const { read } = await openDemo(page, 'contact-reduction');
+  await expect(read('found')).toHaveText('16', { timeout: 15_000 });
+  await expect(read('kept')).toHaveText('4');
+  // The best four of 16 corners have 65 % of the area.
+  const area = number(await read('area').textContent());
+  expect(area).toBeGreaterThan(55);
+  expect(area).toBeLessThanOrEqual(65);
+  const weight = number(await read('real').textContent());
+  await expect.poll(async () => Math.abs(number(await read('weight').textContent()) - weight), { timeout: 15_000 }).toBeLessThan(0.2);
+});
+
+test('contact-reduction-pile: both towers stand, with 16 and with 4 contacts for each drum', async ({ page }) => {
+  const { demo } = await openDemo(page, 'contact-reduction', 'contact-reduction-pile');
+  await set(demo.getByLabel(/Bodies in each pile/), '4');
+  await expect(demo.locator('.bar-value').nth(0)).toHaveText(/^6[4-8]$/, { timeout: 15_000 });
+  await expect(demo.locator('.bar-value').nth(1)).toHaveText('16');
+});
+
+test('contact-clustering: a wide angle puts both slopes into one patch', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'contact-clustering');
-  await set(demo.getByLabel(/Max normal angle/), '120');
-  await set(demo.getByLabel(/Max distance/), '180');
-  await drawn(page);
-  const merged = number(await read('patches').textContent());
-
-  await set(demo.getByLabel(/Max normal angle/), '20');
-  await set(demo.getByLabel(/Max distance/), '65');
-  await drawn(page);
-  const split = number(await read('patches').textContent());
-  expect(split).toBeGreaterThan(merged);
-  const toggle = demo.getByLabel(/Show object/);
-  await expect(toggle).toBeChecked();
-  await toggle.uncheck();
-  await drawn(page);
-  await toggle.check();
+  const patches = async () => number(await read('patches').textContent());
+  // Two boxes in a corner: two faces each.
+  await expect(read('contacts')).toHaveText('28', { timeout: 15_000 });
+  await expect(read('patches')).toHaveText('4');
+  await set(demo.getByLabel(/Normals differ/), '170');
+  await expect.poll(patches).toBeLessThan(4);
 });
 
-test('contact-reduction: retains 4-point support quad inside hull', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'contact-reduction');
-  const kept = (await read('kept').textContent())!;
-  expect(kept.startsWith('4 /')).toBe(true);
-  expect(number(await read('retained').textContent())).toBeGreaterThan(50);
-  await expect(read('stable')).toContainText('Stable');
+test('contact-clustering-3d: a floor of tiles needs four contacts for each body', async ({ page }) => {
+  const { demo } = await openDemo(page, 'contact-clustering', 'contact-clustering-3d');
+  await expect(demo.locator('.bar-value').nth(2)).toHaveText('12', { timeout: 20_000 });
+  expect(number(await demo.locator('.bar-value').nth(1).textContent())).toBeGreaterThan(20);
 });
 
-test('islands: static-floor merge bug collapses independent stacks into one island', async ({ page }) => {
+test('islands: only the tower that was hit wakes up, unless the floor connects all', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'islands');
-  await drawn(page);
-  const normal = number(await read('islands').textContent());
-  expect(normal).toBeGreaterThanOrEqual(3);
-
-  await demo.getByLabel(/Merge through static floor/).check();
-  await page.waitForTimeout(250);
-  const merged = number(await read('islands').textContent());
-  expect(merged).toBe(1);
-});
-
-test('contact-reduction-sim: runs live with <= 4 reduced rows vs >= 12 raw rows', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'contact-reduction', 'contact-reduction-sim');
-  await expect.poll(async () => number(await read('raw').textContent()), { timeout: 10_000 }).toBeGreaterThanOrEqual(12);
-  const redRows = number(await read('reduced').textContent());
-  expect(redRows).toBeLessThanOrEqual(4);
-  expect(number(await read('saved').textContent())).toBeGreaterThan(60);
-  await demo.getByRole('button', { name: 'Ramp slide' }).click();
-  await drawn(page);
-  await expect(read('saved')).toContainText('%');
-});
-
-test('islands: switches layouts to domino wave and towers', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'islands');
-  await demo.getByRole('button', { name: 'Domino wave' }).click();
-  await drawn(page);
-  expect(number(await read('islands').textContent())).toBe(5);
-  await demo.getByRole('button', { name: '4 towers' }).click();
-  await drawn(page);
-  expect(number(await read('islands').textContent())).toBe(4);
+  await demo.locator('canvas').first().hover();
+  await expect(read('awake')).toHaveText('0 of 20', { timeout: 15_000 });
+  await expect(read('islands')).toHaveText('4');
+  await demo.getByRole('button', { name: 'Throw a ball' }).click();
+  const awake = async () => number(await read('awake').textContent());
+  await expect.poll(awake, { timeout: 15_000 }).toBeGreaterThanOrEqual(5);
+  expect(await awake()).toBeLessThan(21);
+  await demo.getByLabel(/floor connects/).check();
+  await expect(read('islands')).toHaveText('1');
 });

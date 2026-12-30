@@ -119,7 +119,7 @@ impl Camera {
 
     /// Zoom (adjust distance). Positive = zoom in.
     pub fn zoom(&mut self, delta: f32) {
-        self.orbit_distance = (self.orbit_distance - delta).max(0.5).min(20.0);
+        self.orbit_distance = (self.orbit_distance - delta).clamp(0.5, 20.0);
     }
 
     /// Add orbit delta (radians). Clamp pitch to avoid flipping.

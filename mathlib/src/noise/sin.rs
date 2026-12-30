@@ -13,7 +13,8 @@ pub fn wave_2d(u: f64, v: f64) -> f64 {
 
 /// Wave height with configurable wave numbers (radians per unit).
 ///
-/// `h = 0.5 + 0.25*sin(k1*u)*cos(k1*v) + 0.25*cos(k2*u)*sin(k2*v)` clamped to [0, 1].
+/// `h = 0.5 + 0.25*sin(k1*u)*cos(k1*v) + 0.25*cos(k2*u)*sin(k2*v)` clamped to [0, 1], and rounded to one
+/// of the 256 heights that fit into a byte.
 #[inline]
 pub fn wave_2d_params(u: f64, v: f64, k1: f64, k2: f64) -> f64 {
     let h = 0.5

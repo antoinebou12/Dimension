@@ -76,6 +76,7 @@
       /* The search gets a line of its own below the title. */
       .page-header .menu-search { order: 1; flex: 1 0 100%; }
       .page-header-actions { margin-left: auto; }
+      .topic { scroll-margin-top: 0.75rem; }
     }
     @media (max-width: 30rem) {
       .topic { padding: 1rem; }
@@ -155,21 +156,23 @@
       <li><a href="demos/rigid-2d/" class="box"><img src="pictures/rigid-2d.webp" alt="" width="320" height="180" loading="lazy"><strong>Rigid bodies in 2D</strong><span>Two contact points and a sharp knife</span></a></li>
       <li><a href="demos/iterations/" class="box"><img src="pictures/iterations.webp" alt="" width="320" height="180" loading="lazy"><strong>Iterations</strong><span>What more work per step buys</span></a></li>
       <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
-      <li><a href="demos/contact-clustering/" class="box"><img src="pictures/contact-clustering.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact clustering</strong><span>Group raw hits into oriented patches</span></a></li>
-      <li><a href="demos/contact-reduction/" class="box"><img src="pictures/contact-reduction.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact reduction</strong><span>Keep the 4 best support points</span></a></li>
-      <li><a href="demos/islands/" class="box"><img src="pictures/islands.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulation islands</strong><span>Sleep and solve stacks independently</span></a></li>
+      <li><a href="demos/contact-clustering/" class="box"><img src="pictures/contact-clustering.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact patches</strong><span>Many tiles, but only one floor</span></a></li>
+      <li><a href="demos/contact-reduction/" class="box"><img src="pictures/contact-reduction.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact reduction</strong><span>Four contacts hold like sixteen</span></a></li>
+      <li><a href="demos/islands/" class="box"><img src="pictures/islands.webp" alt="" width="320" height="180" loading="lazy"><strong>Simulation islands</strong><span>What nobody touches may sleep</span></a></li>
       <li><a href="demos/joints/" class="box"><img src="pictures/joints.webp" alt="" width="320" height="180" loading="lazy"><strong>Joints</strong><span>Ten joints, gears and a puppet</span></a></li>
       <li><a href="demos/constraints/" class="box"><img src="pictures/constraints.webp" alt="" width="320" height="180" loading="lazy"><strong>Constraints</strong><span>How solid things keep together</span></a></li>
       <li><a href="demos/friction/" class="box"><img src="pictures/friction.webp" alt="" width="320" height="180" loading="lazy"><strong>Friction</strong><span>Stick, slip and slide around curves</span></a></li>
       <li><a href="demos/rolling/" class="box"><img src="pictures/rolling.webp" alt="" width="320" height="180" loading="lazy"><strong>Rolling friction</strong><span>A wheel rolls, slips or rests</span></a></li>
       <li><a href="demos/rough-contact/" class="box"><img src="pictures/rough-contact.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough contact</strong><span>Only the highest peaks really touch</span></a></li>
       <li><a href="demos/adhesion/" class="box"><img src="pictures/adhesion.webp" alt="" width="320" height="180" loading="lazy"><strong>Adhesion</strong><span>Why tape peels from one corner</span></a></li>
-      <li><a href="demos/lubrication/" class="box"><img src="pictures/lubrication.webp" alt="" width="320" height="180" loading="lazy"><strong>Lubrication</strong><span>Reynolds oil wedge and Stribeck curve</span></a></li>
-      <li><a href="demos/restitution/" class="box"><img src="pictures/restitution.webp" alt="" width="320" height="180" loading="lazy"><strong>Restitution maps</strong><span>Paint bounce e(x) and watch energy decay</span></a></li>
-      <li><a href="demos/wind-suction/" class="box"><img src="pictures/wind-suction.webp" alt="" width="320" height="180" loading="lazy"><strong>Wind and suction cups</strong><span>Aerodynamic drag and vacuum peel</span></a></li>
+      <li><a href="demos/lubrication/" class="box"><img src="pictures/lubrication.webp" alt="" width="320" height="180" loading="lazy"><strong>Lubrication</strong><span>A hill of pressure carries the pad</span></a></li>
+      <li><a href="demos/restitution/" class="box"><img src="pictures/restitution.webp" alt="" width="320" height="180" loading="lazy"><strong>Restitution maps</strong><span>Paint where a floor is bouncy</span></a></li>
+      <li><a href="demos/wind/" class="box"><img src="pictures/wind.webp" alt="" width="320" height="180" loading="lazy"><strong>Wind</strong><span>A flag waves, and empty boxes tumble</span></a></li>
+      <li><a href="demos/suction-cup/" class="box"><img src="pictures/suction-cup.webp" alt="" width="320" height="180" loading="lazy"><strong>Suction cups</strong><span>The air holds them, until a side opens</span></a></li>
       <li><a href="demos/wear/" class="box"><img src="pictures/wear.webp" alt="" width="320" height="180" loading="lazy"><strong>Wear</strong><span>Chalk gets shorter, the board white</span></a></li>
       <li><a href="demos/truss/" class="box"><img src="pictures/truss.webp" alt="" width="320" height="180" loading="lazy"><strong>Forces in bridges</strong><span>Pulled and pushed bars</span></a></li>
-      <li><a href="demos/integrators/" class="box"><img src="pictures/integrators.webp" alt="" width="320" height="180" loading="lazy"><strong>Steps of time</strong><span>Euler, leapfrog, RK4 and BDF2</span></a></li>
+      <li><a href="demos/integrators/" class="box"><img src="pictures/integrators.webp" alt="" width="320" height="180" loading="lazy"><strong>Steps of time</strong><span>Euler, leapfrog and Runge-Kutta</span></a></li>
+      <li><a href="demos/bdf2/" class="box"><img src="pictures/bdf2.webp" alt="" width="320" height="180" loading="lazy"><strong>Implicit steps and BDF2</strong><span>Long steps that do not explode</span></a></li>
       <li><a href="demos/orbits/" class="box"><img src="pictures/orbits.webp" alt="" width="320" height="180" loading="lazy"><strong>Orbits</strong><span>Throw planets and fly to Mars</span></a></li>
       <li><a href="demos/stability/" class="box"><img src="pictures/stability.webp" alt="" width="320" height="180" loading="lazy"><strong>Stable steps</strong><span>Why simulations explode</span></a></li>
       <li><a href="demos/springs/" class="box"><img src="pictures/springs.webp" alt="" width="320" height="180" loading="lazy"><strong>Springs</strong><span>Why stiff springs explode</span></a></li>
@@ -187,7 +190,7 @@
       <li><a href="demos/soft/" class="box"><img src="pictures/soft.webp" alt="" width="320" height="180" loading="lazy"><strong>Soft bodies</strong><span>VBD, XPBD and NeDO</span></a></li>
       <li><a href="demos/pbd/" class="box"><img src="pictures/pbd.webp" alt="" width="320" height="180" loading="lazy"><strong>PBD vs XPBD</strong><span>Why compliance removes iteration drift</span></a></li>
       <li><a href="demos/vbd/" class="box"><img src="pictures/vbd.webp" alt="" width="320" height="180" loading="lazy"><strong>Vertex block descent</strong><span>One point at a time</span></a></li>
-      <li><a href="demos/ogc/" class="box"><img src="pictures/ogc.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact without crossing</strong><span>Shake threads without a single knot</span></a></li>
+      <li><a href="demos/ogc/" class="box"><img src="pictures/ogc.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact without crossing</strong><span>Wring a towel, and no thread goes through</span></a></li>
       <li><a href="demos/fem/" class="box"><img src="pictures/fem.webp" alt="" width="320" height="180" loading="lazy"><strong>Finite elements</strong><span>A bar cut into triangles</span></a></li>
       <li><a href="demos/soft-cutting/" class="box"><img src="pictures/soft-cutting.webp" alt="" width="320" height="180" loading="lazy"><strong>Cutting jelly</strong><span>Slice it while it wobbles</span></a></li>
       <li><a href="demos/cloth/" class="box"><img src="pictures/cloth.webp" alt="" width="320" height="180" loading="lazy"><strong>Cloth</strong><span>A sheet that feels itself</span></a></li>
@@ -197,8 +200,8 @@
       <li><a href="demos/tearing/" class="box"><img src="pictures/tearing.webp" alt="" width="320" height="180" loading="lazy"><strong>Tearing</strong><span>Pull a curtain until it rips</span></a></li>
       <li><a href="demos/wet-cloth/" class="box"><img src="pictures/wet-cloth.webp" alt="" width="320" height="180" loading="lazy"><strong>Wet cloth</strong><span>How much water a towel holds</span></a></li>
       <li><a href="demos/shells/" class="box"><img src="pictures/shells.webp" alt="" width="320" height="180" loading="lazy"><strong>Thin shells</strong><span>A rubber dome that jumps</span></a></li>
-      <li><a href="demos/metal/" class="box"><img src="pictures/metal.webp" alt="" width="320" height="180" loading="lazy"><strong>Plasticity</strong><span>Metal that stays bent and shear fracture</span></a></li>
-      <li><a href="demos/fracture/" class="box"><img src="pictures/fracture.webp" alt="" width="320" height="180" loading="lazy"><strong>Fracture</strong><span>Brittle cracks and ductile shear bands</span></a></li>
+      <li><a href="demos/metal/" class="box"><img src="pictures/metal.webp" alt="" width="320" height="180" loading="lazy"><strong>Plasticity</strong><span>Shoot at cans, and see why the dent stays</span></a></li>
+      <li><a href="demos/fracture/" class="box"><img src="pictures/fracture.webp" alt="" width="320" height="180" loading="lazy"><strong>Fracture</strong><span>Shatter a vase, and break a bar</span></a></li>
     </ul>
   </section>
 
@@ -208,6 +211,7 @@
     <ul class="boxes" role="list">
       <li><a href="demos/dem/" class="box"><img src="pictures/dem.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains</strong><span>Why sand gets stuck in funnels</span></a></li>
       <li><a href="demos/dem-3d/" class="box"><img src="pictures/dem-3d.webp" alt="" width="320" height="180" loading="lazy"><strong>Grains in 3D</strong><span>Heaps, an hourglass and Brazil nuts</span></a></li>
+      <li><a href="demos/sand-height-map/" class="box"><img src="pictures/sand-height-map.webp" alt="" width="320" height="180" loading="lazy"><strong>Sand as a height map</strong><span>Rake it, pile it up and roll through it</span></a></li>
       <li><a href="demos/grain-size/" class="box"><img src="pictures/grain-size.webp" alt="" width="320" height="180" loading="lazy"><strong>Grain size</strong><span>Why large nuts rise when shaken</span></a></li>
       <li><a href="demos/falling-sand/" class="box"><img src="pictures/falling-sand.webp" alt="" width="320" height="180" loading="lazy"><strong>Falling sand</strong><span>Sand, water and fire in cells</span></a></li>
       <li><a href="demos/game-of-life/" class="box"><img src="pictures/game-of-life.webp" alt="" width="320" height="180" loading="lazy"><strong>Game of Life</strong><span>Three rules, and something walks</span></a></li>
@@ -235,6 +239,7 @@
     <p>How do active fibers pull bones and deform flesh?</p>
     <ul class="boxes" role="list">
       <li><a href="demos/muscles/" class="box"><img src="pictures/muscles.webp" alt="" width="320" height="180" loading="lazy"><strong>Muscles</strong><span>An arm that lifts by pulling</span></a></li>
+      <li><a href="demos/muscle-tendon/" class="box"><img src="pictures/muscle-tendon.webp" alt="" width="320" height="180" loading="lazy"><strong>Muscles with tendons</strong><span>A biceps against a triceps in 3D</span></a></li>
     </ul>
   </section>
 
@@ -242,7 +247,12 @@
     <h2 id="skinning-title"><span data-icon="skinning"></span>Skinning</h2>
     <p>How do animated bones drive smooth meshes without collapsing joints?</p>
     <ul class="boxes" role="list">
-      <li><a href="demos/skinning/" class="box"><img src="pictures/skinning.webp" alt="" width="320" height="180" loading="lazy"><strong>Skin on a skeleton</strong><span>LBS, dual quaternions, SBS and flesh</span></a></li>
+      <li><a href="demos/skinning/" class="box"><img src="pictures/skinning.webp" alt="" width="320" height="180" loading="lazy"><strong>Skin on a skeleton</strong><span>Eight ways to move the skin, side by side</span></a></li>
+      <li><a href="demos/dual-quaternions/" class="box"><img src="pictures/dual-quaternions.webp" alt="" width="320" height="180" loading="lazy"><strong>Dual quaternions</strong><span>Points that move on circles</span></a></li>
+      <li><a href="demos/rotation-centers/" class="box"><img src="pictures/rotation-centers.webp" alt="" width="320" height="180" loading="lazy"><strong>Centers of rotation</strong><span>Each point turns around its own place</span></a></li>
+      <li><a href="demos/delta-mush/" class="box"><img src="pictures/delta-mush.webp" alt="" width="320" height="180" loading="lazy"><strong>Delta mush</strong><span>Smooth it, and put the details back</span></a></li>
+      <li><a href="demos/twist-bend/" class="box"><img src="pictures/twist-bend.webp" alt="" width="320" height="180" loading="lazy"><strong>Twist and bend</strong><span>Two rules for the two parts of a turn</span></a></li>
+      <li><a href="demos/soft-skin/" class="box"><img src="pictures/soft-skin.webp" alt="" width="320" height="180" loading="lazy"><strong>Flesh between bone and skin</strong><span>It swings, bulges and touches itself</span></a></li>
     </ul>
   </section>
 
@@ -317,8 +327,8 @@
     <h2 id="graphs-title"><span data-icon="graphs"></span>Graphs</h2>
     <p>What is the best way through?</p>
     <ul class="boxes" role="list">
-      <li><a href="mathlib/graph/#sec-graph" class="box"><img src="pictures/graph-path.webp" alt="" width="320" height="180" loading="lazy"><strong>Shortest path</strong><span>Dijkstra, A* and D* Lite</span></a></li>
-      <li><a href="mathlib/graph/#sec-grid-pathfinding" class="box"><img src="pictures/graph.webp" alt="" width="320" height="180" loading="lazy"><strong>Path on a grid</strong><span>A* around walls</span></a></li>
+      <li><a href="mathlib/graph/#sec-graph" class="box"><img src="pictures/graph-path.webp" alt="" width="320" height="180" loading="lazy"><strong>Shortest path</strong><span>Take the nearest place, again</span></a></li>
+      <li><a href="mathlib/graph/#sec-grid-pathfinding" class="box"><img src="pictures/graph.webp" alt="" width="320" height="180" loading="lazy"><strong>Repaired path</strong><span>A robot finds a new wall</span></a></li>
       <li><a href="mathlib/graph/#sec-graph-coloring" class="box"><img src="pictures/graph-coloring.webp" alt="" width="320" height="180" loading="lazy"><strong>Coloring</strong><span>Neighbors never match</span></a></li>
       <li><a href="mathlib/graph/#sec-graph-tree" class="box"><img src="pictures/graph-tree.webp" alt="" width="320" height="180" loading="lazy"><strong>BFS and DFS</strong><span>Wide first or deep first</span></a></li>
       <li><a href="demos/pagerank/" class="box"><img src="pictures/pagerank.webp" alt="" width="320" height="180" loading="lazy"><strong>PageRank</strong><span>Rank web pages by their links</span></a></li>
@@ -347,7 +357,7 @@
       <li><a href="demos/bloom-filter/" class="box"><img src="pictures/bloom-filter.webp" alt="" width="320" height="180" loading="lazy"><strong>Bloom filter</strong><span>Maybe, or surely not</span></a></li>
       <li><a href="demos/cache/" class="box"><img src="pictures/cache.webp" alt="" width="320" height="180" loading="lazy"><strong>Memory cache</strong><span>Why the order of reads matters</span></a></li>
       <li><a href="demos/ecs/" class="box"><img src="pictures/ecs.webp" alt="" width="320" height="180" loading="lazy"><strong>Entities and components</strong><span>A scene as tables, and its file</span></a></li>
-      <li><a href="demos/compression/" class="box"><img src="pictures/compression.webp" alt="" width="320" height="180" loading="lazy"><strong>Compression</strong><span>Huffman, LZ77 and run lengths</span></a></li>
+      <li><a href="demos/compression/" class="box"><img src="pictures/compression.webp" alt="" width="320" height="180" loading="lazy"><strong>Compression</strong><span>Huffman, LZ77 and DEFLATE</span></a></li>
       <li><a href="demos/string-search/" class="box"><img src="pictures/string-search.webp" alt="" width="320" height="180" loading="lazy"><strong>String search</strong><span>Skip most of the letters</span></a></li>
       <li><a href="demos/qr-code/" class="box"><img src="pictures/qr-code.webp" alt="" width="320" height="180" loading="lazy"><strong>QR code</strong><span>Readable even with a stain</span></a></li>
     </ul>
@@ -377,11 +387,11 @@
     <ul class="boxes" role="list">
       <li><a href="demos/kmeans/" class="box"><img src="pictures/kmeans.webp" alt="" width="320" height="180" loading="lazy"><strong>K-means</strong><span>Find groups that nobody named</span></a></li>
       <li><a href="demos/gaussian-mixture/" class="box"><img src="pictures/gaussian-mixture.webp" alt="" width="320" height="180" loading="lazy"><strong>Gaussian mixture</strong><span>Groups with soft borders</span></a></li>
-      <li><a href="mathlib/ml/#sec-dbscan" class="box"><img src="pictures/ml-dbscan.webp" alt="" width="320" height="180" loading="lazy"><strong>DBSCAN</strong><span>Groups by density</span></a></li>
-      <li><a href="mathlib/ml/#sec-pca" class="box"><img src="pictures/ml-pca.webp" alt="" width="320" height="180" loading="lazy"><strong>PCA</strong><span>The directions that matter</span></a></li>
-      <li><a href="mathlib/ml/#sec-svm" class="box"><img src="pictures/ml-svm.webp" alt="" width="320" height="180" loading="lazy"><strong>SVM</strong><span>The widest gap between two groups</span></a></li>
+      <li><a href="mathlib/ml/#sec-dbscan" class="box"><img src="pictures/ml-dbscan.webp" alt="" width="320" height="180" loading="lazy"><strong>DBSCAN</strong><span>Groups of any shape</span></a></li>
+      <li><a href="mathlib/ml/#sec-pca" class="box"><img src="pictures/ml-pca.webp" alt="" width="320" height="180" loading="lazy"><strong>PCA</strong><span>Fewer numbers, almost the same</span></a></li>
+      <li><a href="mathlib/ml/#sec-svm" class="box"><img src="pictures/ml-svm.webp" alt="" width="320" height="180" loading="lazy"><strong>SVM</strong><span>The widest street between two groups</span></a></li>
       <li><a href="mathlib/recommendation/" class="box"><img src="pictures/recommendation.webp" alt="" width="320" height="180" loading="lazy"><strong>Similar texts</strong><span>Text as points in 3D</span></a></li>
-      <li><a href="demos/rag/" class="box"><img src="pictures/rag.webp" alt="" width="320" height="180" loading="lazy"><strong>RAG &amp; recommenders</strong><span>Zero-dep BM25 + cosine and CF</span></a></li>
+      <li><a href="demos/recommender/" class="box"><img src="pictures/recommender.webp" alt="" width="320" height="180" loading="lazy"><strong>Recommendations</strong><span>What you may like, from similar people</span></a></li>
       <li><a href="demos/q-learning/" class="box"><img src="pictures/q-learning.webp" alt="" width="320" height="180" loading="lazy"><strong>Q-learning</strong><span>Learn from nothing but reward</span></a></li>
       <li><a href="demos/policy-gradient/" class="box"><img src="pictures/policy-gradient.webp" alt="" width="320" height="180" loading="lazy"><strong>Policy gradient</strong><span>A network learns to balance</span></a></li>
     </ul>
@@ -396,6 +406,7 @@
       <li><a href="demos/word-vectors/" class="box"><img src="pictures/word-vectors.webp" alt="" width="320" height="180" loading="lazy"><strong>Word vectors</strong><span>Similar words get similar arrows</span></a></li>
       <li><a href="demos/attention/" class="box"><img src="pictures/attention.webp" alt="" width="320" height="180" loading="lazy"><strong>Attention</strong><span>Words look at other words</span></a></li>
       <li><a href="demos/language-model/" class="box"><img src="pictures/language-model.webp" alt="" width="320" height="180" loading="lazy"><strong>Language model</strong><span>A small GPT learns to write</span></a></li>
+      <li><a href="demos/rag/" class="box"><img src="pictures/rag.webp" alt="" width="320" height="180" loading="lazy"><strong>RAG</strong><span>Look it up first, then answer</span></a></li>
       <li><a href="demos/edit-distance/" class="box"><img src="pictures/edit-distance.webp" alt="" width="320" height="180" loading="lazy"><strong>Edit distance</strong><span>How far from one word to another?</span></a></li>
       <li><a href="demos/naive-bayes/" class="box"><img src="pictures/naive-bayes.webp" alt="" width="320" height="180" loading="lazy"><strong>Naive Bayes</strong><span>A spam filter that counts words</span></a></li>
       <li><a href="demos/n-grams/" class="box"><img src="pictures/n-grams.webp" alt="" width="320" height="180" loading="lazy"><strong>N-grams</strong><span>What usually comes next?</span></a></li>
@@ -445,10 +456,10 @@
       <li><a href="mathlib/linear/#sec-storage" class="box"><img src="pictures/storage.webp" alt="" width="320" height="180" loading="lazy"><strong>Storage order</strong><span>By column or by row</span></a></li>
       <li><a href="mathlib/linear/#sec-sparse" class="box"><img src="pictures/linear.webp" alt="" width="320" height="180" loading="lazy"><strong>Sparse matrices</strong><span>CSR, CCS and COO</span></a></li>
       <li><a href="mathlib/linear/#sec-precision" class="box"><img src="pictures/precision.webp" alt="" width="320" height="180" loading="lazy"><strong>Float vs Double</strong><span>f32 vs f64 speed, storage and error</span></a></li>
-      <li><a href="mathlib/linear/#sec-basic-f32" class="box"><img src="pictures/basic-f32.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast 32-bit math</strong><span>Add, scale and dot</span></a></li>
-      <li><a href="mathlib/gpu/" class="box"><img src="pictures/gpu.webp" alt="" width="320" height="180" loading="lazy"><strong>On the GPU</strong><span>The same with WebGPU</span></a></li>
+      <li><a href="mathlib/speed/#sec-lanes" class="box"><img src="pictures/basic-f32.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast 32-bit math</strong><span>Four numbers at once</span></a></li>
+      <li><a href="mathlib/gpu/" class="box"><img src="pictures/gpu.webp" alt="" width="320" height="180" loading="lazy"><strong>On the GPU</strong><span>One worker for each number</span></a></li>
       <li><a href="mathlib/linear/#sec-matrix-large" class="box"><img src="pictures/speed-matrix.webp" alt="" width="320" height="180" loading="lazy"><strong>Large matrices</strong><span>CPU against GPU</span></a></li>
-      <li><a href="mathlib/linear/#sec-vector-cpu-gpu" class="box"><img src="pictures/speed-vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Long vectors</strong><span>CPU against GPU</span></a></li>
+      <li><a href="mathlib/speed/#sec-trip" class="box"><img src="pictures/speed-vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Long vectors</strong><span>Is the trip to the GPU worth it?</span></a></li>
     </ul>
   </section>
 
@@ -474,8 +485,9 @@
       <li><a href="mathlib/numerical/#sec-roots" class="box"><img src="pictures/roots.webp" alt="" width="320" height="180" loading="lazy"><strong>Roots</strong><span>Where f(x) is zero</span></a></li>
       <li><a href="mathlib/numerical/#sec-quadrature" class="box"><img src="pictures/quadrature.webp" alt="" width="320" height="180" loading="lazy"><strong>Integration</strong><span>Area under a curve</span></a></li>
       <li><a href="mathlib/numerical/#sec-diff" class="box"><img src="pictures/derivative.webp" alt="" width="320" height="180" loading="lazy"><strong>Derivative</strong><span>Slope from nearby values</span></a></li>
-      <li><a href="mathlib/numerical/#sec-ode" class="box"><img src="pictures/numerical.webp" alt="" width="320" height="180" loading="lazy"><strong>Differential equations</strong><span>Euler and RK4</span></a></li>
-      <li><a href="mathlib/monte_carlo/" class="box"><img src="pictures/monte_carlo.webp" alt="" width="320" height="180" loading="lazy"><strong>Monte Carlo</strong><span>π by chance</span></a></li>
+      <li><a href="mathlib/numerical/#sec-ode" class="box"><img src="pictures/numerical.webp" alt="" width="320" height="180" loading="lazy"><strong>Differential equations</strong><span>Step by step into the future</span></a></li>
+      <li><a href="mathlib/numerical/#sec-interpolation" class="box"><img src="pictures/interpolation.webp" alt="" width="320" height="180" loading="lazy"><strong>Interpolation</strong><span>A smooth curve through points</span></a></li>
+      <li><a href="mathlib/monte_carlo/" class="box"><img src="pictures/monte_carlo.webp" alt="" width="320" height="180" loading="lazy"><strong>Monte Carlo</strong><span>Random points measure things</span></a></li>
     </ul>
   </section>
 
@@ -500,8 +512,9 @@
       <li><a href="mathlib/transforms/#sec-fft" class="box"><img src="pictures/fft.webp" alt="" width="320" height="180" loading="lazy"><strong>Fourier transform</strong><span>Which waves are in a signal?</span></a></li>
       <li><a href="mathlib/transforms/#sec-dct" class="box"><img src="pictures/dct.webp" alt="" width="320" height="180" loading="lazy"><strong>Cosine transform</strong><span>Why photos become small files</span></a></li>
       <li><a href="mathlib/transforms/#sec-wavelet" class="box"><img src="pictures/wavelet.webp" alt="" width="320" height="180" loading="lazy"><strong>Wavelets</strong><span>What happens, and when</span></a></li>
-      <li><a href="mathlib/noise/" class="box"><img src="pictures/noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Noise</strong><span>Waves, Perlin and FBM</span></a></li>
+      <li><a href="mathlib/noise/" class="box"><img src="pictures/noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Perlin noise</strong><span>Smooth hills from random arrows</span></a></li>
       <li><a href="demos/filters/" class="box"><img src="pictures/filters.webp" alt="" width="320" height="180" loading="lazy"><strong>Digital sound</strong><span>Sample a wave, then filter it</span></a></li>
+      <li><a href="demos/sound-wavelet/" class="box"><img src="pictures/sound-wavelet.webp" alt="" width="320" height="180" loading="lazy"><strong>Wavelets for sound</strong><span>Remove hiss, but keep the clicks</span></a></li>
       <li><a href="demos/noise-kinds/" class="box"><img src="pictures/noise-kinds.webp" alt="" width="320" height="180" loading="lazy"><strong>Kinds of noise</strong><span>Clouds, cells and cracks</span></a></li>
       <li><a href="demos/curl-noise/" class="box"><img src="pictures/curl-noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Curl noise</strong><span>Smoke that never piles up</span></a></li>
       <li><a href="demos/noise-colors/" class="box"><img src="pictures/noise-colors.webp" alt="" width="320" height="180" loading="lazy"><strong>Colors of noise</strong><span>Listen to pink, brown and blue</span></a></li>
@@ -516,9 +529,9 @@
       <li><a href="demos/jpeg/" class="box"><img src="pictures/jpeg.webp" alt="" width="320" height="180" loading="lazy"><strong>JPEG</strong><span>Throw away what nobody sees</span></a></li>
       <li><a href="demos/edges/" class="box"><img src="pictures/edges.webp" alt="" width="320" height="180" loading="lazy"><strong>Filters and edges</strong><span>Blur, median, Sobel and Canny</span></a></li>
       <li><a href="demos/erosion/" class="box"><img src="pictures/erosion.webp" alt="" width="320" height="180" loading="lazy"><strong>Erosion</strong><span>Rain carves valleys into a mountain</span></a></li>
-      <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>Terrain from noise</span></a></li>
+      <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>A table of heights becomes land</span></a></li>
       <li><a href="demos/wave-collapse/" class="box"><img src="pictures/wave-collapse.webp" alt="" width="320" height="180" loading="lazy"><strong>Wave function collapse</strong><span>Tiles that fit fill a map</span></a></li>
-      <li><a href="demos/dithering/" class="box"><img src="pictures/dithering.webp" alt="" width="320" height="180" loading="lazy"><strong>Dithering &amp; IGN</strong><span>Bayer, error diffusion, blue noise and IGN</span></a></li>
+      <li><a href="demos/dithering/" class="box"><img src="pictures/dithering.webp" alt="" width="320" height="180" loading="lazy"><strong>Dithering</strong><span>Few colors that look like many</span></a></li>
       <li><a href="demos/fft-image/" class="box"><img src="pictures/fft-image.webp" alt="" width="320" height="180" loading="lazy"><strong>2D FFT on images</strong><span>Spectrum masking and notch denoising</span></a></li>
     </ul>
   </section>
@@ -534,8 +547,10 @@
       <li><a href="demos/stencil/" class="box"><img src="pictures/stencil.webp" alt="" width="320" height="180" loading="lazy"><strong>Stencil buffer</strong><span>Outlines, portals, mirrors and shadows</span></a></li>
       <li><a href="demos/parallax-maps/" class="box"><img src="pictures/parallax-maps.webp" alt="" width="320" height="180" loading="lazy"><strong>Normal, ORM and POM</strong><span>Deep rugged relief on a flat quad</span></a></li>
       <li><a href="demos/gaussian-splatting/" class="box"><img src="pictures/gaussian-splatting.webp" alt="" width="320" height="180" loading="lazy"><strong>Gaussian splatting</strong><span>A 3D scene out of blobs</span></a></li>
-      <li><a href="demos/edge-shader/" class="box"><img src="pictures/edge-shader.webp" alt="" width="320" height="180" loading="lazy"><strong>3D edge-filter shader</strong><span>G-buffer Sobel and Roberts Cross outlines</span></a></li>
       <li><a href="demos/decal-wear/" class="box"><img src="pictures/decal-wear.webp" alt="" width="320" height="180" loading="lazy"><strong>Decals and wear</strong><span>Paint goes where the peaks touch</span></a></li>
+      <li><a href="demos/edge-shader/" class="box"><img src="pictures/edge-shader.webp" alt="" width="320" height="180" loading="lazy"><strong>Edge shader</strong><span>Ink lines around things in 3D, live</span></a></li>
+      <li><a href="demos/decals/" class="box"><img src="pictures/decals.webp" alt="" width="320" height="180" loading="lazy"><strong>Decals</strong><span>Stickers and bullet holes on any surface</span></a></li>
+      <li><a href="demos/lettering/" class="box"><img src="pictures/lettering.webp" alt="" width="320" height="180" loading="lazy"><strong>Letters</strong><span>Sharp text at any size, from pen strokes</span></a></li>
     </ul>
   </section>
 
@@ -546,8 +561,8 @@
       <li><a href="demos/path-tracing/" class="box"><img src="pictures/path-tracing.webp" alt="" width="320" height="180" loading="lazy"><strong>Path tracing</strong><span>Random paths make a real picture</span></a></li>
       <li><a href="demos/microfacet/" class="box"><img src="pictures/microfacet.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough mirrors</strong><span>GGX: from chrome to chalk</span></a></li>
       <li><a href="demos/inverse-rendering/" class="box"><img src="pictures/inverse-rendering.webp" alt="" width="320" height="180" loading="lazy"><strong>Inverse rendering</strong><span>From a picture to its scene</span></a></li>
-      <li><a href="demos/materials/" class="box"><img src="pictures/materials.webp" alt="" width="320" height="180" loading="lazy"><strong>Advanced materials</strong><span>Rough metal, dielectric and SSS</span></a></li>
       <li><a href="demos/hdr-lighting/" class="box"><img src="pictures/hdr-lighting.webp" alt="" width="320" height="180" loading="lazy"><strong>Light from a sky</strong><span>HDR pictures that light a scene</span></a></li>
+      <li><a href="demos/materials/" class="box"><img src="pictures/materials.webp" alt="" width="320" height="180" loading="lazy"><strong>Materials</strong><span>Gold, glass, milk and a soap bubble</span></a></li>
     </ul>
   </section>
 
@@ -602,7 +617,9 @@
       function choose() {
         field.value = "";
         show();
-        scrollTo(0, 0);
+        // On a phone, the menu fills the screen, so go to the boxes below it.
+        const one = sections.find((section) => "#" + section.id === location.hash);
+        one && matchMedia("(max-width: 40rem)").matches ? one.scrollIntoView() : scrollTo(0, 0);
       }
       field.addEventListener("input", show);
       field.addEventListener("keydown", (e) => {

@@ -1,4 +1,4 @@
-//! View mode for scene rendering: solid, wireframe, vertex points, or color-map style.
+//! View mode for scene rendering.
 
 /// How scene geometry is drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -6,13 +6,14 @@ pub enum ViewMode {
     /// Filled triangles (default).
     #[default]
     Solid,
-    /// Polygon edges only (wireframe). Uses same vertex data; pipeline uses `PolygonMode::Line`.
-    /// Not all wgpu backends support line mode; may fall back to solid on unsupported.
+    /// Edges of the triangles over the surface.
     Wireframe,
-    /// Vertices as points. Uses same vertex data; pipeline uses point list topology.
+    /// Corners of the triangles as small balls.
     VertexPoints,
-    /// Vertex colors as-is (current default shading). Reserved for future scalar/attribute visualization.
+    /// Distance to the camera as gray.
     ColorMap,
-    /// Normals visualization: colors by view-space direction (normalize(view_pos)); RGB = (dir+1)/2.
+    /// Directions of the surface as colors.
     Normals,
+    /// Blinn-Phong instead of microfacets.
+    Phong,
 }

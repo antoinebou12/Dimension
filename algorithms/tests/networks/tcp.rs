@@ -58,6 +58,7 @@ fn the_window_and_the_round_trip_limit_the_speed() {
 #[test]
 fn the_window_doubles_and_then_grows_by_one() {
     let mut sender = Sender::new(u64::MAX, 1000);
+    assert_eq!(sender.phase(), Phase::SlowStart);
     let round = |sender: &mut Sender, now: u64| {
         let sent: Vec<_> = std::iter::from_fn(|| sender.next_segment(now)).collect();
         for number in &sent {
@@ -77,8 +78,10 @@ fn the_window_doubles_and_then_grows_by_one() {
     }
     sender.on_acknowledgment(sent[0], 0);
     assert_eq!(sender.next_segment(0), Some(sent[0]));
+    assert_eq!(sender.phase(), Phase::FastRecovery);
     sender.on_acknowledgment(sent[31] + 1, 0);
     assert_eq!(sender.window(), 16.0);
+    assert_eq!(sender.phase(), Phase::CongestionAvoidance);
     // From here on, one more in each round.
     let sizes: Vec<_> = (0..4).map(|i| round(&mut sender, i * 10_000)).collect();
     assert_eq!(sizes, [16, 16, 17, 18]);
@@ -89,6 +92,7 @@ fn the_window_doubles_and_then_grows_by_one() {
     assert!(sender.deadline().is_some());
     sender.on_timeout();
     assert_eq!((sender.window(), sender.in_flight()), (1.0, 0));
+    assert_eq!(sender.phase(), Phase::SlowStart);
     let sizes: Vec<_> = (0..5).map(|i| round(&mut sender, i * 10_000)).collect();
     assert_eq!(sizes[..4], [1, 2, 4, 8]);
     assert!(sizes[4] as f64 <= threshold + 1.0, "{sizes:?}");

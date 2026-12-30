@@ -5,6 +5,7 @@ import { barChart } from "../chart.js";
 import { caption, controls, readouts, stage } from "../ui.js";
 import { percent, split } from "../mesh.js";
 import { ArmPicture, places } from "../muscle-arm.js";
+import { iconButton } from "../icons.js";
 
 const [BICEPS, BRACHIALIS] = [2, 3];
 /** Places of the hand for the exercise, in meters from the shoulder, and seconds for each one. */
@@ -23,8 +24,8 @@ export function mount(root, { MuscleArm, muscleNames }) {
   const weight = bar.slider("Weight in the hand", { min: 0, max: 25, value: 5, format: (v) => `${v} kg` }, () => set());
   const tension = bar.slider("Tense all muscles", { min: 0, max: 50, step: 5, value: 0, format: (v) => `${v} %` }, () => set());
   const awake = bar.toggle("The nerves send signals", true, () => set());
-  bar.button("Hit the hand", () => (blow = BLOW_TIME));
-  bar.button("Exercise", () => {
+  iconButton(bar, "hit", "Hit the hand", () => (blow = BLOW_TIME));
+  iconButton(bar, "exercise", "Exercise", () => {
     playing = true;
     clock = 0;
   });

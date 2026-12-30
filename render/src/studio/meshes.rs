@@ -44,8 +44,11 @@ impl Mesh {
             *self = Self::new(gpu, mesh);
             return;
         }
-        gpu.queue
-            .write_buffer(&self.vertices.raw, 0, bytemuck::cast_slice(&mesh.vertices));
+        gpu.queue.write_buffer(
+            &self.vertices.raw,
+            0,
+            crate::backend::bytes::cast_slice(&mesh.vertices),
+        );
         self.bounds = bounds_of(&mesh.vertices);
     }
 
@@ -69,10 +72,15 @@ impl Mesh {
     }
 }
 
-fn filled<T: bytemuck::Pod>(gpu: &Gpu, label: &str, usage: BufferUsages, data: &[T]) -> Buffer {
+fn filled<T: crate::backend::bytes::Pod>(
+    gpu: &Gpu,
+    label: &str,
+    usage: BufferUsages,
+    data: &[T],
+) -> Buffer {
     let buffer = gpu.buffer(label, usage, size_of_val(data) as u64);
     gpu.queue
-        .write_buffer(&buffer.raw, 0, bytemuck::cast_slice(data));
+        .write_buffer(&buffer.raw, 0, crate::backend::bytes::cast_slice(data));
     buffer
 }
 

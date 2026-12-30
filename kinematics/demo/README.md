@@ -1,6 +1,6 @@
 # kinematics-demo
 
-3D demo of kinematics: two chains with the **same arm configuration** (MixedArm) and **different IK solvers** (Chain A: FABRIK, Chain B: Jacobian) for side-by-side comparison. Forward kinematics and FABRIK/Jacobian/CCD/Halley IK. You can switch arm presets (Spherical, Revolute, MixedArm, SphericalSnake, **PrismaticReach**, **MixedComplex**) per chain. Prismatic presets use prismatic joints and work best with Jacobian or FABRIK (CCD skips prismatic). The IK target is moved via view-plane projection (right-drag) and scroll for depth. **Random target (both)** sets one random target within reach and applies it to both chains so both solve to the same point. **Auto random (off/on)** toggles a rhythm mode that periodically updates the shared target every 2.5 s. The demo renders joint spheres, link segments, and IK target cubes. Visualization sequence: input (mouse/gizmo/UI) → target → step_ik → sync_armature_to_world → render.
+3D demo of kinematics: two chains with the **same arm configuration** (MixedArm) and **different IK solvers** (Chain A: FABRIK, Chain B: Jacobian) for side-by-side comparison. Forward kinematics and FABRIK/Jacobian/CCD/Halley IK. You can switch arm presets (Spherical, Revolute, MixedArm, SphericalSnake, **PrismaticReach**, **MixedComplex**) per chain. Prismatic presets use prismatic joints and work best with Jacobian or FABRIK (CCD skips prismatic). The IK target is moved via view-plane projection (right-drag) and scroll for depth. Both chains can get the same random target, once or every 2.5 s. The demo renders joint spheres, link segments, and IK target cubes. Visualization sequence: input (mouse, key or page) → target → step_ik → sync_armature_to_world → render.
 
 ## Controls
 
@@ -9,12 +9,17 @@
 - **Right drag**: Set IK target (view-plane projection; moves target in the screen plane)
 - **Scroll**: Zoom; while right-dragging: move IK target in/out along view direction (depth)
 
-## UI panels
+The web page has buttons and lists for everything below. The window has keys, which change the arm that is chosen:
 
-- **Armature**: Tree of nodes with joint type and current angle (rad) for revolute joints. Spherical joints show type only. Optional limits shown as `[min, max]` when set.
-- **Chain A / B**: Labels show both chains’ solvers (e.g. "Chain A: FABRIK | Chain B: Jacobian"). Buttons to set the active chain for solver/EE controls.
-- **Arm**: Preset selector (Spherical, Revolute, Mixed, Snake, Prismatic, Mixed+). Prismatic presets work best with Jacobian or FABRIK. Switching rebuilds that chain.
-- **End effector**: Solver selector and EE node buttons. **Random target (both)** sets one random target and applies it to both chains. **Auto random** toggles periodic random target every 2.5 s. **Set target to EE** uses the active chain’s end-effector position. Readouts show EE and target position.
+| Key | Action |
+|---|---|
+| 1, 2, Tab | Choose the left arm, the right arm, the other one |
+| S, A | Next solver, next joints. Prismatic joints work best with Jacobian or FABRIK |
+| E | Next joint that has to reach the target |
+| T, M | Move both targets once, or every 2.5 s |
+| H | Put the target at the hand |
+| C | Show the limits of the joints as cones |
+| R, L | Start again, load a BVH file (feature `bvh`) |
 
 ## Run native (winit)
 

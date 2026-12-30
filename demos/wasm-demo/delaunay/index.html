@@ -41,9 +41,17 @@
     <div class="demo" data-demo="delaunay-flips"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">The bowl</div>
+    <h2><span class="badge">4</span> Why does the flipping end?</h2>
+    <p>Lift each point (<var>x</var>, <var>y</var>) to the height <var>x</var>² + <var>y</var>². Now all points lie on a round bowl, and the triangles are a folded sheet above it. A side that breaks the rule is a ridge: it folds the wrong way. A flip pushes the sheet down there, and it never comes up again. So the same triangles never come back, and the flips have to end. What is left is the lowest sheet, the lower side of the <dfn>convex hull</dfn>.</p>
+    <p>The green plane shows why this is the same rule as before. A plane cuts the bowl in a curve, and seen from above, this curve is a circle. A point inside the circle is below the plane. Switch to 2D to look from above. At the end, click any triangle: no point is below its plane.</p>
+    <div class="demo" data-demo="delaunay-bowl"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> Find, remove, connect</h2>
+    <h2><span class="badge">5</span> Find, remove, connect</h2>
     <p>Bowyer and Watson published this method in 1981, each on their own and in the same issue of a journal. It has three steps for each point:</p>
     <div class="columns">
       <div>
@@ -81,7 +89,7 @@
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::shapes::delaunay</code> with <code>Triangulation</code>, its methods <code>new</code>, <code>insert</code>, <code>flip_next</code> and <code>cells</code>, and <code>even_out</code>. The two questions are <code>turn</code> and <code>in_circle</code> in <code>algorithms::shapes::predicates</code></p>
+    <p><code>algorithms::shapes::delaunay</code> with <code>Triangulation</code>, its methods <code>new</code>, <code>insert</code>, <code>flip_next</code> and <code>cells</code>, and <code>even_out</code> and <code>above_bowl</code>. The two questions are <code>turn</code> and <code>in_circle</code> in <code>algorithms::shapes::predicates</code></p>
     <ul class="sources">
       <li>J. R. Shewchuk, <a href="https://people.eecs.berkeley.edu/%7ejrs/meshpapers/delnotes.pdf">Lecture notes on Delaunay mesh generation</a>, 2012, with the proofs in chapter 2 and the algorithms in chapter 3</li>
       <li>J. R. Shewchuk, <a href="https://www.cs.cmu.edu/~quake/robust.html">Adaptive precision floating-point arithmetic and fast robust geometric predicates</a>, 1997, for signs without rounding</li>

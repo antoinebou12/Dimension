@@ -72,7 +72,8 @@ struct Places<'a> {
     bytes: &'a [u8],
     /// The last place for each hash.
     last: Vec<Option<usize>>,
-    /// For each place, the one before it with the same hash.
+    /// For each place, the one before it with the same hash. Places that are out of reach give their
+    /// room to new ones.
     before: Vec<Option<usize>>,
 }
 
@@ -83,7 +84,7 @@ impl<'a> Places<'a> {
         Self {
             bytes,
             last: vec![None; Self::HASHES],
-            before: vec![None; bytes.len()],
+            before: vec![None; bytes.len().min(WINDOW)],
         }
     }
 
@@ -94,7 +95,7 @@ impl<'a> Places<'a> {
 
     fn add(&mut self, at: usize) {
         if let Some(hash) = self.hash(at) {
-            self.before[at] = self.last[hash].replace(at);
+            self.before[at % WINDOW] = self.last[hash].replace(at);
         }
     }
 
@@ -105,7 +106,8 @@ impl<'a> Places<'a> {
         let first = self.last[self.hash(at)?];
         let mut best = None;
         let mut longest = SHORTEST - 1;
-        for place in std::iter::successors(first, |&place| self.before[place]).take(TRIES) {
+        let earlier = |&place: &usize| self.before[place % WINDOW];
+        for place in std::iter::successors(first, earlier).take(TRIES) {
             if at - place > WINDOW {
                 break;
             }
@@ -114,6 +116,9 @@ impl<'a> Places<'a> {
             if length > longest {
                 longest = length;
                 best = Some((at - place, length));
+            }
+            if length == here.len() {
+                break;
             }
         }
         best

@@ -33,21 +33,14 @@
     <div class="demo" data-demo="filters-response"></div>
   </section>
 
-  <section id="wavelet" class="section graph-section">
-    <div class="section-title">Wavelets</div>
-    <h2><span class="badge">3</span> Audio wavelet scalogram and denoising (rock riff)</h2>
-    <p>A Fourier transform shows which frequencies exist in a clip, but not <em>when</em> a pick hit or hi-hat landed. The <strong>Morlet wavelet scalogram</strong> maps both time and frequency together, while <strong>Haar DWT soft-thresholding</strong> removes high-frequency hiss and preserves sharp transients. Click <strong>Listen noisy</strong> or <strong>Listen denoised</strong> to hear the difference.</p>
-    <div class="demo" data-demo="sound-wavelet"></div>
-  </section>
-
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> A mix of the last few samples</h2>
+    <h2><span class="badge">3</span> A mix of the last few samples</h2>
     <p>The first four filters are all a <dfn>biquad</dfn>. It mixes the last three samples x with its own last two results y:</p>
     <pre>y[n] = b₀ x[n] + b₁ x[n−1] + b₂ x[n−2] − a₁ y[n−1] − a₂ y[n−2]</pre>
     <p>Only the five factors differ. They come from the “Audio EQ Cookbook”, which turns the frequency and the quality into factors. The code needs only two numbers of memory: it stores what the current sample adds to the next two results.</p>
     <p>The <dfn>windowed sinc</dfn> filter has no feedback. The perfect low-pass filter is the curve sin(x)/x, which never ends. So the code cuts it off after some hundred factors and fades out both ends. It works harder for each sample, but its curve is much steeper: tones above the corner get about 74 decibels quieter. It also delays all tones by the same time, which you can see in the wave.</p>
-    <p>To see which tones a sound has, use the <a href="../../mathlib/transforms/#sec-fft">Fourier transform</a>.</p>
+    <p>To see which tones a sound has, use the <a href="../../mathlib/transforms/#sec-fft">Fourier transform</a>. To remove hiss and keep short clicks, use <a href="../sound-wavelet/">wavelets</a>.</p>
   </section>
 
   <section class="section">

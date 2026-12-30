@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { demos, drawn, number, openDemo, set, snapshot } from '../pages';
 
-demos({ mpm: 'mpm', 'mpm-3d': 'mpm', 'mpm-step': 'mpm', 'mpm-law': 'mpm' });
+demos({ mpm: 'mpm', 'mpm-3d': 'mpm', 'mpm-drop': 'mpm', 'mpm-step': 'mpm', 'mpm-law': 'mpm' });
 
 test('mpm: every scene has particles, and stiffer materials need more steps', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'mpm');
@@ -59,12 +59,30 @@ test('mpm-law: jelly remembers its size, and snow forgets it', async ({ page }) 
   expect(number(await read('stress').textContent())).toBeCloseTo(0, 1);
 });
 
-test('mpm-3d: switches 3D scenes and steps particles cleanly', async ({ page }) => {
+test('mpm-3d: more water makes the tank fuller, and without gravity the momentum stays', async ({ page }) => {
+  test.slow();
   const { demo, read } = await openDemo(page, 'mpm', 'mpm-3d');
-  await expect.poll(async () => number((await read('count').textContent())!.replaceAll(',', ''))).toBeGreaterThan(200);
-  for (const name of ['Snowball', 'Sand tower', 'Toothpaste']) {
-    await demo.getByRole('button', { name, exact: true }).click();
-    await drawn(page);
-    expect(number((await read('count').textContent())!.replaceAll(',', '')), name).toBeGreaterThan(100);
-  }
+  const value = async (name: string) => number((await read(name).textContent())!.replaceAll(',', ''));
+  await expect.poll(() => value('count')).toBeGreaterThan(5000);
+  const [count, mass] = [await value('count'), await value('mass')];
+  await demo.getByLabel('Drop', { exact: true }).selectOption('water');
+  await demo.getByRole('button', { name: 'Drop it now' }).click();
+  await expect.poll(() => value('count')).toBeGreaterThan(count + 100);
+  await expect.poll(() => value('mass')).toBeGreaterThan(mass);
+  expect(await value('volume')).toBeGreaterThan(90);
+
+  await demo.getByRole('button', { name: 'No gravity' }).click();
+  await expect.poll(() => value('count')).toBeLessThan(count);
+  const momentum = await value('momentum');
+  expect(momentum).toBeGreaterThan(2);
+  await page.waitForTimeout(600);
+  expect(Math.abs((await value('momentum')) / momentum - 1)).toBeLessThan(0.02);
+});
+
+test('mpm-drop: snow stays smaller where the ball pressed it, water keeps its volume', async ({ page }) => {
+  test.slow();
+  const { read } = await openDemo(page, 'mpm', 'mpm-drop');
+  const value = async (name: string) => number(await read(name).textContent());
+  await expect.poll(() => value('snow'), { timeout: 60_000 }).toBeLessThan(92);
+  for (const name of ['jelly', 'sand', 'water']) expect(await value(name), name).toBeGreaterThan(94);
 });

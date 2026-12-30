@@ -40,6 +40,12 @@ opt-level = 3
 [profile.dev.package.algorithms]
 opt-level = 2
 
+[profile.dev.package.parse]
+opt-level = 2
+
+[profile.dev.package.render]
+opt-level = 2
+
 [profile.dev.package.physics]
 opt-level = 2
 

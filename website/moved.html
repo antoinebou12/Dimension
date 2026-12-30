@@ -8,8 +8,11 @@
        The build puts a copy of this file at each old address. What follows after a # or ? in the
        address stays as it is. -->
   <script>
-    const moved = window.location.pathname.replace('/learn/', '/demos/').replace('/demos/text-tools/', '/demos/edit-distance/');
-    if (moved !== window.location.pathname) window.location.pathname = moved;
+    const old = window.location.pathname;
+    const now = old.replace('/learn/', '/demos/')
+      .replace(/\/demos\/wind-suction(?=\/|$)/, '/demos/wind')
+      .replace(/\/demos\/text-tools(?=\/|$)/, '/demos/edit-distance');
+    if (now !== old) window.location.pathname = now;
   </script>
 </head>
 <body>

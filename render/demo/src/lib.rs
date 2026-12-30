@@ -53,7 +53,7 @@ pub fn set_demo(name: &str) {
     wasm::set_demo(name);
 }
 
-/// Get the current world's primitive tree as a string for the tree panel.
+/// Get the current world's primitive tree as a string for the web page.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
 pub fn get_primitive_tree() -> String {
@@ -114,6 +114,18 @@ pub fn get_gizmo_mode() -> String {
 #[cfg(target_arch = "wasm32")]
 pub fn set_gizmo_mode(mode: &str) {
     wasm::set_gizmo_mode(mode);
+}
+
+/// How the shapes are drawn: "solid", "points" (their corners) or "normals" (colors for the directions).
+#[cfg(target_arch = "wasm32")]
+pub fn set_view_mode(mode: &str) {
+    wasm::set_view_mode(mode);
+}
+
+/// Puts the camera back to its first place.
+#[cfg(target_arch = "wasm32")]
+pub fn reset_view() {
+    wasm::reset_view();
 }
 
 /// Add a new entity as child of the root with the given primitive (e.g. "cube", "sphere"). Applied next frame; the new entity becomes selected.

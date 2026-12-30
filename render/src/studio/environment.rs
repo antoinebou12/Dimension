@@ -4,7 +4,8 @@
 
 use std::f32::consts::PI;
 
-use bytemuck::{Pod, Zeroable};
+use crate::backend::bytes::cast_slice;
+use crate::pod;
 use wgpu::{BindingResource, TextureUsages};
 
 use super::gpu::{Gpu, Shape, Texture, HDR};
@@ -19,10 +20,11 @@ const SAMPLES: f32 = 96.0;
 const SMALLEST_FACE: u32 = 8;
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy)]
 struct Face {
     settings: [f32; 4],
 }
+pod!(Face: settings);
 
 /// The passes that prepare a sky.
 pub(super) struct Baker {
@@ -118,7 +120,7 @@ impl Baker {
             .iter()
             .map(|c| [half_float(c[0]), half_float(c[1]), half_float(c[2]), 0x3C00])
             .collect();
-        gpu.upload(&sky, bytemuck::cast_slice(&texels), width, height);
+        gpu.upload(&sky, cast_slice(&texels), width, height);
 
         let side = (width / 4).next_power_of_two().clamp(32, 512);
         let levels = side.ilog2() + 1;

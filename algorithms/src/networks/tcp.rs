@@ -25,6 +25,17 @@ pub const SECOND: u64 = 1_000_000;
 const SHORTEST_TIMEOUT: u64 = SECOND / 5;
 const LONGEST_TIMEOUT: u64 = 60 * SECOND;
 
+/// How the window of a [`Sender`] changes now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// It doubles in each round trip.
+    SlowStart,
+    /// It grows by one segment in each round trip.
+    CongestionAvoidance,
+    /// Lost segments are sent again.
+    FastRecovery,
+}
+
 /// The end that sends segments with the numbers 0, 1, 2 and so on.
 ///
 /// Ask [`next_segment`](Self::next_segment) until it returns `None`, and pass on what comes back.
@@ -216,6 +227,18 @@ impl Sender {
         self.window
     }
 
+    /// How the window changes now.
+    #[must_use]
+    pub const fn phase(&self) -> Phase {
+        if self.recovering {
+            Phase::FastRecovery
+        } else if self.window < self.threshold {
+            Phase::SlowStart
+        } else {
+            Phase::CongestionAvoidance
+        }
+    }
+
     /// Whether every segment has arrived.
     #[must_use]
     pub const fn is_finished(&self) -> bool {
@@ -346,6 +369,8 @@ pub struct State {
     pub next: u64,
     /// The congestion window in segments.
     pub window: f64,
+    /// How the window changes from here on.
+    pub phase: Phase,
 }
 
 /// Everything that happened, for a picture or a test.
@@ -500,6 +525,7 @@ impl Simulation {
             oldest: sender.oldest,
             next: sender.end,
             window: sender.window,
+            phase: sender.phase(),
         });
     }
 

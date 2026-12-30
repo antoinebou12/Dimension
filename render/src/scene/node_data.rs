@@ -4,7 +4,6 @@ use super::components::{Primitive, Transform};
 
 /// Data attached to each entity (tree node).
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NodeData {
     /// Local transform.
     pub transform: Transform,
@@ -13,7 +12,6 @@ pub struct NodeData {
     /// RGBA color.
     pub color: [f32; 4],
     /// Material name; None = vertex color mode.
-    #[cfg_attr(feature = "serde", serde(default))]
     pub material: Option<String>,
     /// If false, entity is despawned (excluded from iteration and rendering). Root cannot be despawned.
     pub active: bool,

@@ -73,8 +73,14 @@ impl Timer {
             if *state == State::Ready {
                 {
                     let bytes = slot.buffer.slice(..).get_mapped_range();
-                    let times: &[u64] = bytemuck::cast_slice(&bytes);
-                    let ticks = times[1].saturating_sub(times[0]);
+                    let time = |i| {
+                        bytes
+                            .as_chunks()
+                            .0
+                            .get(i)
+                            .map_or(0, |b| u64::from_ne_bytes(*b))
+                    };
+                    let ticks = time(1).saturating_sub(time(0));
                     let ms = ticks as f64 * f64::from(gpu.queue.get_timestamp_period()) * 1e-6;
                     // A card that changes its clock can report nonsense.
                     if (0.0..10_000.0).contains(&ms) && ticks > 0 {

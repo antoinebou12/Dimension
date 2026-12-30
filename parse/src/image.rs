@@ -1,7 +1,8 @@
-//! PNG and JPEG decoders.
+//! Reads PNG and JPEG, and writes PNG.
 //!
 //! Returns raw RGBA u8 pixels (row-major). An image may have up to 16384 × 16384 pixels.
 
+mod hdr;
 mod jpeg;
 mod png;
 
@@ -29,6 +30,25 @@ impl ImageData {
         }
         cube
     }
+
+    /// The picture as a PNG file with 8 bits per channel.
+    ///
+    /// ```
+    /// use parse::image::{ImageData, parse_png};
+    ///
+    /// let data = [[255, 0, 0, 255], [0, 0, 255, 128]].concat();
+    /// let picture = ImageData { width: 2, height: 1, data };
+    /// assert_eq!(parse_png(&picture.to_png())?.data, picture.data);
+    /// # Ok::<(), parse::ParseError>(())
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If there are no pixels, or if `data` does not have 4 bytes for each one.
+    #[must_use]
+    pub fn to_png(&self) -> Vec<u8> {
+        png::encode(self)
+    }
 }
 
 /// Parses PNG from bytes.
@@ -54,6 +74,30 @@ pub fn parse_png(data: &[u8]) -> Result<ImageData, ParseError> {
 /// browsers cannot show either: lossless, arithmetic coding, 12 bits.
 pub fn parse_jpeg(data: &[u8]) -> Result<ImageData, ParseError> {
     jpeg::decode(data)
+}
+
+/// A picture with real amounts of light, which can be far above 1.
+#[derive(Clone, Debug)]
+pub struct HdrImage {
+    /// Width in pixels.
+    pub width: usize,
+    /// Height in pixels.
+    pub height: usize,
+    /// Red, green and blue of each pixel, row by row from the top.
+    pub rgb: Vec<f32>,
+}
+
+/// Joins two JPEG files to a picture with real amounts of light. Together they are about 15 times
+/// smaller than a `.hdr` file.
+///
+/// The second file is gray and can be smaller. Its brightness `b` from 0 to 1 says that the light is
+/// `2^(16·b)` times as strong as the color in the first file.
+///
+/// # Errors
+///
+/// Returns [`ParseError`](crate::ParseError) if one of the files is no JPEG.
+pub fn parse_jpeg_with_range(picture: &[u8], range: &[u8]) -> Result<HdrImage, ParseError> {
+    hdr::join(picture, range)
 }
 
 /// The most pixels of an image: 16384 × 16384, which take 1 GiB of memory.

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Flesh between bone and skin</title>
+  <meta name="description" content="An arm in 3D with soft flesh that has a mass: it follows the bones too late, swings, keeps its volume, and pushes itself away in the elbow.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Flesh between bone and skin</h1>
+  <p class="subtitle">What a formula can not do: swing, keep its volume, and touch itself. <a href="../../index.html#skinning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">With physics</div>
+    <h2><span class="badge">1</span> Put flesh between bone and skin</h2>
+    <p>All other ways of <a href="../skinning/">skinning</a> are a formula. The skin of this moment does not depend on the one before, so it can never swing. Here, the space between bone and skin is filled with <dfn>tetrahedra</dfn>, which are small pyramids with a triangle as their base. The innermost points are glued to the bones. All others have a mass and follow. Nobody has to choose shares for them.</p>
+    <p>Shake the arm, and find the speed at which it swings the most.</p>
+    <div class="demo" data-demo="soft-skin"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> A few steps for each picture</h2>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>points on the bones go with their bone</code><span></span></li>
+      <li style="--in: 0"><code>all others go on with their speed</code><span>and gravity pulls them down</span></li>
+      <li style="--in: 0"><code><b>for each</b> edge: pull it back to its length</code><span>the stiffness of the flesh</span></li>
+      <li style="--in: 0"><code><b>for each</b> tetrahedron: push it back to its volume</code><span>flesh is mostly water</span></li>
+      <li style="--in: 0"><code>push skin apart that touches itself</code><span>see <a href="../self-collision/">self-collision</a></span></li>
+      <li style="--in: 0"><code>speed = way / time</code><span></span></li>
+    </ol>
+    <p>This is <a href="../pbd/">position based dynamics</a>. The places are corrected directly, and the speed follows from them. So the arm can not explode, however hard you shake it.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two rules for flesh</h2>
+    <div class="formulas explained">
+      <div class="formula">|a − b| = L</div><div>an edge between the points a and b keeps its length L. A soft edge gives way a bit, by its stiffness k: each step corrects only 1 / (1 + 1 / (k · Δt²) / w) of the error, where w is the sum of 1 / mass of both points</div>
+      <div class="formula">(b − a) × (c − a) · (d − a) / 6 = V</div><div>a tetrahedron keeps its volume V. If something squeezes the flesh on one side, it has to get out on another one</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>What it is good for</h3>
+        <p>Films, medicine, and large animals, where you want to see the weight. For a crowd of small people, a formula is good enough, and much quicker.</p>
+      </div>
+      <div>
+        <h3>The flesh gives nothing back</h3>
+        <p>The bones move the flesh here, and not the other way round. A heavy belly that shakes the whole body needs both. Muscles that pull at the bones are the topic of <a href="../muscles/">Muscles on a skeleton</a>.</p>
+      </div>
+      <div>
+        <h3>What is left out</h3>
+        <p>Real skin slides over the flesh, and fat is softer than muscle. Here all of it is one material. The edges resist less in some directions than in others, because the tetrahedra lie in rings. The <a href="../fem/">finite element method</a> does not have this problem.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::flesh</code>. The page <a href="../skinning/">Skin on a skeleton</a> compares all methods on the same arm.</p>
+    <ul class="sources">
+      <li>Komaritzan, Botsch, <a href="https://doi.org/10.1145/3203203">Projective skinning</a>, 2018, for flesh between skeleton and skin</li>
+      <li>Macklin, Müller, Chentanez, <a href="https://doi.org/10.1145/2994258.2994272">XPBD: position-based simulation of compliant constrained dynamics</a>, 2016, for soft edges</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

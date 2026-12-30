@@ -6,24 +6,80 @@ use crate::error::RenderError;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) async fn headless() -> Result<Gpu, RenderError> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
-            compatible_surface: None,
-        })
-        .await
-        .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
+    let adapter = request(&instance, None).await?;
     Gpu::new(&adapter).await
 }
 
-/// The canvas on the page, and how pictures get there.
+/// A window of the desktop.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) async fn for_window(
+    surface: impl FnOnce(&wgpu::Instance) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError>,
+    size: [u32; 2],
+) -> Result<(Gpu, Screen), RenderError> {
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::PRIMARY,
+        ..Default::default()
+    });
+    let surface = surface(&instance).map_err(|e| RenderError::WgpuInit(e.to_string()))?;
+    let adapter = request(&instance, Some(&surface)).await?;
+    let gpu = Gpu::new(&adapter).await?;
+    let screen = Screen::new(size, surface, &adapter, &gpu)?;
+    Ok((gpu, screen))
+}
+
+async fn request(
+    instance: &wgpu::Instance,
+    surface: Option<&wgpu::Surface<'_>>,
+) -> Result<wgpu::Adapter, RenderError> {
+    instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: false,
+            compatible_surface: surface,
+        })
+        .await
+        .map_err(|e| RenderError::WgpuInit(e.to_string()))
+}
+
+/// The canvas on the page or the window, and how pictures get there.
 pub(super) struct Screen {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
 }
 
 impl Screen {
+    fn new(
+        size: [u32; 2],
+        surface: wgpu::Surface<'static>,
+        adapter: &wgpu::Adapter,
+        gpu: &Gpu,
+    ) -> Result<Self, RenderError> {
+        let abilities = surface.get_capabilities(adapter);
+        // The shaders write sRGB values. A format that converts would do it a second time.
+        let format = abilities
+            .formats
+            .iter()
+            .copied()
+            .find(|format| !format.is_srgb())
+            .ok_or_else(|| RenderError::WgpuInit("the canvas has no plain format".into()))?;
+        let mut screen = Self {
+            surface,
+            config: wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                format,
+                width: 1,
+                height: 1,
+                present_mode: wgpu::PresentMode::Fifo,
+                alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+                view_formats: vec![],
+                desired_maximum_frame_latency: 2,
+            },
+        };
+        let [width, height] = size.map(|v| v.clamp(1, gpu.max_side));
+        screen.resize(gpu, width, height);
+        Ok(screen)
+    }
+
     pub fn format(&self) -> wgpu::TextureFormat {
         self.config.format
     }
@@ -59,7 +115,7 @@ pub(super) use web::for_canvas;
 
 #[cfg(target_arch = "wasm32")]
 mod web {
-    use super::{Gpu, RenderError, Screen};
+    use super::{request, Gpu, RenderError, Screen};
     use crate::studio::types::BackendKind;
     use wgpu::Backends;
 
@@ -107,7 +163,8 @@ mod web {
         let surface = instance
             .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
             .map_err(|e| (None, RenderError::WgpuInit(e.to_string())))?;
-        let screen = screen(&canvas, surface, &adapter, &gpu).map_err(|error| (None, error))?;
+        let size = [canvas.width(), canvas.height()];
+        let screen = Screen::new(size, surface, &adapter, &gpu).map_err(|error| (None, error))?;
         Ok((gpu, screen))
     }
 
@@ -128,7 +185,7 @@ mod web {
         let adapter = request(&instance, Some(&surface)).await?;
         let gpu = Gpu::new(&adapter).await?;
         gpu.watch(&canvas)?;
-        let screen = screen(&canvas, surface, &adapter, &gpu)?;
+        let screen = Screen::new([canvas.width(), canvas.height()], surface, &adapter, &gpu)?;
         Ok((gpu, screen))
     }
 
@@ -137,51 +194,5 @@ mod web {
             backends,
             ..Default::default()
         })
-    }
-
-    async fn request(
-        instance: &wgpu::Instance,
-        surface: Option<&wgpu::Surface<'_>>,
-    ) -> Result<wgpu::Adapter, RenderError> {
-        instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                force_fallback_adapter: false,
-                compatible_surface: surface,
-            })
-            .await
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))
-    }
-
-    fn screen(
-        canvas: &web_sys::HtmlCanvasElement,
-        surface: wgpu::Surface<'static>,
-        adapter: &wgpu::Adapter,
-        gpu: &Gpu,
-    ) -> Result<Screen, RenderError> {
-        let abilities = surface.get_capabilities(adapter);
-        // The shaders write sRGB values. A format that converts would do it a second time.
-        let format = abilities
-            .formats
-            .iter()
-            .copied()
-            .find(|format| !format.is_srgb())
-            .ok_or_else(|| RenderError::WgpuInit("the canvas has no plain format".into()))?;
-        let mut screen = Screen {
-            surface,
-            config: wgpu::SurfaceConfiguration {
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                format,
-                width: 1,
-                height: 1,
-                present_mode: wgpu::PresentMode::Fifo,
-                alpha_mode: wgpu::CompositeAlphaMode::Opaque,
-                view_formats: vec![],
-                desired_maximum_frame_latency: 2,
-            },
-        };
-        let side = |v: u32| v.clamp(1, gpu.max_side);
-        screen.resize(gpu, side(canvas.width()), side(canvas.height()));
-        Ok(screen)
     }
 }

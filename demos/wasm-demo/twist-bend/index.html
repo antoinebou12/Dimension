@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Twist and bend apart</title>
+  <meta name="description" content="Skinning that takes the turn of a joint apart into a twist and a bend, and the helper bone that games use against the twist, both in 3D.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Twist and bend apart</h1>
+  <p class="subtitle">A joint does two things at once, and each one needs its own rule. <a href="../../index.html#skinning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Two parts</div>
+    <h2><span class="badge">1</span> First twist, then bend</h2>
+    <p>Linear blending is fine for a small bend, but a twist makes the arm thin. <a href="../dual-quaternions/">Dual quaternions</a> are fine for a twist, but a sharp bend makes the elbow thick. So why not use each of them for what it does well? Each turn can be taken apart into two: a <dfn>twist</dfn> around the bone, and a <dfn>bend</dfn> that moves the bone itself.</p>
+    <div class="demo" data-demo="twist-bend"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Take the turn apart</h2>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>q = turn of the forearm</code><span>(w, x, y, z), and the bone lies along x</span></li>
+      <li style="--in: 0"><code>twist = 2 · atan2(x, w)</code><span>the part around the bone</span></li>
+      <li style="--in: 0"><code>bend = q without this twist</code><span>q = first twist, then bend</span></li>
+      <li style="--in: 0"><code><b>for each</b> point of the skin</code><span></span></li>
+      <li style="--in: 1"><code>s = its share of the forearm</code><span></span></li>
+      <li style="--in: 1"><code>p = turn the start by s · twist around the bone</code><span>it stays round</span></li>
+      <li style="--in: 1"><code>place = (1 − s) · p + s · bend(p)</code><span>a straight line, so it does not swell</span></li>
+    </ol>
+    <p>The number y² + z² of the quaternion belongs to the bend, and w² + x² to the twist. So taking the turn apart is a single line. Only a bend by exactly 180° has no clear twist, but no elbow does that.</p>
+    <p>At a sharp bend, the last line still makes the elbow a bit thin, as linear blending does. The authors use a softer rule in the middle, and choose it with physics. We left that out.</p>
+  </section>
+
+  <section id="helper" class="section graph-section">
+    <div class="section-title">In games</div>
+    <h2><span class="badge">3</span> A helper bone for the twist</h2>
+    <p>Many games keep linear blending, because it is so quick. They put a <dfn>twist bone</dfn> into the arm instead. It takes a part of the twist, so no joint has to twist by a large angle. Real arms do the same: if you turn your hand, the skin turns along the whole forearm, and the elbow does not twist at all.</p>
+    <p>This arm has five bones, and each one hangs on the one before. Move the shoulder, and all others go with it. Then give the helper a part of the twist.</p>
+    <div class="demo" data-demo="twist-bend-helper"></div>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>for each</b> bone, from the shoulder to the hand</code><span></span></li>
+      <li style="--in: 1"><code>world = own movement, then world of the bone before</code><span>it hangs on it</span></li>
+      <li style="--in: 1"><code>since rest = back from the place at rest, then world</code><span>what the skin needs</span></li>
+      <li style="--in: 0"><code><b>for each</b> point: mix “since rest” of its bones</code><span>with linear blending or quaternions</span></li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::skinning::twist</code> with <code>take_apart</code> and <code>twist_and_bend</code>, and <code>rig::Rig</code> for the arm with the helper bone. The tests check that both parts together are the whole turn again. The page <a href="../skinning/">Skin on a skeleton</a> compares all methods on the same arm.</p>
+    <ul class="sources">
+      <li>Kavan, Sorkine, <a href="https://doi.org/10.1145/2366145.2366215">Elasticity-inspired deformers for character articulation</a>, 2012, for the two parts</li>
+      <li>Magnenat-Thalmann, Laperrière, Thalmann, <cite>Joint-dependent local deformations for hand animation and object grasping</cite>, 1988, for linear blending</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

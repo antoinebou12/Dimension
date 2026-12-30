@@ -5,15 +5,13 @@
 //!
 //! # Visualization sequence
 //!
-//! 1. **Input**: Mouse (right-drag, scroll for depth), gizmo (selected target entity), UI (random target, auto random),
-//!    or "Set target to EE" sets or updates the IK target. Mouse and gizmo always set both
+//! 1. **Input**: Mouse (right-drag, scroll for depth), gizmo (selected target entity), or a key or button (random target,
+//!    automatic target, target to the hand) sets the IK target. Mouse and gizmo always set both
 //!    `chain_a.ik_target` and `chain_b.ik_target` to the same position so both chains solve to the same point.
 //! 2. **Target**: `chain_a.ik_target` and `chain_b.ik_target` (shared when using Random target both or gizmo).
 //! 3. **Solve**: `step_ik` → `step_chain_ik` per chain (each uses its own solver).
 //! 4. **Sync**: `sync_armature_to_world` updates joint/link/target entity transforms from armature and `ik_target`.
 //! 5. **Render**: Engine renders the scene.
-
-use std::collections::HashMap;
 
 use kinematics::ik::{CcdIk, FabrikIk, FabrikSqpIk, HalleyIk, HessianIk, JacobianIk};
 use kinematics::joints::{PrismaticJoint, SphericalJoint};
@@ -29,18 +27,13 @@ use mathlib::monte_carlo::XorShift64;
 use mathlib::Quat4f;
 use render::demo::SHAPE_COLORS;
 use render::scene::{CurvePoint, EntityId, Primitive, Primitive3D, Transform, World};
-use render::ui::{Button, ControlId, Label, Rect, Window};
 
+/// Lines are thin, so the links are this many times thicker.
+const LINK_SCALE: f32 = 2.6;
+const METAL_COLOR: [f32; 4] = [0.62, 0.65, 0.7, 1.0];
 const LINK_LENGTH: f32 = 0.5;
 const JOINT_SCALE: f32 = 0.12;
 const TARGET_SCALE: f32 = 0.10;
-
-/// Window ID for the armature tree panel.
-pub const ARMATURE_TREE_WINDOW_ID: ControlId = ControlId(0xFF00_1000);
-/// Window ID for the armature controls (end-effector selector) panel.
-pub const ARMATURE_CONTROLS_WINDOW_ID: ControlId = ControlId(0xFF00_1001);
-/// Window ID for the scene entity tree (joints + target, select for gizmo).
-pub const SCENE_ENTITY_WINDOW_ID: ControlId = ControlId(0xFF00_1002);
 
 /// Which of the two chains (A = left, B = right).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,15 +92,35 @@ pub enum ArmPreset {
     Bvh,
 }
 
-/// Action triggered by controls or scene panel.
+impl IkSolverType {
+    /// All solvers.
+    pub const ALL: [Self; 6] = [
+        Self::Fabrik,
+        Self::FabrikSqp,
+        Self::Ccd,
+        Self::Jacobian,
+        Self::Halley,
+        Self::Hessian,
+    ];
+}
+
+impl ArmPreset {
+    /// All built-in arms.
+    pub const ALL: [Self; 6] = [
+        Self::MixedArm,
+        Self::Spherical,
+        Self::Revolute,
+        Self::SphericalSnake,
+        Self::PrismaticReach,
+        Self::MixedComplex,
+    ];
+}
+
+/// Something the user can ask for with a key.
 #[derive(Clone, Copy, Debug)]
 pub enum KinematicsAction {
     /// Set the IK end-effector node index for a chain.
     SetEndEffector(ChainIndex, usize),
-    /// Select an entity (show gizmo).
-    SelectEntity(EntityId),
-    /// Randomize the IK target position within reach for a chain.
-    RandomTarget(ChainIndex),
     /// Randomize the IK target for chain A and set both chains to that target (same point, both solve).
     RandomTargetBoth,
     /// Set the IK solver type for a chain.
@@ -124,8 +137,8 @@ pub enum KinematicsAction {
     ToggleShowJointCones,
     /// Toggle periodic random target for both chains (rhythm mode).
     ToggleAutoRandomTarget,
-    /// Replace the given chain with an armature loaded from BVH (native: opens file dialog). Requires `bvh` feature.
-    #[cfg(feature = "bvh")]
+    /// Replaces an arm with a skeleton from a file that the user chooses. The web page has its own file field.
+    #[cfg(all(feature = "bvh", not(target_arch = "wasm32")))]
     LoadBvh(ChainIndex),
 }
 
@@ -353,7 +366,8 @@ pub fn build_chain(
                 scale: [JOINT_SCALE, JOINT_SCALE, JOINT_SCALE],
             },
         );
-        world.set_color(e, color);
+        world.set_color(e, METAL_COLOR);
+        set_material(world, e, "Metal");
         joint_entities.push(e);
     }
 
@@ -371,10 +385,11 @@ pub fn build_chain(
                 position: [0.0, 0.0, 0.0],
                 rotation: [0.0, 0.0, 0.0],
                 rotation_quat: None,
-                scale: [LINK_LENGTH, 1.0, 1.0],
+                scale: [LINK_LENGTH, LINK_SCALE, LINK_SCALE],
             },
         );
         world.set_color(e, color);
+        set_material(world, e, "Plastic");
         link_entities.push(e);
     }
 
@@ -425,9 +440,32 @@ pub fn build_chain(
     }
 }
 
-/// Shows both arms, from the front and a bit above.
-pub fn look_at_scene(camera: &mut render::backend::Camera) {
-    camera.set_orbit(0.3, 0.35, 3.0, [0.55, 0.05, 0.0]);
+/// Height of the floor. The arms stand on pillars, so that they can also reach down.
+const FLOOR: f32 = -0.6;
+
+/// Puts both arms on pillars and shows them, from the front and a bit above.
+pub fn set_stage(engine: &mut render::Engine) {
+    engine.ground = Some(render::Ground::new(FLOOR, 2.4, "Cobblestones"));
+    let camera = engine.camera_mut();
+    camera.set_orbit(0.3, 0.3, 2.9, [0.4, 0.0, 0.0]);
+}
+
+/// A pillar from the floor to the first joint of an arm.
+fn add_pillar(world: &mut World, [x, y, z]: [f32; 3]) {
+    let entity = world.spawn(world.root_entity());
+    let mut transform = Transform::with_position(x, 0.5 * (y + FLOOR), z);
+    transform.rotation[0] = -std::f32::consts::FRAC_PI_2;
+    transform.scale = [2.0 * JOINT_SCALE, 2.0 * JOINT_SCALE, y - FLOOR];
+    world.set_primitive(entity, Primitive::ThreeD(Primitive3D::Cylinder));
+    world.set_transform(entity, transform);
+    world.set_color(entity, METAL_COLOR);
+    set_material(world, entity, "Metal");
+}
+
+fn set_material(world: &mut World, entity: EntityId, name: &str) {
+    if let Some(node) = world.get_mut(entity) {
+        node.material = Some(name.to_owned());
+    }
 }
 
 /// Builds the dual-chain kinematics scene. Both chains use the same arm preset (MixedArm) and
@@ -450,6 +488,9 @@ pub fn build_kinematics_scene(world: &mut World) -> KinematicsScene {
         SHAPE_COLORS[3],
         IkSolverType::Jacobian,
     );
+    for chain in [&chain_a, &chain_b] {
+        add_pillar(world, chain.root_offset);
+    }
     crate::wasm_debug::log_always(
         "[kinematics] dual-chain init: same preset MixedArm, A=FABRIK @ -0.8, B=Jacobian @ 0.8",
     );
@@ -493,7 +534,8 @@ pub fn build_chain_from_armature(
                 scale: [JOINT_SCALE, JOINT_SCALE, JOINT_SCALE],
             },
         );
-        world.set_color(e, color);
+        world.set_color(e, METAL_COLOR);
+        set_material(world, e, "Metal");
         joint_entities.push(e);
     }
     let link_primitive = Primitive::ThreeD(Primitive3D::LineSegment {
@@ -510,10 +552,11 @@ pub fn build_chain_from_armature(
                 position: [0.0, 0.0, 0.0],
                 rotation: [0.0, 0.0, 0.0],
                 rotation_quat: None,
-                scale: [LINK_LENGTH, 1.0, 1.0],
+                scale: [LINK_LENGTH, LINK_SCALE, LINK_SCALE],
             },
         );
         world.set_color(e, color);
+        set_material(world, e, "Plastic");
         link_entities.push(e);
     }
     let target_entity = world.spawn(root_ent);
@@ -672,7 +715,7 @@ fn sync_chain_to_world(chain: &mut ChainState, world: &mut World, show_cones: bo
                 ];
                 if let Some(data) = world.get_mut(ent_id) {
                     data.transform = Transform::from_position_quat(pos, q);
-                    data.transform.scale = [len, 1.0, 1.0];
+                    data.transform.scale = [len, LINK_SCALE, LINK_SCALE];
                 }
             }
         }
@@ -1051,7 +1094,7 @@ pub fn format_armature_tree_for_chain(chain: &ChainState) -> String {
     lines.join("\n")
 }
 
-/// Format the active chain's armature tree for the HTML tree panel.
+/// Format the active chain's armature tree for the web page.
 #[must_use]
 pub fn format_armature_tree(scene: &KinematicsScene) -> String {
     let chain = match scene.active_chain {
@@ -1077,383 +1120,6 @@ fn joint_label(joint: &JointVariant) -> (String, Option<f32>, Option<(f32, f32)>
         JointVariant::Fixed2d(_) => ("Fixed2d".to_string(), None, None),
         JointVariant::Prismatic2d(_) => ("Prismatic2d".to_string(), None, None),
     }
-}
-
-/// Build the armature tree panel (active chain: node index, joint type, angle).
-#[must_use]
-pub fn build_armature_tree_panel(scene: &KinematicsScene, _viewport_width: f32) -> Window {
-    const ROW_H: f32 = 18.0;
-    const W: f32 = 200.0;
-    const SCENE_PANEL_W: f32 = 160.0;
-    let chain = match scene.active_chain {
-        ChainIndex::A => &scene.chain_a,
-        ChainIndex::B => &scene.chain_b,
-    };
-    let tree = chain.armature.tree();
-    let n = tree.num_nodes();
-    let h = (n as f32 * (ROW_H + 2.0)) + 28.0;
-    let x = 10.0 + SCENE_PANEL_W + 10.0;
-    let rect = Rect::new(x, 10.0, W, h);
-    let mut window = Window::new(ARMATURE_TREE_WINDOW_ID, rect);
-    window.title_bar_height = 20.0;
-    let body = window.body_rect();
-    let mut y = body.y + 4.0;
-    let ids = ARMATURE_TREE_WINDOW_ID.0 + 1..;
-    for (id, (idx, node)) in ids.zip(tree.nodes.iter().take(n).enumerate()) {
-        let (type_name, angle_opt, limits_opt) = joint_label(&node.data.joint);
-        let text = match (angle_opt, limits_opt) {
-            (Some(a), Some((lo, hi))) => {
-                format!("{}: {} {:.3} rad [{:.2}, {:.2}]", idx, type_name, a, lo, hi)
-            }
-            (Some(a), None) => format!("{}: {} {:.3} rad", idx, type_name, a),
-            (None, _) => format!("{}: {}", idx, type_name),
-        };
-        let r = Rect::new(body.x + 4.0, y, body.w - 8.0, ROW_H);
-        y += ROW_H + 2.0;
-        window.add_label(Label::new(ControlId(id), r, text));
-    }
-    window
-}
-
-/// Build the armature controls panel (active chain: solver, arm, EE, random target, readouts).
-#[must_use]
-pub fn build_armature_controls_panel(
-    scene: &KinematicsScene,
-    viewport_width: f32,
-) -> (Window, HashMap<ControlId, KinematicsAction>) {
-    let mut mapping = HashMap::new();
-    let active = scene.active_chain;
-    let chain = match active {
-        ChainIndex::A => &scene.chain_a,
-        ChainIndex::B => &scene.chain_b,
-    };
-    const ROW_H: f32 = 24.0;
-    const W: f32 = 220.0;
-    const BTN_W: f32 = 36.0;
-    const SOLVER_BTN_W: f32 = 36.0;
-    let n = chain.armature.tree().num_nodes();
-    let num_ee = n.saturating_sub(1);
-    let chain_row = 1.0;
-    let solver_rows = 2.0;
-    let arm_rows = 2.0;
-    let h = (chain_row * (ROW_H + 2.0))
-        + (solver_rows * (ROW_H + 2.0))
-        + (arm_rows * (ROW_H + 2.0))
-        + (num_ee as f32 * (ROW_H + 2.0))
-        + (2.0 * (ROW_H + 2.0))
-        + (2.0 * (ROW_H + 2.0))
-        + (1.0 * (ROW_H + 2.0))
-        + (1.0 * (ROW_H + 2.0))
-        + (if cfg!(all(feature = "bvh", not(target_arch = "wasm32"))) {
-            1.0 * (ROW_H + 2.0)
-        } else {
-            0.0
-        })
-        + 60.0;
-    const SCENE_PANEL_W: f32 = 160.0;
-    const ARMATURE_TREE_W: f32 = 200.0;
-    let preferred_x = 10.0 + SCENE_PANEL_W + 10.0 + ARMATURE_TREE_W + 10.0;
-    let max_x = (viewport_width - W - 10.0).max(10.0);
-    let x = preferred_x.min(max_x).max(10.0);
-    let rect = Rect::new(x, 10.0, W, h);
-    let mut window = Window::new(ARMATURE_CONTROLS_WINDOW_ID, rect);
-    window.title_bar_height = 20.0;
-    let body = window.body_rect();
-    let mut y = body.y + 4.0;
-    let mut next_id = ARMATURE_CONTROLS_WINDOW_ID.0 + 1;
-
-    // Chain A / B selector (labels so user can tell which is which and which is active)
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0, y, 50.0, ROW_H),
-        "Chain:".to_string(),
-    ));
-    next_id += 1;
-    let a_rect = Rect::new(body.x + 58.0, y, SOLVER_BTN_W, ROW_H - 2.0);
-    let b_rect = Rect::new(
-        body.x + 58.0 + SOLVER_BTN_W + 4.0,
-        y,
-        SOLVER_BTN_W,
-        ROW_H - 2.0,
-    );
-    window.add_button(Button::new(ControlId(next_id), a_rect));
-    mapping.insert(
-        ControlId(next_id),
-        KinematicsAction::SetActiveChain(ChainIndex::A),
-    );
-    next_id += 1;
-    window.add_button(Button::new(ControlId(next_id), b_rect));
-    mapping.insert(
-        ControlId(next_id),
-        KinematicsAction::SetActiveChain(ChainIndex::B),
-    );
-    next_id += 1;
-    let a_label = if active == ChainIndex::A { "A*" } else { "A" };
-    let b_label = if active == ChainIndex::B { "B*" } else { "B" };
-    window.add_label(Label::new(ControlId(next_id), a_rect, a_label.to_string()));
-    next_id += 1;
-    window.add_label(Label::new(ControlId(next_id), b_rect, b_label.to_string()));
-    next_id += 1;
-    y += ROW_H + 2.0;
-
-    // Chain A / B solver labels (both chains visible)
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H),
-        format!(
-            "Chain A: {} | Chain B: {}",
-            solver_display_name(scene.chain_a.ik_solver_type),
-            solver_display_name(scene.chain_b.ik_solver_type)
-        ),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-
-    // Solver: FABRIK | Jacobian | CCD | Halley (6D pose)
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H),
-        "Solver:".to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-    let solvers = [
-        (IkSolverType::Fabrik, "FABRIK"),
-        (IkSolverType::FabrikSqp, "FABRIK+SQP"),
-        (IkSolverType::Jacobian, "Jacob"),
-        (IkSolverType::Ccd, "CCD"),
-        (IkSolverType::Hessian, "Hessian"),
-    ];
-    let mut x_off = body.x + 8.0;
-    for (solver_type, label) in solvers {
-        let is_active = chain.ik_solver_type == solver_type;
-        let text = if is_active {
-            format!("{}*", label)
-        } else {
-            label.to_string()
-        };
-        window.add_label(Label::new(
-            ControlId(next_id),
-            Rect::new(x_off, y, 40.0, ROW_H),
-            text,
-        ));
-        next_id += 1;
-        let btn_rect = Rect::new(x_off + 42.0, y, SOLVER_BTN_W, ROW_H - 2.0);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        window.add_button(Button::new(cid, btn_rect));
-        mapping.insert(cid, KinematicsAction::SetSolverType(active, solver_type));
-        x_off += 42.0 + SOLVER_BTN_W + 4.0;
-    }
-    let solver_type = IkSolverType::Halley;
-    let is_active = chain.ik_solver_type == solver_type;
-    let text = if is_active { "Halley*" } else { "Halley" };
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(x_off, y, 44.0, ROW_H),
-        text.to_string(),
-    ));
-    next_id += 1;
-    let cid = ControlId(next_id);
-    next_id += 1;
-    window.add_button(Button::new(
-        cid,
-        Rect::new(x_off + 46.0, y, SOLVER_BTN_W, ROW_H - 2.0),
-    ));
-    mapping.insert(cid, KinematicsAction::SetSolverType(active, solver_type));
-    y += ROW_H + 2.0;
-
-    // Arm preset: Spherical | Revolute | MixedArm | SphericalSnake
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H),
-        "Arm:".to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-    let presets = [
-        (ArmPreset::Spherical, "Sph"),
-        (ArmPreset::Revolute, "Rev"),
-        (ArmPreset::MixedArm, "Mixed"),
-        (ArmPreset::SphericalSnake, "Snake"),
-        (ArmPreset::PrismaticReach, "Prism"),
-        (ArmPreset::MixedComplex, "Mixed+"),
-        #[cfg(feature = "bvh")]
-        (ArmPreset::Bvh, "BVH"),
-    ];
-    x_off = body.x + 8.0;
-    for (preset, label) in presets {
-        let is_active = chain.arm_preset == preset;
-        let text = if is_active {
-            format!("{}*", label)
-        } else {
-            label.to_string()
-        };
-        window.add_label(Label::new(
-            ControlId(next_id),
-            Rect::new(x_off, y, 38.0, ROW_H),
-            text,
-        ));
-        next_id += 1;
-        let cid = ControlId(next_id);
-        next_id += 1;
-        window.add_button(Button::new(
-            cid,
-            Rect::new(x_off + 40.0, y, SOLVER_BTN_W, ROW_H - 2.0),
-        ));
-        mapping.insert(cid, KinematicsAction::SetArmPreset(active, preset));
-        x_off += 40.0 + SOLVER_BTN_W + 4.0;
-    }
-    y += ROW_H + 2.0;
-
-    for idx in 1..n {
-        let label_rect = Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H);
-        let btn_rect = Rect::new(body.x + body.w - BTN_W - 12.0, y, BTN_W, ROW_H - 2.0);
-        let btn_cid = ControlId(next_id);
-        next_id += 1;
-        let label_text = format!(
-            "EE: {} {}",
-            idx,
-            if idx == chain.end_effector_idx {
-                "(active)"
-            } else {
-                ""
-            }
-        );
-        window.add_label(Label::new(ControlId(next_id), label_rect, label_text));
-        next_id += 1;
-        window.add_button(Button::new(btn_cid, btn_rect));
-        mapping.insert(btn_cid, KinematicsAction::SetEndEffector(active, idx));
-        y += ROW_H + 2.0;
-    }
-    let random_cid = ControlId(next_id);
-    next_id += 1;
-    window.add_button(Button::new(
-        random_cid,
-        Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
-    ));
-    mapping.insert(random_cid, KinematicsAction::RandomTargetBoth);
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
-        "Random target (both)".to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-    let set_ee_cid = ControlId(next_id);
-    next_id += 1;
-    window.add_button(Button::new(
-        set_ee_cid,
-        Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
-    ));
-    mapping.insert(set_ee_cid, KinematicsAction::SetTargetToEndEffector(active));
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
-        "Set target to EE".to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-
-    let cones_cid = ControlId(next_id);
-    next_id += 1;
-    window.add_button(Button::new(
-        cones_cid,
-        Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
-    ));
-    mapping.insert(cones_cid, KinematicsAction::ToggleShowJointCones);
-    let cones_label = if scene.show_joint_cones {
-        "Show cones (on)"
-    } else {
-        "Show cones (off)"
-    };
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
-        cones_label.to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-
-    let auto_random_cid = ControlId(next_id);
-    next_id += 1;
-    window.add_button(Button::new(
-        auto_random_cid,
-        Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
-    ));
-    mapping.insert(auto_random_cid, KinematicsAction::ToggleAutoRandomTarget);
-    let auto_random_label = if scene.auto_random_target_enabled {
-        format!(
-            "Auto random (on, every {:.1}s)",
-            scene.auto_random_interval_secs
-        )
-    } else {
-        "Auto random (off)".to_string()
-    };
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
-        auto_random_label,
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-
-    let ee = chain.armature.end_effector_position(chain.end_effector_idx);
-    let ee_world = [
-        chain.root_offset[0] + ee.get(0),
-        chain.root_offset[1] + ee.get(1),
-        chain.root_offset[2] + ee.get(2),
-    ];
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 4.0, y, body.w - 8.0, ROW_H),
-        format!(
-            "EE: ({:.3}, {:.3}, {:.3})",
-            ee_world[0], ee_world[1], ee_world[2]
-        ),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 4.0, y, body.w - 8.0, ROW_H),
-        format!(
-            "Target: ({:.3}, {:.3}, {:.3})",
-            chain.ik_target[0], chain.ik_target[1], chain.ik_target[2]
-        ),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-    let reset_cid = ControlId(next_id);
-    next_id += 1;
-    window.add_button(Button::new(
-        reset_cid,
-        Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
-    ));
-    mapping.insert(reset_cid, KinematicsAction::ResetScene);
-    window.add_label(Label::new(
-        ControlId(next_id),
-        Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
-        "Reset scene".to_string(),
-    ));
-    #[cfg(all(feature = "bvh", not(target_arch = "wasm32")))]
-    {
-        next_id += 1;
-        y += ROW_H + 2.0;
-        let load_bvh_cid = ControlId(next_id);
-        next_id += 1;
-        window.add_button(Button::new(
-            load_bvh_cid,
-            Rect::new(body.x + 8.0, y, BTN_W, ROW_H - 2.0),
-        ));
-        mapping.insert(load_bvh_cid, KinematicsAction::LoadBvh(active));
-        window.add_label(Label::new(
-            ControlId(next_id),
-            Rect::new(body.x + 8.0 + BTN_W + 4.0, y, body.w - 20.0 - BTN_W, ROW_H),
-            "Load BVH…".to_string(),
-        ));
-    }
-    (window, mapping)
 }
 
 /// Computes the total path length from root to the given node (sum of segment lengths).
@@ -1540,20 +1206,14 @@ pub fn set_target_to_end_effector_for_chain(chain: &mut ChainState) {
     ));
 }
 
-/// Apply a kinematics action from a clicked control. Requires engine for SelectEntity.
+/// Carries out an action.
 pub fn apply_kinematics_action(
     scene: &mut KinematicsScene,
     engine: &mut render::Engine,
-    mapping: &HashMap<ControlId, KinematicsAction>,
-    cid: ControlId,
+    action: KinematicsAction,
 ) {
-    let Some(action) = mapping.get(&cid) else {
-        return;
-    };
-    let action_desc = match *action {
+    let action_desc = match action {
         KinematicsAction::SetEndEffector(c, idx) => format!("SetEndEffector({:?}, {})", c, idx),
-        KinematicsAction::SelectEntity(id) => format!("SelectEntity({:?})", id),
-        KinematicsAction::RandomTarget(c) => format!("RandomTarget({:?})", c),
         KinematicsAction::RandomTargetBoth => "RandomTargetBoth".to_string(),
         KinematicsAction::SetSolverType(c, t) => {
             let name = match t {
@@ -1572,11 +1232,11 @@ pub fn apply_kinematics_action(
         KinematicsAction::ResetScene => "ResetScene".to_string(),
         KinematicsAction::ToggleShowJointCones => "ToggleShowJointCones".to_string(),
         KinematicsAction::ToggleAutoRandomTarget => "ToggleAutoRandomTarget".to_string(),
-        #[cfg(feature = "bvh")]
+        #[cfg(all(feature = "bvh", not(target_arch = "wasm32")))]
         KinematicsAction::LoadBvh(c) => format!("LoadBvh({:?})", c),
     };
     crate::wasm_debug::log(&format!("[kinematics] action: {}", action_desc));
-    match *action {
+    match action {
         KinematicsAction::SetEndEffector(chain_idx, idx) => {
             let chain = match chain_idx {
                 ChainIndex::A => &mut scene.chain_a,
@@ -1585,16 +1245,6 @@ pub fn apply_kinematics_action(
             if idx < chain.armature.tree().num_nodes() {
                 chain.end_effector_idx = idx;
             }
-        }
-        KinematicsAction::SelectEntity(id) => {
-            engine.set_selected_entity(Some(id));
-        }
-        KinematicsAction::RandomTarget(chain_idx) => {
-            let chain = match chain_idx {
-                ChainIndex::A => &mut scene.chain_a,
-                ChainIndex::B => &mut scene.chain_b,
-            };
-            randomize_ik_target_for_chain(chain);
         }
         KinematicsAction::RandomTargetBoth => {
             randomize_ik_target_both(scene);
@@ -1676,44 +1326,41 @@ pub fn apply_kinematics_action(
             scene.auto_random_target_enabled = !scene.auto_random_target_enabled;
             scene.auto_random_accumulator_secs = 0.0;
         }
-        #[cfg(feature = "bvh")]
+        #[cfg(all(feature = "bvh", not(target_arch = "wasm32")))]
         KinematicsAction::LoadBvh(chain_idx) => {
-            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("BVH", &["bvh"])
+                .pick_file()
             {
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("BVH", &["bvh"])
-                    .pick_file()
-                {
-                    if let Ok(bytes) = std::fs::read(&path) {
-                        if let Ok(bvh) = parse::bvh::parse(&bytes) {
-                            if let Some(armature) = crate::bvh_import::armature_from_bvh(&bvh) {
-                                let chain = match chain_idx {
-                                    ChainIndex::A => &mut scene.chain_a,
-                                    ChainIndex::B => &mut scene.chain_b,
-                                };
-                                let to_despawn: Vec<EntityId> = chain
-                                    .joint_entities
-                                    .iter()
-                                    .chain(chain.link_entities.iter())
-                                    .chain(chain.cone_entities.iter())
-                                    .copied()
-                                    .chain(std::iter::once(chain.target_entity))
-                                    .collect();
-                                for &e in &to_despawn {
-                                    engine.world_mut().despawn(e);
-                                }
-                                let new_chain = build_chain_from_armature(
-                                    engine.world_mut(),
-                                    armature,
-                                    chain.root_offset,
-                                    chain.color,
-                                    chain.target_color,
-                                    chain.ik_solver_type,
-                                );
-                                match chain_idx {
-                                    ChainIndex::A => scene.chain_a = new_chain,
-                                    ChainIndex::B => scene.chain_b = new_chain,
-                                }
+                if let Ok(bytes) = std::fs::read(&path) {
+                    if let Ok(bvh) = parse::bvh::parse(&bytes) {
+                        if let Some(armature) = crate::bvh_import::armature_from_bvh(&bvh) {
+                            let chain = match chain_idx {
+                                ChainIndex::A => &mut scene.chain_a,
+                                ChainIndex::B => &mut scene.chain_b,
+                            };
+                            let to_despawn: Vec<EntityId> = chain
+                                .joint_entities
+                                .iter()
+                                .chain(chain.link_entities.iter())
+                                .chain(chain.cone_entities.iter())
+                                .copied()
+                                .chain(std::iter::once(chain.target_entity))
+                                .collect();
+                            for &e in &to_despawn {
+                                engine.world_mut().despawn(e);
+                            }
+                            let new_chain = build_chain_from_armature(
+                                engine.world_mut(),
+                                armature,
+                                chain.root_offset,
+                                chain.color,
+                                chain.target_color,
+                                chain.ik_solver_type,
+                            );
+                            match chain_idx {
+                                ChainIndex::A => scene.chain_a = new_chain,
+                                ChainIndex::B => scene.chain_b = new_chain,
                             }
                         }
                     }
@@ -1721,114 +1368,4 @@ pub fn apply_kinematics_action(
             }
         }
     }
-}
-
-/// Build the scene entity tree panel (both chains: A Joint/Link/Target, B Joint/Link/Target).
-#[must_use]
-pub fn build_scene_entity_panel(
-    scene: &KinematicsScene,
-    _world: &World,
-) -> (Window, HashMap<ControlId, KinematicsAction>) {
-    let mut mapping = HashMap::new();
-    const ROW_H: f32 = 24.0;
-    const W: f32 = 160.0;
-    let x = 10.0;
-    let n_rows = scene.chain_a.joint_entities.len()
-        + scene.chain_a.link_entities.len()
-        + 1
-        + scene.chain_b.joint_entities.len()
-        + scene.chain_b.link_entities.len()
-        + 1;
-    let h = (n_rows as f32 * (ROW_H + 2.0)) + 28.0;
-    let rect = Rect::new(x, 10.0, W, h);
-    let mut window = Window::new(SCENE_ENTITY_WINDOW_ID, rect);
-    window.title_bar_height = 20.0;
-    let body = window.body_rect();
-    let mut y = body.y + 4.0;
-    let mut next_id = SCENE_ENTITY_WINDOW_ID.0 + 1;
-    for (i, &ent_id) in scene.chain_a.joint_entities.iter().enumerate() {
-        let label_rect = Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        window.add_label(Label::new(
-            ControlId(next_id),
-            label_rect,
-            format!("A Joint {}", i),
-        ));
-        next_id += 1;
-        window.add_button(Button::new(cid, label_rect));
-        mapping.insert(cid, KinematicsAction::SelectEntity(ent_id));
-        y += ROW_H + 2.0;
-    }
-    for (i, &ent_id) in scene.chain_a.link_entities.iter().enumerate() {
-        let label_rect = Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        window.add_label(Label::new(
-            ControlId(next_id),
-            label_rect,
-            format!("A Link {}", i),
-        ));
-        next_id += 1;
-        window.add_button(Button::new(cid, label_rect));
-        mapping.insert(cid, KinematicsAction::SelectEntity(ent_id));
-        y += ROW_H + 2.0;
-    }
-    let label_rect = Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H);
-    let cid = ControlId(next_id);
-    next_id += 1;
-    window.add_label(Label::new(
-        ControlId(next_id),
-        label_rect,
-        "A Target".to_string(),
-    ));
-    next_id += 1;
-    window.add_button(Button::new(cid, label_rect));
-    mapping.insert(
-        cid,
-        KinematicsAction::SelectEntity(scene.chain_a.target_entity),
-    );
-    y += ROW_H + 2.0;
-    for (i, &ent_id) in scene.chain_b.joint_entities.iter().enumerate() {
-        let label_rect = Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        window.add_label(Label::new(
-            ControlId(next_id),
-            label_rect,
-            format!("B Joint {}", i),
-        ));
-        next_id += 1;
-        window.add_button(Button::new(cid, label_rect));
-        mapping.insert(cid, KinematicsAction::SelectEntity(ent_id));
-        y += ROW_H + 2.0;
-    }
-    for (i, &ent_id) in scene.chain_b.link_entities.iter().enumerate() {
-        let label_rect = Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        window.add_label(Label::new(
-            ControlId(next_id),
-            label_rect,
-            format!("B Link {}", i),
-        ));
-        next_id += 1;
-        window.add_button(Button::new(cid, label_rect));
-        mapping.insert(cid, KinematicsAction::SelectEntity(ent_id));
-        y += ROW_H + 2.0;
-    }
-    let label_rect = Rect::new(body.x + 8.0, y, body.w - 16.0, ROW_H);
-    let cid = ControlId(next_id);
-    next_id += 1;
-    window.add_label(Label::new(
-        ControlId(next_id),
-        label_rect,
-        "B Target".to_string(),
-    ));
-    window.add_button(Button::new(cid, label_rect));
-    mapping.insert(
-        cid,
-        KinematicsAction::SelectEntity(scene.chain_b.target_entity),
-    );
-    (window, mapping)
 }

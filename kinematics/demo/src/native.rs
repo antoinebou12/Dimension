@@ -1,19 +1,15 @@
-//! Native platform: winit, kinematics scene, orbit + IK target from right-drag, UI and FPS overlay.
+//! Native platform: winit, kinematics scene, orbit + IK target from right-drag, and keys.
 
 use crate::scene::{
-    apply_kinematics_action, build_armature_controls_panel, build_armature_tree_panel,
-    build_kinematics_scene, build_scene_entity_panel, camera_view_forward, look_at_scene,
-    screen_to_plane_at_point, step_ik, sync_armature_to_world, update_auto_random_target,
-    ChainIndex, KinematicsAction, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
-    ARMATURE_TREE_WINDOW_ID, SCENE_ENTITY_WINDOW_ID,
+    apply_kinematics_action, build_kinematics_scene, camera_view_forward, screen_to_plane_at_point,
+    set_stage, solver_display_name, step_ik, sync_armature_to_world, update_auto_random_target,
+    ArmPreset, ChainIndex, IkSolverType, KinematicsAction, KinematicsScene,
 };
 use render::backend::Projection;
 use render::input_constants::PAN_SENSITIVITY;
-use render::ui::ControlId;
-use render::{block_on, build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
-use std::collections::HashMap;
+use render::places::PLACES;
+use render::{block_on, Engine, FrameClock};
 use std::sync::Arc;
-use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::event::ElementState;
 use winit::event::Modifiers;
@@ -22,20 +18,19 @@ use winit::event::MouseScrollDelta;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::event_loop::EventLoop;
-use winit::keyboard::Key;
-use winit::keyboard::ModifiersKeyState;
+use winit::keyboard::{Key, ModifiersKeyState, NamedKey};
 use winit::window::Window;
 
 const ORBIT_SENSITIVITY: f32 = 0.005;
 const ZOOM_SENSITIVITY: f32 = 0.001;
 const DEPTH_SCROLL_SENSITIVITY: f32 = 0.05;
-const FPS_EMA_ALPHA: f32 = 0.9;
 
 fn control_held(mods: &Modifiers) -> bool {
     mods.lcontrol_state() == ModifiersKeyState::Pressed
         || mods.rcontrol_state() == ModifiersKeyState::Pressed
 }
 
+#[derive(Default)]
 struct KinematicsApp {
     window: Option<Arc<Window>>,
     engine: Option<Engine>,
@@ -45,28 +40,46 @@ struct KinematicsApp {
     last_cursor: Option<(f64, f64)>,
     modifiers: Modifiers,
     close_requested: bool,
-    last_frame_time: Option<Instant>,
-    fps_ema: f32,
-    /// Action mapping for UI button clicks.
-    action_mapping: HashMap<ControlId, KinematicsAction>,
+    clock: FrameClock,
 }
 
-impl Default for KinematicsApp {
-    fn default() -> Self {
-        Self {
-            window: None,
-            engine: None,
-            scene: None,
-            orbit_pressing: false,
-            ik_target_pressing: false,
-            last_cursor: None,
-            modifiers: Modifiers::default(),
-            close_requested: false,
-            last_frame_time: None,
-            fps_ema: 60.0,
-            action_mapping: HashMap::new(),
-        }
+/// What [`action`] understands.
+const KEYS: &str = "1 left arm, 2 right arm, Tab the other one, S next solver, A next joints, \
+E next joint that reaches, T move the targets, H target to the hand, C limits of the joints, \
+M targets on their own, R start again";
+
+/// What a key does to the arm that is chosen, see [`KEYS`].
+fn action(scene: &KinematicsScene, key: &str) -> Option<KinematicsAction> {
+    fn after<T: Copy + PartialEq>(all: &[T], now: T) -> T {
+        let i = all.iter().position(|&item| item == now);
+        all[i.map_or(0, |i| (i + 1) % all.len())]
     }
+    let active = scene.active_chain;
+    let (chain, other) = match active {
+        ChainIndex::A => (&scene.chain_a, ChainIndex::B),
+        ChainIndex::B => (&scene.chain_b, ChainIndex::A),
+    };
+    Some(match key {
+        "1" => KinematicsAction::SetActiveChain(ChainIndex::A),
+        "2" => KinematicsAction::SetActiveChain(ChainIndex::B),
+        "tab" => KinematicsAction::SetActiveChain(other),
+        "s" => {
+            KinematicsAction::SetSolverType(active, after(&IkSolverType::ALL, chain.ik_solver_type))
+        }
+        "a" => KinematicsAction::SetArmPreset(active, after(&ArmPreset::ALL, chain.arm_preset)),
+        "e" => {
+            let last = chain.armature.tree().num_nodes() - 1;
+            KinematicsAction::SetEndEffector(active, chain.end_effector_idx % last + 1)
+        }
+        "t" => KinematicsAction::RandomTargetBoth,
+        "h" => KinematicsAction::SetTargetToEndEffector(active),
+        "c" => KinematicsAction::ToggleShowJointCones,
+        "m" => KinematicsAction::ToggleAutoRandomTarget,
+        "r" => KinematicsAction::ResetScene,
+        #[cfg(feature = "bvh")]
+        "l" => KinematicsAction::LoadBvh(active),
+        _ => return None,
+    })
 }
 
 impl ApplicationHandler for KinematicsApp {
@@ -85,13 +98,9 @@ impl ApplicationHandler for KinematicsApp {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };
 
-        look_at_scene(engine.camera_mut());
+        set_stage(&mut engine);
+        let _ = engine.set_place(PLACES[0]);
         let scene = build_kinematics_scene(engine.world_mut());
-
-        let _ = engine.enable_ui();
-        if let Some(ui) = engine.ui.as_mut() {
-            ui.set_theme(render::Theme::dark());
-        }
 
         self.window = Some(window);
         self.engine = Some(engine);
@@ -117,74 +126,10 @@ impl ApplicationHandler for KinematicsApp {
         match event {
             WindowEvent::CloseRequested => self.close_requested = true,
             WindowEvent::RedrawRequested => {
-                let now = Instant::now();
-                let dt_secs = self
-                    .last_frame_time
-                    .map(|prev| now.duration_since(prev).as_secs_f32().min(0.1))
-                    .unwrap_or(0.0);
-                let (cpu_time_ms, _fps) = if let Some(prev) = self.last_frame_time {
-                    let elapsed = now.duration_since(prev).as_secs_f32();
-                    let cpu_ms = elapsed * 1000.0;
-                    let fps = if elapsed > 0.0 { 1.0 / elapsed } else { 60.0 };
-                    let ema = self.fps_ema * FPS_EMA_ALPHA + fps * (1.0 - FPS_EMA_ALPHA);
-                    self.fps_ema = ema;
-                    (cpu_ms, ema)
-                } else {
-                    (0.0, 60.0)
-                };
-                self.last_frame_time = Some(now);
-
-                let stats = FrameStats {
-                    fps: self.fps_ema,
-                    cpu_time_ms,
-                    gpu_time_ms: None,
-                    element_count: engine.active_world_element_count(),
-                };
-                let viewport_width = window.inner_size().width as f32;
-                let stats_window = build_stats_panel(&stats, viewport_width);
-                engine.set_last_frame_stats(stats);
-
-                // Build UI panels
-                let (scene_entity_window, scene_entity_mapping) =
-                    build_scene_entity_panel(scene, engine.world());
-                let armature_tree_window = build_armature_tree_panel(scene, viewport_width);
-                let (controls_window, controls_mapping) =
-                    build_armature_controls_panel(scene, viewport_width);
-
-                // Merge action mappings
-                self.action_mapping.clear();
-                self.action_mapping.extend(scene_entity_mapping);
-                self.action_mapping.extend(controls_mapping);
-
-                if let Some(ui) = engine.ui.as_mut() {
-                    ui.update_springs(0.016);
-                    ui.windows_mut().retain(|w| {
-                        w.id != STATS_WINDOW_ID
-                            && w.id != SCENE_ENTITY_WINDOW_ID
-                            && w.id != ARMATURE_TREE_WINDOW_ID
-                            && w.id != ARMATURE_CONTROLS_WINDOW_ID
-                    });
-                    ui.add_window(stats_window);
-                    ui.add_window(scene_entity_window);
-                    ui.add_window(armature_tree_window);
-                    ui.add_window(controls_window);
-                }
-
-                // Handle UI button clicks
-                if let Some(cid) = engine.take_clicked_control() {
-                    apply_kinematics_action(scene, engine, &self.action_mapping, cid);
-                }
-
-                if let Some(selected) = engine.selected_entity() {
-                    let targets = [scene.chain_a.target_entity, scene.chain_b.target_entity];
-                    if targets.contains(&selected) {
-                        if let Some(data) = engine.world().get(selected) {
-                            let pos = data.transform.position;
-                            scene.chain_a.ik_target = pos;
-                            scene.chain_b.ik_target = pos;
-                        }
-                    }
-                }
+                let [left, right] =
+                    [&scene.chain_a, &scene.chain_b].map(|c| solver_display_name(c.ik_solver_type));
+                let title = format!("Robot arms: {left} and {right}");
+                let dt_secs = self.clock.next(window, &title).min(0.1);
                 update_auto_random_target(scene, dt_secs);
                 sync_armature_to_world(scene, engine.world_mut());
                 step_ik(scene, engine.world_mut());
@@ -199,14 +144,7 @@ impl ApplicationHandler for KinematicsApp {
                 button: MouseButton::Left,
                 ..
             } => {
-                if state == ElementState::Pressed {
-                    engine.ui_mouse_down();
-                } else {
-                    engine.ui_mouse_up();
-                }
-                if !engine.is_cursor_over_ui() {
-                    self.orbit_pressing = state == ElementState::Pressed;
-                }
+                self.orbit_pressing = state == ElementState::Pressed;
                 self.last_cursor = None;
             }
             WindowEvent::MouseInput {
@@ -224,9 +162,8 @@ impl ApplicationHandler for KinematicsApp {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let (x, y) = (position.x, position.y);
-                engine.ui_mouse_move(x as f32, y as f32);
 
-                if self.orbit_pressing && !engine.is_cursor_over_ui() {
+                if self.orbit_pressing {
                     if let Some((lx, ly)) = self.last_cursor {
                         if control_held(&self.modifiers) {
                             let dx = (x - lx) as f32 * PAN_SENSITIVITY;
@@ -239,7 +176,7 @@ impl ApplicationHandler for KinematicsApp {
                         }
                     }
                     self.last_cursor = Some((x, y));
-                } else if self.ik_target_pressing && !engine.is_cursor_over_ui() {
+                } else if self.ik_target_pressing {
                     let target = match scene.active_chain {
                         ChainIndex::A => scene.chain_a.ik_target,
                         ChainIndex::B => scene.chain_b.ik_target,
@@ -262,17 +199,15 @@ impl ApplicationHandler for KinematicsApp {
                 is_synthetic: false,
                 ..
             } if event.state == ElementState::Pressed && !event.repeat => {
-                if let Key::Character(c) = event.logical_key.as_ref() {
-                    if c == "1" {
-                        scene.active_chain = ChainIndex::A;
-                    } else if c == "2" {
-                        scene.active_chain = ChainIndex::B;
-                    }
-                } else if event.logical_key == Key::Named(winit::keyboard::NamedKey::Tab) {
-                    scene.active_chain = match scene.active_chain {
-                        ChainIndex::A => ChainIndex::B,
-                        ChainIndex::B => ChainIndex::A,
-                    };
+                let key = match event.logical_key.as_ref() {
+                    Key::Character(key) => key.to_lowercase(),
+                    Key::Named(NamedKey::Tab) => "tab".to_string(),
+                    _ => return,
+                };
+                if key == "p" {
+                    engine.next_place();
+                } else if let Some(action) = action(scene, &key) {
+                    apply_kinematics_action(scene, engine, action);
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -280,7 +215,7 @@ impl ApplicationHandler for KinematicsApp {
                     MouseScrollDelta::LineDelta(_, dy) => dy * 0.5,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 * ZOOM_SENSITIVITY,
                 };
-                if self.ik_target_pressing && !engine.is_cursor_over_ui() {
+                if self.ik_target_pressing {
                     let forward = camera_view_forward(engine.camera());
                     let step = scroll * DEPTH_SCROLL_SENSITIVITY;
                     for chain in [&mut scene.chain_a, &mut scene.chain_b] {
@@ -309,6 +244,7 @@ impl ApplicationHandler for KinematicsApp {
 
 /// Run on native (winit).
 pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    println!("Keys: {KEYS}, P next place");
     let event_loop = EventLoop::new()?;
     let mut app = KinematicsApp::default();
     event_loop.run_app(&mut app)?;

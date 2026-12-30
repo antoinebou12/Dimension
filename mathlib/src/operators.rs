@@ -42,6 +42,7 @@
 //! - Vector operations: vectors must have same length
 
 use crate::cube::Cube;
+use crate::linear::product::{LoopOrder, multiply, zip_into};
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use crate::vector::Vector;
@@ -65,11 +66,8 @@ impl<T: Copy + Default + Add<Output = T> + 'static> Add<&Matrix<T>> for &Matrix<
             }
         }
         let mut out = Matrix::with_storage(self.rows(), self.cols(), self.storage);
-        for i in 0..self.rows() {
-            for j in 0..self.cols() {
-                out.set(i, j, self.get(i, j) + other.get(i, j));
-            }
-        }
+        let same_order = other.in_order(self.storage);
+        zip_into(self.data(), &same_order, out.data_mut(), |x, y| x + y);
         out
     }
 }
@@ -92,11 +90,8 @@ impl<T: Copy + Default + Sub<Output = T> + 'static> Sub<&Matrix<T>> for &Matrix<
             }
         }
         let mut out = Matrix::with_storage(self.rows(), self.cols(), self.storage);
-        for i in 0..self.rows() {
-            for j in 0..self.cols() {
-                out.set(i, j, self.get(i, j) - other.get(i, j));
-            }
-        }
+        let same_order = other.in_order(self.storage);
+        zip_into(self.data(), &same_order, out.data_mut(), |x, y| x - y);
         out
     }
 }
@@ -119,16 +114,7 @@ impl<T: Copy + Default + From<u8> + std::ops::AddAssign + Mul<Output = T> + 'sta
             }
         }
         let mut out = Matrix::with_storage(self.rows(), other.cols(), Storage::Column);
-        out.set_zero();
-        for i in 0..self.rows() {
-            for j in 0..other.cols() {
-                let mut sum = T::from(0);
-                for k in 0..self.cols() {
-                    sum += self.get(i, k) * other.get(k, j);
-                }
-                out.set(i, j, sum);
-            }
-        }
+        self.mul_into(other, &mut out);
         out
     }
 }
@@ -139,10 +125,8 @@ impl Mul<&Matrix<f64>> for f64 {
 
     fn mul(self, rhs: &Matrix<f64>) -> Matrix<f64> {
         let mut out = Matrix::with_storage(rhs.rows(), rhs.cols(), rhs.storage);
-        for i in 0..rhs.rows() {
-            for j in 0..rhs.cols() {
-                out.set(i, j, self * rhs.get(i, j));
-            }
+        for (o, &x) in out.data_mut().iter_mut().zip(rhs.data()) {
+            *o = self * x;
         }
         out
     }
@@ -161,10 +145,8 @@ impl Mul<&Matrix<f32>> for f32 {
             }
         }
         let mut out = Matrix::with_storage(rhs.rows(), rhs.cols(), rhs.storage);
-        for i in 0..rhs.rows() {
-            for j in 0..rhs.cols() {
-                out.set(i, j, self * rhs.get(i, j));
-            }
+        for (o, &x) in out.data_mut().iter_mut().zip(rhs.data()) {
+            *o = self * x;
         }
         out
     }
@@ -195,40 +177,28 @@ impl<
                 return unsafe { std::mem::transmute(gpu_out) };
             }
         }
-        #[cfg(feature = "simd")]
-        if self.storage == Storage::Column {
-            if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f64>() {
-                let m = self.rows();
-                let n = self.cols();
-                let a: &[f64] = unsafe {
-                    std::slice::from_raw_parts(self.data().as_ptr() as *const f64, m * n)
-                };
-                let x: &[f64] =
-                    unsafe { std::slice::from_raw_parts(v.data().as_ptr() as *const f64, n) };
-                let mut out = Vector::with_capacity(m);
-                out.set_zero();
-                crate::cpu::simd::matvec_col_major_f64(m, n, a, x, out.data_mut());
-                return unsafe { std::mem::transmute(out) };
-            }
-            if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>() {
-                let m = self.rows();
-                let n = self.cols();
-                let a: &[f32] = unsafe {
-                    std::slice::from_raw_parts(self.data().as_ptr() as *const f32, m * n)
-                };
-                let x: &[f32] =
-                    unsafe { std::slice::from_raw_parts(v.data().as_ptr() as *const f32, n) };
-                let mut out = Vector::with_capacity(m);
-                out.set_zero();
-                crate::cpu::simd::matvec_col_major_f32(m, n, a, x, out.data_mut());
-                return unsafe { std::mem::transmute(out) };
-            }
-        }
         let mut out = Vector::with_capacity(self.rows());
-        out.set_zero();
-        for j in 0..self.cols() {
-            for i in 0..self.rows() {
-                out.set(i, out.get(i) + self.get(i, j) * v.get(j));
+        match self.storage {
+            Storage::Column => {
+                let dims = [self.rows(), self.cols(), 1];
+                multiply(
+                    LoopOrder::Blocked,
+                    dims,
+                    self.data(),
+                    v.data(),
+                    out.data_mut(),
+                );
+            }
+            // One row after the other, each a dot product, so that no loop jumps either.
+            Storage::Row => {
+                for (i, o) in out.data_mut().iter_mut().enumerate() {
+                    let row = &self.data()[i * self.cols()..(i + 1) * self.cols()];
+                    let mut sum = T::from(0);
+                    for (&a, &x) in row.iter().zip(v.data()) {
+                        sum += a * x;
+                    }
+                    *o = sum;
+                }
             }
         }
         out

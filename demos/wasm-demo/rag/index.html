@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Machine learning: RAG and recommenders</title>
-  <meta name="description" content="Zero-dependency hybrid BM25 + TF-IDF cosine Retrieval-Augmented Generation (RAG) and collaborative + content-based recommendation systems in Rust.">
+  <title>Language: RAG</title>
+  <meta name="description" content="Retrieval-augmented generation step by step: cut documents into chunks, search them in two ways, merge both rankings, and answer with sources.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -14,26 +14,59 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Machine learning: RAG and recommenders</h1>
-  <p class="subtitle">How do search engines ground answers and predict what you like without heavy ML libraries? <a href="../../index.html#learning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Language: RAG</h1>
+  <p class="subtitle">How can a chatbot answer from documents that it has never seen? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Grounded retrieval</div>
-    <h2><span class="badge">1</span> Hybrid RAG: BM25 + TF-IDF cosine</h2>
-    <p>Retrieval-Augmented Generation indexes short text chunks, scores them against your query with both length-normalized <strong>BM25</strong> and <strong>TF-IDF cosine similarity</strong>, and returns cited evidence chunks instead of guessing from memory.</p>
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> Look it up first, then answer</h2>
+    <p>A <a href="../language-model/">language model</a> only knows the texts of its training. Ask it about the rules of a small mountain hut, and it has to guess. <dfn>Retrieval-augmented generation</dfn>, or RAG, looks for fitting passages first and puts them in front of the question. Then the model can read the answer, and you can check the source.</p>
+    <p>Follow one question through all steps, or click a box in the diagram. Then type your own question. The five documents are about a hut that does not exist. You can replace them at the bottom.</p>
     <div class="demo" data-demo="rag"></div>
   </section>
 
-  <section id="recommender" class="section graph-section">
-    <div class="section-title">Collaborative filtering</div>
-    <h2><span class="badge">2</span> User/item recommendation matrix</h2>
-    <p>Predict unrated items by finding peers (or similar items) with high cosine similarity over past ratings, blended with item tag overlap to solve cold-start gaps.</p>
-    <div class="demo" data-demo="recommender"></div>
+  <section class="section graph-section">
+    <div class="section-title">Does it work?</div>
+    <h2><span class="badge">2</span> Ask questions with known answers</h2>
+    <p>If the right passage is not in the prompt, even the best model cannot answer. So this part deserves a test of its own. Here are twelve questions whose answers are known. Each number says at which place of the ranking the answer stands. It is green if that chunk goes into the prompt.</p>
+    <p>Set the chunks in the prompt to 3, and most answers are in it. Then try chunks of 10 words that share nothing: some sentences are cut in two, and no chunk has the whole answer.</p>
+    <div class="demo" data-demo="rag-test"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two searches and one list</h2>
+    <p>A <dfn>chunk</dfn> is a passage of a fixed number of words. If it is too long, it is about many things at once, and it fills the prompt. If it is too short, a sentence loses what stood before it. The next chunk repeats the last words, so that a sentence at the cut is still whole in one of the two. This page counts words. Many systems try to cut at the end of a paragraph instead.</p>
+    <h3>Equal words</h3>
+    <p>The first search is <a href="../bm25/">BM25</a>. For each word of the question, a chunk gets points: more for a rare word, a bit more for each copy, and less if the chunk is long. It finds names and numbers very well, but “dog” does not find “dogs”.</p>
+    <h3>Similar letters</h3>
+    <p>The second search turns each text into an arrow. Cut all words into groups of three letters, and give each group <var>g</var> its own direction. How far the arrow goes there is</p>
+    <div class="formulas">
+      <div class="formula"><var>a</var><sub>g</sub> = count of <var>g</var> in the text · (1 + ln <span class="fraction"><span>all chunks</span><span>chunks with <var>g</var></span></span>)</div>
+      <div class="formula">similarity = <span class="fraction"><span><var>q</var> · <var>a</var></span><span>|<var>q</var>| |<var>a</var>|</span></span></div>
+    </div>
+    <p>Count times rarity has the name <dfn>TF-IDF</dfn>. The similarity is the <dfn>cosine</dfn> of the angle between the arrow <var>q</var> of the question and the arrow <var>a</var> of a chunk. It is 1 for the same direction and 0 if they share nothing. It is a sum over the groups, so each word of the question has its own part of it, which the bars show. Chunks below 0.12 are left out, because then only a few letters are the same by chance.</p>
+    <p>Both searches only look at letters. Ask “Is there wifi?”, and nothing is found, although one document says that there is no network. Large systems use the arrows of a neural network for the second search. It has learned from many texts that “wifi” and “network” belong together, as in <a href="../word-vectors/">word vectors</a>, but for whole passages.</p>
+    <h3>Merge two rankings</h3>
+    <p>The points of BM25 have no upper limit, and a cosine is at most 1. So you cannot just add them. <dfn>Reciprocal rank fusion</dfn> forgets the points and only uses the places <var>r</var> in both rankings:</p>
+    <div class="formulas">
+      <div class="formula">points = <span class="fraction"><span>1</span><span><var>k</var> + <var>r</var><sub>words</sub></span></span> + <span class="fraction"><span>1</span><span><var>k</var> + <var>r</var><sub>letters</sub></span></span> &emsp; with <var>k</var> = 60</div>
+    </div>
+    <p>A chunk that a search does not find gets nothing from it. With the large <var>k</var>, the first place counts only a little more than the second one. So a chunk that is good in both lists beats a chunk that is first in only one of them. The other button divides each ranking by its best score and adds both with a weight. This keeps how far apart the chunks are, but you have to find a good weight.</p>
+    <h3>Prompt and answer</h3>
+    <p>The best chunks get numbers and go into the prompt, together with the rule to use only them. RAG makes invented answers less likely, but not impossible: a model can still misread its sources or ignore the rule. This page stops before the model. The answer here is quoted: of all sentences that are whole in one of the chunks, it shows the one with the highest cosine to the question.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::learning::rag</code> provides <code>RagPipeline</code> and <code>Recommender</code> in pure zero-dependency Rust.</p>
+    <p><code>algorithms::learning::rag</code> with <code>Document</code>, <code>Cut</code>, <code>LetterIndex</code>, <code>fuse_ranks</code>, <code>fuse_scores</code> and <code>Retriever</code> (<code>by_words</code>, <code>by_letters</code>, <code>search</code>, <code>explain</code>, <code>prompt</code>, <code>quote</code>). The search for equal words is <code>algorithms::language::bm25</code>.</p>
+    <div class="demo" data-demo="rag-parts"></div>
+    <ul class="sources">
+      <li>Lewis et al., <a href="https://arxiv.org/abs/2005.11401">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a>, 2020</li>
+      <li>Cormack, Clarke and Büttcher, <a href="https://doi.org/10.1145/1571941.1572114">Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods</a>, 2009</li>
+      <li>Salton, Wong and Yang, <a href="https://doi.org/10.1145/361219.361220">A vector space model for automatic indexing</a>, 1975, about texts as arrows</li>
+      <li>Robertson and Zaragoza, <a href="https://doi.org/10.1561/1500000019">The Probabilistic Relevance Framework: BM25 and Beyond</a>, 2009</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>

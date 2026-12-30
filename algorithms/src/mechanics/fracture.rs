@@ -1,454 +1,485 @@
-//! 2D cohesive-bond fracture and mixed-mode (Mode I / Mode II) shear crack criterion.
+//! How things break: pieces that are glued together, and bonds that snap.
 //!
-//! Splits a solid block into polygonal fragments held together by cohesive bonds that track both
-//! normal tension (`sigma_n`) and sideways shear (`tau_s`). Brittle materials snap at low strain;
-//! ductile metals accumulate plastic shear first before tearing along a ~45-degree shear band.
+//! A body is [cut into pieces](pieces) before anything happens. Each side between two pieces is a bond:
+//! a very short beam with the stiffness of the material, which can be pulled, sheared, bent and twisted
+//! (Potyondy and Cundall, *A bonded-particle model for rock*, 2004). A crack needs energy for its new
+//! surface, G for each square meter (Griffith, *The Phenomena of Rupture and Flow in Solids*, 1921). So a
+//! bond breaks as soon as it holds more energy than its side costs. A metal bond flows before that, and
+//! uses up much more. Steps are shorter than sound needs from piece to piece: a tenth of a microsecond.
 //!
-//! Zero external dependencies.
+//! Simplified: cracks only run between the pieces, so with larger pieces a body is weaker, as if it had
+//! a scratch with a sixth of their size. Air, and heat at the tip of the crack, are missing.
 
-use std::f64::consts::PI;
+pub mod crash;
+pub mod pieces;
+pub mod testing;
 
-/// Loading scenario for the 2D fracture simulator.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoadMode {
-    /// Drops a heavy striker onto the beam from above.
-    ImpactDrop,
-    /// Pushes the top half sideways against the fixed bottom half (shear band fracture).
-    SidewaysShear,
-    /// Three-point bending load downward on the center of a supported bar.
-    ThreePointBend,
-    /// Uniaxial tension pulling left and right ends apart.
-    TensilePull,
-    /// Pre-notched plate pulled apart in Mode-I tension so the crack unzips from the notch tip.
-    NotchedPlate,
-    /// Free-falling block dropped onto a rigid floor to shatter on impact.
-    ShatterDrop,
-}
+use super::rigid_body::{RigidBody, length, sub};
+use crate::robots::pose::{Matrix, add, cross, dot, scaled};
+use pieces::Piece;
 
-/// One polygonal shard in the fracture simulation.
-#[derive(Debug, Clone)]
-pub struct Shard {
-    /// Center position `(x, y)`.
-    pub pos: [f64; 2],
-    /// Rotation angle in radians.
-    pub angle: f64,
-    /// Linear velocity `(vx, vy)`.
-    pub vel: [f64; 2],
-    /// Angular velocity in rad/s.
-    pub omega: f64,
-    /// Local polygon outline centered around `(0, 0)`.
-    pub poly: Vec<[f64; 2]>,
-    /// True for pinned boundary shards.
-    pub pinned: bool,
-    /// Cumulative plastic damage `[0, 1]` before snapping.
-    pub plastic_strain: f64,
-}
-
-/// Cohesive bond joining two neighboring shards until equivalent stress exceeds toughness.
-#[derive(Debug, Clone)]
-pub struct Bond {
-    /// First shard index.
-    pub a: usize,
-    /// Second shard index.
-    pub b: usize,
-    /// Rest offset vector in shard `a`'s frame.
-    pub rest: [f64; 2],
-    /// True while intact; false once snapped.
-    pub intact: bool,
-    /// Current normalized stress ratio (`>= 1.0` triggers crack).
-    pub stress_ratio: f64,
-    /// Shear dominance fraction (`0` = pure tension, `1` = pure sideways shear).
-    pub shear_share: f64,
-}
-
-/// Result of analyzing mixed-mode tensile + sideways shear stress (Mohr's circle + crack angle).
-#[derive(Debug, Clone, Copy)]
+/// Principal stresses for tension and shear at the same time.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractureCriterion {
-    /// Maximum principal stress `sigma_1`.
+    /// Largest stress in any direction.
     pub sigma_1: f64,
-    /// Minimum principal stress `sigma_2`.
+    /// Smallest stress in any direction.
     pub sigma_2: f64,
-    /// Von Mises equivalent stress `sqrt(sigma^2 + 3 * tau^2)`.
+    /// The stress of a pulled bar that is as near to yielding.
     pub von_mises: f64,
-    /// Mohr's circle radius `sqrt((sigma/2)^2 + tau^2)`.
+    /// Radius of Mohr's circle.
     pub mohr_radius: f64,
-    /// Principal tensile crack plane angle in degrees (perpendicular to `sigma_1`).
+    /// Direction of the crack in degrees, at a right angle to `sigma_1`.
     pub crack_angle_deg: f64,
-    /// True when `von_mises >= toughness`.
+    /// Whether `von_mises` is above the limit.
     pub will_fracture: bool,
 }
 
-/// Computes principal stresses, Mohr radius, von Mises stress, and crack angle for 2D tension + shear.
+/// Mohr's circle for a pull `sigma` and a shear `tau`, with a `limit` for the stress of von Mises.
 #[must_use]
-pub fn fracture_criterion(sigma: f64, tau: f64, toughness: f64) -> FractureCriterion {
-    let avg = 0.5 * sigma;
-    let radius = (avg * avg + tau * tau).sqrt();
-    let sigma_1 = avg + radius;
-    let sigma_2 = avg - radius;
+pub fn fracture_criterion(sigma: f64, tau: f64, limit: f64) -> FractureCriterion {
+    let middle = 0.5 * sigma;
+    let radius = middle.hypot(tau);
+    let direction = (0.5 * (2.0 * tau).atan2(sigma)).to_degrees();
     let von_mises = (sigma * sigma + 3.0 * tau * tau).sqrt();
-    // Principal stress direction: tan(2*theta) = 2*tau / sigma. Crack opens perpendicular to sigma_1.
-    let principal_deg = (0.5 * (2.0 * tau).atan2(sigma)).to_degrees();
-    let crack_angle_deg = if principal_deg >= 0.0 {
-        principal_deg - 90.0
-    } else {
-        principal_deg + 90.0
-    };
     FractureCriterion {
-        sigma_1,
-        sigma_2,
+        sigma_1: middle + radius,
+        sigma_2: middle - radius,
         von_mises,
         mohr_radius: radius,
-        crack_angle_deg,
-        will_fracture: von_mises >= toughness.max(1e-6),
+        crack_angle_deg: direction - 90.0_f64.copysign(direction),
+        will_fracture: von_mises >= limit.max(1e-6),
     }
 }
 
-/// Interactive 2D cohesive-bond fracture world.
-#[derive(Debug, Clone)]
-pub struct FractureWorld {
-    /// All shards forming the body.
-    pub shards: Vec<Shard>,
-    /// Cohesive bonds between adjacent shards.
-    pub bonds: Vec<Bond>,
-    /// Active loading scenario.
-    pub mode: LoadMode,
-    /// Strength threshold before a bond yields or breaks.
-    pub strength: f64,
-    /// Ductility from `0.0` (brittle glass) to `1.0` (ductile metal with plastic yielding).
-    pub ductility: f64,
-    /// Elapsed simulation time in seconds.
-    pub time: f64,
-    /// Total number of snapped bonds so far.
-    pub broken_count: usize,
-    /// Active falling impactor `(x, y, vy, radius)` used in `ImpactDrop`.
-    pub striker: [f64; 4],
+/// What a body is made of.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stuff {
+    /// Young's modulus in pascals.
+    pub young: f64,
+    /// Poisson's ratio.
+    pub poisson: f64,
+    /// In kg/m³.
+    pub density: f64,
+    /// G: the energy that one square meter of crack needs, in joules.
+    pub toughness: f64,
+    /// Above this stress the material flows, in pascals. Infinite for brittle ones.
+    pub yield_stress: f64,
+    /// How much longer a pulled bar gets by flowing before it breaks, as a share.
+    pub elongation: f64,
 }
 
-fn hash_unit(seed: u32) -> f64 {
-    let mut h = seed.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
-    h = ((h >> ((h >> 28).wrapping_add(4))) ^ h).wrapping_mul(277_803_737);
-    f64::from(h ^ (h >> 22)) / f64::from(u32::MAX)
-}
-
-impl FractureWorld {
-    /// Creates a perturbed cellular beam/plate ready for the chosen fracture mode.
+impl Stuff {
+    /// Window glass, with K = 0.75 MPa √m.
     #[must_use]
-    pub fn new(mode: LoadMode, ductility: f64) -> Self {
-        let cols = 9usize;
-        let rows = 4usize;
-        let w = 4.6;
-        let h = 2.0;
-        let dx = w / cols as f64;
-        let dy = h / rows as f64;
-        let y_base = match mode {
-            LoadMode::ImpactDrop | LoadMode::ThreePointBend => 0.45,
-            LoadMode::ShatterDrop => 2.1,
-            _ => 0.1,
-        };
-
-        let mut grid_pts = vec![[0.0; 2]; (cols + 1) * (rows + 1)];
-        for r in 0..=rows {
-            for c in 0..=cols {
-                let mut x = -0.5 * w + c as f64 * dx;
-                let mut y = y_base + r as f64 * dy;
-                if c > 0 && c < cols && r > 0 && r < rows {
-                    let s = (r * 31 + c * 17) as u32;
-                    x += (hash_unit(s) - 0.5) * dx * 0.42;
-                    y += (hash_unit(s + 97) - 0.5) * dy * 0.42;
-                }
-                grid_pts[r * (cols + 1) + c] = [x, y];
-            }
-        }
-
-        let mut shards = Vec::with_capacity(cols * rows);
-        let at = |r: usize, c: usize| grid_pts[r * (cols + 1) + c];
-        for r in 0..rows {
-            for c in 0..cols {
-                let p0 = at(r, c);
-                let p1 = at(r, c + 1);
-                let p2 = at(r + 1, c + 1);
-                let p3 = at(r + 1, c);
-                let cx = 0.25 * (p0[0] + p1[0] + p2[0] + p3[0]);
-                let cy = 0.25 * (p0[1] + p1[1] + p2[1] + p3[1]);
-                let poly = vec![
-                    [p0[0] - cx, p0[1] - cy],
-                    [p1[0] - cx, p1[1] - cy],
-                    [p2[0] - cx, p2[1] - cy],
-                    [p3[0] - cx, p3[1] - cy],
-                ];
-                let pinned = match mode {
-                    LoadMode::SidewaysShear => r == 0,
-                    LoadMode::ThreePointBend => r == 0 && (c == 0 || c + 1 == cols),
-                    LoadMode::TensilePull => c == 0,
-                    LoadMode::NotchedPlate => c == 0,
-                    LoadMode::ShatterDrop => false,
-                    LoadMode::ImpactDrop => c == 0 || c + 1 == cols,
-                };
-                let vel = if mode == LoadMode::ShatterDrop {
-                    [0.0, -3.2]
-                } else {
-                    [0.0, 0.0]
-                };
-                shards.push(Shard {
-                    pos: [cx, cy],
-                    angle: 0.0,
-                    vel,
-                    omega: 0.0,
-                    poly,
-                    pinned,
-                    plastic_strain: 0.0,
-                });
-            }
-        }
-
-        let mut bonds = Vec::new();
-        let idx = |r: usize, c: usize| r * cols + c;
-        let mut add_bond = |a: usize, b: usize| {
-            bonds.push(Bond {
-                a,
-                b,
-                rest: [
-                    shards[b].pos[0] - shards[a].pos[0],
-                    shards[b].pos[1] - shards[a].pos[1],
-                ],
-                intact: true,
-                stress_ratio: 0.0,
-                shear_share: 0.0,
-            });
-        };
-        for r in 0..rows {
-            for c in 0..cols {
-                if c + 1 < cols {
-                    add_bond(idx(r, c), idx(r, c + 1));
-                }
-                if r + 1 < rows {
-                    add_bond(idx(r, c), idx(r + 1, c));
-                }
-                if r + 1 < rows && c + 1 < cols {
-                    add_bond(idx(r, c), idx(r + 1, c + 1));
-                }
-            }
-        }
-
-        let mut broken_count = 0;
-        if mode == LoadMode::NotchedPlate {
-            // Pre-cut a sharp bottom center notch so Mode-I tension concentrates at the tip.
-            let mid_left = idx(0, 4);
-            let mid_right = idx(0, 5);
-            let upper_left = idx(1, 4);
-            let upper_right = idx(1, 5);
-            for bond in &mut bonds {
-                let is_notch = (bond.a == mid_left && bond.b == mid_right)
-                    || (bond.a == upper_left && bond.b == upper_right)
-                    || (bond.a == mid_left && bond.b == upper_right);
-                if is_notch {
-                    bond.intact = false;
-                    broken_count += 1;
-                }
-            }
-        }
-
+    pub fn glass() -> Self {
         Self {
-            shards,
-            bonds,
-            mode,
-            strength: if mode == LoadMode::ShatterDrop {
-                0.095
-            } else {
-                0.14
-            },
-            ductility: ductility.clamp(0.0, 1.0),
-            time: 0.0,
-            broken_count,
-            striker: [0.0, 3.8, -1.8, 0.48],
+            young: 70e9,
+            poisson: 0.22,
+            density: 2500.0,
+            toughness: 8.0,
+            yield_stress: f64::INFINITY,
+            elongation: 0.0,
         }
     }
 
-    /// Applies an interactive localized impulse near `(x, y)` so users can strike anywhere.
-    pub fn strike(&mut self, x: f64, y: f64, vx: f64, vy: f64) {
-        let radius = 1.05;
-        for s in &mut self.shards {
-            if s.pinned {
-                continue;
-            }
-            let dx = s.pos[0] - x;
-            let dy = s.pos[1] - y;
-            let d = dx.hypot(dy);
-            if d < radius {
-                let falloff = 1.0 - d / radius;
-                let nx = if d > 1e-4 { dx / d } else { 0.0 };
-                let ny = if d > 1e-4 { dy / d } else { 1.0 };
-                s.vel[0] += (vx + nx * 3.8) * falloff;
-                s.vel[1] += (vy + ny * 3.8) * falloff;
-                s.omega += (nx * vy - ny * vx) * 0.6 * falloff;
-            }
-        }
-    }
-
-    /// Fraction of bonds broken (`0.0..=1.0`).
+    /// Alumina, a hard ceramic, with K = 4 MPa √m.
     #[must_use]
-    pub fn broken_fraction(&self) -> f64 {
-        if self.bonds.is_empty() {
-            0.0
-        } else {
-            self.broken_count as f64 / self.bonds.len() as f64
+    pub fn ceramic() -> Self {
+        Self {
+            young: 370e9,
+            poisson: 0.22,
+            density: 3900.0,
+            toughness: 43.0,
+            yield_stress: f64::INFINITY,
+            elongation: 0.0,
         }
     }
 
-    /// Advances cohesive bonds, fracture breaking, plastic yielding, and shard rigid dynamics.
-    pub fn step(&mut self, dt: f64) {
-        self.time += dt;
-        let stiffness = 135.0;
-        let gravity = -6.0;
+    /// Aluminium 6061-T6, with K = 29 MPa √m.
+    #[must_use]
+    pub fn metal() -> Self {
+        Self {
+            young: 69e9,
+            poisson: 0.33,
+            density: 2700.0,
+            toughness: 12_000.0,
+            yield_stress: 276e6,
+            elongation: 0.12,
+        }
+    }
 
-        // Apply external loading depending on scenario.
-        match self.mode {
-            LoadMode::ImpactDrop => {
-                self.striker[2] += gravity * dt;
-                self.striker[1] += self.striker[2] * dt;
-                let [sx, sy, svy, sr] = self.striker;
-                for s in &mut self.shards {
-                    if s.pinned {
-                        continue;
-                    }
-                    let dx = s.pos[0] - sx;
-                    let dy = s.pos[1] - sy;
-                    let d = dx.hypot(dy);
-                    if d < sr + 0.34 && d > 1e-6 {
-                        let push = (sr + 0.34 - d) * 38.0;
-                        s.vel[0] += (dx / d) * push * dt * 2.5;
-                        s.vel[1] += ((dy / d) * push + svy * 1.4) * dt * 2.5;
-                        self.striker[2] *= 0.985;
-                    }
-                }
-                if self.striker[1] < 0.55 {
-                    self.striker[1] = 0.55;
-                    self.striker[2] = self.striker[2].abs() * 0.25;
-                }
-            }
-            LoadMode::SidewaysShear => {
-                for s in &mut self.shards {
-                    if s.pos[1] > 1.55 {
-                        s.vel[0] += 8.5 * dt;
-                    }
-                }
-            }
-            LoadMode::ThreePointBend => {
-                for s in &mut self.shards {
-                    if !s.pinned && s.pos[0].abs() < 0.65 && s.pos[1] > 1.75 {
-                        s.vel[1] -= 9.5 * dt;
-                    }
-                }
-            }
-            LoadMode::TensilePull | LoadMode::NotchedPlate => {
-                let pull = if self.mode == LoadMode::NotchedPlate {
-                    6.8
-                } else {
-                    5.5
-                };
-                for s in &mut self.shards {
-                    if !s.pinned && s.pos[0] > 1.35 {
-                        s.vel[0] += pull * dt;
-                    }
-                }
-            }
-            LoadMode::ShatterDrop => {
-                // Free-falling body breaks under impact recoil against the floor.
-                for s in &mut self.shards {
-                    if !s.pinned && s.pos[1] < 0.24 {
-                        s.vel[1] += 5.5 * dt;
-                        s.vel[0] += s.pos[0] * 4.2 * dt;
-                    }
+    /// The energy in J/m² that breaks a bond of this length: that of the crack, and that of the metal which
+    /// flows before.
+    #[must_use]
+    pub fn cost(&self, length: f64) -> f64 {
+        let flows = self.elongation > 0.0;
+        let flow = if flows {
+            self.yield_stress * self.elongation * length
+        } else {
+            0.0
+        };
+        self.toughness + flow
+    }
+
+    /// The pull at which a bond of this length breaks if it does not flow before: √(2 E G / length).
+    #[must_use]
+    pub fn strength(&self, length: f64) -> f64 {
+        (2.0 * self.young * self.toughness / length).sqrt()
+    }
+}
+
+/// The side between two pieces. All its directions are seen from the first piece.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bond {
+    /// The two pieces.
+    pub ends: [usize; 2],
+    /// Size of the side in square meters.
+    pub area: f64,
+    /// Whether it is broken.
+    pub broken: bool,
+    /// The energy in it, as a share of what breaks it.
+    pub load: f64,
+    arms: [[f64; 3]; 2],
+    normal: [f64; 3],
+    /// Against pull and against shear, in N/m.
+    stiffness: [f64; 2],
+    /// Against bend and twist, in N·m.
+    bend: Matrix,
+    /// How far it has flowed, as a way and as a turn.
+    flowed: [[f64; 3]; 2],
+    /// The work of flowing.
+    worked: f64,
+    /// The energy that breaks it.
+    cost: f64,
+    /// The two sides are too far apart to touch each other again.
+    apart: bool,
+}
+
+fn times(m: &Matrix, v: [f64; 3]) -> [f64; 3] {
+    m.map(|row| dot(row, v))
+}
+
+/// The rotation from one body to another one as axis times angle, seen from the first one.
+fn turned(a: &RigidBody, b: &RigidBody) -> [f64; 3] {
+    let ([w, x, y, z], [q, i, j, k]) = (a.orientation(), b.orientation());
+    let sign = 2.0_f64.copysign(w * q + x * i + y * j + z * k);
+    [
+        sign * (w * i - x * q - y * k + z * j),
+        sign * (w * j - y * q - z * i + x * k),
+        sign * (w * k - z * q - x * j + y * i),
+    ]
+}
+
+impl Bond {
+    fn new(ends: [usize; 2], outline: &[[f64; 3]], bodies: &[RigidBody], stuff: &Stuff) -> Self {
+        let first = outline[0];
+        let triangles = || (1..outline.len() - 1).map(|i| [first, outline[i], outline[i + 1]]);
+        let wide = triangles().fold([0.0; 3], |sum, [a, b, c]| {
+            add(sum, scaled(cross(sub(b, a), sub(c, a)), 0.5))
+        });
+        let area = length(wide);
+        let normal = scaled(wide, 1.0 / area);
+        let part = |[a, b, c]: [[f64; 3]; 3]| 0.5 * dot(cross(sub(b, a), sub(c, a)), normal);
+        let middle = triangles().fold([0.0; 3], |sum, t| {
+            let third = scaled(add(add(t[0], t[1]), t[2]), part(t) / (3.0 * area));
+            add(sum, third)
+        });
+        let ways = ends.map(|i| sub(middle, bodies[i].position));
+        let long = dot(sub(ways[0], ways[1]), normal).abs();
+        // The integral of (r × n) (r × n)ᵀ for bending, and that of r² for twisting.
+        let mut bend = [[0.0; 3]; 3];
+        let mut twist = 0.0;
+        for t in triangles() {
+            let [a, b, c] = t.map(|p| sub(p, middle));
+            for r in [a, b, c, add(add(a, b), c)] {
+                let lever = cross(r, normal);
+                let share = part(t) / 12.0;
+                twist += share * dot(lever, lever);
+                for (row, x) in bend.iter_mut().zip(lever) {
+                    *row = add(*row, scaled(lever, share * x));
                 }
             }
         }
+        let shear = 0.5 * stuff.young / (1.0 + stuff.poisson);
+        for (row, x) in bend.iter_mut().zip(normal) {
+            *row = scaled(*row, stuff.young / long);
+            *row = add(*row, scaled(normal, shear / long * twist * x));
+        }
+        Self {
+            ends,
+            area,
+            broken: false,
+            load: 0.0,
+            arms: ways,
+            normal,
+            stiffness: [stuff.young, shear].map(|e| e * area / long),
+            bend,
+            flowed: [[0.0; 3]; 2],
+            worked: 0.0,
+            cost: area * stuff.cost(long),
+            apart: false,
+        }
+    }
 
-        // Evaluate bond tension & sideways shear forces and break overloaded bonds.
-        let yield_mult = 1.0 + self.ductility * 1.1;
-        let break_thresh = self.strength * yield_mult;
-        for bond in &mut self.bonds {
-            if !bond.intact {
-                continue;
+    /// Pulls both pieces together for one step. Returns the energy of new surface if it breaks.
+    fn act(&mut self, a: &mut RigidBody, b: &mut RigidBody, stuff: &Stuff, step: f64) -> f64 {
+        let places = [a.to_world(self.arms[0]), b.to_world(self.arms[1])];
+        let way = sub(a.back(sub(places[1], places[0])), self.flowed[0]);
+        // The way is seen from the first piece, so the force acts at the point of the second one. Any
+        // other place would add energy.
+        let place = places[1];
+        let open = dot(way, self.normal);
+        let mut slide = sub(way, scaled(self.normal, open));
+        let mut pull = self.stiffness[0] * open;
+        let mut moment = [0.0; 3];
+        let mut spent = 0.0;
+        if self.broken {
+            // The two sides still can not go through each other.
+            self.apart = dot(slide, slide) > 0.25 * self.area || open * open > self.area;
+            if open > 0.0 || self.apart {
+                return 0.0;
             }
-            let a = &self.shards[bond.a];
-            let b = &self.shards[bond.b];
-            let rest_len = bond.rest[0].hypot(bond.rest[1]).max(1e-5);
-            let rx = bond.rest[0] / rest_len;
-            let ry = bond.rest[1] / rest_len;
-            let tx = -ry;
-            let ty = rx;
-
-            let dx = (b.pos[0] - a.pos[0]) - bond.rest[0];
-            let dy = (b.pos[1] - a.pos[1]) - bond.rest[1];
-            let normal_ext = dx * rx + dy * ry;
-            let shear_ext = (dx * tx + dy * ty).abs();
-            // Mixed-mode von Mises equivalent deformation.
-            let eq = (normal_ext * normal_ext + 3.0 * shear_ext * shear_ext).sqrt();
-            let ratio = eq / break_thresh;
-            bond.stress_ratio = ratio;
-            bond.shear_share = if eq > 1e-6 {
-                (3.0 * shear_ext * shear_ext / (eq * eq)).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-
-            // Ductile plastic yielding shifts the bond rest vector before snapping.
-            if self.ductility > 0.08 && ratio > 0.55 && ratio < 1.0 {
-                let flow = 0.028 * self.ductility;
-                bond.rest[0] += dx * flow;
-                bond.rest[1] += dy * flow;
-                self.shards[bond.a].plastic_strain =
-                    (self.shards[bond.a].plastic_strain + flow * 0.8).min(1.0);
-                self.shards[bond.b].plastic_strain =
-                    (self.shards[bond.b].plastic_strain + flow * 0.8).min(1.0);
+            slide = [0.0; 3];
+        } else {
+            let mut turn = sub(turned(a, b), self.flowed[1]);
+            moment = times(&self.bend, turn);
+            if stuff.yield_stress.is_finite() {
+                pull = self.flow(open, &mut slide, &mut turn, stuff.yield_stress);
+                moment = times(&self.bend, turn);
             }
-
-            let damage =
-                0.5 * (self.shards[bond.a].plastic_strain + self.shards[bond.b].plastic_strain);
-            if ratio >= 1.0 || damage >= 0.45 {
-                bond.intact = false;
-                self.broken_count += 1;
-                // Release small elastic recoil impulse perpendicular/tangential to the snap.
-                let kick = 0.35 * (1.0 - 0.45 * self.ductility);
-                if !self.shards[bond.a].pinned {
-                    self.shards[bond.a].omega -= kick * (dy * rx - dx * ry).signum();
-                }
-                if !self.shards[bond.b].pinned {
-                    self.shards[bond.b].omega += kick * (dy * rx - dx * ry).signum();
-                }
-                continue;
+            let stretch = pull.max(0.0).powi(2) / self.stiffness[0];
+            let shear = self.stiffness[1] * dot(slide, slide);
+            let held = 0.5 * (stretch + shear + dot(turn, moment)) + self.worked;
+            self.load = held / self.cost;
+            if self.load >= 1.0 {
+                (self.broken, self.load) = (true, 0.0);
+                return self.cost;
             }
+            spent = 0.15;
+        }
+        let force = add(scaled(self.normal, pull), scaled(slide, self.stiffness[1]));
+        // A little friction inside, which mostly stops the fastest vibrations.
+        let speed = sub(b.velocity_at(place), a.velocity_at(place));
+        let rub = scaled(speed, spent * step * self.stiffness[0]);
+        let impulse = scaled(add(a.direction(force), rub), step);
+        a.push(place, impulse);
+        b.push(place, scaled(impulse, -1.0));
+        let twist = scaled(a.direction(moment), step);
+        a.twist(twist);
+        b.twist(scaled(twist, -1.0));
+        0.0
+    }
 
-            let fx = dx * stiffness;
-            let fy = dy * stiffness;
-            if !self.shards[bond.a].pinned {
-                self.shards[bond.a].vel[0] += fx * dt;
-                self.shards[bond.a].vel[1] += fy * dt;
-            }
-            if !self.shards[bond.b].pinned {
-                self.shards[bond.b].vel[0] -= fx * dt;
-                self.shards[bond.b].vel[1] -= fy * dt;
+    /// Lets the metal flow until the stress is at the limit, and returns the pull that is left.
+    fn flow(&mut self, open: f64, slide: &mut [f64; 3], turn: &mut [f64; 3], limit: f64) -> f64 {
+        let [hard, soft] = self.stiffness;
+        let mut pull = hard * open;
+        let size = (pull * pull + 3.0 * soft * soft * dot(*slide, *slide)).sqrt();
+        if size > limit * self.area {
+            let keep = limit * self.area / size;
+            let stored = 0.5 * (pull * open + soft * dot(*slide, *slide));
+            self.worked += (1.0 - keep * keep) * stored;
+            let whole = add(scaled(self.normal, open), *slide);
+            self.flowed[0] = add(self.flowed[0], scaled(whole, 1.0 - keep));
+            pull *= keep;
+            *slide = scaled(*slide, keep);
+        }
+        let moment = times(&self.bend, *turn);
+        let (angle, size) = (length(*turn), length(moment));
+        if angle > 0.0 {
+            // For a bend, the stiffness is E I / length, and the height of the side is √(12 I / area).
+            let height = (12.0 * size / angle / (hard / self.area) / self.area).sqrt();
+            let most = 0.25 * limit * self.area * height;
+            if size > most {
+                let keep = most / size;
+                self.worked += 0.5 * (1.0 - keep * keep) * dot(*turn, moment);
+                self.flowed[1] = add(self.flowed[1], scaled(*turn, 1.0 - keep));
+                *turn = scaled(*turn, keep);
             }
         }
+        pull
+    }
 
-        // Integrate shard motion + floor bounce.
-        for s in &mut self.shards {
-            if s.pinned {
-                s.vel = [0.0, 0.0];
-                continue;
-            }
-            s.vel[1] += gravity * 0.45 * dt;
-            s.vel[0] *= 0.988;
-            s.vel[1] *= 0.988;
-            s.omega *= 0.97;
-            s.pos[0] += s.vel[0] * dt;
-            s.pos[1] += s.vel[1] * dt;
-            s.angle = (s.angle + s.omega * dt).rem_euclid(2.0 * PI);
-            if s.pos[1] < 0.05 {
-                s.pos[1] = 0.05;
-                s.vel[1] = s.vel[1].abs() * 0.25;
-                s.vel[0] *= 0.85;
+    fn energy(&self, bodies: &[RigidBody]) -> f64 {
+        if self.broken {
+            return 0.0;
+        }
+        let [a, b] = self.ends.map(|i| &bodies[i]);
+        let way = sub(b.to_world(self.arms[1]), a.to_world(self.arms[0]));
+        let way = sub(a.back(way), self.flowed[0]);
+        let open = dot(way, self.normal);
+        let turn = sub(turned(a, b), self.flowed[1]);
+        let [hard, soft] = self.stiffness;
+        0.5 * (hard * open * open
+            + soft * (dot(way, way) - open * open)
+            + dot(turn, times(&self.bend, turn)))
+    }
+}
+
+/// How a piece is held from outside: a speed for each direction, or `None` where it is free.
+pub type Grip = [Option<f64>; 3];
+
+/// A body out of pieces.
+#[derive(Debug, Clone)]
+pub struct Solid {
+    /// The shapes of the pieces. Their points are seen from the center of the piece.
+    pub shapes: Vec<Piece>,
+    /// Where the pieces are, and how they move.
+    pub bodies: Vec<RigidBody>,
+    /// What joins them.
+    pub bonds: Vec<Bond>,
+    /// What all of it is made of.
+    pub stuff: Stuff,
+    /// Pieces that are held.
+    pub grips: Vec<Option<Grip>>,
+    /// The force that each grip needs, in newtons.
+    pub reactions: Vec<[f64; 3]>,
+    /// The pieces and the bonds that take part in a step.
+    awake: [Vec<usize>; 2],
+    longest_step: f64,
+    cracks: f64,
+}
+
+impl Solid {
+    /// Glues pieces together at all sides that they share.
+    #[must_use]
+    pub fn new(mut shapes: Vec<Piece>, stuff: Stuff) -> Self {
+        let bodies: Vec<_> = shapes.iter().map(|s| s.body(stuff.density)).collect();
+        let mut bonds = Vec::new();
+        for (i, shape) in shapes.iter().enumerate() {
+            for side in &shape.sides {
+                if let Some(other) = side.behind.filter(|&other| other > i) {
+                    let outline = shape.outline(side);
+                    bonds.push(Bond::new([i, other], &outline, &bodies, &stuff));
+                }
             }
         }
+        for (shape, body) in shapes.iter_mut().zip(&bodies) {
+            for p in &mut shape.points {
+                *p = body.to_local(*p);
+            }
+        }
+        let mut stiffness = vec![0.0; bodies.len()];
+        for bond in &bonds {
+            for i in bond.ends {
+                stiffness[i] += bond.stiffness[0] / bodies[i].mass();
+            }
+        }
+        let fastest = stiffness.iter().fold(1.0, |a: f64, &b| a.max(b)).sqrt();
+        Self {
+            grips: vec![None; bodies.len()],
+            reactions: vec![[0.0; 3]; bodies.len()],
+            awake: [(0..bodies.len()).collect(), (0..bonds.len()).collect()],
+            shapes,
+            bodies,
+            bonds,
+            stuff,
+            longest_step: 0.35 / fastest,
+            cracks: 0.0,
+        }
+    }
+
+    /// The longest step in seconds that is stable.
+    #[must_use]
+    pub fn longest_step(&self) -> f64 {
+        self.longest_step
+    }
+
+    /// From now on, only these pieces move in a [`small_step`](Self::small_step).
+    pub fn wake(&mut self, pieces: Vec<usize>) {
+        let mut awake = vec![false; self.bodies.len()];
+        for &i in &pieces {
+            awake[i] = true;
+        }
+        let near = |b: &Bond| !b.apart && b.ends.iter().all(|&i| awake[i]);
+        let bonds = (0..self.bonds.len()).filter(|&k| near(&self.bonds[k]));
+        self.awake = [Vec::new(), bonds.collect()];
+        self.awake[0] = pieces;
+    }
+
+    /// One step. `load` may push the bodies from outside before they move.
+    pub fn small_step(&mut self, step: f64, load: impl FnOnce(&[Piece], &mut [RigidBody])) {
+        for &k in &self.awake[1] {
+            let bond = &mut self.bonds[k];
+            if bond.apart {
+                continue;
+            }
+            let [i, j] = bond.ends;
+            let (low, high) = self.bodies.split_at_mut(j);
+            self.cracks += bond.act(&mut low[i], &mut high[0], &self.stuff, step);
+        }
+        load(&self.shapes, &mut self.bodies);
+        for &i in &self.awake[0] {
+            let body = &mut self.bodies[i];
+            if let Some(grip) = &self.grips[i] {
+                let before = body.velocity;
+                for (v, held) in body.velocity.iter_mut().zip(grip) {
+                    *v = held.unwrap_or(*v);
+                }
+                self.reactions[i] = scaled(sub(body.velocity, before), body.mass() / step);
+                if grip.iter().all(Option::is_some) {
+                    body.spin = [0.0; 3];
+                }
+            }
+            body.advance(step);
+        }
+    }
+
+    /// The number of broken bonds.
+    #[must_use]
+    pub fn broken(&self) -> usize {
+        self.bonds.iter().filter(|b| b.broken).count()
+    }
+
+    /// The energy that went into new surfaces and into metal that has flowed, in joules.
+    #[must_use]
+    pub fn crack_energy(&self) -> f64 {
+        let flowing = self.bonds.iter().filter(|b| !b.broken).map(|b| b.worked);
+        self.cracks + flowing.sum::<f64>()
+    }
+
+    /// The energy that waits in the bonds, in joules.
+    #[must_use]
+    pub fn elastic_energy(&self) -> f64 {
+        self.bonds.iter().map(|b| b.energy(&self.bodies)).sum()
+    }
+
+    /// The energy of the motion of all pieces that nobody holds, in joules.
+    #[must_use]
+    pub fn motion(&self) -> f64 {
+        let free = self.bodies.iter().zip(&self.grips);
+        free.filter(|(_, grip)| grip.is_none())
+            .map(|(b, _)| b.energy())
+            .sum()
+    }
+
+    /// For each piece, the number of the part that it belongs to: pieces with a way over bonds that hold.
+    #[must_use]
+    pub fn parts(&self) -> Vec<usize> {
+        let mut part: Vec<usize> = (0..self.bodies.len()).collect();
+        fn root(part: &mut [usize], mut i: usize) -> usize {
+            while part[i] != i {
+                part[i] = part[part[i]];
+                i = part[i];
+            }
+            i
+        }
+        for bond in self.bonds.iter().filter(|b| !b.broken) {
+            let [a, b] = bond.ends.map(|i| root(&mut part, i));
+            part[a.max(b)] = a.min(b);
+        }
+        let mut names = vec![usize::MAX; part.len()];
+        let mut count = 0;
+        (0..part.len())
+            .map(|i| {
+                let i = root(&mut part, i);
+                if names[i] == usize::MAX {
+                    names[i] = count;
+                    count += 1;
+                }
+                names[i]
+            })
+            .collect()
     }
 }

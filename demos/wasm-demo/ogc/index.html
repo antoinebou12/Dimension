@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Physics: Contact without crossing</title>
-  <meta name="description" content="Offset geometric contact in 2D: threads and rings in a box that never cross, because each point stays in a circle that is safe.">
+  <meta name="description" content="Offset geometric contact in 3D and in 2D: a towel that is wrung and never goes through itself, because each point stays in a ball that is safe.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -15,47 +15,75 @@
 </head>
 <body>
   <h1>Physics: Contact without crossing</h1>
-  <p class="subtitle">How do you shake a box of threads without a single knot? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">How do you wring a towel without a single thread going through another one? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">A box of threads</div>
-    <h2><span class="badge">1</span> Shake it as hard as you like</h2>
-    <p>Threads and rings are hard for a simulation, because they have no inside. If a ball is stuck in a wall, the program can push it back out. If a thread has jumped over another one, both sides look the same, and nobody knows that something went wrong. So it must never happen.</p>
-    <p>Shake the box, or pull a thread hard against the pegs. The number of crossings stays at zero. Now switch to “Only the push” and shake again. The zones around the threads still push, but a fast thread jumps right over them. Once crossed, the threads stay crossed.</p>
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">1</span> Wring the towel</h2>
+    <p>Two hands turn a towel three times, until it lies on itself in many layers. Cloth is hard for a simulation, because it has no inside. If a ball is stuck in a wall, the program can push it back out. If one layer has jumped over another one, both sides look the same, and nobody knows that something went wrong. So it must never happen.</p>
+    <p>Pull on the towel, or shake it. The number of crossings stays at zero. Then switch to “Only the push”. The layers still push each other, but a fast one jumps right through, and red dots mark the places.</p>
+    <div class="demo" data-demo="ogc-3d"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In 2D</div>
+    <h2><span class="badge">2</span> A circle for each point</h2>
+    <p>With threads in a flat box, you can see how it works. Each point has a circle, and it must not leave this circle before the program measures all distances again. In the open, the circles are large and blue. Between two threads, they get small and orange. Slow down the time to watch them.</p>
+    <p>The gray band around each thread is its <dfn>zone</dfn>. Where two bands overlap, the threads push each other apart. The bands alone are not enough, as “Only the push” shows.</p>
     <div class="demo" data-demo="ogc"></div>
   </section>
 
   <section class="section graph-section">
     <div class="section-title">Who has to wait</div>
-    <h2><span class="badge">2</span> One limit for all, or one for each</h2>
+    <h2><span class="badge">3</span> One limit for all, or one for each</h2>
     <p>There is an older way to prevent all crossings: find the first collision anywhere with <a href="../ccd/">continuous collision detection</a>, and stop everybody shortly before it. That is safe, but one tight spot slows down the whole world. With circles, only the points at the tight spot have to wait. Switch between the two and look at the upper thread.</p>
     <div class="demo" data-demo="ogc-limits"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> Less than half of the gap</h2>
-    <p>The program measures the distance <var>d</var> from each point to the closest piece of another thread, and also from each piece to the closest point. Then each point gets a circle with the radius</p>
-    <div class="formulas">
-      <div class="formula"><var>r</var> = 0.45 <var>d</var></div>
+    <h2><span class="badge">4</span> Less than half of the gap</h2>
+    <p>This is one step of time. The circles are balls in 3D, and everything else is the same.</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>measure the distance of all pairs that are close</code><span>in 3D, each pair keeps its direction until the next time</span></li>
+      <li style="--in: 0"><code><b>for each</b> point: r = 0.45 · its smallest distance</code><span>its circle, around the place where it is now</span></li>
+      <li style="--in: 0"><code>move each point to where it would fly without forces</code><span>but not out of its circle</span></li>
+      <li style="--in: 0"><code><b>repeat</b> a few times</code><span>4 rounds in 3D, but two such steps for each picture</span></li>
+      <li style="--in: 1"><code><b>if</b> more than 1 % of the points are at the edge of their circle</code><span></span></li>
+      <li style="--in: 2"><code>measure again, and give everybody a new circle</code><span>now they can go on</span></li>
+      <li style="--in: 1"><code><b>for each</b> point, one after the other</code><span></span></li>
+      <li style="--in: 2"><code>add up its forces: threads, push of the zones, friction, weight</code><span>all other points hold still</span></li>
+      <li style="--in: 2"><code>move it to where these forces are in balance</code><span>a small system of 3 equations</span></li>
+      <li style="--in: 2"><code><b>if</b> it is outside of its circle, put it on the edge</code><span></span></li>
+      <li style="--in: 0"><code>speed = way of this step / time</code><span></span></li>
+    </ol>
+
+    <h3>Why nothing can cross</h3>
+    <div class="formulas explained">
+      <div class="formula"><var>r</var> = 0.45 <var>d</var></div><div>the circle of a point, where <var>d</var> is its distance to the closest thing that is not next to it in the cloth</div>
+      <div class="formula">0.45 <var>d</var> + 0.45 <var>d</var> = 0.9 <var>d</var> &lt; <var>d</var></div><div>two things that come straight toward each other. Both stop before they meet, no matter how strong the forces are</div>
     </div>
-    <p>No point may leave its circle. Say a point and a piece of thread come straight toward each other. Both go at most 0.45 <var>d</var>, together 0.9 <var>d</var>, and that is less than the gap. So they cannot cross, no matter how strong the forces are. When points reach the edge of their circles, the program measures again, and everybody gets a new circle. Inside of the circles, the points move as in <a href="../vbd/">vertex block descent</a>.</p>
+    <p>In the plane, a thread can only cross another one if a point goes through a line. In space, two surfaces can meet in two ways: a corner of one triangle comes to the face of another one, or two edges come to each other. So the program measures both kinds of pairs, and the smallest distance of all of them counts.</p>
     <p>Points far from everything get a circle of a fixed size and not a larger one. The program only remembers pairs that are close to each other, and with this limit no other pair can meet before the next measuring.</p>
 
     <h3>The push</h3>
-    <p>The circles prevent crossings, but nothing in them keeps threads apart. For that, each thread has a zone around it. A point in the zone of another thread gets pushed straight away from it. The push starts softly, like a spring. Close to the thread it grows without end, so that no weight can press two threads together.</p>
-    <p>The direction of the push matters at corners, where a point is close to two pieces of the same thread. If both pushed, the corner would be twice as hard as the rest. So only one of them pushes. The paper calls the zone of each piece its <dfn>offset geometry</dfn>, and it builds the zones so that they do not overlap.</p>
+    <p>The circles prevent crossings, but nothing in them keeps things apart. For that, everything has a zone around it with the width <var>w</var>. The push starts softly at its border, like a spring with the stiffness <var>k</var>. From half of the width on, it grows without end, so that no weight can press two layers together.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>F</var> = <var>k</var> (<var>w</var> − <var>d</var>)</div><div>in the outer half of the zone</div>
+      <div class="formula"><var>F</var> = <var>k w</var>² / (4 <var>d</var>)</div><div>in the inner half. Both have the same value and the same slope at <var>d</var> = <var>w</var> / 2, so nothing jumps</div>
+    </div>
+    <p>At a corner, a point is close to several triangles at once. If all of them pushed, the corner would be many times as hard as the rest. So only one of them pushes, and only if the point is really beside this corner. The paper calls the zone of each piece its <dfn>offset geometry</dfn>, and it builds the zones so that they do not overlap.</p>
 
-    <h3>Why penetration stays mathematically zero</h3>
-    <p>Two ingredients cooperate inside every substep. First, the <strong>logarithmic contact barrier</strong> <code>B(d) = -(d - d_hat)^2 ln(d / d_hat)</code> stays zero beyond the offset zone <code>d_hat</code> and shoots toward infinity as the gap <code>d</code> approaches 0, so energy minimization can never push two surfaces together. Second, the <strong>per-vertex safe ball</strong> <code>r_i = 0.45 d_min</code> guarantees that even if two vertices move straight toward each other at their full step limit, the sum <code>0.45 d + 0.45 d = 0.90 d</code> leaves at least 10% of the gap open. Unlike global CCD, only vertices near a tight spot slow down while the rest of the cloth moves freely.</p>
+    <h3>Checked by something else</h3>
+    <p>The number of crossings does not come from the distances. A separate function takes each edge and each triangle, and compares the volumes of small pyramids between their corners. The signs of these volumes tell if the edge goes through. In the tests, the sheets fly around with up to 100 000 m/s, and the count stays at zero.</p>
 
     <h3>What is left out</h3>
-    <p>This demo lives in the plane and has no friction. The paper does the same with cloth and yarn in 3D, where edges can also cross edges, on a graphics card. If a move leaves its circle, this program stops the point at the rim. A real scene with thousands of threads would not measure every point against every thread, but look for neighbors with a <a href="../bvh/">tree of boxes</a> first.</p>
+    <p>The threads in 2D have no friction. The cloth in 3D has it, but only a simple kind that brakes sliding and never really sticks. The balls go around a point in all directions, so they also stop a harmless move along a surface. Each step ends after a fixed number of rounds. The balls keep it safe at any time, but fast cloth stretches more than real cotton. The paper runs on a graphics card, where many points move at the same time. This page moves them one after the other, so its cloth only has 500 to 700 triangles.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::ogc</code> with <code>Threads</code>, <code>push</code> and <code>closest</code></p>
+    <p><code>algorithms::mechanics::ogc_3d</code> with <code>Sheets</code> for the cloth and <code>crossing</code> for the check, and <code>mechanics::ogc</code> with <code>Threads</code> and <code>push</code>. The points move as in <a href="../vbd/">vertex block descent</a>.</p>
     <ul class="sources">
       <li>A. H. Chen, J. Hsu, Z. Liu, M. Macklin, Y. Yang and C. Yuksel, <a href="https://doi.org/10.1145/3731205">Offset Geometric Contact</a>, 2025, with <a href="https://graphics.cs.utah.edu/research/projects/ogc/">videos</a></li>
       <li>M. Li and others, <a href="https://doi.org/10.1145/3386569.3392425">Incremental Potential Contact</a>, 2020, about one limit for all</li>

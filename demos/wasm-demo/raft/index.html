@@ -44,8 +44,12 @@ entries from the leader:
   otherwise: ask for older
 my entry is on 3 of 5:
   commit it</pre>
+    <p>So each computer has one of three roles. The boxes light up for the roles that exist in the demo right now:</p>
+    <div class="demo" data-demo="raft-states"></div>
     <p>Each computer has one vote in each term, so there can only be one leader in a term. A committed entry is on three computers. A new leader needs three votes, and at least one of them comes from a computer that has the entry. This one refuses a candidate with an older log. So every new leader has all committed entries.</p>
     <p>All computers wait for a random time between 150 and 300 milliseconds. So mostly one clock runs out first, and its computer wins before the others start. If two start at once, they may split the votes, and nobody wins. Then the next clock starts a new term.</p>
+    <p>Most of the time, there is a leader, and all goes this way:</p>
+    <div class="demo" data-demo="raft-entry"></div>
     <p>A small detail is important: a leader only counts copies of entries from its own term. Older entries get committed together with the first new one. Without this rule, a committed entry could disappear after several failures. The paper shows an example in its figure 8.</p>
     <h3>What is missing here</h3>
     <p>The logs grow forever. A real system stores a <dfn>snapshot</dfn> of the result from time to time and cuts the log. The number of computers is fixed too, while the paper also explains how to add and remove some. And Raft only helps against computers that stop, not against computers that lie. This is a simulation, but the state of each computer is a pure state machine: it gets a message and returns messages. So the same code could run on a real network.</p>

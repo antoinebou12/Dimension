@@ -13,7 +13,12 @@ pub mod input_constants {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+mod clock;
+#[cfg(not(target_arch = "wasm32"))]
 mod native;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use clock::FrameClock;
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "sdl3"))]
 mod sdl3;

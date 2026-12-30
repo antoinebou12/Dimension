@@ -198,7 +198,7 @@ pub fn pick_entity(
                     vertices[i1].position[2],
                 ];
                 if let Some(t) = ray_segment(&origin_model_arr, &dir_model_arr, &a, &b) {
-                    let is_better = best_t.map_or(true, |best| t < best);
+                    let is_better = best_t.is_none_or(|best| t < best);
                     if is_better {
                         best_t = Some(t);
                         best_entity = Some(id);
@@ -233,7 +233,7 @@ pub fn pick_entity(
                 ];
                 if let Some(t) = ray_triangle(&origin_model_arr, &dir_model_arr, &v0, &v1, &v2) {
                     if t > 1e-5 {
-                        let is_better = best_t.map_or(true, |best| t < best);
+                        let is_better = best_t.is_none_or(|best| t < best);
                         if is_better {
                             best_t = Some(t);
                             best_entity = Some(id);

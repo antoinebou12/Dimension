@@ -4,13 +4,14 @@
 //! some parts appear again and again. [`huffman`] takes out the first kind, [`lz77`] the second
 //! one, and [`run_length`] only the simplest repetition, a byte many times in a row. ZIP files and
 //! PNG images use LZ77 first and then Huffman codes, because what is left after the one still has
-//! waste for the other.
+//! waste for the other. [`deflate`] writes and reads exactly this format.
 //!
 //! No method can make every file smaller. There are fewer short files than long ones, so two files
 //! would have to become the same one. The methods here make random bytes a bit longer.
 //!
 //! The decoders take any bytes: damaged data gives an error or a wrong text, but no panic, and
-//! never more than 86 bytes for each byte of the input. To notice every damage, add a checksum.
+//! never more than 86 bytes for each byte of the input. For [`deflate`], you set the limit. To notice
+//! every damage, add a checksum.
 //!
 //! # Examples
 //!
@@ -26,7 +27,9 @@
 //! # Ok::<(), algorithms::structures::compression::DecodeError>(())
 //! ```
 
+pub mod deflate;
 pub mod huffman;
+mod inflate;
 pub mod lz77;
 pub mod run_length;
 
@@ -41,6 +44,12 @@ pub enum DecodeError {
     BadCode,
     /// A copy starts before the first byte.
     BadCopy,
+    /// A block or a header is of an unknown kind.
+    BadBlock,
+    /// There is more data than the caller allows.
+    TooLong,
+    /// The data does not fit its checksum.
+    WrongChecksum,
 }
 
 impl fmt::Display for DecodeError {
@@ -49,6 +58,9 @@ impl fmt::Display for DecodeError {
             Self::TooShort => "the data ends too early",
             Self::BadCode => "the data has an unknown code",
             Self::BadCopy => "a copy starts before the first byte",
+            Self::BadBlock => "the data has an unknown kind of block",
+            Self::TooLong => "there is more data than expected",
+            Self::WrongChecksum => "the checksum is wrong",
         })
     }
 }

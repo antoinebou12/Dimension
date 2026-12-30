@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Rigid bodies: Contact reduction</title>
-  <meta name="description" content="Bullet, PhysX and Jolt 4-point persistent manifold reduction: keep the deepest, farthest, max-triangle and max-quad support points.">
+  <meta name="description" content="Keep four of many contacts: the deepest, the farthest, and the two that add the most area. Live in 2D and 3D, with run times.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -15,39 +15,73 @@
 </head>
 <body>
   <h1>Rigid bodies: Contact reduction</h1>
-  <p class="subtitle">Why do physics engines solve 4 contacts instead of 40? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">A drum that stands on the floor touches it in many points. Four of them are enough to hold it. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Persistent manifold</div>
-    <h2><span class="badge">1</span> Four points that hold up a resting body</h2>
-    <p>Solving dozens of redundant contacts inside one flat patch wastes CPU and introduces jitter. Instead, engines greedily select 4 points that maximize the support polygon area: <strong>P0</strong> deepest penetration, <strong>P1</strong> farthest from P0, <strong>P2</strong> largest triangle area, and <strong>P3</strong> largest quadrilateral area.</p>
-    <p>Click or drag anywhere on the patch to move the center of mass and check whether the reduced 4-point quad still supports the load without tipping.</p>
+    <div class="section-title">Four of many</div>
+    <h2><span class="badge">1</span> A plate falls on a floor of glass</h2>
+    <p>The computer sees a round plate as a flat shape with corners. When it lies on the floor, each corner is a <dfn>contact</dfn>: a place where the floor pushes. The part of the program that finds all pushes, the <dfn>solver</dfn>, goes through the contacts again and again, so each one costs time. But a table with four legs does not wobble more than one with sixteen. The program therefore keeps four contacts, and they are chosen in four steps. The plate below really falls, and the contacts are the ones of this moment.</p>
     <div class="demo" data-demo="contact-reduction"></div>
   </section>
 
-  <section class="section graph-section">
-    <div class="section-title">Live comparison</div>
-    <h2><span class="badge">2</span> Raw contacts vs 4-point reduced simulation</h2>
-    <p>Both halves run the exact same rigid-body physics and receive the exact same gravity and nudges. The left side sends every raw contact row into the solver; the right side runs <code>reduce_manifold_4</code> every step and keeps at most 4 support points per contact face.</p>
-    <div class="demo" data-demo="contact-reduction-sim"></div>
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Deepest, farthest, and two for the area</h2>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>A = the deepest contact</code><span>here the plate sinks in the most</span></li>
+      <li style="--in: 0"><code>B = the contact farthest from A</code><span>the longest line to stand on</span></li>
+      <li style="--in: 0"><code>C = the contact with the largest triangle A B C</code><span>on any side of the line</span></li>
+      <li style="--in: 0"><code>D = the contact that adds the most area to it</code><span>outside of one of the three edges</span></li>
+    </ol>
+    <p>All contacts are first moved to the plane across their normal, so the areas are flat. The area of a triangle comes from a cross product:</p>
+    <div class="formulas explained">
+      <div class="formula">area(A, B, P) = ½ · |(B − A) × (P − A)|</div><div>for each contact P, so each step looks at each contact once</div>
+      <div class="formula">Σ push · 1/time = weight</div><div>all pushes together still carry the plate. Compare both numbers below the picture</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>How much area is left</h3>
+        <p>The best four corners of a circle are a square. It has 2/π, or 64 % of the area of the circle. So a plate with many corners keeps at most 64 %, a plate with 16 corners at most 65 %, and a box keeps everything.</p>
+      </div>
+      <div>
+        <h3>Why the deepest one stays</h3>
+        <p>Area alone would keep contacts at the rim. If the plate leans on something in its middle, the deepest contact is there. Without it, the plate would sink in, and jump out in the next step.</p>
+      </div>
+      <div>
+        <h3>Not a new choice each time</h3>
+        <p>On a flat floor, all contacts are nearly as deep. Tiny errors would change the choice in each step, and each change shakes the plate a bit. So the four contacts stay until four others are clearly better.</p>
+      </div>
+    </div>
   </section>
 
-  <section class="section">
-    <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> Greedy 4-step selection</h2>
-    <div class="formulas explained">
-      <div><code>P0 = argmax(depth)</code></div><div>always preserve the deepest overlapping point to stop sinking</div>
-      <div><code>P1 = argmax(|p - P0|^2)</code></div><div>maximize lever arm across the contact patch</div>
-      <div><code>P2 = argmax(|(P1 - P0) x (p - P0)|)</code></div><div>maximize signed triangle area for tipping stability</div>
-      <div><code>P3 = argmax(area(hull(P0, P1, P2, p)))</code></div><div>complete the largest possible 4-point support quad</div>
+  <section class="section graph-section">
+    <div class="section-title">Side by side</div>
+    <h2><span class="badge">3</span> Does a pile stand as well on four?</h2>
+    <p>Both piles are the same and follow the same rules. The only difference is what the solver gets: on the left all contacts, on the right four for each pair of bodies. Throw balls at them, and compare the time.</p>
+    <div class="demo" data-demo="contact-reduction-pile"></div>
+    <div class="columns">
+      <div>
+        <h3>What the solver does</h3>
+        <p>It takes one contact after the other. If both surfaces run into each other there, it adds a push, but it never pulls. That disturbs the contacts from before. So it divides the step into small parts, and goes through all contacts in each part.</p>
+      </div>
+      <div>
+        <h3>A good start, there and back</h3>
+        <p>A tower at rest needs the same pushes in each step, so each contact starts with the force from the step before. In each part, the solver goes through the contacts and then back. Without the way back, a push goes around the rim of a drum again and again, and the drum wobbles like a coin on a table.</p>
+      </div>
+      <div>
+        <h3>What is left out</h3>
+        <p>The search for contacts compares all pairs of bodies, which is too slow for thousands of them. See <a href="../bvh/">bounding volumes</a> for a better way. A very fast body can also fly through a thin one between two steps.</p>
+      </div>
     </div>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::manifolds::reduce_manifold_4</code> and <code>reduction_preset</code>. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::mechanics::manifolds::four</code> chooses, and <code>algorithms::mechanics::pile</code> is the simulation with <code>Keep::All</code> and <code>Keep::Four</code>. One test compares both towers after five seconds, and another one checks with 2000 random clouds that the deepest contact always stays. If a body stands on many small things, first put its contacts together: see <a href="../contact-clustering/">Contact patches</a>. Bodies that do not move need no contacts at all: see <a href="../islands/">Simulation islands</a>.</p>
     <ul class="sources">
-      <li>E. Coumans, <a href="https://pybullet.org/Bullet/phpBB3/index.php">Bullet Physics persistent contact manifold reduction</a></li>
+      <li>E. Coumans, <a href="https://bulletphysics.org">Contact generation</a>, Game Developers Conference, 2010</li>
+      <li>E. Catto, <a href="https://box2d.org/publications/">Iterative dynamics with temporal coherence</a>, 2005</li>
+      <li>M. Macklin and others, <a href="https://doi.org/10.1145/3309486.3340247">Small steps in physics simulation</a>, 2019</li>
     </ul>
   </section>
 

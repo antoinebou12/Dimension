@@ -23,10 +23,8 @@ pub fn mesh_around(half: [f32; 3], cell: f32, field: impl Fn([f32; 3]) -> f32) -
     isosurface(&bounds, half.map(|h| (2.0 * h / cell) as usize), field)
 }
 
-/// A duck that looks along X and is about 2.75 long. `cells` is the number of cells along its
-/// length, from 4 to 96.
-#[must_use]
-pub fn duck(cells: usize) -> TriMesh {
+/// The field of a [`duck`].
+pub fn duck_field() -> impl Fn([f32; 3]) -> f32 {
     let ball = |center, radii| Ellipsoid { center, radii };
     let body = ball([-0.1, -0.05, 0.0], [1.0, 0.58, 0.68]);
     let tail = Capsule::new([-0.85, 0.15, 0.0], [-1.2, 0.5, 0.0], 0.13);
@@ -37,11 +35,18 @@ pub fn duck(cells: usize) -> TriMesh {
     let trunk = smooth_union(smooth_union(body, tail, 0.35), neck, 0.3);
     let bird = smooth_union(smooth_union(trunk, head, 0.12), beak, 0.08);
     let bird = smooth_union(smooth_union(bird, wing(1.0), 0.05), wing(-1.0), 0.05);
+    move |p| bird.distance(p)
+}
+
+/// A duck that looks along X and is about 2.75 long. `cells` is the number of cells along its
+/// length, from 4 to 96.
+#[must_use]
+pub fn duck(cells: usize) -> TriMesh {
     let step = 3.0 / cells.clamp(4, 96) as f32;
     let count = [3.0_f32, 2.2, 1.8].map(|size| (size / step).ceil() as usize);
     let min = [-1.5, -0.75, -0.5 * count[2] as f32 * step];
     let max = std::array::from_fn(|k| min[k] + count[k] as f32 * step);
-    isosurface(&Aabb::new(min, max), count, |p| bird.distance(p))
+    isosurface(&Aabb::new(min, max), count, duck_field())
 }
 
 /// The field of a mug that becomes a ring while `t` goes from 0 to 1.

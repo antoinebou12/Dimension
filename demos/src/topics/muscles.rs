@@ -1,7 +1,9 @@
 //! Bindings of `algorithms::mechanics::muscle` for the page about muscles.
 
 use algorithms::mechanics::muscle::arm::{Arm, LIMITS, joints, muscles};
+use algorithms::mechanics::muscle::elbow::{self, Cord, Elbow, Nerves, Shape};
 use algorithms::mechanics::muscle::flesh::Flesh;
+use algorithms::mechanics::muscle::tendon::Unit;
 use algorithms::mechanics::muscle::{by_length, by_speed, excite, passive};
 use wasm_bindgen::prelude::*;
 
@@ -245,4 +247,194 @@ impl MuscleFlesh {
             self.flesh.volume(),
         ]
     }
+}
+
+/// An elbow in space with a biceps and a triceps, and the bodies of both.
+///
+/// In all lists, the biceps comes first. All places are in space, with the shoulder at the origin.
+#[wasm_bindgen]
+pub struct MuscleElbow {
+    arm: Elbow,
+    shape: Shape,
+}
+
+#[wasm_bindgen]
+impl MuscleElbow {
+    /// An arm that hangs down.
+    #[wasm_bindgen(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> MuscleElbow {
+        let arm = Elbow::new();
+        Self {
+            shape: Shape::new(&arm),
+            arm,
+        }
+    }
+
+    /// Weight in the hand in kilograms, and the angle between the upper arm and straight down.
+    pub fn set(&mut self, load: f64, shoulder: f64) -> Result<(), String> {
+        self.arm.load = check("the weight", load, 0.0..=60.0)?;
+        self.arm.shoulder = check("the angle of the shoulder", shoulder, -1.0..=3.2)?;
+        Ok(())
+    }
+
+    /// Brings the elbow to an angle and holds it there. Both muscles stay active by `tension`.
+    pub fn hold(&mut self, angle: f64, tension: f64) -> Result<(), String> {
+        let [low, high] = elbow::LIMITS;
+        self.arm.nerves = Nerves::Hold {
+            angle: check("the angle of the elbow", angle, low..=high)?,
+            tension: check("the tension", tension, 0.0..=1.0)?,
+        };
+        Ok(())
+    }
+
+    /// Sends these signals to both muscles, from 0 to 1.
+    pub fn excite(&mut self, biceps: f64, triceps: f64) -> Result<(), String> {
+        self.arm.nerves = Nerves::Signals([
+            check("the signal", biceps, 0.0..=1.0)?,
+            check("the signal", triceps, 0.0..=1.0)?,
+        ]);
+        Ok(())
+    }
+
+    /// Pushes the hand across the forearm with this force in newtons, until the next call.
+    pub fn push(&mut self, force: f64) -> Result<(), String> {
+        self.arm.push = check("the push", force, -500.0..=500.0)?;
+        Ok(())
+    }
+
+    /// Moves the arm and the bodies of the muscles by up to a tenth of a second.
+    pub fn advance(&mut self, time: f64) {
+        if time > 0.0 {
+            self.arm.advance(time.min(0.1));
+            self.shape.follow(&self.arm, time.min(0.1));
+        }
+    }
+
+    /// From the frame of the upper arm to space.
+    fn turned(&self, place: [f64; 3]) -> [f64; 3] {
+        let (sin, cos) = self.arm.shoulder.sin_cos();
+        let [x, y, z] = place;
+        [cos * x - sin * y, sin * x + cos * y, z]
+    }
+
+    /// Places of the elbow and the hand, three numbers each.
+    pub fn joints(&self) -> Vec<f64> {
+        let hand = elbow::hand(self.arm.angle);
+        let both = [[0.0, -elbow::UPPER, 0.0], hand].map(|p| self.turned(p));
+        both.as_flattened().to_vec()
+    }
+
+    /// The line of a muscle with its tendons, three numbers for each point.
+    pub fn cord(&self, muscle: usize) -> Vec<f64> {
+        let cord = Cord::new(muscle.min(1), self.arm.angle);
+        cord.points
+            .into_iter()
+            .flat_map(|p| self.turned(p))
+            .collect()
+    }
+
+    /// The angle of the elbow in radians.
+    pub fn angle(&self) -> f64 {
+        self.arm.angle
+    }
+
+    /// What there is to know about a muscle: signal, activation, length of the fibers compared to the
+    /// best one, their speed compared to the fastest one, force in newtons, moment arm in meters, and
+    /// how much longer its tendon is, as a part of its length.
+    pub fn state(&self, muscle: usize) -> Vec<f64> {
+        let m = muscle.min(1);
+        let (unit, cord) = (&self.arm.units[m], Cord::new(m, self.arm.angle));
+        vec![
+            self.arm.signals()[m],
+            unit.activation,
+            unit.stretch(),
+            unit.speed,
+            unit.force(cord.length),
+            cord.moment_arm,
+            unit.strain(cord.length).max(0.0),
+        ]
+    }
+
+    /// The torque in newton meters that is needed against gravity.
+    pub fn needed(&self) -> f64 {
+        self.arm.needed()
+    }
+
+    /// Moment arms of a muscle in meters, for angles evenly from straight to bent.
+    #[wasm_bindgen(js_name = momentArms)]
+    pub fn moment_arms(&self, muscle: usize, count: usize) -> Result<Vec<f64>, String> {
+        check("the number of points", count as f64, 2.0..=1000.0)?;
+        let [low, high] = elbow::LIMITS;
+        let angle = |i: usize| low + (high - low) * i as f64 / (count - 1) as f64;
+        let arm = |i: usize| Cord::new(muscle.min(1), angle(i)).moment_arm;
+        Ok((0..count).map(arm).collect())
+    }
+
+    /// The points of the body of a muscle, three numbers each.
+    pub fn points(&self, muscle: usize) -> Vec<f32> {
+        let points = self.shape.bellies[muscle.min(1)].points();
+        let places = points.iter().flat_map(|p| self.turned(*p));
+        places.map(|x| x as f32).collect()
+    }
+
+    /// Three points for each triangle of the surface of a body.
+    pub fn surface(&self) -> Vec<u32> {
+        let triangles = self.shape.bellies[0].surface().into_flattened();
+        triangles.into_iter().map(|p| p as u32).collect()
+    }
+
+    /// The points of all fibers of a body, one fiber after the other.
+    pub fn fibers(&self) -> Vec<u32> {
+        let points = self.shape.bellies[0].fibers().into_iter().flatten();
+        points.map(|p| p as u32).collect()
+    }
+
+    /// Volume in cubic centimeters, volume compared to the start, and thickness compared to the
+    /// start.
+    pub fn sizes(&self, muscle: usize) -> Vec<f64> {
+        let body = &self.shape.bellies[muscle.min(1)];
+        vec![1e6 * body.cubic_meters(), body.volume(), body.thickness()]
+    }
+}
+
+/// The biceps of the elbow with elastic tendons, before a step.
+fn before_step(activation: f64, fiber: f64) -> Result<Unit, String> {
+    let mut unit = Elbow::new().units[0];
+    unit.activation = check("the activation", activation, 0.0..=1.0)?;
+    unit.fiber = check("the length of the fibers", fiber, 0.01..=0.4)?;
+    Ok(unit)
+}
+
+/// The ranges in which a muscle looks for the new length of its fibers, two numbers in meters for each
+/// round. `whole` is the length with the tendon, `fiber` the length of the fibers before, and `step`
+/// the time in seconds.
+#[wasm_bindgen(js_name = muscleHalvings)]
+pub fn muscle_halvings(
+    activation: f64,
+    fiber: f64,
+    whole: f64,
+    step: f64,
+    count: usize,
+) -> Result<Vec<f64>, String> {
+    let whole = check("the length of the muscle", whole, 0.1..=0.6)?;
+    let step = check("the time step", step, 1e-5..=10.0)?;
+    let ranges = before_step(activation, fiber)?.halvings(whole, step, count.min(60));
+    Ok(ranges.as_flattened().to_vec())
+}
+
+/// The force of the fibers and the force of the tendon in newtons, for each length in `lengths` that
+/// the fibers could have after the step.
+#[wasm_bindgen(js_name = muscleBalance)]
+pub fn muscle_balance(
+    activation: f64,
+    fiber: f64,
+    whole: f64,
+    step: f64,
+    lengths: &[f64],
+) -> Result<Vec<f64>, String> {
+    let unit = before_step(activation, fiber)?;
+    let step = check("the time step", step, 1e-5..=10.0)?;
+    let both = |length: &f64| unit.compare(*length, whole, step);
+    Ok(lengths.iter().flat_map(both).collect())
 }

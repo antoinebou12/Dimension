@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Sand as a height map</title>
+  <meta name="description" content="A box of sand that you can rake, pile up and roll through. The sand is a map of heights that slides at its angle of rest, and none of it gets lost.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Sand as a height map</h1>
+  <p class="subtitle">Tracks, heaps and lines without a single grain <a href="../../index.html#granular">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">1</span> A box of sand</h2>
+    <p>This box has the size of a tray and holds about seven liters. As single grains, that would be many millions. Here the sand is a <dfn>height map</dfn> instead: 160 × 120 columns, 3 mm wide, and one height for each. Pick a tool and drag over the sand. Throw a steel ball and then one of wood, and compare how deep their tracks are.</p>
+    <p>Pour a heap in one place and color the steep parts. The heap grows, but its slope does not get steeper than the <dfn>angle of rest</dfn>. Then set a smaller angle, as for round and smooth grains, and watch everything slide until it is flatter.</p>
+    <div class="demo" data-demo="sand-height-map"></div>
+  </section>
+
+  <section id="slope" class="section graph-section">
+    <div class="section-title">In 2D</div>
+    <h2><span class="badge">2</span> One slice from the side</h2>
+    <p>Here you see single columns, and each round takes a moment. An orange column is too steep for its neighbor, so sand slides over the edge. At first, only the walls of the block move. Then the neighbors get too steep, and the slope spreads. Drag through the slice to push the sand with a finger.</p>
+    <div class="demo" data-demo="sand-slope"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three rules, and no sand gets lost</h2>
+    <div class="formulas explained">
+      <div class="formula">|h<sub>1</sub> − h<sub>2</sub>| &gt; d · tan(θ + 2°)</div><div>two columns with the distance d are too steep, so sand slides</div>
+      <div class="formula">Δh = ½ · (|h<sub>1</sub> − h<sub>2</sub>| − d · tan θ)</div><div>goes from the higher to the lower one, until both are at the angle of rest θ</div>
+      <div class="formula">p = N · ρ · g · depth</div><div>is the pressure below a ball, N times as much as in a liquid of the same weight</div>
+      <div class="formula">N = e<sup>π tan φ</sup> · tan²(45° + φ/2)</div><div>follows from the friction φ of the grains, which is about the angle of rest</div>
+    </div>
+    <div class="columns three">
+      <div>
+        <h3>Slide</h3>
+        <p>The code looks at every column and its 8 neighbors. Sand that rests can be a little steeper than sand that has just stopped, so sliding starts 2° above the angle where it ends. Without this gap, the last grains would creep forever, because each round only brings the slope closer to the limit.</p>
+      </div>
+      <div>
+        <h3>Press</h3>
+        <p>Columns that are higher than the lower side of a ball are cut there. Their sand moves outward, ring by ring, to the first columns that are free. This makes the two banks beside a track. They are often too steep at first, and then the first rule takes over.</p>
+      </div>
+      <div>
+        <h3>Carry</h3>
+        <p>In water, a ball is pushed up by the weight of the water it displaces. In sand, a similar law holds, but the push is much stronger. For an angle of 32°, N is about 23. So even a ball of steel only sinks in by a part of its height.</p>
+      </div>
+    </div>
+    <h3>Why is the volume exact?</h3>
+    <p>No rule writes a new height. Each one takes sand from a column and gives the same amount to another. So the sum of all heights stays the same, apart from rounding in the last digits. You can check it in the first number below the box.</p>
+    <h3>What is left out</h3>
+    <p>There is one height for each place, so nothing gets buried, and there are no caves. Sand does not get denser when you step on it, and it does not splash. Slopes are checked in 8 directions only, so a heap has 8 faint edges and is up to 3 % too high. The wheel has a motor that keeps its speed, and it only feels the sand from below. When grains lean on each other and jam, a map of heights does not know about it. For that, see <a href="../dem-3d/">Grains in 3D</a>. The page <a href="../erosion/">Erosion</a> also changes a map of heights, but with running water.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::sand_map</code> with <code>SandMap</code> for the sand, which has <code>slide</code>, <code>settle</code>, <code>press</code>, <code>pour</code> and <code>rake</code>, <code>Roller</code> for a ball or a wheel, and <code>bearing</code> for the number N</p>
+    <ul class="sources">
+      <li>Li, Moshell, <a href="https://doi.org/10.1145/166117.166162">Modeling soil: realtime dynamic models for soil slippage and manipulation</a>, 1993, for sand that slides between columns</li>
+      <li>Sumner, O'Brien, Hodgins, <a href="https://doi.org/10.1111/1467-8659.00299">Animating Sand, Mud, and Snow</a>, 1999, for footprints that push sand outward, ring by ring</li>
+      <li>Kang, Feng, Liu, Blumenfeld, <a href="https://doi.org/10.1038/s41467-018-03344-3">Archimedes' law explains penetration of solids into granular media</a>, 2018, for the pressure below a ball</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -7,17 +7,12 @@ use js_sys::Reflect;
 use render::input_constants::{
     FPS_EMA_ALPHA, ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY,
 };
-use render::ControlId;
 use render::{
-    apply_scene_action, auto_select_first_entity, build_demo_scene, build_stats_panel,
-    format_primitive_tree, parse_primitive_name, pick_entity, pick_gizmo_handle, Aabb2dIds, Engine,
-    EntityId, FrameStats, GizmoMode, RenderError, RunDemo, SceneAction, GIZMO_DEFAULT_SIZE,
-    STATS_WINDOW_ID,
+    add_shape, auto_select_first_entity, build_demo_scene, format_primitive_tree,
+    parse_primitive_name, pick_entity, pick_gizmo_handle, Aabb2dIds, Engine, EntityId, FrameStats,
+    GizmoMode, RenderError, RunDemo, ViewMode, GIZMO_DEFAULT_SIZE,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use render::{build_material_panel, build_scene_panel};
-use std::cell::{RefCell, RefMut};
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -39,6 +34,8 @@ thread_local! {
     static PENDING_SET_PRIMITIVE: RefCell<Option<(u32, String)>> = RefCell::new(None);
     static PENDING_REMOVE_ENTITY: RefCell<Option<u32>> = RefCell::new(None);
     static PENDING_GIZMO_MODE: RefCell<Option<GizmoMode>> = RefCell::new(None);
+    static PENDING_VIEW_MODE: Cell<Option<ViewMode>> = const { Cell::new(None) };
+    static PENDING_RESET_VIEW: Cell<bool> = const { Cell::new(false) };
     /// Current gizmo mode for get_gizmo_mode(); updated each frame.
     static GIZMO_MODE_DUMP: RefCell<String> = RefCell::new("translate".to_string());
     /// Primitive name to add as new entity next frame (e.g. "cube").
@@ -51,17 +48,17 @@ thread_local! {
     static PENDING_SET_LOCAL_ROTATION: RefCell<Option<(u32, [f32; 3])>> = RefCell::new(None);
     /// (entity_id, [x, y, z]) to set local scale next frame.
     static PENDING_SET_LOCAL_SCALE: RefCell<Option<(u32, [f32; 3])>> = RefCell::new(None);
-    /// Selected entity local rotation "r,p,y" (radians) for editor panel. Updated each frame.
+    /// Selected entity local rotation "r,p,y" (radians) for the web page. Updated each frame.
     static LOCAL_ROTATION_DUMP: RefCell<String> = RefCell::new(String::new());
-    /// Selected entity local scale "x,y,z" for editor panel. Updated each frame.
+    /// Selected entity local scale "x,y,z" for the web page. Updated each frame.
     static LOCAL_SCALE_DUMP: RefCell<String> = RefCell::new(String::new());
     /// When demo is Aabb2d, entity IDs for per-frame update.
     static AABB2D_IDS: RefCell<Option<Aabb2dIds>> = RefCell::new(None);
     /// When demo is Aabb2d, start time in ms (performance.now()) for elapsed.
     static AABB2D_START_MS: RefCell<Option<f64>> = RefCell::new(None);
-    /// Selected entity local position "x,y,z" for editor panel. Updated each frame.
+    /// Selected entity local position "x,y,z" for the web page. Updated each frame.
     static LOCAL_POSITION_DUMP: RefCell<String> = RefCell::new(String::new());
-    /// Selected entity world position "x,y,z" for editor panel. Updated each frame.
+    /// Selected entity world position "x,y,z" for the web page. Updated each frame.
     static WORLD_POSITION_DUMP: RefCell<String> = RefCell::new(String::new());
 }
 
@@ -128,8 +125,7 @@ pub fn run(demo: RunDemo) -> Result<(), Box<dyn std::error::Error + Send + Sync>
     ));
     wasm_log(&format!("render-demo: starting with scene {:?}", demo));
 
-    type EngineAndMapping = (Option<Engine>, Option<HashMap<ControlId, SceneAction>>);
-    let engine: Rc<RefCell<EngineAndMapping>> = Rc::new(RefCell::new((None, None)));
+    let engine: Rc<RefCell<Option<Engine>>> = Rc::new(RefCell::new(None));
     let orbit_state: Rc<RefCell<OrbitState>> = Rc::new(RefCell::new((false, None, None)));
     let ctrl_held: Rc<RefCell<bool>> = Rc::new(RefCell::new(false));
     let shift_held: Rc<RefCell<bool>> = Rc::new(RefCell::new(false));
@@ -150,8 +146,6 @@ pub fn run(demo: RunDemo) -> Result<(), Box<dyn std::error::Error + Send + Sync>
                     "render-demo: engine ready, viewport width {}",
                     eng.viewport_width()
                 ));
-                let _ = eng.enable_ui();
-                eng.scene_lighting.ambient_intensity = 0.6;
                 let aabb2d_ids = build_demo_scene(&mut eng, demo_clone);
                 if let Some(ids) = aabb2d_ids {
                     AABB2D_IDS.set(Some(ids));
@@ -163,20 +157,10 @@ pub fn run(demo: RunDemo) -> Result<(), Box<dyn std::error::Error + Send + Sync>
                     entity_count,
                     eng.materials.keys().collect::<Vec<_>>()
                 ));
-                #[cfg(not(target_arch = "wasm32"))]
-                let mapping = {
-                    let mut m = build_scene_panel(&mut eng);
-                    m.extend(build_material_panel(&mut eng));
-                    Some(m)
-                };
-                #[cfg(target_arch = "wasm32")]
-                let mapping = {
-                    if demo_clone == RunDemo::Default {
-                        auto_select_first_entity(&mut eng);
-                    }
-                    None::<HashMap<ControlId, SceneAction>>
-                };
-                *engine_clone.borrow_mut() = (Some(eng), mapping);
+                if demo_clone == RunDemo::Default {
+                    auto_select_first_entity(&mut eng);
+                }
+                *engine_clone.borrow_mut() = Some(eng);
                 if let Some(canvas) = get_canvas() {
                     setup_orbit_listeners(
                         &engine_clone,
@@ -206,7 +190,7 @@ pub fn run(demo: RunDemo) -> Result<(), Box<dyn std::error::Error + Send + Sync>
 }
 
 fn setup_orbit_listeners(
-    engine: &Rc<RefCell<(Option<Engine>, Option<HashMap<ControlId, SceneAction>>)>>,
+    engine: &Rc<RefCell<Option<Engine>>>,
     orbit_state: &Rc<RefCell<OrbitState>>,
     ctrl_held: &Rc<RefCell<bool>>,
     shift_held: &Rc<RefCell<bool>>,
@@ -261,12 +245,9 @@ fn setup_orbit_listeners(
             if e.button() == 0 {
                 let (x, y) = canvas_coords(&e, &canvas_down);
                 if let Ok(mut g) = engine_down.try_borrow_mut() {
-                    if let Some(ref mut eng) = g.0 {
-                        eng.ui_mouse_move(x, y);
-                        eng.ui_mouse_down();
-                        let over_ui = eng.is_cursor_over_ui();
-                        let mut pressing = !over_ui;
-                        if pressing && !eng.gizmo_hidden() {
+                    if let Some(ref mut eng) = *g {
+                        let mut pressing = true;
+                        if !eng.gizmo_hidden() {
                             if let Some(selected) = eng.selected_entity() {
                                 if let Some(world_mat) = eng.world().entity_world_matrix(selected) {
                                     if let Some(axis) = pick_gizmo_handle(
@@ -309,20 +290,11 @@ fn setup_orbit_listeners(
                 let dist_sq = (x - dx).powi(2) + (y - dy).powi(2);
                 dist_sq <= PICK_CLICK_THRESHOLD_PX * PICK_CLICK_THRESHOLD_PX
             });
-            if let Ok(g) = engine_up.try_borrow_mut() {
-                let (mut eng_ref, mapping_ref) = RefMut::map_split(g, |g| (&mut g.0, &mut g.1));
-                if let Some(ref mut eng) = *eng_ref {
-                    eng.ui_mouse_move(x, y);
-                    eng.ui_mouse_up();
+            if let Ok(mut g) = engine_up.try_borrow_mut() {
+                if let Some(ref mut eng) = *g {
                     eng.gizmo_drag_end();
-                    if let Some(ref mapping) = *mapping_ref {
-                        if let Some(cid) = eng.take_clicked_control() {
-                            apply_scene_action(eng, mapping, cid);
-                        }
-                    }
-                    // Pick when not over UI and not camera-only: on click (no drag) or when Shift held.
-                    let should_pick = !eng.is_cursor_over_ui()
-                        && !*ctrl_up_for_release.borrow()
+                    // Pick when not camera-only: on click (no drag) or when Shift held.
+                    let should_pick = !*ctrl_up_for_release.borrow()
                         && (*shift_up_for_release.borrow() || is_click);
                     if should_pick {
                         if let Some(id) = pick_entity(eng.world(), eng.camera(), x, y) {
@@ -344,7 +316,7 @@ fn setup_orbit_listeners(
         Closure::new(move |_e: web_sys::PointerEvent| {
             *orbit_leave.borrow_mut() = (false, None, None);
             if let Ok(mut g) = engine_leave.try_borrow_mut() {
-                if let Some(ref mut eng) = g.0 {
+                if let Some(ref mut eng) = *g {
                     eng.gizmo_drag_end();
                 }
             }
@@ -362,26 +334,10 @@ fn setup_orbit_listeners(
     let on_pointer_move: Closure<dyn FnMut(web_sys::PointerEvent)> =
         Closure::new(move |e: web_sys::PointerEvent| {
             let (x, y) = canvas_coords(&e, &canvas_move);
-            // Use try_borrow_mut to avoid re-entrancy panic if rAF or another handler holds the borrow.
-            let mut g = match engine_move.try_borrow_mut() {
-                Ok(g) => g,
-                Err(_) => return,
-            };
-            let cancel_orbit = if let Some(ref mut eng) = g.0 {
-                eng.ui_mouse_move(x, y);
-                // Cancel orbit if cursor moved over UI during drag (orbit must not run over UI).
-                orbit_move.borrow().0 && eng.is_cursor_over_ui()
-            } else {
-                false
-            };
-            drop(g);
-            if cancel_orbit {
-                let (_, _, down) = *orbit_move.borrow();
-                *orbit_move.borrow_mut() = (false, None, down);
-            }
             let (pressing, last, down) = *orbit_move.borrow();
+            // Use try_borrow_mut to avoid re-entrancy panic if rAF or another handler holds the borrow.
             if let Ok(mut g) = engine_move.try_borrow_mut() {
-                if let Some(ref mut eng) = g.0 {
+                if let Some(ref mut eng) = *g {
                     if eng.is_gizmo_dragging() {
                         eng.gizmo_drag_move(x, y);
                         return;
@@ -394,7 +350,7 @@ fn setup_orbit_listeners(
                 // When Shift is held, disable camera (no orbit/pan).
                 if !*shift_move.borrow() {
                     if let Ok(mut g) = engine_move.try_borrow_mut() {
-                        if let Some(ref mut eng) = g.0 {
+                        if let Some(ref mut eng) = *g {
                             if let Some((lx, ly)) = last {
                                 if *ctrl_move.borrow() {
                                     let dx = (x64 - lx) as f32 * PAN_SENSITIVITY;
@@ -425,7 +381,7 @@ fn setup_orbit_listeners(
             let delta = e.delta_y() as f32 * ZOOM_SENSITIVITY;
             // Use try_borrow_mut to avoid re-entrancy panic if rAF or another handler holds the borrow.
             if let Ok(mut g) = engine_wheel.try_borrow_mut() {
-                if let Some(ref mut eng) = g.0 {
+                if let Some(ref mut eng) = *g {
                     eng.zoom(-delta);
                 }
             }
@@ -436,10 +392,7 @@ fn setup_orbit_listeners(
     on_wheel.forget();
 }
 
-fn setup_resize_observer(
-    engine: &Rc<RefCell<(Option<Engine>, Option<HashMap<ControlId, SceneAction>>)>>,
-    canvas: &HtmlCanvasElement,
-) {
+fn setup_resize_observer(engine: &Rc<RefCell<Option<Engine>>>, canvas: &HtmlCanvasElement) {
     let engine = Rc::clone(engine);
     let canvas = canvas.clone();
 
@@ -451,7 +404,7 @@ fn setup_resize_observer(
         if w > 0 && h > 0 {
             // Use try_borrow_mut to avoid re-entrancy panic if rAF or another handler holds the borrow.
             if let Ok(mut g) = engine.try_borrow_mut() {
-                if let Some(ref mut eng) = g.0 {
+                if let Some(ref mut eng) = *g {
                     eng.resize(w, h);
                 }
             }
@@ -466,7 +419,7 @@ fn setup_resize_observer(
 }
 
 fn schedule_frame(
-    engine: &Rc<RefCell<(Option<Engine>, Option<HashMap<ControlId, SceneAction>>)>>,
+    engine: &Rc<RefCell<Option<Engine>>>,
     ctrl_held: &Rc<RefCell<bool>>,
     frame_timing: &Rc<RefCell<FrameTimingState>>,
     frame_count: &Rc<RefCell<u32>>,
@@ -480,18 +433,8 @@ fn schedule_frame(
             let perf = web_sys::window()
                 .and_then(|w| w.performance())
                 .expect("performance");
-            let t_now = perf.now();
-            let dt = {
-                let timing = frame_timing.borrow();
-                timing
-                    .0
-                    .map(|last| ((t_now - last) / 1000.0_f64) as f32)
-                    .unwrap_or(0.0)
-                    .min(0.1)
-            };
             let mut g = engine.borrow_mut();
-            // Handle world switch (set_demo). Do in a block so we can assign g.1 without holding eng.
-            let new_mapping = if let Some(ref mut eng) = g.0 {
+            if let Some(ref mut eng) = *g {
                 // Apply pending HTML-driven actions (set selection, material, primitive).
                 if let Some(sel) = PENDING_SELECTION.with(|c| c.borrow_mut().take()) {
                     eng.set_selected_entity(sel.map(|id| EntityId(id as usize)));
@@ -522,13 +465,14 @@ fn schedule_frame(
                 if let Some(mode) = PENDING_GIZMO_MODE.with(|c| c.borrow_mut().take()) {
                     eng.set_gizmo_mode(mode);
                 }
+                if let Some(mode) = PENDING_VIEW_MODE.take() {
+                    eng.set_view_mode(mode);
+                }
+                if PENDING_RESET_VIEW.take() {
+                    eng.reset_camera();
+                }
                 if let Some(prim_name) = PENDING_ADD_ENTITY.with(|c| c.borrow_mut().take()) {
-                    let root = eng.world().root_entity();
-                    let new_id = eng.world_mut().spawn(root);
-                    if let Some(prim) = parse_primitive_name(&prim_name) {
-                        eng.world_mut().set_primitive(new_id, prim);
-                    }
-                    eng.set_selected_entity(Some(new_id));
+                    add_shape(eng, &prim_name);
                 }
                 if let Some((id, pos)) = PENDING_SET_LOCAL_POSITION.with(|c| c.borrow_mut().take())
                 {
@@ -559,54 +503,33 @@ fn schedule_frame(
                         data.transform.scale = scl;
                     }
                 }
-                PENDING_DEMO
-                    .with(|c| c.borrow_mut().take())
-                    .and_then(|pending| {
-                        let root = eng.world().root_entity();
-                        let to_despawn: Vec<_> = eng
-                            .world()
-                            .entities_dfs()
-                            .into_iter()
-                            .filter(|id| *id != root)
-                            .collect();
-                        for id in &to_despawn {
-                            eng.world_mut().despawn(*id);
-                        }
-                        eng.worlds_mut()[0] = render::World::new();
-                        let aabb2d_ids = build_demo_scene(eng, pending);
-                        if let Some(ids) = aabb2d_ids {
-                            AABB2D_IDS.set(Some(ids));
-                            AABB2D_START_MS.set(None);
-                        } else {
-                            AABB2D_IDS.set(None);
-                            AABB2D_START_MS.set(None);
-                        }
-                        wasm_log(&format!("render-demo: switched scene to {:?}", pending));
-                        #[cfg(not(target_arch = "wasm32"))]
-                        let mapping = {
-                            let mut m = build_scene_panel(eng);
-                            m.extend(build_material_panel(eng));
-                            Some(m)
-                        };
-                        #[cfg(target_arch = "wasm32")]
-                        let mapping: Option<
-                            HashMap<ControlId, SceneAction>,
-                        > = {
-                            if pending == RunDemo::Default {
-                                auto_select_first_entity(eng);
-                            }
-                            None
-                        };
-                        mapping
-                    })
-            } else {
-                None
-            };
-            if let Some(m) = new_mapping {
-                g.1 = Some(m);
+                if let Some(pending) = PENDING_DEMO.with(|c| c.borrow_mut().take()) {
+                    let root = eng.world().root_entity();
+                    let to_despawn: Vec<_> = eng
+                        .world()
+                        .entities_dfs()
+                        .into_iter()
+                        .filter(|id| *id != root)
+                        .collect();
+                    for id in &to_despawn {
+                        eng.world_mut().despawn(*id);
+                    }
+                    eng.worlds_mut()[0] = render::World::new();
+                    let aabb2d_ids = build_demo_scene(eng, pending);
+                    if let Some(ids) = aabb2d_ids {
+                        AABB2D_IDS.set(Some(ids));
+                        AABB2D_START_MS.set(None);
+                    } else {
+                        AABB2D_IDS.set(None);
+                        AABB2D_START_MS.set(None);
+                    }
+                    wasm_log(&format!("render-demo: switched scene to {:?}", pending));
+                    if pending == RunDemo::Default {
+                        auto_select_first_entity(eng);
+                    }
+                }
             }
-            if let Some(ref mut eng) = g.0 {
-                eng.update_ui_springs(dt);
+            if let Some(ref mut eng) = *g {
                 // Sync canvas size for the first few frames so we pick up layout (fixes broken UI when canvas is in flex container).
                 // Also run a delayed sync at frames 6–8 to catch late layout (e.g. flex container settling).
                 {
@@ -679,7 +602,6 @@ fn schedule_frame(
                 };
                 timing.0 = Some(t1);
                 timing.1 = FPS_EMA_ALPHA * timing.1 + (1.0 - FPS_EMA_ALPHA) * fps;
-                eng.poll_device();
                 eng.set_last_frame_stats(FrameStats {
                     fps: timing.1,
                     cpu_time_ms,
@@ -739,16 +661,7 @@ fn schedule_frame(
                     };
                 });
 
-                let stats_for_ui = eng.last_frame_stats().cloned();
-                let viewport_width = eng.viewport_width() as f32;
-                if let (Some(ref stats), Some(ui)) = (stats_for_ui.as_ref(), eng.ui.as_mut()) {
-                    ui.windows_mut().retain(|w| w.id != STATS_WINDOW_ID);
-                    ui.add_window(build_stats_panel(stats, viewport_width));
-                    if *frame_count.borrow() == 1 {
-                        wasm_log(&format!("render-demo: UI windows: {}", ui.windows.len()));
-                    }
-                }
-                stats_for_ui
+                eng.last_frame_stats().cloned()
             } else {
                 None
             }
@@ -895,6 +808,23 @@ pub fn set_gizmo_mode(mode: &str) {
     if let Some(g) = m {
         PENDING_GIZMO_MODE.with(|c| c.borrow_mut().replace(g));
     }
+}
+
+/// How the shapes are drawn: "solid", "triangles", "points" (their corners), "normals" (colors for
+/// the directions) or "phong" (the older light model).
+pub fn set_view_mode(mode: &str) {
+    PENDING_VIEW_MODE.set(Some(match mode {
+        "triangles" => ViewMode::Wireframe,
+        "points" => ViewMode::VertexPoints,
+        "normals" => ViewMode::Normals,
+        "phong" => ViewMode::Phong,
+        _ => ViewMode::Solid,
+    }));
+}
+
+/// Puts the camera back to its first place.
+pub fn reset_view() {
+    PENDING_RESET_VIEW.set(true);
 }
 
 /// Add a new entity as child of the root with the given primitive (e.g. "cube", "sphere"). Applied next frame; the new entity becomes selected.

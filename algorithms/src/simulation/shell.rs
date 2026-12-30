@@ -15,9 +15,15 @@
 //! *Computational Inelasticity*, 1998, for the yielding.
 
 use super::hash_grid::HashGrid;
-use super::joints::{add, cross, dot, length, scale, sub};
+use super::joints::{add, cross, dot, length, sub};
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
+
+/// s · a. Without `map`, which is not inlined for WebAssembly and takes much longer there.
+#[inline]
+fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
 
 /// What a sheet is made of.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,6 +76,13 @@ impl Material {
         self.young * self.thickness.powi(3) / (12.0 * (1.0 - self.poisson * self.poisson))
     }
 
+    /// The smallest radius to which a flat sheet can be bent without staying bent. A sheet that is
+    /// twice as thin can be bent twice as far.
+    #[must_use]
+    pub fn tightest_bend(&self) -> f64 {
+        self.bending_stiffness() / (0.25 * self.yield_stress * self.thickness.powi(2))
+    }
+
     /// The speed of sound in the sheet.
     #[must_use]
     pub fn sound(&self) -> f64 {
@@ -83,6 +96,40 @@ impl Material {
             plane * (a + self.poisson * b),
             plane * (b + self.poisson * a),
         ]
+    }
+
+    /// The forces inside a triangle that is stretched by less than a percent and does not yield, or
+    /// `None` for all others. It gets and returns the xx, xy and yy of a symmetric matrix: how the
+    /// squares of lengths have changed, and the stress divided by them.
+    ///
+    /// This gives the same as the general way, but the logarithm is a series, so that nobody needs the
+    /// main directions. In a metal sheet, almost all triangles are like this.
+    #[inline]
+    fn small_stretch(&self, [xx, xy, yy]: [f64; 3], limit: f64) -> Option<[f64; 3]> {
+        let (p, q) = (xx - 1.0, yy - 1.0);
+        if !(p.abs() < 0.02 && q.abs() < 0.02 && xy.abs() < 0.02) {
+            return None;
+        }
+        // ln(1 + X) = X − X²/2 + X³/3 − X⁴/4, where X² = t·X − d for a matrix with 2 rows.
+        let (t, d) = (p + q, p * q - xy * xy);
+        let part = 1.0 - t / 2.0 + (t * t - d) / 3.0 - t * (t * t - 2.0 * d) / 4.0;
+        let rest = d / 2.0 - t * d / 3.0 + d * (t * t - d) / 4.0;
+        let strain = [part * p + rest, part * xy, part * q + rest].map(|x| 0.5 * x);
+        let plane = self.young / (1.0 - self.poisson * self.poisson);
+        let both = self.poisson * (strain[0] + strain[2]);
+        let own = 1.0 - self.poisson;
+        let a = plane * (own * strain[0] + both);
+        let b = plane * (own * strain[2] + both);
+        let c = plane * own * strain[1];
+        if a * a + b * b - a * b + 3.0 * c * c > limit * limit {
+            return None;
+        }
+        let size = 1.0 / (xx * yy - xy * xy);
+        Some([
+            size * (yy * a - xy * c),
+            size * (yy * c - xy * b),
+            size * (xx * b - xy * c),
+        ])
     }
 }
 
@@ -106,6 +153,32 @@ struct Hinge {
     limit: f64,
     /// How much it has flowed so far, as an angle.
     flowed: f64,
+    /// How thick the sheet is here.
+    thickness: f64,
+}
+
+/// One ring of points around the vertical axis, for [`Shell::lathe`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ring {
+    /// Distance from the axis. With 0, the ring is a single point that closes the shape.
+    pub radius: f64,
+    /// Height.
+    pub height: f64,
+    /// Number of points around the axis, at least 3 unless the radius is 0.
+    pub count: usize,
+    /// Thickness of the sheet from here to the next ring, in meters.
+    pub thickness: f64,
+}
+
+impl Ring {
+    fn points(&self) -> usize {
+        if self.radius > 0.0 { self.count } else { 1 }
+    }
+
+    /// Where point `i` is on its way around, from 0 to 1. Every second ring is shifted by half a gap.
+    fn turn(&self, number: usize, i: usize) -> f64 {
+        (i as f64 + 0.5 * (number % 2) as f64) / self.points() as f64
+    }
 }
 
 /// A flat press that moves down with a fixed speed.
@@ -152,21 +225,39 @@ pub struct Shell {
     pub drag: f64,
     /// Height of the floor.
     pub floor: Option<f64>,
+    /// Friction on the floor. With infinity, points stick to it.
+    pub friction: f64,
+    /// Pressure of the air outside of a closed shape in pascals, and at first also of the air that is
+    /// locked in. It pushes back when the shape gets smaller. With 0, the shape has a hole. Needs
+    /// triangles that all face out.
+    pub air: f64,
     /// What presses from above.
     pub press: Option<Press>,
     /// Points of different folds keep this distance. With 0, folds go through each other.
     pub gap: f64,
+    /// The bend, and the air inside, are only computed in every so many small steps, and then push so
+    /// many times harder. In a thin sheet, a bend moves much slower than sound, so this changes almost
+    /// nothing, but takes less time.
+    pub skip: usize,
     material: Material,
     masses: Vec<f64>,
     faces: Vec<Face>,
     hinges: Vec<Hinge>,
     forces: Vec<[f64; 3]>,
     longest_step: f64,
+    /// Small steps so far.
+    count: usize,
+    plastic_work: f64,
+    /// The volume inside at the start.
+    room: f64,
     start: Vec<[f64; 3]>,
     grid: HashGrid,
     pairs: Vec<[usize; 2]>,
     until_search: usize,
 }
+
+/// The ratio of the two heat capacities of air.
+const HEATED: f64 = 1.4;
 
 /// Small steps between two searches for points that are near each other.
 const SEARCH: usize = 12;
@@ -179,12 +270,28 @@ impl Shell {
     /// If a triangle has no area.
     #[must_use]
     pub fn new(points: Vec<[f64; 3]>, triangles: Vec<[usize; 3]>, material: Material) -> Self {
+        let thickness = vec![material.thickness; triangles.len()];
+        Self::with_thickness(points, triangles, &thickness, material)
+    }
+
+    /// Like [`Shell::new`], but each triangle has its own thickness instead of that of the material.
+    ///
+    /// # Panics
+    ///
+    /// If a triangle has no area, or if there are fewer numbers than triangles.
+    #[must_use]
+    pub fn with_thickness(
+        points: Vec<[f64; 3]>,
+        triangles: Vec<[usize; 3]>,
+        thickness: &[f64],
+        material: Material,
+    ) -> Self {
         let mut masses = vec![0.0; points.len()];
         let mut shortest = f64::INFINITY;
-        let mut sides: HashMap<[usize; 2], [usize; 2]> = HashMap::new();
+        let mut sides: HashMap<[usize; 2], [usize; 3]> = HashMap::new();
         let mut hinges = Vec::new();
         let mut faces = Vec::new();
-        for &corners in &triangles {
+        for (number, &corners) in triangles.iter().enumerate() {
             let [a, b, c] = corners.map(|i| points[i]);
             let (u, v) = (sub(b, a), sub(c, a));
             let twice = length(cross(u, v));
@@ -192,7 +299,7 @@ impl Shell {
             // The edges in a flat system with its x axis along the first edge.
             let (wide, along) = (length(u), dot(u, v) / length(u));
             let high = twice / wide;
-            let volume = 0.5 * twice * material.thickness;
+            let volume = 0.5 * twice * thickness[number];
             faces.push(Face {
                 corners,
                 rest: [[1.0 / wide, 0.0], [-along / (wide * high), 1.0 / high]],
@@ -206,13 +313,19 @@ impl Shell {
                 let (from, to) = (corners[k], corners[(k + 1) % 3]);
                 let side = [from.min(to), from.max(to)];
                 let opposite = corners[(k + 2) % 3];
-                if let Some([first, other]) = sides.insert(side, [from, opposite]) {
+                if let Some([first, other, before]) = sides.insert(side, [from, opposite, number]) {
                     let to = side[0] + side[1] - first;
-                    hinges.push([first, to, other, opposite]);
+                    // Where a thick sheet meets a thin one, the thin one bends.
+                    let thin = thickness[before].min(thickness[number]);
+                    hinges.push(([first, to, other, opposite], thin));
                 }
             }
         }
-        let hinges = hinges.into_iter().map(|corners| {
+        let hinges = hinges.into_iter().map(|(corners, thickness)| {
+            let material = Material {
+                thickness,
+                ..material
+            };
             let [a, b, c, d] = corners.map(|i| points[i]);
             let edge = sub(b, a);
             let area = 0.5 * (length(cross(edge, sub(c, a))) + length(cross(edge, sub(d, a))));
@@ -225,6 +338,7 @@ impl Shell {
                 stiffness,
                 limit: moment / stiffness,
                 flowed: 0.0,
+                thickness,
             }
         });
         Self {
@@ -235,9 +349,15 @@ impl Shell {
             gravity: [0.0; 3],
             drag: 0.0,
             floor: None,
+            friction: f64::INFINITY,
+            air: 0.0,
             press: None,
             gap: 0.0,
+            skip: 1,
+            count: 0,
             longest_step: 0.4 * shortest / material.sound(),
+            plastic_work: 0.0,
+            room: volume(&points, &triangles),
             start: points.clone(),
             grid: HashGrid::default(),
             pairs: Vec::new(),
@@ -280,6 +400,49 @@ impl Shell {
         let mut shell = Self::new(points, triangles, material);
         shell.gap = 0.6 * height / rows as f64;
         shell
+    }
+
+    /// A shape that is round around the vertical axis, such as a can or a bottle: rings of points that
+    /// follow each other, joined by triangles. If the rings go up, the outside of the triangles is
+    /// away from the axis.
+    ///
+    /// # Panics
+    ///
+    /// If a triangle has no area, because two rings are at the same place.
+    #[must_use]
+    pub fn lathe(rings: &[Ring], material: Material) -> Self {
+        let mut points = Vec::new();
+        let mut firsts = Vec::new();
+        for (number, ring) in rings.iter().enumerate() {
+            firsts.push(points.len());
+            for i in 0..ring.points() {
+                let (sine, cosine) = (ring.turn(number, i) * TAU).sin_cos();
+                points.push([ring.radius * cosine, ring.height, ring.radius * sine]);
+            }
+        }
+        let (mut triangles, mut thickness) = (Vec::new(), Vec::new());
+        for (number, pair) in rings.windows(2).enumerate() {
+            let (low, high) = (pair[0], pair[1]);
+            let on_low = |i: usize| firsts[number] + i % low.points();
+            let on_high = |j: usize| firsts[number + 1] + j % high.points();
+            // Walk around both rings at once, and always take the shorter of the two sides.
+            let [most_low, most_high] =
+                [low, high].map(|ring| if ring.points() == 1 { 0 } else { ring.points() });
+            let [mut i, mut j] = [0, 0];
+            while i < most_low || j < most_high {
+                let way_low = (low.turn(number, i + 1) - high.turn(number + 1, j)).abs();
+                let way_high = (high.turn(number + 1, j + 1) - low.turn(number, i)).abs();
+                if j == most_high || (i < most_low && way_low <= way_high) {
+                    triangles.push([on_low(i), on_high(j), on_low(i + 1)]);
+                    i += 1;
+                } else {
+                    triangles.push([on_low(i), on_high(j), on_high(j + 1)]);
+                    j += 1;
+                }
+                thickness.push(low.thickness);
+            }
+        }
+        Self::with_thickness(points, triangles, &thickness, material)
     }
 
     /// A flat round sheet, or a dome if its `rise` in the middle is not 0. Ring `k` has 6 k points.
@@ -356,24 +519,43 @@ impl Shell {
             press.force = 0.0;
         }
         for _ in 0..count as usize {
-            self.forces.fill([0.0; 3]);
-            self.stretch();
-            self.bend();
-            self.advance(step);
-            if self.gap > 0.0 {
-                self.keep_folds_apart(step);
-            }
-            self.touch_plates(step);
+            self.small_step(step, |_, _| {});
         }
         if let Some(press) = &mut self.press {
             press.force /= count;
         }
     }
 
+    /// Moves everything by one small step, not longer than [`Shell::longest_step`]. `load` may add
+    /// forces from outside: it gets the points and the forces on them.
+    pub fn small_step(&mut self, step: f64, load: impl FnOnce(&[[f64; 3]], &mut [[f64; 3]])) {
+        self.forces.fill([0.0; 3]);
+        self.stretch();
+        if self.count.is_multiple_of(self.skip) {
+            self.bend();
+            if self.air > 0.0 {
+                self.blow();
+            }
+        }
+        self.count += 1;
+        load(&self.points, &mut self.forces);
+        self.advance(step);
+        if self.gap > 0.0 {
+            self.keep_folds_apart(step);
+        }
+        self.touch_plates(step);
+    }
+
     /// The largest small step that is still stable.
     #[must_use]
     pub fn longest_step(&self) -> f64 {
         self.longest_step
+    }
+
+    /// Makes the small steps longer by a factor. They are chosen with care: a free sheet is still stable
+    /// with twice as long ones, but hits are less exact.
+    pub fn lengthen_steps(&mut self, factor: f64) {
+        self.longest_step *= factor;
     }
 
     /// Adds the forces of all triangles, and lets those above the yield stress flow.
@@ -389,53 +571,61 @@ impl Shell {
             // In two directions at a right angle, the triangle is only stretched. `cosine` and `sine`
             // are those of twice the angle between the first direction and the x axis.
             let (xx, xy, yy) = (dot(x, x), dot(x, y), dot(y, y));
-            let middle = 0.5 * (xx + yy);
-            let spread = (0.25 * (xx - yy).powi(2) + xy * xy).sqrt();
-            let (cosine, sine) = if spread > 0.0 {
-                (0.5 * (xx - yy) / spread, xy / spread)
-            } else {
-                (1.0, 0.0)
-            };
-            // The matrix with these two values along the two directions: its xx, xy and yy.
-            let matrix = |[p, q]: [f64; 2]| {
-                let (middle, spread) = (0.5 * (p + q), 0.5 * (p - q));
-                [
-                    middle + spread * cosine,
-                    spread * sine,
-                    middle - spread * cosine,
-                ]
-            };
-            let mut squares = [middle + spread, (middle - spread).max(1e-12)];
-            let strain = squares.map(|square| 0.5 * square.ln());
-            let mut stress = material.stress(strain);
-
-            let size = von_mises(stress);
             let limit = material.yield_stress + material.hardening * face.flowed;
-            if size > limit {
-                // The metal flows until the stress is back at the limit. It gets shorter in one
-                // direction for what it gets longer in the others.
-                let [p, q] = stress;
-                let flow = [(p - 0.5 * q) / size, (q - 0.5 * p) / size];
-                let answer = material.stress(flow);
-                let give = flow[0] * answer[0] + flow[1] * answer[1] + material.hardening;
-                let amount = (size - limit) / give;
-                face.flowed += amount;
-                stress = [0, 1].map(|k| stress[k] - amount * answer[k]);
-                // The new rest shape: the same directions, but stretched by the flow.
-                let back = flow.map(|f| (-amount * f).exp());
-                squares = [0, 1].map(|k| squares[k] * back[k] * back[k]);
-                let [xx, xy, yy] = matrix(back);
-                face.rest = [
-                    [r00 * xx + r10 * xy, r01 * xx + r11 * xy],
-                    [r00 * xy + r10 * yy, r01 * xy + r11 * yy],
-                ];
-                let [[r00, r01], [r10, r11]] = face.rest;
-                x = add(scale(u, r00), scale(v, r01));
-                y = add(scale(u, r10), scale(v, r11));
-            }
+            let small = material.small_stretch([xx, xy, yy], limit);
+            let [xx, xy, yy] = small.unwrap_or_else(|| {
+                let middle = 0.5 * (xx + yy);
+                let spread = (0.25 * (xx - yy).powi(2) + xy * xy).sqrt();
+                let (cosine, sine) = if spread > 0.0 {
+                    (0.5 * (xx - yy) / spread, xy / spread)
+                } else {
+                    (1.0, 0.0)
+                };
+                // The matrix with these two values along the two directions: its xx, xy and yy.
+                let matrix = |[p, q]: [f64; 2]| {
+                    let (middle, spread) = (0.5 * (p + q), 0.5 * (p - q));
+                    [
+                        middle + spread * cosine,
+                        spread * sine,
+                        middle - spread * cosine,
+                    ]
+                };
+                let mut squares = [middle + spread, (middle - spread).max(1e-12)];
+                let strain = squares.map(|square| 0.5 * square.ln());
+                let mut stress = material.stress(strain);
 
-            // From the two directions back to the axes, and from there to the corners.
-            let [xx, xy, yy] = matrix([stress[0] / squares[0], stress[1] / squares[1]]);
+                let size = von_mises(stress);
+                if size > limit {
+                    // The metal flows until the stress is back at the limit. It gets shorter in one
+                    // direction for what it gets longer in the others.
+                    let [p, q] = stress;
+                    let flow = [(p - 0.5 * q) / size, (q - 0.5 * p) / size];
+                    let answer = material.stress(flow);
+                    let stored = strain[0] * stress[0] + strain[1] * stress[1];
+                    let give = flow[0] * answer[0] + flow[1] * answer[1] + material.hardening;
+                    let amount = (size - limit) / give;
+                    face.flowed += amount;
+                    stress = [0, 1].map(|k| stress[k] - amount * answer[k]);
+                    // The energy that is no longer stored as stretch is the work of the flow.
+                    let kept = (0..2).map(|k| (strain[k] - amount * flow[k]) * stress[k]);
+                    self.plastic_work += 0.5 * face.volume * (stored - kept.sum::<f64>());
+                    // The new rest shape: the same directions, but stretched by the flow.
+                    let back = flow.map(|f| (-amount * f).exp());
+                    squares = [0, 1].map(|k| squares[k] * back[k] * back[k]);
+                    let [xx, xy, yy] = matrix(back);
+                    face.rest = [
+                        [r00 * xx + r10 * xy, r01 * xx + r11 * xy],
+                        [r00 * xy + r10 * yy, r01 * xy + r11 * yy],
+                    ];
+                    let [[r00, r01], [r10, r11]] = face.rest;
+                    x = add(scale(u, r00), scale(v, r01));
+                    y = add(scale(u, r10), scale(v, r11));
+                }
+
+                // From the two directions back to the axes.
+                matrix([stress[0] / squares[0], stress[1] / squares[1]])
+            });
+            // And from the axes to the corners.
             let along_x = add(scale(x, xx), scale(y, xy));
             let along_y = add(scale(x, xy), scale(y, yy));
             let [[r00, r01], [r10, r11]] = face.rest;
@@ -460,8 +650,26 @@ impl Shell {
             let elastic = turn.clamp(-hinge.limit, hinge.limit);
             hinge.rest += turn - elastic;
             hinge.flowed += (turn - elastic).abs();
+            self.plastic_work += 0.5 * hinge.stiffness * (turn * turn - elastic * elastic);
+            let push = self.skip as f64 * hinge.stiffness * elastic;
             for (i, way) in hinge.corners.into_iter().zip(ways) {
-                self.forces[i] = sub(self.forces[i], scale(way, hinge.stiffness * elastic));
+                self.forces[i] = sub(self.forces[i], scale(way, push));
+            }
+        }
+    }
+
+    /// Adds the push of the air that is locked in. In such a short time no heat gets out, so the
+    /// pressure grows with the power 1.4 of how much smaller the room is.
+    fn blow(&mut self) {
+        let more = (self.room / self.volume()).powf(HEATED) - 1.0;
+        for corners in &self.triangles {
+            let [a, b, c] = corners.map(|i| self.points[i]);
+            let push = scale(
+                cross(sub(b, a), sub(c, a)),
+                self.skip as f64 * self.air * more / 6.0,
+            );
+            for &i in corners {
+                self.forces[i] = add(self.forces[i], push);
             }
         }
     }
@@ -530,7 +738,9 @@ impl Shell {
             for (x, v) in self.points.iter_mut().zip(&mut self.velocities) {
                 if x[1] < floor {
                     x[1] = floor;
-                    *v = [0.0; 3];
+                    let along = v[0].hypot(v[2]).max(1e-12);
+                    let keep = (1.0 - self.friction * v[1].abs() / along).max(0.0);
+                    *v = [keep * v[0], 0.0, keep * v[2]];
                 }
             }
         }
@@ -566,12 +776,60 @@ impl Shell {
             let [a, b, ..] = hinge.corners;
             let edge = length(sub(self.start[b], self.start[a]));
             // An angle spreads over about one edge length.
-            let strain = 0.5 * self.material.thickness * hinge.flowed / edge;
+            let strain = 0.5 * hinge.thickness * hinge.flowed / edge;
             for i in [a, b] {
                 flowed[i] += strain / 6.0;
             }
         }
         flowed
+    }
+
+    /// The mass of each point.
+    #[must_use]
+    pub fn masses(&self) -> &[f64] {
+        &self.masses
+    }
+
+    /// The room inside of a closed shape, in cubic meters.
+    #[must_use]
+    pub fn volume(&self) -> f64 {
+        volume(&self.points, &self.triangles)
+    }
+
+    /// The energy that waits in the sheet as stretch and as bend, and in the air that is locked in. It
+    /// comes back when the sheet is free.
+    #[must_use]
+    pub fn elastic_energy(&self) -> f64 {
+        let faces = self.faces.iter().map(|face| {
+            let [a, b, c] = face.corners.map(|i| self.points[i]);
+            let (u, v) = (sub(b, a), sub(c, a));
+            let [x, y] = face.rest.map(|[p, q]| add(scale(u, p), scale(v, q)));
+            let middle = 0.5 * (dot(x, x) + dot(y, y));
+            let spread = (0.25 * (dot(x, x) - dot(y, y)).powi(2) + dot(x, y).powi(2)).sqrt();
+            let strain = [middle + spread, (middle - spread).max(1e-12)].map(|s| 0.5 * s.ln());
+            let stress = self.material.stress(strain);
+            0.5 * face.volume * (strain[0] * stress[0] + strain[1] * stress[1])
+        });
+        let hinges = self.hinges.iter().map(|hinge| {
+            let turn = angle(hinge.corners.map(|i| self.points[i])).0 - hinge.rest;
+            let turn = turn - 2.0 * PI * (turn / (2.0 * PI)).round();
+            0.5 * hinge.stiffness * turn * turn
+        });
+        let mut energy = faces.sum::<f64>() + hinges.sum::<f64>();
+        if self.air > 0.0 {
+            // What the air inside took up, without what the air outside gave.
+            let now = self.volume();
+            let hotter = (self.room / now).powf(HEATED - 1.0) - 1.0;
+            energy += self.air * (self.room * hotter / (HEATED - 1.0) - (self.room - now));
+        }
+        energy
+    }
+
+    /// The work that went into flowing metal so far, in joules. It never comes back: most of it is
+    /// heat.
+    #[must_use]
+    pub fn plastic_work(&self) -> f64 {
+        self.plastic_work
     }
 
     /// The sum of mass times velocity.
@@ -648,25 +906,51 @@ impl Bar {
     }
 }
 
+/// The room inside of a closed net of triangles that face out.
+fn volume(points: &[[f64; 3]], triangles: &[[usize; 3]]) -> f64 {
+    let each = triangles.iter().map(|corners| {
+        let [a, b, c] = corners.map(|i| points[i]);
+        dot(a, cross(b, c))
+    });
+    each.sum::<f64>() / 6.0
+}
+
 /// The stress in a bar that is as far from yielding as these two stresses in a sheet.
 fn von_mises([a, b]: [f64; 2]) -> f64 {
     (a * a - a * b + b * b).sqrt()
 }
 
+/// `f64::atan2`, but faster for the small angles that most hinges have.
+#[inline]
+fn atan2(sine: f64, cosine: f64) -> f64 {
+    if sine.abs() < 0.25 * cosine {
+        let r = sine / cosine;
+        let q = r * r;
+        let series = 1.0 / 7.0 - q * (1.0 / 9.0 - q * (1.0 / 11.0 - q / 13.0));
+        r * (1.0 - q * (1.0 / 3.0 - q * (1.0 / 5.0 - q * series)))
+    } else {
+        sine.atan2(cosine)
+    }
+}
+
 /// The angle between two triangles that share an edge, 0 if they are flat, and how it changes with
 /// each corner.
+#[inline]
 fn angle([a, b, c, d]: [[f64; 3]; 4]) -> (f64, [[f64; 3]; 4]) {
-    let edge = sub(b, a);
-    let long = length(edge);
-    let first = cross(edge, sub(c, a));
-    let second = cross(sub(d, a), edge);
-    let turned = dot(cross(first, second), edge) / long;
-    let now = turned.atan2(dot(first, second));
-    let on_c = scale(first, -long / dot(first, first));
-    let on_d = scale(second, -long / dot(second, second));
+    let (edge, to_c, to_d) = (sub(b, a), sub(c, a), sub(d, a));
+    let first = cross(edge, to_c);
+    let second = cross(to_d, edge);
+    let (square, one, two) = (dot(edge, edge), dot(first, first), dot(second, second));
+    let long = square.sqrt();
+    let now = atan2(-long * dot(to_c, second), dot(first, second));
+    // A single division for all three.
+    let all = 1.0 / (square * one * two);
+    let on_c = scale(first, -long * all * square * two);
+    let on_d = scale(second, -long * all * square * one);
     // The two ends of the edge share what is left, so that nothing moves or turns by itself.
-    let [s, t] = [c, d].map(|p| dot(sub(p, a), edge) / (long * long));
+    let s = dot(to_c, edge) * all * one * two;
+    let t = dot(to_d, edge) * all * one * two;
     let on_a = add(scale(on_c, s - 1.0), scale(on_d, t - 1.0));
-    let on_b = add(scale(on_c, -s), scale(on_d, -t));
+    let on_b = [0, 1, 2].map(|k| -(on_a[k] + on_c[k] + on_d[k]));
     (now, [on_a, on_b, on_c, on_d])
 }

@@ -4,42 +4,75 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>mathlib: Monte Carlo</title>
+  <meta name="description" content="Find π with random points in a disk or in a ball, see how sure the result is, and why chance beats a grid in many dimensions.">
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
   <link rel="apple-touch-icon" href="../icon.png">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="monte.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
   <h1>mathlib: Monte Carlo</h1>
-  <p class="subtitle">π estimation and optional 1D integration. <a href="../../index.html#numerical">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">How random points measure things <a href="../../index.html#numerical">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <section class="section part" id="sec-monte-carlo">
+    <div class="section">
+      <div class="section-title">Counting</div>
+      <h3><span class="badge">1</span> π from random points</h3>
+      <p>How large is a disk? Put it into a square and throw points at random. The share that lands in the disk is its share of the square, and that is π/4. In 3D, a ball fills π/6 of its cube, which is less. This way to compute is called <dfn>Monte Carlo</dfn>, after the casino.</p>
+      <p>The points are not really random. A <dfn>seed</dfn> starts them, and the same seed gives the same points again. So you can repeat every run.</p>
+      <div class="demo" data-demo="darts"></div>
+    </div>
 
-  <section class="section" id="sec-monte-carlo">
-    <h2><span class="badge">1</span> π estimation</h2>
-    <p>Estimate π by Monte Carlo: sample points in [-1,1]² and count those inside the unit circle (ratio × 4 ≈ π).</p>
-    <div class="mc-controls">
-      <label for="input-seed">Seed</label>
-      <input type="number" id="input-seed" value="42" min="0" step="1" aria-label="RNG seed">
-      <label for="samples-select">Samples</label>
-      <select id="samples-select" aria-label="Number of samples"></select>
-      <button type="button" id="btn-run">Run</button>
+    <div class="section">
+      <div class="section-title">Averaging</div>
+      <h3><span class="badge">2</span> An integral is an average height</h3>
+      <p>Counting is only the start. Take any function and ask for the area under its curve, its <dfn>integral</dfn>. This area is as large as a rectangle with the same width and with the average height of the curve. And an average can be guessed from random samples.</p>
+      <div class="demo" data-demo="average"></div>
     </div>
-    <pre id="out-mc">—</pre>
-    <div class="plot-wrap">
-      <canvas id="canvas-mc" width="400" height="400" aria-label="Scatter of points inside (blue) and outside (red) unit circle"></canvas>
-      <div class="plot-caption">Sample points in [-1,1]²; blue inside circle, red outside (same seed as estimate).</div>
+
+    <div class="section">
+      <div class="section-title">Many dimensions</div>
+      <h3><span class="badge">3</span> Why not take a grid?</h3>
+      <p>For a curve, a grid of evenly spaced points is much better than chance. So why does anybody use Monte Carlo? Because many questions have more inputs than one: the path of light through a room, the price of an insurance, the places of all atoms in a drop. With 10 values for each of 10 inputs, a grid has 10,000,000,000 points.</p>
+      <div class="demo" data-demo="dimensions"></div>
     </div>
-    <h2><span class="badge">2</span> 1D integration (optional)</h2>
-    <p>∫₀¹ x² dx = 1/3 by Monte Carlo uniform sampling. Shown when WASM exports integrateXSquared.</p>
-    <pre id="out-integral">—</pre>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">4</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula">integral ≈ <var>V</var> · <span class="fraction"><span><var>f</var>(<var>p</var><sub>1</sub>) + … + <var>f</var>(<var>p<sub>n</sub></var>)</span><span><var>n</var></span></span></div>
+        <div>The size <var>V</var> of the box times the average of <var>n</var> samples. For the disk, <var>f</var> is 1 inside and 0 outside, and then the average is the share.</div>
+        <div class="formula">error = <var>V</var> · <span class="fraction"><span><var>s</var></span><span>√<var>n</var></span></span></div>
+        <div>The <dfn>standard error</dfn>. <var>s</var> is the standard deviation of the samples: how much the heights differ from each other. The run measures it itself, so it knows how sure it is.</div>
+        <div class="formula">estimate ± 2 · error</div>
+        <div>The band in the pictures. In about 95 of 100 runs, the true value is in it.</div>
+      </div>
+      <h4>Four times the points, half the error</h4>
+      <p>The number of points is below a root. So one more digit needs a hundred times as many points. That is slow. To compute π, there are far better ways. Monte Carlo is for questions where nothing better is known.</p>
+      <h4>What does not appear in the formula</h4>
+      <p>The number of dimensions. For the grid it matters a lot: with <var>n</var> points in <var>d</var> dimensions, it has only <var>n</var><sup>1/<var>d</var></sup> of them on each side. Its error shrinks like <var>n</var><sup>−2/<var>d</var></sup> for a smooth function, and the one of chance like <var>n</var><sup>−1/2</sup>, always. With more than four dimensions, chance shrinks faster.</p>
+      <h4>Where it fails</h4>
+      <p>If something important is very small, the points miss it. Then the result is wrong, and the band is too narrow as well, because the run has never seen what it is missing. The cure is to throw more points where it matters, which is called <dfn>importance sampling</dfn>. This version does not do it. It also uses plain random points. Points that keep their distance, such as in <a href="../../demos/blue-noise/">blue noise</a>, are often better.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::monte_carlo::MonteCarlo</code> goes from point to point, for any number of dimensions, and knows its average, its estimate and its error. <code>integrate_grid</code> is the grid, which looks at the middle of each cell. For a quick answer, there are <code>mathlib::estimate_pi</code> and <code>mathlib::integrate_1d</code>. In the last chart, the function is a round hill, the product of (π/2) · sin(π<var>x</var>) for all inputs from 0 to 1. Its integral is 1 in every dimension.</p>
+      <ul class="sources">
+        <li>N. Metropolis and S. Ulam, <a href="https://doi.org/10.1080/01621459.1949.10483310">The Monte Carlo Method</a>, 1949, the first paper with this name</li>
+        <li>J. Halton, <a href="https://doi.org/10.1007/BF01386213">On the Efficiency of Certain Quasi-Random Sequences of Points</a>, 1960, about points that are spread better than chance</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/statistics/">samples and what they tell</a> for more about the standard error, <a href="../../demos/path-tracing/">path tracing</a> for pictures made this way, and <a href="../numerical/#sec-quadrature">integration</a> for grids that are better than this one.</p>
+    </div>
   </section>
 
-  <script type="module" src="monte_carlo.js"></script>
+  <script src="../single.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

@@ -1,166 +1,172 @@
-//! Material system for Polyscope-style matcaps.
-//!
-//! Supports static materials (single texture) and blendable materials (four R/G/B/K basis textures).
+//! Materials by name: what the surface of an entity is made of.
 
-use std::collections::HashMap;
-use wgpu::Texture;
-use wgpu::TextureView;
+use std::collections::BTreeMap;
 
-/// Material mode for shader branching: 0 = vertex color, 1 = static, 2 = blendable, 3 = UV diffuse.
-pub(crate) const MATERIAL_MODE_VERTEX_COLOR: u32 = 0;
-pub(crate) const MATERIAL_MODE_STATIC: u32 = 1;
-pub(crate) const MATERIAL_MODE_BLENDABLE: u32 = 2;
-pub(crate) const MATERIAL_MODE_UV_DIFFUSE: u32 = 3;
+use algorithms::rendering::surface_maps::{generate_maps, normals_from_height, SurfacePreset};
 
-/// Static material: single matcap texture. Ignores entity color.
-#[derive(Debug)]
-pub struct StaticMaterial {
-    /// Owned texture (keeps view valid).
-    pub texture: Texture,
-}
-
-/// Blendable material: four basis textures (R, G, B, K). Entity color (r,g,b) drives blending:
-/// `output = r*R + g*G + b*B + (1-r-g-b)*K`
-#[derive(Debug)]
-pub struct BlendableMaterial {
-    /// Red basis texture.
-    pub r: Texture,
-    /// Green basis texture.
-    pub g: Texture,
-    /// Blue basis texture.
-    pub b: Texture,
-    /// Black basis texture.
-    pub k: Texture,
-}
-
-/// Material kind: static matcap, blendable, or UV-mapped diffuse.
-#[derive(Debug)]
-pub enum MaterialKind {
-    /// Single matcap; ignores entity color. Uses view-space normal for UV.
-    Static(StaticMaterial),
-    /// Four basis textures; entity color (r,g,b) blends them.
-    Blendable(BlendableMaterial),
-    /// Single texture sampled at vertex UV (e.g. procedural); bilinear via sampler.
-    UvDiffuse(StaticMaterial),
-}
-
-/// Named material with optional RGB blending support.
-#[derive(Debug)]
+/// What a surface is made of. The color comes from the entity.
+#[derive(Clone, Copy, Debug)]
 pub struct Material {
-    /// Display name.
-    pub name: String,
-    /// Static or blendable.
-    pub kind: MaterialKind,
-    /// If true, material supports RGB color blending (blendable materials).
-    pub supports_rgb: bool,
+    /// 0 for plastic, 1 for metal.
+    pub metallic: f32,
+    /// 0 for a mirror, 1 for chalk.
+    pub roughness: f32,
+    /// Strength of a clear coat.
+    pub clearcoat: f32,
+    /// 0 for clear glass, 1 for a solid body.
+    pub opacity: f32,
+    /// Takes the color of the entity. Without it, the textures keep their own color.
+    pub tinted: bool,
+    /// Makes the textures. They are made once, when the material is first seen.
+    pub maps: Option<fn() -> Maps>,
+    /// Depth of the relief, as a share of one repeat of the textures.
+    pub relief: f32,
 }
 
-/// Registry of materials by name. Lives on [`crate::engine::Engine`].
-pub type MaterialRegistry = HashMap<String, Material>;
-
-impl Material {
-    /// Create a static material. Takes ownership of the texture.
-    #[must_use]
-    pub fn static_mat(name: impl Into<String>, texture: Texture) -> Self {
+impl Default for Material {
+    /// Shiny plastic.
+    fn default() -> Self {
         Self {
-            name: name.into(),
-            kind: MaterialKind::Static(StaticMaterial { texture }),
-            supports_rgb: false,
+            metallic: 0.0,
+            roughness: 0.38,
+            clearcoat: 0.25,
+            opacity: 1.0,
+            tinted: true,
+            maps: None,
+            relief: 0.0,
         }
     }
+}
 
-    /// Create a blendable material. Takes ownership of the four textures.
-    #[must_use]
-    pub fn blendable(
-        name: impl Into<String>,
-        r: Texture,
-        g: Texture,
-        b: Texture,
-        k: Texture,
-    ) -> Self {
-        Self {
-            name: name.into(),
-            kind: MaterialKind::Blendable(BlendableMaterial { r, g, b, k }),
-            supports_rgb: true,
-        }
-    }
+/// Square textures with four bytes per pixel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Maps {
+    /// Pixels along one side.
+    pub size: u32,
+    /// Color in sRGB.
+    pub color: Vec<u8>,
+    /// Normals with +Y up, and the height in the last byte.
+    pub normal: Vec<u8>,
+    /// Occlusion, roughness and metal.
+    pub orm: Vec<u8>,
+}
 
-    /// Create a UV-mapped diffuse material. Single texture sampled at vertex UV (bilinear).
-    #[must_use]
-    pub fn uv_diffuse_mat(name: impl Into<String>, texture: Texture) -> Self {
-        Self {
-            name: name.into(),
-            kind: MaterialKind::UvDiffuse(StaticMaterial { texture }),
-            supports_rgb: false,
-        }
-    }
+/// Materials by name, see [`crate::Engine::materials`].
+pub type MaterialRegistry = BTreeMap<String, Material>;
 
-    /// Get the texture view(s) for binding. Static and UvDiffuse return one view; blendable returns four (r,g,b,k).
-    pub fn views(&self) -> MaterialViews {
-        match &self.kind {
-            MaterialKind::Static(s) => {
-                MaterialViews::Static(s.texture.create_view(&Default::default()))
-            }
-            MaterialKind::UvDiffuse(s) => {
-                MaterialViews::Static(s.texture.create_view(&Default::default()))
-            }
-            MaterialKind::Blendable(b) => MaterialViews::Blendable {
-                r: b.r.create_view(&Default::default()),
-                g: b.g.create_view(&Default::default()),
-                b: b.b.create_view(&Default::default()),
-                k: b.k.create_view(&Default::default()),
+/// Depth of the stones and bricks.
+const RELIEF: f32 = 0.07;
+
+/// The materials that every engine knows.
+#[must_use]
+pub fn builtin_materials() -> MaterialRegistry {
+    let plastic = Material::default();
+    let metal = |roughness| Material {
+        metallic: 1.0,
+        clearcoat: 0.0,
+        roughness,
+        ..plastic
+    };
+    let stone = |maps, relief| Material {
+        roughness: 1.0,
+        clearcoat: 0.0,
+        tinted: false,
+        maps: Some(maps),
+        relief,
+        ..plastic
+    };
+    let all = [
+        (
+            "Bark",
+            stone(|| relief_maps(SurfacePreset::RuggedBark), RELIEF),
+        ),
+        (
+            "Bricks",
+            stone(|| relief_maps(SurfacePreset::WeatheredBrick), 0.6 * RELIEF),
+        ),
+        (
+            "Checkerboard",
+            Material {
+                maps: Some(checkerboard),
+                ..plastic
             },
-        }
+        ),
+        (
+            "Cobblestones",
+            stone(|| relief_maps(SurfacePreset::Cobblestone), RELIEF),
+        ),
+        (
+            "Glass",
+            Material {
+                roughness: 0.05,
+                clearcoat: 0.0,
+                opacity: 0.25,
+                ..plastic
+            },
+        ),
+        (
+            "Matte",
+            Material {
+                roughness: 0.9,
+                clearcoat: 0.0,
+                ..plastic
+            },
+        ),
+        ("Metal", metal(0.3)),
+        ("Mirror", metal(0.04)),
+        ("Plastic", plastic),
+        (
+            "Rock",
+            stone(|| relief_maps(SurfacePreset::CrackedRock), RELIEF),
+        ),
+    ];
+    all.map(|(name, material)| (name.to_owned(), material))
+        .into()
+}
+
+fn relief_maps(preset: SurfacePreset) -> Maps {
+    let maps = generate_maps(preset, 256, 1.0);
+    let size = maps.size;
+    // The slopes belong to the depth of the relief.
+    let slopes = normals_from_height(&maps.height, size, size as f32 * RELIEF);
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let mut result = Maps {
+        size: size as u32,
+        color: Vec::with_capacity(4 * size * size),
+        normal: Vec::with_capacity(4 * size * size),
+        orm: Vec::with_capacity(4 * size * size),
+    };
+    for i in 0..size * size {
+        let [r, g, b] = [0, 1, 2].map(|c| maps.diffuse_rgb[3 * i + c]);
+        let [x, y, z] = [0, 1, 2].map(|c| slopes[3 * i + c]);
+        result.color.extend([r, g, b, 255]);
+        // Rows go down, but +Y goes up.
+        result.normal.extend([x, 255 - y, z, byte(maps.height[i])]);
+        result
+            .orm
+            .extend([byte(maps.ao[i]), byte(maps.roughness[i]), 0, 255]);
     }
+    result
 }
 
-/// Borrowed texture views for a material (used during render).
-pub enum MaterialViews {
-    /// Single texture view.
-    Static(TextureView),
-    /// Four basis texture views.
-    Blendable {
-        r: TextureView,
-        g: TextureView,
-        b: TextureView,
-        k: TextureView,
-    },
-}
-
-/// Register the built-in "flat" material (1x1 white, preserves vertex color).
-#[cfg(feature = "material")]
-pub fn register_builtin_flat(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    registry: &mut MaterialRegistry,
-) {
-    use crate::backend::create_texture_from_rgba;
-    const WHITE: [u8; 4] = [255, 255, 255, 255];
-    let (texture, _) = create_texture_from_rgba(device, queue, 1, 1, &WHITE, Some("flat"));
-    let mat = Material::static_mat("flat", texture);
-    registry.insert(mat.name.clone(), mat);
-}
-
-/// Register the built-in "procedural" material (checkerboard, UV-mapped, trilinear).
-#[cfg(feature = "material")]
-pub fn register_builtin_procedural(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    registry: &mut MaterialRegistry,
-) {
-    use crate::backend::create_texture_from_rgba_with_mipmaps;
-    const SIZE: u32 = 64;
-    let light: [u8; 4] = [255, 255, 255, 255];
-    let dark: [u8; 4] = [60, 60, 70, 255];
-    let mut rgba = Vec::with_capacity((SIZE as usize) * (SIZE as usize) * 4);
+fn checkerboard() -> Maps {
+    const SIZE: u32 = 128;
+    let mut color = Vec::with_capacity((4 * SIZE * SIZE) as usize);
     for y in 0..SIZE {
         for x in 0..SIZE {
-            let c = if ((x + y) % 2) == 0 { light } else { dark };
-            rgba.extend_from_slice(&c);
+            let gray = if (8 * x / SIZE + 8 * y / SIZE).is_multiple_of(2) {
+                255
+            } else {
+                70
+            };
+            color.extend([gray, gray, gray, 255]);
         }
     }
-    let (texture, _) =
-        create_texture_from_rgba_with_mipmaps(device, queue, SIZE, SIZE, &rgba, Some("procedural"));
-    let mat = Material::uv_diffuse_mat("procedural", texture);
-    registry.insert(mat.name.clone(), mat);
+    let every = |pixel: [u8; 4]| pixel.repeat((SIZE * SIZE) as usize);
+    Maps {
+        size: SIZE,
+        color,
+        normal: every([128, 128, 255, 255]),
+        orm: every([255, 255, 255, 255]),
+    }
 }

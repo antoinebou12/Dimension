@@ -7,8 +7,8 @@
 //! smaller than the gap, so a crossing is impossible. When points reach the edge of their circle,
 //! all distances are measured again, and everybody gets a new circle.
 //!
-//! The way of each point comes from [vertex block descent](super::vbd). Unlike the paper, this
-//! module lives in the plane and has no friction.
+//! The way of each point comes from [vertex block descent](super::vbd). This module
+//! lives in the plane and has no friction. [`super::ogc_3d`] does the same with cloth in space.
 //!
 //! Source: A. H. Chen, J. Hsu, Z. Liu, M. Macklin, Y. Yang and C. Yuksel, *Offset Geometric
 //! Contact*, 2025.
@@ -124,7 +124,7 @@ pub struct Method {
 /// scene.throw(2, [0.0, -500.0]);
 /// scene.throw(3, [0.0, -500.0]);
 /// scene.step(0.02, Method { rounds: 20, circles: true });
-/// assert_eq!(scene.crossings(), 0);
+/// assert!(scene.crossings().is_empty());
 /// assert!(scene.points()[2][1] > 0.0);
 /// ```
 #[derive(Debug, Clone)]
@@ -136,10 +136,13 @@ pub struct Threads {
     around: Vec<Vec<usize>>,
     edges: Vec<[usize; 2]>,
     corners: Vec<Vec<usize>>,
-    pairs: Vec<Pair>,
+    /// Close pairs with their distance at the last measuring.
+    pairs: Vec<(Pair, f64)>,
     by_point: Vec<Vec<usize>>,
     centers: Vec<Vec2>,
     circles: Vec<f64>,
+    /// How far each point is from its center.
+    moved: Vec<f64>,
     hand: Option<(usize, Vec2)>,
     radius: f64,
     checks: usize,
@@ -169,6 +172,7 @@ impl Threads {
             by_point: Vec::new(),
             centers: Vec::new(),
             circles: Vec::new(),
+            moved: Vec::new(),
             hand: None,
             radius,
             checks: 0,
@@ -303,14 +307,15 @@ impl Threads {
                 nearest[i] = nearest[i].min(distance);
             }
             if distance < far {
-                close.push(pair);
+                close.push((pair, distance));
             }
         }
         let most = 0.5 * (far - self.radius);
         self.circles = nearest.iter().map(|d| (SHARE * d).min(most)).collect();
         self.centers.clone_from(&self.points);
+        self.moved = vec![0.0; count];
         self.by_point = vec![Vec::new(); count];
-        for (i, pair) in close.iter().enumerate() {
+        for (i, (pair, _)) in close.iter().enumerate() {
             let [a, b] = self.edges[pair.edge];
             for end in [pair.point, a, b] {
                 self.by_point[end].push(i);
@@ -357,8 +362,15 @@ impl Threads {
                 self.stiffness,
             );
         }
+        let moved = self.way(point, at);
+        let far = |i: usize| if i == point { moved } else { self.moved[i] };
         for &i in &self.by_point[point] {
-            let pair = self.pairs[i];
+            let (pair, distance) = self.pairs[i];
+            let [a, b] = self.edges[pair.edge];
+            // Both sides have not moved enough to reach each other.
+            if distance - far(pair.point) - far(a).max(far(b)) >= self.radius {
+                continue;
+            }
             let now = |i: usize| if i == point { at } else { self.points[i] };
             let near = self.apart(pair, now);
             if near.distance >= self.radius || !self.pushes(pair, &near, now) {
@@ -366,7 +378,6 @@ impl Threads {
             }
             let [energy, slope, curvature] = push(near.distance, self.radius, self.contact);
             // How much of the edge's place moves when this end of the edge moves.
-            let [a, _] = self.edges[pair.edge];
             let part = if point == pair.point {
                 1.0
             } else if point == a {
@@ -380,11 +391,17 @@ impl Threads {
         block
     }
 
+    /// How far a place is from the center of the circle of a point.
+    fn way(&self, point: usize, to: Vec2) -> f64 {
+        let center = self.centers[point];
+        (to[0] - center[0]).hypot(to[1] - center[1])
+    }
+
     /// The part of the way from `from` to `to` that stays in the circle of a point.
     fn keep_in(&self, point: usize, to: Vec2) -> (Vec2, bool) {
         let (center, radius) = (self.centers[point], self.circles[point]);
         let way = [to[0] - center[0], to[1] - center[1]];
-        let length = way[0].hypot(way[1]);
+        let length = self.way(point, to);
         if length <= radius {
             return (to, false);
         }
@@ -439,6 +456,7 @@ impl Threads {
                         (wanted, false)
                     };
                     if block.is_none_or(|e| self.block(point, to, goals[point], time).energy <= e) {
+                        self.moved[point] = self.way(point, to);
                         self.points[point] = to;
                         outside += usize::from(cut);
                         break;
@@ -460,24 +478,27 @@ impl Threads {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// How often two pieces of thread cross.
+    /// All places where two pieces of thread cross.
     #[must_use]
-    pub fn crossings(&self) -> usize {
+    pub fn crossings(&self) -> Vec<Vec2> {
         let side = |a: Vec2, b: Vec2, p: Vec2| {
             (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
         };
-        let apart = |a, b, p, q| side(a, b, p) * side(a, b, q) < 0.0;
-        let mut count = 0;
+        let mut places = Vec::new();
         for (i, first) in self.edges.iter().enumerate() {
             for second in &self.edges[..i] {
                 if first.iter().any(|end| second.contains(end)) {
                     continue;
                 }
                 let [[a, b], [c, d]] = [first, second].map(|e| e.map(|k| self.points[k]));
-                count += usize::from(apart(a, b, c, d) && apart(c, d, a, b));
+                let (from, to) = (side(c, d, a), side(c, d, b));
+                if from * to < 0.0 && side(a, b, c) * side(a, b, d) < 0.0 {
+                    let t = from / (from - to);
+                    places.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+                }
             }
         }
-        count
+        places
     }
 
     /// How far each point may go on its way `moves`, as a share from 0 to 1.

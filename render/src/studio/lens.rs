@@ -90,6 +90,17 @@ impl Lens {
         self.forward
     }
 
+    /// Unit direction from a point in the world to the eye.
+    #[must_use]
+    pub fn eye_direction(&self, world: [f32; 3]) -> [f32; 3] {
+        let back = scale(self.forward, -1.0);
+        if self.orthographic {
+            back
+        } else {
+            unit_or(sub(self.position, world), back)
+        }
+    }
+
     /// Start and unit direction of the ray through a pixel.
     #[must_use]
     pub fn ray(&self, x: f32, y: f32) -> ([f32; 3], [f32; 3]) {

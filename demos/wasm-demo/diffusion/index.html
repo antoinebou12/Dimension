@@ -20,16 +20,16 @@
   <section class="section graph-section">
     <div class="section-title">Heat</div>
     <h2><span class="badge">1</span> Heat a copper plate</h2>
-    <p>Heat flows from hot to cold until everything has the same temperature. This is <dfn>diffusion</dfn>. The plate is 12 cm wide and runs in real time. Hold the pointer on it to heat it. No heat gets out at the edges, so without a flame and walls, the mean temperature stays the same.</p>
-    <p>An <dfn>explicit</dfn> step computes the new temperatures directly from the old ones. That is simple and fast, but only up to a certain length. Move the slider over 2.25 ms and watch what happens. An <dfn>implicit</dfn> step has to solve an equation, but it never explodes.</p>
+    <p>Heat flows from hot to cold until everything has the same temperature. This is <dfn>diffusion</dfn>. The plate is 12 cm wide and runs in real time. Hold the pointer on it to heat it. In 3D, hot places are high, so heat flows downhill, and the steepest slopes melt first. No heat gets out at the edges, so without a flame and walls, the mean temperature stays the same.</p>
+    <p>An <dfn>explicit</dfn> step computes the new temperatures directly from the old ones. That is simple and fast, but only up to a certain length. Move the slider over 2.25 ms and watch what happens: the plate breaks into spikes, because each cell jumps past its neighbors. An <dfn>implicit</dfn> step has to solve an equation, but it never explodes.</p>
     <div class="demo" data-demo="diffusion"></div>
   </section>
 
   <section class="section graph-section">
     <div class="section-title">Solvers</div>
     <h2><span class="badge">2</span> Four ways to the same answer</h2>
-    <p>If you wait forever, the heat stops changing. What is left is the <dfn>Poisson equation</dfn>: each point is the mean of its neighbors, plus a source. It also describes the potential of charges and the shape of a stretched skin. Four solvers start with zero, and the pictures show what is still wrong in their answers.</p>
-    <p><dfn>Jacobi</dfn> replaces each point by the mean of its neighbors. It loses the noise at once, but a large hill takes thousands of passes. <dfn>Over-relaxation</dfn> goes farther than the mean on purpose. <dfn>Conjugate gradients</dfn> choose a better direction for each step. <dfn>Multigrid</dfn> moves the large hills to a coarse grid, where they are small.</p>
+    <p>If you wait forever, the heat stops changing. What is left is the <dfn>Poisson equation</dfn>: each point is the mean of its neighbors, plus a source. It also describes the potential of charges and the shape of a stretched skin. Four solvers start with zero, and the landscapes show what is still wrong in their answers. The right answer is a flat plain.</p>
+    <p><dfn>Jacobi</dfn> replaces each point by the mean of its neighbors. It loses the noise at once, but a large hollow takes thousands of passes. <dfn>Over-relaxation</dfn> goes farther than the mean on purpose. <dfn>Conjugate gradients</dfn> choose a better direction for each step. <dfn>Multigrid</dfn> moves the large hollows to a coarse grid, where they are small.</p>
     <div class="demo" data-demo="diffusion-solvers"></div>
   </section>
 

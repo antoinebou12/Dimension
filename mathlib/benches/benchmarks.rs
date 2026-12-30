@@ -19,6 +19,8 @@ mod access;
 mod chol;
 #[path = "linear/construction.rs"]
 mod construction;
+#[path = "linear/dense.rs"]
+mod dense;
 #[path = "linear/lu.rs"]
 mod lu;
 #[path = "linear/matvec.rs"]
@@ -104,6 +106,7 @@ mod transforms_windows;
 criterion_main!(
     construction::benches,
     matvec::benches,
+    dense::benches,
     access::benches,
     scaling::benches,
     simplex::benches,
@@ -144,6 +147,7 @@ criterion_main!(
 criterion_main!(
     construction::benches,
     matvec::benches,
+    dense::benches,
     access::benches,
     scaling::benches,
     simplex::benches,

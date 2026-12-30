@@ -58,7 +58,7 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | `SparseCube`, `Quadruplet`, `SparseCubeBase` | Sparse 3rd-order tensor in COO format; `from_quadruplets`, `to_dense`, `nnz`. |
 | Clustering | `dbscan`, `kmeans`; `DbscanResult`, `KmeansResult`, `NOISE` (noise label). |
 | Distance | `euclidean`, `squared_euclidean`, `cosine_similarity`, `cosine_distance`, `manhattan`, `minkowski`, `chebyshev`; row variants `*_rows` (e.g. `euclidean_rows`). |
-| Graph (pathfinding) | `Graph`, `Weight`, `dijkstra`, `astar`, `dstar_lite`, `DStarLite`; `DijkstraResult`, `AStarResult`, `DStarLiteResult`. Sequential by default; with `parallel` feature, Dijkstra and A* share the neighbors between threads. Dense adjacency matrix: `Graph::to_adjacency_matrix()` and `Graph::from_adjacency_matrix()` for bidirectional conversion with `Matrix<f64>`. |
+| Graph (pathfinding) | `Graph`, `Weight`, `dijkstra`, `astar`, `dstar_lite`, `DStarLite`; `DijkstraResult`, `AStarResult`, `DStarLiteResult`. D* Lite repairs its last search after `update_edge` and `move_start`; `with_heuristic` makes it look towards the start. Sequential by default; with `parallel` feature, Dijkstra and A* share the neighbors between threads. Dense adjacency matrix: `Graph::to_adjacency_matrix()` and `Graph::from_adjacency_matrix()` for bidirectional conversion with `Matrix<f64>`. |
 | Graph (coloring) | `greedy_vertex_coloring`, `dsatur_coloring`, `is_bipartite`; treats graph as undirected. |
 | Graph (tree) | `tree::bfs`, `tree::dfs_preorder`, `tree::dfs_postorder`, `tree::dfs_preorder_forest`, `tree::dfs_postorder_forest`, `BfsResult`; `Tree<T>`, `Node<T>`; BFS/DFS with undirected semantics. `Tree::from_bfs_spanning_tree` builds a tree from a graph. |
 | Graph (matrix) | `graph::matrix`: adjacency/Laplacian as sparse matrices. `adjacency_triplets`, `adjacency_crs`, `adjacency_ccs`, `laplacian_triplets`, `laplacian_crs` for [`Graph`]; `tree_adjacency_triplets`, `tree_adjacency_crs` for [`Tree`]. Built CRS/CCS work with existing wgpu SpMV and SIMD when features are enabled. Visualization (data only): use `edges_vec()`, `num_nodes()`, and adjacency triplets for edge list and matrix export. |
@@ -69,18 +69,29 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | curve (3D) | `math::curve::linear_curve`, `bezier_curve`, `hermite_curve`, `bspline_curve`; parameter `t` in [0, 1], return `[f32; 3]`. Used by render for line/curve primitives. |
 | RBF interpolation | `rbf_kernel`, `rbf_kernel_eased`, `rbf_kernel_normalized`, `rbf_kernel_batch`; `RbfVariant`, `RbfEasing`. Gaussian kernel from squared distance, optional easing for falloff shape; used by `svm_rbf`. With `simd` feature, batch uses SIMD backend. |
 | trig | `sin`, `cos`, `sin_scalar`, `cos_scalar`, `tan`, `atan2`, `degrees`, `radians`, hyperbolic variants. |
-| noise | `wave_2d`, `wave_2d_params` (sinusoidal), `perlin_2d` (2D Perlin), `fbm_2d` (fractional Brownian motion over a 2D noise). |
-| Monte Carlo | `estimate_pi`, `integrate_1d`; π by unit circle in [-1,1]², 1D definite integral by uniform sampling. Deterministic RNG (no extra dependency). |
-| colormap | `Rgb`, `Rgba`, `Hsv`; conversions `rgba_to_rgb`, `rgb_to_rgba`, `rgb_to_hsv`, `hsv_to_rgb`, `rgb_to_hex`, `hex_to_rgb`, `rgba_to_hex`, `hex_to_rgba`; palettes `height_to_rgb`, `height_to_rgba` (elevation); presets `scalar_to_rgb_viridis`, `scalar_to_rgb_magma`, `scalar_to_rgb_inferno`, `scalar_to_rgb_plasma`, `scalar_to_rgb_preset` (t in [0,1]). |
+| noise | `wave_2d`, `wave_2d_params` (sinusoidal), `perlin_2d` (2D Perlin), `fbm_2d` (fractional Brownian motion over a 2D noise), `HeightMap` (heights as triangles with normals, light and lines of equal height). Steps: `perlin_2d_steps`, `fbm_2d_parts`, `octaves`. |
+| Monte Carlo | `estimate_pi`, `integrate_1d`; π by unit circle in [-1,1]², 1D definite integral by uniform sampling. `MonteCarlo` integrates over a box with any number of sides and knows its error, `integrate_grid` is the same with a grid. Deterministic RNG (no extra dependency). |
+| colormap | `Rgb`, `Rgba`, `Hsv`; conversions `rgba_to_rgb`, `rgb_to_rgba`, `rgb_to_hsv`, `hsv_to_rgb`, `rgb_to_hex`, `hex_to_rgb`, `rgba_to_hex`, `hex_to_rgba`; palettes `height_to_rgb`, `height_to_rgba` (elevation), `height_to_land` (water to snow); presets `scalar_to_rgb_viridis`, `scalar_to_rgb_magma`, `scalar_to_rgb_inferno`, `scalar_to_rgb_plasma`, `scalar_to_rgb_preset` (t in [0,1]). |
 | `Pca`, `pca` | Principal component analysis (source: `decomposition`); see `mathlib::pca`. |
 | ICP | Iterative Closest Point (source: `decomposition::icp`): `nearest_neighbor`, `best_fit_rigid`, `icp_run`, `icp_step`, `transform_points3`. Point sets as 3×N matrices (points as columns). |
 | `pso`, `PsoResult`, `PsoOptions` | Particle swarm optimization (source: `aargmin`); see `mathlib::pso`. |
+| Matrix product | `linear::product::multiply` in the loop orders of `LoopOrder` (by entry, by row, by column, blocked). `*` for matrices uses the blocked order. |
+| Memory access | `structure::access`: `walk` (order in which a loop reads memory), `CacheModel` and `product_misses` (how many cache lines are fetched). A model that explains the order, not a prediction of time. |
+| Test matrices | `structure::patterns`: `plate` (heat in a plate), `scattered` (random places), as triplets. |
+| Root finding | `rootfinding`: `bisection`, `secant`, `newton_1d`, `brent`; `*_steps` reports each step; `brackets` finds pieces with a change of sign. |
+| Integration | `quadrature`: `trapezoidal`, `trapezoidal_samples` (measured points), `simpson`, `gauss_legendre`, `adaptive_simpson` (with a tolerance). |
+| Derivatives | `differentiation`: `diff_forward`, `diff_backward`, `diff_central`, `diff_richardson`, `diff2_central`, `fitted_slopes` (noisy measurements). |
+| Differential equations | `ode`: `euler`, `heun`, `rk4` with a fixed step, `dormand_prince` with a tolerance, `implicit_euler` and `bdf2` for stiff problems. |
+| Interpolation | `interpolation`: `linear`, `Spline` (natural cubic; value, slope, integral), `Polynomial`. |
+| Summation | `summation`: `naive_sum`, `kahan_sum`, `KahanSum`. `precision`: gaps between neighboring `f32` and `f64` numbers, and examples where they matter. |
+| `Formula` | Parses a formula such as `x^2 - 2` and gives its value and its slope; `Formula::parse`, `Formula::parse_with` for several variables. |
+| `models` | Small real problems for the numerical methods: `Orbit`, `Shot`, `Pump`, `Cable`, `Sprint`, `Cooling`, `HaresAndLynxes`, `Pendulum`, `Epidemic`. |
 | Transforms | FFT, DCT, Haar wavelets, convolution, spectral windows (`hann`, `hamming`, `blackman`). Pure Rust, wasm-compatible. |
 | Lane/SIMD | `LaneCount`, `SimdLane`, `as_f64x4_chunks`, `as_f32x4_chunks` (optional; requires `simd` feature). f32/f64 SIMD for dot, add, sub, scalar_mul, squared_diff_sum, matvec_col_major. The registers are in `mathlib::cpu::x4` (`f32x4`, `f64x4`) and need no feature: SSE2, WebAssembly SIMD or plain arrays, with the same results. |
 | **GPU (wgpu)** | Feature `gpu`. WGSL compute: matmul (tiled), matvec, dot, norm, add, sub, scale, axpy, abs, sqrt, div, SpMV (CRS/CCS). `init_blocking` (native) / `init_async` (wasm). `try_matmul_f32`, `try_matvec_f32`, `try_dot_f32`, `try_norm_f32`, `try_add_f32`, `try_scale_f32`, `try_axpy_f32`, `try_spmv_f32`. [`AutoExecutor`](crate::executor::AutoExecutor) and [`ExecutorThresholds`](crate::executor::ExecutorThresholds) for CPU/GPU selection by size. See [`mathlib::gpu`](crate::gpu) and `cargo bench --features gpu --bench gpu`. |
 | **math3d_raw** | Raw array 3D math for physics and low-level use: `[f32; 9]` row-major matrices, `[f32; 3]` vectors, `[f32; 4]` quaternions. `mat3_det`, `mat3_inverse`, `quat_rotate_vec`, `vec3_cross`, `generalized_inverse_mass`, `generalized_inverse_mass_bilinear`, etc. Used by the Dimension **physics** crate for constraint solves. See [`mathlib::math3d_raw`](crate::math3d_raw). |
 
-Additional sparse formats (CCS, CDS, BCRS, JDS, SKS) are available in `sparse_formats`. CCS SpMV uses GPU when available (via `try_spmv_ccs_f32`).
+`sparse_formats` also has CCS, CDS (diagonals), BCRS (blocks of 2 × 2), JDS (rows sorted by length) and SKS (skyline). Triplets at the same place: CDS, BCRS, JDS and SKS add them up to one entry. CRS and CCS keep both, products add them up, but `get` returns only the first one. CCS SpMV uses GPU when available (via `try_spmv_ccs_f32`).
 
 ### Direct vs iterative solvers
 
@@ -210,7 +221,7 @@ assert_eq!(res.prev, [None, Some(0), Some(1)]);
 let res = astar(&g, 0, 2, |node, goal| 0.0);
 assert_eq!((res.path, res.dist), (vec![0, 1, 2], 3.0));
 
-// D* Lite style: plan again after an edge changes
+// D* Lite: repair the plan after an edge has changed, instead of searching again
 let mut dl = DStarLite::new(&mut g, 0, 2);
 assert_eq!(dl.replan().path, [0, 1, 2]);
 dl.update_edge(0, 1, 10.0);

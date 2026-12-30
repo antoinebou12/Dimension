@@ -14,6 +14,7 @@ import { SIGN } from "./folder.cjs";
 const TYPES = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
+  ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json",
   ".mjs": "text/javascript; charset=utf-8",
@@ -40,7 +41,8 @@ function roots() {
 const ROOTS = roots();
 /** Old addresses of the algorithm pages. The website has a copy of website/moved.html at each one. */
 const MOVED = folder === "site" ? /^\/learn(?=\/)/ : null;
-const SPLIT = folder === "site" ? /^\/(demos|learn)\/text-tools\/$/ : null;
+/** Pages that became two or three. The same file leads to the one that took their place. */
+const SPLIT = folder === "site" ? /^\/(demos|learn)\/(wind-suction|text-tools)(\/(index\.html)?)?$/ : null;
 
 /** Path of the file to send, or null. Folders send their index.html, or website/<name>-index.html. */
 function find(path) {

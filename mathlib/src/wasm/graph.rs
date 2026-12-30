@@ -35,7 +35,7 @@ impl WasmGraph {
             )));
         }
         let mut g = Graph::new(n);
-        for chunk in edges.chunks_exact(3) {
+        for chunk in edges.as_chunks::<3>().0 {
             #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
             let u = chunk[0] as usize;
             #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]

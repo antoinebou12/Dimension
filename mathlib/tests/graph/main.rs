@@ -11,6 +11,7 @@ mod dijkstra;
 mod disjoint;
 mod dstar;
 mod matrix;
+mod steps;
 mod tree;
 mod types;
 

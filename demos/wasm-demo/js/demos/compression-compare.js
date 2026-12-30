@@ -1,4 +1,4 @@
-// Four ways to make a file smaller, on different kinds of files. The files are drawn byte by byte.
+// Five ways to make a file smaller, on different kinds of files. The files are drawn byte by byte.
 
 import { colors, mix, rgb } from "../view.js";
 import { barChart } from "../chart.js";
@@ -15,18 +15,18 @@ Both ways work together. First replace the repeats, and then give short codes to
 const FILES = {
   prose: ["English text", "There are few repeats in a short text, so copies alone save little. But some letters are frequent, and that is enough for Huffman."],
   page: ["This web page", "The source of the page that you read now. It has the same tags and words again and again. So copies help a lot, and Huffman makes the rest even smaller."],
-  picture: ["Simple picture", "64 × 64 pixels with only four shades. Long rows of the same pixel are easy for run lengths. A photo would not have them."],
-  tile: ["Repeated pattern", "The same 64 random bytes, 64 times. No two neighbors are the same, and no byte is much more frequent. Only LZ77 sees the pattern."],
+  picture: ["Simple picture", "64 × 64 pixels with only four shades. Long rows of the same pixel are easy for run lengths. DEFLATE finds them too, and writes them with even fewer bits. A photo would not have them."],
+  tile: ["Repeated pattern", "The same 64 random bytes, 64 times. No two neighbors are the same, and no byte is much more frequent. Only the coders with LZ77 inside see the pattern."],
   coins: ["Two letters", "Random letters, but only A and B. One bit for each letter is the limit, and Huffman reaches it. There is no other pattern."],
   random: ["Random bytes", "Nothing works, and all files even get a bit larger. No method can make every file smaller, because then two files would have to become the same one."],
 };
-const CODERS = [["runs", "Run lengths"], ["huffman", "Huffman"], ["lz77", "LZ77"], ["both", "LZ77, then Huffman"]];
+const CODERS = [["runs", "Run lengths"], ["huffman", "Huffman"], ["lz77", "LZ77"], ["both", "LZ77, then Huffman"], ["deflate", "DEFLATE"]];
 const COLUMNS = 64;
 
 export function mount(root, { byteEntropy, compressBytes, decompressBytes, compressionSample }) {
   const file = choice(root, "File", Object.entries(FILES).map(([id, [name]]) => [id, name]), "prose", () => pack());
   const say = caption(root);
-  const view = sheet(root, "The bytes of the file and of the four compressed files as gray squares, 64 in a row");
+  const view = sheet(root, "The bytes of the file and of the five compressed files as gray squares, 64 in a row");
   const chart = barChart(root, { title: "Size in bytes", format: count });
   const numbers = readouts(root, { before: "Before", best: "Smallest", limit: "Limit for codes for single bytes", back: "Decoded again" });
   const result = caption(root);
@@ -96,7 +96,7 @@ export function mount(root, { byteEntropy, compressBytes, decompressBytes, compr
     pictures.forEach((picture, i) => {
       picture.pixels ??= paint(picture.content);
       const x = i * wide + (wide - side * COLUMNS) / 2;
-      const name = small ? picture.name.replace("LZ77, then Huffman", "Both").replace("Run lengths", "Runs") : picture.name;
+      const name = small ? picture.name.replace("LZ77, then Huffman", "Both").replace("Run lengths", "Runs").replace("DEFLATE", "Deflate") : picture.name;
       letters(c, name, i * wide + wide / 2, 16, { size: small ? 11 : 13 });
       picture.pixels.draw(c, x, 30, side * COLUMNS, side * picture.pixels.height);
       c.strokeStyle = colors.line;

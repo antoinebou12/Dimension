@@ -7,7 +7,10 @@ demos({
   integrators: 'integrators',
   'integrators-phase': 'integrators',
   'integrators-comet': 'integrators',
-  'integrators-bdf2': 'integrators',
+  bdf2: 'bdf2',
+  'bdf2-stiff': 'bdf2',
+  'bdf2-order': 'bdf2',
+  'bdf2-swing': 'bdf2',
 });
 
 test('truss: the supports share the weight', async ({ page }) => {
@@ -84,11 +87,30 @@ test('integrators-comet: fitting steps bring the comet back', async ({ page }) =
   expect(number(await read('count').textContent())).toBeLessThan(before);
 });
 
-test('integrators-bdf2: explicit solvers explode while BDF2 stays accurate', async ({ page }) => {
-  const { read } = await openDemo(page, 'integrators', 'integrators-bdf2');
-  await expect(read('euler')).toHaveText('Exploded');
-  await expect(read('rk4')).toHaveText('Exploded');
-  const bdf1 = number(await read('bdf1').textContent());
-  const bdf2 = number(await read('bdf2').textContent());
-  expect(bdf2).toBeLessThan(bdf1);
+test('bdf2: one step uses one old state at the start, and two later', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'bdf2', 'bdf2');
+  const part = demo.getByRole('slider', { name: 'Part' });
+  await set(part, '0');
+  await expect(read('now')).toHaveText('1.00');
+  await expect(read('before')).toHaveText('–');
+  await set(part, '9');
+  await expect(read('now')).toHaveText('1.33');
+  await expect(read('before')).toHaveText('−0.33');
+  await demo.getByRole('button', { name: 'BDF1' }).click();
+  await set(part, '9');
+  await expect(read('now')).toHaveText('1.00');
+});
+
+test('bdf2-order: the measured slopes are 1, 2 and 4, and only explicit methods explode', async ({ page }) => {
+  const { read } = await openDemo(page, 'bdf2', 'bdf2-order');
+  const slope = async (key: string) => number(await read(key).textContent());
+  for (const [key, order] of [['euler', 1], ['bdf1', 1], ['trapezoid', 2], ['bdf2', 2], ['rk4', 4]] as const) {
+    expect(Math.abs((await slope(key)) - order), key).toBeLessThan(0.25);
+  }
+  const stiff = page.locator('[data-demo="bdf2-stiff"]');
+  await expect(stiff.locator('[data-value="euler"]')).toHaveText('explodes');
+  await expect(stiff.locator('[data-value="rk4"]')).toHaveText('explodes');
+  const error = async (key: string) => number(await stiff.locator(`[data-value="${key}"]`).textContent());
+  expect(await error('bdf2')).toBeLessThan(await error('bdf1'));
 });

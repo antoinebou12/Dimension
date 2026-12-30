@@ -1,6 +1,6 @@
 //! What the studio renderer draws. Plain data, so that it is easy to build and to test.
 
-use bytemuck::{Pod, Zeroable};
+use crate::pod;
 
 /// Graphics interface to draw with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -16,7 +16,7 @@ pub enum BackendKind {
 
 /// Corner of a triangle.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MeshVertex {
     /// Place in the space of the mesh.
     pub position: [f32; 3],
@@ -29,6 +29,7 @@ pub struct MeshVertex {
     /// Linear color that multiplies the one of the material.
     pub color: [f32; 4],
 }
+pod!(MeshVertex: position, normal, tangent, uv, color);
 
 /// Triangles to upload.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -71,10 +72,13 @@ pub struct Material {
     pub uv_scale: [f32; 2],
     /// sRGB color map.
     pub base_map: Option<TextureId>,
-    /// Tangent space normals, with +Y up.
+    /// Tangent space normals, with +Y up. The alpha is the height, see [`Self::relief`].
     pub normal_map: Option<TextureId>,
     /// Occlusion, roughness and metal in red, green and blue.
     pub orm_map: Option<TextureId>,
+    /// Depth of the relief (parallax occlusion mapping), as a share of one repeat of the textures.
+    /// The surface lies at the height 1, and 0 is this far below it.
+    pub relief: f32,
 }
 
 impl Default for Material {
@@ -92,6 +96,7 @@ impl Default for Material {
             base_map: None,
             normal_map: None,
             orm_map: None,
+            relief: 0.0,
         }
     }
 }
@@ -288,17 +293,18 @@ pub struct Eye {
 
 /// End of a line, or corner of a triangle without light. Colors are sRGB with opacity.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OverlayVertex {
     /// Place in the world.
     pub position: [f32; 3],
     /// Color.
     pub color: [f32; 4],
 }
+pod!(OverlayVertex: position, color);
 
 /// A small lit ball, for particles.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Particle {
     /// Center in the world.
     pub center: [f32; 3],
@@ -307,6 +313,7 @@ pub struct Particle {
     /// Linear color.
     pub color: [f32; 4],
 }
+pod!(Particle: center, radius, color);
 
 /// Everything that one picture shows.
 #[derive(Clone, Copy, Debug)]

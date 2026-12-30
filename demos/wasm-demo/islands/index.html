@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Rigid bodies: Simulation islands</title>
-  <meta name="description" content="Union-Find connected components partition resting stacks into independent simulation islands that sleep and solve in parallel.">
+  <meta name="description" content="Bodies that touch each other form an island. Calm islands sleep and cost nothing, and wake up when a ball hits them. Live in 2D and 3D.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -15,38 +15,59 @@
 </head>
 <body>
   <h1>Rigid bodies: Simulation islands</h1>
-  <p class="subtitle">How does one falling box avoid waking the whole world? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Most things in a game just stand there. How does the program know what it may skip? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Union-Find graph</div>
-    <h2><span class="badge">1</span> Independent stacks, sleeping and parallel lanes</h2>
-    <p>Every frame, contact pairs connect touching bodies into a graph. Union-Find groups them into <strong>islands</strong> that can be solved on separate CPU threads and put to sleep independently once calm. The golden rule: <strong>static bodies (like the floor) never merge islands</strong>.</p>
-    <p>Let all stacks fall asleep, then poke one stack or <strong>click anywhere in the arena to drop a new crate</strong>. Only its island wakes up. Switch scenes between 3 stacks, a domino wave, a bridge beam, and 4 towers, or toggle <em>Merge through static floor</em> to see the classic bug where everything fuses into one giant island.</p>
+    <div class="section-title">From the side</div>
+    <h2><span class="badge">1</span> Who touches whom</h2>
+    <p>Draw a line between any two bodies that touch. All bodies that you can reach along these lines are an <dfn>island</dfn>. Nothing can push a body of another island, so each one is computed alone. When all bodies of an island have been calm for half a second, the whole island falls asleep: it is not computed any more, and its color gets pale. Click into the picture to throw a ball.</p>
     <div class="demo" data-demo="islands"></div>
   </section>
 
   <section class="section">
-    <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> Why static bodies stay out of Union-Find</h2>
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Trees that grow together</h2>
+    <p>It would be slow to walk along all lines for each body. <dfn>Union-find</dfn> needs only one look at each contact. Each body points to another body of its island, or to itself if it is the first one. So each island is a tree, and its first body is the name of the island.</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>each body points to itself</code><span>everyone is an island</span></li>
+      <li style="--in: 0"><code><b>for each</b> contact between a and b</code><span>but not with the floor</span></li>
+      <li style="--in: 1"><code>A = follow the pointers from a to the end</code><span>and make the way shorter</span></li>
+      <li style="--in: 1"><code>B = follow the pointers from b to the end</code><span></span></li>
+      <li style="--in: 1"><code>the larger of A and B points to the smaller</code><span>two trees become one</span></li>
+      <li style="--in: 0"><code><b>for each</b> island</code><span></span></li>
+      <li style="--in: 1"><code>awake = somebody in it is awake</code><span>one can wake up all others</span></li>
+      <li style="--in: 1"><code>sleep, <b>if</b> all are slower than 3 cm/s for 0.5 s</code><span></span></li>
+    </ol>
     <div class="columns">
       <div>
-        <h3>Independent sleeping</h3>
-        <p>Each island tracks the maximum speed across its members. When every block stays calm long enough, the whole island sleeps together (dashed border), costing zero solver work.</p>
+        <h3>The floor does not count</h3>
+        <p>Everything stands on the floor. If it connected islands, there would be only one, and a single rolling ball would keep all towers awake. The floor never moves, so it can not pass on a push. Try the switch to see the mistake.</p>
       </div>
       <div>
-        <h3>Bridges merge islands</h3>
-        <p>Dropping a single beam across two stacks creates contact edges between them, immediately fusing both stacks into one shared island so momentum propagates cleanly.</p>
+        <h3>All or nobody</h3>
+        <p>One box can not sleep alone. If the box in the middle of a tower slept, the ones below would lose its weight, and the one above would stand on something that is not computed.</p>
       </div>
       <div>
-        <h3>Parallel solving</h3>
-        <p>Because separate islands share no dynamic constraints, a solver can assign each island to its own worker thread with zero locks or race conditions.</p>
+        <h3>Many at a time</h3>
+        <p>No island needs the numbers of another one. So a program can also give each island to another core of the processor. We do not do that here.</p>
       </div>
     </div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">In space</div>
+    <h2><span class="badge">3</span> Many towers, and one ball</h2>
+    <p>The same code in 3D. The line shows how long one step takes, and the area behind it shows how many bodies are awake. Wait until all towers sleep, and then hit one. Turn sleeping off to see what the same picture costs without it.</p>
+    <div class="demo" data-demo="islands-3d"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::manifolds::IslandWorld</code> with Union-Find path compression and per-island sleep timers. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::mechanics::manifolds::islands</code> has the trees, and <code>algorithms::mechanics::pile</code> lets the islands sleep and wake up. A test compares the islands with a slow search along all lines. The contacts of each pair are reduced to four, see <a href="../contact-reduction/">Contact reduction</a>. The search for contacts still looks at all pairs of bodies that are awake with all others, so it does not get cheaper as fast as the solver.</p>
+    <ul class="sources">
+      <li>R. Tarjan, <a href="https://doi.org/10.1145/321879.321884">Efficiency of a good but not linear set union algorithm</a>, 1975</li>
+      <li>E. Catto, <a href="https://box2d.org/posts/2023/10/simulation-islands/">Simulation islands</a>, 2023, compares several ways to find islands</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>

@@ -1,0 +1,136 @@
+/* Pictures, charts and controls of figure.js. Used by the pages about matrices and numerical methods. */
+
+/* The colors for series, always in this order. They keep their distance for color-blind eyes and
+   have enough contrast on the cards of both themes. */
+:root {
+  --c1: #0d6efd;
+  --c2: #e8590c;
+  --c3: #00a383;
+  --c4: #b5179e;
+  --c5: #7a5c00;
+  --c6: #6d3fd1;
+}
+[data-theme="dark"] {
+  --c1: #338ced;
+  --c2: #e76624;
+  --c3: #00a888;
+  --c4: #c65bd0;
+  --c5: #a38c35;
+  --c6: #8f7bf0;
+}
+
+.lab [hidden] { display: none; }
+.lab h3 { font-size: 1.05rem; margin: 1.5rem 0 0.35rem; }
+.lab p { max-width: 74ch; }
+.lab dfn { font-style: italic; }
+.lab :focus-visible { outline: 3px solid var(--accent1); outline-offset: 2px; }
+
+.lab-figure { position: relative; margin: 0.6rem 0; }
+.lab-canvas { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--canvas-bg); touch-action: pan-y; }
+.lab-canvas.draggable { touch-action: none; cursor: grab; }
+.lab-canvas.draggable:active { cursor: grabbing; }
+
+.lab-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0 1.25rem; align-items: start; }
+.lab-row > * { min-width: 0; }
+.lab-row.wide-first { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 760px) { .lab-row.wide-first { grid-template-columns: minmax(0, 1fr); } }
+
+/* Two formulas in one box stand side by side, or below each other on a phone. */
+.math-box { text-align: center; }
+.math-box math:not(:only-child) { display: inline math; margin: 0.25rem 1rem; }
+@media (max-width: 560px) { .math-box { padding: 0.5rem; font-size: 0.85rem; } .math-box math:not(:only-child) { margin: 0.25rem 0.3rem; } }
+
+.lab-legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin: 0.5rem 0 0; padding: 0; list-style: none; font-size: 0.86rem; }
+.lab-legend:empty { display: none; }
+.lab-legend li { display: flex; align-items: center; gap: 0.4rem; }
+.lab-legend i { width: 1.1rem; height: 0.28rem; border-radius: 2px; background: var(--key); }
+.lab-legend i.dashed { background: repeating-linear-gradient(90deg, var(--key) 0 5px, transparent 5px 8px); }
+
+.lab-plot { position: relative; }
+.lab-tip { position: absolute; top: 14px; display: grid; gap: 0.1rem; padding: 0.4rem 0.6rem; pointer-events: none; font-size: 0.82rem; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow-hover); white-space: nowrap; }
+.lab-tip i { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.35rem; border-radius: 50%; background: var(--key); }
+.lab-numbers { font-size: 0.86rem; color: var(--muted); }
+.lab-numbers summary { cursor: pointer; }
+
+.lab-scroll { overflow-x: auto; margin: 0.5rem 0; }
+.lab-table { border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; color: var(--text); }
+.lab-table th, .lab-table td { padding: 0.3rem 0.7rem; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.lab-table thead th { font-weight: 600; color: var(--muted); }
+.lab-table tbody th { font-weight: 600; text-align: left; }
+.lab-table thead th:first-child { text-align: left; }
+.lab-table .best { color: var(--c3); font-weight: 600; }
+.lab-table .bad { color: var(--error); font-weight: 600; }
+
+.lab-bars { display: grid; gap: 0.35rem; margin: 0.6rem 0; padding: 0; list-style: none; font-size: 0.88rem; }
+.lab-bars li { display: grid; grid-template-columns: minmax(7.5rem, 13rem) minmax(3rem, 1fr) minmax(6rem, auto); gap: 0.7rem; align-items: center; }
+.lab-bar-track { height: 1.1rem; }
+.lab-bar-track i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--key); transition: width 0.3s; }
+.lab-bar-value { font-variant-numeric: tabular-nums; }
+.lab-bar-value small { color: var(--muted); }
+
+@media (max-width: 560px) {
+  .lab-bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.7rem; }
+  .lab-bar-name { grid-column: 1 / -1; }
+}
+
+.lab-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; margin: 0.7rem 0; font-size: 0.92rem; }
+.lab-controls button, .lab-player button { font: inherit; padding: 0.32rem 0.8rem; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.lab-controls button:hover:enabled, .lab-player button:hover:enabled { border-color: var(--accent0); }
+.lab-controls button:disabled, .lab-player button:disabled { opacity: 0.45; cursor: default; }
+.lab-controls button.primary, .lab-player button.primary, .lab-choice button[aria-pressed="true"] { color: #fff; background: #0d6efd; border-color: #0d6efd; }
+.lab-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.lab-choice > span, .lab-slider > span, .lab-text > span { margin-right: 0.25rem; color: var(--muted); }
+.lab-choice button.lab-toggle { display: flex; align-items: center; gap: 0.4rem; color: var(--text); background: var(--card); border-color: var(--border); }
+.lab-choice button.lab-toggle::before { content: ""; width: 0.75rem; height: 0.75rem; border: 2px solid var(--key); border-radius: 3px; }
+.lab-choice button.lab-toggle[aria-pressed="true"]::before { background: var(--key); }
+.lab-choice button.lab-toggle[aria-pressed="false"] { color: var(--muted); }
+.lab-slider { display: flex; align-items: center; gap: 0.35rem; }
+.lab-slider input, .lab-player input { accent-color: var(--accent0); }
+.lab-slider input { width: 9rem; }
+.lab-slider output { min-width: 4.2rem; font-variant-numeric: tabular-nums; }
+.lab-text { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.lab-text input { font: 0.95rem ui-monospace, Consolas, monospace; min-width: 0; padding: 0.3rem 0.5rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.lab-text input[aria-invalid="true"] { border-color: var(--error); }
+
+.lab-player { display: flex; align-items: center; gap: 0.4rem; margin: 0.4rem 0; font-size: 0.9rem; }
+.lab-player input { flex: 1; min-width: 3rem; max-width: 26rem; }
+.lab-player output { min-width: 6.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lab-controls button:has(svg), .lab-player button { padding: 0.35rem 0.55rem; }
+.lab-controls svg, .lab-player svg { display: block; width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.lab-note { margin: 0.4rem 0; min-height: 1.5em; font-size: 0.95rem; }
+.lab-note.quiet { color: var(--muted); font-size: 0.86rem; }
+.lab-note.problem { color: var(--error); }
+
+.lab-facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.6rem; margin: 0.6rem 0; padding: 0; list-style: none; }
+.lab-facts li { font-size: 0.84rem; color: var(--muted); }
+.lab-facts b { display: block; font-size: 1.25rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.lab-sum { min-height: 1.9em; margin: 0.5rem 0 0; font-size: 1.05rem; }
+.lab-sum b { padding: 0.08rem 0.4rem; color: #fff; background: color-mix(in srgb, var(--key) 88%, #000); border-radius: 5px; font-weight: 600; }
+.section p a, .lab-sources a { color: var(--c1); }
+.lab-sources { font-size: 0.92rem; padding-left: 1.2rem; }
+.lab-more { margin-top: 1rem; }
+.lab-more > summary { cursor: pointer; font-weight: 600; }
+.lab-more ul { padding-left: 1.2rem; }
+
+/* Arrays of numbers: the memory of COO, CSR and CSC. */
+.lab-array { display: flex; align-items: flex-start; gap: 0.6rem; margin: 0.35rem 0; }
+.lab-array > b { flex: 0 0 5.4rem; padding-top: 0.15rem; font: 600 0.82rem ui-monospace, Consolas, monospace; }
+.lab-array > div { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.lab-array span { min-width: 1.55rem; padding: 0.12rem 0.2rem; text-align: center; font: 0.78rem ui-monospace, Consolas, monospace; background: color-mix(in srgb, var(--key, var(--muted)) 14%, transparent); border: 1px solid transparent; border-radius: 3px; }
+.lab-array span.empty { color: transparent; }
+.lab-array span.on { border-color: var(--text); background: color-mix(in srgb, var(--key, var(--muted)) 45%, transparent); }
+
+/* The bits of a number. */
+.lab-bits { display: flex; flex-wrap: wrap; gap: 1px; margin: 0.25rem 0; font: 0.74rem ui-monospace, Consolas, monospace; }
+.lab-bits span { width: 0.92rem; text-align: center; color: #fff; background: var(--key); border-radius: 2px; }
+.lab-bits span.zero { color: var(--text); background: color-mix(in srgb, var(--key) 20%, transparent); }
+
+/* A small matrix whose cells are buttons. */
+.lab-cells { display: inline-grid; gap: 2px; margin: 0.5rem 0; font: 0.85rem ui-monospace, Consolas, monospace; }
+.lab-cells button { width: 2.1rem; height: 2.1rem; padding: 0; font: inherit; color: var(--text); background: color-mix(in srgb, var(--c1) 16%, var(--card)); border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+.lab-cells button.zero { color: var(--muted); background: var(--bg); }
+.lab-cells button.done { background: color-mix(in srgb, var(--c1) 45%, var(--card)); }
+.lab-cells button.on { color: #fff; background: #c24a08; }
+.lab-cells button:hover { border-color: var(--c1); }

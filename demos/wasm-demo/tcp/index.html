@@ -37,7 +37,8 @@
   <section class="section">
     <div class="section-title">How it works</div>
     <h2><span class="badge">3</span> Three rules for the window</h2>
-    <p>TCP Reno starts with one segment and grows fast. This part is called <dfn>slow start</dfn>, because it was slower than what came before it. When the window reaches half of the size where the last loss happened, it grows slowly:</p>
+    <p>TCP Reno starts with one segment and grows fast. This part is called <dfn>slow start</dfn>, because it was slower than what came before it. When the window reaches half of the size where the last loss happened, it grows slowly. The box of the present phase follows the first demo:</p>
+    <div class="demo" data-demo="tcp-states"></div>
     <pre>new answer, small window:
   window = window + 1
 new answer, large window:
@@ -50,6 +51,8 @@ timeout:
   half = window / 2
   window = 1
   wait twice as long next time</pre>
+    <p>The receiver always names the first segment that is missing. So a loss shows up as the same answer again and again:</p>
+    <div class="demo" data-demo="tcp-loss"></div>
     <p>Adding a little and dividing by two is fair. Imagine windows of 30 and 10. After a loss, they are 15 and 5, so the difference went from 20 to 10. Adding the same number to both does not change the difference. After a few losses, it is almost gone.</p>
     <p>The timeout has to fit the network. The sender measures the round trip and waits for its average plus four times its usual change. A segment that was sent twice does not count, because nobody knows which copy the answer belongs to.</p>
     <h3>What is simpler here</h3>

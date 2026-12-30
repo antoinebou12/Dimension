@@ -155,3 +155,20 @@ fn dsatur_often_fewer_colors_than_greedy() {
     let dsatur_max = dsatur_colors.iter().copied().max().unwrap_or(0);
     assert!(dsatur_max <= greedy_max + 1); // DSatur should not use more colors than greedy (often fewer)
 }
+
+#[test]
+fn an_edge_in_one_direction_also_makes_neighbors() {
+    let mut g = Graph::new(3);
+    g.add_edge(0, 1, 1.0);
+    g.add_edge(2, 1, 1.0);
+    for colors in [
+        greedy_vertex_coloring(&g),
+        dsatur_coloring(&g),
+        is_bipartite(&g).unwrap(),
+    ] {
+        assert!(colors[0] != colors[1] && colors[2] != colors[1]);
+    }
+    // Now it is a triangle, whichever way its sides point.
+    g.add_edge(0, 2, 1.0);
+    assert_eq!(is_bipartite(&g), None);
+}

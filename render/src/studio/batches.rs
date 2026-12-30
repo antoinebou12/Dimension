@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use bytemuck::{Pod, Zeroable};
+use crate::pod;
 
 use super::lens::Lens;
 use super::math::{add, cross, dot, sub, Bounds, Frustum, Vec3};
@@ -12,7 +12,7 @@ use super::types::{Instance, MeshId, Particle};
 
 /// An instance as the shaders read it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct InstanceData {
     rows: [[f32; 4]; 3],
     base: [f32; 4],
@@ -20,7 +20,9 @@ pub(super) struct InstanceData {
     emissive: [f32; 4],
     uv_scale: [f32; 4],
     tint: [f32; 4],
+    relief: f32,
 }
+pod!(InstanceData: rows, base, surface, emissive, uv_scale, tint, relief);
 
 impl InstanceData {
     fn new(instance: &Instance, place: &Placed) -> Self {
@@ -56,6 +58,7 @@ impl InstanceData {
             ],
             // 24 bits, the most that a float keeps.
             tint: [tr, tg, tb, (flags + bend) as f32],
+            relief: material.relief,
         }
     }
 }

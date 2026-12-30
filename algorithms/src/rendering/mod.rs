@@ -1,9 +1,11 @@
 //! From a scene to pixels.
 
 pub mod compute;
+pub mod decals;
 pub mod edge_shader;
 mod float3;
 pub mod gaussian_splatting;
+pub mod lettering;
 pub mod line;
 pub mod mesh_tracing;
 pub mod microfacet;

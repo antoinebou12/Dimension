@@ -3,6 +3,7 @@
 import { View, colors, draggable, fade } from "../view.js";
 import { caption, controls, digits, legend, player, readouts, stage } from "../ui.js";
 import { hull2d, vectors } from "../math.js";
+import { report } from "../uml.js";
 
 const A = [[-0.9, -0.5], [0.2, -0.85], [0.95, -0.1], [0.45, 0.8], [-0.6, 0.65]];
 const SHAPES = {
@@ -113,6 +114,9 @@ export function mount(root, { Shape }) {
     const { pa, pb, spec, d, simplices, polytopes, contact, difference, inside, depth } = state;
     const step = steps.step;
     const last = step === steps.step && step === simplices.length + polytopes.length + 1;
+
+    const [searching, pushing] = [step >= 1 && step <= simplices.length, step > simplices.length && !last];
+    report("gjk", ...(searching ? (step === 1 ? ["first"] : ["corner", "near"]) : pushing ? ["side", "push"] : last ? [inside ? "depth" : "gap"] : []));
 
     shapes.clear();
     outline(shapes, pa, 0, colors.s1, 0.3);

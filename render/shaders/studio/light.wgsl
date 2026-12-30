@@ -71,6 +71,8 @@ struct Surface {
     open: f32,
     // The same for the lamps with shadows.
     shadows: vec3f,
+    // Share of the sun that the relief of the surface itself blocks.
+    dark: f32,
 }
 
 struct Lit {
@@ -401,6 +403,7 @@ fn light_surface(surface: Surface) -> Lit {
     s.shadows = vec3f(1.0);
     if shading() != SHADING_ENVIRONMENT {
         s.shadows = shadows_at(s.world, s.smooth_normal);
+        s.shadows.x *= 1.0 - s.dark;
     }
     var lit: Lit;
     switch shading() {

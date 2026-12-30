@@ -7,3 +7,4 @@ pub mod network;
 pub mod policy_gradient;
 pub mod q_learning;
 pub mod rag;
+pub mod recommender;

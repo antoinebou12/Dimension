@@ -13,9 +13,10 @@ pub enum RenderError {
     DeviceLost(String),
     /// Pixels could not be read back.
     Readback(String),
-    /// Material loading failed (e.g. invalid image file).
-    #[cfg(feature = "material")]
-    MaterialLoad(String),
+    /// The bytes of a saved world are damaged.
+    WorldLoad(String),
+    /// A picture of the sky is damaged.
+    Sky(String),
 }
 
 impl fmt::Display for RenderError {
@@ -25,8 +26,8 @@ impl fmt::Display for RenderError {
             Self::SurfaceLost => write!(f, "surface lost or outdated"),
             Self::DeviceLost(msg) => write!(f, "the graphics device was lost: {msg}"),
             Self::Readback(msg) => write!(f, "cannot read the picture: {msg}"),
-            #[cfg(feature = "material")]
-            Self::MaterialLoad(msg) => write!(f, "material load failed: {msg}"),
+            Self::WorldLoad(msg) => write!(f, "world load failed: {msg}"),
+            Self::Sky(msg) => write!(f, "cannot read the sky: {msg}"),
         }
     }
 }

@@ -143,10 +143,9 @@ function belly(line, [now, best, strength], muscle) {
   });
 }
 
-/** Draws the arm of a `MuscleArm`. */
-export class ArmPicture {
-  constructor(view, arm) {
-    Object.assign(this, { view, arm, solids: new Solids(view) });
+/** The bones of an arm, the trunk, the head and a weight in the hand, as things for `Solids`. */
+export class Skeleton {
+  constructor() {
     const down = [0, -1, 0];
     this.trunk = new Tube(TRUNK.map(([y, radius, wide]) => ({ at: [-0.02, y, -0.2], radius, wide })), 28);
     this.head = new Tube(ball(0.09, 0, 14).map(([y, radius]) => ({ at: [0.005, 0.25 + 1.15 * y, -0.2], radius, wide: 0.85 })), 24);
@@ -154,18 +153,10 @@ export class ArmPicture {
     this.lower = new Tube(lathe([0, 0, 0], down, LOWER_BONE));
     this.hand = new Tube(lathe([0, 0, 0], down, HAND));
     this.weight = new Tube(ball(1, 0, 14).map(([y, radius]) => ({ at: [0, y, 0], radius })), 24);
-    this.muscles = LOOKS.map((_, i) => new Tube(belly(arm.line(i), arm.fibers().subarray(3 * i, 3 * i + 3), i)));
   }
 
-  /** Radius of an iron ball with this mass. */
-  static size(load) {
-    return Math.cbrt((3 * load) / (4 * Math.PI * 7800));
-  }
-
-  /** The solid parts. `muscles` tells whether the round muscles are shown. */
-  draw({ muscles = true, body = true, load = 0, shadow = 0 } = {}) {
-    const { arm, solids } = this;
-    const [elbow, hand] = places(arm.joints());
+  /** The parts for an elbow and a hand at these places. */
+  parts(elbow, hand, { body = true, load = 0, shadow = 0, iron = colors.s1 } = {}) {
     const fore = normalize(sub(hand, elbow));
     this.upper.move(lathe([0, 0, 0], elbow, UPPER_BONE.map(([far, r]) => [far * (Math.hypot(...elbow) / UPPER), r])));
     this.lower.move(lathe(elbow, hand, LOWER_BONE));
@@ -175,10 +166,33 @@ export class ArmPicture {
     if (body) items.push({ mesh: this.trunk, color: calm }, { mesh: this.head, color: calm });
     items.push({ mesh: this.upper, color: bone() }, { mesh: this.lower, color: bone() }, { mesh: this.hand, color: mix(bone(), colors.stage, 0.25) });
     if (load > 0) {
-      const radius = ArmPicture.size(load);
+      const radius = Skeleton.size(load);
       this.weight.move(ball(radius, 0, 14).map(([y, r]) => ({ at: add(hand, [0, y - radius - 0.022, 0]), radius: r })));
-      items.push({ mesh: this.weight, color: colors.s1 });
+      items.push({ mesh: this.weight, color: iron });
     }
+    return items;
+  }
+
+  /** Radius of an iron ball with this mass. */
+  static size(load) {
+    return Math.cbrt((3 * load) / (4 * Math.PI * 7800));
+  }
+}
+
+/** Draws the arm of a `MuscleArm`. */
+export class ArmPicture {
+  constructor(view, arm) {
+    Object.assign(this, { view, arm, solids: new Solids(view), skeleton: new Skeleton() });
+    this.muscles = LOOKS.map((_, i) => new Tube(belly(arm.line(i), arm.fibers().subarray(3 * i, 3 * i + 3), i)));
+  }
+
+  static size = Skeleton.size;
+
+  /** The solid parts. `muscles` tells whether the round muscles are shown. */
+  draw({ muscles = true, body = true, load = 0, shadow = 0 } = {}) {
+    const { arm, solids } = this;
+    const [elbow, hand] = places(arm.joints());
+    const items = this.skeleton.parts(elbow, hand, { body, load, shadow });
     if (muscles) {
       const [fibers, active] = [arm.fibers(), arm.activations()];
       this.muscles.forEach((mesh, i) => {

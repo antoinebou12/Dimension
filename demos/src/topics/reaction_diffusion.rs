@@ -113,6 +113,19 @@ impl PatternDish {
         Ok(out)
     }
 
+    /// V as heights from 0 to 1 at every `every`-th cell, with the same scale as the picture.
+    pub fn heights(&self, every: usize) -> Vec<f32> {
+        let every = every.max(1);
+        let rows = (0..self.height).step_by(every);
+        rows.flat_map(|y| {
+            (0..self.width)
+                .step_by(every)
+                .map(move |x| self.dish.at(x, y)[1])
+        })
+        .map(|v| (v / 0.45).clamp(0.0, 1.0))
+        .collect()
+    }
+
     /// U of all cells in a row, and then V.
     pub fn row(&self, y: usize) -> Vec<f32> {
         let y = y.min(self.height - 1);

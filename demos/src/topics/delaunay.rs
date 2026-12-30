@@ -1,6 +1,8 @@
 //! Bindings of `algorithms::shapes::delaunay` for the page about Delaunay triangles.
 
-use algorithms::shapes::delaunay::{Triangulation, angles, area_and_middle, circle, even_out};
+use algorithms::shapes::delaunay::{
+    Triangulation, above_bowl, angles, area_and_middle, circle, even_out,
+};
 use algorithms::shapes::predicates::{in_circle, turn};
 use algorithms::shapes::scatter;
 use algorithms::statistic::random::Pcg32;
@@ -258,6 +260,7 @@ pub struct DelaunayFlips {
     /// Sides that break the rule after 0, 1, 2 and more flips.
     broken: Vec<Vec<u32>>,
     angles: Vec<f64>,
+    gaps: Vec<f64>,
 }
 
 #[wasm_bindgen]
@@ -274,12 +277,15 @@ impl DelaunayFlips {
             flips: Vec::new(),
             broken: Vec::new(),
             angles: Vec::new(),
+            gaps: Vec::new(),
         };
         loop {
             out.triangles.push(numbers(now.triangles()));
             out.broken.push(broken(&now));
             out.angles
                 .push(now.smallest_angle().map_or(0.0, f64::to_degrees));
+            let corners = now.triangles().map(|t| t.map(|i| points[i]));
+            out.gaps.push(corners.map(above_bowl).sum());
             match now.flip_next() {
                 Some(flip) => out.flips.push(flip),
                 None => return Ok(out),
@@ -312,6 +318,11 @@ impl DelaunayFlips {
     /// The smallest angle in degrees after 0, 1, 2 and more flips.
     pub fn angles(&self) -> Vec<f64> {
         self.angles.clone()
+    }
+
+    /// The volume between the triangles and the bowl z = x² + y² after 0, 1, 2 and more flips.
+    pub fn gaps(&self) -> Vec<f64> {
+        self.gaps.clone()
     }
 }
 

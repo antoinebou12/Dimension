@@ -1,5 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
 
+/** Mean color of a share of the canvas, from its upper left corner. */
+export async function meanColor(page: Page, share = 1) {
+  const photo = (await page.locator('#canvas').screenshot()).toString('base64');
+  return page.evaluate(async ([photo, share]) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${photo}`;
+    await image.decode();
+    const [width, height] = [image.width, image.height].map((side) => Math.ceil(share * side));
+    const context = new OffscreenCanvas(width, height).getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, width, height);
+    return [0, 1, 2].map((c) => {
+      let sum = 0;
+      for (let i = c; i < data.length; i += 4) sum += data[i];
+      return Math.round((4 * sum) / data.length);
+    });
+  }, [photo, share] as const);
+}
+
 /** Number of different colors in a photo of the canvas. */
 export async function colors(page: Page) {
   const photo = (await page.locator('#canvas').screenshot()).toString('base64');

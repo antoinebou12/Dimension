@@ -112,6 +112,40 @@ impl StudioRenderer {
         Ok(Self::new(gpu, Some(screen), size))
     }
 
+    /// Draws into a window of the desktop.
+    ///
+    /// # Errors
+    /// Fails if there is no graphics card that can draw into the window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn for_window(
+        window: impl Into<wgpu::SurfaceTarget<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, RenderError> {
+        let surface = |instance: &wgpu::Instance| instance.create_surface(window);
+        let (gpu, screen) = super::connect::for_window(surface, [width, height]).await?;
+        Ok(Self::new(gpu, Some(screen), [width, height]))
+    }
+
+    /// Like [`Self::for_window`], for windows that only offer their handle.
+    ///
+    /// # Errors
+    /// Fails if there is no graphics card that can draw into the window.
+    ///
+    /// # Safety
+    /// The window has to live longer than the renderer.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async unsafe fn for_raw_window(
+        window: wgpu::SurfaceTargetUnsafe,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, RenderError> {
+        // SAFETY: The caller promises that the window lives long enough.
+        let surface = |instance: &wgpu::Instance| unsafe { instance.create_surface_unsafe(window) };
+        let (gpu, screen) = super::connect::for_window(surface, [width, height]).await?;
+        Ok(Self::new(gpu, Some(screen), [width, height]))
+    }
+
     /// Draws without a window, for tests and for pictures.
     ///
     /// # Errors
@@ -212,6 +246,18 @@ impl StudioRenderer {
     #[must_use]
     pub fn adapter(&self) -> &str {
         &self.gpu.adapter
+    }
+
+    /// The graphics device, to prepare what [`Self::draw_under`] adds.
+    #[must_use]
+    pub fn device(&self) -> &wgpu::Device {
+        &self.gpu.device
+    }
+
+    /// The queue of [`Self::device`].
+    #[must_use]
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.gpu.queue
     }
 
     /// Changes the size of the pictures, in pixels of the screen.

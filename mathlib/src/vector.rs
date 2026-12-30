@@ -385,3 +385,21 @@ impl RealNumber for f64 {
         self.atanh()
     }
 }
+
+/// A plain list of its numbers.
+#[cfg(feature = "serde")]
+impl<T: serde::Serialize> serde::Serialize for Vector<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.data())
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de, T> serde::Deserialize<'de> for Vector<T>
+where
+    T: serde::Deserialize<'de> + Copy + Default,
+{
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from_slice(&Vec::<T>::deserialize(deserializer)?))
+    }
+}

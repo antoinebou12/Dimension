@@ -3,7 +3,7 @@
 use super::unknown;
 use algorithms::statistic::Pcg32;
 use algorithms::structures::compression::{
-    self, DecodeError, huffman, lz77, lz77::Token, run_length,
+    self, DecodeError, deflate, huffman, lz77, lz77::Token, run_length,
 };
 use wasm_bindgen::prelude::*;
 
@@ -57,8 +57,11 @@ pub fn lz_tokens(bytes: &[u8]) -> Vec<u32> {
     lz77::tokens(bytes).into_iter().flat_map(numbers).collect()
 }
 
-/// Makes the bytes smaller with `runs`, `huffman`, `lz77`, or `both`, which is LZ77 and then
-/// Huffman.
+/// The most bytes that a damaged file may turn into.
+const MOST: usize = 1 << 20;
+
+/// Makes the bytes smaller with `runs`, `huffman`, `lz77`, `both`, which is LZ77 and then Huffman, or
+/// `deflate` with a checksum.
 #[wasm_bindgen(js_name = compressBytes)]
 pub fn compress_bytes(coder: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(match coder {
@@ -66,6 +69,7 @@ pub fn compress_bytes(coder: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
         "huffman" => huffman::encode(bytes),
         "lz77" => lz77::encode(bytes),
         "both" => huffman::encode(&lz77::encode(bytes)),
+        "deflate" => deflate::encode_zlib(bytes),
         _ => return unknown("coder", coder),
     })
 }
@@ -78,6 +82,7 @@ pub fn decompress_bytes(coder: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         "huffman" => huffman::decode(data),
         "lz77" => lz77::decode(data),
         "both" => huffman::decode(data).and_then(|data| lz77::decode(&data)),
+        "deflate" => deflate::decode_zlib(data, MOST),
         _ => return unknown("coder", coder),
     }
     .map_err(|error: DecodeError| error.to_string())

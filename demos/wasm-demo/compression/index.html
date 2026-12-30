@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Data structures: Compression</title>
-  <meta name="description" content="How simple compression works: watch a Huffman tree grow, see how LZ77 copies repeated words, and compare the coders on texts, pictures and random bytes.">
+  <meta name="description" content="How simple compression works: watch a Huffman tree grow, see how LZ77 copies repeated words, and compare them with DEFLATE on texts, pictures and random bytes.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -37,8 +37,8 @@
   <section class="section graph-section">
     <div class="section-title">Comparison</div>
     <h2><span class="badge">3</span> Every coder needs a pattern</h2>
-    <p>Now four coders get the same file. <dfn>Run-length encoding</dfn> is the simplest one: it writes “190, 64 times” instead of 64 equal bytes. The last one uses LZ77 first and then Huffman codes for the result. This is the idea of ZIP files and PNG pictures. Their real format, called DEFLATE, is more clever: it has separate codes for lengths and distances, so its files are smaller than the ones here.</p>
-    <p>Each picture shows the bytes of a file as gray squares. In a well packed file, you see no pattern any more. Choose “Random bytes” to see all of them fail. Then damage a byte: a single wrong byte can change many letters after it.</p>
+    <p>Now five coders get the same file. <dfn>Run-length encoding</dfn> is the simplest one: it writes “190, 64 times” instead of 64 equal bytes. The fourth one uses LZ77 first and then Huffman codes for the bytes of the result. <dfn>DEFLATE</dfn> has the same idea, but it knows what these bytes mean. It is the real format inside ZIP files and PNG pictures.</p>
+    <p>Each picture shows the bytes of a file as gray squares. In a well packed file, you see no pattern any more. Choose “Random bytes” to see all of them fail. Then damage a byte: a single wrong byte can change many letters after it. Only the DEFLATE file has a <dfn>checksum</dfn> at its end, so it always notices.</p>
     <div class="demo" data-demo="compression-compare"></div>
   </section>
 
@@ -55,13 +55,14 @@ letter  share  best length  code
     <p>A letter with share p says log₂(1/p) bits: if it is half of the text, one bit is enough. The entropy H is the average of that. When all shares are 1/2, 1/4, 1/8 and so on, as in this table, Huffman codes reach the limit exactly.</p>
     <p>No code is the start of another code. So the decoder needs no separators: it reads bits until they are a complete code. It also has to know the codes. Many trees give codes of the same lengths, so both sides agree on one of them: the codes of each length are simply numbered in order. These are <dfn>canonical</dfn> codes. Then the file only has to store the length of each code.</p>
     <p>LZ77 must find earlier copies fast. It keeps, for each group of four letters, a list of the places where this group was before. So it compares the text only at these places and takes the longest match. It looks back at most 32 768 bytes. The decoder is much simpler, because it only copies.</p>
+    <p>DEFLATE puts bytes and lengths into one set of codes, because the decoder must see which of both comes next. Distances get a second set. There are 32 768 distances, but only 30 codes for them: a code stands for a range, such as 257 to 384, and a few plain bits after it say which one it is. Its files are blocks. Each block has its own codes, the fixed ones from the standard, or plain bytes if nothing helps.</p>
     <p>A file from somewhere else can be damaged, or somebody can have changed it on purpose. So the decoders check every number before they use it. A copy that goes back before the start of the text gives an error.</p>
     <p>All methods on this page are <dfn>lossless</dfn>: you get back every byte. For photos, <a href="../jpeg/">JPEG</a> uses run lengths and Huffman codes too, but first it throws away details that nobody sees.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::structures::compression</code> with <code>entropy</code>, and the modules <code>run_length</code>, <code>huffman</code> and <code>lz77</code>. Each one has <code>encode</code> and <code>decode</code>.</p>
+    <p><code>algorithms::structures::compression</code> with <code>entropy</code>, and the modules <code>run_length</code>, <code>huffman</code>, <code>lz77</code> and <code>deflate</code>. Each one has <code>encode</code> and <code>decode</code>. The library also reads ZIP files and writes PNG pictures with this DEFLATE.</p>
     <ul class="sources">
       <li>Huffman, <a href="https://doi.org/10.1109/JRPROC.1952.273898">A method for the construction of minimum-redundancy codes</a>, 1952</li>
       <li>Ziv and Lempel, <a href="https://doi.org/10.1109/TIT.1977.1055714">A universal algorithm for sequential data compression</a>, 1977</li>

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Physics: Skin on a skeleton</title>
-  <meta name="description" content="How bones move the skin of a character: linear blending, dual quaternions, and flesh with a mass that bulges and swings.">
+  <meta name="description" content="How bones move the skin of a character: linear blending, dual quaternions, six newer ways side by side in 3D, and flesh with a mass that swings.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -22,6 +22,7 @@
     <h2><span class="badge">1</span> One arm, three ways</h2>
     <p>An animator only moves the <em>bones</em> of a character. The program has to move thousands of points of skin after them. This is called <dfn>skinning</dfn>. Near the end of a bone it is easy: the skin goes where the bone goes. The hard part is the skin around a joint, which listens to two bones at once.</p>
     <div class="demo" data-demo="skinning"></div>
+    <p>The first two arms are the oldest formula and a newer one, and the rest of this page is about formulas. The third arm has <a href="../soft-skin/">soft flesh between bone and skin</a>.</p>
   </section>
 
   <section id="point" class="section graph-section">
@@ -55,50 +56,40 @@
         </ol>
       </div>
     </div>
-    <p>Both are pure formulas. The skin of this moment does not depend on the one before, so a graphics card can compute all points at the same time. But a formula knows nothing about volume, weight, or skin that touches itself.</p>
-  </section>
-
-  <section id="flesh" class="section graph-section">
-    <div class="section-title">With physics</div>
-    <h2><span class="badge">4</span> Put flesh between bone and skin</h2>
-    <p>The third arm is a <a href="../soft/">soft body</a>. The space between bone and skin is filled with tetrahedra. The innermost points are glued to the bones, and all others have a mass and follow. Nobody has to choose shares for them. Shake the arm, and find the speed at which it swings the most.</p>
-    <div class="demo" data-demo="skinning-flesh"></div>
-    <ol class="algorithm">
-      <li style="--in: 0"><code>points on the bones go with their bone</code><span></span></li>
-      <li style="--in: 0"><code>all others go on with their speed</code><span></span></li>
-      <li style="--in: 0"><code><b>for each</b> edge: pull it back to its length</code><span>the stiffness of the flesh</span></li>
-      <li style="--in: 0"><code><b>for each</b> tetrahedron: push it back to its volume</code><span>flesh is mostly water</span></li>
-      <li style="--in: 0"><code>push skin apart that touches itself</code><span>see <a href="../self-collision/">self-collision</a></span></li>
-      <li style="--in: 0"><code>speed = way / time</code><span></span></li>
-    </ol>
+    <p>Dual quaternions have <a href="../dual-quaternions/">a page of their own</a>. Both ways are pure formulas. The skin of this moment does not depend on the one before, so a graphics card can compute all points at the same time. But a formula knows nothing about volume, weight, or skin that touches itself.</p>
   </section>
 
   <section id="methods" class="section graph-section">
-    <div class="section-title">New quaternion methods</div>
-    <h2><span class="badge">5</span> LBS, DQS, Spherical Blend and Bulge-Free DQS</h2>
-    <p>Dual quaternions fix the candy-wrapper collapse under twist, but inflate the outside of a sharply bent elbow. <strong>Spherical Blend Skinning (SBS)</strong> separates SLERP rotation around a joint center from linear center translation. <strong>Bulge-Free DQS</strong> keeps DQS twist preservation while clamping outward elbow radius bloat back toward the rest distance.</p>
+    <div class="section-title">Eight ways</div>
+    <h2><span class="badge">4</span> The same arm eight times</h2>
+    <p>For almost forty years, people have looked for better ways, because both simple ones have a weak side. Here are eight of them with the same bones and the same shares. Red skin lost volume, and blue skin got too thick. Try both extremes: a twist without a bend, and a bend without a twist.</p>
     <div class="demo" data-demo="skinning-methods"></div>
   </section>
 
-  <section id="skeleton" class="section graph-section">
-    <div class="section-title">Game-engine rig</div>
-    <h2><span class="badge">6</span> Unreal-style hierarchy and twist driver bone</h2>
-    <p>Real rigs like Unreal Engine's <strong>Control Rig</strong> evaluate a hierarchical chain of bones via forward kinematics (<code>world[i] = local[i] * world[parent]</code>) and precompute inverse bind poses (<code>palette[i] = inv_bind[i] * world[i]</code>). A PoseDriver splits wrist roll onto a helper <code>UpperTwist</code> bone so the elbow never twists 120 degrees across one joint.</p>
-    <div class="demo" data-demo="skinning-skeleton"></div>
+  <section id="section" class="section graph-section">
+    <div class="section-title">Cut it open</div>
+    <h2><span class="badge">5</span> Candy paper and the bulge</h2>
+    <p>Two cuts through a plain round arm show where both errors come from. On the left, the forearm twists. On the right, the elbow bends.</p>
+    <div class="demo" data-demo="skinning-section"></div>
   </section>
 
   <section class="section">
     <div class="section-title">Compare</div>
-    <h2><span class="badge">7</span> Which one for what?</h2>
+    <h2><span class="badge">6</span> Which one for what?</h2>
+    <p>Most of these ways have a page of their own, with their steps and another demo.</p>
     <div class="scroll-x">
       <table class="rows">
-        <thead><tr><th>Way</th><th>Good</th><th>Bad</th><th>Used for</th></tr></thead>
+        <thead><tr><th>Way</th><th>Idea</th><th>Good</th><th>Bad</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Linear blending</th><td>a few multiplications for each point</td><td>thin elbows, and candy paper when twisted</td><td>most games</td></tr>
-          <tr><th scope="row">Dual quaternions</th><td>keeps the distance to the joint</td><td>the outside of a bent joint bulges too much</td><td>shoulders and wrists</td></tr>
-          <tr><th scope="row">Spherical blend (SBS)</th><td>exact SLERP turn around joint pivot</td><td>requires choosing a joint rotation center</td><td>rigid-like character rigs</td></tr>
-          <tr><th scope="row">Bulge-free DQS</th><td>no twist pinch and reduced elbow bulge</td><td>extra bone-axis distance lookup per vertex</td><td>realtime stylized characters</td></tr>
-          <tr><th scope="row">Flesh with mass</th><td>keeps its volume, swings, and touches itself</td><td>some hundred times more work</td><td>films, medicine, large animals</td></tr>
+          <tr><th scope="row">Linear blending</th><td>mean of the places</td><td>a few multiplications for each point</td><td>thin elbows, and candy paper when twisted</td></tr>
+          <tr><th scope="row">Spherical blend</th><td>mean of the turns, around the joint</td><td>stays round</td><td>points far from the joint swing out</td></tr>
+          <tr><th scope="row"><a href="../dual-quaternions/">Dual quaternions</a></th><td>mean of the movements</td><td>stays round, and is quick</td><td>the outside of a bent joint swells</td></tr>
+          <tr><th scope="row"><a href="../twist-bend/">Twist and bend</a></th><td>two rules for two parts of a turn</td><td>stays round without a bulge</td><td>needs to know where the bone points</td></tr>
+          <tr><th scope="row"><a href="../dual-quaternions/">Bulge-free</a></th><td>pull the bulge back to the bone</td><td>never thicker than at rest</td><td>loses some volume at a sharp bend</td></tr>
+          <tr><th scope="row"><a href="../delta-mush/">Delta mush</a></th><td>smooth, then add the details</td><td>works with rough shares</td><td>many rounds of smoothing, and a sharp bend or a full twist stays thin</td></tr>
+          <tr><th scope="row"><a href="../rotation-centers/">Centers of rotation</a></th><td>a center for each point</td><td>quick, and only a third of the bulge</td><td>new shares need new centers</td></tr>
+          <tr><th scope="row"><a href="../delta-mush/#direct">Direct delta mush</a></th><td>delta mush, prepared before</td><td>works with rough shares, and is quicker</td><td>ten numbers for each point and bone</td></tr>
+          <tr><th scope="row"><a href="../soft-skin/">Flesh with mass</a></th><td>a soft body around the bones</td><td>keeps its volume, swings, and touches itself</td><td>much more work, and it needs the past</td></tr>
         </tbody>
       </table>
     </div>
@@ -106,7 +97,7 @@
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">8</span> Good to know</h2>
+    <h2><span class="badge">7</span> Good to know</h2>
     <div class="columns">
       <div>
         <h3>Where the shares come from</h3>
@@ -122,19 +113,19 @@
       </div>
       <div>
         <h3>The bones have physics too</h3>
-        <p>Here you move the skeleton by hand. A doll that falls down has bones that are <a href="../joints/">rigid bodies with joints</a>. In the best films, muscles pull at the bones, the bones move the flesh, and the flesh pulls back at the bones.</p>
+        <p>Here you move the skeleton by hand. A doll that falls down has bones that are <a href="../joints/">rigid bodies with joints</a>. In the best films, muscles pull at the bones, the bones move the flesh, and the flesh pulls back at the bones. See <a href="../muscles/">Muscles on a skeleton</a>.</p>
       </div>
     </div>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::simulation::skinning</code> with <code>linear</code> and <code>dual_quaternion</code>, and <code>algorithms::simulation::flesh</code> for the soft arm.</p>
+    <p><code>algorithms::simulation::skinning</code> with <code>linear</code> and <code>dual_quaternion</code>. <code>skinning::arm</code> has the arm with all eight ways, and <code>algorithms::simulation::flesh</code> is the soft one. For each way, the tests check that the skin at rest stays as it is, and that it turns with the whole body.</p>
     <ul class="sources">
       <li>Magnenat-Thalmann, Laperrière, Thalmann, <cite>Joint-Dependent Local Deformations for Hand Animation and Object Grasping</cite>, 1988</li>
-      <li>Kavan, Collins, Žára, O'Sullivan, <cite>Skinning with Dual Quaternions</cite>, 2007</li>
-      <li>Komaritzan, Botsch, <cite>Projective Skinning</cite>, 2018, for flesh between skeleton and skin</li>
-      <li>Holz, Jeske, Löschner, Bender, Yang, Andrews, <a href="https://profs.etsmtl.ca/sandrews/pdf/multiphys_STAR25.pdf">Multiphysics Simulation Methods in Computer Graphics</a>, 2025, for the overview</li>
+      <li>Kavan, Collins, Žára, O'Sullivan, <a href="https://doi.org/10.1145/1230100.1230107">Skinning with dual quaternions</a>, 2007</li>
+      <li>Kavan, Žára, <a href="https://doi.org/10.1145/1053427.1053429">Spherical blend skinning: a real-time deformation of articulated models</a>, 2005</li>
+            <li>Holz, Jeske, Löschner, Bender, Yang, Andrews, <a href="https://profs.etsmtl.ca/sandrews/pdf/multiphys_STAR25.pdf">Multiphysics Simulation Methods in Computer Graphics</a>, 2025, for the overview</li>
     </ul>
   </section>
 

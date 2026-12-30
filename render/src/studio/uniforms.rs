@@ -1,6 +1,6 @@
 //! Values that the shaders read, in the layout of WGSL.
 
-use bytemuck::{Pod, Zeroable};
+use crate::pod;
 
 use super::environment::Environment;
 use super::lens::Lens;
@@ -11,7 +11,7 @@ use super::types::{Light, LightKind, Shading, ToneMap, ViewSettings};
 pub(super) const MAX_LIGHTS: usize = 16;
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy)]
 pub(super) struct ViewData {
     view_projection: Mat4,
     to_view: Mat4,
@@ -22,6 +22,7 @@ pub(super) struct ViewData {
     size: [f32; 4],
     lens: [f32; 4],
 }
+pod!(ViewData: view_projection, to_view, eye, forward, right, up, size, lens);
 
 fn with(v: Vec3, w: f32) -> [f32; 4] {
     [v[0], v[1], v[2], w]
@@ -44,13 +45,14 @@ impl ViewData {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, Default)]
 struct LightData {
     position: [f32; 4],
     direction: [f32; 4],
     color: [f32; 4],
     cone: [f32; 4],
 }
+pod!(LightData: position, direction, color, cone);
 
 impl LightData {
     fn new(light: &Light, tile: i32) -> Self {
@@ -78,7 +80,7 @@ impl LightData {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct SceneData {
     environment: [f32; 4],
     style: [f32; 4],
@@ -91,6 +93,7 @@ pub(super) struct SceneData {
     harmonics: [[f32; 4]; 9],
     lights: [LightData; MAX_LIGHTS],
 }
+pod!(SceneData: environment, style, shadow, shadow_texels, key, shadow_tiles, shadow_sources, shadow_matrices, harmonics, lights);
 
 impl SceneData {
     pub fn new(
@@ -130,7 +133,7 @@ impl SceneData {
             },
             shadow_matrices: [IDENTITY; TILES],
             harmonics: environment.harmonics,
-            ..Self::zeroed()
+            ..Self::default()
         };
         for (i, tile) in shadows.tiles.iter().enumerate() {
             if let Some(tile) = tile {
@@ -166,12 +169,13 @@ pub(super) fn shows_data(shading: Shading) -> bool {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy)]
 pub(super) struct FinishData {
     curve: [f32; 4],
     top: [f32; 4],
     bottom: [f32; 4],
 }
+pod!(FinishData: curve, top, bottom);
 
 impl FinishData {
     pub fn new(settings: &ViewSettings) -> Self {
@@ -206,7 +210,7 @@ const GREEN: [f32; 4] = [0.45, 0.78, 0.25, 1.0];
 const BLUE: [f32; 4] = [0.27, 0.52, 0.95, 1.0];
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy)]
 pub(super) struct OverlayData {
     grid_middle: [f32; 4],
     grid_u: [f32; 4],
@@ -215,6 +219,7 @@ pub(super) struct OverlayData {
     color_v: [f32; 4],
     widths: [f32; 4],
 }
+pod!(OverlayData: grid_middle, grid_u, grid_v, color_u, color_v, widths);
 
 impl OverlayData {
     /// The grid lies on the floor. A parallel eye that looks along the floor gets a grid behind the

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rigid bodies: Contact clustering</title>
-  <meta name="description" content="Group dozens of raw narrow-phase contact hits into oriented contact patches using distance and normal-cone thresholds.">
+  <title>Rigid bodies: Contact patches</title>
+  <meta name="description" content="Put contacts together that are close and push the same way, so that a floor of many tiles counts as one floor. Live in 2D and 3D.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -14,30 +14,57 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Rigid bodies: Contact clustering</h1>
-  <p class="subtitle">How does a physics engine turn raw point hits into oriented patches? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Rigid bodies: Contact patches</h1>
+  <p class="subtitle">A box on a floor of tiles touches many things, but it is only one floor. How does the program see that? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Normal-cone grouping</div>
-    <h2><span class="badge">1</span> Merge nearby contacts with matching normals</h2>
-    <p>Narrow-phase collision produces a cloud of raw contact points. Two hits belong to the same patch only when they are within a spatial radius <strong>and</strong> their normals point within the allowed cone angle. Each cluster produces a centroid, average normal, tangent frame, and oriented bounding rectangle used by friction and wear passes.</p>
-    <p>Drag to orbit. Widen the normal-cone angle to watch separate faces wrongly merge into a single averaged patch. Toggle <strong>Show object</strong> to hide the translucent 3D body and inspect the oriented contact patches unobstructed.</p>
+    <div class="section-title">From the side</div>
+    <h2><span class="badge">1</span> One color for each patch</h2>
+    <p>Each contact has a <dfn>normal</dfn>: the direction in which the body is pushed. The program puts contacts together in a <dfn>patch</dfn> if they are close to each other and their normals point nearly the same way. Then it is enough to <a href="../contact-reduction/">keep four contacts</a> of each patch, no matter how many tiles are below. Make the angle very wide, and both slopes of the trough become one patch.</p>
     <div class="demo" data-demo="contact-clustering"></div>
   </section>
 
   <section class="section">
-    <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> Clustering gates</h2>
-    <div class="formulas explained">
-      <div><code>|p_i - p_j| &lt;= r_max</code></div><div>spatial distance threshold keeps disconnected contact regions separate</div>
-      <div><code>n_i . n_j &gt;= cos(theta_max)</code></div><div>normal-cone angle keeps corners and stepped ledges from averaging across 90 degrees</div>
-      <div><code>area = 4 * h_u * h_v</code></div><div>oriented patch footprint projected onto the averaged tangent plane <code>(u, v)</code></div>
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Grow a patch from its deepest contact</h2>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>while</b> there are contacts without a patch</code><span></span></li>
+      <li style="--in: 1"><code>start = the deepest one of them</code><span>its normal is the one that counts</span></li>
+      <li style="--in: 1"><code><b>for each</b> contact p of the patch</code><span>also for the ones that come in now</span></li>
+      <li style="--in: 2"><code>take in all contacts q without a patch, if</code><span></span></li>
+      <li style="--in: 3"><code>|p − q| ≤ reach</code><span>close to one of the patch</span></li>
+      <li style="--in: 3"><code>normal of q · normal of start ≥ cos(angle)</code><span>pushes nearly the same way</span></li>
+    </ol>
+    <div class="columns">
+      <div>
+        <h3>Near to any, but like the first</h3>
+        <p>The distance is measured to the nearest contact of the patch, so a long floor is one patch. The normal is compared with the first one. If it were compared with the neighbor, a patch could creep around a ball, a little bit at each step.</p>
+      </div>
+      <div>
+        <h3>Which angle?</h3>
+        <p>Tiles that are laid by hand differ by a few degrees. Walls and slopes differ much more. Something like 20° to 30° is between both. If the angle is too wide, two faces share four contacts, and nothing makes sure that each face gets one.</p>
+      </div>
+      <div>
+        <h3>Which reach?</h3>
+        <p>It has to be larger than a tile, or the patch ends at each gap. If it is larger than the body, it does not matter any more.</p>
+      </div>
     </div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In space</div>
+    <h2><span class="badge">3</span> A floor of many tiles</h2>
+    <p>Each tile is a body of its own. Four contacts for each pair of bodies would still be four for each tile. With patches, it is four for the whole floor. Change the number of tiles, and compare the three bars.</p>
+    <div class="demo" data-demo="contact-clustering-3d"></div>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::manifolds::cluster_contacts</code> and <code>clustering_preset</code>. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::mechanics::manifolds::patches</code> finds the groups, and <code>cluster_contacts</code> turns them into rectangles, which the <a href="../../editor/">studio</a> draws. The simulation is <code>algorithms::mechanics::pile</code> with <code>Keep::Patches</code>. All things that never move count as one body there. The search for neighbors compares all pairs of contacts, which is fine for some dozens.</p>
+    <ul class="sources">
+      <li>E. Coumans, <a href="https://bulletphysics.org">Contact generation</a>, Game Developers Conference, 2010</li>
+      <li>S. Gottschalk, M. Lin, D. Manocha, <a href="https://doi.org/10.1145/237170.237244">OBBTree</a>, 1996, for the test that finds the contacts of two boxes</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>
