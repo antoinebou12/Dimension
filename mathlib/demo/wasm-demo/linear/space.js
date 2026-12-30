@@ -31,18 +31,28 @@ const LABEL_FONT = "600 14px system-ui, sans-serif";
 const snap = (x) => (Math.abs(x - Math.round(x)) < 0.13 ? Math.round(x) : Math.round(x * 10) / 10) || 0;
 
 export class Space {
-  /** `handles()` lists what can be dragged: `{ at, move(point) }`. */
+  /** `handles()` lists what can be dragged: `{ at, move(point) }`. With `level`, it keeps its height. */
   constructor(root, label, { flat = true, handles = () => [] } = {}) {
     this.canvas = stage(root, label);
     this.view = new View(this.canvas, { flat: true, orbit: true, yaw: -0.5, pitch: 0.42 });
     this.flat = flat;
-    draggable(this.view, () => handles().map(({ at, move }) => ({
+    draggable(this.view, () => handles().map(({ at, move, level }) => ({
       at: toView(at),
       reach: 26,
-      move: (p) => move(fromView(p, at.length).map(snap)),
+      move: (p, event) => {
+        const place = level && !this.flat ? this.under(event, at[2]) : fromView(p, at.length);
+        if (place) move(place.map(snap));
+      },
     })));
     // A finger on a handle moves it, and elsewhere it scrolls the page.
     this.canvas.addEventListener("touchstart", (e) => this.view.busy && e.preventDefault(), { passive: false });
+  }
+
+  /** The point with this height below the pointer. Null if the pointer is above the horizon. */
+  under(event, height) {
+    const { origin, direction } = this.view.ray(event);
+    if (direction[1] > -1e-3) return null;
+    return fromView(plus(origin, direction, (height - origin[1]) / direction[1]), 3);
   }
 
   get flat() {

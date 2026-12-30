@@ -2,7 +2,7 @@
 import { colors, mix } from "../../demos/js/view.js";
 import { clamp } from "../../demos/js/math.js";
 import { caption, choice, h } from "../../demos/js/ui.js";
-import { Space, blend, times } from "../linear/space.js";
+import { Space, blend } from "../linear/space.js";
 import { METRICS, TITLES, fixed, measures } from "./measure.js";
 
 /** Each of them wins once. */
@@ -27,16 +27,16 @@ export function mount(root, lib) {
   const bar = h("div", { class: "distance-bar" });
   root.append(bar);
   const way = choice(bar, "How to measure", Object.entries(TITLES), "straight", () => change(true));
-  const flat = choice(bar, "Picture", [[true, "2D"], [false, "3D"]], true, (on) => {
+  choice(bar, "Picture", [[true, "2D"], [false, "3D"]], true, (on) => {
     space.flat = on;
     aim();
     draw();
   });
   const space = new Space(root, "A map with four points. Each place has the color of its nearest point. Drag the points, or yourself.", {
-    handles: () => flat.value ? [
-      { at: you, move: (p) => ((you = inside(p)), change(false)) },
-      ...shops.map((at, i) => ({ at, move: (p) => ((shops = shops.with(i, inside(p))), change(true)) })),
-    ] : [],
+    handles: () => [
+      { at: raise(you, nearness()), level: true, move: (p) => ((you = inside(p)), change(false)) },
+      ...shops.map((at, i) => ({ at: raise(at, 0), level: true, move: (p) => ((shops = shops.with(i, inside(p))), change(true)) })),
+    ],
   });
   space.view.pitch = 0.75;
   const table = h("table", { class: "distance-table" });
@@ -44,8 +44,9 @@ export function mount(root, lib) {
   const say = caption(root);
 
   const inside = ([x, y]) => [clamp(x, LEFT + 0.3, RIGHT - 0.3), clamp(y, LOW + 0.3, HIGH - 0.3)];
-  /** The angle goes up to 2 only, so its hills are drawn higher. */
-  const tall = () => (way.value === "angle" ? 1.4 : 0.5);
+  /** A place with its height in 3D. The angle goes up to 2 only, so its hills are drawn higher. */
+  const raise = ([x, y], z) => (space.flat ? [x, y] : [x, y, z * (way.value === "angle" ? 1.4 : 0.5)]);
+  const nearness = () => Math.min(...shops.map((shop) => measure(way.value)(you, shop)));
 
   /** The part of a face where shop i is the nearest. Each corner is `[place, distances]`. */
   function share(corners, i) {
@@ -108,28 +109,27 @@ export function mount(root, lib) {
   function draw() {
     space.start();
     const far = measure(way.value);
-    const lift = ([x, y, z]) => (space.flat ? [x, y] : [x, y, z * tall()]);
     const top = Math.max(...faces.flatMap(({ points }) => points.map((p) => p[2])));
     for (const { i, points } of faces) {
       const mean = points.reduce((sum, p) => sum + p[2], 0) / points.length / top;
       const fill = mix(paint(i), colors.stage, space.flat ? 0.68 : 0.2 + 0.6 * mean);
-      space.polygon(points.map(lift), { fill, stroke: fill, width: 0.8, lift: space.flat ? -100 : 0 });
+      space.polygon(points.map((p) => raise(p, p[2])), { fill, stroke: fill, width: 0.8, lift: space.flat ? -100 : 0 });
     }
     const near = least(shops.map((shop) => far(you, shop)));
     if (way.value === "angle") {
-      const zero = lift([0, 0, 0]);
-      if (space.flat) for (const [p, color] of [[you, colors.ink], [shops[near], paint(near)]]) space.line(times(zero, 0), p, color, 2, { dash: [5, 4] });
+      const zero = raise([0, 0], 0);
+      if (space.flat) for (const [p, color] of [[you, colors.ink], [shops[near], paint(near)]]) space.line(zero, p, color, 2, { dash: [5, 4] });
       space.dot(zero, colors.muted, { radius: 4, lift: 60 });
       space.label(space.pixel(zero, 0, 16), "O", colors.ink);
     } else if (space.flat) space.line(you, shops[near], paint(near), 3, { lift: 1 });
     shops.forEach((shop, i) => {
-      const p = lift([...shop, 0]);
-      if (space.flat) space.handle(p, paint(i));
+      const p = raise(shop, 0);
+      space.handle(p, paint(i));
       space.dot(p, paint(i), { radius: 7, lift: 60 });
       space.label(space.pixel(p, 0, -20), NAMES[i], paint(i));
     });
-    const own = lift([...you, far(you, shops[near])]);
-    if (space.flat) space.handle(own, colors.ink);
+    const own = raise(you, nearness());
+    space.handle(own, colors.ink);
     space.dot(own, colors.ink, { radius: 7, lift: 60 });
     space.label(space.pixel(own, 0, -20), "you", colors.ink);
     space.finish();
