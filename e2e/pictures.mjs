@@ -294,6 +294,7 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   optimization: { page: "../mathlib/optimization/#sec-pso", demo: "pso", act: slide("Step", 6), wait: 1600, zoom: 1.2 },
   lm: { page: "../mathlib/optimization/#sec-lm", demo: "lm", count: 2, act: slide("Try", 3), wait: 1600, zoom: 1.45 },
   lbfgsb: { page: "../mathlib/optimization/#sec-lbfgsb", demo: "lbfgsb", act: slide("Step", 2), wait: 1600, zoom: 1.25 },
+  distance: { page: "../mathlib/distance/", demo: "ways", wait: 1600, zoom: 1.25 },
   camera: { page: "../mathlib/camera/#sec-perspective", demo: "outside" },
   orthographic: { page: "../mathlib/camera/#sec-orthographic", demo: "orthographic", act: slide("Distance of the eye", 1) },
 };
@@ -333,7 +334,6 @@ const MATH = {
   noise: { page: "noise/", canvas: "canvas-noise", cover: true },
   viz: { page: "viz/", canvas: "canvas-viz", cover: true },
   monte_carlo: { page: "monte_carlo/", canvas: "canvas-mc", cover: true },
-  distance: { page: "distance/", canvas: "canvas-distance", click: "Ex 5", cover: true },
   recommendation: { page: "recommendation/", canvas: "canvas-recommendation" },
 };
 
