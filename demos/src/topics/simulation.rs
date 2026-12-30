@@ -22,6 +22,7 @@ mod skinning;
 mod skinning_ways;
 mod springs;
 mod tearing;
+mod trampoline;
 mod verlet;
 mod viscosity;
 mod wet_cloth;

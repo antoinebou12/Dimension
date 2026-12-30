@@ -28,6 +28,7 @@ pub mod skinning;
 pub mod springs;
 pub mod stable_fluids;
 pub mod tearing;
+pub mod trampoline;
 pub mod verlet;
 pub mod viscosity;
 pub mod wet_cloth;

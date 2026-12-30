@@ -10,7 +10,7 @@
 //! | [`images`] | JPEG encoder, filters and edges, noise, tiles that fit together |
 //! | [`sound`] | Sampling, quantization, digital filters and the colors of noise |
 //! | [`mechanics`] | Trusses, integrators and stable steps, friction, constraints, grains, adhesion, wear, muscles |
-//! | [`simulation`] | Springs, damping, cloth, ropes, shells, metal, joints, skinning, water, drops and smoke, snow and sand, thick liquids, falling sand and Game of Life |
+//! | [`simulation`] | Springs, damping, cloth, trampolines, ropes, shells, metal, joints, skinning, water, drops and smoke, snow and sand, thick liquids, falling sand and Game of Life |
 //! | [`fields`] | Electric and magnetic fields, magnets, waves, heat, spots and stripes |
 //! | [`statistic`] | Random numbers, distributions and Gaussians, confidence intervals, regression, Markov chains, Kalman filter |
 //! | [`clustering`] | K-means and mixtures of Gaussians (EM) |

@@ -327,6 +327,12 @@ impl Cloth {
 
     /// Moves the cloth by one step, which has many small steps inside.
     pub fn step(&mut self, time: f32) {
+        self.step_with(time, |_, _| {});
+    }
+
+    /// The same step, with something else that touches the cloth once in each small step. It may move
+    /// the particles, and gets the length of the small step.
+    pub(super) fn step_with(&mut self, time: f32, mut touch: impl FnMut(&mut Self, f32)) {
         self.tested = 0;
         self.blow(time);
         for held in &self.held {
@@ -347,6 +353,7 @@ impl Cloth {
                 self.push_layers_apart();
             }
             self.push_out_of_obstacles();
+            touch(self, step);
             self.update_velocities(step);
         }
         for held in &self.held {
@@ -524,6 +531,13 @@ impl Cloth {
     pub fn average_stretch(&self) -> f32 {
         let longer = |l: &Link| (distance(&self.positions, l.ends) / l.rest - 1.0).max(0.0);
         self.stretch.iter().map(longer).sum::<f32>() / self.stretch.len().max(1) as f32
+    }
+
+    /// Length of the edge that is stretched the most, as a part of its length at rest.
+    #[must_use]
+    pub fn longest_stretch(&self) -> f32 {
+        let part = |l: &Link| distance(&self.positions, l.ends) / l.rest;
+        self.stretch.iter().map(part).fold(0.0, f32::max)
     }
 
     /// The mass of all particles that are not pinned, also of those in the hand.

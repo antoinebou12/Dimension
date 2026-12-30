@@ -136,6 +136,7 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   springs: { page: "springs/#net", demo: "springs-net", wait: 900, zoom: 1.2 },
   damping: { act: slide("Time", 2.2) },
   cloth: { wait: 2500, zoom: 1.45 },
+  trampoline: { act: slide("Time", 0.36), zoom: 1.25 },
   joints: {
     page: "joints/#machine", demo: "joints-machine",
     act: async (demo) => demo.getByRole("button", { name: "Gears and screw" }).click(),
