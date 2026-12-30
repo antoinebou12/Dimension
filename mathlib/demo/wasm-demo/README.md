@@ -10,7 +10,8 @@ Browser demo of mathlib compiled to WebAssembly. Demos are split into domain-bas
 |------|------|----------|
 | Hub | [index.html](index.html) | Landing with links to domain pages |
 | Linear | [linear/](linear/) | Vector, Matrix, Storage, Cholesky, SVD, LU; Large matrix (GPU) |
-| GPU | [gpu/](gpu/) | WebGPU init, async matmul, dot, matvec (build with wasm-build-gpu) |
+| Speed | [speed/](speed/) | Four numbers in one instruction (`#sec-lanes`), a trip to the graphics card (`#sec-trip`), both measured |
+| GPU | [gpu/](gpu/) | The matrix product in groups of workers, in 2D and 3D, and measured (build with wasm-build-gpu) |
 | ML | [ml/](ml/) | PCA, SVM, DBSCAN |
 | Optimization | [optimization/](optimization/) | Simplex LP, Line search, PSO, L-BFGS-B |
 | Graph | [graph/](graph/) | Dijkstra, A*, D* Lite; vertex coloring; BFS/DFS |
@@ -30,7 +31,7 @@ From **repo root**: `just wasm-build` — builds with wasm-pack and copies `pkg/
 From **mathlib** directory:
 
 ```bash
-wasm-pack build --target web --features wasm
+wasm-pack build --target web --features "wasm simd"
 # Copy pkg to wasm-demo/pkg (e.g. cp -r pkg wasm-demo/ when in mathlib, or Copy-Item on Windows)
 ```
 

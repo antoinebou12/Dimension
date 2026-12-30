@@ -11,3 +11,4 @@ pub mod qr;
 pub mod qz;
 pub mod schur;
 pub mod solve;
+pub mod tiled;

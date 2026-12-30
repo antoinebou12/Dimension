@@ -38,15 +38,20 @@ mod frustum;
 #[cfg(feature = "gpu")]
 mod gpu;
 mod graph;
+mod graph_steps;
 mod icp;
+mod learning_steps;
 mod linear_steps;
 mod math3d;
 mod matrix;
 mod monte_carlo;
 mod noise;
+mod noise_steps;
 mod numerical;
 mod optimization_steps;
 mod simplex;
+#[cfg(feature = "simd")]
+mod speed;
 mod svm;
 mod transform_steps;
 mod transforms;
@@ -80,7 +85,11 @@ pub use frustum::{
 pub use graph::{
     WasmAstarResult, WasmBfsResult, WasmDStarLiteResult, WasmDijkstraResult, WasmGraph,
 };
+pub use graph_steps::{
+    WasmColoringSteps, WasmDijkstraSteps, WasmRepairSteps, WasmRobotPlan, WasmTraversalSteps,
+};
 pub use icp::{icp_run_wasm, icp_step_wasm};
+pub use learning_steps::{WasmCloud, WasmDbscanSteps, WasmSvmSteps, dbscan_for_radii_wasm};
 pub use linear_steps::{
     column_steps_wasm, condition_number_wasm, determinant_wasm, dot_steps_wasm, lu_steps_wasm,
     lu_work_wasm, shadow_wasm, solve_answer_wasm, solve_corners_wasm, solve_steps_wasm,
@@ -90,8 +99,12 @@ pub use math3d::{
     quat_to_mat3_wasm, vec3_cross_wasm, vec3_dot_wasm,
 };
 pub use matrix::{WasmMatrix, WasmMatrix32, WasmSvd};
-pub use monte_carlo::{estimate_pi_wasm, integrate_x_squared_wasm};
+pub use monte_carlo::{
+    WasmMonteCarlo, estimate_pi_wasm, grid_and_chance, integrate_x_squared_wasm,
+    monte_carlo_function,
+};
 pub use noise::{fbm2d_perlin, perlin2d, wave2d, wave2d_params};
+pub use noise_steps::{WasmHeightMap, WasmPerlin, fbm_picture, perlin_fade_wasm};
 pub use numerical::{
     WasmOdeResult, WasmRootResult, bisection_result_wasm, bisection_wasm, brent_wasm,
     diff_central_wasm, euler_wasm, gauss_legendre_wasm, newton_wasm, rk4_wasm, secant_wasm,
@@ -101,6 +114,8 @@ pub use optimization_steps::{
     WasmFit, WasmLandscape, WasmSwarm, particle_steps_wasm, simplex_steps_wasm, tight_net_wasm,
 };
 pub use simplex::WasmSimplexResult;
+#[cfg(feature = "simd")]
+pub use speed::{SpeedJob, TiledSteps, lane_rounds};
 pub use svm::{WasmSvm, WasmSvmRbf, WasmSvmRbfResult, WasmSvmResult};
 pub use transform_steps::{
     arrow_chain_wasm, arrow_sum_wasm, dct2_products_wasm, drop_small_details_wasm,
@@ -115,3 +130,5 @@ pub use gpu::{
     init_gpu_async, matmul_f32_gpu_async, matvec_f32_gpu_async, norm_f32_gpu_async,
     scale_f32_gpu_async,
 };
+#[cfg(all(feature = "simd", feature = "gpu"))]
+pub use speed::gpu_trip;

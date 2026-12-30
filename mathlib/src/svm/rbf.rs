@@ -3,7 +3,7 @@
 //! Kernel K(a, b) = exp(-γ ‖a - b‖²) via [`crate::math::rbf::rbf_kernel`]. Stores support vectors
 //! and dual coefficients; prediction is sign(Σ `α_i` `y_i` `K(sv_i, x)` + b).
 
-use super::linear::{SvmError, SvmOptions};
+use super::linear::{SvmError, SvmOptions, checked_labels};
 use super::smo::{self, Solution};
 use crate::distance::squared_euclidean_rows;
 use crate::events::debug;
@@ -25,6 +25,30 @@ pub struct SvmRbfResult {
 }
 
 impl SvmRbfResult {
+    /// Keeps the samples whose weight in `alpha` is not 0.
+    pub(crate) fn from_alpha(
+        x: &Matrix<f64>,
+        y: &[f64],
+        alpha: &[f64],
+        b: f64,
+        gamma: f64,
+    ) -> Self {
+        let kept: Vec<usize> = (0..x.rows()).filter(|&i| alpha[i] > 1e-12).collect();
+        let storage = crate::structure::Storage::Column;
+        let mut support_vectors = Matrix::with_storage(kept.len(), x.cols(), storage);
+        for (sv, &i) in kept.iter().enumerate() {
+            for c in 0..x.cols() {
+                support_vectors.set(sv, c, x.get(i, c));
+            }
+        }
+        Self {
+            support_vectors,
+            alpha_y: kept.iter().map(|&i| alpha[i] * y[i]).collect(),
+            b,
+            gamma,
+        }
+    }
+
     /// Number of support vectors.
     #[inline]
     pub fn n_support_vectors(&self) -> usize {
@@ -69,8 +93,10 @@ impl SvmRbfResult {
         (0..x.rows()).map(|i| self.predict_sample(x, i)).collect()
     }
 
-    /// Decision function (before sign) for a feature row slice.
-    fn decision_row(&self, x: &[f64]) -> f64 {
+    /// The decision value of one sample. Its sign is the label, and the margin is where it is between
+    /// -1 and 1. `x` is a row of features (length `n_features`).
+    #[must_use]
+    pub fn decision_row(&self, x: &[f64]) -> f64 {
         let n_sv = self.alpha_y.len();
         let n_features = self.support_vectors.cols();
         let mut sum = self.b;
@@ -108,11 +134,6 @@ impl SvmRbfResult {
 /// # Errors
 ///
 /// Same as [`super::svm`]: [`SvmError::LabelLength`], [`SvmError::EmptyData`], [`SvmError::SingleClass`].
-#[allow(
-    clippy::cast_precision_loss,
-    clippy::similar_names,
-    clippy::too_many_lines
-)]
 pub fn svm_rbf(
     x: &Matrix<f64>,
     y: &[f64],
@@ -120,63 +141,19 @@ pub fn svm_rbf(
     options: Option<SvmOptions>,
 ) -> Result<SvmRbfResult, SvmError> {
     let opts = options.unwrap_or_default();
-    let n = x.rows();
-    let n_features = x.cols();
-    if y.len() != n {
-        return Err(SvmError::LabelLength);
-    }
-    if n == 0 || n_features == 0 {
-        return Err(SvmError::EmptyData);
-    }
-
-    let y: Vec<f64> = y
-        .iter()
-        .map(|&v| if v > 0.0 { 1.0 } else { -1.0 })
-        .collect();
-    let n_pos = y.iter().filter(|&&v| v > 0.0).count();
-    if n_pos == 0 || n_pos == n {
-        return Err(SvmError::SingleClass);
-    }
-
+    let y = checked_labels(x, y)?;
+    let (n, n_features) = (x.rows(), x.cols());
     debug!(n, n_features, gamma, c = opts.c, "svm_rbf fit");
+    let kernel = kernel_matrix(x, gamma);
+    let Solution { alpha, bias } = smo::solve(&kernel, &y, &opts, |_, _, _, _| {});
+    Ok(SvmRbfResult::from_alpha(x, &y, &alpha, bias, gamma))
+}
 
-    // RBF kernel matrix k[i][j] = exp(-gamma * ||x_i - x_j||^2)
-    let mut k = vec![0.0; n * n];
-    for i in 0..n {
-        for j in 0..n {
-            let dist_sq = squared_euclidean_rows(x, i, j);
-            k[i * n + j] = rbf_kernel(dist_sq, gamma);
-        }
-    }
-
-    let Solution { alpha, bias: b } = smo::solve(&k, &y, &opts);
-
-    // Collect support vectors (alpha_i > eps) and alpha_y
-    let eps = 1e-12_f64;
-    let mut support_vectors = Vec::with_capacity(n);
-    let mut alpha_y = Vec::with_capacity(n);
-    for i in 0..n {
-        if alpha[i] > eps {
-            for c in 0..n_features {
-                support_vectors.push(x.get(i, c));
-            }
-            alpha_y.push(alpha[i] * y[i]);
-        }
-    }
-    let n_sv = alpha_y.len();
-    let mut sv_matrix = Matrix::with_storage(n_sv, n_features, crate::structure::Storage::Column);
-    for (sv, chunk) in support_vectors.chunks(n_features).enumerate() {
-        for (c, &v) in chunk.iter().enumerate() {
-            sv_matrix.set(sv, c, v);
-        }
-    }
-
-    Ok(SvmRbfResult {
-        support_vectors: sv_matrix,
-        alpha_y,
-        b,
-        gamma,
-    })
+/// The matrix exp(-γ ‖`x_i` - `x_j`‖²), row by row.
+pub(super) fn kernel_matrix(x: &Matrix<f64>, gamma: f64) -> Vec<f64> {
+    let n = x.rows();
+    let value = |k: usize| rbf_kernel(squared_euclidean_rows(x, k / n, k % n), gamma);
+    (0..n * n).map(value).collect()
 }
 
 #[cfg(test)]

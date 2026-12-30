@@ -40,6 +40,21 @@ pub struct SvmResult {
 }
 
 impl SvmResult {
+    /// The line for the weights `alpha` of the samples: w = Σ `α_i` `y_i` `x_i`.
+    pub(crate) fn from_alpha(x: &Matrix<f64>, y: &[f64], alpha: &[f64], b: f64) -> Self {
+        let mut w = Vector::with_capacity(x.cols());
+        w.resize(x.cols());
+        w.set_zero();
+        for (i, (&alpha, &y)) in alpha.iter().zip(y).enumerate() {
+            if alpha > 1e-12 {
+                for j in 0..x.cols() {
+                    w.set(j, w.get(j) + alpha * y * x.get(i, j));
+                }
+            }
+        }
+        Self { w, b }
+    }
+
     /// Weight vector (same dimension as feature rows of training data).
     #[inline]
     pub fn weights(&self) -> &Vector<f64> {
@@ -52,14 +67,23 @@ impl SvmResult {
         self.b
     }
 
+    /// The decision value w·x + b of one sample. Its sign is the label, and the margin is where it is
+    /// between -1 and 1. `x` is a row of features (length `n_features`).
+    #[must_use]
+    pub fn decision_row(&self, x: &[f64]) -> f64 {
+        x.iter()
+            .enumerate()
+            .fold(self.b, |sum, (i, &v)| sum + self.w.get(i) * v)
+    }
+
     /// Predict label for one sample: +1 or -1. `x` is a row of features (length `n_features`).
     #[must_use]
     pub fn predict_row(&self, x: &[f64]) -> f64 {
-        let mut sum = self.b;
-        for (i, &v) in x.iter().enumerate() {
-            sum += self.w.get(i) * v;
+        if self.decision_row(x) >= 0.0 {
+            1.0
+        } else {
+            -1.0
         }
-        if sum >= 0.0 { 1.0 } else { -1.0 }
     }
 
     /// Predict label for one sample given as matrix row index. `x` must have same number of cols as training data.
@@ -104,6 +128,28 @@ impl fmt::Display for SvmError {
     }
 }
 
+/// Labels as ±1, after a check that there is something to learn.
+pub(super) fn checked_labels(x: &Matrix<f64>, y: &[f64]) -> Result<Vec<f64>, SvmError> {
+    if y.len() != x.rows() {
+        return Err(SvmError::LabelLength);
+    }
+    if x.rows() == 0 || x.cols() == 0 {
+        return Err(SvmError::EmptyData);
+    }
+    let side = |&v: &f64| if v > 0.0 { 1.0 } else { -1.0 };
+    let y: Vec<f64> = y.iter().map(side).collect();
+    if y.iter().all(|v| *v > 0.0) || y.iter().all(|v| *v < 0.0) {
+        return Err(SvmError::SingleClass);
+    }
+    Ok(y)
+}
+
+/// The matrix `x_i` · `x_j`, row by row.
+pub(super) fn kernel_matrix(x: &Matrix<f64>) -> Vec<f64> {
+    let n = x.rows();
+    (0..n * n).map(|k| row_dot(x, k / n, k % n)).collect()
+}
+
 /// Dot product between row `i` and row `j` of matrix `x`.
 fn row_dot(x: &Matrix<f64>, i: usize, j: usize) -> f64 {
     let n = x.cols();
@@ -122,57 +168,12 @@ fn row_dot(x: &Matrix<f64>, i: usize, j: usize) -> f64 {
 /// Returns [`SvmError::LabelLength`] if `y.len() != x.rows()`.
 /// Returns [`SvmError::EmptyData`] if no samples or no features.
 /// Returns [`SvmError::SingleClass`] if all labels become the same after mapping to ±1.
-#[allow(
-    clippy::cast_precision_loss,
-    clippy::similar_names,
-    clippy::too_many_lines
-)]
 pub fn svm(x: &Matrix<f64>, y: &[f64], options: Option<SvmOptions>) -> Result<SvmResult, SvmError> {
     let opts = options.unwrap_or_default();
-    let n = x.rows();
-    let n_features = x.cols();
-    if y.len() != n {
-        return Err(SvmError::LabelLength);
-    }
-    if n == 0 || n_features == 0 {
-        return Err(SvmError::EmptyData);
-    }
-
-    // Normalize labels to ±1
-    let y: Vec<f64> = y
-        .iter()
-        .map(|&v| if v > 0.0 { 1.0 } else { -1.0 })
-        .collect();
-    let n_pos = y.iter().filter(|&&v| v > 0.0).count();
-    if n_pos == 0 || n_pos == n {
-        return Err(SvmError::SingleClass);
-    }
-
-    debug!(n, n_features, c = opts.c, "svm fit");
-
-    // Linear kernel matrix k[i][j] = x_i · x_j
-    let mut k = vec![0.0; n * n];
-    for i in 0..n {
-        for j in 0..n {
-            k[i * n + j] = row_dot(x, i, j);
-        }
-    }
-
-    let Solution { alpha, bias: b } = smo::solve(&k, &y, &opts);
-
-    // Reconstruct w = Σ α_i y_i x_i
-    let mut w = Vector::with_capacity(n_features);
-    w.resize(n_features);
-    w.set_zero();
-    for i in 0..n {
-        if alpha[i] > 1e-12 {
-            for j in 0..n_features {
-                w.set(j, w.get(j) + alpha[i] * y[i] * x.get(i, j));
-            }
-        }
-    }
-
-    Ok(SvmResult { w, b })
+    let y = checked_labels(x, y)?;
+    debug!(n = x.rows(), n_features = x.cols(), c = opts.c, "svm fit");
+    let Solution { alpha, bias } = smo::solve(&kernel_matrix(x), &y, &opts, |_, _, _, _| {});
+    Ok(SvmResult::from_alpha(x, &y, &alpha, bias))
 }
 
 #[cfg(test)]

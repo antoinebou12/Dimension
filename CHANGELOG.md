@@ -14,7 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lbfgsb` tested its steps outside of the box and moved them back afterwards, so it could stop at a wrong place when a bound was active. It now searches along the path inside of the box.
 - `Perspective3::inverse_matrix` used an inverse that only fits rigid matrices, so `unproject_point` and `screen_to_view_ray` were wrong.
 - `CsgCut` and `csg_union`, `csg_intersection`, `csg_difference` could return a mesh with a hole if faces almost lay in one plane. They now try another direction, and return an error if none gives a closed mesh.
-- `svm` and `svm_rbf` stopped before the best solution, and could put points on the wrong side that a line separates easily. The check of the class -1 was wrong. Both now share one solver, and a test proves its results with the duality gap.
+- With the feature `simd`, adding, subtracting and scaling lists checked every single index, and was slower than the plain loop. It is now up to 3 times as fast.
+- `svm` and `svm_rbf` stopped before the best solution, and could put points on the wrong side that a line separates easily. The check of the class -1 was wrong. Both now share one solver, and a test proves its results with the duality gap. If the training stops at `max_iters`, the bias now belongs to the last weights.
+- `gpu`: the product of two matrices on the graphics card was wrong if the result was not square. Whole blocks of rows or columns stayed 0.
+- `gpu`: `init_blocking` and `init_async` returned `false` if another thread had started the card at the same moment, although it was ready.
+- `gpu`: starting the card from several threads at the same moment could hang forever. Now one thread starts it, and the others wait.
+- `DStarLite` searched the whole graph again after each change. It now repairs the last search, as the algorithm is meant to do. After `update_edge`, `Graph::in_neighbors` still had the old weight, and now has the new one. If several ways are equally short, it can return another one of them.
+- `greedy_vertex_coloring` and `is_bipartite` only followed edges in their direction, so two nodes with an edge between them could get the same color. They now look both ways, as `dsatur_coloring` does.
 
 ### Changed
 
@@ -38,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Algorithms from scratch
 - New crate `algorithms` without any dependency: rendering and shaders, images, shapes, sound, mechanics, simulation (springs, cloth, ropes, rods, shells, metal, joints, skinning, fluids, snow and sand), fields, statistics, optimization, robots, learning from reward, slopes of programs, clustering, data structures, graphs, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - `algorithms::graphs`: shortest ways in any direction with Zeta* and with nested ellipses, jump point search, contraction hierarchies, RRT* in an ellipse, spanning trees, largest flow and smallest cut, strong components, plans for tasks, and groups in networks
+- `algorithms::shapes::delaunay::above_bowl`: the volume between a triangle and the bowl z = x² + y² below it, which is smallest for Delaunay triangles
+- `DStarLite::with_heuristic`, `move_start` and `looked_at`, `Replanner` for a graph that somebody else owns, and `Graph::set_weight`
+- `monte_carlo::MonteCarlo`: integrals over a box with any number of sides, with their error, and `integrate_grid` to compare
+- `noise::HeightMap`: triangles, normals, light and lines of equal height for a table of heights, and `colormap::height_to_land`
+- `gpu::add_trip`: how long the way to the graphics card, the work there and the way back take
+- Steps for pictures, from the same code as the normal functions: `dijkstra_steps`, `bfs_steps`, `dfs_steps`, `greedy_coloring_steps`, `dsatur_coloring_steps`, `dbscan_steps`, `svm_steps`, `perlin_2d_steps`, `fbm_2d_parts`, `linear::tiled` and `cpu::rounds`
 - New Python module `dimension` with the functions of `algorithms` and `mathlib` (`just build-python`)
 - `physics::SoftBody::self_collision`: soft bodies that do not pass through themselves
 - `geometry::geodesic`: heat on a mesh, distances along it and shortest paths, with a sparse Cholesky factorization

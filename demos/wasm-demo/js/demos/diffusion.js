@@ -1,7 +1,7 @@
-// A plate of copper in real time. The pointer is a flame or a piece of ice.
+// A plate of copper in real time. The pointer is a flame or a piece of ice. In 3D, hot is high.
 
-import { View } from "../view.js";
-import { caption, choice, controls, digits, h, readouts, stage } from "../ui.js";
+import { Ground, MovingBlock } from "../ground.js";
+import { caption, choice, controls, digits, h, readouts } from "../ui.js";
 import { Pixels } from "../pixels.js";
 import { glow } from "../fields.js";
 
@@ -11,7 +11,8 @@ const FLAME = 7;
 
 export function mount(root, { CopperPlate }) {
   const method = choice(root, "Method", [["explicit", "Explicit steps"], ["implicit", "Implicit steps"]], "explicit", () => start());
-  const canvas = stage(root, "Temperature of a copper plate. The brighter, the hotter", "photo paint");
+  const view = new Ground(root, "Temperature of a copper plate. The brighter, the hotter", { className: "photo paint", fit: [W / 2, H / 2], tall: 0.75, yaw: 0.45, pitch: 0.7 });
+  const { canvas } = view;
   root.append(h("p", { class: "heat-scale" }, "0 °C", h("i"), "100 °C"));
   const numbers = readouts(root, { low: "Coldest", mean: "Mean", high: "Hottest", rate: "Rate per step", limit: "Explicit steps allow", solver: "Iterations per step" });
   const say = caption(root);
@@ -22,7 +23,8 @@ export function mount(root, { CopperPlate }) {
   const wander = bar.toggle("A flame moves around by itself", true);
   bar.button("Start again", () => start());
 
-  const view = new View(canvas, { flat: true, fit: [W / 2, H / 2] });
+  const block = new MovingBlock([-W / 2, -H / 2, W / 2, H / 2], W, H);
+  view.setShape("plate", () => block);
   const pixels = new Pixels(W, H);
   const plate = new CopperPlate(W, H);
   let pointer = null;
@@ -51,11 +53,17 @@ export function mount(root, { CopperPlate }) {
     pointer = [x + W / 2, H / 2 - y];
   };
   canvas.addEventListener("pointerdown", (e) => {
+    // Beside the plate, the pointer turns the picture.
+    if (!view.meets(e)) return;
+    view.busy = true;
     canvas.setPointerCapture(e.pointerId);
     move(e);
   });
   canvas.addEventListener("pointermove", (e) => pointer && move(e));
-  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => (pointer = null));
+  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => {
+    pointer = null;
+    view.busy = false;
+  });
 
   function advance(dt) {
     clock += dt;
@@ -82,7 +90,10 @@ export function mount(root, { CopperPlate }) {
 
   function draw() {
     view.clear();
-    pixels.rgba(plate.picture(glow())).draw(view.context, 0, 0, view.width, view.height, { smooth: !broken && step.value <= plate.limit });
+    if (view.solid) {
+      block.set(plate.heights());
+      view.drawShape(glow());
+    } else pixels.rgba(plate.picture(glow())).draw(view.context, 0, 0, view.width, view.height, { smooth: !broken && step.value <= plate.limit });
     view.flush();
   }
 

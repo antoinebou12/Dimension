@@ -1,3 +1,4 @@
+use mathlib::decomposition::pca::spread_along;
 use mathlib::{Matrix, Storage, pca};
 
 #[test]
@@ -121,4 +122,31 @@ fn pca_single_component() {
     assert_eq!(result.n_components(), 1);
     assert_eq!(result.components().rows(), 3);
     assert_eq!(result.components().cols(), 1);
+}
+
+#[test]
+fn no_direction_has_more_spread_than_the_first_component() {
+    let mut data = Matrix::with_storage(4, 2, Storage::Column);
+    data.set_zero();
+    // Four points in the shape of a cross, moved away from the origin.
+    for (i, p) in [[2.0, 0.0], [-2.0, 0.0], [0.0, 1.0], [0.0, -1.0]]
+        .iter()
+        .enumerate()
+    {
+        data.set(i, 0, p[0] + 7.0);
+        data.set(i, 1, p[1] - 3.0);
+    }
+    let found = pca(&data, None);
+    let spreads = found.explained_variance();
+    assert!((spreads.get(0) - 2.0).abs() < 1e-12);
+    assert!((spreads.get(1) - 0.5).abs() < 1e-12);
+    for j in 0..2 {
+        let component = [found.components().get(0, j), found.components().get(1, j)];
+        assert!((spread_along(&data, &component) - spreads.get(j)).abs() < 1e-12);
+    }
+    for i in 0..180 {
+        let (sin, cos) = f64::from(i).to_radians().sin_cos();
+        let spread = spread_along(&data, &[3.0 * cos, 3.0 * sin]);
+        assert!((spread - (2.0 * cos * cos + 0.5 * sin * sin)).abs() < 1e-12);
+    }
 }

@@ -60,6 +60,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 /// Tiled matmul with workgroup shared memory (16×16 tiles). Same binding layout as naive matmul.
 /// A column-major M×K, B column-major K×N, C column-major M×N.
+/// As in the naive one, x counts the groups along the rows of C and y along its columns.
+/// `linear::tiled` runs the same steps on the CPU.
 pub(crate) const WGSL_MATMUL_TILED_16: &str = r"
 struct Params {
     M: u32,
@@ -83,8 +85,8 @@ fn main(
 ) {
     let local_i = lid.x;
     let local_j = lid.y;
-    let base_row = wid.y * 16u;
-    let base_col = wid.x * 16u;
+    let base_row = wid.x * 16u;
+    let base_col = wid.y * 16u;
     var sum = 0.0;
     let num_tiles = (params.K + 15u) / 16u;
     for (var t = 0u; t < num_tiles; t++) {

@@ -1,0 +1,2 @@
+/* The two rows of buttons above the picture of the average. */
+.monte-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1.5rem; }

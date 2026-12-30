@@ -1,4 +1,4 @@
-//! Monte Carlo utilities: π estimation and 1D definite integration.
+//! Monte Carlo utilities: π estimation and integration over an interval or a box.
 //!
 //! Uses a deterministic RNG (`XorShift64`) so results are reproducible for a given
 //! seed and no optional dependency is required.
@@ -139,6 +139,159 @@ pub fn estimate_pi(seed: u64, n_samples: u64) -> f64 {
     }
 }
 
+/// Whether a point is in the ball with the radius 1 around the origin. In 2D, that is a disk.
+///
+/// # Examples
+///
+/// ```
+/// use mathlib::monte_carlo::in_ball;
+///
+/// assert!(in_ball(&[0.6, 0.8]) && !in_ball(&[0.6, 0.8, 0.1]));
+/// ```
+#[must_use]
+pub fn in_ball(point: &[f64]) -> bool {
+    point.iter().map(|x| x * x).sum::<f64>() <= 1.0
+}
+
+/// One random point of a [`MonteCarlo`] run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sample<const D: usize> {
+    /// Where it is.
+    pub point: [f64; D],
+    /// The value of the function there.
+    pub value: f64,
+}
+
+/// The integral of a function over a box with `D` sides, one random point after the other.
+///
+/// It is an endless iterator over the points. The estimate gets better the longer it runs, and the same
+/// seed always gives the same points.
+///
+/// # Examples
+///
+/// ```
+/// use mathlib::monte_carlo::{MonteCarlo, in_ball};
+///
+/// // The volume of a ball is 4π/3.
+/// let inside = |p: &[f64; 3]| f64::from(u8::from(in_ball(p)));
+/// let mut run = MonteCarlo::new(inside, [-1.0; 3], [1.0; 3], 7);
+/// run.by_ref().take(100_000).for_each(drop);
+/// let volume = 4.0 * std::f64::consts::PI / 3.0;
+/// assert!((run.estimate() - volume).abs() < 4.0 * run.error());
+/// ```
+#[derive(Clone, Debug)]
+pub struct MonteCarlo<const D: usize, F> {
+    f: F,
+    low: [f64; D],
+    high: [f64; D],
+    random: XorShift64,
+    count: u64,
+    sum: f64,
+    squares: f64,
+}
+
+impl<const D: usize, F: Fn(&[f64; D]) -> f64> MonteCarlo<D, F> {
+    /// Starts without any point. The box goes from `low` to `high`.
+    #[must_use]
+    pub fn new(f: F, low: [f64; D], high: [f64; D], seed: u64) -> Self {
+        Self {
+            f,
+            low,
+            high,
+            random: XorShift64::new(seed),
+            count: 0,
+            sum: 0.0,
+            squares: 0.0,
+        }
+    }
+
+    /// Points so far.
+    #[must_use]
+    pub fn count(&self) -> u64 {
+        self.count
+    }
+
+    /// The average value of the function so far.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn average(&self) -> f64 {
+        self.sum / self.count as f64
+    }
+
+    fn volume(&self) -> f64 {
+        self.low
+            .iter()
+            .zip(&self.high)
+            .map(|(a, b)| b - a)
+            .product()
+    }
+
+    /// The integral: the size of the box times the average value. It is `NaN` before the first point.
+    #[must_use]
+    pub fn estimate(&self) -> f64 {
+        self.volume() * self.average()
+    }
+
+    /// The standard error of the estimate. With many points, the truth is closer than this in about 68% of
+    /// all runs, and closer than twice this in about 95%. It is `NaN` before the second point.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn error(&self) -> f64 {
+        let n = self.count as f64;
+        let variance = (self.squares - self.sum * self.sum / n).max(0.0) / (n - 1.0);
+        self.volume() * (variance / n).sqrt()
+    }
+}
+
+impl<const D: usize, F: Fn(&[f64; D]) -> f64> Iterator for MonteCarlo<D, F> {
+    type Item = Sample<D>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (low, high) = (self.low, self.high);
+        let point = std::array::from_fn(|i| self.random.uniform_in_range(low[i], high[i]));
+        let value = (self.f)(&point);
+        self.count += 1;
+        self.sum += value;
+        self.squares += value * value;
+        Some(Sample { point, value })
+    }
+}
+
+/// The integral over a box from a regular grid instead of random points: the function is asked in the
+/// middle of `per_side`<sup>D</sup> equal cells.
+///
+/// The work grows very fast with the number of sides `D`. This is here to compare it with
+/// [`MonteCarlo`].
+///
+/// # Panics
+///
+/// If `per_side` is 0.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn integrate_grid<const D: usize>(
+    f: impl Fn(&[f64; D]) -> f64,
+    low: [f64; D],
+    high: [f64; D],
+    per_side: usize,
+) -> f64 {
+    assert!(per_side > 0, "a grid needs at least one cell");
+    let side: [f64; D] = std::array::from_fn(|i| (high[i] - low[i]) / per_side as f64);
+    let mut cell = [0; D];
+    let mut sum = 0.0;
+    loop {
+        sum += f(&std::array::from_fn(|i| {
+            low[i] + (cell[i] as f64 + 0.5) * side[i]
+        }));
+        // Count on like a mileage counter.
+        let Some(turn) = cell.iter().position(|&c| c + 1 < per_side) else {
+            break;
+        };
+        cell[..turn].fill(0);
+        cell[turn] += 1;
+    }
+    sum * side.iter().product::<f64>()
+}
+
 /// Estimates ∫ₐᵇ f(x) dx by Monte Carlo with uniform sampling in [a, b].
 ///
 /// Returns (b - a) × (1/n) × Σ f(xᵢ) where xᵢ are uniform in [a, b].
@@ -155,16 +308,12 @@ pub fn estimate_pi(seed: u64, n_samples: u64) -> f64 {
 /// # Panics
 ///
 /// Panics if `n_samples` is 0.
-#[allow(clippy::cast_precision_loss)]
 #[must_use]
 pub fn integrate_1d(f: impl Fn(f64) -> f64, a: f64, b: f64, n_samples: u64, seed: u64) -> f64 {
     assert!(n_samples > 0, "n_samples must be positive");
-    let mut rng = XorShift64::new(seed);
-    let n = n_samples as f64;
-    let mut sum = 0.0;
+    let mut run = MonteCarlo::new(|x: &[f64; 1]| f(x[0]), [a], [b], seed);
     for _ in 0..n_samples {
-        let x = rng.uniform_in_range(a, b);
-        sum += f(x);
+        run.next();
     }
-    (b - a) * (sum / n)
+    run.estimate()
 }

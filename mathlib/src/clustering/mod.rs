@@ -5,5 +5,7 @@
 pub mod dbscan;
 pub mod kmeans;
 
-pub use dbscan::{DbscanResult, NOISE, dbscan};
+pub use dbscan::{
+    DbscanResult, DbscanStep, DbscanSteps, NOISE, dbscan, dbscan_steps, neighbor_density,
+};
 pub use kmeans::{KmeansResult, kmeans};

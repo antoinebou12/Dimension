@@ -23,51 +23,92 @@ fn perm(i: i32) -> u8 {
     PERM[(i & 0xff) as usize]
 }
 
-/// Four gradient directions (unit vectors): (1,0), (-1,0), (0,1), (0,-1).
+/// The arrow at a corner of the grid. It has the length 1 and points right, left, up or down, as the
+/// permutation table says. The same corner always has the same arrow.
 #[inline]
-fn grad2(h: u8, x: f64, y: f64) -> f64 {
-    match h & 3 {
-        0 => x,
-        1 => -x,
-        2 => y,
-        _ => -y,
+#[must_use]
+pub fn perlin_arrow(column: i32, row: i32) -> [f64; 2] {
+    match perm(i32::from(perm(column)) + row) & 3 {
+        0 => [1.0, 0.0],
+        1 => [-1.0, 0.0],
+        2 => [0.0, 1.0],
+        _ => [0.0, -1.0],
     }
 }
 
-/// Smoothstep 5t^4 - 10t^3 + 10t^2 - 5t + t (quintic for Perlin).
+/// The smooth step 6t⁵ − 15t⁴ + 10t³ from 0 to 1. Its slope and its bend are 0 at both ends.
 #[inline]
-fn fade(t: f64) -> f64 {
+#[must_use]
+pub fn perlin_fade(t: f64) -> f64 {
     t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 }
 
-/// 2D Perlin noise at (x, y). Output is in approximately [-1, 1]; rescale for [0, 1] if needed.
+/// Everything that [`perlin_2d`] works out on the way to one value. The corners of a square come in the
+/// order lower left, lower right, upper left, upper right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PerlinSteps {
+    /// Column and row of the lower left corner.
+    pub cell: [i32; 2],
+    /// The place inside of the square, from 0 to 1 in both directions.
+    pub place: [f64; 2],
+    /// The arrow at each corner.
+    pub arrows: [[f64; 2]; 4],
+    /// The dot product of each arrow with the way from its corner to the place.
+    pub products: [f64; 4],
+    /// How much the right and the upper side count, after [`perlin_fade`].
+    pub blend: [f64; 2],
+    /// The blend of the two lower corners, and of the two upper ones.
+    pub sides: [f64; 2],
+    /// The noise.
+    pub value: f64,
+}
+
+/// Perlin noise with its steps, for any choice of arrows. [`perlin_2d`] runs this with [`perlin_arrow`].
+///
+/// # Examples
+///
+/// ```
+/// use mathlib::noise::perlin_2d_steps;
+///
+/// let steps = perlin_2d_steps(2.25, 7.5, |_, _| [1.0, 0.0]);
+/// assert_eq!(steps.cell, [2, 7]);
+/// assert_eq!(steps.products, [0.25, -0.75, 0.25, -0.75]);
+/// ```
 #[inline]
+#[must_use]
 #[allow(clippy::cast_possible_truncation)]
+pub fn perlin_2d_steps(x: f64, y: f64, arrow: impl Fn(i32, i32) -> [f64; 2]) -> PerlinSteps {
+    let (column, row) = (x.floor() as i32, y.floor() as i32);
+    let place = [x - f64::from(column), y - f64::from(row)];
+    let corner = |i: i32, j: i32| {
+        let [a, b] = arrow(column + i, row + j);
+        let product = a * (place[0] - f64::from(i)) + b * (place[1] - f64::from(j));
+        ([a, b], product)
+    };
+    let corners = [corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)];
+    let products = corners.map(|(_, product)| product);
+    let [u, v] = place.map(perlin_fade);
+    let sides = [
+        (1.0 - u) * products[0] + u * products[1],
+        (1.0 - u) * products[2] + u * products[3],
+    ];
+    PerlinSteps {
+        cell: [column, row],
+        place,
+        arrows: corners.map(|(arrow, _)| arrow),
+        products,
+        blend: [u, v],
+        sides,
+        value: (1.0 - v) * sides[0] + v * sides[1],
+    }
+}
+
+/// 2D Perlin noise at (x, y). It is 0 at every corner of the grid, where x and y are whole numbers.
+///
+/// With the four directions of [`perlin_arrow`], it stays between about −0.54 and 0.54. Rescale it if you
+/// need another range.
+#[inline]
+#[must_use]
 pub fn perlin_2d(x: f64, y: f64) -> f64 {
-    let xi = x.floor() as i32;
-    let yi = y.floor() as i32;
-    let xf = x - f64::from(xi);
-    let yf = y - f64::from(yi);
-
-    let u = fade(xf);
-    let v = fade(yf);
-
-    let aa = i32::from(perm(xi)) + yi;
-    let ab = i32::from(perm(xi)) + yi + 1;
-    let ba = i32::from(perm(xi + 1)) + yi;
-    let bb = i32::from(perm(xi + 1)) + yi + 1;
-
-    let x0 = xf;
-    let x1 = xf - 1.0;
-    let y0 = yf;
-    let y1 = yf - 1.0;
-
-    let g00 = grad2(perm(aa), x0, y0);
-    let g10 = grad2(perm(ba), x1, y0);
-    let g01 = grad2(perm(ab), x0, y1);
-    let g11 = grad2(perm(bb), x1, y1);
-
-    let nx0 = (1.0 - u) * g00 + u * g10;
-    let nx1 = (1.0 - u) * g01 + u * g11;
-    (1.0 - v) * nx0 + v * nx1
+    perlin_2d_steps(x, y, perlin_arrow).value
 }

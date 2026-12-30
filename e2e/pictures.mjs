@@ -21,6 +21,10 @@ const slide = (name, value) => async (demo) => {
 };
 const press = (name, next) => async (demo) => {
   await demo.getByRole("button", { name }).first().click();
+  await next?.(demo);
+};
+const choose = (name, value, next) => async (demo) => {
+  await demo.getByLabel(name, { exact: true }).selectOption(value);
   await next(demo);
 };
 const DEMOS = {
@@ -94,9 +98,9 @@ const DEMOS = {
   truss: { zoom: 0.98 },
 integrators: { demo: "integrators-comet", act: slide("Step", 101) },
 "electric-field": {},
-"magnetic-field": {},
+"magnetic-field": { wait: 1500 },
 waves: { wait: 7000 },
-diffusion: { demo: "diffusion-blend", canvas: 3 },
+diffusion: { wait: 4000 },
   sorting: { act: slide("Step", 150), zoom: 1.05 },
   "game-of-life": { act: async (demo) => demo.getByRole("button", { name: "Random" }).click(), wait: 4000, zoom: 1.4 },
   "balanced-tree": { count: 2, act: slide("Picture", 99) },
@@ -204,7 +208,7 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   "blue-noise": { demo: "blue-darts", wait: 9000, zoom: 1.7 },
   subdivision: { wait: 4500, zoom: 1.05 },
   delaunay: { demo: "delaunay-voronoi" },
-  "reaction-diffusion": { act: async (demo) => demo.getByRole("button", { name: "Coral" }).click(), wait: 9000 },
+  "reaction-diffusion": { act: async (demo) => demo.getByRole("button", { name: "Coral" }).click(), wait: 32000, zoom: 1.12 },
   "wave-collapse": { demo: "wave-collapse-map", act: async (demo) => demo.getByRole("button", { name: "Village" }).click(), wait: 5000, zoom: 1.2 },
   kalman: { demo: "kalman-track", wait: 2500 },
   shaders: {},
@@ -242,6 +246,19 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   optimization: { page: "../mathlib/optimization/#sec-pso", demo: "pso", act: slide("Step", 6), wait: 1600, zoom: 1.2 },
   lm: { page: "../mathlib/optimization/#sec-lm", demo: "lm", count: 2, act: slide("Try", 3), wait: 1600, zoom: 1.45 },
   lbfgsb: { page: "../mathlib/optimization/#sec-lbfgsb", demo: "lbfgsb", act: slide("Step", 2), wait: 1600, zoom: 1.25 },
+  "graph-path": { page: "../mathlib/graph/#sec-graph", demo: "dijkstra", act: press("3D", slide("Place", 9)), wait: 1600, zoom: 1.15 },
+  graph: { page: "../mathlib/graph/#sec-grid-pathfinding", demo: "robot", act: slide("Step", 23), wait: 1600, zoom: 1.15 },
+  "graph-coloring": { page: "../mathlib/graph/#sec-graph-coloring", demo: "coloring", act: choose("Map", "globe", slide("Country", 22)), wait: 1600, zoom: 1.1 },
+  "graph-tree": { page: "../mathlib/graph/#sec-graph-tree", demo: "traversal", count: 2, act: choose("Map", "open", slide("Square", 182)), wait: 1600 },
+  "ml-dbscan": { page: "../mathlib/ml/#sec-dbscan", demo: "dbscan", act: press("3D", slide("Step", 139)), wait: 1600 },
+  "ml-pca": { page: "../mathlib/ml/#sec-pca", demo: "pca", act: press("3D", press("Best plane")), wait: 2600 },
+  "ml-svm": { page: "../mathlib/ml/#sec-svm", demo: "svm-rbf", act: slide("Picture", 64), wait: 1600 },
+  "basic-f32": { page: "../mathlib/speed/#sec-lanes", demo: "lanes", canvas: 1, act: slide("Instruction", 2), wait: 1500, zoom: 1.12 },
+  "speed-vector": { page: "../mathlib/speed/#sec-trip", demo: "trip", wait: 2600 },
+  gpu: { page: "../mathlib/gpu/", demo: "cube", act: slide("Step", 5), wait: 1800, zoom: 1.05 },
+  noise: { page: "../mathlib/noise/", demo: "corners", act: slide("Step", 8), wait: 2600, zoom: 1.2 },
+  viz: { page: "../mathlib/viz/", demo: "heights", act: slide("Step", 5), wait: 1600, zoom: 1.15 },
+  monte_carlo: { page: "../mathlib/monte_carlo/", demo: "darts", act: slide("Step", 13), wait: 1600 },
   distance: { page: "../mathlib/distance/", demo: "ways", wait: 1600, zoom: 1.25 },
   camera: { page: "../mathlib/camera/#sec-perspective", demo: "outside" },
   orthographic: { page: "../mathlib/camera/#sec-orthographic", demo: "orthographic", act: slide("Distance of the eye", 1) },
@@ -250,24 +267,13 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
 // Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the
 // picture, otherwise all of it is shown.
 const MATH = {
-  "graph-path": { page: "graph/#sec-graph", canvas: "canvas-graph", click: "8-node" },
-  graph: { page: "graph/#sec-grid-pathfinding", canvas: "canvas-grid-path", cover: true },
-  "graph-coloring": { page: "graph/#sec-graph-coloring", canvas: "canvas-coloring", click: "Star 5" },
-  "graph-tree": { page: "graph/#sec-graph-tree", canvas: "canvas-tree", click: "Tree 7" },
-  "ml-dbscan": { page: "ml/#sec-dbscan", canvas: "canvas-dbscan", click: "Two arcs" },
-  "ml-pca": { page: "ml/#sec-pca", canvas: "canvas-pca" },
-  "ml-svm": { page: "ml/#sec-svm", canvas: "canvas-svm", cover: true },
   matrix: { page: "linear/#sec-matrix", output: "out-matrix" },
   storage: { page: "linear/#sec-storage", canvas: "canvas-storage" },
   linear: { page: "linear/#sec-sparse", canvas: "canvas-sparse-csr" },
-  "basic-f32": { page: "linear/#sec-basic-f32", output: "out-basic-f32" },
   roots: { page: "numerical/#sec-roots", canvas: "canvas-roots", click: "cos(x) − x" },
   quadrature: { page: "numerical/#sec-quadrature", canvas: "canvas-quad", click: "sin(x) on [0,π]" },
   derivative: { page: "numerical/#sec-diff", canvas: "canvas-diff" },
   numerical: { page: "numerical/#sec-ode", canvas: "canvas-ode" },
-  noise: { page: "noise/", canvas: "canvas-noise", cover: true },
-  viz: { page: "viz/", canvas: "canvas-viz", cover: true },
-  monte_carlo: { page: "monte_carlo/", canvas: "canvas-mc", cover: true },
   recommendation: { page: "recommendation/", canvas: "canvas-recommendation" },
 };
 
@@ -285,9 +291,7 @@ const SCENES = {
   curves: { page: "render/#curves", wide: 260 },
   aabb2d: { page: "render/#aabb2d", wide: 260, wait: 2500 },
   geometry: { page: "geometry/" },
-  gpu: { page: "mathlib/gpu/", output: "out-gpu" },
   "speed-matrix": { page: "mathlib/linear/#sec-matrix-large", output: "canvas-matmul", act: click("Run"), wait: 6000 },
-  "speed-vector": { page: "mathlib/linear/#sec-vector-cpu-gpu", output: "out-vector-cpu-gpu", act: click("Run"), wait: 6000 },
 };
 
 /** Runs in the page: draws the canvases into one picture. */

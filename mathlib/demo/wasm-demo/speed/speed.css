@@ -1,0 +1,19 @@
+/* The pictures of the pages about speed. */
+.choices { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.stage.loop { height: 21rem; }
+.stage.curves { height: 21rem; }
+.stage.trip { height: 21rem; }
+.stage.cube { height: 31rem; }
+.section .worker { margin: 0.4rem 0; font-size: 1.02rem; font-variant-numeric: tabular-nums; }
+.section .worker b { color: var(--s3); }
+.section .worker output { color: var(--text); font-weight: 600; }
+.stage.map { height: 11rem; cursor: pointer; }
+.demo .pair h3 { margin-top: 0; }
+.demo .pair .readouts { margin: 0.5rem 0 0; }
+
+@media (max-width: 52rem) {
+  .stage.loop { height: 18.5rem; }
+  .stage.curves, .stage.trip { height: 18rem; }
+  .stage.map { height: 10rem; }
+  .stage.cube { height: 21rem; }
+}
