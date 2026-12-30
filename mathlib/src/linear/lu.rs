@@ -1,11 +1,11 @@
 //! LU decomposition with partial pivoting: P A = L U.
 //! Used for solving general square linear systems.
 
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::debug;
 
 /// Error from LU decomposition.
 #[derive(Clone, Debug, PartialEq)]

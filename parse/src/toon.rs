@@ -283,30 +283,3 @@ fn parse_key_value_or_object(
     }
     Ok(ToonValue::Object(map))
 }
-
-trait IsAsciiDigit {
-    fn is_ascii_digit(self) -> bool;
-}
-impl IsAsciiDigit for u8 {
-    fn is_ascii_digit(self) -> bool {
-        (b'0'..=b'9').contains(&self)
-    }
-}
-
-trait IsAsciiAlphabetic {
-    fn is_ascii_alphabetic(self) -> bool;
-}
-impl IsAsciiAlphabetic for u8 {
-    fn is_ascii_alphabetic(self) -> bool {
-        (b'a'..=b'z').contains(&self) || (b'A'..=b'Z').contains(&self)
-    }
-}
-
-trait IsAsciiAlphanumeric {
-    fn is_ascii_alphanumeric(self) -> bool;
-}
-impl IsAsciiAlphanumeric for u8 {
-    fn is_ascii_alphanumeric(self) -> bool {
-        self.is_ascii_digit() || self.is_ascii_alphabetic()
-    }
-}

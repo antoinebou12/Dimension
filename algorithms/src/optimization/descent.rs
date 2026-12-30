@@ -1,9 +1,10 @@
-//! Gradient descent, with momentum, and Adam: walking downhill with nothing but the slope.
+//! Gradient descent, plain and with momentum: walking downhill with nothing but the slope.
 //!
 //! The slope tells the steepest way up, so each step goes the other way, as far as the slope times
 //! a rate. In a narrow valley this is slow: the rate has to be small for the steep walls, and then
 //! the flat floor takes forever. Momentum keeps a part of the last step, so that steps along the
-//! valley add up and steps across it cancel. Adam gives each unknown its own step length.
+//! valley add up and steps across it cancel. [`adam`](super::adam) gives each unknown its own step
+//! length.
 //!
 //! All functions change the unknowns in place, and one step costs O(n) for `n` unknowns. That is
 //! why neural networks with billions of unknowns learn this way.
@@ -13,7 +14,6 @@
 //!   bowl.
 //! - B. Polyak, "Some Methods of Speeding up the Convergence of Iteration Methods", 1964, for
 //!   momentum.
-//! - D. Kingma and J. Ba, "Adam: A Method for Stochastic Optimization", 2015, algorithm 1.
 
 /// One step of gradient descent: `x ← x − rate · slope`.
 ///
@@ -83,54 +83,5 @@ impl Momentum {
             *speed = self.keep * *speed + s;
         }
         descend(place, &self.speed, rate);
-    }
-}
-
-/// Gradient descent with its own step length for each unknown.
-///
-/// It keeps two averages that slowly forget: one of the slope and one of its square. A step is the
-/// first divided by the root of the second. The size of the slope cancels, so each unknown moves
-/// by about `rate` per step as long as its slope keeps its sign.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Adam {
-    slope: Vec<f64>,
-    square: Vec<f64>,
-    steps: i32,
-}
-
-impl Adam {
-    /// How much of the average slope stays in each step. The paper calls it β₁.
-    const KEEP_SLOPE: f64 = 0.9;
-    /// How much of the average square stays in each step. The paper calls it β₂.
-    const KEEP_SQUARE: f64 = 0.999;
-    /// Avoids a division by zero.
-    const TINY: f64 = 1e-8;
-
-    /// Starts with empty averages for `size` unknowns.
-    #[must_use]
-    pub fn new(size: usize) -> Self {
-        Self {
-            slope: vec![0.0; size],
-            square: vec![0.0; size],
-            steps: 0,
-        }
-    }
-
-    /// One step.
-    pub fn step(&mut self, place: &mut [f64], slope: &[f64], rate: f64) {
-        assert_eq!(slope.len(), self.slope.len(), "one slope for each unknown");
-        assert_eq!(place.len(), slope.len(), "one slope for each unknown");
-        self.steps = self.steps.saturating_add(1);
-        // The averages start at zero and are too small at first. These factors repair that.
-        let slope_part = 1.0 - Self::KEEP_SLOPE.powi(self.steps);
-        let square_part = 1.0 - Self::KEEP_SQUARE.powi(self.steps);
-        for (i, s) in slope.iter().enumerate() {
-            let first = &mut self.slope[i];
-            let second = &mut self.square[i];
-            *first = Self::KEEP_SLOPE * *first + (1.0 - Self::KEEP_SLOPE) * s;
-            *second = Self::KEEP_SQUARE * *second + (1.0 - Self::KEEP_SQUARE) * s * s;
-            let size = (*second / square_part).sqrt() + Self::TINY;
-            place[i] -= rate * (*first / slope_part) / size;
-        }
     }
 }

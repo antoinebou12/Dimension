@@ -5,10 +5,9 @@
 //! mapping, meta, and optional blend shapes / first-person / secondary animation.
 
 use crate::error::ParseError;
+use crate::gltf::document::Document;
 use crate::gltf::GltfData;
-use crate::mesh::{Mesh, Vertex};
-use gltf::mesh::util::ReadIndices;
-use mathlib::{Point3, Vector3f};
+use crate::json::JsonValue;
 use std::collections::HashMap;
 
 /// Humanoid bone name to glTF node index.
@@ -28,18 +27,17 @@ pub struct VrmData {
     /// VRMC_vrm 1.0 spec version (e.g. "1.0").
     pub spec_version: Option<String>,
     /// Raw blendShapeMaster extension payload (VRM 0.x / VRMC_vrm 1.0).
-    pub blend_shape_master: Option<serde_json::Value>,
+    pub blend_shape_master: Option<JsonValue>,
     /// Raw firstPerson extension payload.
-    pub first_person: Option<serde_json::Value>,
+    pub first_person: Option<JsonValue>,
     /// Raw secondaryAnimation (spring bone) extension payload.
-    pub secondary_animation: Option<serde_json::Value>,
+    pub secondary_animation: Option<JsonValue>,
     /// Raw materialProperties extension payload.
-    pub material_properties: Option<serde_json::Value>,
+    pub material_properties: Option<JsonValue>,
 }
 
 /// VRM model meta (VRM 0.x / VRMC_vrm 1.0).
-#[derive(Clone, Debug, Default, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default)]
 pub struct VrmMeta {
     /// Title of VRM model.
     pub title: Option<String>,
@@ -56,13 +54,10 @@ pub struct VrmMeta {
     /// Who can perform with this avatar.
     pub allowed_user_name: Option<String>,
     /// Permission for violent acts.
-    #[serde(rename = "violentUssageName")]
     pub violent_usage_name: Option<String>,
     /// Permission for sexual acts.
-    #[serde(rename = "sexualUssageName")]
     pub sexual_usage_name: Option<String>,
     /// Commercial use permission.
-    #[serde(rename = "commercialUssageName")]
     pub commercial_usage_name: Option<String>,
     /// URL for other permission terms.
     pub other_permission_url: Option<String>,
@@ -72,56 +67,25 @@ pub struct VrmMeta {
     pub other_license_url: Option<String>,
 }
 
-/// VRM 0.x extension root (for deserializing humanoid array).
-#[derive(Debug, serde::Deserialize)]
-struct Vrm0Extension {
-    #[serde(rename = "exporterVersion")]
-    exporter_version: Option<String>,
-    humanoid: Option<Vec<Vrm0HumanBone>>,
-    meta: Option<VrmMeta>,
-    #[serde(rename = "blendShapeMaster")]
-    blend_shape_master: Option<serde_json::Value>,
-    #[serde(rename = "firstPerson")]
-    first_person: Option<serde_json::Value>,
-    #[serde(rename = "secondaryAnimation")]
-    secondary_animation: Option<serde_json::Value>,
-    #[serde(rename = "materialProperties")]
-    material_properties: Option<serde_json::Value>,
-}
-
-/// VRM 0.x humanoid bone entry.
-#[derive(Debug, serde::Deserialize)]
-struct Vrm0HumanBone {
-    bone: String,
-    node: u32,
-}
-
-/// VRMC_vrm 1.0 extension root.
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct VrmcExtension {
-    spec_version: Option<String>,
-    humanoid: Option<VrmcHumanoid>,
-    meta: Option<VrmMeta>,
-    #[serde(rename = "blendShapeMaster")]
-    blend_shape_master: Option<serde_json::Value>,
-    #[serde(rename = "firstPerson")]
-    first_person: Option<serde_json::Value>,
-    #[serde(rename = "secondaryAnimation")]
-    secondary_animation: Option<serde_json::Value>,
-    #[serde(rename = "materialProperties")]
-    material_properties: Option<serde_json::Value>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct VrmcHumanoid {
-    human_bones: Option<HashMap<String, VrmcHumanBoneEntry>>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct VrmcHumanBoneEntry {
-    node: u32,
+impl VrmMeta {
+    fn new(meta: &JsonValue) -> Self {
+        Self {
+            title: text(meta, "title"),
+            version: text(meta, "version"),
+            author: text(meta, "author"),
+            contact_information: text(meta, "contactInformation"),
+            reference: text(meta, "reference"),
+            texture: index(meta, "texture"),
+            allowed_user_name: text(meta, "allowedUserName"),
+            // The standard spells these three with a double s.
+            violent_usage_name: text(meta, "violentUssageName"),
+            sexual_usage_name: text(meta, "sexualUssageName"),
+            commercial_usage_name: text(meta, "commercialUssageName"),
+            other_permission_url: text(meta, "otherPermissionUrl"),
+            license_name: text(meta, "licenseName"),
+            other_license_url: text(meta, "otherLicenseUrl"),
+        }
+    }
 }
 
 /// Parses VRM or GLB from bytes.
@@ -134,151 +98,65 @@ struct VrmcHumanBoneEntry {
 ///
 /// Returns [`ParseError`](crate::ParseError) on invalid glTF/GLB.
 pub fn parse(data: &[u8]) -> Result<VrmData, ParseError> {
-    let (document, buffers, _images) =
-        gltf::import_slice(data).map_err(|e| ParseError::Io(e.to_string()))?;
-
-    let meshes = extract_meshes(&document, &buffers);
-    let mut humanoid = HumanoidBones::new();
-    let mut meta: Option<VrmMeta> = None;
-    let mut vrm_version: Option<String> = None;
-    let mut spec_version: Option<String> = None;
-    let mut blend_shape_master: Option<serde_json::Value> = None;
-    let mut first_person: Option<serde_json::Value> = None;
-    let mut secondary_animation: Option<serde_json::Value> = None;
-    let mut material_properties: Option<serde_json::Value> = None;
-
-    if let Some(value) = document.extension_value("VRM") {
-        if let Ok(ext) = serde_json::from_value::<Vrm0Extension>(value.clone()) {
-            vrm_version = ext.exporter_version;
-            if let Some(arr) = ext.humanoid {
-                for entry in arr {
-                    humanoid.insert(entry.bone, entry.node);
-                }
-            }
-            if meta.is_none() {
-                meta = ext.meta;
-            }
-            blend_shape_master = ext.blend_shape_master;
-            first_person = ext.first_person;
-            secondary_animation = ext.secondary_animation;
-            material_properties = ext.material_properties;
-        }
-    }
-
-    if let Some(value) = document.extension_value("VRMC_vrm") {
-        if let Ok(ext) = serde_json::from_value::<VrmcExtension>(value.clone()) {
-            spec_version = ext.spec_version;
-            if let Some(h) = ext.humanoid {
-                if let Some(bones) = h.human_bones {
-                    for (name, entry) in bones {
-                        humanoid.insert(name, entry.node);
-                    }
-                }
-            }
-            if ext.meta.is_some() {
-                meta = ext.meta;
-            }
-            if blend_shape_master.is_none() {
-                blend_shape_master = ext.blend_shape_master;
-            }
-            if first_person.is_none() {
-                first_person = ext.first_person;
-            }
-            if secondary_animation.is_none() {
-                secondary_animation = ext.secondary_animation;
-            }
-            if material_properties.is_none() {
-                material_properties = ext.material_properties;
+    let document = Document::read(data)?;
+    let mut result = VrmData {
+        meshes: document.meshes()?,
+        ..VrmData::default()
+    };
+    let Some(extensions) = document.json.get("extensions") else {
+        return Ok(result);
+    };
+    if let Some(vrm) = extensions.get("VRM") {
+        result.vrm_version = text(vrm, "exporterVersion");
+        // Exporters write the bones into an object, but some files have only the list.
+        let humanoid = vrm.get("humanoid");
+        let bones = humanoid.and_then(|h| h.get("humanBones").or(Some(h)));
+        for bone in bones.and_then(JsonValue::as_array).unwrap_or_default() {
+            if let (Some(name), Some(node)) = (text(bone, "bone"), index(bone, "node")) {
+                result.humanoid.insert(name, node);
             }
         }
+        result.add_common(vrm);
     }
-
-    Ok(VrmData {
-        meshes,
-        humanoid,
-        meta,
-        vrm_version,
-        spec_version,
-        blend_shape_master,
-        first_person,
-        secondary_animation,
-        material_properties,
-    })
+    if let Some(vrm) = extensions.get("VRMC_vrm") {
+        result.spec_version = text(vrm, "specVersion");
+        let bones = vrm.get("humanoid").and_then(|h| h.get("humanBones"));
+        if let Some(JsonValue::Object(bones)) = bones {
+            for (name, bone) in bones {
+                if let Some(node) = index(bone, "node") {
+                    result.humanoid.insert(name.clone(), node);
+                }
+            }
+        }
+        result.add_common(vrm);
+    }
+    Ok(result)
 }
 
-/// Extracts meshes from a glTF document (same logic as gltf::parse).
-fn extract_meshes(document: &gltf::Document, buffers: &[gltf::buffer::Data]) -> GltfData {
-    let mut result = GltfData::new();
-
-    for mesh in document.meshes() {
-        let mesh_name = mesh.name().unwrap_or("").to_string();
-        let mut vertices = Vec::new();
-
-        for primitive in mesh.primitives() {
-            if primitive.mode() != gltf::mesh::Mode::Triangles {
-                continue;
-            }
-
-            let reader = primitive.reader(|buffer| Some(&buffers[buffer.index()]));
-
-            let positions: Vec<[f32; 3]> = reader
-                .read_positions()
-                .map(|it| it.collect())
-                .unwrap_or_default();
-            let normals: Vec<[f32; 3]> = reader
-                .read_normals()
-                .map(|it| it.collect())
-                .unwrap_or_default();
-            let uvs: Vec<[f32; 2]> = reader
-                .read_tex_coords(0)
-                .map(|iter| iter.into_f32().collect())
-                .unwrap_or_default();
-
-            let indices: Vec<u32> = match reader.read_indices() {
-                Some(ReadIndices::U8(it)) => it.map(u32::from).collect(),
-                Some(ReadIndices::U16(it)) => it.map(u32::from).collect(),
-                Some(ReadIndices::U32(it)) => it.collect(),
-                None => (0..positions.len() as u32).collect(),
-            };
-
-            for tri in indices.chunks_exact(3) {
-                let [i0, i1, i2] = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
-                for &i in &[i0, i1, i2] {
-                    let pos = positions.get(i).copied().unwrap_or([0.0, 0.0, 0.0]);
-                    let n = normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0]);
-                    let uv = uvs.get(i).copied().unwrap_or([0.0, 0.0]);
-
-                    let mut normal_vec = Vector3f::with_capacity(3);
-                    normal_vec.set(0, n[0]);
-                    normal_vec.set(1, n[1]);
-                    normal_vec.set(2, n[2]);
-
-                    vertices.push(Vertex {
-                        position: Point3::new(pos[0], pos[1], pos[2]),
-                        normal: normal_vec,
-                        uv: (uv[0], uv[1]),
-                        tangent: None,
-                    });
-                }
-            }
+impl VrmData {
+    /// Reads what both versions have. A new meta replaces the old one, the rest fills gaps.
+    fn add_common(&mut self, vrm: &JsonValue) {
+        let find = |key| vrm.get(key).filter(|&value| *value != JsonValue::Null);
+        if let Some(meta) = find("meta") {
+            self.meta = Some(VrmMeta::new(meta));
         }
-
-        if !vertices.is_empty() {
-            let name = if mesh_name.is_empty() {
-                format!("mesh_{}", result.len())
-            } else {
-                mesh_name
-            };
-            result.insert(
-                name.clone(),
-                Mesh {
-                    name,
-                    vertices,
-                    material: None,
-                },
-            );
+        for (value, key) in [
+            (&mut self.blend_shape_master, "blendShapeMaster"),
+            (&mut self.first_person, "firstPerson"),
+            (&mut self.secondary_animation, "secondaryAnimation"),
+            (&mut self.material_properties, "materialProperties"),
+        ] {
+            if value.is_none() {
+                *value = find(key).cloned();
+            }
         }
     }
+}
 
-    result
+fn text(object: &JsonValue, key: &str) -> Option<String> {
+    Some(object.get(key)?.as_str()?.to_string())
+}
+
+fn index(object: &JsonValue, key: &str) -> Option<u32> {
+    object.get(key)?.as_index()?.try_into().ok()
 }

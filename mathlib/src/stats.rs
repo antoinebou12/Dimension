@@ -1,9 +1,9 @@
 //! Statistical functions: covariance, etc.
 
 use crate::cpu;
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::types::Storage;
-use tracing::debug;
 
 /// Compute sample covariance matrix of data (rows = samples, cols = features).
 /// Returns `n_features` × `n_features` matrix. Uses Bessel correction (n-1).
@@ -38,22 +38,18 @@ pub fn covariance(data: &Matrix<f64>) -> Matrix<f64> {
 
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
         let mut cov = Matrix::with_storage(n_features, n_features, Storage::Column);
         cov.set_zero();
-        let rows: Vec<(usize, Vec<f64>)> = (0..n_features)
-            .into_par_iter()
-            .map(|i| {
-                let col_i = &data[i * n_samples..(i + 1) * n_samples];
-                let row: Vec<f64> = (0..n_features)
-                    .map(|j| {
-                        let col_j = &data[j * n_samples..(j + 1) * n_samples];
-                        cpu::dot_f64(col_i, col_j) * scale
-                    })
-                    .collect();
-                (i, row)
-            })
-            .collect();
+        let rows: Vec<(usize, Vec<f64>)> = crate::cpu::threads::map(0..n_features, |i| {
+            let col_i = &data[i * n_samples..(i + 1) * n_samples];
+            let row: Vec<f64> = (0..n_features)
+                .map(|j| {
+                    let col_j = &data[j * n_samples..(j + 1) * n_samples];
+                    cpu::dot_f64(col_i, col_j) * scale
+                })
+                .collect();
+            (i, row)
+        });
         for (i, row) in rows {
             for (j, &v) in row.iter().enumerate() {
                 cov.set(i, j, v);

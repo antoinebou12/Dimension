@@ -3,9 +3,9 @@
 //! Provides an API to plan from start to goal, update edges, and replan without full D* Lite
 //! internals (replan runs Dijkstra). Suitable for incremental use: `update_edge` then `replan()`.
 
+use crate::events::debug;
 use crate::graph::dijkstra;
 use crate::graph::types::{Graph, Weight};
-use tracing::debug;
 
 /// Result of D* Lite replan: path from start to goal (if any), and distance.
 #[derive(Clone, Debug)]

@@ -2,7 +2,7 @@
 
 #![cfg(feature = "genetic")]
 
-use mathlib::{CmaEs, CmaEsBuilder};
+use mathlib::CmaEsBuilder;
 
 /// Sphere: minimize Σ xᵢ²; optimum 0 at origin.
 fn sphere(x: &[f64]) -> f64 {

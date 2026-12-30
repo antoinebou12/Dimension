@@ -9,8 +9,15 @@ demos({
   tcp: 'tcp',
   'tcp-sharing': 'tcp',
   'udp-stream': 'udp',
-  'nat-punch': 'udp',
-  'p2p-dht': 'p2p',
+  'udp-delay': 'udp',
+  'nat-table': 'nat-traversal',
+  'nat-punch': 'nat-traversal',
+  gossip: 'p2p',
+  'gossip-size': 'p2p',
+  'dht-distance': 'dht',
+  'dht-lookup': 'dht',
+  'dht-store': 'dht',
+  'dht-size': 'dht',
   torrent: 'torrent',
 });
 
@@ -130,19 +137,109 @@ test('tcp-sharing: two equal senders share fairly, and a distant one gets less',
   expect(number(await read('fairness').textContent())).toBeLessThan(0.95);
 });
 
-test('udp and p2p: NAT rules, Kademlia DHT, and BitTorrent swarm work', async ({ page }) => {
-  const nat = await openDemo(page, 'udp', 'nat-punch');
-  await expect(nat.read('path')).toHaveText('Direct P2P (UDP)');
-  await nat.demo.getByRole('group', { name: 'Peer A NAT' }).getByRole('button', { name: 'Symmetric' }).click();
-  await nat.demo.getByRole('group', { name: 'Peer B NAT' }).getByRole('button', { name: 'Symmetric' }).click();
-  await expect(nat.read('path')).toHaveText('Relayed via TURN');
+test('udp-stream: a lost message holds back the others in TCP only', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'udp', 'udp-stream');
+  await set(demo.getByLabel('Some need longer'), '0');
+  await goTo(demo);
+  // Message 8 is lost: 3 intervals and 3 ways later, its copy is there. The line may be busy for 8 ms.
+  await expect(read('udp')).toHaveText('17 of 18');
+  await expect(read('tcp')).toHaveText('18 of 18');
+  await expect(read('udpAge')).toHaveText('60 ms');
+  await expect(read('tcpAge')).toHaveText(/^24\d ms$/);
+  // In between, messages have arrived and wait.
+  await goTo(demo, 180);
+  expect(number(await read('held').textContent())).toBeGreaterThanOrEqual(4);
+  await demo.getByRole('button', { name: 'Lose message 3', exact: true }).click();
+  await goTo(demo);
+  await expect(read('udp')).toHaveText('16 of 18');
+  await demo.getByRole('button', { name: 'Lose nothing' }).click();
+  await goTo(demo);
+  await expect(read('udp')).toHaveText('18 of 18');
+});
 
-  const dht = await openDemo(page, 'p2p', 'p2p-dht');
-  await expect(dht.read('metric2')).toHaveText('Exact match');
-  await dht.demo.getByRole('button', { name: 'Gossip' }).click();
-  await expect(dht.read('metric2')).toContainText('peers');
+test('nat-table: only the strict routers throw strangers away', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'nat-traversal', 'nat-table');
+  // Lines in the table, letters that came in, and letters that were thrown away.
+  const expected: [string, string, string, string][] = [
+    ['Full cone', '2', '3', '0'],
+    ['Restricted', '2', '2', '1'],
+    ['Port restricted', '2', '1', '2'],
+    ['Symmetric', '3', '1', '2'],
+  ];
+  for (const [name, lines, inside, refused] of expected) {
+    await demo.getByRole('button', { name, exact: true }).click();
+    await goTo(demo);
+    await expect(read('lines')).toHaveText(lines);
+    await expect(read('inside')).toHaveText(inside);
+    await expect(read('refused')).toHaveText(refused);
+    await expect(demo.locator('tbody tr')).toHaveCount(Number(lines));
+  }
+});
 
-  const tor = await openDemo(page, 'torrent', 'torrent');
-  await tor.demo.getByRole('button', { name: 'Inject corrupt piece' }).click();
-  await expect.poll(async () => number(await tor.read('dropped').textContent())).toBeGreaterThanOrEqual(1);
+test('nat-punch: three pairs of routers need the relay', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'nat-traversal', 'nat-punch');
+  await expect(demo.locator('[data-way="relay"]')).toHaveCount(3);
+  await expect(read('way')).toHaveText('Direct');
+  await goTo(demo);
+  await expect(read('refused')).toHaveText('1');
+  await demo.getByRole('button', { name: 'Router A Symmetric, router B Port restricted: relay' }).click();
+  await goTo(demo);
+  await expect(read('way')).toHaveText('Over the relay');
+  await expect(read('refused')).toHaveText('4');
+  await demo.getByRole('button', { name: 'Router A Symmetric, router B Full cone: direct' }).click();
+  await goTo(demo);
+  await expect(read('refused')).toHaveText('0');
+});
+
+test('gossip: the news reaches everybody who is there', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'p2p', 'gossip');
+  await goTo(demo);
+  await expect(read('informed')).toHaveText('80 of 80');
+  const rounds = number(await read('rounds').textContent());
+  expect(rounds).toBeLessThan(12);
+  await set(demo.getByLabel('Each one tells'), '5');
+  expect(number(await read('rounds').textContent())).toBeLessThan(rounds);
+  await demo.getByRole('button', { name: 'A third of the peers leave' }).click();
+  await goTo(demo);
+  await expect(read('informed')).toHaveText('54 of 54');
+});
+
+test('dht-lookup: each round leaves fewer peers and more equal bits', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'dht', 'dht-lookup');
+  const needed = number(await read('needed').textContent());
+  expect(needed).toBeGreaterThanOrEqual(2);
+  expect(needed).toBeLessThanOrEqual(5);
+  let [before, bits] = [28, -1];
+  for (let step = 0; step <= needed; step++) {
+    await goTo(demo, step);
+    const left = number(await read('left').textContent());
+    const same = number(await read('bits').textContent());
+    expect(left).toBeLessThanOrEqual(before);
+    expect(same).toBeGreaterThan(bits);
+    [before, bits] = [left, same];
+  }
+  expect(before).toBe(1);
+  await expect(read('bits')).toHaveText('8 of 8');
+});
+
+test('dht-store: names can be found until all copies are gone', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'dht', 'dht-store');
+  await expect(read('found')).toHaveText('6 of 6');
+  await expect(read('copies')).toHaveText('3');
+  await demo.getByLabel('Another name').fill('cat.png');
+  await demo.getByRole('button', { name: 'Store it' }).click();
+  await expect(read('found')).toHaveText('7 of 7');
+  await demo.getByRole('button', { name: 'Find cat.png' }).click();
+  await expect(demo.locator('.caption')).toContainText('found “cat.png”');
+  // 28, 19, 13, 9, 6, 4, 3, 2, 1
+  for (let i = 0; i < 8; i++) await demo.getByRole('button', { name: 'A third of the peers leave' }).click();
+  await expect(read('here')).toHaveText('1 of 28');
+  await demo.getByRole('button', { name: 'Start again' }).click();
+  await expect(read('found')).toHaveText('6 of 6');
+});
+
+test('torrent: a corrupt piece is thrown away', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'torrent', 'torrent');
+  await demo.getByRole('button', { name: 'Inject corrupt piece' }).click();
+  await expect.poll(async () => number(await read('dropped').textContent())).toBeGreaterThanOrEqual(1);
 });

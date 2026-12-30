@@ -1,11 +1,11 @@
 //! Cholesky decomposition: A = L L^T for symmetric positive definite A.
 //! Supports solving Ax = b via forward and backward substitution.
 
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::debug;
 
 /// Error from Cholesky decomposition.
 #[derive(Clone, Debug, PartialEq)]

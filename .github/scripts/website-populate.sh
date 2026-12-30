@@ -35,6 +35,10 @@ for page in demos/wasm-demo/index.html demos/wasm-demo/*/index.html; do
   mkdir -p "$(dirname "$old")"
   cp website/moved.html "$old"
 done
+for old in website/demos/text-tools website/learn/text-tools; do
+  mkdir -p "$old"
+  cp website/moved.html "$old/index.html"
+done
 cp -r editor/wasm-demo/* website/editor/
 
 cp website/geometry-index.html website/geometry/index.html

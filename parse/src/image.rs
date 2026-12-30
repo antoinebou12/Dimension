@@ -1,10 +1,12 @@
-//! PNG and JPEG parsers using minipng and jpeg-decoder.
+//! PNG and JPEG decoders.
 //!
-//! Returns raw RGBA u8 pixels (row-major).
+//! Returns raw RGBA u8 pixels (row-major). An image may have up to 16384 × 16384 pixels.
+
+mod jpeg;
+mod png;
 
 use crate::error::ParseError;
 use mathlib::Cube;
-use std::io::Cursor;
 
 /// Decoded image: width, height, RGBA pixels (row-major).
 #[derive(Clone, Debug)]
@@ -31,86 +33,41 @@ impl ImageData {
 
 /// Parses PNG from bytes.
 ///
-/// Returns RGBA 8bpc. Non-RGBA images are converted to RGBA.
+/// Returns RGBA 8bpc. All pixel formats of PNG work, also interlaced ones. Of 16 bits per channel
+/// the upper 8 stay.
 ///
 /// # Errors
 ///
 /// Returns [`ParseError`](crate::ParseError) on invalid PNG.
 pub fn parse_png(data: &[u8]) -> Result<ImageData, ParseError> {
-    let header = minipng::decode_png_header(data).map_err(|e| ParseError::Io(e.to_string()))?;
-    let required = header.required_bytes_rgba8bpc();
-    let mut buffer = vec![0u8; required];
-    let mut image =
-        minipng::decode_png(data, &mut buffer).map_err(|e| ParseError::Io(e.to_string()))?;
-    image
-        .convert_to_rgba8bpc()
-        .map_err(|e| ParseError::Io(e.to_string()))?;
-    Ok(ImageData {
-        width: image.width() as usize,
-        height: image.height() as usize,
-        data: image.pixels().to_vec(),
-    })
+    png::decode(data)
 }
 
 /// Parses JPEG from bytes.
 ///
-/// Returns RGBA 8bpc. Grayscale/YCbCr are converted to RGBA.
+/// Returns RGBA 8bpc. Grayscale, YCbCr and CMYK are converted to RGBA. Baseline and progressive
+/// files work.
 ///
 /// # Errors
 ///
-/// Returns [`ParseError`](crate::ParseError) on invalid JPEG.
+/// Returns [`ParseError`](crate::ParseError) on invalid JPEG, and on the rare kinds of JPEG that
+/// browsers cannot show either: lossless, arithmetic coding, 12 bits.
 pub fn parse_jpeg(data: &[u8]) -> Result<ImageData, ParseError> {
-    let mut cursor = Cursor::new(data);
-    let mut decoder = jpeg_decoder::Decoder::new(&mut cursor);
-    let pixels = decoder
-        .decode()
-        .map_err(|e| ParseError::Io(e.to_string()))?;
-    let info = decoder
-        .info()
-        .ok_or_else(|| ParseError::Io("no JPEG info".to_string()))?;
-
-    let (width, height) = (info.width as usize, info.height as usize);
-    let data = match info.pixel_format {
-        jpeg_decoder::PixelFormat::RGB24 => rgb_to_rgba(&pixels),
-        jpeg_decoder::PixelFormat::L8 => l8_to_rgba(&pixels),
-        jpeg_decoder::PixelFormat::CMYK32 => cmyk_to_rgba(&pixels),
-        _ => rgb_to_rgba(&pixels),
-    };
-
-    Ok(ImageData {
-        width,
-        height,
-        data,
-    })
+    jpeg::decode(data)
 }
 
-fn rgb_to_rgba(rgb: &[u8]) -> Vec<u8> {
-    let mut rgba = Vec::with_capacity(rgb.len() / 3 * 4);
-    for chunk in rgb.chunks_exact(3) {
-        rgba.extend_from_slice(chunk);
-        rgba.push(255);
+/// The most pixels of an image: 16384 × 16384, which take 1 GiB of memory.
+const MOST_PIXELS: usize = 1 << 28;
+
+/// Tests a size from the header of a file before anybody takes memory for it.
+fn check_size(width: usize, height: usize) -> Result<(), ParseError> {
+    if width == 0 || height == 0 {
+        return Err(crate::bytes::damaged("image: the size is 0"));
     }
-    rgba
-}
-
-fn l8_to_rgba(l: &[u8]) -> Vec<u8> {
-    l.iter().flat_map(|&v| [v, v, v, 255]).collect()
-}
-
-fn cmyk_to_rgba(cmyk: &[u8]) -> Vec<u8> {
-    let mut rgba = Vec::with_capacity(cmyk.len() / 4 * 4);
-    for chunk in cmyk.chunks_exact(4) {
-        let c = chunk[0] as f32 / 255.0;
-        let m = chunk[1] as f32 / 255.0;
-        let y = chunk[2] as f32 / 255.0;
-        let k = chunk[3] as f32 / 255.0;
-        let r = (1.0 - c) * (1.0 - k);
-        let g = (1.0 - m) * (1.0 - k);
-        let b = (1.0 - y) * (1.0 - k);
-        rgba.push((r * 255.0) as u8);
-        rgba.push((g * 255.0) as u8);
-        rgba.push((b * 255.0) as u8);
-        rgba.push(255);
+    // One side alone may not be too long either, so that the bits of a row fit into 32 bits.
+    if width.max(height) > MOST_PIXELS >> 4 || width > MOST_PIXELS / height {
+        let what = format!("image: {width} × {height} pixels are too many");
+        return Err(ParseError::Unsupported(what));
     }
-    rgba
+    Ok(())
 }

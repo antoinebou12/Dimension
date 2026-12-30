@@ -1,9 +1,9 @@
 //! Generalised Schur (QZ) decomposition: A = Q AA Z^T, B = Q BB Z^T with AA and BB upper.
 //! API is defined; full implementation (QZ iteration) is left for a follow-up.
 
+use crate::events::debug;
 use crate::matrix::Matrix;
 use std::fmt;
-use tracing::debug;
 
 /// Error from QZ decomposition.
 #[derive(Clone, Debug, PartialEq)]

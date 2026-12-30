@@ -9,6 +9,8 @@
 //! - **[Geodesics](geodesic)**: heat on a surface, distances along it and shortest paths.
 //! - **Cutting** — Splitting a solid along a plane, and into its loose parts.
 //! - **Remeshing** — Isotropic remeshing (split/collapse/flip/smooth).
+//! - **[Reconstruction](reconstruct)**: a closed mesh from a cloud of points, as a [scanner](scan)
+//!   gives it.
 //! - **Smoothing** — Laplacian diffusion (uniform, cotangent, implicit).
 //! - **Shapes and [models]**: box, ball, ring, cylinder, twisted band and knot, a duck and a mug.
 //! - **Quality** — Edge lengths and smallest angles of triangles, roughness, balls of tetrahedra.
@@ -27,7 +29,9 @@ pub mod inside;
 pub mod mesh;
 pub mod models;
 mod quality;
+pub mod reconstruct;
 pub mod remesh;
+pub mod scan;
 mod shapes;
 pub mod smooth;
 pub mod split;
@@ -44,7 +48,9 @@ pub use error::GeometryError;
 pub use half_edge::{FaceId, HalfEdge, HalfEdgeId, HalfEdgeMesh, HeFace, HeVertex, VertexId};
 pub use inside::{Crossing, InsideTest, Stretch};
 pub use mesh::TriMesh;
+pub use reconstruct::reconstruct_surface;
 pub use remesh::{remesh_isotropic, Remesher};
+pub use scan::scan_mesh;
 pub use smooth::{smooth_cotangent, smooth_implicit, smooth_uniform};
 pub use split::{loose_parts, split_by_plane};
 pub use tet::TetMesh;

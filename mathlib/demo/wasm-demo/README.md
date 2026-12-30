@@ -17,8 +17,8 @@ Browser demo of mathlib compiled to WebAssembly. Demos are split into domain-bas
 | Distance | [distance/](distance/) | Euclidean, Manhattan, cosine, Chebyshev, Minkowski |
 | Monte Carlo | [monte_carlo/](monte_carlo/) | π estimation (scatter); optional ∫x² 1D integration |
 | Noise | [noise/](noise/) | Wave 2D, Perlin 2D, FBM Perlin heightmap |
-| Transforms | [transforms/](transforms/) | FFT, DCT-2, Haar DWT, convolution |
-| Camera | [camera/](camera/) | Perspective and look-at 4×4 matrices |
+| Transforms | [transforms/](transforms/) | Three separate demos: FFT (`#sec-fft`), DCT (`#sec-dct`), wavelets (`#sec-wavelet`) |
+| Camera | [camera/](camera/) | The view frustum in 3D, the way into the cube, both matrices, depth |
 | Viz | [viz/](viz/) | Procedural heightmap (wave, FBM) |
 
 Shared utilities live in [shared.js](shared.js). Each domain page loads WASM on demand via `initLib()`. A **dark mode** toggle is available on every page (theme is stored in `localStorage`).

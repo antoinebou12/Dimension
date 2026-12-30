@@ -167,7 +167,7 @@ fn cliff(rule: Rule, random: f64, way: usize) -> (f64, usize) {
 
 #[test]
 fn at_the_cliff_sarsa_earns_more_but_q_learning_knows_the_shortest_way() {
-    // Figure 6.13 of Sutton and Barto: about 25 lost per episode for Sarsa and 50 for Q-learning.
+    // Example 6.6 of Sutton and Barto: about 25 lost per episode for Sarsa and 50 for Q-learning.
     let (q, shortest) = cliff(Rule::QLearning, 0.1, 13);
     let (sarsa, short) = cliff(Rule::Sarsa, 0.1, 13);
     assert!((-60.0..-40.0).contains(&q), "{q}");
@@ -209,6 +209,111 @@ fn an_update_goes_a_part_of_the_way() {
         }
     }
     assert!(value > 0.99);
+}
+
+#[test]
+fn an_update_takes_the_best_number_of_the_next_cell() {
+    let world = GridWorld::parse("S.G").unwrap();
+    let settings = Settings {
+        rate: 0.5,
+        discount: 0.9,
+        random: 0.0,
+    };
+    let mut agent = Agent::new(&world, 2);
+    // The first reward: half of the way from 0 to 1.
+    let first = std::iter::repeat_with(|| agent.step(&world, Rule::QLearning, settings))
+        .find(|update| update.next.is_none())
+        .unwrap();
+    assert_eq!((first.state, first.action), (1, 1));
+    assert_eq!((first.old, first.target, first.new), (0.0, 1.0, 0.5));
+    // One step earlier, the target is 0 + 0.9 · 0.5, and half of it is 0.225.
+    let second = std::iter::repeat_with(|| agent.step(&world, Rule::QLearning, settings))
+        .find(|update| update.new != 0.0)
+        .unwrap();
+    assert_eq!((second.state, second.action), (0, 1));
+    assert_eq!((second.next, second.ahead), (Some(1), Some(1)));
+    assert!((second.target - 0.45).abs() < 1e-15);
+    assert!((second.new - 0.225).abs() < 1e-15);
+}
+
+#[test]
+fn the_news_travels_back_one_cell_per_episode() {
+    let world = GridWorld::parse("S......G").unwrap();
+    let settings = Settings {
+        rate: 0.5,
+        discount: 0.9,
+        random: 0.0,
+    };
+    for seed in 0..50 {
+        let mut agent = Agent::new(&world, seed);
+        for episode in 1..=7 {
+            agent.episode(&world, Rule::QLearning, settings, 100_000);
+            let known: Vec<_> = (0..7)
+                .map(|cell| best_value(&agent.values, cell) > 0.0)
+                .collect();
+            let expected: Vec<_> = (0..7).map(|cell| cell + episode >= 7).collect();
+            assert_eq!(known, expected, "seed {seed}, episode {episode}");
+        }
+        // Now it knows the whole way, so it needs no more than seven steps.
+        let (reward, steps) = agent.episode(&world, Rule::QLearning, settings, 100);
+        assert_eq!((reward, steps), (1.0, 7));
+    }
+}
+
+#[test]
+fn an_agent_that_never_tries_anything_stays_with_the_first_prize() {
+    let world = GridWorld::parse("........\n........\ng..S...G").unwrap();
+    let ends = |random: f64, episodes: usize| -> Vec<bool> {
+        let settings = |random| Settings {
+            rate: 0.5,
+            discount: 0.9,
+            random,
+        };
+        (1..=100)
+            .map(|seed| {
+                let mut agent = Agent::new(&world, seed);
+                for _ in 0..episodes {
+                    agent.episode(&world, Rule::QLearning, settings(random), 10_000);
+                }
+                agent
+                    .episode(&world, Rule::QLearning, settings(0.0), 10_000)
+                    .0
+                    == 1.0
+            })
+            .collect()
+    };
+    let count = |large: &[bool]| large.iter().filter(|&&large| large).count();
+    let few = ends(0.0, 200);
+    assert!((5..40).contains(&count(&few)), "{}", count(&few));
+    // Ten times as much practice changes nothing.
+    assert_eq!(few, ends(0.0, 2000));
+    assert!(count(&ends(0.3, 1000)) > 65);
+    assert_eq!(count(&ends(1.0, 1000)), 100);
+}
+
+#[test]
+fn the_discount_decides_between_a_near_and_a_large_prize() {
+    // Two steps to 0.3, or seven steps to 1. Both are equal at 0.3 · γ = γ⁶.
+    let world = GridWorld::parse("g.S......G").unwrap();
+    let limit = 0.3_f64.powf(0.2);
+    for (discount, first) in [(limit - 0.01, 1), (limit + 0.01, 3)] {
+        let exact = value_iteration(&world, discount, 1e-14, 1000);
+        let (way, arrives) = best_way(&world, &exact);
+        assert!(arrives);
+        assert_eq!(way[1], first, "{discount}");
+        let worth = (0.3 * discount).max(discount.powi(6));
+        assert!((best_value(&exact, world.start) - worth).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn an_agent_that_knows_nothing_has_no_way() {
+    let world = GridWorld::parse("SG").unwrap();
+    assert_eq!(best_way(&world, &[0.0; 8]), (vec![0], false));
+    assert_eq!(
+        best_way(&world, &[0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        (vec![0], true)
+    );
 }
 
 #[test]

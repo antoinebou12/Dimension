@@ -70,7 +70,7 @@ pub fn parse(data: &[u8]) -> Result<MshData, ParseError> {
                 .next()
                 .and_then(|w| w.parse().ok())
                 .unwrap_or(0);
-            while let Some(l) = lines.next() {
+            for l in lines.by_ref() {
                 if l == "$EndElements" || l == "$EndElement" {
                     break;
                 }

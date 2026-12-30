@@ -2,8 +2,10 @@
 
 pub mod distance_vector;
 pub mod fields;
+pub mod gossip;
+pub mod kademlia;
 pub mod link_state;
-pub mod p2p;
+pub mod nat;
 pub mod packets;
 pub mod qr;
 pub mod routing;

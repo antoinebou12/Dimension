@@ -1,13 +1,16 @@
 //! L-BFGS-B: limited-memory BFGS with box constraints.
 //!
-//! Minimizes a smooth function f(x) subject to lower ≤ x ≤ upper using the L-BFGS
-//! quasi-Newton approximation and projected search directions. See Byrd et al.,
-//! "A Limited Memory Algorithm for Bound Constrained Optimization" (SIAM J. Sci. Comput., 1995).
+//! Minimizes a smooth function f(x) subject to lower ≤ x ≤ upper using the L-BFGS quasi-Newton
+//! approximation. Variables that a bound holds back stay where they are, and the line search follows
+//! the projected path, as in Bertsekas, "Projected Newton Methods for Optimization Problems with
+//! Simple Constraints" (SIAM J. Control Optim., 1982). The method of the same name by Byrd et al., "A
+//! Limited Memory Algorithm for Bound Constrained Optimization" (SIAM J. Sci. Comput., 1995), finds
+//! the active bounds with one more search on this path.
 //!
 //! Set `RUST_LOG=mathlib=debug` to see per-iteration cost and gradient norm.
 
-use super::linesearch::{self, LineSearchOptions};
-use tracing::debug;
+use super::linesearch::LineSearchOptions;
+use crate::events::debug;
 
 #[inline]
 fn scalar_mul_f64(s: f64, x: &[f64], out: &mut [f64]) {
@@ -31,7 +34,7 @@ fn scalar_mul_f64(s: f64, x: &[f64], out: &mut [f64]) {
 pub struct LbfgsbOptions {
     /// Maximum iterations (default 1000).
     pub max_iters: usize,
-    /// Stop when gradient norm (in free variables) below this (default 1e-8).
+    /// Stop when gradient norm (without variables that a bound holds back) below this (default 1e-8).
     pub tol: f64,
     /// L-BFGS history size, number of (s, y) pairs (default 10).
     pub m: usize,
@@ -61,14 +64,9 @@ pub struct LbfgsbResult {
     pub iterations: usize,
 }
 
-/// Project search direction so that moving from x along d does not immediately violate bounds.
-/// Zeros d[i] when x[i] is at lower bound and d[i] < 0, or at upper bound and d[i] > 0.
-fn project_direction(x: &[f64], d: &mut [f64], lower: &[f64], upper: &[f64]) {
-    for i in 0..x.len() {
-        if (d[i] < 0.0 && x[i] <= lower[i]) || (d[i] > 0.0 && x[i] >= upper[i]) {
-            d[i] = 0.0;
-        }
-    }
+/// Whether a bound holds a variable back: it is there, and the cost would fall further outside.
+fn is_held(x: f64, g: f64, lower: f64, upper: f64) -> bool {
+    (x <= lower && g > 0.0) || (x >= upper && g < 0.0)
 }
 
 /// Clamp x to [lower, upper] in place.
@@ -123,6 +121,90 @@ fn two_loop(
     }
 }
 
+/// Backtracking along the projected path from `x`. The cost has to fall enough at the place inside of
+/// the box, not at the one before it was moved back. Returns the length and the cost at `x_new`.
+fn search_in_box<F: Fn(&[f64]) -> f64>(
+    cost: F,
+    (x, cost_here, g): (&[f64], f64, &[f64]),
+    d: &[f64],
+    (lower, upper): (&[f64], &[f64]),
+    options: &LineSearchOptions,
+    x_new: &mut [f64],
+) -> (f64, f64) {
+    let mut alpha = options.alpha_init;
+    let mut backtracks = 0_usize;
+    loop {
+        for i in 0..x.len() {
+            x_new[i] = (x[i] + alpha * d[i]).clamp(lower[i], upper[i]);
+        }
+        let cost_new = cost(x_new);
+        let promise: f64 = (0..x.len()).map(|i| g[i] * (x_new[i] - x[i])).sum();
+        if cost_new <= cost_here + options.c1 * promise || backtracks >= options.max_backtrack {
+            return (alpha, cost_new);
+        }
+        alpha *= options.beta;
+        backtracks += 1;
+    }
+}
+
+/// Search direction d: -H*g via two-loop, or -g if there is no history.
+fn choose_direction(
+    g_free: &[f64],
+    held: &[bool],
+    history: &[(Vec<f64>, Vec<f64>)],
+    d: &mut [f64],
+    (scratch_q, scratch_alpha): (&mut [f64], &mut [f64]),
+) {
+    if let Some((s_last, y_last)) = history.last() {
+        let sy = crate::cpu::dot_f64(s_last, y_last);
+        let yy = crate::cpu::dot_f64(y_last, y_last);
+        let gamma = if yy > 1e-14 { sy / yy } else { 1.0 };
+        two_loop(g_free, history, gamma, d, scratch_q, scratch_alpha);
+        for (value, _) in d.iter_mut().zip(held).filter(|(_, held)| **held) {
+            *value = 0.0;
+        }
+    }
+    if history.is_empty() || crate::cpu::dot_f64(g_free, d) >= 0.0 {
+        // Nothing learned yet, or not a descent direction: steepest descent
+        scalar_mul_f64(-1.0, g_free, d);
+    }
+}
+
+/// Adds s = `x_new` - x and y = `g_new` - g to the history, which keeps the last `m` of them.
+fn remember(
+    history: &mut Vec<(Vec<f64>, Vec<f64>)>,
+    m: usize,
+    (x, g): (&[f64], &[f64]),
+    (x_new, g_new): (&[f64], &[f64]),
+) {
+    let minus =
+        |a: &[f64], b: &[f64]| -> Vec<f64> { a.iter().zip(b).map(|(a, b)| a - b).collect() };
+    let (s, y) = (minus(x_new, x), minus(g_new, g));
+    if crate::cpu::dot_f64(&s, &y) > 1e-14 {
+        if history.len() >= m {
+            history.remove(0);
+        }
+        history.push((s, y));
+    }
+}
+
+/// One step of L-BFGS-B. It ends at x + `alpha` · `direction`, moved back into the box.
+#[derive(Clone, Debug)]
+pub struct LbfgsbStep {
+    /// Where it starts.
+    pub x: Vec<f64>,
+    /// Cost there.
+    pub cost: f64,
+    /// Gradient there.
+    pub gradient: Vec<f64>,
+    /// Which variables a bound holds back.
+    pub held: Vec<bool>,
+    /// The search direction. It is 0 for the variables that are held.
+    pub direction: Vec<f64>,
+    /// The length that the line search chose.
+    pub alpha: f64,
+}
+
 /// L-BFGS-B: minimize `cost` with gradient `gradient` over box [lower, upper], starting at `x0`.
 /// Use large positive (e.g. 1e30) for upper and large negative for lower to effectively leave a dimension unconstrained.
 #[must_use]
@@ -133,6 +215,43 @@ pub fn lbfgsb<F, G>(
     cost: F,
     gradient: G,
     options: &LbfgsbOptions,
+) -> LbfgsbResult
+where
+    F: Fn(&[f64]) -> f64,
+    G: Fn(&[f64], &mut [f64]),
+{
+    run(x0, (lower, upper), cost, gradient, options, |_| {})
+}
+
+/// The same as [`lbfgsb`], with all its steps, for a look at how it works.
+#[must_use]
+pub fn lbfgsb_steps<F, G>(
+    x0: &[f64],
+    lower: &[f64],
+    upper: &[f64],
+    cost: F,
+    gradient: G,
+    options: &LbfgsbOptions,
+) -> (LbfgsbResult, Vec<LbfgsbStep>)
+where
+    F: Fn(&[f64]) -> f64,
+    G: Fn(&[f64], &mut [f64]),
+{
+    let mut steps = Vec::new();
+    let result = run(x0, (lower, upper), cost, gradient, options, |step| {
+        steps.push(step());
+    });
+    (result, steps)
+}
+
+/// `watch` can ask for each step.
+fn run<F, G>(
+    x0: &[f64],
+    (lower, upper): (&[f64], &[f64]),
+    cost: F,
+    gradient: G,
+    options: &LbfgsbOptions,
+    mut watch: impl FnMut(&dyn Fn() -> LbfgsbStep),
 ) -> LbfgsbResult
 where
     F: Fn(&[f64]) -> f64,
@@ -155,6 +274,7 @@ where
     // History: list of (s, y), oldest first. Max length m.
     let mut history: Vec<(Vec<f64>, Vec<f64>)> = Vec::with_capacity(m);
 
+    let mut g_free = vec![0.0_f64; n];
     let mut d = vec![0.0_f64; n];
     let mut x_new = vec![0.0_f64; n];
     let mut g_new = vec![0.0_f64; n];
@@ -164,80 +284,58 @@ where
     let mut iter = 0_usize;
 
     while iter < options.max_iters {
-        // Gradient norm (full; for convergence check)
-        let grad_norm_sq = crate::cpu::dot_f64(&g, &g);
+        let held: Vec<bool> = (0..n)
+            .map(|i| is_held(x[i], g[i], lower[i], upper[i]))
+            .collect();
+        for i in 0..n {
+            g_free[i] = if held[i] { 0.0 } else { g[i] };
+        }
+        let grad_norm_sq = crate::cpu::dot_f64(&g_free, &g_free);
         if grad_norm_sq <= tol_sq {
             debug!(iter, cost = %cost_val, "lbfgsb converged");
             break;
         }
 
-        // Search direction: -H*g via two-loop, or -g if no history
-        if history.is_empty() {
-            scalar_mul_f64(-1.0, &g, &mut d);
-        } else {
-            let (s_last, y_last) = history.last().unwrap();
-            let sy = crate::cpu::dot_f64(s_last, y_last);
-            let yy = crate::cpu::dot_f64(y_last, y_last);
-            let gamma = if yy > 1e-14 { sy / yy } else { 1.0 };
-            two_loop(
-                &g,
-                &history,
-                gamma,
-                &mut d,
-                &mut scratch_q,
-                &mut scratch_alpha,
-            );
-        }
+        choose_direction(
+            &g_free,
+            &held,
+            &history,
+            &mut d,
+            (&mut scratch_q, &mut scratch_alpha),
+        );
 
-        project_direction(&x, &mut d, lower, upper);
-
-        let d_norm_sq = crate::cpu::dot_f64(&d, &d);
-        if d_norm_sq <= 1e-20 {
-            debug!(iter, "lbfgsb: zero direction (likely at bound)");
-            break;
-        }
-
-        let g_dot_d = crate::cpu::dot_f64(&g, &d);
-        if g_dot_d >= 0.0 {
-            // Not a descent direction; fall back to steepest descent
-            scalar_mul_f64(-1.0, &g, &mut d);
-            project_direction(&x, &mut d, lower, upper);
-        }
-
-        let g_dot_d = crate::cpu::dot_f64(&g, &d);
-        let alpha = linesearch::backtracking(
-            &x,
-            &d,
-            cost_val,
-            g_dot_d,
+        let (alpha, cost_new) = search_in_box(
             &cost,
+            (&x, cost_val, &g),
+            &d,
+            (lower, upper),
             &options.line_search_options,
             &mut x_new,
         );
-
-        clamp_to_bounds(&mut x_new, lower, upper);
-        let cost_new = cost(&x_new);
+        watch(&|| LbfgsbStep {
+            x: x.clone(),
+            cost: cost_val,
+            gradient: g.clone(),
+            held: held.clone(),
+            direction: d.clone(),
+            alpha,
+        });
+        iter += 1;
+        if cost_new >= cost_val {
+            if history.is_empty() {
+                debug!(iter, "lbfgsb: no lower place on the path");
+                break;
+            }
+            // What was learned does not fit here. Start again with steepest descent.
+            history.clear();
+            continue;
+        }
         gradient(&x_new, &mut g_new);
 
-        // Update history: s = x_new - x, y = g_new - g
-        let mut s = vec![0.0_f64; n];
-        let mut y = vec![0.0_f64; n];
-        for i in 0..n {
-            s[i] = x_new[i] - x[i];
-            y[i] = g_new[i] - g[i];
-        }
-        let sy = crate::cpu::dot_f64(&s, &y);
-        if sy > 1e-14 {
-            if history.len() >= m {
-                history.remove(0);
-            }
-            history.push((s, y));
-        }
-
+        remember(&mut history, m, (&x, &g), (&x_new, &g_new));
         x.copy_from_slice(&x_new);
         g.copy_from_slice(&g_new);
         cost_val = cost_new;
-        iter += 1;
 
         debug!(
             iter,

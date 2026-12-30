@@ -1,0 +1,30 @@
+/* Extra looks of the demos cholesky.js, qr.js, svd.js and damped.js. It comes along with space-view.js. */
+.matrix-lab {
+  .two-stages .stage { height: 17rem; }
+  .two-stages .stage ~ .stage { margin-top: 0.75rem; }
+  .tall-stage .stage { height: 28rem; }
+  .low-stage .stage { height: 18.5rem; }
+  .plot-caption { min-height: 1.2rem; }
+
+  .layer-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr); gap: 1rem; margin: 0.75rem 0; }
+  .layer-row figure { margin: 0; }
+  .layer-row figure > canvas { width: 100%; height: auto; aspect-ratio: 1; border: 1px solid var(--border); border-radius: var(--radius); image-rendering: pixelated; }
+  .layer-row .sigma-chart > .stage { height: auto; aspect-ratio: 1.25; }
+  .layer-bar { justify-content: start; gap: 0 2.5rem; }
+  .layer-bar input[type="range"] { width: min(20rem, 70vw); }
+  .layer-row figcaption { margin-top: 0.3rem; font-size: 0.8rem; color: var(--muted); }
+}
+.matrix-grid .bad { font-weight: 700; color: #fff; background-color: #c62828; }
+
+.lab-text table { margin: 0.5rem 0 0.9rem; font-size: 0.9rem; border-collapse: collapse; }
+.lab-text :is(th, td) { padding: 0.25rem 1.1rem 0.25rem 0; text-align: right; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.lab-text th { font-weight: 600; color: var(--muted); }
+
+@media (max-width: 860px) {
+  .matrix-lab .layer-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .matrix-lab .two-stages .stage { height: 13rem; }
+  .matrix-lab .tall-stage .stage { height: 19rem; }
+  .matrix-lab .low-stage .stage { height: 15rem; }
+}

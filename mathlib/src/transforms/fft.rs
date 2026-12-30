@@ -14,15 +14,8 @@ use std::f64::consts::PI;
 /// Returns `TransformsError::EmptyInput` if input is empty.
 #[allow(clippy::missing_panics_doc)]
 pub fn fft_forward(in_: &[Complex64]) -> Result<Vec<Complex64>, TransformsError> {
-    let n = in_.len();
-    if n == 0 {
-        return Err(TransformsError::EmptyInput);
-    }
-    if !n.is_power_of_two() {
-        return Err(TransformsError::LengthNotPowerOfTwo(n));
-    }
     let mut x: Vec<Complex64> = in_.to_vec();
-    fft_forward_in_place(&mut x);
+    fft_steps(&mut x, |_| {})?;
     Ok(x)
 }
 
@@ -34,16 +27,9 @@ pub fn fft_forward(in_: &[Complex64]) -> Result<Vec<Complex64>, TransformsError>
 /// Returns `TransformsError::EmptyInput` if input is empty.
 #[allow(clippy::cast_precision_loss, clippy::missing_panics_doc)]
 pub fn fft_inverse(in_: &[Complex64]) -> Result<Vec<Complex64>, TransformsError> {
-    let n = in_.len();
-    if n == 0 {
-        return Err(TransformsError::EmptyInput);
-    }
-    if !n.is_power_of_two() {
-        return Err(TransformsError::LengthNotPowerOfTwo(n));
-    }
     let mut x: Vec<Complex64> = in_.iter().map(|c| c.conjugate()).collect();
-    fft_forward_in_place(&mut x);
-    let scale = 1.0 / n as f64;
+    fft_steps(&mut x, |_| {})?;
+    let scale = 1.0 / x.len() as f64;
     for c in &mut *x {
         *c = c.conjugate() * scale;
     }
@@ -58,23 +44,49 @@ pub fn fft_inverse(in_: &[Complex64]) -> Result<Vec<Complex64>, TransformsError>
 /// Returns `TransformsError::LengthNotPowerOfTwo` if length is not a power of 2.
 /// Returns `TransformsError::EmptyInput` if input is empty.
 pub fn fft_forward_real(signal: &[f64]) -> Result<Vec<Complex64>, TransformsError> {
-    let n = signal.len();
+    let complex: Vec<Complex64> = signal.iter().map(|&re| Complex64::new(re, 0.0)).collect();
+    fft_forward(&complex)
+}
+
+/// The step that the FFT repeats: it turns `b` and makes a sum and a difference out of two values.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Butterfly {
+    /// How many values belong to one block of this stage: 2, 4, 8, and so on up to n.
+    pub size: usize,
+    /// Place of `a`, where the sum goes.
+    pub upper: usize,
+    /// Place of `b`, where the difference goes.
+    pub lower: usize,
+    /// First value.
+    pub a: Complex64,
+    /// Second value, before the turn.
+    pub b: Complex64,
+    /// How far `b` turns, as a number of length 1.
+    pub turn: Complex64,
+}
+
+impl Butterfly {
+    /// The sum `a + turn * b` and the difference `a - turn * b`.
+    #[inline]
+    #[must_use]
+    pub fn results(&self) -> (Complex64, Complex64) {
+        let turned = self.turn * self.b;
+        (self.a + turned, self.a - turned)
+    }
+}
+
+/// The forward FFT in place. `visit` sees every butterfly.
+pub(super) fn fft_steps(
+    x: &mut [Complex64],
+    mut visit: impl FnMut(Butterfly),
+) -> Result<(), TransformsError> {
+    let n = x.len();
     if n == 0 {
         return Err(TransformsError::EmptyInput);
     }
     if !n.is_power_of_two() {
         return Err(TransformsError::LengthNotPowerOfTwo(n));
     }
-    let complex: Vec<Complex64> = signal.iter().map(|&re| Complex64::new(re, 0.0)).collect();
-    fft_forward(&complex)
-}
-
-fn fft_forward_in_place(x: &mut [Complex64]) {
-    let n = x.len();
-    if n <= 1 {
-        return;
-    }
-    // Bit-reversal permutation (n is power of 2 from caller)
     let bits = n.trailing_zeros();
     for i in 0..n {
         let j = bit_reverse(i, bits);
@@ -87,20 +99,33 @@ fn fft_forward_in_place(x: &mut [Complex64]) {
     while size <= n {
         let half = size / 2;
         #[allow(clippy::cast_precision_loss)]
-        let angle = -2.0 * PI / size as f64;
+        let step = Complex64::exp_i(-2.0 * PI / size as f64);
         for start in (0..n).step_by(size) {
-            let w_m = Complex64::exp_i(angle);
-            let mut w = Complex64::ONE;
-            for j in 0..half {
-                let u = x[start + j];
-                let t = w * x[start + j + half];
-                x[start + j] = u + t;
-                x[start + j + half] = u - t;
-                w = w * w_m;
+            let mut turn = Complex64::ONE;
+            for upper in start..start + half {
+                let lower = upper + half;
+                let butterfly = Butterfly {
+                    size,
+                    upper,
+                    lower,
+                    a: x[upper],
+                    b: x[lower],
+                    turn,
+                };
+                (x[upper], x[lower]) = butterfly.results();
+                visit(butterfly);
+                turn = turn * step;
             }
         }
         size *= 2;
     }
+    Ok(())
+}
+
+/// Which sample the FFT of `n` values takes to each place before its first butterfly.
+pub(super) fn spectrum_order(n: usize) -> Vec<usize> {
+    let bits = n.trailing_zeros();
+    (0..n).map(|i| bit_reverse(i, bits)).collect()
 }
 
 #[inline]

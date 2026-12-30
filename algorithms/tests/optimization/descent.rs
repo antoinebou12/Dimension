@@ -1,4 +1,4 @@
-use algorithms::optimization::descent::{Adam, Momentum, best_momentum, best_rate, descend};
+use algorithms::optimization::descent::{Momentum, best_momentum, best_rate, descend};
 use algorithms::optimization::landscape::Landscape;
 
 /// Height after some steps on the valley, from (1, 1).
@@ -65,36 +65,4 @@ fn momentum_allows_longer_steps() {
     };
     assert!(run(0.98 * 3.6 / 40.0) < 1e-6);
     assert!(run(1.02 * 3.6 / 40.0) > 1e6);
-}
-
-#[test]
-fn adam_steps_do_not_depend_on_the_size_of_the_slope() {
-    let mut one = Adam::new(2);
-    let mut place = [0.0, 0.0];
-    // The first step has the length of the rate, by the formula of the paper.
-    one.step(&mut place, &[1e-3, -1e3], 0.1);
-    assert!((place[0] + 0.1).abs() < 1e-5 && (place[1] - 0.1).abs() < 1e-9);
-
-    let run = |scale: f64| {
-        let mut adam = Adam::new(2);
-        let mut place = [2.0, -1.0];
-        for _ in 0..100 {
-            let slope = [scale * place[0], 50.0 * scale * place[1]];
-            adam.step(&mut place, &slope, 0.05);
-        }
-        place
-    };
-    let (small, large) = (run(1.0), run(1000.0));
-    assert!((small[0] - large[0]).abs() < 1e-6 && (small[1] - large[1]).abs() < 1e-6);
-}
-
-#[test]
-fn adam_finds_the_bend_of_the_banana() {
-    let mut adam = Adam::new(2);
-    let mut place = [-1.3, 1.6];
-    for _ in 0..4000 {
-        let slope = Landscape::Banana.at(place).slope;
-        adam.step(&mut place, &slope, 0.02);
-    }
-    assert!((place[0] - 1.0).abs() < 1e-3 && (place[1] - 1.0).abs() < 1e-3);
 }

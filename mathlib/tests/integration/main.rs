@@ -29,6 +29,28 @@ fn path_from_prev(prev: &[Option<usize>], start: usize, end: usize) -> Vec<usize
     path
 }
 
+/// Other tests send events at the same time, so this looks only for its own one.
+#[test]
+fn a_listener_hears_what_the_library_does() {
+    use mathlib::events::{Level, listen};
+    use std::sync::{Arc, Mutex};
+
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let writer = heard.clone();
+    assert!(listen(move |event| {
+        let mut heard = writer.lock().unwrap();
+        heard.push((event.level, event.to_string()));
+    }));
+    assert!(!listen(|_| {}), "the first listener stays");
+
+    let data = Matrix::from_vec(&[1.0, 2.0, 4.0, 1.0, 3.0, 9.0], 3, 2, Storage::Column);
+    pca(&data, Some(2));
+    let text =
+        "Debug mathlib::decomposition::pca: pca n_samples=3 n_features=2 n_components=Some(2)";
+    let heard = heard.lock().unwrap();
+    assert!(heard.contains(&(Level::Debug, text.into())), "{heard:?}");
+}
+
 #[test]
 fn example_argmin() {
     let x0 = vec![5.0_f64, 5.0];

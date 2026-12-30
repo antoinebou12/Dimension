@@ -1,4 +1,7 @@
-//! Discrete wavelet transforms: Haar (single- and multi-level) and Daubechies-4 (db4).
+//! Discrete wavelet transforms: Haar and Daubechies-4 (db4), each with one or several levels.
+//!
+//! The db4 filter here has 4 factors and 2 vanishing moments. Many other programs call it D4 or
+//! db2, and use the name db4 for a filter with 8 factors.
 //!
 //! All transforms are orthonormal with periodic wraparound on even-length inputs, so they preserve
 //! signal energy (Parseval's theorem) and reconstruct the input to machine precision.
@@ -70,35 +73,52 @@ pub fn dwt_haar_inverse(coeffs: &[f64]) -> Vec<f64> {
 /// Output layout: `[cA_L, cD_L, ..., cD_2, cD_1]`.
 #[must_use]
 pub fn dwt_haar_multilevel_forward(signal: &[f64], levels: usize) -> Vec<f64> {
-    let mut out = signal.to_vec();
-    let mut active = out.len();
-    for _ in 0..levels {
-        if active < 2 || !active.is_multiple_of(2) {
-            break;
-        }
-        let next = dwt_haar_forward(&out[..active]);
-        out[..active].copy_from_slice(&next);
-        active /= 2;
-    }
-    out
+    split(signal, levels, dwt_haar_forward)
 }
 
 /// Inverse of [`dwt_haar_multilevel_forward`] using the same `levels` count.
 #[must_use]
 pub fn dwt_haar_multilevel_inverse(coeffs: &[f64], levels: usize) -> Vec<f64> {
-    let mut out = coeffs.to_vec();
-    let mut active = out.len();
-    let mut sizes = Vec::new();
-    for _ in 0..levels {
-        if active < 2 || !active.is_multiple_of(2) {
-            break;
-        }
-        sizes.push(active);
-        active /= 2;
+    join(coeffs, levels, dwt_haar_inverse)
+}
+
+/// Multi-level Daubechies-4 (db4) forward transform, with the layout of
+/// [`dwt_haar_multilevel_forward`].
+#[must_use]
+pub fn dwt_db4_multilevel_forward(signal: &[f64], levels: usize) -> Vec<f64> {
+    split(signal, levels, dwt_db4_forward)
+}
+
+/// Inverse of [`dwt_db4_multilevel_forward`] using the same `levels` count.
+#[must_use]
+pub fn dwt_db4_multilevel_inverse(coeffs: &[f64], levels: usize) -> Vec<f64> {
+    join(coeffs, levels, dwt_db4_inverse)
+}
+
+/// Lengths of the band that each level splits: n, n/2, n/4, and so on while they are even.
+fn band_lengths(n: usize, levels: usize) -> impl Iterator<Item = usize> {
+    std::iter::successors(Some(n), |&len| Some(len / 2))
+        .take_while(|&len| len >= 2 && len.is_multiple_of(2))
+        .take(levels)
+}
+
+/// Splits the averages again and again with a single-level transform.
+fn split(signal: &[f64], levels: usize, one_level: fn(&[f64]) -> Vec<f64>) -> Vec<f64> {
+    let mut out = signal.to_vec();
+    for len in band_lengths(signal.len(), levels) {
+        let next = one_level(&out[..len]);
+        out[..len].copy_from_slice(&next);
     }
-    for size in sizes.into_iter().rev() {
-        let next = dwt_haar_inverse(&out[..size]);
-        out[..size].copy_from_slice(&next);
+    out
+}
+
+/// Undoes [`split`], from the shortest band to the longest.
+fn join(coeffs: &[f64], levels: usize, one_level: fn(&[f64]) -> Vec<f64>) -> Vec<f64> {
+    let mut out = coeffs.to_vec();
+    let lengths: Vec<_> = band_lengths(coeffs.len(), levels).collect();
+    for len in lengths.into_iter().rev() {
+        let next = one_level(&out[..len]);
+        out[..len].copy_from_slice(&next);
     }
     out
 }

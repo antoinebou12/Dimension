@@ -66,7 +66,7 @@ impl Aabb2 {
     pub fn union(&self, other: &Aabb2) -> Aabb2 {
         #[cfg(feature = "simd")]
         {
-            use wide::f32x4;
+            use mathlib::cpu::x4::f32x4;
             let min_a = f32x4::from([self.min[0], self.min[1], other.min[0], other.min[1]]);
             let min_b = f32x4::from([other.min[0], other.min[1], self.min[0], self.min[1]]);
             let max_a = f32x4::from([self.max[0], self.max[1], other.max[0], other.max[1]]);

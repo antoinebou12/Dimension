@@ -1,10 +1,11 @@
 // A long valley with steep sides: plain descent runs in a zigzag, and momentum smooths it.
 
-import { View, colors, draggable } from "../view.js";
+import { colors, draggable } from "../view.js";
 import { groups, strokePath } from "../fields.js";
+import { Ground } from "../ground.js";
 import { Relief } from "../relief.js";
 import { lineChart } from "../chart.js";
-import { caption, controls, digits, legend, player, readouts, stage } from "../ui.js";
+import { caption, controls, digits, legend, player, readouts } from "../ui.js";
 
 const STEPS = 80;
 const MOST = 5000;
@@ -12,7 +13,7 @@ const MOST = 5000;
 const LOW = 1e-4;
 
 export function mount(root, { DescentRace, descentRates, landscapePicture }) {
-  const view = new View(stage(root, "A long valley from above, with the zigzag of plain descent and the smoother way with momentum"), { flat: true });
+  const view = new Ground(root, "A long valley, with the zigzag of plain descent and the smoother way with momentum", { yaw: 0.25, wide: 3 });
   legend(root, [["s2", "Slope only"], ["s1", "With momentum"]]);
   const relief = new Relief(view, landscapePicture);
   const say = caption(root);

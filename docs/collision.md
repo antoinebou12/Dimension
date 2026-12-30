@@ -40,8 +40,8 @@ For project context see [AGENTS.md](../AGENTS.md).
 | Feature | Purpose |
 |---------|---------|
 | `default` | Scalar only. |
-| `simd` | SIMD paths (AABB union, ray_aabb slab, Aabb2 union, frustum `intersects_aabb`, point-cloud min/max with `wide`). |
-| `parallel` | Parallel BVH build via par-core/chili; enables mathlib/parallel. Not on `wasm32` (build script rejects). `BvhTree<T>` requires `T: Send + Sync` when this feature is enabled. |
+| `simd` | SIMD paths (AABB union, ray_aabb slab, Aabb2 union, frustum `intersects_aabb`, point-cloud min/max). |
+| `parallel` | Parallel BVH build with `mathlib::cpu::threads`; enables mathlib/parallel. Not on `wasm32` (build script rejects). `BvhTree<T>` requires `T: Send + Sync` when this feature is enabled. |
 | `serde` | `HalfSpace` and `Polyhedron` can be saved. |
 | `wasm` | JavaScript classes. The [demos](../demos/README.md) module includes them. |
 

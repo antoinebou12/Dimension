@@ -4,6 +4,7 @@ mod camera;
 mod curve;
 mod dual_quaternion;
 mod easing;
+mod frustum;
 mod math3d;
 mod orthonormal_basis;
 mod point;

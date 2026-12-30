@@ -6,6 +6,9 @@ use crate::error::ParseError;
 use crate::parser::Parser;
 use std::collections::BTreeMap;
 
+/// Arrays and objects inside of each other. Each level needs some of the stack.
+const MOST_LEVELS: usize = 128;
+
 /// JSON value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum JsonValue {
@@ -23,11 +26,49 @@ pub enum JsonValue {
     Object(BTreeMap<String, JsonValue>),
 }
 
+impl JsonValue {
+    /// The value of a key, if this is an object that has it.
+    pub fn get(&self, key: &str) -> Option<&JsonValue> {
+        match self {
+            JsonValue::Object(map) => map.get(key),
+            _ => None,
+        }
+    }
+
+    /// The text, if this is a string.
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            JsonValue::String(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// The values, if this is an array.
+    pub fn as_array(&self) -> Option<&[JsonValue]> {
+        match self {
+            JsonValue::Array(values) => Some(values),
+            _ => None,
+        }
+    }
+
+    /// The number, if this is a whole number from 0 up to 2^53, where an `f64` is still exact.
+    pub fn as_index(&self) -> Option<usize> {
+        match *self {
+            JsonValue::Number(n)
+                if n.fract() == 0.0 && (0.0..=9_007_199_254_740_992.0).contains(&n) =>
+            {
+                usize::try_from(n as u64).ok()
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Parses JSON from bytes.
 ///
 /// # Errors
 ///
-/// Returns `ParseError` on invalid JSON.
+/// Returns `ParseError` on invalid JSON, and if arrays and objects are more than 128 levels deep.
 pub fn parse(data: &[u8]) -> Result<JsonValue, ParseError> {
     let s = std::str::from_utf8(data).map_err(|e| ParseError::Io(e.to_string()))?;
     parse_str(s)
@@ -37,7 +78,7 @@ pub fn parse(data: &[u8]) -> Result<JsonValue, ParseError> {
 pub fn parse_str(s: &str) -> Result<JsonValue, ParseError> {
     let mut p = Parser::new(s.as_bytes(), None);
     skip_whitespace(&mut p);
-    let v = parse_value(&mut p)?;
+    let v = parse_value(&mut p, 0)?;
     skip_whitespace(&mut p);
     if !p.is_eof() {
         return Err(p.syntax_err("trailing data after JSON value"));
@@ -51,18 +92,21 @@ fn skip_whitespace(p: &mut Parser<'_>) {
     }
 }
 
-fn parse_value(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
+fn parse_value(p: &mut Parser<'_>, level: usize) -> Result<JsonValue, ParseError> {
     skip_whitespace(p);
     if p.is_eof() {
         return Err(ParseError::Eof);
     }
     let c = p.peek();
+    if level > MOST_LEVELS {
+        return Err(p.syntax_err("too many levels"));
+    }
     match c {
         b'n' => parse_null(p),
         b't' | b'f' => parse_bool(p),
         b'"' => parse_string(p),
-        b'[' => parse_array(p),
-        b'{' => parse_object(p),
+        b'[' => parse_array(p, level + 1),
+        b'{' => parse_object(p, level + 1),
         b'-' | b'0'..=b'9' => parse_number(p),
         _ => Err(p.syntax_err(format!("unexpected '{}'", c as char))),
     }
@@ -114,30 +158,48 @@ fn parse_string(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
                 b'n' => s.push('\n'),
                 b'r' => s.push('\r'),
                 b't' => s.push('\t'),
-                b'u' => {
-                    let mut hex = 0u32;
-                    for _ in 0..4 {
-                        if p.is_eof() {
-                            return Err(ParseError::Eof);
-                        }
-                        let h = p.peek();
-                        let d = hex_digit(h)?;
-                        hex = hex * 16 + d as u32;
-                        p.advance();
-                    }
-                    if let Some(ch) = char::from_u32(hex) {
-                        s.push(ch);
-                    }
-                }
+                b'u' => s.push(parse_unicode(p)?),
                 _ => return Err(p.syntax_err("invalid escape")),
             }
         } else if c < 0x20 {
             return Err(p.syntax_err("control character in string"));
         } else {
-            s.push(c as char);
-            p.advance();
+            // Everything up to the next special byte. This cannot cut a character in two.
+            let rest = p.remaining();
+            let is_special = |&b: &u8| b == b'"' || b == b'\\' || b < 0x20;
+            let length = rest.iter().position(is_special).unwrap_or(rest.len());
+            let part = std::str::from_utf8(&rest[..length]);
+            s.push_str(part.map_err(|_| p.syntax_err("invalid UTF-8"))?);
+            p.advance_n(length);
         }
     }
+}
+
+/// Parses the four digits after `\u`. Characters above 65535 come as a pair of them.
+fn parse_unicode(p: &mut Parser<'_>) -> Result<char, ParseError> {
+    let first = parse_hex(p)?;
+    let is_pair = (0xd800..0xdc00).contains(&first) && p.remaining().starts_with(b"\\u");
+    if !is_pair {
+        return Ok(char::from_u32(first).unwrap_or(char::REPLACEMENT_CHARACTER));
+    }
+    p.advance_n(2);
+    let code = match parse_hex(p)? {
+        second @ 0xdc00..=0xdfff => 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00),
+        _ => return Ok(char::REPLACEMENT_CHARACTER),
+    };
+    Ok(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER))
+}
+
+fn parse_hex(p: &mut Parser<'_>) -> Result<u32, ParseError> {
+    let mut value = 0;
+    for _ in 0..4 {
+        if p.is_eof() {
+            return Err(ParseError::Eof);
+        }
+        value = value * 16 + u32::from(hex_digit(p.peek())?);
+        p.advance();
+    }
+    Ok(value)
 }
 
 fn hex_digit(b: u8) -> Result<u8, ParseError> {
@@ -193,7 +255,7 @@ fn parse_digits(p: &mut Parser<'_>) -> Result<(), ParseError> {
     Ok(())
 }
 
-fn parse_array(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
+fn parse_array(p: &mut Parser<'_>, level: usize) -> Result<JsonValue, ParseError> {
     if p.peek() != b'[' {
         return Err(p.syntax_err("expected '['"));
     }
@@ -205,7 +267,7 @@ fn parse_array(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
         return Ok(JsonValue::Array(arr));
     }
     loop {
-        arr.push(parse_value(p)?);
+        arr.push(parse_value(p, level)?);
         skip_whitespace(p);
         if p.peek() == b']' {
             p.advance();
@@ -219,7 +281,7 @@ fn parse_array(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
     }
 }
 
-fn parse_object(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
+fn parse_object(p: &mut Parser<'_>, level: usize) -> Result<JsonValue, ParseError> {
     if p.peek() != b'{' {
         return Err(p.syntax_err("expected '{'"));
     }
@@ -231,7 +293,7 @@ fn parse_object(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
         return Ok(JsonValue::Object(obj));
     }
     loop {
-        let key = match parse_value(p)? {
+        let key = match parse_value(p, level)? {
             JsonValue::String(s) => s,
             _ => return Err(p.syntax_err("object key must be string")),
         };
@@ -241,7 +303,7 @@ fn parse_object(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
         }
         p.advance();
         skip_whitespace(p);
-        let val = parse_value(p)?;
+        let val = parse_value(p, level)?;
         obj.insert(key, val);
         skip_whitespace(p);
         if p.peek() == b'}' {
@@ -253,14 +315,5 @@ fn parse_object(p: &mut Parser<'_>) -> Result<JsonValue, ParseError> {
         }
         p.advance();
         skip_whitespace(p);
-    }
-}
-
-trait IsAsciiDigit {
-    fn is_ascii_digit(self) -> bool;
-}
-impl IsAsciiDigit for u8 {
-    fn is_ascii_digit(self) -> bool {
-        (b'0'..=b'9').contains(&self)
     }
 }

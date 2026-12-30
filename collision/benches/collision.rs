@@ -225,6 +225,19 @@ fn bench_bvh_build_1000(c: &mut Criterion) {
     });
 }
 
+/// Large enough for the feature `parallel` to share the work between threads.
+fn bench_bvh_build_50000(c: &mut Criterion) {
+    let items: Vec<(u32, Aabb)> = (0..50_000)
+        .map(|i| {
+            let min = [i * 7 % 101, i * 13 % 103, i * 29 % 107].map(|x| x as f32);
+            (i, Aabb::new(min, min.map(|x| x + 1.0)))
+        })
+        .collect();
+    c.bench_function("bvh_build_50000", |b| {
+        b.iter(|| BvhTree::build(black_box(&items)))
+    });
+}
+
 fn bench_bvh_build_100_morton(c: &mut Criterion) {
     let items = items_100();
     c.bench_function("bvh_build_100_morton", |b| {
@@ -480,6 +493,7 @@ criterion_group!(
     bench_bvh_build_100_sah,
     bench_bvh_build_100_morton,
     bench_bvh_build_1000,
+    bench_bvh_build_50000,
     bench_bvh_build_1000_morton,
     bench_bvh_intersect_ray,
     bench_bvh_intersect_ray_100_sah,

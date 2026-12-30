@@ -1,7 +1,7 @@
 //! Graph pathfinding and structure: Dijkstra, A*, D* Lite, disjoint set, articulation points,
 //! vertex coloring (greedy, `DSatur`, bipartite), and tree traversals (BFS, DFS).
 //!
-//! Uses sequential execution by default; optional parallel (Rayon) and SIMD (wide) backends
+//! Uses sequential execution by default; optional parallel and SIMD backends
 //! when the `parallel` and `simd` features are enabled (same dispatch pattern as `cpu` and `distance`).
 
 mod types;
