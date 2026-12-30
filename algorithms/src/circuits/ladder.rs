@@ -87,6 +87,48 @@ pub struct Rung {
     pub output: Output,
 }
 
+impl Rung {
+    /// The rung as a line of text, with a name for each bit. A slash is a [`Contact::Closed`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use algorithms::circuits::ladder::{Contact::{Closed, Open}, Output, Rung};
+    ///
+    /// let blocks = vec![vec![Open(0), Open(2)], vec![Closed(1)]];
+    /// let rung = Rung { blocks, output: Output::Coil(2) };
+    /// assert_eq!(rung.text(&["Start", "Stop", "Motor"]), "Start | Motor & /Stop = Coil Motor");
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If a bit has no name.
+    #[must_use]
+    pub fn text(&self, names: &[&str]) -> String {
+        let contact = |contact: &Contact| match *contact {
+            Contact::Open(bit) => names[bit].to_owned(),
+            Contact::Closed(bit) => format!("/{}", names[bit]),
+        };
+        let blocks = self.blocks.iter().map(|block| {
+            let contacts: Vec<_> = block.iter().map(contact).collect();
+            contacts.join(" | ")
+        });
+        let blocks: Vec<_> = blocks.collect();
+        let name = names[self.output.bit()];
+        let output = match self.output {
+            Output::Coil(_) => format!("Coil {name}"),
+            Output::Set(_) => format!("Set {name}"),
+            Output::Reset(_) => format!("Reset {name}"),
+            Output::Rise(_) => format!("Rise {name}"),
+            Output::Delay(_, wanted) => format!("Delay {name} {wanted}"),
+            Output::Count { wanted, reset, .. } => {
+                format!("Count {name} {wanted} {}", names[reset])
+            }
+        };
+        format!("{} = {output}", blocks.join(" & "))
+    }
+}
+
 /// What a rung remembers from the scan before.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Memory {

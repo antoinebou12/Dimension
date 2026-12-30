@@ -106,6 +106,49 @@ impl Basis {
         Self::new(degree, (0..=points + degree).map(knot).collect())
     }
 
+    /// Hats like [`clamped`](Self::clamped), but the knot in the middle counts `degree` times. There
+    /// the curve goes through a control point, the one with the number `points` / 2, and may have a
+    /// corner.
+    ///
+    /// With too few points for that, the hats are those of [`clamped`](Self::clamped).
+    ///
+    /// # Errors
+    ///
+    /// There must be more points than the degree.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use algorithms::shapes::b_spline::{Basis, Curve};
+    ///
+    /// let points = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 5.0], [4.0, 0.0], [5.0, 0.0], [6.0, 0.0]];
+    /// let points = points.map(|[x, y]| [x, y, 0.0, 1.0]).to_vec();
+    /// let curve = Curve::new(Basis::with_corner(7, 3)?, points)?;
+    /// assert_eq!(curve.at(0.5), [3.0, 5.0, 0.0]);
+    /// # Ok::<(), algorithms::shapes::b_spline::SplineError>(())
+    /// ```
+    pub fn with_corner(points: usize, degree: usize) -> Result<Self, SplineError> {
+        let mut basis = Self::clamped(points, degree)?;
+        // The control point in the middle has the hat that starts `degree` knots before the corner.
+        let first = points / 2 + 1;
+        if !(degree + 1..points).contains(&first) || first + degree > points {
+            return Ok(basis);
+        }
+        for (i, knot) in basis.knots.iter_mut().enumerate() {
+            let place = if i < first {
+                i.max(degree) - degree
+            } else if i < first + degree {
+                first - degree
+            } else {
+                i.min(points) + 1 - 2 * degree
+            };
+            *knot = place as f64;
+        }
+        let end = basis.knots[points];
+        basis.knots.iter_mut().for_each(|knot| *knot /= end);
+        Self::new(degree, basis.knots)
+    }
+
     /// The degree of the polynomials between two knots.
     #[must_use]
     pub fn degree(&self) -> usize {

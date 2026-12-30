@@ -4,12 +4,15 @@
 //! The search with A* is in [`crate::structures::astar`]. Here are its faster relatives:
 //! [`any_angle`] and [`informed_trees`] look only inside an ellipse, [`jump_points`] skips open
 //! ground, and [`road_maps`] prepares a map once and then answers each question at once.
+//!
+//! [`country`] makes a random road map to try them on.
 
 use std::cmp::Ordering;
 
 pub mod any_angle;
 pub mod communities;
 pub mod components;
+pub mod country;
 pub mod dag;
 pub mod informed_trees;
 pub mod jump_points;

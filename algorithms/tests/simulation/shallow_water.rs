@@ -296,3 +296,47 @@ fn impossible_water_is_an_error() {
     one.set_ground(0, 3.0).unwrap();
     assert_eq!((one.ground()[0], one.depth[0]), (3.0, 1.0));
 }
+
+#[test]
+fn water_and_ground_can_change_around_a_place() {
+    let mut water = Water::new(vec![0.0; 600], 30, 0.5).unwrap();
+    water.pour([4.0, 5.0], 2.0, 7.0);
+    assert!((water.volume() - 7.0).abs() < 1e-12);
+    // Deepest at the place, and nothing outside of the radius.
+    let place = |cell: usize| [cell % 30, cell / 30].map(|k| (k as f64 + 0.5) * 0.5);
+    let deepest = (0..600).max_by(|&a, &b| water.depth[a].total_cmp(&water.depth[b]));
+    let [x, z] = place(deepest.unwrap());
+    assert!((x - 4.0).hypot(z - 5.0) < 0.5);
+    for (cell, &depth) in water.depth.iter().enumerate() {
+        let [x, z] = place(cell);
+        assert_eq!(depth > 0.0, (x - 4.0).hypot(z - 5.0) < 2.0);
+    }
+    // At the border, less of the circle is on the map, but the volume stays right.
+    water.pour([0.0, 0.0], 2.0, 3.0);
+    assert!((water.volume() - 10.0).abs() < 1e-12);
+
+    let changed = water.raise([10.0, 5.0], 1.5, -0.8).unwrap();
+    assert!(changed.len() > 20 && changed.iter().all(|&cell| water.ground()[cell] < 0.0));
+    let lowest = water.ground().iter().copied().fold(0.0, f64::min);
+    assert!((-0.8..-0.7).contains(&lowest));
+    assert!(water.raise([10.0, 5.0], 1.5, f64::NAN).is_err());
+}
+
+#[test]
+fn the_surface_ends_at_the_ground() {
+    const WET: f64 = 1e-3;
+    // A beach that rises from −1 to 1.
+    let ground = (0..200).map(|i| f64::from(i % 20) / 9.5 - 1.0);
+    let mut water = Water::new(ground.collect(), 20, 1.0).unwrap();
+    water.fill(0.0);
+    for (cell, level) in water.levels(WET).into_iter().enumerate() {
+        let ground = water.ground()[cell];
+        if water.depth[cell] > WET {
+            assert!(level.abs() < 1e-12);
+        } else {
+            assert!(level <= ground - WET);
+            let beside = water.depth[cell - 1] > WET;
+            assert!(!beside || level.abs() < 1e-12);
+        }
+    }
+}

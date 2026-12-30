@@ -2,6 +2,7 @@
 
 use crate::vec3::{add, area_normal, cross, dot, length, normalize, scale, sub};
 use crate::{GeometryError, InsideTest, TriMesh};
+use collision::Sphere;
 use mathlib::math3d::{mat3_det, mat3_inverse};
 
 /// Tetrahedral mesh: vertex positions and tet connectivity.
@@ -210,6 +211,44 @@ impl TetMesh {
             }
         }
         smallest
+    }
+
+    /// The largest ball inside of the tet at index `i`, or `None` if the tet is a point.
+    #[must_use]
+    pub fn inner_ball(&self, positions: &[[f32; 3]], i: usize) -> Option<Sphere> {
+        let p = self.tets[i].map(|v| positions[v]);
+        // Its middle is the average of the corners, weighted by the areas of the sides opposite.
+        let areas = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]
+            .map(|s: [usize; 3]| 0.5 * length(area_normal(s.map(|k| p[k]))));
+        let total: f32 = areas.iter().sum();
+        let [a, b, c] = [1, 2, 3].map(|k| sub(p[k], p[0]));
+        let center = [0, 1, 2].map(|k| (0..4).map(|i| areas[i] * p[i][k]).sum::<f32>() / total);
+        (total > 0.0).then(|| Sphere::new(center, dot(a, cross(b, c)).abs() / (2.0 * total)))
+    }
+
+    /// The ball through all four corners of the tet at index `i`, or `None` if the tet is flat.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use geometry::TetMesh;
+    /// let corner = [[0.0; 3], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]];
+    /// let mesh = TetMesh::from_vertices_and_tets(&corner, vec![[0, 1, 2, 3]], false);
+    /// let ball = mesh.outer_ball(&corner, 0).unwrap();
+    /// assert_eq!((ball.center, ball.radius), ([1.0; 3], 3.0_f32.sqrt()));
+    /// ```
+    #[must_use]
+    pub fn outer_ball(&self, positions: &[[f32; 3]], i: usize) -> Option<Sphere> {
+        let p = self.tets[i].map(|v| positions[v]);
+        let [a, b, c] = [1, 2, 3].map(|k| sub(p[k], p[0]));
+        let volume_6 = dot(a, cross(b, c));
+        let (x, y, z) = (cross(b, c), cross(c, a), cross(a, b));
+        let middle = [0, 1, 2]
+            .map(|k| (dot(a, a) * x[k] + dot(b, b) * y[k] + dot(c, c) * z[k]) / (2.0 * volume_6));
+        let radius = length(middle);
+        radius
+            .is_finite()
+            .then(|| Sphere::new(add(p[0], middle), radius))
     }
 }
 

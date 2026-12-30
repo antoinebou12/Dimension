@@ -188,3 +188,31 @@ fn swirl_keeps_a_whirl_alive_and_a_force_drives_the_wind() {
     // The edge between the wall and the fluid keeps the speed of the fan.
     assert_eq!(fluid.right[5 * 20 + 1], 1.0);
 }
+
+#[test]
+fn a_line_follows_a_whirl_and_ends_at_the_border() {
+    let (size, cell) = (40, 0.1);
+    let mut fluid = Fluid::tank(size, size, cell);
+    // Everything turns around the middle, one radian in each second.
+    let middle = 0.5 * size as f32 * cell;
+    for row in 0..size {
+        for column in 0..size {
+            let i = row * size + column;
+            fluid.right[i] = middle - (row as f32 + 0.5) * cell;
+            fluid.up[i] = (column as f32 + 0.5) * cell - middle;
+        }
+    }
+    let line = fluid.streamline([middle + 1.0, middle], 63, 0.1);
+    assert_eq!(line.len(), 63);
+    for (i, [x, y]) in line.into_iter().enumerate() {
+        let (sin, cos) = (0.1 * i as f32).sin_cos();
+        let error = (x - middle - cos).hypot(y - middle - sin);
+        assert!(error < 0.02, "{i}: {error}");
+    }
+
+    fluid.right.fill(1.0);
+    fluid.up.fill(0.0);
+    let line = fluid.streamline([1.0, 2.0], 1000, 0.1);
+    assert!((28..=32).contains(&line.len()), "{}", line.len());
+    assert!(line.iter().all(|&[x, y]| x < 4.0 && y == 2.0));
+}

@@ -3,4 +3,5 @@
 mod clustering {
     mod kmeans;
     mod mixture;
+    mod samples;
 }

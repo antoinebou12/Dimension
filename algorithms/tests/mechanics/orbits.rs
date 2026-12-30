@@ -193,3 +193,18 @@ fn the_triangle_throws_out_its_lightest_body() {
     let middle = |k: usize| end.iter().map(|b| b.pull * b.place[k]).sum::<f64>();
     assert!(middle(0).abs() < 1e-7 && middle(1).abs() < 1e-7);
 }
+
+#[test]
+fn both_ends_belong_to_the_same_ellipse() {
+    for (eccentricity, half) in [(0.0, 1.0), (0.3, 2.0), (0.967, 17.8)] {
+        let [near, far] = Orbit::on_ellipse(SUN, eccentricity, half);
+        for end in [near, far] {
+            let [closest, farthest] = end.ends();
+            assert!((closest - half * (1.0 - eccentricity)).abs() < 1e-9 * half);
+            assert!((farthest - half * (1.0 + eccentricity)).abs() < 1e-9 * half);
+        }
+        assert!((near.spin() - far.spin()).abs() < 1e-9 * near.spin());
+        let later = near.after(0.5 * near.period()).place;
+        assert!((0..2).all(|k| (later[k] - far.place[k]).abs() < 1e-6 * half));
+    }
+}

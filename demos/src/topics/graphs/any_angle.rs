@@ -40,25 +40,9 @@ impl AngleMap {
             "rooms" => 0,
             _ => return Err(format!("no map is called {kind}")),
         };
-        let cells = (0..size * size).map(|_| random.below(100) < share);
-        let mut walls = Walls::new(size, cells.collect());
+        let mut walls = Walls::scattered(size, share, &mut random);
         if kind == "rooms" {
-            for wall in (ROOM - 1..size - 1).step_by(ROOM) {
-                for i in 0..size {
-                    walls.set(wall, i, true);
-                    walls.set(i, wall, true);
-                }
-            }
-            // Each wall between two rooms gets a door.
-            for wall in (ROOM - 1..size - 1).step_by(ROOM) {
-                for room in (0..size - ROOM + 1).step_by(ROOM) {
-                    let doors = [(); 2].map(|()| room + 2 + random.below(14) as usize);
-                    for i in 0..2 {
-                        walls.set(wall, doors[0] + i, false);
-                        walls.set(doors[1] + i, wall, false);
-                    }
-                }
-            }
+            walls.add_rooms(ROOM, &mut random);
         }
         Ok(Self {
             walls,

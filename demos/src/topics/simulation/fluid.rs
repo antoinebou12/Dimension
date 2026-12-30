@@ -182,22 +182,7 @@ impl SmokeLab {
 
     /// Follows the flow from a place, two numbers for each point.
     pub fn streamline(&self, x: f32, y: f32, points: usize, time: f32) -> Vec<f32> {
-        let [columns, rows] = self.fluid.size();
-        let size = [columns as f32 * self.cell, rows as f32 * self.cell];
-        let mut place = [x, y];
-        let mut line = Vec::with_capacity(2 * points.min(10_000));
-        for _ in 0..points.min(10_000) {
-            line.extend(place);
-            let [vx, vy] = self.fluid.velocity(place);
-            // Half a step first, and then a full step with the velocity there (midpoint method).
-            let half = [place[0] + 0.5 * time * vx, place[1] + 0.5 * time * vy];
-            let [vx, vy] = self.fluid.velocity(half);
-            place = [place[0] + time * vx, place[1] + time * vy];
-            let inside = |k: usize| (0.0..size[k]).contains(&place[k]);
-            if !inside(0) || !inside(1) {
-                break;
-            }
-        }
-        line
+        let line = self.fluid.streamline([x, y], points.min(10_000), time);
+        line.into_flattened()
     }
 }

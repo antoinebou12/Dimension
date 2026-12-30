@@ -1,11 +1,11 @@
-//! What the page about topology needs: shapes with holes, their numbers, and loops on them.
+//! Bindings of `geometry::topology`, and the shapes with holes that its page starts with.
 
 use crate::vector;
-use collision::Aabb;
 use collision::sdf::smooth_union;
-use geometry::topology::{Topology, TreeCotree, angle_defects, tighten};
+use geometry::models::{mesh_around, mug};
+use geometry::topology::{Topology, TreeCotree, angle_defects, loop_length, tighten};
 use geometry::wasm::WasmTriMesh;
-use geometry::{TriMesh, isosurface, remesh_isotropic};
+use geometry::{TriMesh, remesh_isotropic};
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 use wasm_bindgen::prelude::*;
@@ -19,99 +19,9 @@ fn ring(x: f32, y: f32, major: f32, minor: f32) -> impl Fn([f32; 3]) -> f32 {
     move |p| ((p[0] - x).hypot(p[1] - y) - major).hypot(p[2]) - minor
 }
 
-/// A cylinder along y with round edges.
-fn can(x: f32, radius: f32, half_height: f32, round: f32) -> impl Fn([f32; 3]) -> f32 {
-    move |p| {
-        let out = (p[0] - x).hypot(p[2]) - radius + round;
-        let up = p[1].abs() - half_height + round;
-        out.max(up).min(0.0) + out.max(0.0).hypot(up.max(0.0)) - round
-    }
-}
-
-/// A mug that becomes a ring while `t` goes from 0 to 1.
-///
-/// First its inside fills up from below. Then the rest of it shrinks into the handle, which gets
-/// thicker. Nothing is ever torn or glued, so all shapes in between have one hole.
-fn mug(t: f32) -> impl Fn([f32; 3]) -> f32 {
-    let (fill, s) = ((t / 0.45).min(1.0), ((t - 0.45) / 0.55).clamp(0.0, 1.0));
-    let s = s * s * (3.0 - 2.0 * s);
-    let mix = |a: f32, b: f32| a + s * (b - a);
-    let (major, minor) = (mix(0.4, 0.62), mix(0.1, 0.27));
-    let center = mix(0.72, 0.0);
-    // The body always holds the left side of the handle.
-    let body = can(
-        center - major - mix(0.52, 0.0),
-        mix(0.6, 0.2),
-        mix(0.66, 0.2),
-        mix(0.15, 0.2),
-    );
-    let whole = smooth_union(body, ring(center, 0.0, major, minor), mix(0.06, 0.02));
-    let ground = -0.48 + 1.3 * fill;
-    move |p| {
-        let inside = (p[0] + 0.2).hypot(p[2]) - 0.44;
-        let hollow = inside.max(ground - p[1]);
-        // The solid without the hollow, with a round rim.
-        let outside = |p| -collision::Sdf::distance(&whole, p);
-        -collision::Sdf::distance(&smooth_union(outside, |_| hollow, 0.07), p)
-    }
-}
-
-/// Triangles of a shape in a box, with cells of about the given size.
-fn surface(half: [f32; 3], cell: f32, field: impl Fn([f32; 3]) -> f32) -> TriMesh {
-    // Not a round number of cells, so that no corner of a cell is exactly on a flat side.
-    let bounds = Aabb::new(half.map(|h| -h - 0.013), half.map(|h| h + 0.017));
-    isosurface(&bounds, half.map(|h| (2.0 * h / cell) as usize), field)
-}
-
 /// A band around the y axis with some half turns in it.
 fn band(half_turns: u32, along: u32, across: u32) -> TriMesh {
-    let mut mesh = TriMesh::new();
-    let at = |i: u32, j: u32| {
-        // After a full round, an odd number of half turns has swapped both borders.
-        let swapped = i == along && half_turns % 2 == 1;
-        (i % along) * (across + 1) + if swapped { across - j } else { j }
-    };
-    for i in 0..along {
-        let t = std::f32::consts::TAU * i as f32 / along as f32;
-        let (sin, cos) = (0.5 * half_turns as f32 * t).sin_cos();
-        for j in 0..=across {
-            let s = 0.36 * (2.0 * j as f32 / across as f32 - 1.0);
-            let far = 0.95 + s * sin;
-            mesh.positions.push([far * t.cos(), s * cos, far * t.sin()]);
-        }
-        for j in 0..across {
-            let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-            mesh.indices.extend([[a, b, c], [a, c, d]]);
-        }
-    }
-    mesh
-}
-
-/// A cube with a grid on each side. Every side has its own vertices, so that it is drawn flat.
-fn cube(cells: u32) -> TriMesh {
-    let mut mesh = TriMesh::new();
-    for side in 0..6 {
-        let (axis, sign) = (side / 2, if side % 2 == 0 { 1.0 } else { -1.0 });
-        let first = mesh.positions.len() as u32;
-        for i in 0..=cells {
-            for j in 0..=cells {
-                let along = |k: u32| 0.66 * (2.0 * k as f32 / cells as f32 - 1.0);
-                let mut p = [0.0; 3];
-                p[axis] = 0.66 * sign;
-                p[(axis + 1) % 3] = sign * along(i);
-                p[(axis + 2) % 3] = along(j);
-                mesh.positions.push(p);
-            }
-        }
-        let at = |i: u32, j: u32| first + i * (cells + 1) + j;
-        for i in 0..cells {
-            for j in 0..cells {
-                let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-                mesh.indices.extend([[a, b, c], [a, c, d]]);
-            }
-        }
-    }
-    mesh
+    TriMesh::twisted_band(0.95, 0.36, half_turns, along, across)
 }
 
 /// A shape for the page about topology, about 2 wide and in the middle.
@@ -132,19 +42,19 @@ pub fn topology_shape(name: &str, detail: u32) -> Result<WasmTriMesh, JsError> {
     let mesh = match name {
         "ball" => TriMesh::icosphere(1.0, detail),
         // Its sides must not share their vertices.
-        "cube" => return Ok(cube(1 << detail).into()),
+        "cube" => return Ok(TriMesh::cuboid_grid([0.66; 3], 1 << detail).into()),
         "ring" => TriMesh::torus(0.75, 0.32, 6 << detail, 3 << detail)
             .map_positions(|[x, y, z]| [x, -z, y]),
         "mug" => {
             // Its wall is thin, and larger triangles could join both sides of it.
             let cell = [0.115, 0.09, 0.07, 0.05, 0.038][detail as usize];
-            surface([1.3, 0.8, 0.75], cell, mug(0.0))
+            mesh_around([1.3, 0.8, 0.75], cell, mug(0.0))
         }
         "two" => {
             let rings = [-1.0, 1.0].map(|side| ring(0.5 * side, 0.0, 0.4, 0.17));
             let [a, b] = rings;
             fine(
-                surface([1.2, 0.7, 0.3], cell, move |p| {
+                mesh_around([1.2, 0.7, 0.3], cell, move |p| {
                     collision::Sdf::distance(&smooth_union(&a, &b, 0.12), p)
                 }),
                 0.22,
@@ -158,7 +68,7 @@ pub fn topology_shape(name: &str, detail: u32) -> Result<WasmTriMesh, JsError> {
                 ring(0.52 * cos, 0.52 * sin, 0.38, 0.15)
             });
             fine(
-                surface([1.15, 1.15, 0.3], cell, move |p| {
+                mesh_around([1.15, 1.15, 0.3], cell, move |p| {
                     let two = smooth_union(&a, &b, 0.1);
                     collision::Sdf::distance(&smooth_union(two, &c, 0.1), p)
                 }),
@@ -176,7 +86,7 @@ pub fn topology_shape(name: &str, detail: u32) -> Result<WasmTriMesh, JsError> {
 #[wasm_bindgen(js_name = mugToRing)]
 #[must_use]
 pub fn mug_to_ring(t: f32) -> WasmTriMesh {
-    surface([1.3, 0.92, 0.75], 0.05, mug(t.clamp(0.0, 1.0))).into()
+    mesh_around([1.3, 0.92, 0.75], 0.05, mug(t)).into()
 }
 
 /// The numbers of vertices, edges, triangles, parts, borders and holes, and 1 if the surface has
@@ -386,12 +296,6 @@ impl RubberBand {
     /// Length of the band.
     #[must_use]
     pub fn length(&self) -> f64 {
-        let next = self.points.iter().cycle().skip(1);
-        let steps = self.points.iter().zip(next);
-        let length = |(a, b): (&[f64; 3], &[f64; 3])| {
-            let square = |k: usize| (a[k] - b[k]).powi(2);
-            (square(0) + square(1) + square(2)).sqrt()
-        };
-        steps.map(length).sum()
+        loop_length(&self.points)
     }
 }

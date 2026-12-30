@@ -99,22 +99,9 @@ impl NewtonCurve {
             return Vec::new();
         };
         line(low, high, count)
-            .flat_map(|x| [x, bowl(visit, [x])])
+            .flat_map(|x| [x, visit.bowl_height(&[x])])
             .collect()
     }
-}
-
-/// Height of the bowl that a method used at a stop.
-fn bowl<const N: usize>(visit: &Visit<N>, place: [f64; N]) -> f64 {
-    let away: [f64; N] = std::array::from_fn(|i| place[i] - visit.place[i]);
-    let mut height = visit.at.value;
-    for i in 0..N {
-        height += visit.at.slope[i] * away[i];
-        for j in 0..N {
-            height += 0.5 * visit.bowl[i][j] * away[i] * away[j];
-        }
-    }
-    height
 }
 
 /// Reads the name of a landscape. `narrow` only matters for `valley`.
@@ -242,14 +229,14 @@ impl NewtonWalk {
             return Ok(Vec::new());
         };
         let start = visit.at.value;
-        let flat = bowl(visit, [0, 1].map(|i| visit.place[i] + jump[i]));
+        let flat = visit.bowl_height(&[0, 1].map(|i| visit.place[i] + jump[i]));
         // On a saddle, the slope can lead to a place of the same height.
         if (start - flat).abs() < 1e-14 {
             return Ok(Vec::new());
         }
         let grid: Vec<f64> = line(bottom, top, columns)
             .flat_map(|y| line(left, right, columns).map(move |x| [x, y]))
-            .map(|place| bowl(visit, place))
+            .map(|place| visit.bowl_height(&place))
             .collect();
         let step = [
             (right - left) / (columns - 1) as f64,

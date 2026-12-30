@@ -66,7 +66,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | B-spline curves and surfaces with weights (Bézier, NURBS) | [`b_spline`](src/shapes/b_spline.rs) | [b-spline](https://antoinebou12.github.io/Dimension/demos/b-spline/) |
 | Subdivision surfaces of Catmull and Clark, with sharp edges | [`subdivision`](src/shapes/subdivision.rs) | [subdivision](https://antoinebou12.github.io/Dimension/demos/subdivision/) |
-| Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
+| Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs), points to try in [`scatter`](src/shapes/scatter.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
 
 **Sound** (`sound`)
 
@@ -196,7 +196,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
-| k-means with a good start | [`kmeans`](src/clustering/kmeans.rs) | [kmeans](https://antoinebou12.github.io/Dimension/demos/kmeans/) |
+| k-means with a good start | [`kmeans`](src/clustering/kmeans.rs), points to try in [`samples`](src/clustering/samples.rs) | [kmeans](https://antoinebou12.github.io/Dimension/demos/kmeans/) |
 | Gaussian mixtures with EM | [`mixture`](src/clustering/mixture.rs) | [gaussian-mixture](https://antoinebou12.github.io/Dimension/demos/gaussian-mixture/) |
 
 **Language** (`language`)
@@ -230,7 +230,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Shortest ways in any direction: Theta*, Zeta* and nested ellipses | [`any_angle`](src/graphs/any_angle.rs) | [any-angle](https://antoinebou12.github.io/Dimension/demos/any-angle/) |
 | Jump point search: A* that runs over open ground | [`jump_points`](src/graphs/jump_points.rs) | [jump-points](https://antoinebou12.github.io/Dimension/demos/jump-points/) |
-| Shortest ways in a road map: Dijkstra, both sides, contraction hierarchies | [`road_maps`](src/graphs/road_maps.rs) | [road-maps](https://antoinebou12.github.io/Dimension/demos/road-maps/) |
+| Shortest ways in a road map: Dijkstra, both sides, contraction hierarchies | [`road_maps`](src/graphs/road_maps.rs), a random map in [`country`](src/graphs/country.rs) | [road-maps](https://antoinebou12.github.io/Dimension/demos/road-maps/) |
 | RRT, RRT* and RRT* in an ellipse: ways without a grid | [`informed_trees`](src/graphs/informed_trees.rs) | [informed-trees](https://antoinebou12.github.io/Dimension/demos/informed-trees/) |
 | Minimum spanning trees (Kruskal, Prim), groups and mazes | [`spanning_tree`](src/graphs/spanning_tree.rs) | [spanning-tree](https://antoinebou12.github.io/Dimension/demos/spanning-tree/) |
 | Largest flow and smallest cut (Dinic), and cutting out of a picture | [`max_flow`](src/graphs/max_flow.rs) | [max-flow](https://antoinebou12.github.io/Dimension/demos/max-flow/) |
@@ -259,8 +259,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Circuit simulation (modified nodal analysis) | [`nodal`](src/circuits/nodal.rs) | [circuit](https://antoinebou12.github.io/Dimension/demos/circuit/) |
-| Ladder logic of programmable controllers | [`ladder`](src/circuits/ladder.rs) | [plc](https://antoinebou12.github.io/Dimension/demos/plc/) |
-| Technical drawings from a solid | [`drawing`](src/circuits/drawing.rs) | [drawing](https://antoinebou12.github.io/Dimension/demos/drawing/) |
+| Ladder logic of programmable controllers | [`ladder`](src/circuits/ladder.rs), with a motor, a conveyor and a tank to run in [`machines`](src/circuits/machines.rs) | [plc](https://antoinebou12.github.io/Dimension/demos/plc/) |
+| Technical drawings from a solid | [`drawing`](src/circuits/drawing.rs), parts to draw in [`solids`](src/circuits/solids.rs) | [drawing](https://antoinebou12.github.io/Dimension/demos/drawing/) |
 
 ## Rules of this crate
 

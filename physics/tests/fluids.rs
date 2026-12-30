@@ -123,3 +123,23 @@ fn honey_flows_slower_than_water() {
     let (water, honey) = (spread(0.01), spread(0.6));
     assert!(honey < 0.8 * water, "honey {honey} m, water {water} m");
 }
+
+#[test]
+fn the_neighbors_of_a_particle_add_up_to_its_density() {
+    let mut w = PhysicsWorld::new();
+    w.add_soft_box([5.0, 0.0, 0.0], [1, 1, 1], 0.1, WATER, 1e4, 0.3);
+    w.add_fluid_box([0.0; 3], [6, 6, 6], 0.1, WATER);
+    w.step(1.0 / 60.0);
+    let fluid = &w.state.fluids[0];
+    let densities = fluid.densities(&w.state.particles);
+    for (index, density) in fluid.range().zip(densities) {
+        let near = fluid.neighbors(&w.state.particles, index);
+        assert!(near.contains(&(index, 0.0, fluid.kernel(0.0).0)));
+        let sum: f32 = near.iter().map(|(_, _, weight)| weight).sum();
+        assert!((sum - density).abs() < 1e-4, "{sum} {density}");
+        assert!(
+            near.iter()
+                .all(|(i, r, _)| fluid.range().contains(i) && *r < fluid.kernel_radius())
+        );
+    }
+}

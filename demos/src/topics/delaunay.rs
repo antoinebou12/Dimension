@@ -2,6 +2,7 @@
 
 use algorithms::shapes::delaunay::{Triangulation, angles, area_and_middle, circle, even_out};
 use algorithms::shapes::predicates::{in_circle, turn};
+use algorithms::shapes::scatter;
 use algorithms::statistic::random::Pcg32;
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -42,44 +43,16 @@ fn numbers<const N: usize>(groups: impl IntoIterator<Item = [usize; N]>) -> Vec<
 #[wasm_bindgen(js_name = delaunayPoints)]
 pub fn points(kind: &str, count: usize, seed: u32) -> Result<Vec<f64>, String> {
     let mut random = Pcg32::new(u64::from(seed));
-    let mut place = || [0, 1].map(|_| 2.0 * random.unit() - 1.0);
     let count = count.min(MOST);
-    let mut out: Vec<[f64; 2]> = Vec::with_capacity(count);
-    match kind {
-        "scattered" => out.extend((0..count).map(|_| place())),
-        "spread" => {
-            // Each point is the one of twelve that is farthest from all points so far.
-            while out.len() < count.min(200) {
-                let room = |p: &[f64; 2]| {
-                    let far = |q: &[f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
-                    out.iter().map(far).fold(f64::INFINITY, f64::min)
-                };
-                let tries: Vec<_> = (0..12).map(|_| place()).collect();
-                out.extend(tries.iter().max_by(|a, b| room(a).total_cmp(&room(b))));
-            }
-        }
-        "clusters" => {
-            let middles = [[-0.6, -0.45], [0.55, -0.55], [0.1, 0.5]];
-            out.extend((0..count).map(|i| {
-                let [a, b] = place();
-                let far = 0.4 * a.abs();
-                let (y, x) = (PI * b).sin_cos();
-                let [mx, my] = middles[i % 3];
-                [mx + far * x, my + far * y]
-            }));
-        }
-        "grid" => {
-            let side = (count as f64).sqrt().ceil().max(2.0) as usize;
-            let at = |i: usize| 2.0 * i as f64 / (side - 1) as f64 - 1.0;
-            out.extend((0..count).map(|i| [at(i % side), at(i / side)]));
-        }
-        "circle" => out.extend((0..count).map(|i| {
-            let angle = 2.0 * PI * i as f64 / count as f64;
-            [angle.cos(), angle.sin()]
-        })),
+    let points = match kind {
+        "scattered" => scatter::anywhere(count, &mut random),
+        "spread" => scatter::far_apart(count.min(200), &mut random),
+        "clusters" => scatter::heaps(count, &mut random),
+        "grid" => scatter::grid(count),
+        "circle" => scatter::circle(count),
         _ => return Err(format!("unknown kind {kind}")),
-    }
-    Ok(out.into_flattened())
+    };
+    Ok(points.into_flattened())
 }
 
 /// What one point finds when it comes.

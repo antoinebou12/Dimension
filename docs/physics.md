@@ -102,14 +102,15 @@ Fluids use Position Based Fluids (`Fluid`). `solver_iterations` is also the numb
 
 | Module | Contents |
 |---|---|
-| `world` | `PhysicsWorld`: add bodies, joints and fluids; `step`, `advance`, `raycast` |
+| `world` | `PhysicsWorld`: add bodies, joints and fluids; `step`, `advance`, `raycast`; `joint_error` and `deepest_overlap` tell how well the last step worked |
 | `pipeline` | Broad phase (`BvhTree`), narrow phase (`collide`), contact ids for warm starting |
 | `state` | `PhysicsState`, `PhysicsConfig`, `SolverKind`, `SoftSolverKind` |
 | `body`, `body_constraint` | `RigidBody`, `CollisionShape`; ball joint, hinge, motor, spring, contact |
 | `solver` | Step loop that calls the rigid, soft, fluid and particle solvers |
 | `soft_step`, `vbd`, `neohookean`, `nedo` | Soft-body solvers and their material |
 | `soft_cut`, `soft_contact` | Cutting soft bodies, and contacts between them and with themselves |
-| `fluid` | Density solver, kernels, viscosity |
+| `fluid` | Density solver, kernels, viscosity, neighbors of a particle |
+| `tet` | `TetMesh` of a soft body: rest shape, outside, `vertices_inside` for a body that goes through itself |
 | `constraint`, `contact`, `rigid` | Particle constraints: distance, pin, plane, contact, shape matching |
 | `wasm` | `PhysicsWorld` for JavaScript (feature `wasm`) |
 

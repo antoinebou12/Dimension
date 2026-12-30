@@ -1,8 +1,8 @@
-//! How a query walks through a bounding volume hierarchy.
+//! Bindings of `BvhTree::trace`: how a query walks through a bounding volume hierarchy.
 
 use crate::vector;
 use collision::wasm::Bvh;
-use collision::{Aabb, ray_aabb};
+use collision::{Aabb, BvhVisit, ray_aabb};
 use wasm_bindgen::prelude::*;
 
 /// Outcome of testing a node: its box was missed and the whole subtree is skipped.
@@ -12,24 +12,17 @@ pub const ENTERED: u32 = 1;
 /// The box of a leaf was hit, so its items are tested.
 pub const LEAF: u32 = 2;
 
-fn walk(bvh: &Bvh, mut hit: impl FnMut(&Aabb) -> bool) -> Vec<u32> {
-    let nodes = bvh.tree().nodes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while let Some(node) = nodes.get(i) {
-        let outcome = match (hit(&node.bounds), node.is_leaf()) {
-            (false, _) => SKIPPED,
-            (true, false) => ENTERED,
-            (true, true) => LEAF,
+fn walk(bvh: &Bvh, hit: impl FnMut(&Aabb) -> bool) -> Vec<u32> {
+    let numbers = |(node, visit)| {
+        let outcome = match visit {
+            BvhVisit::Skipped => SKIPPED,
+            BvhVisit::Entered => ENTERED,
+            BvhVisit::Leaf => LEAF,
         };
-        out.extend([i as u32, outcome]);
-        i = if outcome == SKIPPED {
-            node.skip as usize
-        } else {
-            i + 1
-        };
-    }
-    out
+        [node as u32, outcome]
+    };
+    let visits = bvh.tree().trace(hit).into_iter();
+    visits.flat_map(numbers).collect()
 }
 
 /// Nodes that a box query tests, in order: node index and outcome (0 skipped, 1 entered, 2 leaf).

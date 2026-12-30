@@ -255,3 +255,26 @@ fn without_a_way_the_search_goes_on_and_finds_none() {
     let mut planner = Planner::new([0.0, 0.0], [0.9, 0.0], 0.1, 1);
     assert!((0..2000).all(|_| planner.grow(&world).is_none()));
 }
+
+#[test]
+fn the_worst_error_is_on_the_way_and_not_at_its_ends() {
+    let arm = Arm {
+        lengths: [1.0; 2],
+        radius: 0.05,
+        limits: [[-PI, PI]; 2],
+    };
+    // The hand should have the height 1 all the time.
+    let rule = Rule::Line {
+        normal: [0.0, 1.0],
+        offset: 1.0,
+    };
+    let world = World {
+        arm,
+        obstacles: Vec::new(),
+        rule,
+    };
+    let ends = [[0.0, FRAC_PI_2], [FRAC_PI_2, -FRAC_PI_2]];
+    assert!(ends.iter().all(|pose| world.error(pose).0.abs() < 1e-12));
+    // `along` pulls each pose back onto the rule.
+    assert!(world.worst_error(&ends, 100) < 1e-6);
+}

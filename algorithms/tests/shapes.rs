@@ -6,6 +6,7 @@ mod shapes {
     mod delaunay;
     mod fast_voxels;
     mod predicates;
+    mod scatter;
     mod slicing;
     mod subdivision;
 }
