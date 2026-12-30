@@ -25,14 +25,23 @@
 
   <section class="section graph-section">
     <div class="section-title">In 3D</div>
-    <h2><span class="badge">2</span> Full 3D tank</h2>
-    <p>The exact same MLS-MPM loop runs in three dimensions. Each particle now transfers momentum to 27 surrounding grid nodes (3 &times; 3 &times; 3 quadratic B-splines) and carries a symmetric 3 &times; 3 left Cauchy-Green stretch tensor <math><mi mathvariant="bold">B</mi><mo>=</mo><mi mathvariant="bold">F</mi><msup><mi mathvariant="bold">F</mi><mo>⊤</mo></msup></math>. Drag to orbit, switch scenes, or slice the front away with <b>Look inside</b>.</p>
+    <h2><span class="badge">2</span> One tank for everything</h2>
+    <p>The same steps work in three dimensions. A point now talks to 27 nodes of the grid instead of 9. Click into the tank to drop a ball, a lump of jelly or more water, turn it by dragging, and <b>cut away</b> the front to see the pressure inside.</p>
     <div class="demo" data-demo="mpm-3d"></div>
+    <p>A hard ball is not made of points. It covers some nodes of the grid, and there it trades <dfn>momentum</dfn>, mass times speed: what the ball loses, the material gets. So nobody has to add a force that lets wood swim. It comes from the pressure of the water below it.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Compare</div>
+    <h2><span class="badge">3</span> One ball, four materials</h2>
+    <p>Four tanks are filled to the same height, and the same ball falls into each. Only the rule of the material is different.</p>
+    <div class="demo" data-demo="mpm-drop"></div>
+    <p>The volume shows what each material does with the pressure. Jelly, sand and water keep nearly all of theirs. Snow has a lot of air inside, so it stays smaller where it was pressed.</p>
   </section>
 
   <section class="section">
     <div class="section-title">Step by step</div>
-    <h2><span class="badge">3</span> Write, move, read</h2>
+    <h2><span class="badge">4</span> Write, move, read</h2>
     <p>The points never look at each other. They write what they carry onto a grid, the grid does the physics, and they read the result. Here the grid is very coarse and the jelly very soft, so that you can follow one step. Click on a point to mark it.</p>
     <div class="demo" data-demo="mpm-step"></div>
     <div class="formulas">
@@ -66,7 +75,7 @@
 
   <section class="section">
     <div class="section-title">The rule</div>
-    <h2><span class="badge">4</span> What a piece remembers</h2>
+    <h2><span class="badge">5</span> What a piece remembers</h2>
     <p>Take one single piece and move its sides. The dashed frame is the size that it would go back to. Jelly never forgets its first size. The others let go of a part of the stretch, each in its own way. When the curve on the right makes a loop, some change stays for good.</p>
     <div class="demo" data-demo="mpm-law"></div>
     <div class="columns four">
@@ -91,7 +100,7 @@
 
   <section class="section">
     <div class="section-title">Why like this?</div>
-    <h2><span class="badge">5</span> Between grains, grids and meshes</h2>
+    <h2><span class="badge">6</span> Between grains, grids and meshes</h2>
     <div class="columns">
       <div>
         <h3>Compared to grains</h3>
@@ -112,8 +121,8 @@
 
   <section class="section">
     <div class="section-title">Limits</div>
-    <h2><span class="badge">6</span> What is left out</h2>
-    <p>The first box is a flat 2D slice; the second box runs full 3D with 27 grid nodes per particle. Different materials stick to each other a little, because they share the speed of a node. Water has no surface tension, and it can be squeezed by a few percent. Water also does not get into the gaps between the grains of sand. And the size of a cell matters: cracks and thin threads cannot be thinner than about one cell.</p>
+    <h2><span class="badge">7</span> What is left out</h2>
+    <p>The hard balls can push and be pushed, but they do not turn. Different materials stick to each other a little, because they share the speed of a node. Water has no surface tension, and it can be squeezed by a few percent. Water also does not get into the gaps between the grains of sand. And the size of a cell matters: cracks and thin threads cannot be thinner than about one cell.</p>
   </section>
 
   <section class="section">

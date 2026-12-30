@@ -159,6 +159,7 @@ test('an old address leads to the page that took its place', async ({ page }) =>
     ['/learn/rods', '/demos/rods/'],
     ['/learn/ik/#fabrik', '/demos/ik/#fabrik'],
     ['/learn/ik/index.html?x=1#ccd', '/demos/ik/index.html?x=1#ccd'],
+    ['/demos/wind-suction/', '/demos/wind/'],
   ]) {
     await page.goto(old);
     await expect(page).toHaveURL(now);

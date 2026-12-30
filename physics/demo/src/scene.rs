@@ -4,7 +4,7 @@ use mathlib::Quat4f;
 use physics::{CollisionShape, PhysicsWorld, RigidBody, SoftSolverKind, SolverKind};
 use render::demo::SHAPE_COLORS;
 use render::scene::{EntityId, Primitive, Primitive3D, Transform, World};
-use render::{Button, ControlId, Label, Rect, Window};
+use render::{Engine, Ground};
 
 /// Half of the inner size of the basin. Its walls end above the drop height.
 const BASIN: [f32; 3] = [1.5, 2.0, 1.5];
@@ -18,7 +18,6 @@ const JELLY_SPACING: f32 = 0.12;
 const WATER_COUNT: [usize; 3] = [7, 6, 7];
 const WATER_SPACING: f32 = 0.11;
 
-const GROUND_COLOR: [f32; 4] = [0.45, 0.48, 0.52, 1.0];
 const RIM_COLOR: [f32; 4] = [0.2, 0.22, 0.25, 1.0];
 const JELLY_COLOR: [f32; 4] = SHAPE_COLORS[3];
 const WATER_COLOR: [f32; 4] = SHAPE_COLORS[0];
@@ -30,13 +29,7 @@ const BODY_COLORS: [[f32; 4]; 4] = [
     SHAPE_COLORS[4],
 ];
 
-/// Window with the buttons.
-pub const SPAWN_WINDOW_ID: ControlId = ControlId(0xFF00_0100);
-/// Window with the list of bodies.
-pub const BODIES_TREE_WINDOW_ID: ControlId = ControlId(0xFF00_1000);
-const FIRST_BUTTON_ID: u32 = 0xFF00_0101;
-
-/// Something the user can ask for with a key, a button of the canvas or a control of the web page.
+/// Something the user can ask for with a key or a control of the web page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     /// Drop a ball.
@@ -57,8 +50,10 @@ pub enum Action {
     Reset,
 }
 
-/// Shows the whole basin, from the front and a bit above.
-pub fn look_at_scene(camera: &mut render::backend::Camera) {
+/// Puts the basin on a stone floor and shows all of it, from the front and a bit above.
+pub fn set_stage(engine: &mut Engine) {
+    engine.ground = Some(Ground::new(0.0, 3.4, "Cobblestones"));
+    let camera = engine.camera_mut();
     camera.set_orbit(0.5, 0.42, 5.2, [0.0, 0.45, 0.0]);
 }
 
@@ -70,7 +65,7 @@ pub struct PhysicsScene {
     bodies: Vec<Option<EntityId>>,
     /// Entity of each particle.
     particles: Vec<EntityId>,
-    /// Floor and rim.
+    /// The rim of the basin.
     basin: Vec<EntityId>,
     spawned: u32,
 }
@@ -107,16 +102,6 @@ impl PhysicsScene {
             world.set_color(entity, color);
             self.basin.push(entity);
         };
-        show(
-            Primitive3D::Quad,
-            Transform {
-                position: [0.0; 3],
-                rotation: [-std::f32::consts::FRAC_PI_2, 0.0, 0.0],
-                rotation_quat: None,
-                scale: [4.0 * x; 3],
-            },
-            GROUND_COLOR,
-        );
         // A low rim shows where the walls are without hiding what is inside.
         const RIM: f32 = 0.03;
         for (position, half_size) in [
@@ -308,96 +293,6 @@ impl PhysicsScene {
         });
         rigid.chain(soft).chain(fluids).collect()
     }
-
-    /// Buttons of the canvas: what they say and do, from top to bottom.
-    fn buttons(&self) -> [(String, Action); 8] {
-        let config = &self.physics.state.config;
-        let next = |all: [SolverKind; 3]| {
-            let i = all.iter().position(|k| *k == config.solver).unwrap_or(0);
-            all[(i + 1) % all.len()]
-        };
-        let next_soft = |all: [SoftSolverKind; 3]| {
-            let i = all.iter().position(|k| *k == config.soft_solver);
-            all[(i.unwrap_or(0) + 1) % all.len()]
-        };
-        [
-            ("Drop ball".into(), Action::Sphere),
-            ("Drop box".into(), Action::Box),
-            ("Drop capsule".into(), Action::Capsule),
-            ("Drop jelly".into(), Action::Jelly),
-            ("Pour water".into(), Action::Water),
-            (
-                format!("Rigid: {}", config.solver.name()),
-                Action::Solver(next(SolverKind::ALL)),
-            ),
-            (
-                format!("Soft: {}", config.soft_solver.name()),
-                Action::SoftSolver(next_soft(SoftSolverKind::ALL)),
-            ),
-            ("Reset".into(), Action::Reset),
-        ]
-    }
-
-    /// Action of a button that was clicked on the canvas.
-    #[must_use]
-    pub fn clicked(&self, control: ControlId) -> Option<Action> {
-        let index = control.0.checked_sub(FIRST_BUTTON_ID)?;
-        self.buttons()
-            .get(index as usize)
-            .map(|(_, action)| *action)
-    }
-
-    /// Window with the buttons, below the statistics.
-    #[must_use]
-    pub fn button_panel(&self, viewport_width: f32) -> Window {
-        const ROW: f32 = 24.0;
-        const GAP: f32 = 5.0;
-        const WIDTH: f32 = 180.0;
-        let buttons = self.buttons();
-        let height = 24.0 + GAP + (buttons.len() + 1) as f32 * (ROW + GAP);
-        let x = (viewport_width - WIDTH - 10.0).max(10.0);
-        let mut window = Window::new(SPAWN_WINDOW_ID, Rect::new(x, 130.0, WIDTH, height));
-        window.title_bar_height = 24.0;
-        let body = window.body_rect();
-        let row = |i: usize| {
-            let y = body.y + GAP + i as f32 * (ROW + GAP);
-            Rect::new(body.x + 4.0, y, body.w - 8.0, ROW)
-        };
-        for (i, (text, _)) in buttons.iter().enumerate() {
-            let id = FIRST_BUTTON_ID + i as u32;
-            window.add_button(Button::new(ControlId(id), row(i)));
-            window.add_label(Label::new_overlay(
-                ControlId(id | 0x800),
-                row(i),
-                text.clone(),
-            ));
-        }
-        window.add_label(Label::new(
-            ControlId(FIRST_BUTTON_ID | 0x400),
-            row(buttons.len()),
-            format!("Momentum {:.2}", self.momentum()),
-        ));
-        window
-    }
-
-    /// Window with one line per body, at the top left.
-    #[must_use]
-    pub fn body_panel(&self) -> Window {
-        const ROW: f32 = 20.0;
-        let lines = self.describe();
-        let height = (lines.len() as f32 * ROW + 28.0).max(80.0);
-        let rect = Rect::new(10.0, 10.0, 320.0, height);
-        let mut window = Window::new(BODIES_TREE_WINDOW_ID, rect);
-        window.title_bar_height = 20.0;
-        let body = window.body_rect();
-        for (i, line) in lines.into_iter().enumerate() {
-            let y = body.y + 4.0 + i as f32 * ROW;
-            let row = Rect::new(body.x + 4.0, y, body.w - 8.0, ROW - 2.0);
-            let id = ControlId(BODIES_TREE_WINDOW_ID.0 + 1 + i as u32);
-            window.add_label(Label::new(id, row, line));
-        }
-        window
-    }
 }
 
 fn still(position: [f32; 3], scale: [f32; 3]) -> Transform {
@@ -548,18 +443,5 @@ mod tests {
         let mut scene = PhysicsScene::new(&mut world);
         let poured = (0..10).filter(|_| scene.apply(Action::Water, &mut world));
         assert_eq!(poured.count(), MAX_FLUIDS);
-    }
-
-    #[test]
-    fn every_button_of_the_panel_has_its_action() {
-        let mut world = World::new();
-        let scene = PhysicsScene::new(&mut world);
-        let ids: Vec<_> = (0..scene.buttons().len() as u32)
-            .map(|i| scene.clicked(ControlId(FIRST_BUTTON_ID + i)))
-            .collect();
-        assert_eq!(ids[0], Some(Action::Sphere));
-        assert_eq!(ids.last(), Some(&Some(Action::Reset)));
-        assert!(ids.iter().all(Option::is_some));
-        assert_eq!(scene.clicked(SPAWN_WINDOW_ID), None);
     }
 }

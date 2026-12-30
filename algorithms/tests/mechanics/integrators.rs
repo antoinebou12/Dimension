@@ -144,52 +144,6 @@ fn the_adaptive_solver_follows_a_comet_with_few_steps() {
 }
 
 #[test]
-fn bdf2_tracks_stiff_equation_while_explicit_methods_explode() {
-    let cmp = compare_stiff_integrators(50.0, 0.08, 40);
-    assert!(
-        cmp.euler.exploded,
-        "explicit Euler must explode at h*lambda=4"
-    );
-    assert!(cmp.rk4.exploded, "RK4 must explode at h*lambda=4");
-    assert!(!cmp.bdf1.exploded);
-    assert!(!cmp.trapezoidal.exploded);
-    assert!(!cmp.bdf2.exploded);
-    assert!(
-        cmp.bdf2.max_error < cmp.bdf1.max_error,
-        "BDF2 ({}) should beat BDF1 ({}) across the full run including the stiff transient",
-        cmp.bdf2.max_error,
-        cmp.bdf1.max_error
-    );
-    let post_transient = |vals: &[f64]| {
-        vals.iter()
-            .zip(&cmp.exact)
-            .skip(10)
-            .map(|(v, ex)| (v - ex).abs())
-            .fold(0.0_f64, f64::max)
-    };
-    let b1_post = post_transient(&cmp.bdf1.values);
-    let b2_post = post_transient(&cmp.bdf2.values);
-    assert!(
-        b2_post * 5.0 < b1_post,
-        "BDF2 ({b2_post}) should beat BDF1 ({b1_post}) by >5x after the initial transient"
-    );
-
-    let mut solver = Bdf2Solver::new(0.0, &[1.5]);
-    let dt = 0.05;
-    let lam = 20.0;
-    for _ in 0..40 {
-        solver.step(|t, y, out| out[0] = -lam * (y[0] - t.cos()) - t.sin(), dt);
-    }
-    let exact = solver.time().cos() + 0.5 * (-lam * solver.time()).exp();
-    assert!(
-        (solver.state()[0] - exact).abs() < 0.02,
-        "Bdf2Solver drifted: got {}, exact {}",
-        solver.state()[0],
-        exact
-    );
-}
-
-#[test]
 fn the_adaptive_solver_says_when_it_is_stuck() {
     // y' = y² goes to infinity at t = 1.
     let mut solver = DormandPrince::new(0.0, &[1.0], 0.1, 1e-6);

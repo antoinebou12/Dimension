@@ -160,6 +160,7 @@ dist/
 !demos/wasm-demo/**/*.html
 /demos/wasm-demo/pkg/
 /website/demos/
+/website/render/photos/
 # Forwards from the old addresses of these pages
 /website/learn/
 

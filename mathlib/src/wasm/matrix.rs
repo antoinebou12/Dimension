@@ -4,6 +4,7 @@ use js_sys::Function;
 use wasm_bindgen::prelude::*;
 
 use crate::decomposition::svd::svd_econ;
+use crate::linear::product::{LoopOrder, multiply};
 use crate::math3d::{matrix4_mul_vector3, matrix4f_inverse, transform_vector};
 use crate::{Matrix, Storage, Vector, damped_least_squares, solve};
 
@@ -426,78 +427,51 @@ impl WasmMatrix32 {
         Ok(y.data().to_vec())
     }
 
-    /// Matrix multiplication on CPU only (for fair CPU vs GPU comparison in demos).
-    /// Computes C = A × B using a triple loop; does not use the GPU backend.
+    /// Matrix multiplication that never uses the GPU, for a fair comparison of both.
     #[wasm_bindgen(js_name = matmulF32Cpu)]
     pub fn matmul_f32_cpu(&self, other: &WasmMatrix32) -> Result<WasmMatrix32, JsError> {
-        if self.cols() != other.rows() {
-            return Err(JsError::new(&format!(
-                "Cannot multiply {}x{} by {}x{}",
-                self.rows(),
-                self.cols(),
-                other.rows(),
-                other.cols()
-            )));
-        }
-        let a = &self.inner;
-        let b = &other.inner;
-        let m = a.rows();
-        let k = a.cols();
-        let n = b.cols();
-        let mut out = Matrix::with_storage(m, n, Storage::Column);
-        out.set_zero();
-        for i in 0..m {
-            for j in 0..n {
-                let mut sum = 0f32;
-                for kk in 0..k {
-                    sum += a.get(i, kk) * b.get(kk, j);
-                }
-                out.set(i, j, sum);
-            }
-        }
-        Ok(Self { inner: out })
+        self.product_on_cpu(other, |_| {})
     }
 
-    /// CPU matmul with optional progress callback. Calls `progressCallback(progress)` with
-    /// progress in [0, 1] during the loop. Use from JS to report progress (e.g. in a worker).
+    /// Like `matmulF32Cpu`. Calls `progressCallback` with the share that is done, from 0 to 1.
     #[wasm_bindgen(js_name = matmulF32CpuWithProgress)]
     pub fn matmul_f32_cpu_with_progress(
         &self,
         other: &WasmMatrix32,
         progress_callback: &Function,
     ) -> Result<WasmMatrix32, JsError> {
-        if self.cols() != other.rows() {
+        self.product_on_cpu(other, |share| {
+            let _ = progress_callback.call1(&JsValue::NULL, &JsValue::from(share));
+        })
+    }
+}
+
+impl WasmMatrix32 {
+    /// Computes C = A · B, 64 columns of C at a time.
+    fn product_on_cpu(&self, other: &Self, mut done: impl FnMut(f64)) -> Result<Self, JsError> {
+        const COLUMNS: usize = 64;
+        let [m, inner, n] = [self.rows(), self.cols(), other.cols()];
+        if inner != other.rows() {
             return Err(JsError::new(&format!(
-                "Cannot multiply {}x{} by {}x{}",
-                self.rows(),
-                self.cols(),
-                other.rows(),
-                other.cols()
+                "Cannot multiply {m}x{inner} by {}x{n}",
+                other.rows()
             )));
         }
-        let a = &self.inner;
-        let b = &other.inner;
-        let m = a.rows();
-        let k = a.cols();
-        let n = b.cols();
         let mut out = Matrix::with_storage(m, n, Storage::Column);
-        out.set_zero();
-        let total = m;
-        let _ = progress_callback.call1(&JsValue::NULL, &JsValue::from(0.0_f64));
-        for (i_idx, i) in (0..m).enumerate() {
-            for j in 0..n {
-                let mut sum = 0f32;
-                for kk in 0..k {
-                    sum += a.get(i, kk) * b.get(kk, j);
-                }
-                out.set(i, j, sum);
-            }
-            if (i_idx + 1) % 64 == 0 || i_idx + 1 == total {
-                let p = (i_idx + 1) as f64 / total as f64;
-                let _ = progress_callback.call1(&JsValue::NULL, &JsValue::from(p));
-            }
+        let a = self.inner.in_order(Storage::Column);
+        let b = other.inner.in_order(Storage::Column);
+        done(0.0);
+        for first in (0..n).step_by(COLUMNS) {
+            let end = (first + COLUMNS).min(n);
+            multiply(
+                LoopOrder::Blocked,
+                [m, inner, end - first],
+                &a,
+                &b[first * inner..end * inner],
+                &mut out.data_mut()[first * m..end * m],
+            );
+            done(end as f64 / n as f64);
         }
-        let _ = progress_callback.call1(&JsValue::NULL, &JsValue::from(1.0_f64));
         Ok(Self { inner: out })
     }
 }

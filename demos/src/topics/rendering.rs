@@ -119,12 +119,13 @@ impl PathTracer {
                     } => {
                         let kind = match material {
                             Material::Diffuse(Vec3::ZERO) => 3.0,
-                            Material::Diffuse(_) | Material::Subsurface { .. } => 0.0,
                             Material::Mirror(_) | Material::RoughMetal { .. } => 1.0,
                             Material::Glass(_) | Material::Dielectric { .. } => 2.0,
+                            _ => 0.0,
                         };
                         (kind, from, to, light)
                     }
+                    Step::Scattered { from, to } => (2.0, from, to, Vec3::ZERO),
                     Step::Asked { from, lamp, light } => (4.0, from, lamp, light),
                     Step::Miss { ray, light } => {
                         (5.0, ray.origin, ray.origin + ray.direction, light)

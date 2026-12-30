@@ -8,7 +8,37 @@ use super::dense_storage::DenseStorageDynamic;
 use super::types::Triplet;
 use crate::vector::Vector;
 use std::fmt;
-use std::ops::Mul;
+use std::ops::{AddAssign, Mul};
+
+/// y = A x for a list of coordinates (COO format), for a matrix with `rows` rows.
+///
+/// # Panics
+///
+/// Panics if a triplet is outside of the matrix.
+///
+/// # Examples
+///
+/// ```
+/// use mathlib::{Triplet, Vector, structure::sparse::mul_triplets};
+///
+/// // [1 2; 0 3] · [4; 5]
+/// let a = [Triplet::new(1.0, 0, 0), Triplet::new(2.0, 0, 1), Triplet::new(3.0, 1, 1)];
+/// let y = mul_triplets(2, &a, &Vector::from_slice(&[4.0, 5.0]));
+/// assert_eq!(y.data(), [14.0, 15.0]);
+/// ```
+#[must_use]
+pub fn mul_triplets<T>(rows: usize, triplets: &[Triplet<T>], x: &Vector<T>) -> Vector<T>
+where
+    T: Copy + Default + From<u8> + AddAssign + Mul<Output = T>,
+{
+    let mut out = Vector::with_capacity(rows);
+    out.set_zero();
+    let (x, y) = (x.data(), out.data_mut());
+    for t in triplets {
+        y[t.i as usize] += t.val * x[t.j as usize];
+    }
+    out
+}
 
 pub trait SparseStorage<T> {
     fn from_triplets(rows: usize, cols: usize, triplets: &[Triplet<T>]) -> Self
@@ -264,16 +294,17 @@ impl<T: Default + Clone> SparseMatrixCRS<T> {
         }
     }
 
+    /// Memory of the three arrays in bytes.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        size_of_val(self.values()) + size_of_val(self.col_ind()) + size_of_val(self.row_ptr())
+    }
+
     pub fn transpose(&self) -> SparseMatrixCRS<T>
     where
         T: Copy + Default + From<u8>,
     {
         let mut t = SparseMatrixCRS::with_dimensions(self.cols, self.rows);
-        for j in 0..self.cols {
-            for i in 0..self.rows {
-                let _v = self.get(i, j);
-            }
-        }
         let nnz = self.base.get_inner_size();
         let mut triplets: Vec<Triplet<T>> = Vec::with_capacity(nnz);
         let start = self.base.outer();
@@ -386,15 +417,14 @@ impl<
             }
         }
         let mut out = Vector::with_capacity(self.rows());
-        out.set_zero();
-        let start = self.base.outer();
-        let inner = self.base.inner();
-        let vals = self.base.values();
-        for i in 0..self.rows {
-            for k in (start[i] as usize)..(start[i + 1] as usize) {
-                let j = inner[k] as usize;
-                out.set(i, out.get(i) + vals[k] * v.get(j));
+        let (start, inner, vals) = (self.base.outer(), self.base.inner(), self.base.values());
+        for (i, y) in out.data_mut().iter_mut().enumerate() {
+            let row = start[i] as usize..start[i + 1] as usize;
+            let mut sum = T::from(0);
+            for (&value, &j) in vals[row.clone()].iter().zip(&inner[row]) {
+                sum += value * v.data()[j as usize];
             }
+            *y = sum;
         }
         out
     }
@@ -410,6 +440,8 @@ where
         + Mul<Output = T>
         + 'static,
 {
+    /// Triplets at the same place stay separate entries: products add them up, but `get` returns only
+    /// the first one, and `nnz` counts all.
     fn from_triplets(rows: usize, cols: usize, triplets: &[Triplet<T>]) -> Self {
         let mut mat = SparseMatrixCRS::with_dimensions(rows, cols);
         mat.set_from_triplets(triplets);

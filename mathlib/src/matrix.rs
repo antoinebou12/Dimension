@@ -28,9 +28,11 @@
 //! assert_eq!(t.rows(), 3);
 //! ```
 
+use crate::linear::product::{LoopOrder, multiply, transposed};
 use crate::matrix_base::MatrixBase;
 use crate::submatrix::SubMatrix;
 use crate::types::Storage;
+use std::borrow::Cow;
 use std::fmt;
 use std::ops::{AddAssign, Index, IndexMut, Mul};
 
@@ -205,6 +207,19 @@ impl<T: Copy> Matrix<T> {
             }
         }
     }
+
+    /// The numbers in the given storage order. They are only copied if the matrix has the other one.
+    pub(crate) fn in_order(&self, storage: Storage) -> Cow<'_, [T]> {
+        match (self.storage, storage) {
+            (Storage::Column, Storage::Row) => {
+                Cow::Owned(transposed(self.data(), self.rows(), self.cols()))
+            }
+            (Storage::Row, Storage::Column) => {
+                Cow::Owned(transposed(self.data(), self.cols(), self.rows()))
+            }
+            _ => Cow::Borrowed(self.data()),
+        }
+    }
 }
 
 impl<T: Copy + Default + From<u8> + AddAssign + Mul<Output = T>> Matrix<T> {
@@ -213,15 +228,13 @@ impl<T: Copy + Default + From<u8> + AddAssign + Mul<Output = T>> Matrix<T> {
         assert_eq!(self.cols(), other.rows());
         assert_eq!(out.rows(), self.rows());
         assert_eq!(out.cols(), other.cols());
-        out.set_zero();
-        for i in 0..self.rows() {
-            for j in 0..other.cols() {
-                let mut sum = T::from(0);
-                for k in 0..self.cols() {
-                    sum += self.get(i, k) * other.get(k, j);
-                }
-                out.set(i, j, sum);
-            }
+        let order = LoopOrder::Blocked;
+        let [m, inner, n] = [self.rows(), self.cols(), other.cols()];
+        let (a, b) = (self.in_order(out.storage), other.in_order(out.storage));
+        match out.storage {
+            Storage::Column => multiply(order, [m, inner, n], &a, &b, out.data_mut()),
+            // A matrix stored by rows is its transpose stored by columns, and (A B)ᵀ = Bᵀ Aᵀ.
+            Storage::Row => multiply(order, [n, inner, m], &b, &a, out.data_mut()),
         }
     }
 }
@@ -301,13 +314,8 @@ impl<T: Copy + Default + From<u8>> Matrix<T> {
             Storage::Column => Storage::Row,
             Storage::Row => Storage::Column,
         };
-        let mut out = Matrix::with_storage(c, r, opposite);
-        for i in 0..r {
-            for j in 0..c {
-                out.set(j, i, self.get(i, j));
-            }
-        }
-        out
+        // The columns of this matrix are the rows of the new one, so the numbers stay in place.
+        Matrix::from_vec(self.data(), c, r, opposite)
     }
 }
 

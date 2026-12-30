@@ -1,215 +1,291 @@
-// 1D Reynolds hydrodynamic slider bearing and Stribeck friction curve demo.
+// A cut through a pad that floats on oil, with the pressure below it and the Stribeck curve.
 
-import { View, colors } from "../view.js";
-import { caption, controls, h, readouts, stage } from "../ui.js";
+import { View, colors, draggable, fade, mix, sequential } from "../view.js";
+import { Plot, label } from "../plot.js";
+import { caption, controls, digits, legend, readouts, stage } from "../ui.js";
+import { groups } from "../fields.js";
 
-export function mount(root, { lubricationSolveJson }) {
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
+/** The pad reacts this much faster on the page than in truth. */
+const HURRY = 10;
+/** Pixels for one meter of the gap. The length of the pad always fills the picture. */
+const TALL = 1.5e6;
+const PAD = 26;
+const LEVELS = 9;
+const SPEEDS = [1e-4, 20];
+const BANDS = [["Boundary", "low"], ["Mixed", "s2"], ["Full film", "s1"]];
 
-  const canvas = stage(
-    left,
-    "Top: tilted-pad slider bearing wedge and Reynolds pressure profile. Bottom: Stribeck friction curve marking boundary, mixed, and hydrodynamic regimes.",
-    "wide",
-  );
-  canvas.style.minHeight = "280px";
-  const say = caption(right);
-  const stats = readouts(right, {
-    regime: "Regime",
-    lambda: "Film ratio (h/sigma)",
-    peak: "Peak pressure",
-    load: "Load capacity",
-    mu: "Friction mu",
+const microns = (x) => `${digits(1e6 * x, 2)} µm`;
+const speedOf = (v) => 10 ** v;
+
+/** Bumps of a rough surface at a place, as a sum of waves. Only for the picture. */
+const bumps = (x, seed) => [1.9, 3.1, 5.3, 8.7].reduce((sum, w, i) => sum + Math.sin(w * x + seed * (i + 1.3)) / (1.15 + 0.35 * i), 0) / 1.35;
+
+export function mount(root, { OilPad }) {
+  const canvas = stage(root, "A cut through a tilted pad above a moving runner, with the oil between them and its pressure");
+  const chart = stage(root, "The Stribeck curve: friction against the speed, with the pad as a dot");
+  chart.style.marginTop = "0.75rem";
+  legend(root, [["s2", "Pressure of the oil"], ["s1", "Speed of the oil"], ["low", "Load"], ["shape", "Pad and runner"]]);
+  const say = caption(root);
+  const bar = controls(root);
+  const speed = bar.slider("Speed of the runner", { min: -4, max: 1.3, step: 0.05, value: 0, format: (v) => `${digits(speedOf(v), 2)} m/s` }, change);
+  const load = bar.slider("Load", { min: 0.2, max: 4, step: 0.1, value: 1, format: (v) => `${v.toFixed(1)} N/mm²` }, change);
+  const oil = bar.slider("Thickness of the oil", { min: 5, max: 200, step: 5, value: 50, format: (v) => `${v} mPa·s` }, change);
+  const wedge = bar.slider("Tilt of the pad", { min: -20, max: 60, step: 1, value: 25, format: (v) => `${v} µm` }, change);
+  const rough = bar.slider("Roughness", { min: 0.2, max: 3, step: 0.1, value: 1, format: (v) => `${v.toFixed(1)} µm` }, change);
+  const numbers = readouts(root, {
+    regime: "Regime", gap: "Smallest gap", ratio: "Gap / roughness", peak: "Highest pressure", bumps: "Carried by bumps", friction: "Friction coefficient",
   });
-  const bar = controls(right);
-  const hIn = bar.slider("Inlet gap h_in", { min: 10, max: 90, step: 2, value: 44, format: (v) => `${v} um` }, () => update());
-  const hOut = bar.slider("Outlet gap h_out", { min: 4, max: 50, step: 1, value: 15, format: (v) => `${v} um` }, () => update());
-  const visc = bar.slider("Oil viscosity eta", { min: 5, max: 160, step: 5, value: 45, format: (v) => `${(v / 1000).toFixed(3)} Pa*s` }, () => update());
-  const speed = bar.slider("Runner speed U", { min: 1, max: 100, step: 1, value: 30, format: (v) => `${(v / 10).toFixed(1)} m/s` }, () => update());
-  const rough = bar.slider("Roughness sigma", { min: 5, max: 80, step: 5, value: 15, format: (v) => `${(v / 10).toFixed(1)} um` }, () => update());
 
   const view = new View(canvas, { flat: true });
-  let data = null;
+  const plot = new View(chart, { flat: true });
+  const pad = new OilPad(0, 60e-6);
+  let axes = null;
+  let curve = [];
+  let way = 0;
+  let state = {};
+  let known = "";
+  let first = true;
 
-  function update() {
-    data = JSON.parse(
-      lubricationSolveJson(hIn.value, hOut.value, visc.value / 1000, speed.value / 10, rough.value / 10),
-    );
-    stats.set({
-      regime: data.regime,
-      lambda: data.lambda.toFixed(2),
-      peak: `${data.peak_kpa.toFixed(1)} kPa`,
-      load: `${data.load_n_m.toFixed(1)} N/m`,
-      mu: data.mu.toFixed(4),
-    });
-    if (hIn.value <= hOut.value) {
-      say("A diverging wedge pulls oil apart instead of squeezing it, so cavitation clamps the gauge pressure to zero.");
-    } else if (data.regime === "Boundary") {
-      say("Surface peaks poke through the thin oil film (Lambda < 1), causing high boundary friction and wear.");
-    } else if (data.regime === "Mixed") {
-      say("Fluid pressure shares the load with rough asperities (1 <= Lambda < 3), near the lowest point of the Stribeck curve.");
-    } else {
-      say("A full hydrodynamic oil wedge separates both surfaces (Lambda >= 3), dropping friction far below dry contact.");
-    }
-    draw();
+  function change() {
+    // The load is in newtons for one meter of width here.
+    pad.set(load.value * 1e6 * pad.length, speedOf(speed.value), oil.value / 1000, wedge.value / 1e6, rough.value / 1e6);
+    if (first) pad.settle();
+    first = false;
+    // The curve does not depend on the speed, so it only changes with the other sliders.
+    const key = [load.value, oil.value, wedge.value, rough.value].join();
+    if (key !== known) curve = groups(pad.stribeck(...SPEEDS, 90), 4);
+    known = key;
   }
 
-  function draw() {
-    if (!data) return;
-    view.dirty = false;
+  function read() {
+    const [gap, ratio, byOil, byBumps, friction, sinks] = pad.state();
+    const pressures = pad.pressures();
+    state = { gap, ratio, friction, sinks, pressures, peak: Math.max(...pressures), regime: pad.regime(), part: byBumps / (byOil + byBumps) };
+    numbers.set({
+      regime: state.regime,
+      gap: microns(gap),
+      ratio: digits(ratio, 2),
+      peak: `${digits(state.peak / 1e6, 2)} N/mm²`,
+      bumps: `${(100 * state.part).toFixed(0)} %`,
+      friction: digits(friction, 2),
+    });
+    say(Math.abs(sinks) > 0.02 * gap
+      ? sinks > 0 ? "The load is larger than the push of the oil, so the pad sinks. The gap gets smaller, and that raises the pressure."
+        : "The oil pushes more than the load, so the pad rises until both are equal."
+      : wedge.value <= 0 ? "Without a gap that gets narrower, sliding makes no pressure. The pad has sunk down, and only the bumps carry it."
+        : state.regime === "Full film" ? "The oil carries the whole load, and nothing touches. All friction comes from shearing the oil, so it grows with the speed."
+          : state.regime === "Mixed" ? "The gap is only a few times as high as the bumps. The highest ones touch, and here friction changes the most."
+            : "The lower edge of the pad rubs on the runner. Slide faster, or take thicker oil, and it lifts off.");
+  }
+
+  function drawPad() {
     const c = view.context;
-    const w = view.width;
-    const ht = view.height;
     view.clear();
+    const { width, height } = view;
+    const narrow = width < 520;
+    const [left, right] = [narrow ? 24 : 70, width - (narrow ? 24 : 70)];
+    const ground = height - 46;
+    const gaps = pad.gaps();
+    const n = gaps.length;
+    const x = (i) => left + (i / (n - 1)) * (right - left);
+    const y = (h) => ground - TALL * h;
 
-    const narrow = w < 460;
-    const splitY = ht * 0.48;
-    const padL = narrow ? 38 : 52, padR = narrow ? 12 : 24;
-    const pw = w - padL - padR;
-
-    // Top panel: slider bearing wedge + pressure hill.
-    const topBase = splitY - 22;
-    const maxH = 95;
-    const maxP = Math.max(20, data.peak_kpa * 1.15);
-
-    c.fillStyle = colors.ink;
-    c.font = narrow ? "600 10.5px system-ui, sans-serif" : "600 11.5px system-ui, sans-serif";
-    c.fillText(narrow ? "Reynolds wedge & p(x)" : "1D Reynolds slider bearing: wedge & fluid pressure p(x)", padL, 18);
-
-    // Lower moving runner bar.
-    c.fillStyle = "#475569";
-    c.fillRect(padL, topBase, pw, 10);
-
-    // Oil film polygon.
-    c.beginPath();
-    data.xs.forEach((u, i) => {
-      const x = padL + u * pw;
-      const y = topBase - (data.heights_um[i] / maxH) * 58;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    });
-    c.lineTo(padL + pw, topBase);
-    c.lineTo(padL, topBase);
-    c.closePath();
-    c.fillStyle = "#38bdf866";
-    c.fill();
-    c.strokeStyle = "#0284c7";
+    // The runner, with marks that show its motion. They are slower than in truth when it runs fast.
+    c.fillStyle = mix(colors.shape, colors.stage, 0.35);
+    c.fillRect(0, ground, width, 22);
+    c.strokeStyle = colors.muted;
     c.lineWidth = 2;
+    c.beginPath();
+    for (let at = (way % 40) - 40; at < width + 40; at += 40) {
+      c.moveTo(at, ground + 20);
+      c.lineTo(at + 12, ground + 2);
+    }
     c.stroke();
 
-    // Tilted upper pad.
-    const yPad0 = topBase - (data.heights_um[0] / maxH) * 58;
-    const yPad1 = topBase - (data.heights_um[data.heights_um.length - 1] / maxH) * 58;
+    // Oil, darker where its pressure is higher.
+    const most = Math.max(state.peak, 1);
+    for (let i = 0; i + 1 < n; i++) {
+      c.beginPath();
+      c.moveTo(x(i), ground);
+      c.lineTo(x(i), y(gaps[i]));
+      c.lineTo(x(i + 1) + 0.6, y(gaps[i + 1]));
+      c.lineTo(x(i + 1) + 0.6, ground);
+      c.fillStyle = mix(colors.stage, colors.s2, 0.1 + 0.5 * ((state.pressures[i] + state.pressures[i + 1]) / 2 / most));
+      c.fill();
+    }
+
+    // How fast the oil moves at some places, from the runner to the pad.
+    const fastest = speedOf(speed.value);
+    const long = Math.min(70, 0.11 * (right - left));
+    for (const part of [0.08, 0.3, 0.52, 0.74]) {
+      const i = Math.round(part * (n - 1));
+      const tall = TALL * gaps[i];
+      if (tall < 14) continue;
+      const speeds = pad.oilSpeeds(i, LEVELS);
+      const at = (k) => [x(i) + (long * speeds[k]) / fastest, ground - (tall * k) / (LEVELS - 1)];
+      c.beginPath();
+      c.moveTo(x(i), ground);
+      for (let k = 0; k < LEVELS; k++) c.lineTo(...at(k));
+      c.closePath();
+      c.fillStyle = fade(colors.s1, 0.22);
+      c.fill();
+      c.beginPath();
+      for (let k = 0; k < LEVELS; k++) {
+        const [px, py] = at(k);
+        c.moveTo(x(i), py);
+        c.lineTo(px, py);
+      }
+      c.strokeStyle = colors.s1;
+      c.lineWidth = 1.5;
+      c.stroke();
+    }
+
+    // The pad.
+    const top = (i) => y(gaps[i]) - PAD;
     c.beginPath();
-    c.moveTo(padL, yPad0);
-    c.lineTo(padL + pw, yPad1);
-    c.lineTo(padL + pw, yPad1 - 12);
-    c.lineTo(padL, yPad0 - 12);
+    c.moveTo(x(0), y(gaps[0]));
+    c.lineTo(x(n - 1), y(gaps[n - 1]));
+    c.lineTo(x(n - 1), top(n - 1));
+    c.lineTo(x(0), top(0));
     c.closePath();
-    c.fillStyle = "#94a3b8";
+    c.fillStyle = mix(colors.shape, colors.stage, 0.1);
     c.fill();
-
-    // Pressure curve overlay.
-    c.beginPath();
-    data.xs.forEach((u, i) => {
-      const x = padL + u * pw;
-      const y = topBase - (data.pressures_kpa[i] / maxP) * (splitY - 56);
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    });
-    c.strokeStyle = "#ea580c";
-    c.lineWidth = 2.6;
+    c.strokeStyle = colors.muted;
+    c.lineWidth = 1.5;
     c.stroke();
 
-    // Divider line.
-    c.strokeStyle = colors.line;
-    c.lineWidth = 1;
+    // The pressure stands on the pad. Its area is the load that the oil carries.
+    const room = Math.max(30, Math.min(top(0), top(n - 1)) - 74);
+    const high = Math.min(room, 62 * (state.peak / 1e6));
+    const hill = (i) => top(i) - 5 - (high * state.pressures[i]) / most;
     c.beginPath();
-    c.moveTo(padL, splitY);
-    c.lineTo(w - padR, splitY);
-    c.stroke();
-
-    // Bottom panel: Stribeck curve.
-    const stTop = splitY + 30;
-    const stH = ht - stTop - 32;
-    c.fillStyle = colors.ink;
-    c.font = narrow ? "600 10.5px system-ui, sans-serif" : "600 11.5px system-ui, sans-serif";
-    c.fillText(narrow ? "Stribeck curve (mu vs Hersey)" : "Stribeck curve: friction mu vs Hersey number (log scale)", padL, splitY + 18);
-
-    const xH = (hVal) => {
-      const lg = Math.max(-9, Math.min(-4, Math.log10(Math.max(hVal, 1e-9))));
-      return padL + ((lg + 9) / 5) * pw;
-    };
-    const yMu = (mu) => stTop + (1 - Math.max(0, Math.min(0.22, mu)) / 0.22) * stH;
-
-    // Regime background bands.
-    c.fillStyle = "#ef444414";
-    c.fillRect(padL, stTop, pw * 0.28, stH);
-    c.fillStyle = "#f59e0b14";
-    c.fillRect(padL + pw * 0.28, stTop, pw * 0.26, stH);
-    c.fillStyle = "#0ea5e914";
-    c.fillRect(padL + pw * 0.54, stTop, pw * 0.46, stH);
-
-    c.strokeStyle = colors.line;
-    c.strokeRect(padL, stTop, pw, stH);
-
-    c.fillStyle = colors["ink-2"];
-    c.font = "10.5px system-ui, sans-serif";
-    c.fillText("Boundary", padL + 8, stTop + 14);
-    c.fillText("Mixed", padL + pw * 0.34, stTop + 14);
-    c.fillText("Hydrodynamic", padL + pw * 0.65, stTop + 14);
-
-    // Stribeck line.
+    for (let i = 0; i < n; i++) c.lineTo(x(i), hill(i));
+    for (let i = n - 1; i >= 0; i--) c.lineTo(x(i), top(i) - 5);
+    c.closePath();
+    c.fillStyle = fade(colors.s2, 0.28);
+    c.fill();
     c.beginPath();
-    data.stribeck.forEach((pt, i) => {
-      const x = xH(pt.h);
-      const y = yMu(pt.mu);
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    });
-    c.strokeStyle = "#2563eb";
+    for (let i = 0; i < n; i++) c.lineTo(x(i), hill(i));
+    c.strokeStyle = colors.s2;
     c.lineWidth = 2.5;
     c.stroke();
+    const peak = state.pressures.indexOf(state.peak);
+    if (state.peak > 1e4) label(c, x(peak), hill(peak) - 9, `${digits(state.peak / 1e6, 2)} N/mm²`, { color: colors.s2, align: "center" });
 
-    // Live operating marker matched to the bearing's film ratio Lambda so it always matches the active regime band.
-    const pts = data.stribeck;
-    let markerPt = pts[0];
-    if (data.lambda >= pts[pts.length - 1].lam) {
-      markerPt = pts[pts.length - 1];
-    } else {
-      for (let i = 0; i < pts.length - 1; i++) {
-        if (data.lambda >= pts[i].lam && data.lambda <= pts[i + 1].lam) {
-          const t = (data.lambda - pts[i].lam) / Math.max(1e-9, pts[i + 1].lam - pts[i].lam);
-          markerPt = {
-            h: 10 ** (Math.log10(pts[i].h) + t * (Math.log10(pts[i + 1].h) - Math.log10(pts[i].h))),
-            mu: pts[i].mu + t * (pts[i + 1].mu - pts[i].mu),
-          };
-          break;
-        }
-      }
-    }
-    const mx = xH(markerPt.h);
-    const my = yMu(markerPt.mu);
+    // The load.
+    const middle = (left + right) / 2;
+    const tip = hill(Math.round((n - 1) / 2)) - (peak ? 26 : 8);
+    const size = 14 + 9 * load.value;
+    const from = Math.max(16, tip - size);
     c.beginPath();
-    c.arc(mx, my, 6, 0, Math.PI * 2);
-    c.fillStyle = "#ea580c";
-    c.fill();
-    c.strokeStyle = colors.stage;
-    c.lineWidth = 2;
+    c.moveTo(middle, from);
+    c.lineTo(middle, tip - 8);
+    c.strokeStyle = colors.low;
+    c.lineWidth = 4;
     c.stroke();
+    c.beginPath();
+    c.moveTo(middle, tip);
+    c.lineTo(middle - 8, tip - 11);
+    c.lineTo(middle + 8, tip - 11);
+    c.fillStyle = colors.low;
+    c.fill();
+    label(c, middle + 12, Math.max(from + 6, 22), "load", { color: colors.low });
 
-    c.fillStyle = colors["ink-2"];
-    c.textAlign = "center";
-    c.fillText("Hersey number (eta * U / p)", padL + pw * 0.5, ht - 8);
-    c.textAlign = "right";
-    c.fillText("0.22", padL - 6, stTop + 8);
-    c.fillText("0.00", padL - 6, stTop + stH);
-    c.textAlign = "left";
+    // The scale of the gap.
+    const scale = TALL * 5e-5;
+    c.beginPath();
+    c.moveTo(right + 10, ground);
+    c.lineTo(right + 10, ground - scale);
+    c.strokeStyle = colors.ink;
+    c.lineWidth = 1.5;
+    c.stroke();
+    label(c, narrow ? right + 6 : right + 16, ground - scale / 2 + 4, "50 µm", { light: true, align: narrow ? "right" : "left" });
+    label(c, narrow ? 10 : left - 58, ground + 39, "The runner moves this way →", { light: true, color: colors.muted });
+    if (!narrow) label(c, right + 58, ground + 39, `Time runs ${HURRY} times faster`, { light: true, color: colors.muted, align: "right" });
+    magnifier(c, narrow ? 62 : 86, narrow ? 54 : 68, narrow ? 40 : 54);
   }
 
-  update();
-  return { redraw: draw, frame() { if (view.dirty) draw(); } };
+  /** A look at the smallest gap, in a scale where the bumps are visible. */
+  function magnifier(c, cx, cy, radius) {
+    const pixel = radius / 7; // for one roughness
+    const half = Math.min(radius * 0.72, (pixel * state.ratio) / 2);
+    const surface = (seed, shift) => (px) => 0.7 * pixel * bumps((px + shift) / 11, seed);
+    const shift = way * 0.7;
+    const [upper, lower] = [surface(1, 0), surface(4, -shift)];
+    c.save();
+    c.beginPath();
+    c.arc(cx, cy, radius, 0, 7);
+    c.fillStyle = mix(colors.stage, colors.s2, 0.14);
+    c.fill();
+    c.clip();
+    for (const [side, bump, color] of [[-1, upper, mix(colors.shape, colors.stage, 0.1)], [1, lower, mix(colors.shape, colors.stage, 0.35)]]) {
+      c.beginPath();
+      c.moveTo(cx - radius, cy + side * 2 * radius);
+      for (let px = -radius; px <= radius; px += 2) c.lineTo(cx + px, cy + side * half + bump(px));
+      c.lineTo(cx + radius, cy + side * 2 * radius);
+      c.closePath();
+      c.fillStyle = color;
+      c.fill();
+      c.strokeStyle = colors.ink;
+      c.lineWidth = 1.2;
+      c.stroke();
+    }
+    c.restore();
+    c.beginPath();
+    c.arc(cx, cy, radius, 0, 7);
+    c.strokeStyle = colors.muted;
+    c.lineWidth = 2;
+    c.stroke();
+    label(c, cx, cy + radius + 15, "The smallest gap", { light: true, align: "center", color: colors.muted });
+  }
+
+  function drawCurve() {
+    plot.clear();
+    const [low, high] = [-4.2, -0.6];
+    axes = new Plot(plot, { x: SPEEDS, y: [low, high], log: true, box: [56, 40, -16, -38] });
+    // The bands follow the gap divided by the roughness: 1 and 3 are their borders.
+    const border = (ratio) => {
+      const i = curve.findIndex((p) => p[2] >= ratio);
+      if (i <= 0) return i === 0 ? SPEEDS[0] : SPEEDS[1];
+      const [a, b] = [curve[i - 1], curve[i]];
+      return a[0] * (b[0] / a[0]) ** ((ratio - a[2]) / (b[2] - a[2]));
+    };
+    const ends = [SPEEDS[0], border(1), border(3), SPEEDS[1]];
+    BANDS.forEach(([name, color], i) => {
+      axes.bar(ends[i], ends[i + 1], low, high, fade(colors[color], 0.1));
+      const wide = axes.px(ends[i + 1]) - axes.px(ends[i]);
+      if (wide > 62) axes.label((axes.px(ends[i]) + axes.px(ends[i + 1])) / 2, axes.top + 16, name, { align: "center", light: true, color: colors.muted });
+    });
+    axes.axes({
+      x: "Speed in m/s", y: "Friction coefficient",
+      xs: [0.0001, 0.001, 0.01, 0.1, 1, 10], formatX: String, ys: [-4, -3, -2, -1], formatY: (v) => String(10 ** v),
+    });
+    axes.clip(() => {
+      axes.line(curve.map((p) => [p[0], Math.log10(p[1])]), colors.s3, 2.5);
+      const here = [speedOf(speed.value), Math.log10(Math.max(state.friction, 1e-9))];
+      axes.stroke([[axes.px(here[0]), axes.top], [axes.px(here[0]), axes.bottom]], fade(colors.muted, 0.7), 1, [4, 4]);
+      axes.dot(here, 7, colors.s2);
+    });
+  }
+
+  draggable(plot, () => axes ? [axes.handle([speedOf(speed.value), Math.log10(state.friction)], (v) => {
+    speed.value = Math.log10(Math.min(SPEEDS[1], Math.max(SPEEDS[0], v)));
+    change();
+  }, 60)] : []);
+
+  change();
+  read();
+  return {
+    redraw() {
+      drawPad();
+      drawCurve();
+    },
+    frame(dt) {
+      pad.step(HURRY * dt);
+      way += dt * 60 * speedOf(speed.value) ** 0.4;
+      read();
+      drawPad();
+      drawCurve();
+    },
+  };
 }

@@ -36,11 +36,16 @@ fn primitive_3d_aabb(p: &Primitive3D) -> Aabb {
         Primitive3D::Triangle => Aabb::new([-0.5, -0.5, 0.0], [0.5, 0.5, 0.0]),
         Primitive3D::Cube => Aabb::new([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]),
         Primitive3D::Tetrahedron => {
-            let s = 0.5_f32;
-            let t = 1.0_f32 / (2.0_f32).sqrt();
-            let h = s * (2.0_f32).sqrt();
-            Aabb::new([-s * t, -s, 0.0], [s * t, s, h])
+            let (radius, height) = (1.0 / 3.0_f32.sqrt(), (2.0_f32 / 3.0).sqrt());
+            Aabb::new(
+                [-0.5, -0.25 * height, -0.5 * radius],
+                [0.5, 0.75 * height, radius],
+            )
         }
+        Primitive3D::Torus => Aabb::new([-0.5, -0.15, -0.5], [0.5, 0.15, 0.5]),
+        Primitive3D::RoundedCube => Aabb::new([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]),
+        Primitive3D::Vase => Aabb::new([-0.33, -0.5, -0.33], [0.33, 0.5, 0.33]),
+        Primitive3D::Pawn => Aabb::new([-0.322, -0.5, -0.322], [0.322, 0.5, 0.322]),
         Primitive3D::Cylinder => Aabb::new([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]),
         Primitive3D::Sphere => Aabb::new([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]),
         Primitive3D::Cone => Aabb::new([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]),

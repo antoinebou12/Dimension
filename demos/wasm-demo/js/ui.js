@@ -1,4 +1,6 @@
-// Controls and readouts. Every control has a visible label and works with the keyboard.
+// Controls and readouts. Every control has a label and works with the keyboard.
+
+import { icon } from "./icons.js";
 
 let counter = 0;
 const id = () => `c${++counter}`;
@@ -109,12 +111,17 @@ export function player(root, { label, onChange, interval = 0.7 }) {
   const shown = h("output", { for: key });
   const state = { step: 0, max: 0, playing: false, wait: 0 };
   let fresh = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const play = h("button", { type: "button", class: "play", onclick: () => toggle() }, "Play");
+  const button = (name, words, onclick, look = "") => h("button", { type: "button", class: look, title: words, "aria-label": words, onclick }, icon(name));
+  const play = button("play", "Play", () => toggle(), "play");
   const show = () => {
     slider.max = state.max;
     slider.value = state.step;
     shown.textContent = `${state.step} of ${state.max}`;
-    play.textContent = state.playing ? "Pause" : "Play";
+    const words = state.playing ? "Pause" : "Play";
+    if (play.title === words) return;
+    play.title = words;
+    play.setAttribute("aria-label", words);
+    play.replaceChildren(icon(words.toLowerCase()));
   };
   const go = (step) => {
     state.step = Math.max(0, Math.min(state.max, step));
@@ -134,9 +141,9 @@ export function player(root, { label, onChange, interval = 0.7 }) {
   slider.addEventListener("input", () => manual(Number(slider.value)));
   root.append(
     h("div", { class: "player" },
-      h("button", { type: "button", onclick: () => manual(state.step - 1) }, "Back"),
+      button("back", "Back", () => manual(state.step - 1)),
       play,
-      h("button", { type: "button", onclick: () => manual(state.step + 1) }, "Next"),
+      button("next", "Next", () => manual(state.step + 1)),
       h("label", { for: key }, label, " ", shown),
       slider),
   );

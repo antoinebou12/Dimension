@@ -6,7 +6,7 @@ use wasm_bindgen::prelude::*;
 
 /// Reads Young's modulus, Poisson's ratio, the density, the thickness, the yield stress and the
 /// hardening.
-fn material(numbers: &[f64]) -> Result<Material, String> {
+pub(super) fn material(numbers: &[f64]) -> Result<Material, String> {
     let &[young, poisson, density, thickness, yield_stress, hardening] = numbers else {
         return Err("a material has six numbers".into());
     };

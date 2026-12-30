@@ -16,31 +16,48 @@
   <p class="subtitle"><span id="about">Add shapes, move them, turn them.</span> <a id="back" href="../index.html#scenes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="controls" data-only="default">
-      <div class="control">
-        <label for="shape">Shape</label>
-        <select id="shape">
-          <option value="cube">Cube</option>
-          <option value="sphere">Ball</option>
-          <option value="cylinder">Cylinder</option>
-          <option value="cone">Cone</option>
-          <option value="capsule">Capsule</option>
-          <option value="tetrahedron">Tetrahedron</option>
-          <option value="line">Line</option>
-          <option value="bezier">Bézier curve</option>
-          <option value="hermite">Hermite curve</option>
-          <option value="bspline">B-spline</option>
-        </select>
+    <div class="toolbar" data-only="default">
+      <div class="tools" id="add" role="group" aria-label="Add a shape">
+        <button type="button" value="cube" data-tool="box">Cube</button>
+        <button type="button" value="sphere" data-tool="sphere">Ball</button>
+        <button type="button" value="cylinder" data-tool="cylinder">Cylinder</button>
+        <button type="button" value="cone" data-tool="cone">Cone</button>
+        <button type="button" value="capsule" data-tool="capsule">Capsule</button>
+        <button type="button" value="tetrahedron" data-tool="tetrahedron">Tetrahedron</button>
+        <button type="button" value="ring" data-tool="ring">Ring</button>
+        <button type="button" value="roundedcube" data-tool="rounded">Rounded cube</button>
+        <button type="button" value="vase" data-tool="vase">Vase</button>
+        <button type="button" value="pawn" data-tool="pawn">Pawn</button>
+        <button type="button" value="line" data-tool="line">Line</button>
+        <button type="button" value="bezier" data-tool="bezier">Bézier curve</button>
+        <button type="button" value="hermite" data-tool="hermite">Hermite curve</button>
+        <button type="button" value="bspline" data-tool="spline">B-spline</button>
       </div>
-      <button type="button" id="add">Add it</button>
-      <button type="button" id="remove">Remove the selected one</button>
-      <div class="control">
-        <span>Handles</span>
-        <div class="example-selector" id="handles" role="group" aria-label="What the handles do">
-          <button type="button" value="translate">Move</button>
-          <button type="button" value="rotate">Turn</button>
-          <button type="button" value="scale">Resize</button>
-        </div>
+      <div class="tools end" id="handles" role="group" aria-label="What the handles do">
+        <button type="button" value="translate" data-tool="move">Move</button>
+        <button type="button" value="rotate" data-tool="turn">Turn</button>
+        <button type="button" value="scale" data-tool="resize">Resize</button>
+      </div>
+      <div class="tools">
+        <button type="button" id="remove" data-tool="trash">Remove the selected one</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="tools" data-places="./photos/" role="group" aria-label="Place around the scene">
+        <button type="button" value="hills" data-tool="hills">Hills at noon</button>
+        <button type="button" value="venice" data-tool="sunset">Venice in the evening</button>
+        <button type="button" value="studio" data-tool="lamp">Photo studio</button>
+        <button type="button" value="own" data-tool="folder">Your own 360° photo (.hdr)</button>
+      </div>
+      <div class="tools end" data-choice="set_view_mode" role="group" aria-label="How the shapes are drawn">
+        <button type="button" value="solid" data-tool="box">Surfaces</button>
+        <button type="button" value="phong" data-tool="shine">Highlights after Phong</button>
+        <button type="button" value="triangles" data-tool="triangles">Triangles</button>
+        <button type="button" value="points" data-tool="corners">Corners</button>
+        <button type="button" value="normals" data-tool="directions">Directions as colors</button>
+      </div>
+      <div class="tools">
+        <button type="button" data-call="reset_view" data-tool="home">Reset the view</button>
       </div>
     </div>
     <canvas id="canvas" class="stage" width="800" height="600" aria-label="3D view of the scene"></canvas>
@@ -53,6 +70,25 @@
       <div><dt>Things in the scene</dt><dd data-stat="count">–</dd></div>
       <div><dt>Frames per second</dt><dd data-stat="fps">–</dd></div>
     </dl>
+    <details class="panel" id="camera">
+      <summary>Exposure</summary>
+      <div class="controls">
+        <div class="control">
+          <label for="exposure">Darker or brighter</label>
+          <input type="range" id="exposure" data-number="set_exposure" min="-4" max="4" step="0.1" value="0">
+        </div>
+        <div class="control">
+          <label for="curve">From light to screen</label>
+          <select id="curve" data-choice="set_tone_curve">
+            <option value="aces">ACES, like film</option>
+            <option value="agx">AgX, soft colors</option>
+            <option value="neutral">Neutral, true colors</option>
+            <option value="reinhard">Reinhard</option>
+            <option value="linear">None, bright parts turn white</option>
+          </select>
+        </div>
+      </div>
+    </details>
     <details class="panel" id="numbers" data-only="default">
       <summary>Exact numbers and material</summary>
       <div class="fields" id="fields"></div>

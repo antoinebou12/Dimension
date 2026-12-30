@@ -1,0 +1,128 @@
+//! Textures with the size of the picture. The ones that not every picture needs are made on demand
+//! and stay until the size changes.
+
+use wgpu::TextureUsages;
+
+use super::gpu::{Gpu, Shape, Texture, DEPTH, HDR, PICTURE};
+use super::pipelines::COVERAGE;
+
+/// A target that may have several samples per pixel, and the texture with their mean.
+pub(super) struct Smooth {
+    samples: Option<Texture>,
+    pub mean: Texture,
+}
+
+impl Smooth {
+    fn new(gpu: &Gpu, label: &str, size: [u32; 2], format: wgpu::TextureFormat, n: u32) -> Self {
+        let [width, height] = size;
+        Self {
+            samples: (n > 1).then(|| gpu.texture(label, &Shape::samples(width, height, format, n))),
+            mean: gpu.texture(label, &Shape::target(width, height, format)),
+        }
+    }
+
+    pub fn attach(&self) -> wgpu::RenderPassColorAttachment<'_> {
+        let clear = wgpu::Color::TRANSPARENT;
+        match &self.samples {
+            Some(samples) => super::passes::color(&samples.view, Some(&self.mean.view), clear),
+            None => super::passes::color(&self.mean.view, None, clear),
+        }
+    }
+}
+
+pub(super) struct Geometry {
+    pub map: Texture,
+    pub depth: Texture,
+}
+
+pub(super) struct Glow {
+    pub map: Texture,
+    pub levels: Vec<wgpu::TextureView>,
+}
+
+pub(super) struct Targets {
+    pub size: [u32; 2],
+    pub samples: u32,
+    pub light: Smooth,
+    pub coverage: Smooth,
+    pub depth: Texture,
+    pub overlay: Smooth,
+    pub picture: Texture,
+    /// The picture before its borders are smoothed.
+    pub sharp: Option<Texture>,
+    pub geometry: Option<Geometry>,
+    /// Two, because the blur goes back and forth.
+    pub occlusion: Option<[Texture; 2]>,
+    pub glow: Option<Glow>,
+    pub mask: Option<Smooth>,
+}
+
+/// What a picture needs besides the targets that all pictures need.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Extras {
+    pub sharp: bool,
+    pub geometry: bool,
+    pub occlusion: bool,
+    pub glow: bool,
+    pub mask: bool,
+}
+
+impl Targets {
+    pub fn new(gpu: &Gpu, size: [u32; 2], samples: u32) -> Self {
+        let [width, height] = size;
+        Self {
+            size,
+            samples,
+            light: Smooth::new(gpu, "light", size, HDR, samples),
+            coverage: Smooth::new(gpu, "coverage", size, COVERAGE, samples),
+            depth: gpu.texture("depth", &Shape::samples(width, height, DEPTH, samples)),
+            overlay: Smooth::new(gpu, "overlay", size, PICTURE, samples),
+            picture: gpu.texture(
+                "picture",
+                &Shape::target(width, height, PICTURE).with_usage(TextureUsages::COPY_SRC),
+            ),
+            sharp: None,
+            geometry: None,
+            occlusion: None,
+            glow: None,
+            mask: None,
+        }
+    }
+
+    /// Makes what is missing. Returns whether something is new.
+    pub fn provide(&mut self, gpu: &Gpu, extras: Extras) -> bool {
+        let [width, height] = self.size;
+        let mut new = false;
+        if extras.sharp && self.sharp.is_none() {
+            self.sharp = Some(gpu.texture("sharp", &Shape::target(width, height, PICTURE)));
+            new = true;
+        }
+        if extras.geometry && self.geometry.is_none() {
+            self.geometry = Some(Geometry {
+                map: gpu.texture("geometry", &Shape::target(width, height, HDR)),
+                depth: gpu.texture("geometry depth", &Shape::samples(width, height, DEPTH, 1)),
+            });
+            new = true;
+        }
+        if extras.occlusion && self.occlusion.is_none() {
+            let shape = || Shape::target(width.div_ceil(2), height.div_ceil(2), COVERAGE);
+            self.occlusion = Some([(); 2].map(|()| gpu.texture("occlusion", &shape())));
+            new = true;
+        }
+        if extras.glow && self.glow.is_none() {
+            let count = (width.min(height).max(8).ilog2() - 2).min(6);
+            let map = gpu.texture(
+                "glow",
+                &Shape::target((width / 2).max(1), (height / 2).max(1), HDR).with_levels(count),
+            );
+            let levels = (0..count).map(|level| map.level(level, 0)).collect();
+            self.glow = Some(Glow { map, levels });
+            new = true;
+        }
+        if extras.mask && self.mask.is_none() {
+            self.mask = Some(Smooth::new(gpu, "mask", self.size, PICTURE, self.samples));
+            new = true;
+        }
+        new
+    }
+}

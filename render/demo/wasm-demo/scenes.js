@@ -14,8 +14,8 @@ const SCENES = {
   allshapes: {
     name: "All shapes",
     about: "Everything that the renderer can draw.",
-    legend: [["#408cff", "Cube"], ["#ff8c33", "Tetrahedron"], ["#33bf8c", "Cylinder"], ["#f26680", "Ball"], ["#a680f2", "Cone"], ["#f2cc4d", "Capsule"], ["#dae0e7", "Lines and curves"]],
-    how: "Each shape is a list of triangles. The brightness of a triangle depends on the angle between its surface and the light, which comes from the top right of the viewer. The renderer finds that surface direction from the picture itself, so the shapes need no extra data.",
+    legend: [["#408cff", "Cubes"], ["#ff8c33", "Tetrahedron and ring"], ["#33bf8c", "Cylinder and vase"], ["#f26680", "Ball and pawn"], ["#a680f2", "Cone and square"], ["#f2cc4d", "Capsule and triangle"], ["#dae0e7", "Curves"]],
+    how: "Each shape is a list of triangles, and each corner knows the direction of the surface. The light comes from a photo of all directions: its average gives the soft light, its sharp parts give the reflections, and its sun throws the shadows. The stones of the floor are flat. For each pixel, the graphics card follows the view through a picture of heights until it meets a stone. That is called parallax mapping.",
   },
   curves: {
     name: "Curves",
@@ -107,7 +107,10 @@ if (demo) {
     return id === none || id === 0 ? null : id;
   };
   const markHandles = connectChoice(at("handles"), (mode) => demo.set_gizmo_mode(mode));
-  at("add").addEventListener("click", () => demo.add_entity(at("shape").value));
+  at("add").addEventListener("click", ({ target }) => {
+    const button = target.closest("button");
+    if (button) demo.add_entity(button.value);
+  });
   at("remove").addEventListener("click", () => demo.remove_selected_entity());
   at("material").addEventListener("change", () => {
     if (selected() !== null) demo.set_entity_material(selected(), at("material").value);
@@ -123,8 +126,8 @@ if (demo) {
     const id = selected();
     markHandles(demo.get_gizmo_mode());
     at("remove").disabled = id === null;
+    showFields();
     if (at("numbers").open) {
-      showFields();
       const names = demo.get_material_names().split("\n").filter(Boolean);
       if (at("material").length !== names.length + 1) {
         at("material").replaceChildren(new Option("Its own color", ""), ...names.map((name) => new Option(name, name)));

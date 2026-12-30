@@ -126,7 +126,7 @@ fn pick_arrows(
     for (axis, aabb) in boxes {
         if let Some(t) = ray_aabb(origin_local, dir_local, &aabb) {
             if t > 1e-5 {
-                let is_better = best_t.map_or(true, |b| t < b);
+                let is_better = best_t.is_none_or(|b| t < b);
                 if is_better {
                     best_t = Some(t);
                     best_axis = Some(axis);
@@ -166,7 +166,7 @@ fn pick_rings(
             let sphere = Sphere { center, radius: r };
             if let Some(t) = ray_sphere(origin_local, dir_local, &sphere) {
                 if t > 1e-5 {
-                    let is_better = best_t.map_or(true, |b| t < b);
+                    let is_better = best_t.is_none_or(|b| t < b);
                     if is_better {
                         best_t = Some(t);
                         best_axis = Some(axis);

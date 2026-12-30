@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Suction cups</title>
+  <meta name="description" content="A suction cup in 3D and in 2D: the pressure of the air that holds it, the leak below its rim, and how it opens from one side.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Suction cups</h1>
+  <p class="subtitle">What holds a suction cup on the wall, and why does it fall off at night? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">1</span> It opens from one side</h2>
+    <p>Somebody pulls at this cup under an angle, while a little air leaks in below the rim. The ring on the plate shows how hard the rim presses. It presses hard on the side of the pull, and only a little on the other one. With more air below the cup, the push gets weaker all around. At some moment, the far side lifts, and then it goes fast.</p>
+    <p>A leak takes minutes or days, and the end only a few milliseconds. So the clock of the picture changes its speed, and the line below it says how fast it runs. The plot shows how strong the cup still is. It opens where this curve meets your pull.</p>
+    <div class="demo" data-demo="suction-cup-3d"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A cut through it</div>
+    <h2><span class="badge">2</span> The air pushes, the cup does not pull</h2>
+    <p>Most of the air below the cup was pressed out. The few blue dots that are left push weakly from below, and the full air outside pushes from above. The difference is all that holds the cup. Pull harder, and the dome rises. Then the same few dots have more room, and their pressure falls even more.</p>
+    <p>Drag the end of the arrow, or the dot in the plot. A pull to the side is a lever that turns the cup over. The plot shows for each angle how much the cup takes until a side opens, or until it slides.</p>
+    <div class="demo" data-demo="suction-cup"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> From the pull to the rim</h2>
+    <p>The program knows the pull and how much air is below the cup. Everything else follows in this order, for each picture:</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>split the pull: away from the plate, and along it</code><span></span></li>
+      <li style="--in: 0"><code>find the height of the dome where all forces are in balance</code><span>pull, rubber and air. This is a quadratic equation</span></li>
+      <li style="--in: 0"><code>pressure below = air / volume of the dome</code><span>the law of Boyle</span></li>
+      <li style="--in: 0"><code>push of the rim = (outside − below) · area − pull away</code><span>if this is zero, the cup is off</span></li>
+      <li style="--in: 0"><code>tilt = pull along the plate · height of the handle</code><span>the lever</span></li>
+      <li style="--in: 0"><code>spread both along the rim: steady + tilting · cos(angle)</code><span>more push on the side of the pull</span></li>
+      <li style="--in: 0"><code><b>if</b> the push gets below zero somewhere</code><span>a rim can not pull</span></li>
+      <li style="--in: 1"><code>this part lifts. Find the arc that still carries all</code><span>by halving, 50 times</span></li>
+      <li style="--in: 0"><code>add up the air that comes in through the gap</code><span>much more where the rim has lifted</span></li>
+      <li style="--in: 0"><code>more air for the next step</code><span>and all of it again</span></li>
+    </ol>
+
+    <div class="formulas explained">
+      <div class="formula"><var>F</var> ≤ (<var>p</var><sub>0</sub> − <var>p</var>) <var>A</var></div><div>the strongest pull straight away from the plate. The air outside has <var>p</var><sub>0</sub> = 101 325 Pa, which is 10 N on each square centimeter. No cup can hold more than that, even with a perfect vacuum</div>
+      <div class="formula"><var>p V</var> = <var>n</var></div><div>pressure times volume stays the same as long as no air comes in</div>
+      <div class="formula"><var>F</var> cos <var>θ</var> + <var>K</var> (<var>x</var><sub>0</sub> − <var>x</var>) = ½ <var>A</var> (<var>p</var><sub>0</sub> − <var>p</var>)</div><div>the balance of the dome with the height <var>x</var> and the stiffness <var>K</var>. The rim carries the other half of the push of the air</div>
+      <div class="formula"><var>F</var> (cos <var>θ</var> + 2 <var>H</var>/<var>R</var> sin <var>θ</var>) = (<var>p</var><sub>0</sub> − <var>p</var>) <var>A</var></div><div>the pull under the angle <var>θ</var> at which one side opens. A handle at the height <var>H</var> is a lever, so a flat hook holds better than a long one</div>
+      <div class="formula">d<var>n</var>/d<var>t</var> = <var>L g</var>³ (<var>p</var><sub>0</sub>² − <var>p</var>²) / (24 <var>η w</var>)</div><div>the leak through a rim with the length <var>L</var>, the width <var>w</var> and the gap <var>g</var>. The gap counts with its third power. So on a surface that is twice as rough, the cup falls eight times as early</div>
+    </div>
+
+    <h3>Checked against known results</h3>
+    <p>The tests add up the push along the rim and get back the force and the lever of the pull, also when a side is open. The cup comes off when the pull is the pressure times the area. Air below it keeps the law of Boyle. Half of the gap makes it hold eight times as long.</p>
+
+    <h3>What is left out</h3>
+    <p>In 3D, the dome is drawn 2.5 times as high as it is, and the opening below the rim 5 times, because both are hard to see otherwise. The gap below the rim stays the same, while a real rim that presses harder closes it better. Soft rubber also creeps, and a bit of water in the gap stops the air for a long time. How fast the cup slides and flies away is only made for the picture. The stiffness of the dome is a guess for soft rubber: half of the pressure of the air presses it flat.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::suction_cup</code> with <code>Cup</code> and <code>Pull</code>, <code>SuctionCup</code> for the balance and the leak, and <code>Rim</code> for the push along the rim. The page about <a href="../adhesion/">adhesion</a> shows what holds a tape, which needs no air.</p>
+    <ul class="sources">
+      <li><a href="https://en.wikipedia.org/wiki/Boyle%27s_law">Boyle's law</a> on Wikipedia, with the measurements from 1662</li>
+      <li>B. J. Hamrock, S. R. Schmid and B. O. Jacobson, <a href="https://doi.org/10.1201/9780203021187">Fundamentals of Fluid Film Lubrication</a>, 2004, for the flow of a gas through a thin gap</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -16,10 +16,24 @@
   <p class="subtitle">Two arms, each with its own target and solver. <a href="../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="controls">
-      <button type="button" data-call="randomize_target">Move the targets</button>
-      <button type="button" data-call="set_target_to_ee">Target to the hand</button>
-      <button type="button" data-call="reset_scene" id="reset-scene">Start again</button>
+    <div class="toolbar">
+      <div class="tools">
+        <button type="button" data-call="randomize_target" data-tool="dice">Move the targets</button>
+        <button type="button" data-toggle="set_auto_target" data-tool="play">Keep moving the targets</button>
+        <button type="button" data-call="set_target_to_ee" data-tool="target">Target to the hand</button>
+      </div>
+      <div class="tools">
+        <button type="button" data-toggle="show_joint_limits" data-tool="limits">Show how far the joints can turn</button>
+      </div>
+      <div class="tools end" data-places="../render/photos/" role="group" aria-label="Place around the scene">
+        <button type="button" value="hills" data-tool="hills">Hills at noon</button>
+        <button type="button" value="venice" data-tool="sunset">Venice in the evening</button>
+        <button type="button" value="studio" data-tool="lamp">Photo studio</button>
+        <button type="button" value="own" data-tool="folder">Your own 360° photo (.hdr)</button>
+      </div>
+      <div class="tools">
+        <button type="button" data-call="reset_scene" id="reset-scene" data-tool="again">Start again</button>
+      </div>
     </div>
     <canvas id="canvas" class="stage" width="800" height="600" aria-label="3D view of two robot arms"></canvas>
     <div id="error" class="failure" role="alert">

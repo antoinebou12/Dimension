@@ -139,9 +139,9 @@ impl OgcScene {
         self.threads.check();
     }
 
-    #[wasm_bindgen(getter)]
-    pub fn crossings(&self) -> usize {
-        self.threads.crossings()
+    /// An x and a y for each place where two threads cross.
+    pub fn crossings(&self) -> Vec<f64> {
+        self.threads.crossings().as_flattened().to_vec()
     }
 
     #[wasm_bindgen(getter, js_name = smallestGap)]

@@ -1,135 +1,136 @@
-// Audio wavelet analysis: Morlet time-frequency scalogram + Haar DWT denoising + Web Audio playback.
+// A noisy sound, cleaned with wavelets and with a low-pass filter, to see and to hear.
 
-import { View, colors } from "../view.js";
-import { caption, choice, controls, h, readouts, stage } from "../ui.js";
+import { iconButton } from "../icons.js";
+import { write } from "../language.js";
+import { Plot } from "../plot.js";
+import { play } from "../speaker.js";
+import { caption, choice, controls, digits, h, legend, readouts, stage } from "../ui.js";
+import { View, colors, mix } from "../view.js";
 
-const PRESETS = [
-  ["rock-riff", "Rock riff"],
-  ["kick-hat", "Kick & hat"],
-  ["chirp", "Chirp"],
-  ["chord", "Chord"],
-];
+const POWER = 15;
+/** Good numbers of levels. Low tones should stay in the rough part. */
+const LEVELS = { clicks: 6, melody: 3, both: 3, crackles: 2 };
+const NAMES = { clean: "Without noise", noisy: "With noise", wavelets: "Wavelets", filter: "Low-pass filter" };
+const TONES = { clean: "muted", noisy: "s2", wavelets: "s1", filter: "s3" };
+const decibels = (x) => (Number.isFinite(x) ? `${x.toFixed(1).replace("-", "−")} dB` : "–");
 
-function playSamples(samples) {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC || !samples.length) return;
-  const ctx = new AC();
-  // Repeat the short 256-sample cycle smoothly so the rock riff / tone is audible.
-  const rate = 8000;
-  const total = rate * 0.9;
-  const buf = ctx.createBuffer(1, total, rate);
-  const out = buf.getChannelData(0);
-  const step = samples.length / 256;
-  for (let i = 0; i < total; i++) {
-    const idx = Math.floor((i * 0.055 * step) % samples.length);
-    out[i] = samples[idx] * 0.45;
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  src.connect(ctx.destination);
-  src.start();
-}
-
-export function mount(root, { soundWaveletJson }) {
-  const pick = choice(root, "Audio preset", PRESETS, "rock-riff", () => update());
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
-
-  const canvas = stage(
-    left,
-    "Top: noisy vs wavelet-denoised waveform. Bottom: Morlet continuous wavelet time-frequency scalogram.",
-    "wide",
-  );
-  canvas.style.minHeight = "260px";
-  const say = caption(right);
-  const stats = readouts(right, {
-    snrIn: "Noisy SNR",
-    snrOut: "Denoised SNR",
-    gain: "SNR gain",
-  });
-  const bar = controls(right);
-  const noise = bar.slider("Noise hiss", { min: 0, max: 35, step: 2, value: 18, format: (v) => (v / 100).toFixed(2) }, () => update());
-  const limit = bar.slider("Haar threshold", { min: 0, max: 45, step: 2, value: 16, format: (v) => (v / 100).toFixed(2) }, () => update());
-  bar.button("Listen noisy", () => data && playSamples(data.noisy));
-  bar.button("Listen denoised", () => data && playSamples(data.denoised));
-
+export function mount(root, { SoundCleaner, soundScalogram }) {
+  const sound = choice(root, "Sound", [["clicks", "Clicks"], ["melody", "Melody"], ["both", "Both"]], "clicks", () => load());
+  const noise = choice(root, "Noise", [["hiss", "Hiss"], ["crackles", "Crackles"]], "hiss", () => load());
+  const split = h("div", { class: "main-side" });
+  root.append(split);
+  const [left, right] = [h("div"), h("div")];
+  split.append(left, right);
+  const canvas = stage(left, "The wave of the chosen sound, and below it its scalogram: a row for each level, with a strong color where the details are large", "tall");
   const view = new View(canvas, { flat: true });
-  let data = null;
+  const zoom = new View(stage(right, "One moment of the sound, enlarged, before and after cleaning", "low"), { flat: true });
+  legend(right, Object.entries(NAMES).map(([key, name]) => [TONES[key], name]));
+  const shown = choice(right, "Sound in the picture", Object.entries(NAMES), "noisy", () => show());
+  iconButton(controls(right), "listen", "Listen", () => play(sounds[shown.value], tool.rate));
+  const say = caption(root);
+  const bar = controls(root);
+  const wavelet = bar.select("Wavelet", [["daubechies", "Daubechies 4"], ["haar", "Haar"]], "daubechies", () => clean());
+  const shrink = bar.select("Rule", [["hard", "Hard"], ["soft", "Soft"]], "hard", () => clean());
+  const levels = bar.slider("Levels", { min: 1, max: 8, value: LEVELS.clicks }, () => clean());
+  const limit = bar.slider("Limit", { min: 0, max: 0.6, step: 0.005, value: 0.2, format: (v) => v.toFixed(3) }, () => ((auto.checked = false), clean()));
+  const auto = bar.toggle("Find the limit", true, () => clean());
+  const corner = bar.slider("Corner of the filter", { min: 200, max: 7000, step: 100, value: 1000, format: (v) => `${v} Hz` }, () => clean());
+  const numbers = readouts(root, { before: "Before", after: "Wavelets", filter: "Low-pass filter", left: "Details left" });
 
-  function update() {
-    data = JSON.parse(soundWaveletJson(pick.value, noise.value / 100, limit.value / 100));
-    const gain = data.snr_out - data.snr_in;
-    stats.set({
-      snrIn: `${data.snr_in.toFixed(1)} dB`,
-      snrOut: `${data.snr_out.toFixed(1)} dB`,
-      gain: `${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB`,
-    });
-    say("Unlike a single global FFT, the Morlet scalogram pins down both WHEN a pick transient or hi-hat hit occurs and WHICH frequency it excites.");
-    draw();
+  let tool = null;
+  let sounds = {};
+  let most = 1;
+  let picture = [];
+  let dirty = true;
+
+  function load() {
+    tool?.free();
+    tool = new SoundCleaner(sound.value, noise.value, noise.value === "hiss" ? 0.05 : 0.9, POWER);
+    sounds = { clean: tool.clean(), noisy: tool.noisy() };
+    most = 1.05 * sounds.noisy.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+    auto.checked = true;
+    levels.value = LEVELS[noise.value] ?? LEVELS[sound.value];
+    clean();
+  }
+
+  function clean() {
+    const crackles = noise.value === "crackles";
+    shrink.disabled = crackles;
+    if (auto.checked) limit.value = crackles ? 0.06 : tool.limit(wavelet.value, levels.value);
+    const [left, ...after] = tool.wavelets(wavelet.value, levels.value, crackles ? "peaks" : shrink.value, limit.value);
+    sounds.wavelets = Float64Array.from(after);
+    sounds.filter = tool.lowPass(corner.value);
+    const [before, better, filtered] = ["noisy", "wavelets", "filter"].map((key) => tool.ratio(sounds[key]));
+    numbers.set({ before: decibels(before), after: decibels(better), filter: decibels(filtered), left: `${digits(left)} of ${digits(sounds.clean.length - (sounds.clean.length >> levels.value))}` });
+    say(crackles
+      ? `A crackle is much larger than the details around it. So the rule is turned around: large details become 0. Real clicks look the same, so they get lost as well.${filtered > better ? " The filter does it a bit better here." : ""}`
+      : better > filtered
+        ? "The wavelets win here. A click needs few large details, and all small ones can go."
+        : `The filter wins here. The low tones are below its corner, and nearly all hiss is above it.${sound.value === "both" ? " But it erases the click in the small picture." : ""}`);
+    show();
+  }
+
+  function show() {
+    picture = [];
+    dirty = true;
   }
 
   function draw() {
-    if (!data) return;
-    view.dirty = false;
-    const c = view.context;
-    const w = view.width;
-    const ht = view.height;
+    const { context: c, width, height } = view;
     view.clear();
-
-    const narrow = w < 460;
-    const padL = narrow ? 18 : 34;
-    const padR = 14;
-    const pw = w - padL - padR;
-    const splitY = ht * 0.44;
-
-    // Top: waveform comparison (noisy gray, denoised blue).
-    c.fillStyle = colors.ink;
-    c.font = narrow ? "600 10px system-ui, sans-serif" : "600 11.5px system-ui, sans-serif";
-    c.fillText(narrow ? "Noisy vs Haar-denoised wave" : "Waveform: noisy (gray) vs Haar wavelet denoised (blue)", padL, 16);
-
-    const midY = (24 + splitY - 12) * 0.5;
-    const ampY = (splitY - 36) * 0.42;
-    const drawWave = (arr, color, lw) => {
-      c.beginPath();
-      arr.forEach((v, i) => {
-        const x = padL + (i / (arr.length - 1)) * pw;
-        const y = midY - v * ampY;
-        if (i === 0) c.moveTo(x, y);
-        else c.lineTo(x, y);
-      });
-      c.strokeStyle = color;
-      c.lineWidth = lw;
-      c.stroke();
-    };
-    drawWave(data.noisy, colors.muted + "aa", 1.2);
-    drawWave(data.denoised, "#2563eb", 1.9);
-
-    // Bottom: Morlet time-frequency scalogram heatmap.
-    const scTop = splitY + 22;
-    const scH = ht - scTop - 16;
-    c.fillStyle = colors.ink;
-    c.font = narrow ? "600 10px system-ui, sans-serif" : "600 11.5px system-ui, sans-serif";
-    c.fillText(narrow ? "Morlet wavelet scalogram" : "Morlet scalogram (top = high freq, bottom = low freq)", padL, splitY + 14);
-
-    const cw = pw / data.bins;
-    const ch = scH / data.scales;
-    for (let si = 0; si < data.scales; si++) {
-      for (let ti = 0; ti < data.bins; ti++) {
-        const v = data.scalo[si * data.bins + ti];
-        const r = Math.round(15 + 235 * Math.pow(v, 0.85));
-        const g = Math.round(23 + 180 * Math.pow(v, 1.1));
-        const b = Math.round(62 + 170 * (1 - Math.abs(v - 0.55) * 1.4));
-        c.fillStyle = `rgb(${r},${Math.min(255, g)},${Math.max(0, Math.min(255, b))})`;
-        c.fillRect(padL + ti * cw, scTop + si * ch, cw + 0.6, ch + 0.6);
-      }
+    const [start, end] = [width < 480 ? 58 : 84, width - 10];
+    const middle = 0.4 * height;
+    const samples = sounds[shown.value];
+    const seconds = samples.length / tool.rate;
+    const columns = Math.max(1, Math.floor(end - start));
+    c.fillStyle = colors[TONES[shown.value]];
+    for (let x = 0; x < columns; x++) {
+      const part = samples.subarray(Math.floor((x * samples.length) / columns), Math.ceil(((x + 1) * samples.length) / columns));
+      let [low, high] = [Infinity, -Infinity];
+      for (const v of part) [low, high] = [Math.min(low, v), Math.max(high, v)];
+      const y = (v) => 0.5 * middle + 6 - (v / most) * 0.48 * middle;
+      c.fillRect(start + x, y(high), 1, Math.max(1, y(low) - y(high)));
     }
-    c.strokeStyle = colors.line;
-    c.strokeRect(padL, scTop, pw, scH);
+    write(c, NAMES[shown.value], start, 16, { font: "600 13px system-ui, sans-serif" });
+    const count = levels.value;
+    const cells = Math.min(256, columns);
+    if (!picture.length) picture = soundScalogram(samples, wavelet.value, count, cells);
+    const top = middle + 24;
+    const tall = (height - top - 40) / count;
+    for (let level = 0; level < count; level++) {
+      for (let i = 0; i < cells; i++) {
+        // The square root keeps small details visible.
+        c.fillStyle = mix(colors["seq-0"], colors["seq-1"], Math.min(1, Math.sqrt(picture[level * cells + i] / 1.2)));
+        const x = start + (i * columns) / cells;
+        c.fillRect(x, top + level * tall, columns / cells + 0.6, tall - 1.5);
+      }
+      const tone = tool.rate / 2 ** (level + 2);
+      write(c, tone >= 1000 ? `${tone / 1000}–${tone / 500} kHz` : `${Math.round(tone)}–${Math.round(2 * tone)} Hz`, start - 6, top + (level + 0.5) * tall + 4, { align: "right", edge: false, color: colors.muted, font: `${width < 480 ? 9 : 11}px system-ui, sans-serif` });
+    }
+    for (let t = 0; t <= seconds + 1e-9; t += 0.5) write(c, `${t} s`, start + (t / seconds) * columns, height - 22, { align: t ? (t > seconds - 0.1 ? "right" : "center") : "left", edge: false, color: colors.muted, font: "11px system-ui, sans-serif" });
+    write(c, "Scalogram: details of each level over time", start, height - 6, { edge: false, color: colors.muted, font: "11px system-ui, sans-serif" });
   }
 
-  update();
-  return { redraw: draw, frame() { if (view.dirty) draw(); } };
+  function drawZoom() {
+    // The third click, or the same moment of the melody.
+    const from = Math.floor((2 + 0.24) * (sounds.clean.length / 8)) - 40;
+    const plot = new Plot(zoom, { x: [0, 10], y: [-most, most], box: [32, 10, -14, -34] });
+    zoom.clear();
+    plot.axes({ x: "Milliseconds" });
+    plot.clip(() => ["noisy", "clean", "filter", "wavelets"].forEach((key) => {
+      const points = Array.from({ length: 161 }, (_, i) => [i / 16, sounds[key][from + i]]);
+      plot.line(points, colors[TONES[key]], key === "noisy" ? 1 : key === "clean" ? 4 : 2);
+    }));
+  }
+
+  load();
+  return {
+    redraw: () => (dirty = true),
+    frame() {
+      if (view.dirty) picture = [];
+      if (dirty || view.dirty) draw();
+      if (dirty || zoom.dirty) drawZoom();
+      dirty = view.dirty = zoom.dirty = false;
+    },
+  };
 }

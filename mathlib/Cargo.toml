@@ -233,6 +233,9 @@ path = "tests/monte_carlo/main.rs"
 name = "noise"
 path = "tests/noise/main.rs"
 [[test]]
+name = "numerical"
+path = "tests/numerical/main.rs"
+[[test]]
 name = "optimisation"
 path = "tests/optimisation/main.rs"
 [[test]]

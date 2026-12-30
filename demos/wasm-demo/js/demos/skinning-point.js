@@ -56,10 +56,11 @@ export function mount(root, { blendPoint }) {
     view.path(steps.map((p) => p[3]), fade(colors.s1, 0.5), 2, { lift: 1 });
     const [upper, lower, linear, dual] = places(share.value / 100);
     const label = (p, text) => view.text(p, text, { dx: p[0] > 0.002 ? 12 : -12, dy: p[1] > 0 ? -8 : 18, align: p[0] > 0.002 ? "left" : "right", color: colors["ink-2"] });
+    const narrow = view.width < 520;
     view.dot(upper, 5, colors.ink, { lift: 2 });
-    label(upper, "The upper arm sends it here");
+    label(upper, narrow ? "Upper arm" : "The upper arm sends it here");
     view.dot(lower, 5, colors.ink, { lift: 2 });
-    label(lower, "The forearm sends it here");
+    label(lower, narrow ? "Forearm" : "The forearm sends it here");
     view.dot(linear, 8, colors.s2, { lift: 3 });
     view.dot(dual, 8, colors.s1, { lift: 3 });
     view.flush();

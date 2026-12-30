@@ -57,7 +57,7 @@ impl UiLayer {
         width: f32,
         height: f32,
     ) -> Result<Self, crate::error::RenderError> {
-        let pass = UiRenderPass::new(device, queue, format, width, height, None)?;
+        let pass = UiRenderPass::new(device, queue, format, width, height)?;
         Ok(Self {
             theme: Theme::default(),
             windows: Vec::new(),
@@ -263,6 +263,9 @@ impl UiLayer {
         for (wi, w) in self.windows.iter().enumerate().rev() {
             if !w.rect.contains(x, y) {
                 continue;
+            }
+            if !w.body_rect().contains(x, y) {
+                return None;
             }
             let scroll_y = if w.is_scrollable() { w.scroll_y } else { 0.0 };
             for (ci, child) in w.children.iter().enumerate().rev() {

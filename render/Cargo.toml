@@ -12,16 +12,11 @@ categories = ["graphics", "wasm"]
 rust-version = "1.93"
 
 [dependencies]
+algorithms = { path = "../algorithms" }
 mathlib = { path = "../mathlib", default-features = false, features = ["simd"] }
 collision = { path = "../collision", default-features = false, features = ["simd"] }
 wgpu = "28"
-wgpu_text = "28"
-ab_glyph = "0.2"
-bytemuck = { version = "1", features = ["derive"] }
-serde = { version = "1", optional = true, features = ["derive"] }
-bincode = { version = "1", optional = true }
-parse = { path = "../parse", optional = true, features = ["image"] }
-image = { version = "0.25", optional = true }
+parse = { path = "../parse", features = ["image"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
@@ -33,12 +28,11 @@ sdl3 = { version = "0.17", optional = true, features = ["raw-window-handle"] }
 
 [features]
 default = []
-serde = ["dep:serde", "dep:bincode", "mathlib/serde"]
 simd = ["mathlib/simd"]
 parallel = ["mathlib/parallel"]
 sdl3 = ["dep:sdl3"]
-material = ["dep:parse"]
-screenshot = ["dep:image"]
+# WebGL2 next to WebGPU in the browser.
+webgl = ["wgpu/webgl"]
 
 [lib]
 name = "render"
@@ -74,7 +68,6 @@ path = "tests/wasm.rs"
 [[test]]
 name = "serialization"
 path = "tests/serialization.rs"
-required-features = ["serde"]
 
 [[test]]
 name = "gizmo_pick_view_spring"

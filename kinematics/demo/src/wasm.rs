@@ -1,4 +1,4 @@
-//! WASM platform: canvas, requestAnimationFrame, kinematics scene, orbit + IK target, UI and FPS overlay.
+//! WASM platform: canvas, requestAnimationFrame, kinematics scene, orbit + IK target, FPS overlay.
 //!
 //! Expects the page to define `window.set_stats_overlay(fps, cpu_ms, gpu_ms, elements)` and
 //! optionally `window.show_render_error(msg)` for init errors (same pattern as render-demo).
@@ -6,23 +6,17 @@
 #[cfg(feature = "bvh")]
 use crate::scene::build_chain_from_armature;
 use crate::scene::{
-    apply_kinematics_action, build_armature_controls_panel, build_armature_tree_panel, build_chain,
-    build_kinematics_scene, build_scene_entity_panel, camera_view_forward, format_armature_tree,
-    look_at_scene, randomize_ik_target_both, screen_to_plane_at_point,
+    build_chain, build_kinematics_scene, camera_view_forward, format_armature_tree,
+    randomize_ik_target_both, screen_to_plane_at_point, set_stage,
     set_target_to_end_effector_for_chain, step_ik, update_auto_random_target, ArmPreset,
-    ChainIndex, IkSolverType, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
-    ARMATURE_TREE_WINDOW_ID, SCENE_ENTITY_WINDOW_ID,
+    ChainIndex, IkSolverType, KinematicsScene,
 };
 use js_sys::Reflect;
 #[cfg(feature = "bvh")]
 use kinematics::Armature;
 use render::input_constants::PAN_SENSITIVITY;
-use render::{
-    build_stats_panel, pick_entity, pick_gizmo_handle, Engine, FrameStats, GizmoMode,
-    GIZMO_DEFAULT_SIZE, STATS_WINDOW_ID,
-};
-use std::cell::RefCell;
-use std::collections::HashMap;
+use render::{pick_entity, pick_gizmo_handle, Engine, FrameStats, GizmoMode, GIZMO_DEFAULT_SIZE};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 thread_local! {
@@ -31,6 +25,8 @@ thread_local! {
     static PENDING_RANDOM_TARGET: RefCell<bool> = RefCell::new(false);
     static PENDING_SET_TARGET_TO_EE: RefCell<bool> = RefCell::new(false);
     static PENDING_RESET_SCENE: RefCell<bool> = RefCell::new(false);
+    static JOINT_LIMITS: Cell<bool> = const { Cell::new(false) };
+    static AUTO_TARGET: Cell<bool> = const { Cell::new(false) };
     #[cfg(feature = "bvh")]
     static PENDING_BVH_ARMATURE: RefCell<Option<Armature>> = RefCell::new(None);
     static PENDING_ACTIVE_CHAIN: RefCell<Option<ChainIndex>> = RefCell::new(None);
@@ -185,13 +181,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
-                look_at_scene(eng.camera_mut());
+                set_stage(&mut eng);
                 let scene = build_kinematics_scene(eng.world_mut());
-                let _ = eng.enable_ui();
                 eng.set_gizmo_mode(GizmoMode::Translate);
-                if let Some(ui) = eng.ui.as_mut() {
-                    ui.set_theme(render::Theme::dark());
-                }
                 *engine_clone.borrow_mut() = Some((eng, scene));
                 if canvas.width() > 0 && canvas.height() > 0 {
                     if let Some((eng, _)) = engine_clone.borrow_mut().as_mut() {
@@ -272,7 +264,7 @@ fn setup_listeners(
         on_key_up.forget();
     }
 
-    // Pointer down: left = orbit or UI, right = IK target
+    // Pointer down: left = orbit, right = IK target
     let engine_down = Rc::clone(&engine_scene);
     let orbit_down = Rc::clone(orbit_state);
     let ik_down = Rc::clone(ik_target_state);
@@ -281,9 +273,7 @@ fn setup_listeners(
         Closure::new(move |e: web_sys::PointerEvent| {
             let (x, y) = canvas_coords(&e, &canvas_down);
             if let Some((eng, _)) = engine_down.borrow_mut().as_mut() {
-                eng.ui_mouse_move(x, y);
-                eng.ui_mouse_down();
-                if e.button() == 0 && !eng.is_cursor_over_ui() {
+                if e.button() == 0 {
                     let mut started_gizmo = false;
                     if let Some(selected) = eng.selected_entity() {
                         if let Some(world_mat) = eng.world().entity_world_matrix(selected) {
@@ -330,9 +320,8 @@ fn setup_listeners(
                 dist_sq <= PICK_CLICK_THRESHOLD_PX * PICK_CLICK_THRESHOLD_PX
             });
             if let Some((eng, _)) = engine_up.borrow_mut().as_mut() {
-                eng.ui_mouse_up();
                 eng.gizmo_drag_end();
-                if is_click && !eng.is_cursor_over_ui() {
+                if is_click {
                     if let Some(id) = pick_entity(eng.world(), eng.camera(), x, y) {
                         eng.set_selected_entity(Some(id));
                     }
@@ -359,7 +348,7 @@ fn setup_listeners(
         .expect("add pointerleave listener");
     on_pointer_leave.forget();
 
-    // Pointer move: UI hit-test, then orbit/pan or IK target when not over UI
+    // Pointer move: orbit/pan or IK target
     let engine_move = Rc::clone(&engine_scene);
     let orbit_move = Rc::clone(orbit_state);
     let ik_move = Rc::clone(ik_target_state);
@@ -372,14 +361,13 @@ fn setup_listeners(
             let y64 = e.client_y() as f64;
             let mut g = engine_move.borrow_mut();
             if let Some((eng, scene)) = g.as_mut() {
-                eng.ui_mouse_move(x, y);
                 if eng.is_gizmo_dragging() {
                     eng.gizmo_drag_move(x, y);
                     return;
                 }
                 let (orbit_pressing, orbit_last, orbit_down) = *orbit_move.borrow();
                 let (ik_pressing, _ik_last) = *ik_move.borrow();
-                if orbit_pressing && !eng.is_cursor_over_ui() {
+                if orbit_pressing {
                     if let Some((lx, ly)) = orbit_last {
                         if *ctrl_move.borrow() {
                             let dx = (x64 - lx) as f32 * PAN_SENSITIVITY;
@@ -392,7 +380,7 @@ fn setup_listeners(
                         }
                     }
                     *orbit_move.borrow_mut() = (true, Some((x64, y64)), orbit_down);
-                } else if ik_pressing && !eng.is_cursor_over_ui() {
+                } else if ik_pressing {
                     let target = match scene.active_chain {
                         ChainIndex::A => scene.chain_a.ik_target,
                         ChainIndex::B => scene.chain_b.ik_target,
@@ -429,7 +417,7 @@ fn setup_listeners(
             let delta = e.delta_y() as f32;
             let ik_pressing = ik_wheel.borrow().0;
             if let Some((eng, scene)) = engine_wheel.borrow_mut().as_mut() {
-                if ik_pressing && !eng.is_cursor_over_ui() {
+                if ik_pressing {
                     let forward = camera_view_forward(eng.camera());
                     let step = delta * DEPTH_SCROLL_SENSITIVITY;
                     for chain in [&mut scene.chain_a, &mut scene.chain_b] {
@@ -573,9 +561,6 @@ fn schedule_frame(
                     element_count: eng.active_world_element_count(),
                 });
                 stats_to_show = eng.last_frame_stats().cloned();
-                let viewport_w = eng.viewport_width() as f32;
-
-                eng.update_ui_springs(dt);
 
                 // Sync canvas size on first frames so layout (e.g. flex) is picked up (matches render-demo).
                 {
@@ -593,16 +578,12 @@ fn schedule_frame(
                             }
                         }
                     }
-                    // One-time viewport/panel debug log after first successful frame
+                    // One-time viewport debug log after first successful frame
                     if frame_num == 1 {
                         crate::wasm_debug::maybe_enable_debug_from_url();
                         let vw = eng.viewport_width();
                         let vh = eng.camera().height;
-                        let ctrl_x = (390.0_f32).min(vw as f32 - 190.0);
-                        crate::wasm_debug::log_always(&format!(
-                            "[kinematics] viewport {}x{} panels: scene(10,10,160,_) tree(180,10,200,_) controls({:.0},10,180,_)",
-                            vw, vh, ctrl_x
-                        ));
+                        crate::wasm_debug::log_always(&format!("[kinematics] viewport {vw}x{vh}"));
                     }
                 }
 
@@ -733,6 +714,8 @@ fn schedule_frame(
                     };
                     set_target_to_end_effector_for_chain(chain);
                 }
+                scene.show_joint_cones = JOINT_LIMITS.get();
+                scene.auto_random_target_enabled = AUTO_TARGET.get();
                 update_auto_random_target(scene, dt);
                 step_ik(scene, eng.world_mut());
                 // Update dumps for HTML UI getters (active chain).
@@ -830,32 +813,6 @@ fn schedule_frame(
                         ChainIndex::B => "b".to_string(),
                     }
                 });
-                let (scene_entity_window, scene_entity_mapping) =
-                    build_scene_entity_panel(scene, eng.world());
-                let mut merged_opt: Option<HashMap<_, _>> = None;
-                if let Some(ui) = eng.ui.as_mut() {
-                    ui.windows_mut().retain(|w| {
-                        w.id != STATS_WINDOW_ID
-                            && w.id != ARMATURE_TREE_WINDOW_ID
-                            && w.id != ARMATURE_CONTROLS_WINDOW_ID
-                            && w.id != SCENE_ENTITY_WINDOW_ID
-                    });
-                    if let Some(ref stats) = stats_to_show {
-                        ui.add_window(build_stats_panel(stats, viewport_w));
-                    }
-                    ui.add_window(scene_entity_window);
-                    ui.add_window(build_armature_tree_panel(scene, viewport_w));
-                    let (controls_window, controls_mapping) =
-                        build_armature_controls_panel(scene, viewport_w);
-                    ui.add_window(controls_window);
-                    let mut merged: HashMap<_, _> = scene_entity_mapping;
-                    merged.extend(controls_mapping);
-                    merged_opt = Some(merged);
-                }
-                if let (Some(merged), Some(cid)) = (merged_opt, eng.take_clicked_control()) {
-                    apply_kinematics_action(scene, eng, &merged, cid);
-                }
-
                 let _ = eng.render_frame();
             }
             stats_to_show
@@ -1024,6 +981,16 @@ pub fn set_target_to_ee() {
 /// Reset the scene to initial state. Applied on next frame.
 pub fn reset_scene() {
     PENDING_RESET_SCENE.with(|c| *c.borrow_mut() = true);
+}
+
+/// Shows cones for the directions that the joints with limits can reach.
+pub fn show_joint_limits(show: bool) {
+    JOINT_LIMITS.set(show);
+}
+
+/// Moves the targets on its own, again and again.
+pub fn set_auto_target(on: bool) {
+    AUTO_TARGET.set(on);
 }
 
 /// Load BVH from bytes and replace the active chain on next frame. No-op if parse or conversion fails. Requires `bvh` feature.

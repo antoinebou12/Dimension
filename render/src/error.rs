@@ -9,9 +9,14 @@ pub enum RenderError {
     WgpuInit(String),
     /// Surface was lost or outdated (e.g. resize).
     SurfaceLost,
-    /// Material loading failed (e.g. invalid image file).
-    #[cfg(feature = "material")]
-    MaterialLoad(String),
+    /// The graphics device is gone, for example after a crash of its driver.
+    DeviceLost(String),
+    /// Pixels could not be read back.
+    Readback(String),
+    /// The bytes of a saved world are damaged.
+    WorldLoad(String),
+    /// A picture of the sky is damaged.
+    Sky(String),
 }
 
 impl fmt::Display for RenderError {
@@ -19,8 +24,10 @@ impl fmt::Display for RenderError {
         match self {
             Self::WgpuInit(msg) => write!(f, "wgpu init failed: {msg}"),
             Self::SurfaceLost => write!(f, "surface lost or outdated"),
-            #[cfg(feature = "material")]
-            Self::MaterialLoad(msg) => write!(f, "material load failed: {msg}"),
+            Self::DeviceLost(msg) => write!(f, "the graphics device was lost: {msg}"),
+            Self::Readback(msg) => write!(f, "cannot read the picture: {msg}"),
+            Self::WorldLoad(msg) => write!(f, "world load failed: {msg}"),
+            Self::Sky(msg) => write!(f, "cannot read the sky: {msg}"),
         }
     }
 }

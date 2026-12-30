@@ -1,423 +1,552 @@
-//! Zero-dependency hybrid Retrieval-Augmented Generation (RAG) and Recommender systems.
+//! Retrieval-augmented generation (RAG): look it up first, then answer.
 //!
-//! Combines BM25 lexical scoring with TF-IDF cosine similarity for document chunk retrieval,
-//! and blends user/item collaborative filtering with content-tag cosine similarity.
+//! [`Cut`] makes chunks, [`Retriever`] ranks them by words (BM25) and by letters (TF-IDF and
+//! cosine), and [`fuse_ranks`] or [`fuse_scores`] merges both rankings. There is no language model
+//! here: [`Retriever::prompt`] ends with the text for one, and [`Retriever::quote`] only repeats
+//! sentences of the chunks.
+//!
+//! Lewis et al., *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks*, 2020. Cormack,
+//! Clarke and Büttcher, *Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning
+//! Methods*, 2009.
 
-use std::collections::{BTreeMap, BTreeSet};
+use crate::language::bm25::{Hit, Part, Scoring, SearchIndex, best, words};
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
-/// One searchable text chunk in [`RagPipeline`].
-#[derive(Debug, Clone)]
-pub struct RagChunk {
-    /// Stable chunk identifier.
-    pub id: usize,
-    /// Source document title.
+/// Words that nearly every sentence has. The search ignores them in a question.
+const COMMON: &[&str] = &[
+    "a", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "can", "could", "did",
+    "do", "does", "for", "from", "had", "has", "have", "how", "i", "if", "in", "is", "it", "its",
+    "may", "me", "must", "my", "of", "on", "or", "our", "should", "so", "some", "than", "that",
+    "the", "their", "them", "then", "there", "they", "this", "to", "was", "we", "were", "what",
+    "when", "where", "which", "who", "whom", "whose", "why", "will", "with", "would", "you",
+    "your", "yours",
+];
+
+/// The least cosine that counts as a find. Below it, texts only share endings like "ing".
+pub const LEAST_SIMILARITY: f64 = 0.12;
+
+/// How to cut a document: `size` words in each chunk, of which the next chunk repeats `overlap`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cut {
+    size: usize,
+    overlap: usize,
+}
+
+/// The overlap is not smaller than the chunk, so that the cut would never move on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BadCut;
+
+impl std::fmt::Display for BadCut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the overlap must be smaller than the chunk")
+    }
+}
+
+impl std::error::Error for BadCut {}
+
+impl Cut {
+    /// Chunks of `size` words that share `overlap` words with the next one.
+    ///
+    /// # Errors
+    ///
+    /// If `overlap` is not smaller than `size`.
+    pub fn new(size: usize, overlap: usize) -> Result<Self, BadCut> {
+        if overlap < size {
+            Ok(Self { size, overlap })
+        } else {
+            Err(BadCut)
+        }
+    }
+
+    /// The words of each chunk in a text with this many words. Only the last chunk may be shorter.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use algorithms::learning::rag::Cut;
+    ///
+    /// let cut = Cut::new(4, 1)?;
+    /// assert_eq!(cut.ranges(9), [0..4, 3..7, 6..9]);
+    /// # Ok::<(), algorithms::learning::rag::BadCut>(())
+    /// ```
+    #[must_use]
+    pub fn ranges(self, words: usize) -> Vec<Range<usize>> {
+        let mut found = Vec::new();
+        if words == 0 {
+            return found;
+        }
+        let mut start = 0;
+        loop {
+            let end = words.min(start + self.size);
+            found.push(start..end);
+            if end == words {
+                return found;
+            }
+            start = end - self.overlap;
+        }
+    }
+}
+
+/// A text to look things up in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Document {
+    /// The name that a source gets in the prompt.
     pub title: String,
-    /// Raw chunk text.
+    /// What is written in it.
     pub text: String,
-    /// Lowercased word tokens.
-    tokens: Vec<String>,
-    /// Term frequencies inside this chunk.
-    tf: BTreeMap<String, usize>,
+    /// Place of each word in the text, in bytes.
+    places: Vec<Range<usize>>,
 }
 
-/// One ranked retrieval hit returned by [`RagPipeline::query`].
+impl Document {
+    /// A document with a title.
+    #[must_use]
+    pub fn new(title: &str, text: &str) -> Self {
+        let start = |word: &str| word.as_ptr() as usize - text.as_ptr() as usize;
+        Self {
+            title: title.to_owned(),
+            text: text.to_owned(),
+            places: words(text).map(|w| start(w)..start(w) + w.len()).collect(),
+        }
+    }
+
+    /// Reads several documents from one text, where a line with `#` is the title of the next one.
+    #[must_use]
+    pub fn split(text: &str) -> Vec<Self> {
+        let mut found: Vec<(String, String)> = vec![("Text".to_owned(), String::new())];
+        for line in text.lines() {
+            if let Some(title) = line.trim_start().strip_prefix('#') {
+                let title = title.trim_start_matches('#').trim();
+                found.push((title.to_owned(), String::new()));
+            } else if let Some((_, body)) = found.last_mut() {
+                body.push_str(line);
+                body.push('\n');
+            }
+        }
+        let all = found.iter().map(|(title, body)| Self::new(title, body));
+        all.filter(|d| !d.places.is_empty()).collect()
+    }
+
+    /// Number of words.
+    #[must_use]
+    pub fn words(&self) -> usize {
+        self.places.len()
+    }
+
+    /// The text from one word up to another one, with the signs behind the last word.
+    #[must_use]
+    pub fn passage(&self, range: &Range<usize>) -> &str {
+        let Some(first) = self.places.get(range.start) else {
+            return "";
+        };
+        let next = self.places.get(range.end).map(|place| place.start);
+        self.text[first.start..next.unwrap_or(self.text.len())].trim_end()
+    }
+
+    /// The words of each sentence. A point only ends one with a space behind it, unlike in "10.30".
+    #[must_use]
+    pub fn sentences(&self) -> Vec<Range<usize>> {
+        let mut found = Vec::new();
+        let mut start = 0;
+        for i in 0..self.places.len() {
+            let next = self.places.get(i + 1).map_or(self.text.len(), |p| p.start);
+            let gap = &self.text[self.places[i].end..next];
+            let sign = gap.find(['.', '!', '?']);
+            let ends = sign.is_some_and(|sign| gap[sign..].contains(char::is_whitespace));
+            if ends || gap.contains('\n') || i + 1 == self.places.len() {
+                found.push(start..i + 1);
+                start = i + 1;
+            }
+        }
+        found
+    }
+}
+
+/// A piece of a document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chunk {
+    /// Number of the document.
+    pub document: usize,
+    /// First word and end in the document.
+    pub words: Range<usize>,
+}
+
+/// The groups of three letters in a word with a space around it: "cats" has " ca", "cat", "ats" and
+/// "ts ".
+#[must_use]
+pub fn triples(word: &str) -> Vec<[char; 3]> {
+    let mut letters = vec![' '];
+    letters.extend(word.chars().flat_map(char::to_lowercase));
+    letters.push(' ');
+    letters.windows(3).map(|w| [w[0], w[1], w[2]]).collect()
+}
+
+/// Texts as arrows with one number for each group of three letters: count · (1 + ln(texts / texts
+/// with the group)), which is a kind of TF-IDF.
+#[derive(Debug, Clone, Default)]
+pub struct LetterIndex {
+    /// Number of each group, which is its place in `rarity`.
+    places: HashMap<[char; 3], usize>,
+    rarity: Vec<f64>,
+    /// The arrow of each text with the length 1, without its zeros.
+    arrows: Vec<BTreeMap<usize, f64>>,
+}
+
+impl LetterIndex {
+    /// Makes an arrow for each text, which is given as its words.
+    #[must_use]
+    pub fn new(texts: &[Vec<String>]) -> Self {
+        let mut index = Self::default();
+        let mut with_group = Vec::new();
+        for text in texts {
+            let mut arrow = BTreeMap::new();
+            for group in text.iter().flat_map(|word| triples(word)) {
+                let new = index.places.len();
+                let place = *index.places.entry(group).or_insert(new);
+                *arrow.entry(place).or_insert(0.0) += 1.0;
+            }
+            with_group.resize(index.places.len(), 0.0);
+            arrow.keys().for_each(|&place| with_group[place] += 1.0);
+            index.arrows.push(arrow);
+        }
+        let all = texts.len() as f64;
+        index.rarity = with_group.iter().map(|n| 1.0 + (all / n).ln()).collect();
+        for arrow in &mut index.arrows {
+            for (&place, value) in arrow.iter_mut() {
+                *value *= index.rarity[place];
+            }
+            let length = arrow.values().map(|v| v * v).sum::<f64>().sqrt();
+            arrow.values_mut().for_each(|value| *value /= length);
+        }
+        index
+    }
+
+    /// Place and rarity of a group. A group that no text has is as rare as one in a single text.
+    fn look_up(&self, group: [char; 3]) -> (Option<usize>, f64) {
+        match self.places.get(&group) {
+            Some(&place) => (Some(place), self.rarity[place]),
+            None => (None, 1.0 + (self.arrows.len().max(1) as f64).ln()),
+        }
+    }
+
+    /// The part of each word in the cosine between a question and a text. The sum is the cosine.
+    ///
+    /// # Panics
+    ///
+    /// If there is no text with this number.
+    #[must_use]
+    pub fn explain(&self, question: &[String], text: usize) -> Vec<f64> {
+        self.parts(question, &self.arrows[text])
+    }
+
+    fn parts(&self, question: &[String], arrow: &BTreeMap<usize, f64>) -> Vec<f64> {
+        let mut groups: HashMap<[char; 3], f64> = HashMap::new();
+        for group in question.iter().flat_map(|word| triples(word)) {
+            *groups.entry(group).or_insert(0.0) += self.look_up(group).1;
+        }
+        // Sorted, because the order of a hash map changes, and with it the last digit of the sum.
+        let mut squares: Vec<f64> = groups.values().map(|v| v * v).collect();
+        squares.sort_by(f64::total_cmp);
+        let length = squares.iter().sum::<f64>().sqrt();
+        let part = |word: &String| {
+            let share = |group| {
+                let (place, rarity) = self.look_up(group);
+                rarity * place.and_then(|p| arrow.get(&p)).unwrap_or(&0.0)
+            };
+            triples(word).into_iter().map(share).sum::<f64>() / length
+        };
+        question.iter().map(part).collect()
+    }
+
+    /// The cosine between a question and each text.
+    #[must_use]
+    pub fn similarities(&self, question: &[String]) -> Vec<f64> {
+        let cosine = |arrow| self.parts(question, arrow).iter().sum();
+        self.arrows.iter().map(cosine).collect()
+    }
+}
+
+/// How to make one ranking out of two.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Merge {
+    /// See [`fuse_ranks`]. The usual `k` is 60.
+    Ranks {
+        /// How little the first place counts more than the second one.
+        k: f64,
+    },
+    /// See [`fuse_scores`].
+    Scores {
+        /// Weight of the search for words from 0 to 1. The search for letters gets the rest.
+        words: f64,
+    },
+}
+
+/// Reciprocal rank fusion: a text gets 1 / (k + its place) from each ranking that has it. `texts` is
+/// the number of all texts.
+#[must_use]
+pub fn fuse_ranks(rankings: &[Vec<Hit>], texts: usize, k: f64) -> Vec<Hit> {
+    let mut scores = vec![0.0; texts];
+    for ranking in rankings {
+        for (place, hit) in (1..).zip(ranking) {
+            scores[hit.text as usize] += 1.0 / (k + f64::from(place));
+        }
+    }
+    best(&scores, texts)
+}
+
+/// The sum of the scores, after the best score of each ranking was scaled to its weight.
+#[must_use]
+pub fn fuse_scores(rankings: &[(Vec<Hit>, f64)], texts: usize) -> Vec<Hit> {
+    let mut scores = vec![0.0; texts];
+    for (ranking, weight) in rankings {
+        let highest = ranking.first().map_or(1.0, |hit| hit.score);
+        for hit in ranking {
+            scores[hit.text as usize] += weight * hit.score / highest;
+        }
+    }
+    best(&scores, texts)
+}
+
+/// A sentence that answers a question.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Quote {
+    /// Place of its chunk in the list of sources. The first source is 0 here and `[1]` in the text.
+    pub source: usize,
+    /// Number of the document.
+    pub document: usize,
+    /// First word and end in the document.
+    pub words: Range<usize>,
+    /// Cosine between the sentence and the question.
+    pub similarity: f64,
+}
+
+/// Documents in chunks, with an index for words and one for letters.
+///
+/// # Examples
+///
+/// ```
+/// use algorithms::learning::rag::{Cut, Document, Merge, Retriever};
+///
+/// let notes = Document::split("# Bus\nThe last bus leaves at 18:40.\n# Dogs\nDogs are welcome.");
+/// let retriever = Retriever::new(notes, Cut::new(40, 10)?);
+/// let question = "When does the last bus leave?";
+/// let found = retriever.search(question, Merge::Ranks { k: 60.0 });
+/// let sources: Vec<u32> = found.iter().map(|hit| hit.text).take(3).collect();
+/// assert!(retriever.prompt(question, &sources).contains("[1] Bus: The last bus leaves at 18:40."));
+/// # Ok::<(), algorithms::learning::rag::BadCut>(())
+/// ```
 #[derive(Debug, Clone)]
-pub struct RetrievalHit {
-    /// Chunk identifier.
-    pub id: usize,
-    /// Document title.
-    pub title: String,
-    /// Chunk text.
-    pub text: String,
-    /// Normalized BM25 score component.
-    pub bm25_score: f64,
-    /// TF-IDF cosine similarity component.
-    pub tfidf_score: f64,
-    /// Blended hybrid score.
-    pub hybrid_score: f64,
-    /// Matched query terms present in this chunk.
-    pub matched_terms: Vec<String>,
+pub struct Retriever {
+    documents: Vec<Document>,
+    chunks: Vec<Chunk>,
+    words: SearchIndex,
+    letters: LetterIndex,
 }
 
-/// Full grounded RAG answer bundle with citations and ranked chunks.
-#[derive(Debug, Clone)]
-pub struct RagAnswer {
-    /// Extractive grounded answer assembled from top retrieved sentences.
-    pub answer: String,
-    /// Top ranked retrieval hits.
-    pub hits: Vec<RetrievalHit>,
-    /// Blend weight `alpha_bm25` used (`1.0` = pure BM25, `0.0` = pure TF-IDF cosine).
-    pub alpha_bm25: f64,
+/// The words of a text in lower case, without the common ones and without repetitions.
+fn telling_words(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for word in words(text).map(str::to_lowercase) {
+        if !COMMON.contains(&word.as_str()) && !found.contains(&word) {
+            found.push(word);
+        }
+    }
+    found
 }
 
-fn tokenize(text: &str) -> Vec<String> {
-    let stop: [&str; 19] = [
-        "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "into", "over",
-        "its", "can", "use", "how", "what", "does", "keep",
-    ];
-    text.split(|c: char| !c.is_alphanumeric())
-        .map(str::to_lowercase)
-        .filter(|w| w.len() >= 2 && !stop.contains(&w.as_str()))
+/// The words of a text in lower case, without the common ones.
+fn content(text: &str) -> Vec<String> {
+    let all = words(text).map(str::to_lowercase);
+    all.filter(|word| !COMMON.contains(&word.as_str()))
         .collect()
 }
 
-/// Hybrid BM25 + TF-IDF cosine Retrieval-Augmented Generation pipeline.
-#[derive(Debug, Clone)]
-pub struct RagPipeline {
-    /// Indexed text chunks.
-    pub chunks: Vec<RagChunk>,
-    /// Document frequency per term.
-    df: BTreeMap<String, usize>,
-    /// Average chunk length in tokens.
-    avg_len: f64,
-}
-
-impl RagPipeline {
-    /// Builds a pipeline from `(title, text)` pairs split into concise chunks.
+impl Retriever {
+    /// Cuts the documents and builds both indexes.
     #[must_use]
-    pub fn from_documents(docs: &[(&str, &str)]) -> Self {
+    pub fn new(documents: Vec<Document>, cut: Cut) -> Self {
         let mut chunks = Vec::new();
-        let mut df: BTreeMap<String, usize> = BTreeMap::new();
-        let mut total_len = 0usize;
-
-        for (title, body) in docs {
-            for part in body.split('\n').map(str::trim).filter(|s| !s.is_empty()) {
-                let tokens = tokenize(part);
-                if tokens.is_empty() {
-                    continue;
-                }
-                let mut tf: BTreeMap<String, usize> = BTreeMap::new();
-                for tok in &tokens {
-                    *tf.entry(tok.clone()).or_insert(0) += 1;
-                }
-                for term in tf.keys() {
-                    *df.entry(term.clone()).or_insert(0) += 1;
-                }
-                total_len += tokens.len();
-                chunks.push(RagChunk {
-                    id: chunks.len(),
-                    title: (*title).to_owned(),
-                    text: part.to_owned(),
-                    tokens,
-                    tf,
+        let mut index = SearchIndex::default();
+        let mut texts = Vec::new();
+        for (number, document) in documents.iter().enumerate() {
+            for range in cut.ranges(document.words()) {
+                let passage = document.passage(&range);
+                index.add(passage);
+                texts.push(content(passage));
+                chunks.push(Chunk {
+                    document: number,
+                    words: range,
                 });
             }
         }
-
-        let avg_len = if chunks.is_empty() {
-            1.0
-        } else {
-            total_len as f64 / chunks.len() as f64
-        };
         Self {
+            documents,
             chunks,
-            df,
-            avg_len,
+            words: index,
+            letters: LetterIndex::new(&texts),
         }
     }
 
-    /// Default mini knowledge base covering Dimension physics, graphics, and networking topics.
+    /// The documents, in the order in which they were given.
     #[must_use]
-    pub fn demo_corpus() -> Self {
-        Self::from_documents(&[
-            (
-                "Physics Solvers",
-                "XPBD adds scaled compliance alpha divided by dt squared so rope stiffness stays invariant when solver iterations change.\nClassic PBD applies raw stiffness each iteration, so increasing iterations makes constraints artificially stiffer.\nConjugate Residual minimizes the residual norm monotonically and solves symmetric indefinite saddle-point KKT systems where Conjugate Gradient diverges.",
-            ),
-            (
-                "Contact & Friction",
-                "Offset Geometric Contact assigns each vertex a safe ball of radius 0.45 times the minimum gap so threads never cross or penetrate.\nLubrication obeys the 1D Reynolds wedge equation where fluid pressure supports load and lowers friction along the Stribeck curve.\nArchard wear removes material volume proportional to normal load, sliding distance, and inversely proportional to hardness.",
-            ),
-            (
-                "Rendering & Signals",
-                "2D FFT transforms an image into spatial frequencies where low frequencies store smooth shading and high frequencies store crisp edges.\nWavelet denoising applies soft thresholding to Haar detail coefficients to remove high-frequency hiss while preserving sharp transients.\nParallax occlusion mapping ray-marches a height field along the view ray inside a fragment shader to create rugged depth on flat quads.",
-            ),
-            (
-                "Networks & Spatial",
-                "UDP sends independent datagrams without head-of-line blocking, making it ideal for real-time games and voice streams.\nBitTorrent swarms pair rarest-first piece selection with tit-for-tat unchoking to keep download bandwidth balanced across peers.\nMultigrid broadphase hashes mixed-size bounding boxes into power-of-two levels so large and small objects avoid unnecessary checks.",
-            ),
-        ])
+    pub fn documents(&self) -> &[Document] {
+        &self.documents
     }
 
-    fn idf(&self, term: &str) -> f64 {
-        let n = self.chunks.len() as f64;
-        let doc_freq = self.df.get(term).copied().unwrap_or(0) as f64;
-        ((n - doc_freq + 0.5) / (doc_freq + 0.5) + 1.0).ln()
+    /// The chunks. Their places in this list are the numbers in all rankings.
+    #[must_use]
+    pub fn chunks(&self) -> &[Chunk] {
+        &self.chunks
     }
 
-    /// Retrieves `top_k` chunks and builds an extractive answer with citations.
+    /// The index that knows which chunks have a word.
     #[must_use]
-    pub fn query(&self, question: &str, alpha_bm25: f64, top_k: usize) -> RagAnswer {
-        let alpha = alpha_bm25.clamp(0.0, 1.0);
-        let q_tokens = tokenize(question);
-        let k_limit = top_k.clamp(1, self.chunks.len().max(1));
+    pub fn index(&self) -> &SearchIndex {
+        &self.words
+    }
 
-        let mut q_tf: BTreeMap<String, usize> = BTreeMap::new();
-        for tok in &q_tokens {
-            *q_tf.entry(tok.clone()).or_insert(0) += 1;
+    /// The text of a chunk.
+    ///
+    /// # Panics
+    ///
+    /// If there is no chunk with this number.
+    #[must_use]
+    pub fn passage(&self, chunk: usize) -> &str {
+        let Chunk { document, words } = &self.chunks[chunk];
+        self.documents[*document].passage(words)
+    }
+
+    /// The words of a question that the search uses, without common ones like "the".
+    #[must_use]
+    pub fn question_words(&self, question: &str) -> Vec<String> {
+        telling_words(question)
+    }
+
+    /// Ranking by equal words, with BM25.
+    #[must_use]
+    pub fn by_words(&self, question: &str) -> Vec<Hit> {
+        let query = telling_words(question).join(" ");
+        self.words
+            .search(&query, self.chunks.len(), Scoring::default())
+    }
+
+    /// Ranking by equal groups of three letters. Leaves out chunks below [`LEAST_SIMILARITY`].
+    #[must_use]
+    pub fn by_letters(&self, question: &str) -> Vec<Hit> {
+        let query = telling_words(question);
+        if query.is_empty() {
+            return Vec::new();
         }
-        let q_norm = q_tf
-            .iter()
-            .map(|(t, c)| {
-                let w = (*c as f64) * self.idf(t);
-                w * w
-            })
-            .sum::<f64>()
-            .sqrt()
-            .max(1e-12);
+        let mut found = best(&self.letters.similarities(&query), self.chunks.len());
+        found.retain(|hit| hit.score >= LEAST_SIMILARITY);
+        found
+    }
 
-        let k1 = 1.5;
-        let b = 0.75;
-        let mut scored: Vec<RetrievalHit> = Vec::with_capacity(self.chunks.len());
-        let mut max_bm25 = 0.0_f64;
+    /// One ranking of the chunks out of both searches.
+    #[must_use]
+    pub fn search(&self, question: &str, merge: Merge) -> Vec<Hit> {
+        let (words, letters) = (self.by_words(question), self.by_letters(question));
+        match merge {
+            Merge::Ranks { k } => fuse_ranks(&[words, letters], self.chunks.len(), k),
+            Merge::Scores { words: share } => {
+                let share = share.clamp(0.0, 1.0);
+                fuse_scores(&[(words, share), (letters, 1.0 - share)], self.chunks.len())
+            }
+        }
+    }
 
-        for ch in &self.chunks {
-            let dl = ch.tokens.len() as f64;
-            let mut bm25 = 0.0_f64;
-            let mut dot = 0.0_f64;
-            let mut matched = Vec::new();
-            let mut seen = BTreeSet::new();
+    /// For each word of the question, its part of the points of a chunk in BM25 and in the cosine.
+    ///
+    /// # Panics
+    ///
+    /// If there is no chunk with this number.
+    #[must_use]
+    pub fn explain(&self, question: &str, chunk: usize) -> Vec<(Part, f64)> {
+        let query = telling_words(question);
+        let joined = query.join(" ");
+        let parts = self
+            .words
+            .explain(&joined, chunk as u32, Scoring::default());
+        parts
+            .into_iter()
+            .zip(self.letters.explain(&query, chunk))
+            .collect()
+    }
 
-            for tok in &q_tokens {
-                if !seen.insert(tok.clone()) {
+    /// The text for a language model: a rule, the chunks with their numbers, and the question.
+    ///
+    /// # Panics
+    ///
+    /// If there is no chunk with one of these numbers.
+    #[must_use]
+    pub fn prompt(&self, question: &str, chunks: &[u32]) -> String {
+        let mut text = String::from(
+            "Answer the question only with the sources below. Write the number of the source \
+             behind each statement, like [1]. If the sources do not have the answer, say so.\n\n",
+        );
+        for (number, &chunk) in (1..).zip(chunks) {
+            let title = &self.documents[self.chunks[chunk as usize].document].title;
+            let passage = self.passage(chunk as usize);
+            text.push_str(&format!("[{number}] {title}: {passage}\n"));
+        }
+        text.push_str(&format!("\nQuestion: {question}\nAnswer:"));
+        text
+    }
+
+    /// The sentences that are most like the question, the best one first. Only sentences that are
+    /// whole in one of the chunks count.
+    ///
+    /// # Panics
+    ///
+    /// If there is no chunk with one of these numbers.
+    #[must_use]
+    pub fn quote(&self, question: &str, chunks: &[u32], limit: usize) -> Vec<Quote> {
+        let query = telling_words(question);
+        let mut found: Vec<Quote> = Vec::new();
+        for (source, &chunk) in chunks.iter().enumerate() {
+            let Chunk { document, words } = &self.chunks[chunk as usize];
+            for sentence in self.documents[*document].sentences() {
+                let whole = words.start <= sentence.start && sentence.end <= words.end;
+                let known = |q: &Quote| q.document == *document && q.words == sentence;
+                if !whole || found.iter().any(known) {
                     continue;
                 }
-                if let Some(&freq) = ch.tf.get(tok) {
-                    let idf = self.idf(tok);
-                    let tf_f = freq as f64;
-                    bm25 +=
-                        idf * (tf_f * (k1 + 1.0)) / (tf_f + k1 * (1.0 - b + b * dl / self.avg_len));
-                    let qw = (*q_tf.get(tok).unwrap_or(&1) as f64) * idf;
-                    let dw = tf_f * idf;
-                    dot += qw * dw;
-                    matched.push(tok.clone());
-                }
+                let text = self.documents[*document].passage(&sentence);
+                found.push(Quote {
+                    source,
+                    document: *document,
+                    similarity: self.similarity(&query, text),
+                    words: sentence,
+                });
             }
-            let d_norm = ch
-                .tf
-                .iter()
-                .map(|(t, c)| {
-                    let w = (*c as f64) * self.idf(t);
-                    w * w
-                })
-                .sum::<f64>()
-                .sqrt()
-                .max(1e-12);
-            let tfidf = (dot / (q_norm * d_norm)).clamp(0.0, 1.0);
-            max_bm25 = max_bm25.max(bm25);
-            scored.push(RetrievalHit {
-                id: ch.id,
-                title: ch.title.clone(),
-                text: ch.text.clone(),
-                bm25_score: bm25,
-                tfidf_score: tfidf,
-                hybrid_score: 0.0,
-                matched_terms: matched,
-            });
         }
+        found.retain(|quote| quote.similarity >= LEAST_SIMILARITY);
+        found.sort_by(|a, b| b.similarity.total_cmp(&a.similarity));
+        found.truncate(limit);
+        found
+    }
 
-        let norm_div = max_bm25.max(1e-9);
-        for hit in &mut scored {
-            let bm25_norm = hit.bm25_score / norm_div;
-            hit.hybrid_score = alpha * bm25_norm + (1.0 - alpha) * hit.tfidf_score;
+    /// Cosine between a question and any text, with the rarities of the chunks.
+    fn similarity(&self, query: &[String], text: &str) -> f64 {
+        let mut arrow = BTreeMap::new();
+        for group in content(text).iter().flat_map(|word| triples(word)) {
+            // Unknown groups cannot be in a sentence of a chunk, except in one that was cut.
+            if let (Some(place), rarity) = self.letters.look_up(group) {
+                *arrow.entry(place).or_insert(0.0) += rarity;
+            }
         }
-        scored.sort_by(|x, y| y.hybrid_score.total_cmp(&x.hybrid_score));
-        scored.truncate(k_limit);
-
-        let answer = if scored.is_empty() || scored[0].hybrid_score < 1e-4 {
-            "No matching chunks found in the local corpus. Try a term like XPBD, FFT, UDP, or BitTorrent.".to_owned()
-        } else {
-            scored
-                .iter()
-                .enumerate()
-                .filter(|(i, h)| *i == 0 || h.hybrid_score > 0.28)
-                .map(|(i, h)| format!("{} [{}]", h.text, i + 1))
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-
-        RagAnswer {
-            answer,
-            hits: scored,
-            alpha_bm25: alpha,
+        let length = arrow.values().map(|v: &f64| v * v).sum::<f64>().sqrt();
+        if query.is_empty() || length == 0.0 {
+            return 0.0;
         }
+        self.letters.parts(query, &arrow).iter().sum::<f64>() / length
     }
-}
 
-/// One recommendation entry returned by [`Recommender::recommend`].
-#[derive(Debug, Clone)]
-pub struct RecItem {
-    /// Item index.
-    pub item_idx: usize,
-    /// Item label.
-    pub title: String,
-    /// Predicted affinity rating in `[0, 5]`.
-    pub score: f64,
-    /// Collaborative filtering contribution.
-    pub cf_score: f64,
-    /// Content-tag cosine contribution.
-    pub content_score: f64,
-    /// Short explanation naming top overlapping tags or peer.
-    pub reason: String,
-}
-
-/// Hybrid collaborative + content-based recommender over a compact user-item matrix.
-#[derive(Debug, Clone)]
-pub struct Recommender {
-    /// User labels.
-    pub users: Vec<&'static str>,
-    /// Item labels.
-    pub items: Vec<&'static str>,
-    /// Sparse-friendly dense ratings (`0.0` = unrated, `1.0..=5.0` = rated).
-    pub ratings: Vec<Vec<f64>>,
-    /// Binary tag vectors per item for content similarity.
-    pub tags: Vec<Vec<f64>>,
-}
-
-fn cosine(a: &[f64], b: &[f64]) -> f64 {
-    let mut dot = 0.0;
-    let mut na = 0.0;
-    let mut nb = 0.0;
-    for (&x, &y) in a.iter().zip(b) {
-        dot += x * y;
-        na += x * x;
-        nb += y * y;
-    }
-    if na < 1e-12 || nb < 1e-12 {
-        0.0
-    } else {
-        dot / (na.sqrt() * nb.sqrt())
-    }
-}
-
-impl Recommender {
-    /// Built-in Dimension demo recommender (`5` users x `7` algorithms).
+    /// The place of the first chunk with a phrase in a ranking, starting with 1.
     #[must_use]
-    pub fn demo() -> Self {
-        Self {
-            users: vec![
-                "Maya (Physics)",
-                "Leo (Graphics)",
-                "Nora (ML)",
-                "Sam (Systems)",
-                "Kai (Games)",
-            ],
-            items: vec![
-                "XPBD Chains",
-                "Reynolds Oil",
-                "2D FFT Filter",
-                "Audio Wavelet",
-                "RAG Hybrid",
-                "BitTorrent",
-                "Mini-Chess AB",
-            ],
-            // Rows: users, Cols: items (0.0 means unrated / candidate for recommendation).
-            ratings: vec![
-                vec![5.0, 5.0, 0.0, 1.0, 0.0, 2.0, 3.0],
-                vec![2.0, 1.0, 5.0, 5.0, 3.0, 0.0, 0.0],
-                vec![0.0, 1.0, 4.0, 3.0, 5.0, 2.0, 0.0],
-                vec![3.0, 0.0, 2.0, 2.0, 4.0, 5.0, 4.0],
-                vec![5.0, 4.0, 0.0, 0.0, 2.0, 3.0, 5.0],
-            ],
-            // Tag dims: [physics, signal, ml, network, search]
-            tags: vec![
-                vec![1.0, 0.0, 0.0, 0.0, 0.2],
-                vec![1.0, 0.2, 0.0, 0.0, 0.0],
-                vec![0.0, 1.0, 0.3, 0.0, 0.0],
-                vec![0.0, 1.0, 0.2, 0.0, 0.0],
-                vec![0.0, 0.2, 1.0, 0.2, 0.8],
-                vec![0.0, 0.0, 0.0, 1.0, 0.4],
-                vec![0.1, 0.0, 0.4, 0.0, 1.0],
-            ],
-        }
-    }
-
-    /// Recommends unrated items for `user_idx` using `mode` (`"user-cf"`, `"item-cf"`, or `"content"` blend).
-    #[must_use]
-    pub fn recommend(&self, user_idx: usize, mode: &str, content_weight: f64) -> Vec<RecItem> {
-        let u = user_idx.min(self.users.len() - 1);
-        let cw = content_weight.clamp(0.0, 1.0);
-        let n_items = self.items.len();
-
-        // Build user content profile from positively rated items.
-        let tag_dim = self.tags[0].len();
-        let mut profile = vec![0.0; tag_dim];
-        let mut rating_sum = 0.0;
-        for (j, &r) in self.ratings[u].iter().enumerate() {
-            if r > 0.0 {
-                rating_sum += r;
-                for d in 0..tag_dim {
-                    profile[d] += r * self.tags[j][d];
-                }
-            }
-        }
-        if rating_sum > 0.0 {
-            for v in &mut profile {
-                *v /= rating_sum;
-            }
-        }
-
-        let mut recs = Vec::new();
-        for target_item in 0..n_items {
-            if self.ratings[u][target_item] > 0.0 {
-                continue;
-            }
-            let (cf, reason) = if mode == "item-cf" {
-                let mut num = 0.0;
-                let mut den = 0.0;
-                let col_target: Vec<f64> =
-                    self.ratings.iter().map(|row| row[target_item]).collect();
-                let mut best_ref = (0usize, -1.0_f64);
-                for ref_item in 0..n_items {
-                    let r = self.ratings[u][ref_item];
-                    if r <= 0.0 || ref_item == target_item {
-                        continue;
-                    }
-                    let col_ref: Vec<f64> = self.ratings.iter().map(|row| row[ref_item]).collect();
-                    let sim = cosine(&col_target, &col_ref);
-                    if sim > 0.0 {
-                        num += sim * r;
-                        den += sim;
-                        if sim > best_ref.1 {
-                            best_ref = (ref_item, sim);
-                        }
-                    }
-                }
-                let val = if den > 1e-9 { num / den } else { 2.5 };
-                (val, format!("Similar to {}", self.items[best_ref.0]))
-            } else {
-                let mut num = 0.0;
-                let mut den = 0.0;
-                let mut best_peer = (0usize, -1.0_f64);
-                for other in 0..self.users.len() {
-                    if other == u || self.ratings[other][target_item] <= 0.0 {
-                        continue;
-                    }
-                    let sim = cosine(&self.ratings[u], &self.ratings[other]);
-                    if sim > 0.0 {
-                        num += sim * self.ratings[other][target_item];
-                        den += sim;
-                        if sim > best_peer.1 {
-                            best_peer = (other, sim);
-                        }
-                    }
-                }
-                let val = if den > 1e-9 { num / den } else { 2.5 };
-                (val, format!("Nearest peer: {}", self.users[best_peer.0]))
-            };
-            let content_sim = cosine(&profile, &self.tags[target_item]);
-            let content_rating = 1.0 + 4.0 * content_sim;
-            let blended = (1.0 - cw) * cf + cw * content_rating;
-            recs.push(RecItem {
-                item_idx: target_item,
-                title: self.items[target_item].to_owned(),
-                score: blended.clamp(0.0, 5.0),
-                cf_score: cf.clamp(0.0, 5.0),
-                content_score: content_rating.clamp(0.0, 5.0),
-                reason,
-            });
-        }
-        recs.sort_by(|a, b| b.score.total_cmp(&a.score));
-        recs
+    pub fn place_of(&self, ranking: &[Hit], phrase: &str) -> Option<usize> {
+        let has = |hit: &Hit| self.passage(hit.text as usize).contains(phrase);
+        ranking.iter().position(has).map(|place| place + 1)
     }
 }

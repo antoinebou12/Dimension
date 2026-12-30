@@ -75,12 +75,23 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | `Pca`, `pca` | Principal component analysis (source: `decomposition`); see `mathlib::pca`. |
 | ICP | Iterative Closest Point (source: `decomposition::icp`): `nearest_neighbor`, `best_fit_rigid`, `icp_run`, `icp_step`, `transform_points3`. Point sets as 3×N matrices (points as columns). |
 | `pso`, `PsoResult`, `PsoOptions` | Particle swarm optimization (source: `aargmin`); see `mathlib::pso`. |
+| Matrix product | `linear::product::multiply` in the loop orders of `LoopOrder` (by entry, by row, by column, blocked). `*` for matrices uses the blocked order. |
+| Memory access | `structure::access`: `walk` (order in which a loop reads memory), `CacheModel` and `product_misses` (how many cache lines are fetched). A model that explains the order, not a prediction of time. |
+| Test matrices | `structure::patterns`: `plate` (heat in a plate), `scattered` (random places), as triplets. |
+| Root finding | `rootfinding`: `bisection`, `secant`, `newton_1d`, `brent`; `*_steps` reports each step; `brackets` finds pieces with a change of sign. |
+| Integration | `quadrature`: `trapezoidal`, `trapezoidal_samples` (measured points), `simpson`, `gauss_legendre`, `adaptive_simpson` (with a tolerance). |
+| Derivatives | `differentiation`: `diff_forward`, `diff_backward`, `diff_central`, `diff_richardson`, `diff2_central`, `fitted_slopes` (noisy measurements). |
+| Differential equations | `ode`: `euler`, `heun`, `rk4` with a fixed step, `dormand_prince` with a tolerance, `implicit_euler` and `bdf2` for stiff problems. |
+| Interpolation | `interpolation`: `linear`, `Spline` (natural cubic; value, slope, integral), `Polynomial`. |
+| Summation | `summation`: `naive_sum`, `kahan_sum`, `KahanSum`. `precision`: gaps between neighboring `f32` and `f64` numbers, and examples where they matter. |
+| `Formula` | Parses a formula such as `x^2 - 2` and gives its value and its slope; `Formula::parse`, `Formula::parse_with` for several variables. |
+| `models` | Small real problems for the numerical methods: `Orbit`, `Shot`, `Pump`, `Cable`, `Sprint`, `Cooling`, `HaresAndLynxes`, `Pendulum`, `Epidemic`. |
 | Transforms | FFT, DCT, Haar wavelets, convolution, spectral windows (`hann`, `hamming`, `blackman`). Pure Rust, wasm-compatible. |
 | Lane/SIMD | `LaneCount`, `SimdLane`, `as_f64x4_chunks`, `as_f32x4_chunks` (optional; requires `simd` feature). f32/f64 SIMD for dot, add, sub, scalar_mul, squared_diff_sum, matvec_col_major. |
 | **GPU (wgpu)** | Feature `gpu`. WGSL compute: matmul (tiled), matvec, dot, norm, add, sub, scale, axpy, abs, sqrt, div, SpMV (CRS/CCS). `init_blocking` (native) / `init_async` (wasm). `try_matmul_f32`, `try_matvec_f32`, `try_dot_f32`, `try_norm_f32`, `try_add_f32`, `try_scale_f32`, `try_axpy_f32`, `try_spmv_f32`. [`AutoExecutor`](crate::executor::AutoExecutor) and [`ExecutorThresholds`](crate::executor::ExecutorThresholds) for CPU/GPU selection by size. See [`mathlib::gpu`](crate::gpu) and `cargo bench --features gpu --bench gpu`. |
 | **math3d_raw** | Raw array 3D math for physics and low-level use: `[f32; 9]` row-major matrices, `[f32; 3]` vectors, `[f32; 4]` quaternions. `mat3_det`, `mat3_inverse`, `quat_rotate_vec`, `vec3_cross`, `generalized_inverse_mass`, `generalized_inverse_mass_bilinear`, etc. Used by the Dimension **physics** crate for constraint solves. See [`mathlib::math3d_raw`](crate::math3d_raw). |
 
-Additional sparse formats (CCS, CDS, BCRS, JDS, SKS) are available in `sparse_formats`. CCS SpMV uses GPU when available (via `try_spmv_ccs_f32`).
+`sparse_formats` also has CCS, CDS (diagonals), BCRS (blocks of 2 × 2), JDS (rows sorted by length) and SKS (skyline). Triplets at the same place: CDS, BCRS, JDS and SKS add them up to one entry. CRS and CCS keep both, products add them up, but `get` returns only the first one. CCS SpMV uses GPU when available (via `try_spmv_ccs_f32`).
 
 ### Direct vs iterative solvers
 

@@ -3,6 +3,7 @@
 import { View, colors, fade } from "../view.js";
 import { caption, controls, h, legend, readouts, stage } from "../ui.js";
 import { box, cross, disc, groups, place, segment, write } from "../networks.js";
+import { report } from "../uml.js";
 
 const COUNT = 5;
 const MAJORITY = 3;
@@ -13,6 +14,7 @@ const HEARTBEAT = 50;
 const PAUSE = 130;
 const [FOLLOWER, CANDIDATE, LEADER] = [0, 1, 2];
 const TERMS = ["s1", "s2", "s3", "low"];
+const ROLES = ["follower", "candidate", "leader"];
 
 export function mount(root, { RaftCluster }) {
   const canvas = stage(root, "Five computers in a ring with messages between them, and the log of each computer");
@@ -111,6 +113,7 @@ export function mount(root, { RaftCluster }) {
       buttons[id].setAttribute("aria-pressed", node.on);
     });
     say(explain(first, second));
+    report("raft", ...ROLES.filter((_, role) => nodes.some((n) => n.on && n.role === role)));
   }
 
   const names = (ids) => ids.map((id) => id + 1).join(" and ");

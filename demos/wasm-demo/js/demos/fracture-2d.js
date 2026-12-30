@@ -1,165 +1,173 @@
-// Interactive 2D cohesive-bond fracture simulator with notched plate, shatter drop, and click-to-strike.
+// A testing machine that bends, pulls or shears a bar until it breaks, next to the force that it needs.
 
-import { View, colors } from "../view.js";
-import { caption, choice, controls, h, readouts, stage } from "../ui.js";
+import { View, colors, mix } from "../view.js";
+import { caption, choice, controls, digits, readouts, stage } from "../ui.js";
+import { iconButton } from "../icons.js";
+import { lineChart } from "../chart.js";
 
-const MODES = [
-  ["impact", "Impact drop"],
-  ["shear", "Sideways shear"],
-  ["bend", "3-point bend"],
-  ["pull", "Tensile pull"],
-  ["notched", "Notched plate"],
-  ["shatter", "Shatter drop"],
-];
+const [LENGTH, HEIGHT, DEPTH] = [0.12, 0.03, 0.01];
+/** Milliseconds of computing for each picture. */
+const BUDGET = 9;
+const LOADS = [["bend", "Bend"], ["pull", "Pull"], ["shear", "Shear"]];
+/** `larger`: how many times all ways are drawn longer. `pace`: steps for each second. `most`: the end of the test in meters. */
+const KINDS = {
+  glass: { name: "Glass", larger: 120, pace: 2400, most: 2e-4, pieces: 150 },
+  ceramic: { name: "Ceramics", larger: 120, pace: 2400, most: 2e-4, pieces: 150 },
+  metal: { name: "Aluminium", larger: 1.5, pace: 24000, most: 5e-3, pieces: 100 },
+};
+/** The steps after the break that are still shown. */
+const AFTER = 1500;
 
-export function mount(root, { FractureSim }) {
-  const modePick = choice(root, "Load mode", MODES, "impact", () => reset());
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
-
-  const canvas = stage(left, "2D fractured plate made of polygonal shards linked by cohesive bonds. Click to strike.", "wide");
-  canvas.style.cursor = "crosshair";
-  const say = caption(right);
-  const stats = readouts(right, {
-    broken: "Broken bonds",
-    pct: "Damage",
-    time: "Time",
+export function mount(root, { BreakLab }) {
+  const load = choice(root, "What the machine does", LOADS, "bend", () => restart(true));
+  const canvas = stage(root, "A bar in a testing machine. Cracks run between its pieces", "wide");
+  const view = new View(canvas, { flat: true, fit: [0.078, 0.036] });
+  const bar = controls(root);
+  const kind = bar.select("Material", Object.entries(KINDS).map(([id, { name }]) => [id, name]), "glass", () => restart(true));
+  const notch = bar.slider("Notch", { min: 0, max: 60, step: 10, value: 0, format: (v) => (v ? `${v} % of the height` : "none") }, () => restart());
+  iconButton(bar, "again", "Another bar", () => {
+    seed += 1;
+    restart();
   });
-  const bar = controls(right);
-  const ductility = bar.slider("Ductility (brittle -> metal)", { min: 0, max: 100, value: 15, format: (v) => `${v}%` }, () => {
-    sim?.setDuctility(ductility.value / 100);
-  });
-  const strength = bar.slider("Bond strength", { min: 6, max: 35, value: 14, format: (v) => (v / 100).toFixed(2) }, () => {
-    sim?.setStrength(strength.value / 100);
-  });
-  const runToggle = bar.toggle("Running", true);
-  bar.button("Reset / re-run", () => reset());
+  const numbers = readouts(root, { force: "Force", peak: "Strongest force", way: "Way of the machine", work: "Work of the machine", cracks: "Cracks and flow", parts: "Parts" });
+  const say = caption(root);
+  const chart = lineChart(root, { title: "The force that the bar resists with", x: "Way of the machine in micrometers", y: "Force", height: 220, format: newtons });
+  let lab, run, before, corners, edges, rest;
+  let seed = 4;
 
-  const view = new View(canvas, { flat: true });
-  let sim = null;
-  let ring = null;
-
-  canvas.addEventListener("pointerdown", (e) => {
-    if (!sim) return;
-    const r = canvas.getBoundingClientRect();
-    const w = view.width, ht = view.height;
-    const scale = Math.min(w / 6.8, ht / 4.4);
-    const px = ((e.clientX - r.left) / r.width) * w;
-    const py = ((e.clientY - r.top) / r.height) * ht;
-    const wx = (px - w * 0.5) / scale;
-    const wy = (ht * 0.88 - py) / scale;
-    sim.strike(wx, wy, 0.0, -7.5);
-    ring = { x: wx, y: wy, life: 1.0 };
+  /** A new bar. The curve of the bar before stays if it was of the same kind. */
+  function restart(other = false) {
+    before = other ? null : run?.points.length > 5 ? run : before;
+    lab?.free();
+    lab = new BreakLab(load.value, kind.value, new Float64Array([LENGTH, HEIGHT, DEPTH]), notch.value / 100, KINDS[kind.value].pieces, seed);
+    [corners, edges, rest] = [lab.corners(), lab.edges(), lab.outlines(1)];
+    run = { notch: notch.value, points: [[0, 0]], peak: 0, work: 0, debt: 0, sum: [0, 0], after: 0, steps: 0 };
     draw();
-  });
+    report();
+  }
 
-  function reset() {
-    sim?.free();
-    sim = new FractureSim(modePick.value, ductility.value / 100);
-    sim.setStrength(strength.value / 100);
-    ring = null;
-    if (modePick.value === "shear") {
-      say("Top layer pushes sideways over the pinned bottom. Watch shear stress accumulate and snap bonds.");
-    } else if (modePick.value === "notched") {
-      say("A pre-cut notch concentrates Mode-I tensile stress so the crack unzips cleanly upward.");
-    } else if (modePick.value === "shatter") {
-      say("An unpinned brittle block drops freely onto the rigid floor. Click anywhere to strike fragments.");
-    } else {
-      say("Red-glowing bonds are near their von Mises stress limit. Click anywhere on the plate to strike it.");
+  const over = () => run.after > AFTER || lab.way > KINDS[kind.value].most;
+
+  function advance(dt) {
+    const chunk = 40;
+    run.debt = Math.min(run.debt + KINDS[kind.value].pace * dt, 2000);
+    const start = performance.now();
+    while (run.debt >= chunk && !over() && performance.now() - start < BUDGET) {
+      const way = lab.way;
+      lab.advance(chunk);
+      run.debt -= chunk;
+      run.work += lab.force * (lab.way - way);
+      run.sum = [run.sum[0] + lab.force, run.sum[1] + 1];
+      if (lab.parts > 1) run.after += chunk;
+      // Sound runs up and down the bar, so each point of the curve is a mean over a longer time.
+      if (run.sum[1] < (kind.value === "metal" ? 15 : 5)) continue;
+      run.force = run.sum[0] / run.sum[1];
+      run.sum = [0, 0];
+      run.points.push([lab.way * 1e6, run.force]);
+      run.peak = Math.max(run.peak, run.force);
     }
-    draw();
+    // The world waits for a slow computer.
+    run.debt = Math.min(run.debt, chunk);
   }
 
   function draw() {
-    if (!sim) return;
     view.dirty = false;
-    const state = JSON.parse(sim.stateJson());
-    const pct = state.total_bonds ? Math.round((state.broken / state.total_bonds) * 100) : 0;
-    stats.set({ broken: `${state.broken} / ${state.total_bonds}`, pct: `${pct}%`, time: `${state.time.toFixed(2)} s` });
-
-    const c = view.context;
-    const w = view.width, ht = view.height;
     view.clear();
-    const scale = Math.min(w / 6.8, ht / 4.4);
-    const sx = (x) => w * 0.5 + x * scale;
-    const sy = (y) => ht * 0.88 - y * scale;
-
-    // Floor line.
-    c.strokeStyle = colors.line;
-    c.lineWidth = 2;
-    c.beginPath();
-    c.moveTo(0, sy(0)); c.lineTo(w, sy(0));
-    c.stroke();
-
-    // Shards.
-    for (const s of state.shards) {
-      const ca = Math.cos(s.a), sa = Math.sin(s.a);
-      c.beginPath();
-      s.poly.forEach((p, i) => {
-        const wx = s.x + p[0] * ca - p[1] * sa;
-        const wy = s.y + p[0] * sa + p[1] * ca;
-        if (i === 0) c.moveTo(sx(wx), sy(wy)); else c.lineTo(sx(wx), sy(wy));
-      });
-      c.closePath();
-      if (s.p) {
-        c.fillStyle = "rgba(71, 85, 105, 0.72)";
-      } else {
-        const heat = Math.min(1, s.pl * 1.4);
-        c.fillStyle = `rgb(${Math.round(90 + 150 * heat)}, ${Math.round(145 - 65 * heat)}, ${Math.round(215 - 120 * heat)})`;
+    const { larger } = KINDS[kind.value];
+    const [places, loads] = [lab.outlines(larger), lab.loads()];
+    const body = mix(colors.shape, colors.s1, kind.value === "metal" ? 0 : kind.value === "glass" ? 0.4 : 0.12);
+    machine(larger);
+    const cracks = [];
+    let start = 0;
+    for (const count of corners) {
+      const outline = Array.from({ length: count }, (_, k) => [places[2 * (start + k)], places[2 * (start + k) + 1], 0]);
+      let most = 0;
+      for (let k = 0; k < count; k++) {
+        const bond = edges[start + k];
+        if (bond < 0) continue;
+        if (loads[bond] < 0) cracks.push([outline[k], outline[(k + 1) % count]]);
+        else most = Math.max(most, loads[bond]);
       }
-      c.fill();
-      c.strokeStyle = "rgba(15, 23, 42, 0.45)";
-      c.lineWidth = 1;
-      c.stroke();
+      const fill = mix(body, colors.s2, 0.9 * Math.sqrt(most));
+      view.polygon(outline, { fill, stroke: mix(fill, colors.stage, 0.28) });
+      start += count;
     }
+    for (const [a, b] of cracks) view.line(a, b, colors.ink, 2.2, { lift: 1 });
+    view.flush();
+  }
 
-    // Intact bonds colored by stress ratio.
-    for (const [a, b, intact, ratio] of state.bonds) {
-      if (!intact) continue;
-      const sa = state.shards[a], sb = state.shards[b];
-      const hot = Math.min(1, ratio);
-      c.strokeStyle = hot > 0.65 ? `rgba(239, 68, 68, ${0.4 + 0.6 * hot})` : "rgba(15, 23, 42, 0.25)";
-      c.lineWidth = 1.2 + hot * 1.6;
-      c.beginPath();
-      c.moveTo(sx(sa.x), sy(sa.y));
-      c.lineTo(sx(sb.x), sy(sb.y));
-      c.stroke();
+  /** The jaws or rollers, and an arrow for the force. */
+  function machine(larger) {
+    const way = lab.way * larger;
+    const steel = mix(colors.muted, colors.stage, 0.35);
+    const block = (x, y, w, h) => view.polygon([[x - w, y - h, 0], [x + w, y - h, 0], [x + w, y + h, 0], [x - w, y + h, 0]], { fill: steel, lift: -2 });
+    const long = run.peak > 0 ? 0.006 + 0.012 * Math.max(0, (run.force ?? 0) / run.peak) : 0.006;
+    const label = newtons(run.force);
+    const [w, h] = [LENGTH / 2, HEIGHT / 2];
+    if (load.value === "bend") {
+      const r = 0.0035;
+      for (const x of [-0.9 * w, 0.9 * w]) view.ball([x, -h - r, -1], r, steel);
+      view.ball([0, h + r - way, -1], r, steel);
+      view.arrow([0, h + 2 * r + long - way, 0], [0, -long, 0], colors.s2, 3, 5);
+      view.text([0, h + 2 * r + long - way, 0], label, { dx: 10, dy: 8 });
+      return;
     }
-
-    // Falling striker ball in impact mode.
-    if (modePick.value === "impact") {
-      const [bx, by, br] = state.striker;
-      c.beginPath();
-      c.arc(sx(bx), sy(by), br * scale, 0, Math.PI * 2);
-      c.fillStyle = "#f97316";
-      c.fill();
-      c.strokeStyle = "#fff";
-      c.lineWidth = 2;
-      c.stroke();
+    const [grip, side] = load.value === "pull" ? [0.8 * w, [way, 0]] : [0.25 * w, [0, -way]];
+    const [middle, half] = [(grip + w) / 2 + 0.002, (w - grip) / 2 + 0.002];
+    for (const y of [-1, 1]) {
+      block(-middle, y * (h + 0.003), half, 0.0025);
+      block(middle + side[0], y * (h + 0.003) + side[1], half, 0.0025);
     }
-
-    // Brief click-to-strike shock ring.
-    if (ring && ring.life > 0) {
-      c.beginPath();
-      c.arc(sx(ring.x), sy(ring.y), (1.15 - ring.life) * 0.9 * scale, 0, Math.PI * 2);
-      c.strokeStyle = `rgba(249, 115, 22, ${ring.life})`;
-      c.lineWidth = 2.4;
-      c.stroke();
+    if (load.value === "pull") {
+      view.arrow([w + side[0], 0, 0], [0.75 * long, 0, 0], colors.s2, 3, 5);
+      view.text([w + side[0], 0, 0], label, { dx: 0, dy: -14, align: "center" });
+    } else {
+      view.arrow([middle, h + 0.006 + long + side[1], 0], [0, -long, 0], colors.s2, 3, 5);
+      view.text([middle, h + 0.006 + long + side[1], 0], label, { dx: 10, dy: 8 });
     }
   }
 
-  reset();
+  function report() {
+    const { larger } = KINDS[kind.value];
+    const micro = lab.way * 1e6;
+    numbers.set({
+      force: newtons(run.force),
+      peak: newtons(run.peak),
+      way: micro < 1000 ? `${digits(micro)} µm` : `${digits(micro / 1000)} mm`,
+      work: joules(run.work),
+      cracks: joules(lab.cracks),
+      parts: String(lab.parts),
+    });
+    const scale = `All ways are drawn ${larger} times longer.`;
+    const metal = kind.value === "metal";
+    if (lab.parts > 1 && over()) {
+      const share = Math.round((100 * lab.cracks) / run.work);
+      say(metal
+        ? `Broken after ${digits(micro / 1000, 2)} mm. ${share} % of the work went into metal that has flowed and into the crack.`
+        : `Broken. The cracks needed only ${share} % of the work. The rest was stored in the bar: it throws the parts apart and makes them ring.`);
+    } else if (over()) say("The machine is at its end. The metal has flowed, but the parts still hold together.");
+    else if (metal) say(`Orange pieces are near to breaking. The metal flows long before that, and then the force hardly grows any more. ${scale}`);
+    else say(`Orange pieces are near to breaking. Each side holds until its energy is as large as that of a new crack. ${scale}`);
+    const name = (r) => (r.notch ? `Notch ${r.notch} %` : "No notch");
+    const series = [{ name: name(run), color: "s1", points: run.points }];
+    if (before) series.unshift({ name: `${name(before)} (before)`, color: "muted", points: before.points, quiet: true });
+    chart.update({ series });
+  }
+
+  restart();
   return {
     redraw: draw,
     frame(dt) {
-      if (ring) ring.life = Math.max(0, ring.life - dt * 2.5);
-      if (sim && runToggle.checked) {
-        sim.step(Math.min(dt, 0.018));
-        draw();
+      if (over()) {
+        if (view.dirty) draw();
+        return;
       }
+      advance(dt);
+      draw();
+      report();
     },
   };
 }
+
+const newtons = (x = 0) => `${digits(Math.max(0, x) / 1000)} kN`;
+const joules = (x) => (x < 1 ? `${digits(1000 * Math.max(0, x))} mJ` : `${digits(x)} J`);

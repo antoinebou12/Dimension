@@ -1,6 +1,7 @@
 //! SIMD execution backend with the types of [`x4`](super::x4). Enabled with the `simd` feature.
 
 use super::x4::{f32x4, f64x4};
+use crate::linear::product::{LoopOrder, multiply};
 
 #[inline]
 fn load_f64x4(slice: &[f64], i: usize) -> f64x4 {
@@ -16,22 +17,77 @@ fn store_f64x4(slice: &mut [f64], i: usize, v: f64x4) {
     slice[i + 3] = arr[3];
 }
 
-/// SIMD-assisted dot product for f64 slices (processes 4 lanes at a time, remainder scalar).
+/// Adds up `lanes(a[i], b[i])` for all i, and `one(a[i], b[i])` for the last few numbers.
+///
+/// From 16 numbers on, four registers collect four lanes each: an addition takes several clock cycles,
+/// but a new one can start in each cycle, so a single register would have to wait. That part is a
+/// function of its own, because short lists should not pay for saving so many registers.
+macro_rules! reduce_pairs {
+    ($name:ident, $wide:ident, $number:ty, $lanes:ty) => {
+        #[inline]
+        fn $name(
+            a: &[$number],
+            b: &[$number],
+            lanes: impl Fn($lanes, $lanes) -> $lanes,
+            one: impl Fn($number, $number) -> $number,
+        ) -> $number {
+            let load =
+                |x: &[$number], i: usize| <$lanes>::new([x[i], x[i + 1], x[i + 2], x[i + 3]]);
+            let (mut sum, mut done) = (0.0, 0);
+            if a.len() >= 16 {
+                done = a.len() / 16 * 16;
+                sum = $wide(&a[..done], &b[..done], &lanes);
+            }
+            while done + 4 <= a.len() {
+                sum += lanes(load(a, done), load(b, done)).reduce_add();
+                done += 4;
+            }
+            for i in done..a.len() {
+                sum += one(a[i], b[i]);
+            }
+            sum
+        }
+
+        #[inline(never)]
+        fn $wide(
+            a: &[$number],
+            b: &[$number],
+            lanes: impl Fn($lanes, $lanes) -> $lanes,
+        ) -> $number {
+            let mut sums = [<$lanes>::ZERO; 4];
+            for (x, y) in a.as_chunks::<16>().0.iter().zip(b.as_chunks::<16>().0) {
+                let (x, y) = (x.as_chunks::<4>().0, y.as_chunks::<4>().0);
+                for (sum, (&x, &y)) in sums.iter_mut().zip(x.iter().zip(y)) {
+                    *sum = *sum + lanes(<$lanes>::new(x), <$lanes>::new(y));
+                }
+            }
+            let [p, q, r, s] = sums;
+            ((p + q) + (r + s)).reduce_add()
+        }
+    };
+}
+
+reduce_pairs!(reduce_pairs_f64, reduce_wide_f64, f64, f64x4);
+reduce_pairs!(reduce_pairs_f32, reduce_wide_f32, f32, f32x4);
+
+/// Sum of all numbers, in 16 partial sums. The rounding errors differ from those of a sum from left
+/// to right, and are smaller on average, because each partial sum is shorter.
+#[inline]
+pub fn sum_f64(x: &[f64]) -> f64 {
+    reduce_pairs_f64(x, x, |v, _| v, |v, _| v)
+}
+
+/// Sum of all numbers, see [`sum_f64`].
+#[inline]
+pub fn sum_f32(x: &[f32]) -> f32 {
+    reduce_pairs_f32(x, x, |v, _| v, |v, _| v)
+}
+
+/// SIMD-assisted dot product for f64 slices (16 numbers at a time).
 #[inline]
 pub fn dot_f64(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
-    let n = a.len();
-    let mut sum = 0.0_f64;
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f64x4(a, i * 4);
-        let vb = load_f64x4(b, i * 4);
-        sum += (va * vb).reduce_add();
-    }
-    for i in (chunks * 4)..n {
-        sum += a[i] * b[i];
-    }
-    sum
+    reduce_pairs_f64(a, b, |x, y| x * y, |x, y| x * y)
 }
 
 /// SIMD set slice to zero (4 lanes at a time).
@@ -100,60 +156,24 @@ pub fn sub_f64(a: &[f64], b: &[f64], out: &mut [f64]) {
     map_pairs_f64(a, b, out, |x, y| x - y, |x, y| x - y);
 }
 
-/// SIMD sum of squared differences: sum_i (a[i] - b[i])^2 (4 lanes at a time, remainder scalar).
+/// SIMD sum of squared differences: sum_i (a[i] - b[i])^2.
 #[inline]
 pub fn squared_diff_sum_f64(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
-    let n = a.len();
-    let mut sum = 0.0_f64;
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f64x4(a, i * 4);
-        let vb = load_f64x4(b, i * 4);
-        let diff = va - vb;
-        sum += (diff * diff).reduce_add();
-    }
-    for i in (chunks * 4)..n {
-        let d = a[i] - b[i];
-        sum += d * d;
-    }
-    sum
+    reduce_pairs_f64(a, b, |x, y| (x - y) * (x - y), |x, y| (x - y) * (x - y))
 }
 
-/// SIMD sum of squares: sum_i x[i]² (4 lanes at a time, remainder scalar).
+/// SIMD sum of squares: sum_i x[i]².
 #[inline]
 pub fn squared_sum_f64(x: &[f64]) -> f64 {
-    let n = x.len();
-    let mut sum = 0.0_f64;
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let vx = load_f64x4(x, i * 4);
-        sum += (vx * vx).reduce_add();
-    }
-    for i in (chunks * 4)..n {
-        let v = x[i];
-        sum += v * v;
-    }
-    sum
+    reduce_pairs_f64(x, x, |v, _| v * v, |v, _| v * v)
 }
 
 /// SIMD sum of absolute differences: sum_i |a[i] - b[i]|.
 #[inline]
 pub fn abs_diff_sum_f64(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
-    let n = a.len();
-    let mut sum = 0.0_f64;
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f64x4(a, i * 4);
-        let vb = load_f64x4(b, i * 4);
-        let diff = (va - vb).abs();
-        sum += diff.reduce_add();
-    }
-    for i in (chunks * 4)..n {
-        sum += (a[i] - b[i]).abs();
-    }
-    sum
+    reduce_pairs_f64(a, b, |x, y| (x - y).abs(), |x, y| (x - y).abs())
 }
 
 /// SIMD max of absolute differences: max_i |a[i] - b[i]|.
@@ -196,11 +216,6 @@ pub fn rbf_kernel_batch_f64(gamma: f64, dist_sq: &[f64], out: &mut [f64]) {
 // --- f32 SIMD ---
 
 #[inline]
-fn load_f32x4(slice: &[f32], i: usize) -> f32x4 {
-    f32x4::new([slice[i], slice[i + 1], slice[i + 2], slice[i + 3]])
-}
-
-#[inline]
 fn store_f32x4(slice: &mut [f32], i: usize, v: f32x4) {
     let arr = v.to_array();
     slice[i] = arr[0];
@@ -209,22 +224,11 @@ fn store_f32x4(slice: &mut [f32], i: usize, v: f32x4) {
     slice[i + 3] = arr[3];
 }
 
-/// SIMD-assisted dot product for f32 slices (4 lanes at a time, remainder scalar).
+/// SIMD-assisted dot product for f32 slices (16 numbers at a time).
 #[inline]
 pub fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len());
-    let n = a.len();
-    let mut sum = 0.0_f32;
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f32x4(a, i * 4);
-        let vb = load_f32x4(b, i * 4);
-        sum += (va * vb).reduce_add();
-    }
-    for i in (chunks * 4)..n {
-        sum += a[i] * b[i];
-    }
-    sum
+    reduce_pairs_f32(a, b, |x, y| x * y, |x, y| x * y)
 }
 
 /// SIMD set slice to zero for f32 (4 lanes at a time).
@@ -264,87 +268,25 @@ pub fn sub_f32(a: &[f32], b: &[f32], out: &mut [f32]) {
 #[inline]
 pub fn squared_diff_sum_f32(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len());
-    let n = a.len();
-    let mut sum = 0.0_f32;
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f32x4(a, i * 4);
-        let vb = load_f32x4(b, i * 4);
-        let diff = va - vb;
-        sum += (diff * diff).reduce_add();
-    }
-    for i in (chunks * 4)..n {
-        let d = a[i] - b[i];
-        sum += d * d;
-    }
-    sum
+    reduce_pairs_f32(a, b, |x, y| (x - y) * (x - y), |x, y| (x - y) * (x - y))
 }
 
 /// SIMD sum of squares for f32: sum_i x[i]².
 #[inline]
 pub fn squared_sum_f32(x: &[f32]) -> f32 {
-    let n = x.len();
-    let mut sum = 0.0_f32;
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let vx = load_f32x4(x, i * 4);
-        sum += (vx * vx).reduce_add();
-    }
-    for i in (chunks * 4)..n {
-        let v = x[i];
-        sum += v * v;
-    }
-    sum
+    reduce_pairs_f32(x, x, |v, _| v * v, |v, _| v * v)
 }
 
 /// SIMD matrix-vector product for column-major f64: y = A * x.
 /// A is m×n column-major (A(i,j) at j*m + i), x length n, y length m.
 #[inline]
 pub fn matvec_col_major_f64(m: usize, n: usize, a: &[f64], x: &[f64], y: &mut [f64]) {
-    assert_eq!(a.len(), m * n);
-    assert_eq!(x.len(), n);
-    assert_eq!(y.len(), m);
-    set_zero_f64(y);
-    for j in 0..n {
-        let xj = x[j];
-        let vs = f64x4::splat(xj);
-        let col_base = j * m;
-        let row_chunks = m / 4;
-        for i in 0..row_chunks {
-            let idx = col_base + i * 4;
-            let va = load_f64x4(a, idx);
-            let vy = load_f64x4(y, i * 4);
-            store_f64x4(y, i * 4, vy + va * vs);
-        }
-        for i in (row_chunks * 4)..m {
-            let idx = col_base + i;
-            y[i] += a[idx] * xj;
-        }
-    }
+    multiply(LoopOrder::Blocked, [m, n, 1], a, x, y);
 }
 
 /// SIMD matrix-vector product for column-major f32: y = A * x.
 /// A is m×n column-major (A(i,j) at j*m + i), x length n, y length m.
 #[inline]
 pub fn matvec_col_major_f32(m: usize, n: usize, a: &[f32], x: &[f32], y: &mut [f32]) {
-    assert_eq!(a.len(), m * n);
-    assert_eq!(x.len(), n);
-    assert_eq!(y.len(), m);
-    set_zero_f32(y);
-    for j in 0..n {
-        let xj = x[j];
-        let vs = f32x4::splat(xj);
-        let col_base = j * m;
-        let row_chunks = m / 4;
-        for i in 0..row_chunks {
-            let idx = col_base + i * 4;
-            let va = load_f32x4(a, idx);
-            let vy = load_f32x4(y, i * 4);
-            store_f32x4(y, i * 4, vy + va * vs);
-        }
-        for i in (row_chunks * 4)..m {
-            let idx = col_base + i;
-            y[i] += a[idx] * xj;
-        }
-    }
+    multiply(LoopOrder::Blocked, [m, n, 1], a, x, y);
 }

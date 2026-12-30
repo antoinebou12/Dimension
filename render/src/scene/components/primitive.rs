@@ -4,7 +4,6 @@ use std::hash::{Hash, Hasher};
 
 /// Point used in curve primitives; implements Eq/Hash for use as cache key (bitwise comparison).
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CurvePoint(pub [f32; 3]);
 
 impl PartialEq for CurvePoint {
@@ -25,7 +24,6 @@ impl Hash for CurvePoint {
 
 /// 2D primitive shapes. All are generated with z = 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Primitive2D {
     /// Axis-aligned fullscreen quad (-1,-1) to (1,1).
     Quad,
@@ -41,7 +39,6 @@ pub enum Primitive2D {
 
 /// 3D primitive shapes. All use full 3D positions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Primitive3D {
     /// Axis-aligned quad in the xy-plane.
     Quad,
@@ -49,7 +46,7 @@ pub enum Primitive3D {
     Triangle,
     /// Unit cube centered at origin.
     Cube,
-    /// Regular tetrahedron.
+    /// Regular tetrahedron that stands on a face, with edges of the length 1.
     Tetrahedron,
     /// Cylinder along z; resolution from mesh constants.
     Cylinder,
@@ -59,6 +56,14 @@ pub enum Primitive3D {
     Cone,
     /// Capsule along z (cylinder with hemispherical caps); resolution from mesh constants.
     Capsule,
+    /// Ring around y.
+    Torus,
+    /// Unit cube with round edges.
+    RoundedCube,
+    /// Hollow vase, as high as the unit cube.
+    Vase,
+    /// Chess pawn, as high as the unit cube.
+    Pawn,
     /// Line segment between two points (drawn as line list).
     LineSegment {
         /// Start point.
@@ -91,7 +96,6 @@ pub enum Primitive3D {
 
 /// Top-level primitive: either a 2D or 3D shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Primitive {
     /// A 2D shape (z = 0).
     TwoD(Primitive2D),

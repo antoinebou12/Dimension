@@ -2,10 +2,10 @@
 
 use super::{check, check_index};
 use algorithms::simulation::mpm::{Law, Material};
-use algorithms::simulation::mpm3::{Mpm3, Sphere};
+use algorithms::simulation::mpm3::{Mpm3, Particle3, Sphere};
 use wasm_bindgen::prelude::*;
 
-const MOST: usize = 12_000;
+const MOST: usize = 20_000;
 
 fn material3(name: &str, stiffness: f32, limit: f32, viscosity: f32) -> Result<Material, String> {
     check("the stiffness", f64::from(stiffness), 0.05..=10.0)?;
@@ -42,9 +42,6 @@ fn material3(name: &str, stiffness: f32, limit: f32, viscosity: f32) -> Result<M
 #[wasm_bindgen]
 pub struct Mpm3Lab {
     world: Mpm3,
-    places_buf: Vec<f32>,
-    speeds_buf: Vec<f32>,
-    kinds_buf: Vec<u8>,
 }
 
 #[wasm_bindgen]
@@ -58,25 +55,7 @@ impl Mpm3Lab {
         check("cell", f64::from(cell), 1e-3..=10.0)?;
         Ok(Self {
             world: Mpm3::new(nx, ny, nz, cell),
-            places_buf: Vec::new(),
-            speeds_buf: Vec::new(),
-            kinds_buf: Vec::new(),
         })
-    }
-
-    fn sync(&mut self) {
-        let n = self.world.particles.len();
-        self.places_buf.clear();
-        self.places_buf.reserve(n * 3);
-        self.speeds_buf.clear();
-        self.speeds_buf.reserve(n * 3);
-        self.kinds_buf.clear();
-        self.kinds_buf.reserve(n);
-        for p in &self.world.particles {
-            self.places_buf.extend_from_slice(&p.place);
-            self.speeds_buf.extend_from_slice(&p.speed);
-            self.kinds_buf.push(p.material as u8);
-        }
     }
 
     /// Registers a material and returns its slot index.
@@ -148,7 +127,6 @@ impl Mpm3Lab {
             [bounds[0], bounds[1], bounds[2]],
             [bounds[3], bounds[4], bounds[5]],
         );
-        self.sync();
         Ok(())
     }
 
@@ -166,23 +144,33 @@ impl Mpm3Lab {
             r,
             [spec[4], spec[5], spec[6]],
         );
-        self.sync();
         Ok(())
     }
 
-    /// Sets rigid sphere colliders from chunks of `[cx, cy, cz, radius, vx, vy, vz]`.
+    /// Sets hard balls from chunks of `[cx, cy, cz, radius, vx, vy, vz, mass]`. Balls with the mass 0 stay.
     #[wasm_bindgen(js_name = setSpheres)]
     pub fn set_spheres(&mut self, data: &[f32]) {
         self.world.spheres = data
-            .as_chunks::<7>()
+            .as_chunks::<8>()
             .0
             .iter()
             .map(|s| Sphere {
                 center: [s[0], s[1], s[2]],
-                radius: s[3],
+                radius: s[3].max(0.0),
                 speed: [s[4], s[5], s[6]],
+                mass: s[7].max(0.0),
             })
             .collect();
+    }
+
+    /// All hard balls in the order of `setSpheres`.
+    pub fn spheres(&self) -> Vec<f32> {
+        let all = self.world.spheres.iter();
+        all.flat_map(|s| {
+            let ([x, y, z], [vx, vy, vz]) = (s.center, s.speed);
+            [x, y, z, s.radius, vx, vy, vz, s.mass]
+        })
+        .collect()
     }
 
     /// Configures gravity, wall friction, and sticky wall mode.
@@ -200,29 +188,70 @@ impl Mpm3Lab {
     /// Removes all particles while keeping materials.
     pub fn clear(&mut self) {
         self.world.particles.clear();
-        self.sync();
     }
 
     /// Advances the simulation and returns the substep count used.
     pub fn advance(&mut self, time: f32) -> usize {
-        let steps = self.world.advance(time.clamp(1e-6, 0.05));
-        self.sync();
-        steps
+        self.world.advance(time.clamp(1e-6, 0.05))
+    }
+
+    /// One step that is as long as the stiffest material allows, but not above `most` seconds.
+    pub fn step(&mut self, most: f32) -> f32 {
+        let step = self.world.longest_step().min(most.max(1e-6));
+        self.world.step(step);
+        step
     }
 
     /// Flat `[x, y, z, ...]` particle positions.
     pub fn places(&self) -> Vec<f32> {
-        self.places_buf.clone()
+        self.world.particles.iter().flat_map(|p| p.place).collect()
     }
 
-    /// Flat `[vx, vy, vz, ...]` particle velocities.
+    /// Speed of each particle in meters per second.
     pub fn speeds(&self) -> Vec<f32> {
-        self.speeds_buf.clone()
+        let length = |[x, y, z]: [f32; 3]| (x * x + y * y + z * z).sqrt();
+        self.world
+            .particles
+            .iter()
+            .map(|p| length(p.speed))
+            .collect()
+    }
+
+    /// Pressure in each particle in pascals.
+    pub fn pressures(&self) -> Vec<f32> {
+        let mean = |s: [f32; 6]| -(s[0] + s[1] + s[2]) / 3.0;
+        self.world
+            .particles
+            .iter()
+            .map(|p| mean(p.stress))
+            .collect()
     }
 
     /// Material index of each particle.
     pub fn kinds(&self) -> Vec<u8> {
-        self.kinds_buf.clone()
+        self.world
+            .particles
+            .iter()
+            .map(|p| p.material as u8)
+            .collect()
+    }
+
+    /// Momentum of everything along x, y and z in kilogram meters per second.
+    pub fn momentum(&self) -> Vec<f64> {
+        self.world.momentum().to_vec()
+    }
+
+    /// Mass of all particles in kilograms.
+    pub fn mass(&self) -> f64 {
+        let density = |p: &Particle3| f64::from(self.world.materials()[p.material].density);
+        f64::from(self.world.volume()) * self.world.particles.iter().map(density).sum::<f64>()
+    }
+
+    /// Volume of a material compared to the one at rest.
+    #[wasm_bindgen(js_name = volumeShare)]
+    pub fn volume_share(&self, material: usize) -> Result<f64, String> {
+        check_index("material", material, self.world.materials().len())?;
+        Ok(self.world.volume_share(material))
     }
 
     /// Total particle count.

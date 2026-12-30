@@ -5,6 +5,9 @@
 //! directly keeps every constitutive update rotation-invariant using only a 3x3 symmetric
 //! Jacobi eigendecomposition instead of a full SVD.
 //!
+//! Hard balls can fall into the material. They trade momentum with the nodes that they cover, so
+//! what one side loses, the other one gets.
+//!
 //! Sources:
 //! - Hu, Fang, Ge et al., "A Moving Least Squares Material Point Method", SIGGRAPH 2018.
 //! - Stomakhin, Schroeder, Chai et al., "A Material Point Method for Snow Simulation", 2013.
@@ -18,8 +21,8 @@ const BORDER: usize = 2;
 const PER_SIDE: f32 = 2.0;
 /// Maximum hardening multiplier for pressed snow.
 const HARDEST: f32 = 3.0;
-/// One grid node: momentum (or speed after `move_grid`), mass, and volume.
-pub type Node3 = [f32; 5];
+/// One grid node: momentum (or speed after `move_grid`), and mass.
+pub type Node3 = [f32; 4];
 
 /// A particle of 3D continuum material.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,6 +38,8 @@ pub struct Particle3 {
     /// Snow: plastic volume ratio (`1` at rest). Sand: tensile buffer (`0` at rest).
     /// Liquid: local fullness (`1` at rest).
     pub memory: f32,
+    /// Kirchhoff stress for this stretch in pascals, in the order of `shape`.
+    pub stress: [f32; 6],
     /// Material slot index.
     pub material: usize,
 }
@@ -54,12 +59,13 @@ impl Particle3 {
             change: [0.0; 9],
             shape: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0],
             memory,
+            stress: [0.0; 6],
             material,
         }
     }
 }
 
-/// A rigid sphere collider inside the 3D tank.
+/// A hard ball inside the 3D tank.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sphere {
     /// Center in meters.
@@ -68,6 +74,8 @@ pub struct Sphere {
     pub radius: f32,
     /// Velocity in meters per second.
     pub speed: [f32; 3],
+    /// In kilograms. With 0, the material does not move the ball, and the caller has to.
+    pub mass: f32,
 }
 
 /// Symmetric 3x3 eigendecomposition using cyclic Jacobi rotations.
@@ -84,7 +92,7 @@ pub fn eig_sym3([xx, yy, zz, xy, xz, yz]: [f32; 6]) -> ([f32; 3], [[f32; 3]; 3])
         for (p, q) in [(0, 1), (0, 2), (1, 2)] {
             let apq = a[p][q];
             let scale = a[p][p].abs() + a[q][q].abs() + 1e-12;
-            if apq.abs() <= 1e-7 * scale {
+            if apq.abs() <= 4e-7 * scale {
                 continue;
             }
             converged = false;
@@ -186,23 +194,10 @@ pub fn stress3(material: &Material, particle: &Particle3) -> [f32; 6] {
                 shear * yz,
             ]
         }
-        Law::Snow { hardening } => {
+        Law::Snow { .. } | Law::Sand { .. } | Law::Paste { .. } => {
             let (vals, vecs) = eig_sym3(particle.shape);
             let s = vals.map(|v| v.max(1e-6).sqrt());
-            let j = s[0] * s[1] * s[2];
-            let hard = (hardening * (1.0 - particle.memory))
-                .exp()
-                .clamp(0.05, HARDEST);
-            let pressure = bulk * (j - 1.0) * j;
-            let along = s.map(|si| hard * (2.0 * shear * (si - 1.0) * si + pressure));
-            compose_sym3(along, vecs)
-        }
-        Law::Sand { .. } | Law::Paste { .. } => {
-            let (vals, vecs) = eig_sym3(particle.shape);
-            let eps = vals.map(|v| v.max(1e-6).sqrt().ln());
-            let tr = eps[0] + eps[1] + eps[2];
-            let along = eps.map(|ei| 2.0 * shear * ei + bulk * tr);
-            compose_sym3(along, vecs)
+            compose_sym3(principal(material, s, particle.memory), vecs)
         }
         Law::Liquid { viscosity } => {
             let fullness = particle.memory.max(0.5);
@@ -220,7 +215,21 @@ pub fn stress3(material: &Material, particle: &Particle3) -> [f32; 6] {
     }
 }
 
-/// Advances a 3D particle's deformation by `dt` seconds and applies plasticity.
+/// Stress along the three main directions of a solid that is stretched by `s` along them.
+fn principal(material: &Material, s: [f32; 3], memory: f32) -> [f32; 3] {
+    let Material { shear, bulk, .. } = *material;
+    if let Law::Snow { hardening } = material.law {
+        let j = s[0] * s[1] * s[2];
+        let hard = (hardening * (1.0 - memory)).exp().clamp(0.05, HARDEST);
+        let pressure = bulk * (j - 1.0) * j;
+        return s.map(|si| hard * (2.0 * shear * (si - 1.0) * si + pressure));
+    }
+    let eps = s.map(f32::ln);
+    let tr = eps[0] + eps[1] + eps[2];
+    eps.map(|ei| 2.0 * shear * ei + bulk * tr)
+}
+
+/// Advances a 3D particle's deformation by `dt` seconds, applies plasticity, and updates its stress.
 pub fn deform3(material: &Material, particle: &mut Particle3, dt: f32) {
     let c = particle.change;
     let a = [
@@ -236,10 +245,12 @@ pub fn deform3(material: &Material, particle: &mut Particle3, dt: f32) {
     ];
     if let Law::Liquid { .. } = material.law {
         particle.memory = (particle.memory / det3(a).clamp(0.2, 5.0)).clamp(0.2, 4.0);
+        particle.stress = stress3(material, particle);
         return;
     }
     particle.shape = sym3_congruence(a, particle.shape);
     if matches!(material.law, Law::Jelly) {
+        particle.stress = stress3(material, particle);
         return;
     }
 
@@ -268,12 +279,8 @@ pub fn deform3(material: &Material, particle: &mut Particle3, dt: f32) {
                 let alpha = (2.0_f32 / 3.0).sqrt() * (2.0 * sin_p) / (3.0 - sin_p);
                 let most = -alpha * (3.0 * material.bulk + 2.0 * material.shear) * vol
                     / (2.0 * material.shear.max(1e-6));
-                if norm > most {
-                    let scale = most / norm.max(1e-12);
-                    dev.map(|di| (mean + scale * di).exp())
-                } else {
-                    s
-                }
+                let scale = (most / norm.max(1e-12)).min(1.0);
+                dev.map(|di| (mean + scale * di).exp())
             }
         }
         Law::Paste {
@@ -296,11 +303,40 @@ pub fn deform3(material: &Material, particle: &mut Particle3, dt: f32) {
         }
     };
     particle.shape = compose_sym3(new_s.map(|si| si * si), vecs);
+    particle.stress = compose_sym3(principal(material, new_s, particle.memory), vecs);
+}
+
+/// `a + t * b` for four numbers at once.
+#[inline]
+fn plus(a: [f32; 4], t: f32, b: [f32; 4]) -> [f32; 4] {
+    [
+        a[0] + t * b[0],
+        a[1] + t * b[1],
+        a[2] + t * b[2],
+        a[3] + t * b[3],
+    ]
+}
+
+/// The sum of three nodes with weights.
+#[inline]
+fn blend(w: [f32; 3], row: &[Node3]) -> Node3 {
+    let (a, b, c) = (row[0], row[1], row[2]);
+    std::array::from_fn(|k| w[0] * a[k] + w[1] * b[k] + w[2] * c[k])
+}
+
+#[inline]
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// Three quasi-random numbers in `[-0.5, 0.5]` from a particle index.
 fn scatter3(number: usize) -> [f32; 3] {
     [0.819_172_5, 0.671_043_6, 0.549_700_5].map(|x| (number as f32 * x).fract() - 0.5)
+}
+
+/// True for materials that look up how full the grid is around them.
+const fn counts(law: Law) -> bool {
+    matches!(law, Law::Liquid { .. } | Law::Sand { .. })
 }
 
 /// Projects velocity onto a surface normal with Coulomb friction.
@@ -339,6 +375,8 @@ pub struct Mpm3 {
     pub sticky: bool,
     /// Grid nodes stored `(z * sy + y) * sx + x`.
     pub nodes: Vec<Node3>,
+    /// How full each node is, with 1 at rest. Only liquids and sand need it.
+    fullness: Vec<f32>,
     room: [Vec<f32>; 3],
 }
 
@@ -377,7 +415,8 @@ impl Mpm3 {
             gravity: [0.0, -9.81, 0.0],
             friction: 0.5,
             sticky: false,
-            nodes: vec![[0.0; 5]; sx * sy * sz],
+            nodes: vec![[0.0; 4]; sx * sy * sz],
+            fullness: vec![0.0; sx * sy * sz],
             room: [room_axis(nx), room_axis(ny), room_axis(nz)],
         }
     }
@@ -521,130 +560,197 @@ impl Mpm3 {
 
     /// Transfers particle mass, momentum, and stress forces onto the 3D grid.
     pub fn write_grid(&mut self, dt: f32) {
-        self.nodes.fill([0.0; 5]);
+        self.nodes.fill([0.0; 4]);
+        self.fullness.fill(0.0);
         let [sx, sy, _] = self.grid_dims();
         let vol = self.volume();
         let pull = -dt * vol * 4.0 / self.cell;
+        let counted = self.materials.iter().any(|m| counts(m.law));
 
         for p in &self.particles {
-            let material = &self.materials[p.material];
-            let mass = material.density * vol;
-            let [sxx, syy, szz, sxy, sxz, syz] = stress3(material, p);
-            let mc = mass * self.cell;
-            let c = p.change;
-            let m = [
-                c[0] * mc + pull * sxx,
-                c[1] * mc + pull * sxy,
-                c[2] * mc + pull * sxz,
-                c[3] * mc + pull * sxy,
-                c[4] * mc + pull * syy,
-                c[5] * mc + pull * syz,
-                c[6] * mc + pull * sxz,
-                c[7] * mc + pull * syz,
-                c[8] * mc + pull * szz,
+            let mass = self.materials[p.material].density * vol;
+            let [sxx, syy, szz, sxy, sxz, syz] = p.stress.map(|s| pull * s);
+            let c = p.change.map(|c| mass * self.cell * c);
+            // How momentum and mass change from node to node, along x, y and z.
+            let along = [
+                [c[0] + sxx, c[3] + sxy, c[6] + sxz, 0.0],
+                [c[1] + sxy, c[4] + syy, c[7] + syz, 0.0],
+                [c[2] + sxz, c[5] + syz, c[8] + szz, 0.0],
             ];
-            let mom = [mass * p.speed[0], mass * p.speed[1], mass * p.speed[2]];
+            let own = [
+                mass * p.speed[0],
+                mass * p.speed[1],
+                mass * p.speed[2],
+                mass,
+            ];
             let ([ix, iy, iz], from, [wx, wy, wz]) = self.around(p.place);
 
-            for (dz_i, &wzk) in wz.iter().enumerate() {
-                let dz = dz_i as f32 - from[2];
-                let z_off = (iz + dz_i) * sy;
-                for (dy_i, &wyj) in wy.iter().enumerate() {
-                    let dy = dy_i as f32 - from[1];
-                    let wyz = wyj * wzk;
-                    let base = (z_off + iy + dy_i) * sx + ix;
-                    let row = &mut self.nodes[base..base + 3];
-                    for (dx_i, (node, &wxi)) in row.iter_mut().zip(&wx).enumerate() {
-                        let dx = dx_i as f32 - from[0];
-                        let w = wxi * wyz;
-                        node[0] += w * (mom[0] + m[0] * dx + m[1] * dy + m[2] * dz);
-                        node[1] += w * (mom[1] + m[3] * dx + m[4] * dy + m[5] * dz);
-                        node[2] += w * (mom[2] + m[6] * dx + m[7] * dy + m[8] * dz);
-                        node[3] += w * mass;
-                        node[4] += w * vol;
+            for (k, &wzk) in wz.iter().enumerate() {
+                let at_z = plus(own, k as f32 - from[2], along[2]);
+                for (j, &wyj) in wy.iter().enumerate() {
+                    let at_y = plus(at_z, j as f32 - from[1], along[1]);
+                    let base = ((iz + k) * sy + iy + j) * sx + ix;
+                    for (i, node) in self.nodes[base..base + 3].iter_mut().enumerate() {
+                        let at_x = plus(at_y, i as f32 - from[0], along[0]);
+                        *node = plus(*node, wx[i] * wyj * wzk, at_x);
+                    }
+                    if counted {
+                        for (full, wxi) in self.fullness[base..base + 3].iter_mut().zip(wx) {
+                            *full += wxi * wyj * wzk * vol;
+                        }
                     }
                 }
             }
         }
     }
 
-    /// Converts grid momentum into velocity, applies gravity, colliders, and tank walls.
+    /// Converts grid momentum into velocity, applies gravity, balls, and tank walls.
     pub fn move_grid(&mut self, dt: f32) {
-        let [sx, sy, _] = self.grid_dims();
-        let whole = self.cell * self.cell * self.cell;
-        let limit = 0.5 * self.cell / dt.max(1e-6);
-        let (max_x, max_y, max_z) = (self.nx + BORDER, self.ny + BORDER, self.nz + BORDER);
-
-        for (idx, node) in self.nodes.iter_mut().enumerate() {
-            let mass = node[3];
-            if mass <= 0.0 {
-                continue;
+        let [sx, sy, sz] = self.grid_dims();
+        let pull = self.gravity.map(|g| dt * g);
+        for node in self.nodes.iter_mut().filter(|n| n[3] > 0.0) {
+            for axis in 0..3 {
+                node[axis] = node[axis] / node[3] + pull[axis];
             }
-            let i = idx % sx;
-            let rem = idx / sx;
-            let j = rem % sy;
-            let k = rem / sy;
+        }
+        for number in 0..self.spheres.len() {
+            self.move_sphere(number, dt);
+        }
 
-            let mut speed = [
-                node[0] / mass + dt * self.gravity[0],
-                node[1] / mass + dt * self.gravity[1],
-                node[2] / mass + dt * self.gravity[2],
-            ];
-            let place = [
-                (i as f32 - BORDER as f32) * self.cell,
-                (j as f32 - BORDER as f32) * self.cell,
-                (k as f32 - BORDER as f32) * self.cell,
-            ];
-            for s in &self.spheres {
-                let away = [
-                    place[0] - s.center[0],
-                    place[1] - s.center[1],
-                    place[2] - s.center[2],
-                ];
-                let dist = (away[0] * away[0] + away[1] * away[1] + away[2] * away[2]).sqrt();
-                if dist < s.radius {
-                    let n = away.map(|a| a / dist.max(1e-6));
-                    let rel = [
-                        speed[0] - s.speed[0],
-                        speed[1] - s.speed[1],
-                        speed[2] - s.speed[2],
-                    ];
-                    let slid = slide3(rel, n, self.friction);
-                    speed = [
-                        slid[0] + s.speed[0],
-                        slid[1] + s.speed[1],
-                        slid[2] + s.speed[2],
+        let whole = self.cell.powi(3);
+        let limit = 0.5 * self.cell / dt.max(1e-6);
+        let last = [sx, sy, sz].map(|n| n - 1 - BORDER);
+        let mut idx = 0;
+        for k in 0..sz {
+            for j in 0..sy {
+                for i in 0..sx {
+                    let node = &mut self.nodes[idx];
+                    let full = &mut self.fullness[idx];
+                    idx += 1;
+                    if node[3] <= 0.0 {
+                        continue;
+                    }
+                    *full /= whole * self.room[0][i] * self.room[1][j] * self.room[2][k];
+                    let mut speed = [node[0], node[1], node[2]];
+                    for (axis, at) in [i, j, k].into_iter().enumerate() {
+                        if at > BORDER && at < last[axis] {
+                            continue;
+                        }
+                        let mut normal = [0.0; 3];
+                        normal[axis] = if at <= BORDER { 1.0 } else { -1.0 };
+                        speed = if self.sticky {
+                            [0.0; 3]
+                        } else {
+                            slide3(speed, normal, self.friction)
+                        };
+                    }
+                    let fast =
+                        (speed[0] * speed[0] + speed[1] * speed[1] + speed[2] * speed[2]).sqrt();
+                    let scale = if fast > limit { limit / fast } else { 1.0 };
+                    *node = [
+                        scale * speed[0],
+                        scale * speed[1],
+                        scale * speed[2],
+                        node[3],
                     ];
                 }
             }
-
-            let walls = [
-                (i <= BORDER, [1.0, 0.0, 0.0]),
-                (i >= max_x, [-1.0, 0.0, 0.0]),
-                (j <= BORDER, [0.0, 1.0, 0.0]),
-                (j >= max_y, [0.0, -1.0, 0.0]),
-                (k <= BORDER, [0.0, 0.0, 1.0]),
-                (k >= max_z, [0.0, 0.0, -1.0]),
-            ];
-            for (_, n) in walls.into_iter().filter(|w| w.0) {
-                speed = if self.sticky {
-                    [0.0; 3]
-                } else {
-                    slide3(speed, n, self.friction)
-                };
-            }
-
-            let fast = (speed[0] * speed[0] + speed[1] * speed[1] + speed[2] * speed[2]).sqrt();
-            let scale = if fast > limit { limit / fast } else { 1.0 };
-            let fullness = node[4] / (whole * self.room[0][i] * self.room[1][j] * self.room[2][k]);
-            *node = [
-                scale * speed[0],
-                scale * speed[1],
-                scale * speed[2],
-                mass,
-                fullness,
-            ];
         }
+    }
+
+    /// Lets a ball and the nodes that it covers push each other, and moves the ball.
+    fn move_sphere(&mut self, number: usize, dt: f32) {
+        let mut s = self.spheres[number];
+        if s.mass > 0.0 {
+            s.speed = [0, 1, 2].map(|k| s.speed[k] + dt * self.gravity[k]);
+        }
+        // Half a cell more, because a particle fills that much around its middle. Only so, a light ball
+        // floats as high as Archimedes says.
+        let reach = s.radius + 0.5 * self.cell;
+        let dims = self.grid_dims();
+        let range = |axis: usize| {
+            let at = |x: f32| (x / self.cell + BORDER as f32).max(0.0) as usize;
+            at(s.center[axis] - reach)..(at(s.center[axis] + reach) + 2).min(dims[axis])
+        };
+        let mut hits: Vec<(usize, [f32; 3])> = Vec::new();
+        for k in range(2) {
+            for j in range(1) {
+                for i in range(0) {
+                    let place = [i, j, k].map(|n| (n as f32 - BORDER as f32) * self.cell);
+                    let away = [0, 1, 2].map(|a| place[a] - s.center[a]);
+                    let dist = dot3(away, away).sqrt();
+                    let idx = (k * dims[1] + j) * dims[0] + i;
+                    if dist < reach && self.nodes[idx][3] > 0.0 {
+                        hits.push((idx, away.map(|a| a / dist.max(1e-6))));
+                    }
+                }
+            }
+        }
+        let start = s.speed;
+        if s.mass > 0.0 {
+            // First guess: all of them stick together. A light ball in heavy sand needs that.
+            let mut sum = [0, 1, 2, 3].map(|k| if k < 3 { s.mass * start[k] } else { s.mass });
+            for &(idx, normal) in &hits {
+                let node = self.nodes[idx];
+                let into = dot3([0, 1, 2].map(|k| node[k] - start[k]), normal);
+                if into < 0.0 {
+                    let speed = [0, 1, 2].map(|k| start[k] + into * normal[k]);
+                    sum = plus(sum, node[3], [speed[0], speed[1], speed[2], 1.0]);
+                }
+            }
+            s.speed = [0, 1, 2].map(|k| sum[k] / sum[3]);
+        }
+        let mut given = [0.0; 3];
+        for (idx, normal) in hits {
+            let node = &mut self.nodes[idx];
+            let own = [0, 1, 2].map(|k| node[k] - s.speed[k]);
+            let slid = slide3(own, normal, self.friction);
+            for k in 0..3 {
+                given[k] += node[3] * (slid[k] - own[k]);
+                node[k] = slid[k] + s.speed[k];
+            }
+        }
+        if s.mass > 0.0 {
+            s.speed = [0, 1, 2].map(|k| start[k] - given[k] / s.mass);
+            for (axis, size) in self.size().into_iter().enumerate() {
+                let place = s.center[axis] + dt * s.speed[axis];
+                s.center[axis] = place.clamp(s.radius, (size - s.radius).max(s.radius));
+                if (place - s.center[axis]) * s.speed[axis] > 0.0 {
+                    s.speed[axis] *= -0.3;
+                }
+            }
+        }
+        self.spheres[number] = s;
+    }
+
+    /// Momentum of the material and of all balls with a mass, in kilogram meters per second.
+    #[must_use]
+    pub fn momentum(&self) -> [f64; 3] {
+        let volume = self.volume();
+        let own = |p: &Particle3| (self.materials[p.material].density * volume, p.speed);
+        let parts = self.particles.iter().map(own);
+        let all = parts.chain(self.spheres.iter().map(|s| (s.mass, s.speed)));
+        all.fold([0.0; 3], |sum, (mass, speed)| {
+            [0, 1, 2].map(|k| sum[k] + f64::from(mass) * f64::from(speed[k]))
+        })
+    }
+
+    /// Volume of a material compared to the one at rest, or 1 without any of it.
+    #[must_use]
+    pub fn volume_share(&self, material: usize) -> f64 {
+        let law = self.materials[material].law;
+        let ratio = |p: &Particle3| {
+            let elastic = det_sym3(p.shape).max(0.0).sqrt();
+            f64::from(match law {
+                Law::Jelly | Law::Paste { .. } => elastic,
+                Law::Snow { .. } => elastic * p.memory,
+                Law::Sand { .. } => elastic * p.memory.exp(),
+                Law::Liquid { .. } => 1.0 / p.memory.max(1.0),
+            })
+        };
+        let own = self.particles.iter().filter(|p| p.material == material);
+        let (count, sum) = own.fold((0.0, 0.0), |(n, sum), p| (n + 1.0, sum + ratio(p)));
+        if count > 0.0 { sum / count } else { 1.0 }
     }
 
     /// Reads grid velocities back to particles, updates positions and deformation gradients.
@@ -657,47 +763,31 @@ impl Mpm3 {
         for p in &mut particles {
             let ([ix, iy, iz], from, [wx, wy, wz]) = self.around(p.place);
             let mut sum = [0.0_f32; 4];
-            let mut bx = [0.0_f32; 3];
-            let mut by = [0.0_f32; 3];
-            let mut bz = [0.0_f32; 3];
-
-            for (dz_i, &wzk) in wz.iter().enumerate() {
-                let dz = dz_i as f32 - from[2];
-                let z_off = (iz + dz_i) * sy;
-                for (dy_i, &wyj) in wy.iter().enumerate() {
-                    let dy = dy_i as f32 - from[1];
-                    let wyz = wyj * wzk;
-                    let base = (z_off + iy + dy_i) * sx + ix;
+            let far = [0, 1, 2].map(|i| wx[i] * (i as f32 - from[0]));
+            // Speed times the way to the node, along x, y and z.
+            let mut turn = [[0.0_f32; 4]; 3];
+            let mut full = 0.0;
+            let counted = counts(self.materials[p.material].law);
+            for (k, &wzk) in wz.iter().enumerate() {
+                for (j, &wyj) in wy.iter().enumerate() {
+                    let base = ((iz + k) * sy + iy + j) * sx + ix;
                     let row = &self.nodes[base..base + 3];
-                    for (dx_i, (node, &wxi)) in row.iter().zip(&wx).enumerate() {
-                        let dx = dx_i as f32 - from[0];
-                        let w = wxi * wyz;
-                        sum[0] += w * node[0];
-                        sum[1] += w * node[1];
-                        sum[2] += w * node[2];
-                        sum[3] += w * node[4];
-                        for axis in 0..3 {
-                            let wn = w * node[axis];
-                            bx[axis] += wn * dx;
-                            by[axis] += wn * dy;
-                            bz[axis] += wn * dz;
-                        }
+                    let speeds = blend(wx, row);
+                    let along = blend(far, row);
+                    let w = wyj * wzk;
+                    sum = plus(sum, w, speeds);
+                    turn[0] = plus(turn[0], w, along);
+                    turn[1] = plus(turn[1], w * (j as f32 - from[1]), speeds);
+                    turn[2] = plus(turn[2], w * (k as f32 - from[2]), speeds);
+                    if counted {
+                        let row = &self.fullness[base..base + 3];
+                        full += w * (wx[0] * row[0] + wx[1] * row[1] + wx[2] * row[2]);
                     }
                 }
             }
 
             p.speed = [sum[0], sum[1], sum[2]];
-            p.change = [
-                slope * bx[0],
-                slope * by[0],
-                slope * bz[0],
-                slope * bx[1],
-                slope * by[1],
-                slope * bz[1],
-                slope * bx[2],
-                slope * by[2],
-                slope * bz[2],
-            ];
+            p.change = std::array::from_fn(|n| slope * turn[n % 3][n / 3]);
             p.place = [
                 p.place[0] + dt * sum[0],
                 p.place[1] + dt * sum[1],
@@ -705,9 +795,13 @@ impl Mpm3 {
             ];
             let material = &self.materials[p.material];
             if matches!(material.law, Law::Liquid { .. }) {
-                p.memory = sum[3];
+                p.memory = full;
             }
             deform3(material, p, dt);
+            if matches!(material.law, Law::Sand { .. }) {
+                // Sand is never looser than it looks on the grid, or a poured heap would shrink to half.
+                p.memory = p.memory.min(-full.clamp(1e-6, 1.0).ln());
+            }
             for s in &self.spheres {
                 let away = [
                     p.place[0] - s.center[0],

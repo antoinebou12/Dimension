@@ -19,6 +19,16 @@ const slide = (name, value) => async (demo) => {
   const slider = demo.getByRole("slider", { name }).first();
   await slider.fill(String(Math.min(value, Number(await slider.getAttribute("max")))));
 };
+// Waits until the piles are calm.
+const throwBall = async (demo) => {
+  await demo.page().waitForTimeout(2500);
+  await demo.getByRole("button", { name: "Throw a ball" }).click();
+};
+/** Waits for a number of drawn frames, for scenes that move by the same time in each one. */
+const frames = (count) => (demo) => demo.evaluate((_, left) => new Promise((done) => {
+  const next = () => (left-- > 0 ? requestAnimationFrame(next) : done());
+  next();
+}), count);
 const press = (name, next) => async (demo) => {
   await demo.getByRole("button", { name }).first().click();
   await next?.(demo);
@@ -62,6 +72,12 @@ const DEMOS = {
   "resin-slicing": { demo: "resin-print", act: slide("Layer", 24), wait: 900, zoom: 1.15 },
   morton: { act: slide("Position", 63), zoom: 1.85 },
   "path-tracing": { wait: 25000, zoom: 1.75 },
+  decals: { wait: 600, zoom: 1.12 },
+  lettering: { demo: "lettering-distance", act: press("R", async () => {}), zoom: 1.02 },
+  "edge-shader": { wait: 1500, zoom: 1.2 },
+  // The new size moves the third demo of the page out of view, where it does not draw.
+  dithering: { demo: "dithering-live", act: (root) => root.locator("canvas").scrollIntoViewIfNeeded(), wait: 1500, zoom: 1.2 },
+  materials: { wait: 60000, zoom: 1.19 },
   rasterizer: { zoom: 1.15 },
   microfacet: { wait: 2500, zoom: 1.8 },
   jpeg: { count: 2, act: slide("Quality", 15), wait: 800, zoom: 1.35 },
@@ -69,6 +85,10 @@ const DEMOS = {
   statistics: { wait: 7000 },
   markov: { wait: 1500, zoom: 0.95 },
   pagerank: { act: slide("Round", 30) },
+  rag: { act: async (demo) => { await demo.getByRole("button", { name: "How do children pay?" }).click(); await slide("Step", 7)(demo); } },
+  torrent: { wait: 3500 },
+  recommender: {},
+  "sound-wavelet": { act: async (demo) => demo.getByRole("button", { name: "Wavelets", exact: true }).click() },
   filters: { act: slide("Tone", 7000) },
   circuit: { wait: 1500, zoom: 0.95 },
   plc: { wait: 2500, zoom: 1.2 },
@@ -97,6 +117,10 @@ const DEMOS = {
   },
   truss: { zoom: 0.98 },
 integrators: { demo: "integrators-comet", act: slide("Step", 101) },
+  "contact-reduction": { demo: "contact-reduction-pile", act: throwBall, wait: 900, zoom: 1.3 },
+  "contact-clustering": { demo: "contact-clustering-3d", wait: 2500, zoom: 1.25 },
+  islands: { demo: "islands-3d", act: throwBall, wait: 1100, zoom: 1.15 },
+  bdf2: { act: slide("Part", 11), wait: 400 },
 "electric-field": {},
 "magnetic-field": { wait: 1500 },
 waves: { wait: 7000 },
@@ -147,8 +171,21 @@ diffusion: { wait: 4000 },
   },
   rods: { wait: 7500, zoom: 1.1 },
   shells: { wait: 700, zoom: 1.6 },
-  metal: { wait: 3600, zoom: 1.05 },
-  skinning: { page: "skinning/#flesh", demo: "skinning-flesh", wait: 2500, zoom: 1.05 },
+  metal: {
+    demo: "metal-cans",
+    act: async (demo) => {
+      await slide("Speed", 24)(demo);
+      await demo.getByRole("button", { name: "Shoot at the next can" }).click();
+    },
+    wait: 11000, zoom: 1.05,
+  },
+  fracture: { demo: "fracture-3d", act: async (demo) => demo.getByRole("button", { name: "Throw the ball" }).click(), wait: 11000, zoom: 1.1 },
+  skinning: { page: "skinning/#methods", demo: "skinning-methods", act: slide("Bend", 60), wait: 2500 },
+  "dual-quaternions": { wait: 500, zoom: 1.1 },
+  "rotation-centers": { wait: 500, zoom: 1.1 },
+  "delta-mush": { act: slide("Step", 3), wait: 1500, zoom: 1.2 },
+  "twist-bend": { act: slide("Part", 2), wait: 2500 },
+  "soft-skin": { wait: 2500, zoom: 1.05 },
   "simulation-methods": { page: "simulation-methods/#meet", demo: "methods-meet", wait: 750, zoom: 1.9 },
   "height-field": { wait: 2500, zoom: 1.2 },
   "shallow-water": { act: async (demo) => demo.getByRole("button", { name: "Break the dam" }).click(), wait: 4500, zoom: 1.15 },
@@ -163,7 +200,11 @@ diffusion: { wait: 4000 },
   "rough-contact": { act: slide("Load", 1500), zoom: 1.2 },
   orbits: { wait: 9000, zoom: 1.35 },
   vbd: { demo: "vbd-moves", act: slide("Move", 38), zoom: 1.32 },
-  ogc: { act: async (demo) => demo.getByRole("button", { name: "Shake the box" }).click(), wait: 900, zoom: 1.2 },
+  ogc: { demo: "ogc-3d", act: frames(400), zoom: 1.2 },
+  lubrication: { demo: "lubrication-3d", wait: 1500, zoom: 1.15 },
+  restitution: { demo: "restitution-3d", wait: 850, zoom: 1.08 },
+  wind: { demo: "wind-3d", wait: 2500, zoom: 1.15 },
+  "suction-cup": { demo: "suction-cup-3d", wait: 2500 },
   astar: { act: slide("Place", 999), zoom: 1.05 },
   "any-angle": { act: slide("Step", 999), zoom: 1.05 },
   "jump-points": { act: slide("Place", 999), zoom: 1.05 },
@@ -180,7 +221,9 @@ diffusion: { wait: 4000 },
   fem: { wait: 1500, zoom: 1.3 },
   dem: { wait: 3500 },
   "dem-3d": { wait: 9500, zoom: 1.15 },
+  "sand-height-map": { act: async (demo) => demo.getByRole("button", { name: "Drive a wheel" }).click(), wait: 6500, zoom: 1.3 },
   muscles: { wait: 8000, zoom: 1.3 },
+  "muscle-tendon": { act: slide("Weight", 6), wait: 2500, zoom: 1.35 },
   "gradient-descent": { demo: "gradient-descent-race", wait: 5000, zoom: 1.2 },
   adam: { act: slide("Step", 4), zoom: 1.15 },
   newton: { demo: "newton-map", wait: 3000 },
@@ -213,7 +256,16 @@ diffusion: { wait: 4000 },
   kalman: { demo: "kalman-track", wait: 2500 },
   shaders: {},
   "shader-patterns": { act: async (demo) => { await demo.getByRole("button", { name: "Kaleidoscope" }).click(); await slide("Line", 5)(demo); } },
-  mpm: { wait: 900 },
+  mpm: {
+    demo: "mpm-3d",
+    // The wooden ball is in the water, and the jelly has reached the shore.
+    act: async (root) => {
+      await root.getByLabel("Drop", { exact: true }).selectOption("wood");
+      await root.getByRole("button", { name: "Drop it now" }).click();
+    },
+    wait: 9000,
+    zoom: 1.15,
+  },
   viscosity: { demo: "viscosity-layers" },
   trajectory: { wait: 13000, zoom: 1.2 },
   "q-learning": { demo: "q-learning", act: slide("Speed", 10), wait: 3000 },
@@ -265,15 +317,29 @@ diffusion: { wait: 4000 },
 };
 
 // Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the
-// picture, otherwise all of it is shown.
+// picture, otherwise all of it is shown. `wide` is the width of the page: on a narrow one, the text
+// of a chart is larger in the picture.
+const pressAll = (...names) => async (page) => {
+  for (const name of names) await page.getByRole("button", { name, exact: true }).first().click();
+};
+const toStep = (step, ...names) => async (page) => {
+  await pressAll(...names)(page);
+  await page.locator(".lab-player input:visible").first().fill(String(step));
+};
 const MATH = {
-  matrix: { page: "linear/#sec-matrix", output: "out-matrix" },
-  storage: { page: "linear/#sec-storage", canvas: "canvas-storage" },
-  linear: { page: "linear/#sec-sparse", canvas: "canvas-sparse-csr" },
-  roots: { page: "numerical/#sec-roots", canvas: "canvas-roots", click: "cos(x) − x" },
-  quadrature: { page: "numerical/#sec-quadrature", canvas: "canvas-quad", click: "sin(x) on [0,π]" },
-  derivative: { page: "numerical/#sec-diff", canvas: "canvas-diff" },
-  numerical: { page: "numerical/#sec-ode", canvas: "canvas-ode" },
+  matrix: { page: "linear/#sec-matrix", canvas: "canvas-matrix", act: toStep(6), wide: 640 },
+  storage: { page: "linear/#sec-storage", canvas: "canvas-storage", act: toStep(29, "along the rows"), wide: 860 },
+  linear: { page: "linear/#sec-sparse", canvas: "canvas-sparse", wide: 760 },
+  precision: { page: "linear/#sec-precision", canvas: "canvas-precision", wide: 640 },
+  roots: { page: "numerical/#sec-roots", canvas: "canvas-roots", act: async (page) => {
+    await pressAll("Your own formula")(page);
+    await page.getByLabel("Newton starts at").fill("0.95");
+    await page.locator(".lab-player input:visible").first().fill("1");
+  }, wide: 520 },
+  quadrature: { page: "numerical/#sec-quadrature", canvas: "canvas-quad", wide: 520 },
+  derivative: { page: "numerical/#sec-diff", canvas: "canvas-diff-line", wide: 520 },
+  numerical: { page: "numerical/#sec-ode", canvas: "canvas-ode-scene", act: toStep(150, "Hares and lynxes"), wide: 520 },
+  interpolation: { page: "numerical/#sec-interpolation", canvas: "canvas-interpolation", act: pressAll("a smooth hill"), wide: 600 },
   recommendation: { page: "recommendation/", canvas: "canvas-recommendation" },
 };
 
@@ -285,13 +351,21 @@ const click = (...names) => async (page) => {
 };
 const SCENES = {
   physics: { page: "physics/", act: click("Box", "Ball", "Water", "Water", "Capsule"), wait: 3500 },
-  kinematics: { page: "kinematics/", wide: 320 },
+  kinematics: { page: "kinematics/" },
   render: { page: "render/" },
   allshapes: { page: "render/#allshapes" },
-  curves: { page: "render/#curves", wide: 260 },
-  aabb2d: { page: "render/#aabb2d", wide: 260, wait: 2500 },
+  curves: { page: "render/#curves" },
+  aabb2d: { page: "render/#aabb2d", wide: 400, wait: 2500 },
   geometry: { page: "geometry/" },
-  "speed-matrix": { page: "mathlib/linear/#sec-matrix-large", output: "canvas-matmul", act: click("Run"), wait: 6000 },
+  "speed-matrix": {
+    page: "mathlib/linear/#sec-matrix-large", output: "canvas-matmul",
+    // A narrow page, so that the chart is drawn in the size of the picture.
+    act: async (page) => {
+      await page.setViewportSize({ width: 540, height: 900 });
+      await click("Run")(page);
+      await page.locator("#out-large-matrix", { hasText: "takes" }).waitFor({ timeout: 60_000 });
+    },
+  },
 };
 
 /** Runs in the page: draws the canvases into one picture. */
@@ -457,11 +531,16 @@ try {
     await page.waitForTimeout(200);
     await save(name, page.locator("#icp canvas"), { cover: true, zoom: 1.2 });
   });
-  await each(chosen(MATH), async (page, name, { page: path, canvas, output, click, cover = false }) => {
+  await each(chosen(MATH), async (page, name, { page: path, canvas, output, click, act, wide = 1100, cover = false }) => {
+    await page.setViewportSize({ width: wide, height: 900 });
     await page.goto(`http://localhost:${PORT}/mathlib/${path}`);
     await page.waitForTimeout(1200);
     if (click) {
       await page.locator("button:visible").filter({ hasText: click }).first().click();
+      await page.waitForTimeout(300);
+    }
+    if (act) {
+      await act(page);
       await page.waitForTimeout(300);
     }
     if (canvas) await save(name, page.locator(`#${canvas}`), { cover });

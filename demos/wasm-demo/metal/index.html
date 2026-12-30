@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Soft &amp; unified: Plasticity (metal that stays bent)</title>
-  <meta name="description" content="Plasticity: elastic and plastic deformation, permanent set, von Mises yield criterion, springback, and 45-degree shear fracture.">
+  <meta name="description" content="Shoot balls at aluminium cans and keep the dents: elastic and plastic deformation, the von Mises yield criterion, plastic work and springback.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -17,23 +17,37 @@
   <p class="subtitle">Why does plastic deformation stay permanent while elastic strain springs back? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">What it is good for</div>
-    <h2><span class="badge">1</span> Crush a tube</h2>
-    <p>Bend a paper clip a little, and it springs back: that is <dfn>elastic</dfn>. Bend it far, and it keeps the new shape: that is <dfn>plastic</dfn>. Metal does both, first one and then the other. Watch the press, and then change the material to rubber.</p>
-    <div class="demo" data-demo="metal"></div>
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> Shoot at cans</h2>
+    <p>Bend a paper clip a little, and it springs back: that is <dfn>elastic</dfn>. Bend it far, and it keeps the new shape: that is <dfn>plastic</dfn>. The wall of a drink can is 0.1 mm thin and does both. Click on a can, then try the same speed with rubber.</p>
+    <div class="demo" data-demo="metal-cans"></div>
+  </section>
+
+  <section id="wall" class="section graph-section">
+    <div class="section-title">Look closer</div>
+    <h2><span class="badge">2</span> How sharp is too sharp?</h2>
+    <p>Here is half a can from above. When a wall bends, its outside gets longer and its inside gets shorter. In a thick wall this is more, so it flows sooner: below a radius of <code>E · t / (3 σ (1 − ν²))</code>, which is 9 mm for the wall of a can and 56 mm for one of 0.6 mm. Drag the finger.</p>
+    <div class="demo" data-demo="metal-finger"></div>
   </section>
 
   <section id="curve" class="section graph-section">
     <div class="section-title">The algorithm</div>
-    <h2><span class="badge">2</span> Four lines make metal out of rubber</h2>
+    <h2><span class="badge">3</span> Four lines make metal out of rubber</h2>
     <p>Every spring in a program knows its length at rest. In rubber, this number never changes. In metal, it does: when the stress is above a limit, the <em>shape at rest</em> moves after the shape of now, until the stress is back at the limit. Pull the bar, let go to verify springback equals <code>stress / E</code>, or turn on sideways shear fracture to watch a 45° band snap the bar when strain passes the limit.</p>
     <div class="demo" data-demo="metal-curve"></div>
   </section>
 
+  <section id="tube" class="section graph-section">
+    <div class="section-title">What it is good for</div>
+    <h2><span class="badge">4</span> Crush a tube</h2>
+    <p>Metal that flows eats energy. That is why the front of a car folds like this tube when it hits a wall. Watch the press, and then change the material to rubber.</p>
+    <div class="demo" data-demo="metal"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">From a bar to a wall</div>
-    <h2><span class="badge">3</span> The same rule for a tube</h2>
-    <p>The tube is a <a href="../shells/">thin shell</a>, so there are two places where metal can flow: in the plane of a triangle, and in the bend of a hinge.</p>
+    <h2><span class="badge">5</span> The same rule for a wall</h2>
+    <p>The cans and the tube are <a href="../shells/">thin shells</a>, so there are two places where metal can flow: in the plane of a triangle, and in the bend of a hinge.</p>
     <ol class="algorithm">
       <li style="--in: 0"><code><b>for each</b> triangle</code><span></span></li>
       <li style="--in: 1"><code>a, b = stress in its two main directions</code><span>at a right angle to each other</span></li>
@@ -50,7 +64,7 @@
 
   <section class="section">
     <div class="section-title">Compare</div>
-    <h2><span class="badge">4</span> When does it flow, and how?</h2>
+    <h2><span class="badge">6</span> When does it flow, and how?</h2>
     <div class="scroll-x">
       <table class="rows">
         <thead><tr><th>Material</th><th>It flows when</th><th>What happens then</th><th>Where to see it</th></tr></thead>
@@ -67,8 +81,20 @@
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">5</span> Good to know</h2>
+    <h2><span class="badge">7</span> Good to know</h2>
     <div class="columns">
+      <div>
+        <h3>Where the energy goes</h3>
+        <p>Before the hit, all of it is in the ball: <code>m v² / 2</code>. Afterwards it is in the motion of the ball and the can, in the bent wall, and in the metal that has flowed: <code>W = ∫ σ dε</code> for its whole volume. What is missing in the sum became sound and heat.</p>
+      </div>
+      <div>
+        <h3>Real numbers, slow time</h3>
+        <p>The cans have the size, the weight and the metal of real ones: E = 70 GPa, a limit of 280 MPa, 0.1 mm of wall. Nothing is made softer for the computer. Instead, the time runs some hundred times slower in the hit, because each step is only a third of a microsecond.</p>
+      </div>
+      <div>
+        <h3>What is left out</h3>
+        <p>The ball is of steel. It stays round and has no friction. The cans are empty but closed, so the air pushes back. Metal does not tear here. The net of 1380 triangles is too coarse for the finest folds, so the dents are too shallow: with a net twice as fine they are about a third deeper.</p>
+      </div>
       <div>
         <h3>Springing back</h3>
         <p>Even crushed metal springs back a little: by the last stress divided by E. People who press car doors bend them a bit too far, so that they are right after that.</p>
@@ -83,22 +109,22 @@
       </div>
       <div>
         <h3>Test it</h3>
-        <p>A test pulls a strip and lets go. It may only spring back by the stress divided by E. Another one crushes a tube: the first peak is within 5 % of the formula. The mean force afterwards is up to a third too large with this coarse net, and gets closer with a finer one.</p>
+        <p>A test shoots balls: a slow one may leave no dent, and each faster one must leave a deeper one, while the sum of all energies never grows. Another test crushes a tube: the first peak is within 5 % of the formula. The mean force afterwards is up to a third too large with this coarse net, and gets closer with a finer one.</p>
       </div>
       <div>
         <h3>Small steps</h3>
-        <p>Sound runs through aluminium with 5 km in a second. The program must follow it from triangle to triangle, so the 3 milliseconds of the crash are about 8000 steps. Programs for car crashes work in the same way.</p>
+        <p>Sound runs through aluminium with 5 km in a second. The program must follow it from triangle to triangle, so 3 milliseconds of the crash of the tube are about 8000 steps. Programs for car crashes work in the same way.</p>
       </div>
       <div>
         <h3>Fracture along 45° shear bands</h3>
-        <p>When a ductile metal bar keeps yielding, maximum shear stress acts at 45° to the pull axis. Turn on <em>Sideways shear fracture</em> above to see the bar split cleanly along a diagonal band, slip sideways, and drop stress to zero. See the dedicated <a href="../fracture/">Fracture</a> page for full 2D brittle cracks and shear-band rupture.</p>
+        <p>When a ductile metal bar keeps yielding, maximum shear stress acts at 45° to the pull axis. Turn on <em>Sideways shear fracture</em> above to see the bar split cleanly along a diagonal band, slip sideways, and drop stress to zero. The page about <a href="../fracture/">fracture</a> shows how glass, ceramics and metal break.</p>
       </div>
     </div>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::simulation::shell</code> with <code>Shell::tube</code>, <code>Press</code>, <code>Material::aluminium</code> and <code>Bar</code> for the curve.</p>
+    <p><code>algorithms::simulation::shell</code> with <code>Shell::tube</code>, <code>Press</code> and <code>Bar</code> for the curve, <code>algorithms::simulation::impact</code> with <code>can</code>, <code>Range</code> and <code>Finger</code> for the hits, and <code>algorithms::mechanics::rigid_body</code> for the cans that fly away.</p>
     <ul class="sources">
       <li>R. von Mises, <cite>Mechanik der festen Körper im plastisch-deformablen Zustand</cite>, 1913</li>
       <li>Simo, Hughes, <cite>Computational Inelasticity</cite>, 1998, for the way back to the limit</li>

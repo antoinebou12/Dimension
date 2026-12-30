@@ -10,14 +10,12 @@ use mathlib::Quat4f;
 /// When [`rotation_quat`](Self::rotation_quat) is `Some`, it is used for the model matrix
 /// (avoids gimbal lock); otherwise [`rotation`](Self::rotation) (Euler) is used.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Transform {
     /// Position (x, y, z).
     pub position: [f32; 3],
     /// Rotation (roll, pitch, yaw) in radians. Ignored when [`rotation_quat`](Self::rotation_quat) is `Some`.
     pub rotation: [f32; 3],
     /// Optional rotation as unit quaternion. When set, used by [`to_model_matrix`](Self::to_model_matrix) instead of [`rotation`](Self::rotation).
-    #[cfg_attr(feature = "serde", serde(default))]
     pub rotation_quat: Option<Quat4f>,
     /// Scale (x, y, z).
     pub scale: [f32; 3],

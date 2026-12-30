@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Dual quaternions</title>
+  <meta name="description" content="Skinning with dual quaternions in 3D: why the skin of a twisted arm stays round, how eight numbers describe a turn with a shift, and where the bulge at a bent elbow comes from.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Dual quaternions</h1>
+  <p class="subtitle">Eight numbers for a turn with a shift, and skin that moves on circles. <a href="../../index.html#skinning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Movements</div>
+    <h2><span class="badge">1</span> Straight lines or circles</h2>
+    <p>A point near the elbow listens to two bones, and each bone wants it at another place. With <dfn>linear blending</dfn>, it goes to a point on the straight line between both places. This line is a shortcut through the inside of the arm. If the forearm twists, the elbow gets thin like the wrapper of a candy.</p>
+    <p>With <dfn>dual quaternions</dfn>, the program does not take the mean of places. It takes the mean of the two <em>movements</em>, and moves the point only once. So the point travels on a circle, or on a screw if there is a shift, and keeps its distance to the axis.</p>
+    <div class="demo" data-demo="dual-quaternions"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Mix the movements, then move once</h2>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>for each</b> bone</code><span>once for each picture</span></li>
+      <li style="--in: 1"><code>q = its turn, d = ½ · its shift · q</code><span>eight numbers</span></li>
+      <li style="--in: 0"><code><b>for each</b> point of the skin</code><span></span></li>
+      <li style="--in: 1"><code>(Q, D) = 0</code><span></span></li>
+      <li style="--in: 1"><code><b>for each</b> bone that the point listens to</code><span></span></li>
+      <li style="--in: 2"><code>sign = −1 if q looks away from the first q</code><span>take the short way</span></li>
+      <li style="--in: 2"><code>(Q, D) += sign · share · (q, d)</code><span>mix the movements</span></li>
+      <li style="--in: 1"><code>divide Q and D by the length of Q</code><span>now it is a movement again</span></li>
+      <li style="--in: 1"><code>place = turn the start by Q, then shift by 2 · D · Q*</code><span>move only once</span></li>
+    </ol>
+    <p>That is a bit more work than linear blending, but it runs on a graphics card just as well, because no point needs to know another one.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Eight numbers for a movement</h2>
+    <p>A <dfn>quaternion</dfn> has four numbers: w = cos(angle / 2), and the axis times sin(angle / 2). So a turn by any angle is a point on a sphere with a radius of 1. The mean of two such points lies inside of the sphere. Divide it by its length, and it is on the sphere again, halfway between both turns.</p>
+    <div class="formulas explained">
+      <div class="formula">q̂ = q + ε · d, with ε² = 0</div><div>a dual quaternion: q is the turn, and d holds the shift t as d = ½ · t · q</div>
+      <div class="formula">b̂ = Σ share<sub>i</sub> · q̂<sub>i</sub></div><div>the mean over the bones</div>
+      <div class="formula">ĉ = b̂ / |b|</div><div>divided by the length of its turn. The readout shows this length. It is 1 if all bones agree, and gets smaller if they do not</div>
+      <div class="formula">p' = c · p · c* + 2 · d<sub>c</sub> · c*</div><div>turn the point p, and then shift it. A star turns the other way round</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Two signs for one turn</h3>
+        <p>q and −q are the same turn. If a bone turns by more than half a circle, its quaternion can lie on the far side of the sphere. Then the program flips the sign. Otherwise the skin would turn the long way round.</p>
+      </div>
+      <div>
+        <h3>Why the elbow swells</h3>
+        <p>All points keep their distance to the joint, also the ones on the outside of the elbow. Next to them, the arm is flat, so the round part looks like a bulge. For a real elbow, the skin gets stretched there and lies flatter.</p>
+      </div>
+      <div>
+        <h3>Without the bulge</h3>
+        <p>Kim and Han measure how far each point was from the bones at rest. If it is farther away from the nearest bone now, they pull it straight back to the old distance. For a round arm that is bent by 115°, the elbow is 29 % too thick before, and not at all after. The price is a sharper edge, because the inside of the elbow stays as it is. Choose this version in the demo, and bend the elbow.</p>
+      </div>
+    </div>
+    <h3>What is left out</h3>
+    <p>A movement in this form can not stretch. A character that gets larger needs its scale somewhere else. And no formula of this kind knows whether skin touches itself. For that, there is <a href="../soft-skin/">flesh with a mass</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::skinning</code> with <code>DualQuaternion</code>, <code>dual_quaternion</code> and <code>bulge_free_dqs</code>. The tests check that a movement of the whole body moves all skin with it, and that a twist by 180° keeps more than 95 % of the volume at the elbow. The page <a href="../skinning/">Skin on a skeleton</a> compares all methods on the same arm.</p>
+    <ul class="sources">
+      <li>Kavan, Collins, Žára, O'Sullivan, <a href="https://doi.org/10.1145/1230100.1230107">Skinning with dual quaternions</a>, 2007</li>
+      <li>Kim, Han, <a href="https://doi.org/10.1002/cav.1604">Bulging-free dual quaternion skinning</a>, 2014</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

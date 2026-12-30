@@ -44,7 +44,7 @@ export function mount(root, { TcpSimulation, tcpFairness }) {
     }
     windows = Array.from({ length: count.value }, () => []);
     // Equal answers blow the window up for a moment. This is only a trick to keep sending.
-    for (const [time, flow, cause, , , window] of groups(simulation.states(), 6)) if (cause !== 1) windows[flow].push([time, cause === 2 ? window - 3 : window]);
+    for (const [time, flow, cause, , , window] of groups(simulation.states(), 7)) if (cause !== 1) windows[flow].push([time, cause === 2 ? window - 3 : window]);
     drops = groups(simulation.flights(), 7).filter((f) => f[6] === 2).map((f) => ({ flow: f[0], time: f[4] }));
     simulation.free();
     steps.setMax(END / TICK, Math.min(steps.step, END / TICK));

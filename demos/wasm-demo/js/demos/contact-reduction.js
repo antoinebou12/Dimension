@@ -1,146 +1,103 @@
-// Interactive 4-point persistent manifold contact reduction demo.
+// A plate that falls on a floor of glass: which four of its contacts are kept, and why.
 
-import { View, colors } from "../view.js";
-import { caption, choice, controls, digits, h, readouts, stage } from "../ui.js";
+import { View, colors, fade, mix } from "../view.js";
+import { caption, controls, h, legend, player, readouts, stage } from "../ui.js";
+import { hull2d } from "../math.js";
+import { percent } from "../mesh.js";
+import { Solids } from "../solids.js";
+import { iconButton } from "../icons.js";
+import { Pile } from "../piles.js";
 
-const PRESETS = [
-  ["box-face", "Box face (16 pts)"],
-  ["l-bracket", "L-bracket"],
-  ["gear-ring", "Gear ring"],
-  ["noisy-patch", "Noisy cloud"],
+const NAMES = ["s2", "s1", "s3", "low"];
+const WORDS = [
+  "The plate touches the floor in all these points. If the solver gets all of them, it does the same work many times.",
+  "First, the deepest point. Without it, the plate would sink in here.",
+  "Then the point that is farthest away from it. Now the plate can not tip over along this line.",
+  "Then the point that makes the largest triangle. Now the plate stands on three legs.",
+  "Last, the point that adds the most area to the triangle. The other points hardly help, so they are left out.",
 ];
 
-export function mount(root, { reduceContactsJson }) {
-  const pick = choice(root, "Contact patch", PRESETS, "gear-ring", () => update());
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
+export function mount(root, { PileLab, areaAround }) {
+  const row = root.appendChild(h("div", { class: "columns" }));
+  const [left, right] = [0, 1].map(() => row.appendChild(h("div")));
+  left.append(h("h3", {}, "The plate falls"));
+  right.append(h("h3", {}, "Its contacts, seen through the floor"));
+  const view = new View(stage(left, "A plate that falls on the floor. Drag to look from another side."), { target: [0, 0.14, 0], fit: [0.36, 0.26], yaw: 0.5, pitch: 0.3 });
+  const below = new View(stage(right, "The contacts of the plate from below, and the four that are kept"), { flat: true, fit: [0.29, 0.25] });
+  const solids = new Solids(view);
+  legend(root, [["shape", "Contact"], ...NAMES.map((color, i) => [color, ["Deepest", "Farthest", "Largest triangle", "Most area"][i]])]);
+  const steps = player(root, { label: "Step", interval: 1.6, onChange: () => {} });
+  steps.setMax(4);
+  const say = caption(root);
+  const bar = controls(root);
+  const corners = bar.slider("Corners of the plate", { min: 5, max: 40, value: 16 }, () => start());
+  iconButton(bar, "drop", "Let it fall again", () => start());
+  const numbers = readouts(root, { found: "Contacts", kept: "For the solver", area: "Area that is left", weight: "Pushes of the kept ones", real: "Weight of the plate" });
+  let pile;
 
-  const canvas = stage(left, "2D contact plane showing all raw points, full convex hull, reduced 4-point quad, and draggable load center.", "square");
-  canvas.style.cursor = "crosshair";
-  const say = caption(right);
-  const stats = readouts(right, {
-    kept: "Kept / Raw",
-    hull: "Full hull area",
-    quad: "4-point area",
-    retained: "Support retained",
-    stable: "Load balance",
-  });
-  const bar = controls(right);
-  const stepSlider = bar.slider("Algorithm step", { min: 1, max: 4, value: 4, format: (v) => `P0..P${v - 1}` }, () => draw());
-  bar.button("Center load", () => { load = [0, 0]; update(); });
-
-  const view = new View(canvas, { flat: true });
-  let load = [0, 0];
-  let data = null;
-
-  const moveLoad = (e) => {
-    const r = canvas.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width - 0.5) * 2.4;
-    const y = (0.5 - (e.clientY - r.top) / r.height) * 2.4;
-    load = [Math.max(-1.05, Math.min(1.05, x)), Math.max(-1.05, Math.min(1.05, y))];
-    update();
-  };
-  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); moveLoad(e); });
-  canvas.addEventListener("pointermove", (e) => { if (canvas.hasPointerCapture(e.pointerId)) moveLoad(e); });
-
-  function update() {
-    data = JSON.parse(reduceContactsJson(pick.value, load[0], load[1]));
-    stats.set({
-      kept: `${data.selected.length} / ${data.points.length}`,
-      hull: digits(data.full_area, 3),
-      quad: digits(data.reduced_area, 3),
-      retained: `${data.retained_pct.toFixed(1)}%`,
-      stable: data.supported ? "Stable (inside quad)" : "Tipping torque!",
-    });
-    say(data.supported
-      ? "Load center lies inside the 4-point support quad. Drag the red cross outside to test tipping."
-      : "Warning: load center moved outside the reduced 4-point polygon so the body will tip.");
-    draw();
+  function start() {
+    pile?.free();
+    pile = new Pile(PileLab, "plate", corners.value);
+    pile.lab.keep("four", 0, 0);
   }
 
   function draw() {
-    if (!data) return;
-    view.dirty = false;
-    const c = view.context;
-    const w = view.width, ht = view.height;
     view.clear();
-    const sx = (x) => w * 0.5 + x * (Math.min(w, ht) * 0.42);
-    const sy = (y) => ht * 0.5 - y * (Math.min(w, ht) * 0.42);
-
-    // Subtle axes.
-    c.strokeStyle = colors.line;
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(0, sy(0)); c.lineTo(w, sy(0));
-    c.moveTo(sx(0), 0); c.lineTo(sx(0), ht);
-    c.stroke();
-
-    // Full convex hull (dashed gray).
-    if (data.hull.length >= 3) {
-      c.save();
-      c.setLineDash([5, 4]);
-      c.beginPath();
-      data.hull.forEach((p, i) => (i === 0 ? c.moveTo(sx(p[0]), sy(p[1])) : c.lineTo(sx(p[0]), sy(p[1]))));
-      c.closePath();
-      c.fillStyle = "rgba(100, 116, 139, 0.08)";
-      c.fill();
-      c.strokeStyle = "#64748b";
-      c.lineWidth = 1.5;
-      c.stroke();
-      c.restore();
+    view.floor(0.5, 0.1);
+    solids.draw(pile.items(() => mix(colors.shape, colors.s1, 0.35)), { shadows: true });
+    const step = steps.step;
+    for (const c of pile.contacts) {
+      const chosen = c.order >= 0 && c.order < step;
+      view.dot(c.place, chosen ? 5 : 2.5, chosen ? colors[NAMES[c.order]] : colors.muted, { ring: chosen, lift: 1e3 });
     }
+    view.flush();
 
-    // Reduced polygon up to active step.
-    const k = stepSlider.value;
-    const chosen = data.selected.slice(0, k).map((i) => data.points[i]);
-    if (chosen.length >= 2) {
-      c.beginPath();
-      const poly = k === 4 ? data.quad : chosen;
-      poly.forEach((p, i) => (i === 0 ? c.moveTo(sx(p[0]), sy(p[1])) : c.lineTo(sx(p[0]), sy(p[1]))));
-      if (poly.length >= 3) c.closePath();
-      c.fillStyle = "rgba(37, 99, 235, 0.16)";
-      if (poly.length >= 3) c.fill();
-      c.strokeStyle = "#2563eb";
-      c.lineWidth = 2.4;
-      c.stroke();
+    below.clear();
+    // Seen from below: x to the right, and the front of the plate at the top.
+    const flat = ([x, , z]) => [x, z, 0];
+    const [body] = pile.bodies;
+    const rim = [-1, 1].flatMap((side) => body.outline.map(([x, y]) => flat(pile.at(body, [x, y, side * body.half]))));
+    below.polygon(hull2d(rim).map(([x, y]) => [x, y, 0]), { fill: fade(colors.shape, 0.35), stroke: colors.shape, lift: -3 });
+    const all = pile.contacts.map((c) => flat(c.place));
+    if (all.length > 2) below.polygon(hull2d(all).map(([x, y]) => [x, y, 0]), { fill: fade(colors.muted, 0.14), lift: -2 });
+    const chosen = pile.contacts.filter((c) => c.order >= 0 && c.order < step).sort((a, b) => a.order - b.order);
+    if (chosen.length > 2) {
+      const shape = hull2d(chosen.map((c) => flat(c.place))).map(([x, y]) => [x, y, 0]);
+      below.polygon(shape, { fill: fade(colors.s1, 0.22), stroke: colors.s1, width: 2, lift: -1 });
+    } else if (chosen.length === 2) {
+      below.line(flat(chosen[0].place), flat(chosen[1].place), colors.s1, 2);
     }
-
-    // Raw contact points sized by penetration depth.
-    data.points.forEach((p) => {
-      c.beginPath();
-      c.arc(sx(p[0]), sy(p[1]), 3.5 + p[2] * 90, 0, Math.PI * 2);
-      c.fillStyle = "rgba(100, 116, 139, 0.45)";
-      c.fill();
-    });
-
-    // Selected support points P0..P3.
-    const labels = ["P0 deepest", "P1 farthest", "P2 max tri", "P3 max quad"];
-    chosen.forEach((p, idx) => {
-      c.beginPath();
-      c.arc(sx(p[0]), sy(p[1]), 7.5, 0, Math.PI * 2);
-      c.fillStyle = idx === 0 ? "#f97316" : "#2563eb";
-      c.fill();
-      c.strokeStyle = "#fff";
-      c.lineWidth = 1.8;
-      c.stroke();
-      c.fillStyle = colors.ink;
-      c.font = "600 11px system-ui, sans-serif";
-      c.fillText(labels[idx], sx(p[0]) + 10, sy(p[1]) + 4);
-    });
-
-    // Load center cross.
-    const lx = sx(load[0]), ly = sy(load[1]);
-    c.strokeStyle = data.supported ? "#16a34a" : "#ef4444";
-    c.lineWidth = 2.6;
-    c.beginPath();
-    c.moveTo(lx - 7, ly - 7); c.lineTo(lx + 7, ly + 7);
-    c.moveTo(lx + 7, ly - 7); c.lineTo(lx - 7, ly + 7);
-    c.stroke();
+    for (const c of pile.contacts) if (!chosen.includes(c)) below.dot(flat(c.place), 4, colors.muted);
+    for (const c of chosen) {
+      const [x, y] = flat(c.place);
+      const far = Math.hypot(x, y) || 1;
+      // The dot is as large as the push.
+      below.dot([x, y, 0], 6 + Math.min(8, Math.sqrt(c.push)), colors[NAMES[c.order]], { lift: 1 });
+      below.text([x + (0.028 * x) / far, y + (0.028 * y) / far, 0], String(c.order + 1), { dx: 0, dy: 5, align: "center" });
+    }
+    if (!pile.contacts.length) below.text([0, 0, 0], "No contact yet", { dx: 0, align: "center", color: colors.muted });
+    below.flush();
   }
 
-  update();
-  return { redraw: draw, frame() { if (view.dirty) draw(); } };
+  start();
+  return {
+    redraw: draw,
+    frame(dt) {
+      steps.tick(dt);
+      pile.run(dt);
+      const [found, kept] = pile.lab.counts();
+      const area = (list) => areaAround(Float64Array.from(list.flatMap((c) => [c.place[0], c.place[2]])));
+      const whole = area(pile.contacts);
+      const force = pile.contacts.reduce((sum, c) => sum + c.push, 0);
+      numbers.set({
+        found,
+        kept,
+        area: found > 2 && whole > 0 ? percent(area(pile.contacts.filter((c) => c.order >= 0)) / whole) : "–",
+        weight: `${force.toFixed(1)} N`,
+        real: `${pile.lab.weight().toFixed(1)} N`,
+      });
+      say(WORDS[steps.step]);
+      draw();
+    },
+  };
 }

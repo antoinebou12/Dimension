@@ -11,7 +11,6 @@ extend-exclude = [
     "website/**/pkg/",
     "**/pkg/",
     "**/*.ttf",       # binary fonts (CSS/class text triggers false positives)
-    "render/fonts/",  # font files
 ]
 ignore-hidden = false
 
@@ -33,7 +32,7 @@ pn = "pn"
 rady = "rady"
 iy = "iy"    # y-axis index or inertia I_y
 iz = "iz"    # z-axis index or inertia I_z
-fo = "fo"    # e.g. CSS class fragments in binaries
+fo = "fo"   # e.g. a force in algorithms/tests/mechanics/friction.rs
 Nd = "Nd"    # NdArray, NdArrayDevice (Burn backend)
 consts = "consts"   # std::f32::consts / std::f64::consts (Rust API)
 Comput = "Comput"  # SIAM J. Sci. Comput. (abbreviation for Computing)
@@ -61,7 +60,6 @@ toi = "toi"
 iy = "iy"   # y-axis index (e.g. for iy in 0..ny) or inertia I_y
 iz = "iz"   # z-axis index (e.g. for iz in 0..nz) or inertia I_z
 gti = "gti" # e.g. gti320-style format name
-fo = "fo"   # e.g. CSS class fragments in font/binaries
 Nd = "Nd"   # NdArray, NdArrayDevice (Burn/ndarray backend names)
 consts = "consts"   # std::f32::consts / std::f64::consts (Rust API)
 metalness = "metalness"   # how much a surface reflects like metal, a usual word in rendering

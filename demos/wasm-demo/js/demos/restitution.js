@@ -1,180 +1,106 @@
-// Interactive bouncing balls over a paintable spatial restitution map e(x).
+// Balls on a floor from the side, with a mark for the top of each flight.
 
-import { View, colors } from "../view.js";
-import { caption, choice, controls, h, readouts, stage } from "../ui.js";
+import { View, colors, fade, mix } from "../view.js";
+import { stage } from "../ui.js";
+import { Bounces, bounciness, layout } from "../bounce.js";
 
-const PRESETS = [
-  ["zones", "4 zones"],
-  ["gradient", "Gradient"],
-  ["checker", "Checker"],
-  ["target", "Bouncy center"],
-];
+const WIDTH = 4;
+const CELLS = 64;
+const DEEP = 0.16;
+const BRUSH = 0.16;
 
-function eColor(e) {
-  const t = Math.max(0, Math.min(1, e));
-  const r = Math.round(239 - 200 * t);
-  const g = Math.round(68 + 130 * t);
-  const b = Math.round(68 + 165 * t);
-  return `rgb(${r},${g},${b})`;
-}
-
-export function mount(root, { RestitutionSim }) {
-  let sim = new RestitutionSim("zones");
-  let brushMode = "paint";
-
-  const pick = choice(root, "Restitution map preset", PRESETS, "zones", (v) => {
-    sim.setPreset(v);
-    draw();
+export function mount(root, wasm) {
+  const { left, right, scale } = layout(root);
+  const canvas = stage(left, "Balls that bounce on a floor in four colors, seen from the side. Drag on the floor to paint it.", "paint");
+  scale();
+  const view = new View(canvas, { flat: true, target: [WIDTH / 2, 0.98, 0], fit: [2.08, 1.25] });
+  const bounces = new Bounces(right, wasm, {
+    size: [WIDTH, 1],
+    cells: [CELLS, 1],
+    floor: "zones",
+    height: 1.8,
+    chosen: 0,
+    drop(room, height, sideways) {
+      for (let i = 0; i < 4; i++) room.add(0.5 + i, 0.5, height, i < 2 ? sideways : -sideways, 0);
+    },
   });
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
-
-  const canvas = stage(
-    left,
-    "Bouncing balls hitting a color-coded restitution floor map. Drag along the floor to paint restitution e, or click above to launch balls.",
-    "wide",
-  );
-  canvas.style.cursor = "crosshair";
-  const say = caption(right);
-  const stats = readouts(right, {
-    balls: "Active balls",
-    maxE: "Highest energy left",
-    theory: "e=0.78 peaks (h_n)",
-  });
-  const bar = controls(right);
-  const brushE = bar.slider("Paint e value", { min: 5, max: 98, value: 92, format: (v) => (v / 100).toFixed(2) }, () => {});
-  const modeSel = bar.select(
-    "Pointer action",
-    [["paint", "Paint floor map"], ["launch", "Launch ball"]],
-    "paint",
-    (v) => { brushMode = v; },
-  );
-  bar.button("Drop row", () => sim.dropRow());
-  bar.button("Reset map", () => sim.setPreset(pick.value));
-
-  const view = new View(canvas, { flat: true });
   let painting = false;
-  let state = JSON.parse(sim.stateJson());
 
-  function pointerToWorld(ev) {
-    const rect = canvas.getBoundingClientRect();
-    const u = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-    const v = Math.max(0, Math.min(1, 1 - (ev.clientY - rect.top) / rect.height));
-    return [u, v];
-  }
-
-  canvas.addEventListener("pointerdown", (ev) => {
-    const [u, v] = pointerToWorld(ev);
-    if (brushMode === "paint" || v < 0.22) {
+  const paint = (event) => {
+    const [x] = view.unproject(event);
+    bounces.room.paint(x, 0.5, BRUSH, bounces.brush.value);
+  };
+  canvas.addEventListener("pointerdown", (event) => {
+    const [x, y] = view.unproject(event);
+    if (y < 0.03) {
       painting = true;
-      sim.paint(u, brushE.value / 100);
-      canvas.setPointerCapture(ev.pointerId);
-    } else {
-      sim.launch(u * state.width, v * state.height, (u < 0.5 ? 1 : -1) * 1.1, 0.5);
+      canvas.setPointerCapture(event.pointerId);
+      paint(event);
+      return;
     }
+    const near = bounces.balls.findIndex(({ at }) => Math.hypot(at[0] - x, at[1] - y) < 0.2);
+    if (near >= 0) bounces.choose(near);
+    else if (x > 0 && x < WIDTH) bounces.add(x, 0.5, Math.min(y, 2) - bounces.room.radius);
   });
-  canvas.addEventListener("pointermove", (ev) => {
-    if (!painting) return;
-    const [u] = pointerToWorld(ev);
-    sim.paint(u, brushE.value / 100);
-  });
-  canvas.addEventListener("pointerup", () => { painting = false; });
+  canvas.addEventListener("pointermove", (event) => painting && paint(event));
+  const stop = () => (painting = false);
+  canvas.addEventListener("pointerup", stop);
+  canvas.addEventListener("pointercancel", stop);
 
   function draw() {
-    view.dirty = false;
-    const c = view.context;
-    const w = view.width;
-    const ht = view.height;
     view.clear();
+    const { room, balls, chosen, trails } = bounces;
+    const cell = WIDTH / CELLS;
+    const floor = room.floor();
+    // Cells with the same color go together, and get one number.
+    for (let i = 0, start = 0; i < CELLS; i++) {
+      if (i + 1 < CELLS && Math.abs(floor[i + 1] - floor[i]) < 1e-9) continue;
+      const [a, b] = [start * cell, (i + 1) * cell];
+      const color = bounciness(floor[i]);
+      view.polygon([[a, 0, 0], [b, 0, 0], [b, -DEEP, 0], [a, -DEEP, 0]], { fill: color, stroke: color, width: 0.5, lift: -5 });
+      if (b - a > 0.45) view.text([(a + b) / 2, -DEEP / 2, 0], `e = ${floor[i].toFixed(2)}`, { dx: 0, dy: 5, align: "center" });
+      start = i + 1;
+    }
+    view.line([0, 0, 0], [WIDTH, 0, 0], colors.ink, 1.5);
+    for (const { x, e, age } of bounces.ripples()) {
+      const half = room.radius * (0.7 + 2 * age);
+      view.line([x - half, 0, 0], [x + half, 0, 0], fade(bounciness(e), 1 - age), 7 * (1 - age));
+    }
 
-    const floorH = 26;
-    const arenaH = ht - floorH - 12;
-    const px = (x) => (x / state.width) * w;
-    const py = (y) => ht - floorH - (y / state.height) * arenaH;
-
-    // Analytic dashed lines h_n = h_0 * e^(2n) for e = 0.78.
-    c.save();
-    c.setLineDash([4, 5]);
-    c.strokeStyle = colors.line;
-    c.lineWidth = 1;
-    state.theory.slice(0, 4).forEach((hp) => {
-      const y = py(hp + 0.22);
-      c.beginPath();
-      c.moveTo(0, y);
-      c.lineTo(w, y);
-      c.stroke();
+    balls.forEach(({ at, e, tops }, i) => {
+      const color = bounciness(e);
+      const picked = i === chosen;
+      view.path((trails[i] ?? []).map(([x, y]) => [x, y, 0]), fade(color, 0.35), 3, { lift: -2 });
+      tops.slice(0, 12).forEach(([x, y], n) => {
+        const low = y - room.radius;
+        if (low < 0.02) return;
+        const half = picked ? 0.2 : 0.14;
+        view.line([x - half, low, 0], [x + half, low, 0], picked ? colors.ink : fade(colors.muted, 0.7), picked ? 2 : 1.5, { lift: -1 });
+        // The numbers of the first few heights, as long as there is room between them.
+        const above = tops[n - 1]?.[1] ?? Infinity;
+        if (picked && above - y > 0.09) view.text([x + half, low, 0], `${low.toFixed(2)} m`, { dx: 5, dy: 4 });
+      });
+      view.ball([at[0], at[1], 0], room.radius, mix(color, colors.stage, 0.05));
+      const [x, y, , k] = view.project([at[0], at[1], 0]);
+      view.push(1, (c) => {
+        c.beginPath();
+        c.arc(x, y, room.radius * k, 0, 7);
+        c.strokeStyle = picked ? colors.ink : fade(colors.ink, 0.45);
+        c.lineWidth = picked ? 2.5 : 1;
+        c.stroke();
+      });
     });
-    c.restore();
-
-    // Floor restitution map cells.
-    const map = state.map;
-    const cellW = w / map.length;
-    map.forEach((e, i) => {
-      c.fillStyle = eColor(e);
-      c.fillRect(i * cellW, ht - floorH, cellW + 0.8, floorH);
-    });
-    c.strokeStyle = colors.ink;
-    c.lineWidth = 1.4;
-    c.beginPath();
-    c.moveTo(0, ht - floorH);
-    c.lineTo(w, ht - floorH);
-    c.stroke();
-
-    // Balls + trails.
-    state.balls.forEach((b) => {
-      c.beginPath();
-      b.trail.forEach(([tx, ty], i) => (i === 0 ? c.moveTo(px(tx), py(ty)) : c.lineTo(px(tx), py(ty))));
-      c.strokeStyle = eColor(b.e);
-      c.globalAlpha = 0.4;
-      c.lineWidth = 2;
-      c.stroke();
-      c.globalAlpha = 1;
-
-      const x = px(b.x);
-      const y = py(b.y);
-      const r = (b.r / state.width) * w;
-      c.beginPath();
-      c.arc(x, y, Math.max(7, r), 0, Math.PI * 2);
-      c.fillStyle = eColor(b.e);
-      c.fill();
-      c.strokeStyle = colors.stage;
-      c.lineWidth = 2;
-      c.stroke();
-
-      c.fillStyle = colors.ink;
-      c.font = "600 10px system-ui, sans-serif";
-      c.textAlign = "center";
-      c.fillText(`${Math.round(b.energy * 100)}%`, x, y - Math.max(10, r + 4));
-    });
-    c.textAlign = "left";
-
-    c.fillStyle = "#fff";
-    c.font = w < 460 ? "600 10px system-ui, sans-serif" : "600 10.5px system-ui, sans-serif";
-    c.fillText(
-      w < 460
-        ? "e(x): red = 0.10, cyan = 0.95"
-        : "Restitution map e(x): red = dead clay (0.10), cyan = bouncy rubber (0.95)",
-      10,
-      ht - 9,
-    );
+    view.flush();
   }
 
-  say("Drag across the colored floor strip to paint restitution e, or switch to Launch ball and click anywhere above the floor.");
-  modeSel.value = "paint";
+  bounces.start();
   return {
-    redraw: draw,
+    redraw() {
+      draw();
+      bounces.draw();
+    },
     frame(dt) {
-      sim.step(Math.min(0.02, dt || 1 / 60));
-      state = JSON.parse(sim.stateJson());
-      const maxE = state.balls.reduce((m, b) => Math.max(m, b.energy), 0);
-      stats.set({
-        balls: String(state.balls.length),
-        maxE: `${Math.round(maxE * 100)}%`,
-        theory: state.theory.slice(0, 3).map((v) => v.toFixed(2)).join(" / ") + " m",
-      });
+      bounces.frame(dt);
       draw();
     },
   };

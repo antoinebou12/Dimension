@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signals and noise: Wavelets for sound</title>
+  <meta name="description" content="Remove hiss from a sound with Haar and Daubechies wavelets, see the scalogram, listen, and compare with a low-pass filter.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Signals and noise: Wavelets for sound</h1>
+  <p class="subtitle">How do you remove hiss from a sound without making its clicks dull? <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Cleaning</div>
+    <h2><span class="badge">1</span> Hiss is everywhere, a click is short</h2>
+    <p>Eight short clicks, buried in hiss. A <dfn>low-pass filter</dfn> only lets low tones through. This removes hiss, but a click is made of high tones, so it gets dull. A <dfn>wavelet</dfn> is a short wave that looks at one moment and one range of tones. With it, the computer can keep the high tones of a click and still remove the hiss right next to it.</p>
+    <p>Choose a sound and press the speaker to hear it. The small picture shows one click from close up. The <dfn>signal-to-noise ratio</dfn> says how loud the sound is against all that is wrong with it. 10 decibels more mean a tenth of the wrong energy, and silence would get 0. All sounds are computed on this page.</p>
+    <div class="demo" data-demo="sound-wavelet"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Test</div>
+    <h2><span class="badge">2</span> Who wins?</h2>
+    <p>Here both methods get their best settings: nine corners for the filter, and 24 mixes of wavelet, levels, rule and limit. The wavelets win clearly for clicks. For the melody, the filter wins, because low notes and hiss have different tones, and then the simple way is the better one. With both together, the result is close.</p>
+    <div class="demo" data-demo="sound-wavelet-test"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Sums and differences</h2>
+    <p>The wavelet of Haar takes two samples at a time. Their sum goes into a rough half of the sound, and their difference is a <dfn>detail</dfn>. Drag the bars and watch them.</p>
+    <div class="demo" data-demo="sound-wavelet-step"></div>
+    <div class="formulas">
+      <div class="formula">rough = <span class="fraction"><span><var>x</var><sub>0</sub> + <var>x</var><sub>1</sub></span><span>√2</span></span> &emsp; detail = <span class="fraction"><span><var>x</var><sub>0</sub> − <var>x</var><sub>1</sub></span><span>√2</span></span></div>
+    </div>
+    <p>The wavelet of Daubechies mixes four samples instead of two. Its factors are chosen so that a straight line has no details at all. For a smooth sound, more details are then nearly 0. At the end of the sound, both start again at its beginning, as if it were a loop.</p>
+    <h3>Again and again</h3>
+    <p>The next level does the same with the rough half, and so on. Each level belongs to tones that are half as high, and its details are twice as long. The picture of all details over time is a <dfn>scalogram</dfn>. A click is a strong column in it, a note is a long row, and hiss is spread over everything.</p>
+    <div class="demo" data-demo="sound-wavelet-flow"></div>
+    <h3>Throw away small numbers</h3>
+    <p>The factor 1/√2 keeps the energy: the squares of all samples have the same sum as the squares of all details. So hiss stays equally strong in each detail, but a click puts its whole energy into a few of them. The <dfn>hard</dfn> rule sets all details below a limit to 0. The <dfn>soft</dfn> rule also moves the others toward 0 by the limit. This sounds smoother, but takes away some of the click.</p>
+    <div class="formulas">
+      <div class="formula">hiss = <span class="fraction"><span>median of the finest details, without signs</span><span>0.6745</span></span> &emsp; limit = hiss · √(2 ln <var>n</var>)</div>
+    </div>
+    <p>The median is the number in the middle after sorting, and the few details of the clicks cannot move it. For <var>n</var> samples of pure hiss, nearly none is above this limit.</p>
+    <h3>What it cannot do</h3>
+    <p>The computer does not know what is noise. It only knows large and small. So crackles need the opposite rule, and this rule also deletes real clicks. A long, pure tone is a bad case as well, because it needs many details, and the borders between the levels are soft. For tones, use a <a href="../filters/">filter</a> or the <a href="../../mathlib/transforms/#sec-fft">Fourier transform</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::sound::wavelet</code> with <code>Levels</code> (<code>new</code>, <code>sound</code>, <code>limit</code>, <code>clean</code>, <code>scalogram</code>), <code>Wavelet</code> and <code>Rule</code>. The low-pass filter is <code>windowed_sinc</code> with <code>centered_filter</code> from <code>algorithms::sound::filters</code>.</p>
+    <ul class="sources">
+      <li>Mallat, <a href="https://doi.org/10.1109/34.192463">A theory for multiresolution signal decomposition: the wavelet representation</a>, 1989</li>
+      <li>Daubechies, <a href="https://doi.org/10.1002/cpa.3160410705">Orthonormal bases of compactly supported wavelets</a>, 1988</li>
+      <li>Donoho and Johnstone, <a href="https://doi.org/10.1093/biomet/81.3.425">Ideal spatial adaptation by wavelet shrinkage</a>, 1994, about the limit</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

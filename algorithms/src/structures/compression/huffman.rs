@@ -10,7 +10,8 @@ use super::{DecodeError, count_bytes};
 
 /// Two parts of the tree that become one.
 ///
-/// Parts from 0 to 255 are single bytes. Part 256 is the first join, 257 the second one, and so on.
+/// The first parts are single bytes, from 0 to 255. Part 256 is the first join, 257 the second one,
+/// and so on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Join {
     /// The two rarest parts that were left.
@@ -24,8 +25,8 @@ pub struct Join {
 /// There is no need for a heap: the counts of the joins never go down. So the rarest part is always
 /// either the next one from the sorted bytes or the oldest join that is left.
 #[must_use]
-pub fn joins(counts: &[u64; 256]) -> Vec<Join> {
-    let mut bytes: Vec<usize> = (0..256).filter(|&byte| counts[byte] > 0).collect();
+pub fn joins(counts: &[u64]) -> Vec<Join> {
+    let mut bytes: Vec<usize> = (0..counts.len()).filter(|&byte| counts[byte] > 0).collect();
     bytes.sort_by_key(|&byte| counts[byte]);
     let mut bytes = bytes.into_iter().peekable();
     let mut joins: Vec<Join> = Vec::new();
@@ -39,7 +40,7 @@ pub fn joins(counts: &[u64; 256]) -> Vec<Join> {
             }
             let count = join?;
             used += 1;
-            Some((255 + used, count))
+            Some((counts.len() - 1 + used, count))
         };
         let (Some(a), Some(b)) = (rarest(), rarest()) else {
             return joins;
@@ -64,6 +65,13 @@ pub fn joins(counts: &[u64; 256]) -> Vec<Join> {
 #[must_use]
 pub fn code_lengths(counts: &[u64; 256]) -> [u8; 256] {
     let mut lengths = [0; 256];
+    lengths.copy_from_slice(&symbol_lengths(counts));
+    lengths
+}
+
+/// Like [`code_lengths`], for any number of symbols.
+pub(super) fn symbol_lengths(counts: &[u64]) -> Vec<u8> {
+    let mut lengths = vec![0; counts.len()];
     let joins = joins(counts);
     if joins.is_empty() {
         // A single byte has no way to go, but it needs a code to be counted.
@@ -75,7 +83,7 @@ pub fn code_lengths(counts: &[u64; 256]) -> [u8; 256] {
     let mut depths = vec![0; joins.len()];
     for (i, join) in joins.iter().enumerate().rev() {
         for part in join.parts {
-            match part.checked_sub(256) {
+            match part.checked_sub(counts.len()) {
                 Some(join) => depths[join] = depths[i] + 1,
                 None => lengths[part] = depths[i] + 1,
             }
@@ -92,12 +100,20 @@ pub fn code_lengths(counts: &[u64; 256]) -> [u8; 256] {
 #[must_use]
 pub fn canonical_codes(lengths: &[u8; 256]) -> [u64; 256] {
     let mut codes = [0; 256];
+    codes.copy_from_slice(&symbol_codes(lengths));
+    codes
+}
+
+/// Like [`canonical_codes`], for any number of symbols.
+pub(super) fn symbol_codes(lengths: &[u8]) -> Vec<u64> {
+    let mut symbols: Vec<usize> = (0..lengths.len()).filter(|&i| lengths[i] > 0).collect();
+    symbols.sort_by_key(|&symbol| lengths[symbol]);
+    let mut codes = vec![0; lengths.len()];
     let (mut next, mut before) = (0_u64, 0);
-    for byte in sorted_bytes(lengths) {
-        let length = lengths[usize::from(byte)];
-        next <<= length - before;
-        before = length;
-        codes[usize::from(byte)] = next;
+    for symbol in symbols {
+        next <<= lengths[symbol] - before;
+        before = lengths[symbol];
+        codes[symbol] = next;
         next += 1;
     }
     codes

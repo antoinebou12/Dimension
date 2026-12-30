@@ -27,6 +27,7 @@
 //! - **3D raw**: `mat3Det`, `mat3Inverse`, `mat3Mul`, `quatRotateVec`, `vec3Cross`, etc.
 
 mod argmin;
+mod bench;
 mod camera;
 mod clustering;
 mod colormap;
@@ -44,14 +45,17 @@ mod learning_steps;
 mod linear_steps;
 mod math3d;
 mod matrix;
+mod methods;
 mod monte_carlo;
 mod noise;
 mod noise_steps;
 mod numerical;
 mod optimization_steps;
+mod precision;
 mod simplex;
 #[cfg(feature = "simd")]
 mod speed;
+mod storage;
 mod svm;
 mod transform_steps;
 mod transforms;
@@ -67,6 +71,7 @@ pub use argmin::{
     WasmLbfgsbResult, WasmLmResult, WasmPsoResult, WasmPsoResultWithHistory, lbfgsb_minimize,
     line_search_backtracking, lm_minimize, pso_minimize, pso_minimize_with_history,
 };
+pub use bench::BenchJob;
 pub use camera::WasmCg;
 pub use clustering::{WasmDbscan, WasmKmeans, dbscan_noise_label};
 pub use colormap::height_to_rgb_wasm;
@@ -99,6 +104,10 @@ pub use math3d::{
     quat_to_mat3_wasm, vec3_cross_wasm, vec3_dot_wasm,
 };
 pub use matrix::{WasmMatrix, WasmMatrix32, WasmSvd};
+pub use methods::{
+    Curve, OdeLab, OdePath, cable_height, cable_length, curve_through, fitted_slopes, gauss_rule,
+    measured_area, normal_errors, orbit_place, pump_work, shot_path,
+};
 pub use monte_carlo::{
     WasmMonteCarlo, estimate_pi_wasm, grid_and_chance, integrate_x_squared_wasm,
     monte_carlo_function,
@@ -113,9 +122,11 @@ pub use numerical::{
 pub use optimization_steps::{
     WasmFit, WasmLandscape, WasmSwarm, particle_steps_wasm, simplex_steps_wasm, tight_net_wasm,
 };
+pub use precision::{WasmFrameClock, earth_drop, number_bits, stored_number, wheel_rim};
 pub use simplex::WasmSimplexResult;
 #[cfg(feature = "simd")]
 pub use speed::{SpeedJob, TiledSteps, lane_rounds};
+pub use storage::{SparseLab, product_misses_wasm, product_steps, storage_walk};
 pub use svm::{WasmSvm, WasmSvmRbf, WasmSvmRbfResult, WasmSvmResult};
 pub use transform_steps::{
     arrow_chain_wasm, arrow_sum_wasm, dct2_products_wasm, drop_small_details_wasm,

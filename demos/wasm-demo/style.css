@@ -44,6 +44,7 @@ p code { overflow-wrap: anywhere; }
 dfn { font-style: normal; font-weight: 600; color: var(--text); }
 .section p b { color: var(--text); }
 .section h3 { font-size: 0.98rem; font-weight: 600; margin: 0 0 0.35rem; }
+.section .methods + h3 { margin-top: 1rem; }
 .section > :last-child { margin-bottom: 0; }
 
 /* A demo: what you look at, then what you can change. */
@@ -95,7 +96,8 @@ dfn { font-style: normal; font-weight: 600; color: var(--text); }
 input[type="range"] { width: 9.5rem; min-height: 2.2rem; accent-color: var(--accent0); }
 
 .player { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem 0 0.5rem; font-size: 0.9rem; }
-.player .play, .player .play:hover { min-width: 4.6rem; background: #0d6efd; border-color: #0d6efd; color: #fff; }
+.player button { display: inline-flex; align-items: center; justify-content: center; }
+.player .play, .player .play:hover { min-width: 3.4rem; background: #0d6efd; border-color: #0d6efd; color: #fff; }
 .player label { margin-left: 0.5rem; min-width: 9.5rem; font-variant-numeric: tabular-nums; }
 .player input { flex: 1 1 9rem; }
 .section .caption { min-height: 3.1em; margin: 0.5rem 0; color: var(--text); }
@@ -492,3 +494,45 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 .main-side .algorithm { margin-top: 0; }
 .main-side .algorithm span { flex-basis: 100%; margin-left: calc(1.5rem * var(--in, 0)); text-align: left; }
 @media (max-width: 40rem) { .algorithm span { flex-basis: 100%; margin-left: calc(1.5rem * var(--in, 0)); text-align: left; } }
+
+/* UML diagrams of js/uml.js. The part that is running now has the color of a running line of pseudocode. */
+.uml-stage { overflow-x: auto; margin-top: 0.4rem; background: var(--stage); border: 1px solid var(--border); border-radius: var(--radius); }
+.uml-stage svg { display: block; margin-inline: auto; }
+.uml-bold { font: 600 13px system-ui, -apple-system, sans-serif; fill: var(--text); }
+.uml-plain { font: 400 12px system-ui, -apple-system, sans-serif; fill: var(--muted); }
+.uml-code { font: 400 12px ui-monospace, "Cascadia Code", Menlo, monospace; fill: var(--text); }
+.uml-shape { --tone: var(--muted); fill: color-mix(in srgb, var(--tone) 11%, var(--stage)); stroke: color-mix(in srgb, var(--tone) 70%, var(--stage)); stroke-width: 1.5; transition: fill 0.15s, stroke 0.15s; }
+.s1 > .uml-shape { --tone: var(--s1); }
+.s2 > .uml-shape { --tone: var(--s2); }
+.s3 > .uml-shape { --tone: var(--s3); }
+.uml-line, .uml-cross, .uml-head.open { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dashed > .uml-line { stroke-dasharray: 5 4; }
+.uml-head { fill: var(--muted); stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.uml-head.hollow { fill: var(--stage); }
+.uml-cross { stroke: var(--bad); stroke-width: 2.5; }
+.uml-dot { fill: var(--text); }
+.uml-ring { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.uml-label { fill: var(--stage); }
+.uml-rule, .uml-life { stroke: var(--border); fill: none; }
+.uml-life { stroke: var(--shape); stroke-dasharray: 4 4; }
+.uml-group { fill: none; stroke: var(--shape); }
+.uml-tab { fill: var(--bg); stroke: var(--shape); }
+.uml-paper { fill: color-mix(in srgb, var(--s2) 7%, var(--stage)); stroke: color-mix(in srgb, var(--s2) 40%, var(--stage)); }
+.uml-note > .uml-plain { fill: var(--text); }
+.uml-stage [aria-current] > .uml-shape, .uml-stage [aria-current] > .uml-paper { --tone: var(--s2); fill: color-mix(in srgb, var(--s2) 30%, var(--stage)); stroke: var(--s2); stroke-width: 2.5; }
+.uml-stage [aria-current] > .uml-line, .uml-stage [aria-current] > .uml-head { stroke: var(--s2); stroke-width: 2.5; }
+.uml-stage [aria-current] > .uml-head:not(.open, .hollow) { fill: var(--s2); }
+.uml-stage [aria-current] > .uml-label { fill: color-mix(in srgb, var(--s2) 22%, var(--stage)); }
+.uml-stage [aria-current] > .uml-plain { fill: var(--text); }
+.uml-stage .picks .uml-box { cursor: pointer; }
+
+/* Icon buttons on top of a 3D view. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.75rem 0 0.5rem; }
+.tools { display: flex; flex-wrap: wrap; padding: 0.2rem; gap: 0.15rem; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+.tools button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: 0; padding: 0; color: var(--text); background: none; border: 0; border-radius: 7px; cursor: pointer; transition: background 0.12s, color 0.12s; }
+.tools button:hover { background: var(--bg); color: var(--s1); }
+.tools button.active { color: #fff; background: var(--s1); }
+.tools button:disabled { opacity: 0.35; cursor: default; background: none; color: var(--text); }
+.tools button:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.toolbar .end { margin-left: auto; }
+@media (pointer: coarse) { .tools button { width: 2.6rem; height: 2.6rem; } }

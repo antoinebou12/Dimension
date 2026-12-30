@@ -3,6 +3,7 @@
 import { View, colors, fade } from "../view.js";
 import { caption, controls, digits, legend, player, readouts, stage } from "../ui.js";
 import { box, cross, groups, segment, write } from "../networks.js";
+import { report } from "../uml.js";
 
 const SEGMENTS = 40;
 /** Seconds that the link needs for one segment. */
@@ -11,6 +12,7 @@ const SERVICE = 0.03;
 const LONGEST = 600;
 /** One step of the player. The picture runs four times slower than the network. */
 const TICK = 0.01;
+const PHASES = ["slow", "avoid", "recover"];
 
 export function mount(root, { TcpSimulation }) {
   const canvas = stage(root, "Two horizontal lines for the sender and the receiver. Segments go down and answers go up, while time runs to the right", "tall");
@@ -41,7 +43,7 @@ export function mount(root, { TcpSimulation }) {
     end = 0;
     while (!simulation.finished && end < LONGEST) simulation.runUntil((end += TICK));
     flights = groups(simulation.flights(), 7).map(([, answer, number, again, start, stop, fate]) => ({ answer, number, again, start, stop, fate }));
-    states = groups(simulation.states(), 6).map(([time, , cause, oldest, next, window]) => ({ time, cause, oldest, next, window }));
+    states = groups(simulation.states(), 7).map(([time, , cause, oldest, next, window, phase]) => ({ time, cause, oldest, next, window, phase }));
     simulation.free();
     steps.setMax(Math.round(end / TICK), Math.min(steps.step, Math.round(end / TICK)));
     show();
@@ -64,6 +66,7 @@ export function mount(root, { TcpSimulation }) {
       speed: time > 0 ? `${digits(arrived / time, 2)} per second` : "–",
       limit: `${digits(room.value / (2 * delay.value / 1000 + SERVICE), 2)} per second`,
     });
+    report("tcp", PHASES[state?.phase ?? 0]);
     say(explain(time, sent, state));
   }
 

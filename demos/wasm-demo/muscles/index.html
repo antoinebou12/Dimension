@@ -19,6 +19,7 @@
   <section class="section graph-section">
     <div class="section-title">Arm</div>
     <h2><span class="badge">1</span> Six muscles and one weight</h2>
+    <p>Here are two pages for two questions. This one is about a whole arm: which muscle has to pull, and how hard? The other one looks into a single joint in space, with <a href="../muscle-tendon/">a biceps, a triceps and elastic tendons</a>.</p>
     <p>Nothing here moves the hand directly. Drag the ring, and the program looks for the muscles that have to pull so that the hand gets there. A muscle that works is dark red. It also gets thick, because it gets short.</p>
     <p>Look at the numbers. The muscles at the elbow pull about ten times as hard as the weight, because they are tied to the bone so close to the joint. Take away the signals of the nerves, and the arm just falls. Then tense all muscles at once and hit the hand. Now it stays closer to its place.</p>
     <div class="demo" data-demo="muscles"></div>
@@ -58,7 +59,20 @@
   <section class="section">
     <div class="section-title">How it works</div>
     <h2><span class="badge">6</span> From a goal to a motion</h2>
-    <p>A muscle has a strength F<sub>0</sub>, a best length and a tendon. Its length l and its speed v follow from the pose of the skeleton, and its activation a comes from the nerves. The three factors of the force are the curves of the third demo. The program goes through these lines 1000 times per second.</p>
+    <p>The program knows the bones, the places where the muscles are tied to them, and where the hand should go. It repeats these steps 1000 times per second:</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>find the angles that put the hand into the ring</code><span>see <a href="../ik/">inverse kinematics</a></span></li>
+      <li style="--in: 0"><code>τ = torques that bring the joints there</code><span>and hold the arm and the weight</span></li>
+      <li style="--in: 0"><code><b>for each</b> muscle</code><span></span></li>
+      <li style="--in: 1"><code>lay it around the joints like a string</code><span>its length L and its moment arms r</span></li>
+      <li style="--in: 1"><code>force = strength · f(length) · f(speed)</code><span>what it could give now</span></li>
+      <li style="--in: 0"><code>signals = least effort that gives τ</code><span>the work of the brain</span></li>
+      <li style="--in: 0"><code><b>for each</b> muscle</code><span></span></li>
+      <li style="--in: 1"><code>activation follows the signal</code><span>up in 10 ms, down in 40 ms</span></li>
+      <li style="--in: 1"><code>add moment arm · activation · force to the joints</code><span>what it really gives</span></li>
+      <li style="--in: 0"><code>the joints speed up, and the bones turn</code><span>torque divided by inertia</span></li>
+    </ol>
+    <p>A muscle has a strength F<sub>0</sub>, a best length and a tendon. Its length l and its speed v follow from the pose of the skeleton, and its activation a comes from the nerves. The three factors of the force are the curves of the third demo.</p>
     <div class="formulas explained">
       <div class="formula">τ = M · q″ + C + G</div><div>the torque τ that each joint needs, so that the arm speeds up as it should against its own swing C and gravity G</div>
       <div class="formula">r = −dL / dq</div><div>the moment arm of a muscle is how much shorter it gets when the joint turns</div>
@@ -87,7 +101,7 @@
     <h3>The soft muscle</h3>
     <p>The muscle of the last demo has 255 points with springs between them. It weighs only 200 grams, and up to 20 kg hang on it. Such a system explodes easily if the program goes in simple steps. So in each step, it looks for the speeds that fit to the forces at the end of the step. That is one large system of equations, and the method of conjugate gradients solves it.</p>
     <h3>What is left out</h3>
-    <p>This arm moves in one plane and has six muscles, some of which stand for several real ones. A real arm has more than 20, and the shoulder blade moves as well, which lets you reach higher. Real tendons stretch a little and store energy, which matters for running and jumping. Nerves need time, too, so the brain has to plan ahead. And for the motion, the flesh is not needed. Films and games put it on top in the end, as we do in the arm.</p>
+    <p>This arm moves in one plane and has six muscles, some of which stand for several real ones. A real arm has more than 20, and the shoulder blade moves as well, which lets you reach higher. Real tendons are elastic, which the page about <a href="../muscle-tendon/">muscles with elastic tendons</a> shows for an elbow in space. Nerves need time, too, so the brain has to plan ahead. And for the motion, the flesh is not needed. Films and games put it on top in the end, as we do in the arm.</p>
     <h3>Is the result right?</h3>
     <p>We test each part against something that is known. The moment arms are compared with the change of the length, the ways around a joint with a string that is pulled tight, and the shared work with other ways to hold the same weight. Without muscles, the arm keeps its energy. With them, it holds up to 15 kg with a straight arm in front of the body, and up to 24 kg when the elbow is bent by 90 degrees. That is a strong adult. The numbers of the muscles are rounded, so do not use them for medicine.</p>
   </section>

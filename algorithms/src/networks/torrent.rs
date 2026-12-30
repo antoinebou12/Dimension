@@ -1,4 +1,21 @@
-//! Zero-dependency BitTorrent swarm simulation: rarest-first, tit-for-tat unchoking, and hash check.
+//! A BitTorrent swarm in rounds: rarest pieces first, tit for tat, and a SHA-256 hash for each piece.
+//!
+//! Every peer knows all others, and a transfer takes one round. Real swarms have a tracker or a hash
+//! table to find peers, and their connections differ in speed.
+//!
+//! Cohen, *Incentives Build Robustness in BitTorrent*, 2003.
+
+use crate::distributed::sha256::digest;
+
+/// Real pieces have 16 KiB or more.
+const PIECE_BYTES: usize = 256;
+
+/// The bytes of a made-up file.
+fn content(piece: usize) -> Vec<u8> {
+    (0..PIECE_BYTES)
+        .map(|i| (31 * piece + 7 * i) as u8)
+        .collect()
+}
 
 /// Strategy for selecting which missing piece a peer requests next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +73,8 @@ pub struct TorrentSwarm {
     pub last_transfers: Vec<PieceTransfer>,
     /// Queue a corrupt piece injection on the next round.
     corrupt_next: bool,
+    /// The right hash of each piece. Everybody knows them before the download starts.
+    hashes: Vec<[u8; 32]>,
     /// Total valid piece transfers completed across all rounds.
     pub valid_transfers: u32,
     /// Total corrupt piece transfers dropped across all rounds.
@@ -86,6 +105,7 @@ impl TorrentSwarm {
             round: 0,
             last_transfers: Vec::new(),
             corrupt_next: false,
+            hashes: (0..mp).map(|i| digest(&content(i))).collect(),
             valid_transfers: 0,
             dropped_corrupt: 0,
         }
@@ -177,12 +197,14 @@ impl TorrentSwarm {
         }
 
         // Apply transfers with hash check.
-        let mut corrupt_used = false;
         for mut tr in planned {
-            if self.corrupt_next && !corrupt_used && tr.to != 0 {
-                tr.valid = false;
-                corrupt_used = true;
+            let mut bytes = content(tr.piece);
+            if self.corrupt_next && tr.to != 0 {
                 self.corrupt_next = false;
+                bytes[0] ^= 1;
+            }
+            tr.valid = digest(&bytes) == self.hashes[tr.piece];
+            if !tr.valid {
                 self.peers[tr.to].hash_rejected[tr.piece] = true;
                 self.peers[tr.to].rejected_count += 1;
                 self.dropped_corrupt += 1;

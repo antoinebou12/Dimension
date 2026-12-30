@@ -10,10 +10,9 @@ use super::node_data::NodeData;
 
 /// World: tree of entities with NodeData.
 #[derive(Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct World {
-    tree: Tree<NodeData>,
-    next_id: usize,
+    pub(crate) tree: Tree<NodeData>,
+    pub(crate) next_id: usize,
 }
 
 impl World {
@@ -114,13 +113,13 @@ impl World {
     }
 
     /// Entities in DFS preorder (root, then descendants). Excludes despawned entities (active = false).
-    /// Stable order for UI and iteration. When the `serde` feature is enabled, the tree can be serialized and this structure is preserved.
+    /// Stable order for UI and iteration. Saving a world keeps it.
     #[must_use]
     pub fn entities_dfs(&self) -> Vec<EntityId> {
         self.tree
             .dfs_preorder()
             .into_iter()
-            .filter(|&i| self.tree.nodes.get(i).map_or(false, |n| n.data.active))
+            .filter(|&i| self.tree.nodes.get(i).is_some_and(|n| n.data.active))
             .map(EntityId)
             .collect()
     }

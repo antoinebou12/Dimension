@@ -1,131 +1,76 @@
-// Live 2D simulation islands demo with multiple layouts, click-to-drop crates, and sleeping savings.
+// Towers, dominoes and a bridge from the side. Each island has a color, and gets pale when it sleeps.
 
-import { View, colors } from "../view.js";
-import { caption, choice, controls, h, readouts, stage } from "../ui.js";
+import { View, colors, fade } from "../view.js";
+import { caption, choice, controls, readouts, stage } from "../ui.js";
+import { iconButton } from "../icons.js";
+import { IslandClock, Pile, firstHit, islandColor, onClick } from "../piles.js";
 
-const ISLAND_COLORS = ["#2563eb", "#0d9488", "#ea580c", "#9333ea", "#e11d48"];
-const SCENES = [
-  ["stacks", "3 stacks"],
-  ["domino", "Domino wave"],
-  ["bridge", "Bridge beam"],
-  ["towers", "4 towers"],
-];
+const SCENES = {
+  towers: { size: 4, view: { target: [0, 0.6, 0], fit: [1.75, 0.75] }, say: "Each tower is an island. Click on a tower to throw a ball: only this tower wakes up, until one of its boxes hits the next one." },
+  bridge: { size: 3, view: { target: [0, 0.6, 0], fit: [1.75, 0.75] }, say: "The planks lie on two pillars each, so the whole bridge is one island. A hit at one end wakes the other end too." },
+  dominoes: { size: 14, view: { target: [0, 0.6, 0], fit: [1.75, 0.75] }, say: "Dominoes that stand alone are islands of their own. While they fall on each other, the islands grow together." },
+};
 
-export function mount(root, { IslandSim }) {
-  const scenePick = choice(root, "Layout", SCENES, "stacks", () => reset());
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
+export function mount(root, { PileLab }) {
+  const scene = choice(root, "Scene", [["towers", "Towers"], ["bridge", "Bridge"], ["dominoes", "Dominoes"]], "towers", () => start());
+  const view = new View(stage(root, "Bodies in the plane, colored by their island. Click to throw a ball.", "tall"), { flat: true, ...SCENES.towers.view });
+  const say = caption(root);
+  const bar = controls(root);
+  iconButton(bar, "throw", "Throw a ball", () => (first.stop(), hit()));
+  iconButton(bar, "again", "Start again", () => start());
+  const sleep = bar.toggle("Calm islands sleep", true, () => rules());
+  const floor = bar.toggle("The floor connects islands (a mistake)", false, () => rules());
+  const numbers = readouts(root, { islands: "Islands", awake: "Bodies awake", contacts: "Contacts for the solver", time: "Time of one step" });
+  const clock = new IslandClock(stage(root, "The time of each step and the bodies that are awake", "low"));
+  let pile;
 
-  const canvas = stage(left, "Rigid-body stacks showing colored simulation islands, contact graph edges, and sleeping state. Click to drop a crate.", "wide");
-  canvas.style.cursor = "crosshair";
-  const say = caption(right);
-  const stats = readouts(right, {
-    islands: "Active islands",
-    sleeping: "Sleeping islands",
-    saved: "Solver saved",
-    edges: "Contact edges",
-  });
-  const bar = controls(right);
-  bar.button("Poke left", () => sim?.pokeStack(-3.0, 3.8, 1.4));
-  bar.button("Poke center", () => sim?.pokeStack(0.0, -3.0, 1.8));
-  const anti = bar.toggle("Merge through static floor (bug)", false, () => sim?.setMergeStatic(anti.checked));
-  bar.button("Reset", () => reset());
-
-  const view = new View(canvas, { flat: true });
-  let sim = null;
-
-  canvas.addEventListener("pointerdown", (e) => {
-    if (!sim) return;
-    const r = canvas.getBoundingClientRect();
-    const w = view.width, ht = view.height;
-    const scale = Math.min(w / 11.4, ht / 4.8);
-    const px = ((e.clientX - r.left) / r.width) * w;
-    const py = ((e.clientY - r.top) / r.height) * ht;
-    const wx = (px - w * 0.5) / scale;
-    const wy = (ht * 0.86 - py) / scale;
-    sim.dropBox(wx, wy);
-    draw();
-  });
-
-  function reset() {
-    sim?.free();
-    sim = IslandSim.withScene(scenePick.value);
-    sim.setMergeStatic(anti.checked);
-    say(anti.checked
-      ? "Bug enabled: static floor merges all stacks into 1 giant island so one poke wakes everything."
-      : "Let stacks sleep (dashed outline), then poke one or click the arena to drop a crate onto one island.");
-    draw();
+  function start() {
+    pile?.free();
+    pile = new Pile(PileLab, scene.value, SCENES[scene.value].size, true);
+    clock.clear();
+    rules();
   }
+
+  const rules = () => pile.lab.rules(sleep.checked, floor.checked);
+  /** The ball comes from the side that is closer. */
+  const throwAt = ([x, y]) => pile.throw([Math.sign(x || -1) * 1.65, Math.max(0.1, y), 0], [x, Math.max(0.09, y), 0], 7);
+  const hit = () => throwAt(scene.value === "dominoes" ? [-1.3, 0.3] : [-1.1, 0.7]);
+  onClick(view, (event) => throwAt(view.unproject(event)));
 
   function draw() {
-    if (!sim) return;
-    view.dirty = false;
-    const state = JSON.parse(sim.stateJson());
-    stats.set({
-      islands: String(state.islands),
-      sleeping: `${state.sleeping} / ${state.islands}`,
-      saved: `${state.saved_pct.toFixed(0)}%`,
-      edges: String(state.edges.length),
-    });
-
-    const c = view.context;
-    const w = view.width, ht = view.height;
     view.clear();
-    const scale = Math.min(w / 11.4, ht / 4.8);
-    const sx = (x) => w * 0.5 + x * scale;
-    const sy = (y) => ht * 0.86 - y * scale;
-
-    // Contact graph edges.
-    c.strokeStyle = "rgba(100, 116, 139, 0.35)";
-    c.lineWidth = 1.4;
-    c.beginPath();
-    for (const [a, b] of state.edges) {
-      const ba = state.bodies[a], bb = state.bodies[b];
-      if (!ba.static && !bb.static) {
-        c.moveTo(sx(ba.x), sy(ba.y));
-        c.lineTo(sx(bb.x), sy(bb.y));
-      }
+    view.line([-9, 0, 0], [9, 0, 0], colors.muted, 1.5);
+    pile.drawFlat(view, islandColor);
+    // The graph: a line for each pair that touches.
+    const pairs = new Set();
+    for (const { body, other } of pile.contacts) {
+      if (other < 0 || pairs.has(`${body} ${other}`)) continue;
+      pairs.add(`${body} ${other}`);
+      view.line(pile.bodies[body].place, pile.bodies[other].place, fade(colors.ink, 0.55), 1.5, { lift: 1 });
     }
-    c.stroke();
-
-    // Bodies colored by island ID.
-    for (const b of state.bodies) {
-      const x = sx(b.x - b.hx);
-      const y = sy(b.y + b.hy);
-      const bw = b.hx * 2 * scale;
-      const bh = b.hy * 2 * scale;
-      if (b.static) {
-        c.fillStyle = "#475569";
-        c.fillRect(x, y, bw, bh);
-        continue;
-      }
-      const col = ISLAND_COLORS[b.island % ISLAND_COLORS.length];
-      c.save();
-      c.fillStyle = b.sleep ? col + "45" : col + "cc";
-      c.strokeStyle = col;
-      c.lineWidth = b.sleep ? 1.8 : 2.2;
-      if (b.sleep) c.setLineDash([4, 3]);
-      c.fillRect(x, y, bw, bh);
-      c.strokeRect(x, y, bw, bh);
-      c.restore();
-
-      c.fillStyle = b.sleep ? colors.ink : "#ffffff";
-      c.font = "600 11px system-ui, sans-serif";
-      c.fillText(b.sleep ? `I${b.island} zzz` : `I${b.island}`, sx(b.x) - 12, sy(b.y) + 4);
-    }
+    for (const body of pile.bodies) view.dot(body.place, 2.5, colors.ink, { ring: false, lift: 1 });
+    // One sign of sleep for each island, at its highest body.
+    const top = new Map();
+    for (const body of pile.bodies) if (body.asleep && !(top.get(body.island)?.place[1] > body.place[1])) top.set(body.island, body);
+    for (const body of top.values()) view.text(body.place, "z z", { dx: 0, dy: -0.22 * view.scale, align: "center", color: colors.muted });
+    view.flush();
+    clock.draw();
   }
 
-  reset();
+  const first = firstHit(view, 2, () => hit());
+  start();
   return {
     redraw: draw,
     frame(dt) {
-      if (sim) {
-        sim.step(Math.min(dt, 0.02));
-        draw();
+      first.tick(dt);
+      if (pile.run(dt)) {
+        clock.add(pile);
+        numbers.set(clock.numbers(pile));
+        say(floor.checked
+          ? "The floor touches everything, so all is one island. As soon as one body moves, all of them have to be computed."
+          : SCENES[scene.value].say);
       }
+      draw();
     },
   };
 }

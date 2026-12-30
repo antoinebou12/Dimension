@@ -20,7 +20,7 @@ const SECTIONS = {
     'vector', 'storage', 'matrix', 'matrix-large', 'matrix-vector',
     'solve', 'lu', 'cholesky', 'qr', 'svd', 'damped', 'sparse', 'precision',
   ],
-  numerical: ['roots', 'quadrature', 'diff', 'ode'],
+  numerical: ['roots', 'quadrature', 'diff', 'ode', 'interpolation'],
   speed: ['lanes', 'trip'],
   transforms: ['fft', 'dct', 'wavelet'],
 } as const;
@@ -251,28 +251,6 @@ test('damping calms the arm when the exact answer explodes', async ({ page }) =>
   await expect(value('size')).toContainText('none and');
   await step(-1);
   await expect(caption).toContainText('The answer is');
-});
-
-test('the speed test measures 64-bit and 32-bit numbers', async ({ page }) => {
-  await page.goto('/mathlib/linear/#sec-matrix-large');
-  await page.getByLabel('Size').selectOption('64');
-  await page.locator('#large-matrix-run').click();
-  await expect(text(page, 'out-large-matrix')).toContainText('Sample C[0,0]', { timeout: 30_000 });
-  await expect(text(page, 'out-large-matrix')).toContainText('CPU (f64)');
-  await expect(text(page, 'out-large-matrix')).toContainText('CPU (f32)');
-});
-
-test('linear step-by-step walkthroughs advance cleanly', async ({ page }) => {
-  for (const [sec, id] of [
-    ['matrix', 'matmul'],
-  ] as const) {
-    await page.goto(`/mathlib/linear/#sec-${sec}`);
-    const card = page.locator(`[data-stepper="${id}"]`);
-    await expect(card).toBeVisible();
-    await expect(card.locator('.stepper-count')).toContainText('Step 1 /');
-    await card.getByRole('button', { name: 'Next' }).click();
-    await expect(card.locator('.stepper-count')).toContainText('Step 2 /');
-  }
 });
 
 /** A demo of a page with `mount.js`: its numbers and its sentence. */
@@ -961,35 +939,91 @@ test('graph: BFS finds the shortest way and DFS a longer one', async ({ page }) 
   await expect(folders.caption).toContainText('62 MB');
 });
 
-test('sparse interactive grid switches CSR/CSC/COO and steps SpMV', async ({ page }) => {
-  await page.goto('/mathlib/linear/#sec-sparse', { waitUntil: 'networkidle' });
-  const host = page.locator('#sparse-interactive');
-  await expect(host).toContainText('row_ptr');
-  await host.getByRole('button', { name: 'CSC' }).click();
-  await expect(host).toContainText('col_ptr');
-  await host.getByRole('button', { name: 'COO' }).click();
-  await expect(host).toContainText('rows');
-  await host.getByRole('button', { name: 'CSR' }).click();
-  await host.getByRole('button', { name: 'Next' }).click();
-  await expect(host).toContainText('SpMV row 1:');
-  await expect(text(page, 'out-sparse-bench')).toContainText('CSR');
+/** All numbers in a text, with − and thousands separators. */
+const numbers = (s: string) => [...s.replace(/−/g, '-').replace(/(\d),(?=\d{3})/g, '$1').matchAll(/-?\d+(\.\d+)?/g)].map((m) => Number(m[0]));
+
+/** A measurement starts when its section comes into view, even if its chart is further down. */
+async function measured(page: Page, id: string, result: string) {
+  await expect(text(page, id)).toContainText(result, { timeout: 25_000 });
+}
+
+test('storage: the picture counts cache lines, and the times come from this computer', async ({ page }) => {
+  await page.goto('/mathlib/linear/#sec-storage');
+  const lab = page.locator('#storage-lab');
+  const step = lab.getByRole('slider').first();
+  await step.fill('64');
+  await expect(lab).toContainText('64 numbers read, 8 lines fetched');
+  await lab.getByRole('button', { name: 'along the rows' }).click();
+  await step.fill('64');
+  await expect(lab).toContainText('64 numbers read, 64 lines fetched');
+  await measured(page, 'storage-result', 'times as long');
 });
 
-test('storage benchmark and f32 vs f64 precision lab run cleanly', async ({ page }) => {
-  await page.goto('/mathlib/linear/#sec-storage', { waitUntil: 'networkidle' });
-  await expect(page.locator('#storage-bench-host')).toContainText('Stride-1:');
-
-  await page.goto('/mathlib/linear/#sec-precision', { waitUntil: 'networkidle' });
-  await expect(text(page, 'out-precision-bench')).toContainText('2.0x smaller');
-  await expect(text(page, 'out-precision-err')).toContainText('Kahan f32');
-  await page.getByRole('button', { name: 'Catastrophic cancellation' }).click();
-  await expect(text(page, 'out-precision-err')).toContainText('naive f32');
+test('matrix: a number of the product is explained, and the loop orders are timed', async ({ page }) => {
+  await page.goto('/mathlib/linear/#sec-matrix');
+  await page.locator('#matrix-product').getByRole('slider').fill('6');
+  await expect(text(page, 'out-matrix')).toHaveText('0 · 3 + 4 · 5 + 1 · 20 = 40');
+  await measured(page, 'loops-result', 'in blocks');
 });
 
-test('numerical real-world examples and V-curve render cleanly', async ({ page }) => {
-  await page.goto('/mathlib/numerical/', { waitUntil: 'networkidle' });
-  await expect(page.locator('#roots-table')).toContainText('brent');
-  await expect(page.locator('#quad-table')).toContainText('simpson');
-  await expect(text(page, 'out-diff')).toContainText('4th-ord');
-  await expect(text(page, 'out-ode')).toContainText('BDF2=');
+test('large matrices: 64-bit and 32-bit numbers are timed', async ({ page }) => {
+  await page.goto('/mathlib/linear/#sec-matrix-large');
+  await page.locator('#large-matrix-run').click();
+  await expect(text(page, 'out-large-matrix')).toContainText('f32', { timeout: 25_000 });
+  await expect(page.locator('#large-matrix-run')).toBeEnabled();
+});
+
+test('sparse: three formats hold the same matrix, and dense wins when it is full', async ({ page }) => {
+  // The long page with all sections: the one in view measures before the others.
+  await page.goto('/mathlib/linear/');
+  await page.locator('#sec-sparse').scrollIntoViewIfNeeded();
+  const arrays = page.locator('#sparse-arrays');
+  for (const [format, name] of [['COO', 'column'], ['CSC', 'column start'], ['CSR', 'row start']] as const) {
+    await page.locator('#sparse-lab').getByRole('button', { name: format, exact: true }).click();
+    await expect(arrays).toContainText(name);
+  }
+  await expect(page.locator('#sparse-bytes')).toContainText('763 MiB');
+  await measured(page, 'out-sparse-bench', '%');
+});
+
+test('precision: f32 takes half the memory, and Kahan summation saves the clock', async ({ page }) => {
+  await page.goto('/mathlib/linear/#sec-precision');
+  await expect(page.locator('#precision-bytes')).toContainText('61 MiB');
+  await page.getByRole('button', { name: 'a long sum' }).click();
+  await expect(text(page, 'out-precision-err')).toContainText(/wrong by 14\.4 hours, with Kahan summation by 0\.\d+ s/);
+  await measured(page, 'out-precision-bench', 'With SIMD');
+});
+
+test('roots: Newton doubles the digits, and a wrong formula is explained', async ({ page }) => {
+  await page.goto('/mathlib/numerical/#sec-roots');
+  await expect(page.locator('#roots-table')).toContainText('Brent');
+  await page.getByRole('button', { name: 'Your own formula' }).click();
+  const formula = page.getByLabel('f(x) =').first();
+  await formula.fill('x^2 - 2');
+  await expect(page.locator('#roots-table')).toContainText('Newton');
+  await formula.fill('x^2 -');
+  await expect(page.locator('#sec-roots .problem')).not.toBeEmpty();
+});
+
+test('integration, derivative and interpolation give the known answers', async ({ page }) => {
+  await page.goto('/mathlib/numerical/#sec-quadrature');
+  await page.getByRole('button', { name: 'Adaptive' }).click();
+  await expect(text(page, 'out-quad')).toContainText('The right answer is');
+  const [, value, right] = numbers((await text(page, 'out-quad').textContent())!);
+  expect(Math.abs(value - right)).toBeLessThan(0.02);
+
+  await page.goto('/mathlib/numerical/#sec-diff');
+  await expect(text(page, 'out-diff-step')).toContainText('0.5403023');
+
+  await page.goto('/mathlib/numerical/#sec-interpolation');
+  await page.getByRole('button', { name: 'a smooth hill' }).click();
+  await expect(text(page, 'out-interpolation')).toContainText('Largest distance');
+});
+
+test('differential equations: every problem is solved by every method', async ({ page }) => {
+  await page.goto('/mathlib/numerical/#sec-ode');
+  for (const problem of ['Hot coffee', 'Hares and lynxes', 'Pendulum', 'Epidemic', 'Your own formula']) {
+    await page.locator('#ode-lab').getByRole('button', { name: problem }).click();
+    await expect(text(page, 'out-ode')).toContainText('At the end:');
+  }
 });

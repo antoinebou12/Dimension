@@ -37,6 +37,8 @@
     <p>Kirchhoff's rule says that the currents at each node add up to 0. A resistor between the nodes a and b carries the current (v<sub>a</sub> − v<sub>b</sub>) / R, so each node gives one linear equation for the voltages. A battery has no such formula. Its current becomes an extra unknown, and its voltage gives the extra equation. This is the “modified” part of <dfn>modified nodal analysis</dfn>, which SPICE and most other simulators use.</p>
     <p>A capacitor needs time: its current is C times the change of its voltage. The code goes forward in short steps h. During one step, the change is (new − old) / h, so the capacitor behaves like a resistor with h / C ohms and a source that knows the old voltage. A coil works in the same way. The demo uses the <dfn>trapezoidal rule</dfn>, which takes the mean of the currents before and after the step. With half of the step, its error is a quarter.</p>
     <p>A diode is not linear. The code replaces its curve by the tangent at a guess, solves the equations, and takes the result as the next guess, until nothing changes. This is <dfn>Newton's method</dfn>.</p>
+    <p>So each time step runs a small loop:</p>
+    <div class="demo" data-demo="circuit-step"></div>
     <p>The equations are solved with <a href="../../mathlib/linear/#sec-lu">Gaussian elimination</a>. Real circuits have thousands of nodes, and almost all cells are 0. For them, a simulator uses sparse matrices.</p>
   </section>
 

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Soft &amp; unified: Fracture and shear bands</title>
-  <meta name="description" content="Cohesive-bond 2D fracture under impact, sideways shear, bending and tension, plus Mohr's circle mixed-mode crack angles.">
+  <title>Soft &amp; unified: Fracture</title>
+  <meta name="description" content="Throw a steel ball at a vase, a window pane or a block of glass, ceramics or aluminium. Bend, pull and shear a bar until it breaks, and see why a small notch makes it weak.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -14,38 +14,75 @@
 </head>
 <body>
   <h1>Soft &amp; unified: Fracture</h1>
-  <p class="subtitle">Why does glass shatter straight while metal shears at 45 degrees? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Why does glass shatter, while metal only bends? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Cohesive bonds</div>
-    <h2><span class="badge">1</span> Impact, sideways shear, bending and tension</h2>
-    <p>A solid plate is split into polygonal cells joined by cohesive bonds that measure both normal stretch and sideways shear. Try <strong>notched plate</strong> to watch a Mode-I crack unzip from a pre-cut notch tip, <strong>shatter drop</strong> to smash an unpinned block on the floor, or <strong>click anywhere on the plate</strong> to strike it interactively. Raise <strong>ductility</strong> to let bonds flow plastically first, just like ductile metal before tearing.</p>
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">1</span> Throw a ball at it</h2>
+    <p>The body is cut into pieces before anything happens, and all sides between them are glued. Such a side is a <dfn>bond</dfn>. The ball sends stress through the body, and a bond breaks as soon as it holds the energy that a new crack needs. Click on the vase to throw the ball there. Then try the same with aluminium.</p>
+    <div class="demo" data-demo="fracture-3d"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In 2D</div>
+    <h2><span class="badge">2</span> A testing machine</h2>
+    <p>Engineers break bars in a machine and write down the force. Start with the glass bar, and then give it a <dfn>notch</dfn>: a small cut from below. All stress has to go around its tip, so the crack starts there, and the bar carries much less than the height that is left would suggest.</p>
     <div class="demo" data-demo="fracture-2d"></div>
   </section>
 
   <section class="section graph-section">
-    <div class="section-title">Mixed-mode criterion</div>
-    <h2><span class="badge">2</span> Mohr's circle and sideways shear crack angle</h2>
-    <p>Slide tensile stress <code>sigma</code> and sideways shear <code>tau</code> to watch the principal stress circle rotate. Pure tension opens a crack perpendicular to the pull (90 deg), whereas pure sideways shear tilts the principal plane straight to <strong>45 degrees</strong>.</p>
+    <div class="section-title">The direction of a crack</div>
+    <h2><span class="badge">3</span> Mohr's circle</h2>
+    <p>Brittle things crack at a right angle to the strongest pull. If you pull and shear at the same time, this direction turns. Otto Mohr found it with a circle: its rightmost point is the strongest pull. That is why chalk breaks along a spiral when you twist it.</p>
     <div class="demo" data-demo="fracture-shear"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> Equivalent stress and ductility</h2>
+    <h2><span class="badge">4</span> A crack costs energy</h2>
     <div class="formulas explained">
-      <div><code>sigma_vm = sqrt(sigma^2 + 3 * tau^2)</code></div><div>von Mises mixed-mode criterion combining tension and sideways shear</div>
-      <div><code>sigma_1,2 = sigma/2 +/- sqrt((sigma/2)^2 + tau^2)</code></div><div>principal stresses from Mohr's circle</div>
-      <div><code>tan(2 * theta_p) = 2 * tau / sigma</code></div><div>principal direction rotating from 0 deg (tension) to 45 deg (pure shear)</div>
-      <div><code>G_c (fracture energy)</code></div><div>brittle glass breaks as soon as stress crosses the limit; ductile metal absorbs plastic work before tearing</div>
+      <div class="formula">½ · F² / k + ½ · M² / k<sub>bend</sub> ≥ G · A</div><div>a bond with the area A breaks when it holds as much energy as its new surface needs. F is its force, M its moment, and k how stiff it is</div>
+      <div class="formula">G = K² / E</div><div>the <dfn>toughness</dfn>: 8 J for each square meter of glass, 43 J for ceramics, and 12&nbsp;000 J for aluminium</div>
+      <div class="formula">σ = √(2 · E · G / d)</div><div>the stress that breaks a bond between two pieces with the distance d</div>
+      <div class="formula">k = E · A / d</div><div>each bond is as stiff as the material between the middles of its two pieces</div>
+      <div class="formula">√(σ² + 3 · τ²) ≤ σ<sub>y</sub></div><div>the rule of von Mises: above this limit, a metal bond flows and uses up energy before it breaks</div>
+      <div class="formula">σ<sub>1,2</sub> = σ/2 ± √((σ/2)² + τ²)</div><div>the strongest and the weakest pull, from Mohr's circle</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Cut into pieces</h3>
+        <p>Random points are spread in the body. Each piece is the space that is closer to its own point than to all others: a <dfn>Voronoi cell</dfn>. Around the place that you hit, the points are closer together, because there most cracks begin. Together the pieces have exactly the volume of the body.</p>
+      </div>
+      <div>
+        <h3>Two clocks</h3>
+        <p>Sound runs through glass with 5 km in a second, and the program has to follow it from piece to piece. So the hit is computed in steps of about a tenth of a microsecond. Once it is over, all pieces that still hold together become one rigid body, and the steps are a thousand times longer. A part that falls on the floor hard enough gets a hit of its own.</p>
+      </div>
+      <div>
+        <h3>Where the energy goes</h3>
+        <p>In a vase or a pane of glass, the cracks need only about a hundredth of what a fast ball brings. Nearly all the rest is motion. Aluminium flows a little where it is hit. Then it throws the ball back, and rings.</p>
+      </div>
+      <div>
+        <h3>Why the notch counts</h3>
+        <p>A.&nbsp;A. Griffith asked in 1921 why glass breaks at a hundredth of the stress that its atoms could hold. His answer: it is full of tiny scratches, and a scratch grows if the bar around it gives up more energy than the new surface costs. Fresh glass fibers have hardly any scratches, and are as strong as steel.</p>
+      </div>
+      <div>
+        <h3>What is left out</h3>
+        <p>Cracks can only run between the pieces. With larger pieces the body is weaker, as if it had longer scratches. Vibrations die out much faster than in reality. Parts that fall on each other do not crack, and two edges may cross. Dust and air are missing.</p>
+      </div>
+      <div>
+        <h3>Test it</h3>
+        <p>Tests check that the pieces fill the body, that a bar of ceramics needs more energy than one of glass by the ratio of their toughness, that metal carries its yield stress and no more, and that no hit creates energy. A slow ball must leave ceramics whole.</p>
+      </div>
     </div>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::fracture</code> with <code>FractureWorld</code> and <code>fracture_criterion</code>. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::mechanics::fracture</code> with <code>Solid</code> and its bonds, <code>pieces::cells</code> for the cells, <code>crash::Crash</code> for the ball and the parts that fall, <code>testing::Machine</code> for the bar, and <code>fracture_criterion</code> for Mohr's circle.</p>
     <ul class="sources">
-      <li>J. O'Brien and J. Hodgins, <a href="https://graphics.berkeley.edu/papers/Obrien-GMB-1999-08/">Graphical Modeling and Animation of Brittle Fracture</a>, SIGGRAPH 1999</li>
+      <li>A. A. Griffith, <a href="https://doi.org/10.1098/rsta.1921.0006">The Phenomena of Rupture and Flow in Solids</a>, 1921, for the energy of a crack</li>
+      <li>D. O. Potyondy, P. A. Cundall, <a href="https://doi.org/10.1016/j.ijrmms.2004.09.011">A bonded-particle model for rock</a>, 2004, for the bonds</li>
+      <li>J. F. O'Brien, J. K. Hodgins, <a href="https://doi.org/10.1145/311535.311550">Graphical Modeling and Animation of Brittle Fracture</a>, 1999, for the same question in films</li>
     </ul>
   </section>
 

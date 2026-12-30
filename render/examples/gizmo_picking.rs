@@ -1,6 +1,6 @@
 //! Gizmo and picking demo: click on a shape to select it and show the transform gizmo.
 //!
-//! - Use the Scene panel to select an entity or change its primitive.
+//! - Click a shape to select it. The keys are printed at the start.
 //! - Hold **Shift** and click on a shape in the viewport to select it (picking); the gizmo appears at the selection.
 //! - Drag in the viewport (not on UI) to orbit the camera.
 //! - Hold Ctrl and drag to move the camera only (orbit or pan); the gizmo is hidden and picking

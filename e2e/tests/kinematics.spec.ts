@@ -29,6 +29,19 @@ test('kinematics: the matrix and the list of joints open', async ({ page }) => {
   await page.getByRole('button', { name: 'Start again' }).click();
 });
 
+test('kinematics: the limits show up, and the targets move on their own', async ({ page }) => {
+  await open3d(page, '/kinematics/');
+  const photo = async () => (await page.locator('#canvas').screenshot()).toString('base64');
+  await expect.poll(async () => (await photo()) === (await photo()), { message: 'the arms come to rest' }).toBe(true);
+  for (const name of ['Show how far the joints can turn', 'Keep moving the targets']) {
+    const before = await photo();
+    const button = page.getByRole('button', { name });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(photo, { message: name }).not.toBe(before);
+  }
+});
+
 test('kinematics: a skeleton can be loaded', async ({ page }) => {
   await open3d(page, '/kinematics/');
   await page.getByText('Joints and your own skeleton').click();
@@ -60,6 +73,6 @@ Frame Time: 0.033333
 
   // The solver moves it like the other arms.
   const distance = async () => Number(await page.locator('#distance').textContent());
-  await page.getByRole('button', { name: 'Move the targets' }).click();
+  await page.getByRole('button', { name: 'Move the targets', exact: true }).click();
   await expect.poll(distance).toBeLessThan(0.05);
 });

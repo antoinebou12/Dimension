@@ -61,7 +61,7 @@ pub fn set_arm_preset(name: &str) {
     kinematics_demo::set_arm_preset(name);
 }
 
-/// Return the armature tree as a newline-separated string for the HTML tree panel. Updated each frame.
+/// Return the armature tree as a newline-separated string for the web page. Updated each frame.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn get_armature_tree() -> String {
@@ -129,6 +129,20 @@ pub fn reset_scene() {
 #[wasm_bindgen]
 pub fn load_bvh_from_bytes(bytes: &[u8]) -> bool {
     kinematics_demo::load_bvh_from_bytes(bytes)
+}
+
+/// Shows cones for the directions that the joints with limits can reach.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn show_joint_limits(show: bool) {
+    kinematics_demo::show_joint_limits(show);
+}
+
+/// Moves the targets on its own, again and again.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn set_auto_target(on: bool) {
+    kinematics_demo::set_auto_target(on);
 }
 
 /// Enable or disable verbose debug logging. Use `?debug=1` in URL to auto-enable.

@@ -5,8 +5,8 @@
 
 use crate::bytes::{damaged, take};
 use crate::error::ParseError;
-use crate::inflate::inflate;
 use algorithms::networks::packets::crc32;
+use algorithms::structures::compression::deflate;
 
 /// One packed file may grow to 1 GiB.
 const MOST_BYTES: usize = 1 << 30;
@@ -176,7 +176,7 @@ impl Entry {
                 let what = "zip: the file is larger than 1 GiB";
                 return Err(ParseError::Unsupported(what.to_string()));
             }
-            8 => inflate(packed, self.size)?.0,
+            8 => deflate::decode(packed, self.size)?.0,
             method => {
                 let what = format!("zip: compression method {method}");
                 return Err(ParseError::Unsupported(what));

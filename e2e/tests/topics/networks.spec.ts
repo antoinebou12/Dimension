@@ -240,6 +240,6 @@ test('dht-store: names can be found until all copies are gone', async ({ page })
 
 test('torrent: a corrupt piece is thrown away', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'torrent', 'torrent');
-  await demo.getByRole('button', { name: 'Inject corrupt piece' }).click();
+  await demo.getByRole('button', { name: 'Flip a bit' }).click();
   await expect.poll(async () => number(await read('dropped').textContent())).toBeGreaterThanOrEqual(1);
 });

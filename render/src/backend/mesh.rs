@@ -1,28 +1,13 @@
-//! Primitive meshes (2D and 3D). Uses mathlib for positions and trig; SIMD for batch color fill.
+//! Triangles and lines of the shapes, without normals. Picking uses them as they are.
+
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use super::vertex::Vertex;
 use crate::scene::{Primitive, Primitive2D, Primitive3D};
 use mathlib::math::curve::{bezier_curve, bspline_curve, hermite_curve, linear_curve};
-use mathlib::trig::{cos_scalar, sin_scalar};
 
-/// Fill a slice with 1.0 (white). Uses mathlib SIMD when the `simd` feature is enabled.
-fn fill_slice_white(slice: &mut [f32]) {
-    #[cfg(feature = "simd")]
-    {
-        mathlib::cpu::simd::set_zero_f32(slice);
-        let ones = vec![1.0_f32; slice.len()];
-        let mut out = vec![0.0_f32; slice.len()];
-        mathlib::cpu::simd::add_f32(&ones, slice, &mut out);
-        slice.copy_from_slice(&out);
-    }
-    #[cfg(not(feature = "simd"))]
-    {
-        slice.fill(1.0);
-    }
-}
-
-/// Default number of segments for circle, ellipse, and cylinder.
-const DEFAULT_CIRCLE_SEGMENTS: u32 = 32;
+/// Corners around everything that is round.
+const AROUND: u16 = 96;
 /// Default number of segments for curve primitives (line/Bezier/Hermite/B-spline).
 const DEFAULT_CURVE_SEGMENTS: u32 = 32;
 
@@ -30,16 +15,12 @@ const DEFAULT_CURVE_SEGMENTS: u32 = 32;
 const DEFAULT_ELLIPSE_RX: f32 = 0.5;
 const DEFAULT_ELLIPSE_RY: f32 = 0.25;
 
-/// Default cylinder radius and half-height.
-const DEFAULT_CYLINDER_RADIUS: f32 = 0.5;
-const DEFAULT_CYLINDER_HALF_HEIGHT: f32 = 0.5;
-
-/// Default sphere segments (latitude and longitude).
-const DEFAULT_SPHERE_SEGMENTS: u32 = 24;
-/// Default cone/capsule circle segments.
-const DEFAULT_CONE_SEGMENTS: u32 = 32;
-/// Default capsule half-height (cylinder part only, excluding caps).
-const DEFAULT_CAPSULE_HALF_HEIGHT: f32 = 0.4;
+/// Radius of balls, cylinders, cones and capsules.
+const RADIUS: f32 = 0.5;
+/// Half the height of cylinders and cones.
+const HALF_HEIGHT: f32 = 0.5;
+/// Half the height of the straight part of a capsule.
+const CAPSULE_HALF_HEIGHT: f32 = 0.4;
 
 /// Build vertices and indices for a primitive.
 ///
@@ -75,6 +56,10 @@ fn mesh_3d(p: &Primitive3D) -> (Vec<Vertex>, Vec<u16>) {
         Primitive3D::Sphere => sphere_3d(),
         Primitive3D::Cone => cone_3d(),
         Primitive3D::Capsule => capsule_3d(),
+        Primitive3D::Torus => torus(),
+        Primitive3D::RoundedCube => rounded_cube(),
+        Primitive3D::Vase => lathe(&rounded(&VASE), Axis::Y),
+        Primitive3D::Pawn => lathe(&rounded(&PAWN), Axis::Y),
         Primitive3D::LineSegment { start, end } => {
             curve_line_list(1, |t| linear_curve(start.0, end.0, t))
         }
@@ -131,12 +116,6 @@ fn vertex(x: f32, y: f32, z: f32, u: f32, v: f32, color: [f32; 4]) -> Vertex {
     }
 }
 
-#[inline]
-#[allow(dead_code)]
-fn vertex_from_vec3(v: &mathlib::math3d::Vector3f, u: f32, vv: f32, color: [f32; 4]) -> Vertex {
-    vertex(v.get(0), v.get(1), v.get(2), u, vv, color)
-}
-
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
 // ---------- 2D meshes (z = 0) ----------
@@ -167,43 +146,29 @@ fn square_2d() -> (Vec<Vertex>, Vec<u16>) {
 }
 
 fn circle_2d() -> (Vec<Vertex>, Vec<u16>) {
-    circle_ellipse_2d(DEFAULT_CIRCLE_SEGMENTS, 1.0, 1.0)
+    circle_ellipse_2d(1.0, 1.0)
 }
 
 fn ellipse_2d() -> (Vec<Vertex>, Vec<u16>) {
-    circle_ellipse_2d(
-        DEFAULT_CIRCLE_SEGMENTS,
-        DEFAULT_ELLIPSE_RX,
-        DEFAULT_ELLIPSE_RY,
-    )
+    circle_ellipse_2d(DEFAULT_ELLIPSE_RX, DEFAULT_ELLIPSE_RY)
 }
 
-fn circle_ellipse_2d(segments: u32, rx: f32, ry: f32) -> (Vec<Vertex>, Vec<u16>) {
-    let n = segments.max(3);
-    let num_verts = (n + 2) as usize; // center + (n+1) ring
-    let mut color_buf = vec![0.0_f32; num_verts * 4];
-    fill_slice_white(&mut color_buf);
-
-    let mut vertices = Vec::with_capacity(num_verts);
-    let mut indices = Vec::with_capacity(3 * (n as usize));
-
-    let color0: [f32; 4] = color_buf[0..4].try_into().unwrap();
-    vertices.push(vertex(0.0, 0.0, 0.0, 0.5, 0.5, color0));
-    let two_pi = core::f32::consts::TAU;
-    for i in 0..=n {
-        let t = (i as f32 / n as f32) * two_pi;
-        let x = rx * cos_scalar(t);
-        let y = ry * sin_scalar(t);
-        let u = 0.5 + 0.5 * (x / rx);
-        let v = 0.5 - 0.5 * (y / ry);
-        let j = (i as usize) + 1;
-        let color: [f32; 4] = color_buf[j * 4..j * 4 + 4].try_into().unwrap();
-        vertices.push(vertex(x, y, 0.0, u, v, color));
-    }
-    for i in 1..=n {
-        indices.push(0);
-        indices.push(i as u16);
-        indices.push(if i < n { i as u16 + 1 } else { 1 });
+fn circle_ellipse_2d(rx: f32, ry: f32) -> (Vec<Vertex>, Vec<u16>) {
+    let mut vertices = vec![vertex(0.0, 0.0, 0.0, 0.5, 0.5, WHITE)];
+    let mut indices = Vec::new();
+    for i in 0..=AROUND {
+        let (s, c) = (TAU * f32::from(i) / f32::from(AROUND)).sin_cos();
+        vertices.push(vertex(
+            rx * c,
+            ry * s,
+            0.0,
+            0.5 + 0.5 * c,
+            0.5 - 0.5 * s,
+            WHITE,
+        ));
+        if i > 0 {
+            indices.extend([0, i, i + 1]);
+        }
     }
     (vertices, indices)
 }
@@ -296,200 +261,252 @@ fn cube_3d() -> (Vec<Vertex>, Vec<u16>) {
     (vertices, indices)
 }
 
+/// All edges have the length 1, and the middle is at the origin.
 fn tetrahedron_3d() -> (Vec<Vertex>, Vec<u16>) {
-    let s = 0.5_f32;
-    let t = 1.0_f32 / (2.0_f32).sqrt();
-    let v0 = [0.0_f32, s, 0.0];
-    let v1 = [-s * t, -s, 0.0];
-    let v2 = [s * t, -s, 0.0];
-    let v3 = [0.0, 0.0, s * (2.0_f32).sqrt()];
-    let positions = [v0, v1, v2, v3];
-    // Four faces; each face gets three vertices with barycentric UVs (u,v = two of three coords).
-    let faces: [(usize, usize, usize); 4] = [(0, 1, 2), (0, 2, 3), (0, 3, 1), (1, 3, 2)];
-    let bary_uvs: [[f32; 2]; 3] = [[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]]; // (1,0,0), (0,1,0), (0,0,1)
+    let radius = 1.0 / 3.0_f32.sqrt();
+    let height = (2.0_f32 / 3.0).sqrt();
+    let base = |i: f32| {
+        let (s, c) = (TAU * i / 3.0).sin_cos();
+        [radius * s, -0.25 * height, radius * c]
+    };
+    let corners = [[0.0, 0.75 * height, 0.0], base(0.0), base(1.0), base(2.0)];
     let mut vertices = Vec::with_capacity(12);
-    let mut indices = Vec::with_capacity(12);
-    for (i, j, k) in faces {
-        let base = vertices.len() as u16;
-        for (idx, &vi) in [i, j, k].iter().enumerate() {
-            let p = positions[vi];
-            let [u, v] = bary_uvs[idx];
-            vertices.push(vertex(p[0], p[1], p[2], u, v, WHITE));
-        }
-        indices.push(base);
-        indices.push(base + 1);
-        indices.push(base + 2);
-    }
-    (vertices, indices)
-}
-
-fn cylinder_3d() -> (Vec<Vertex>, Vec<u16>) {
-    let n = DEFAULT_CIRCLE_SEGMENTS.max(3);
-    let r = DEFAULT_CYLINDER_RADIUS;
-    let h = DEFAULT_CYLINDER_HALF_HEIGHT;
-    let two_pi = core::f32::consts::TAU;
-    let num_ring = (n as usize + 1) * 2;
-    let num_verts = num_ring + 2; // two caps
-    let mut color_buf = vec![0.0_f32; num_verts * 4];
-    fill_slice_white(&mut color_buf);
-
-    let mut vertices = Vec::with_capacity(num_verts);
-    let mut indices = Vec::new();
-
-    for i in 0..=n {
-        let t = (i as f32 / n as f32) * two_pi;
-        let x = r * cos_scalar(t);
-        let y = r * sin_scalar(t);
-        let u = i as f32 / n as f32;
-        let j = (i as usize) * 2;
-        let c0: [f32; 4] = color_buf[j * 4..j * 4 + 4].try_into().unwrap();
-        let c1: [f32; 4] = color_buf[(j + 1) * 4..(j + 1) * 4 + 4].try_into().unwrap();
-        vertices.push(vertex(x, y, -h, u, 0.0, c0));
-        vertices.push(vertex(x, y, h, u, 1.0, c1));
-    }
-    for i in 0..(n as usize) {
-        let a = (i * 2) as u16;
-        let b = (i * 2 + 1) as u16;
-        let c = (i * 2 + 2) as u16;
-        let d = (i * 2 + 3) as u16;
-        indices.push(a);
-        indices.push(b);
-        indices.push(c);
-        indices.push(c);
-        indices.push(b);
-        indices.push(d);
-    }
-    let bottom_center = num_ring as u16;
-    let top_center = bottom_center + 1;
-    let c_bot: [f32; 4] = color_buf[num_ring * 4..num_ring * 4 + 4]
-        .try_into()
-        .unwrap();
-    let c_top: [f32; 4] = color_buf[(num_ring + 1) * 4..(num_ring + 1) * 4 + 4]
-        .try_into()
-        .unwrap();
-    vertices.push(vertex(0.0, 0.0, -h, 0.5, 0.5, c_bot));
-    vertices.push(vertex(0.0, 0.0, h, 0.5, 0.5, c_top));
-    for i in 0..n {
-        let next = if i + 1 < n { (i as u16 + 1) * 2 } else { 0 };
-        let curr = (i as u16) * 2;
-        indices.push(bottom_center);
-        indices.push(curr);
-        indices.push(next);
-        indices.push(top_center);
-        indices.push(next + 1);
-        indices.push(curr + 1);
-    }
-    (vertices, indices)
-}
-
-fn sphere_3d() -> (Vec<Vertex>, Vec<u16>) {
-    let n_lat = DEFAULT_SPHERE_SEGMENTS.max(3);
-    let n_long = (DEFAULT_SPHERE_SEGMENTS * 2).max(4);
-    let r = 0.5;
-    let verts_per_ring = (n_long + 2) as usize;
-    let mut vertices = Vec::with_capacity((n_lat as usize + 1) * verts_per_ring);
-    let mut indices = Vec::with_capacity(6 * n_lat as usize * n_long as usize);
-
-    for lat in 0..=n_lat {
-        let v = lat as f32 / n_lat as f32;
-        let phi = core::f32::consts::FRAC_PI_2 - v * core::f32::consts::PI;
-        let y = r * sin_scalar(phi);
-        let ring_r = r * cos_scalar(phi);
-        for long in 0..=n_long {
-            let u = long as f32 / n_long as f32;
-            let theta = u * core::f32::consts::TAU;
-            let x = ring_r * cos_scalar(theta);
-            let z = ring_r * sin_scalar(theta);
-            let uv_u = u;
-            let uv_v = 1.0 - v;
-            vertices.push(vertex(x, y, z, uv_u, uv_v, WHITE));
-        }
-        // Duplicate first meridian with u=1 to avoid texture seam at wrap boundary
-        let theta0 = 0.0_f32;
-        let x0 = ring_r * cos_scalar(theta0);
-        let z0 = ring_r * sin_scalar(theta0);
-        let uv_v = 1.0 - v;
-        vertices.push(vertex(x0, y, z0, 1.0, uv_v, WHITE));
-    }
-    let verts_per_ring_u = verts_per_ring as u32;
-    for lat in 0..n_lat {
-        for long in 0..n_long {
-            let a = (lat * verts_per_ring_u + long) as u16;
-            let b = a + 1;
-            let c = a + (verts_per_ring_u as u16);
-            let d = c + 1;
-            indices.extend([a, c, b, b, c, d]);
-        }
-    }
-    (vertices, indices)
-}
-
-fn cone_3d() -> (Vec<Vertex>, Vec<u16>) {
-    let n = DEFAULT_CONE_SEGMENTS.max(3);
-    let r = DEFAULT_CYLINDER_RADIUS;
-    let h = DEFAULT_CYLINDER_HALF_HEIGHT;
-    let two_pi = core::f32::consts::TAU;
-    let tip_idx = 0u16;
-    let base_center_idx = 1u16;
-    let mut vertices = Vec::with_capacity((3 + n as usize) as usize);
-    vertices.push(vertex(0.0, 0.0, h, 0.5, 0.0, WHITE));
-    vertices.push(vertex(0.0, 0.0, -h, 0.5, 1.0, WHITE));
-    for i in 0..=n {
-        let t = (i as f32 / n as f32) * two_pi;
-        let x = r * cos_scalar(t);
-        let y = r * sin_scalar(t);
-        let u = i as f32 / n as f32;
-        vertices.push(vertex(x, y, -h, u, 1.0, WHITE));
-    }
-    let mut indices = Vec::new();
-    let n_usize = n as usize;
-    for i in 0..n_usize {
-        let base_v = 2 + i;
-        let next = 2 + (i + 1) % n_usize;
-        indices.extend([tip_idx, base_v as u16, next as u16]);
-        indices.extend([base_center_idx, next as u16, base_v as u16]);
-    }
-    (vertices, indices)
-}
-
-/// Capsule along z: a cylinder with a half ball on each end.
-fn capsule_3d() -> (Vec<Vertex>, Vec<u16>) {
-    let around = DEFAULT_CONE_SEGMENTS.max(3);
-    let cap = (around / 4).max(2);
-    let r = DEFAULT_CYLINDER_RADIUS;
-    let half_h = DEFAULT_CAPSULE_HALF_HEIGHT;
-
-    // Rings from the lower pole to the upper one. The side is the strip between the two half balls.
-    let mut rings = Vec::new();
-    for i in 0..=cap {
-        let angle = i as f32 / cap as f32 * core::f32::consts::FRAC_PI_2;
-        rings.push((-half_h - r * cos_scalar(angle), r * sin_scalar(angle)));
-    }
-    for i in 0..=cap {
-        let angle = i as f32 / cap as f32 * core::f32::consts::FRAC_PI_2;
-        rings.push((half_h + r * sin_scalar(angle), r * cos_scalar(angle)));
-    }
-
-    let ring_len = around as u16 + 1;
-    let mut vertices = Vec::with_capacity(rings.len() * ring_len as usize);
-    for (row, &(z, radius)) in rings.iter().enumerate() {
-        let v = row as f32 / (rings.len() - 1) as f32;
-        for i in 0..=around {
-            let u = i as f32 / around as f32;
-            let angle = u * core::f32::consts::TAU;
-            let (x, y) = (radius * cos_scalar(angle), radius * sin_scalar(angle));
+    for face in [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]] {
+        for (corner, [u, v]) in face.into_iter().zip([[0.5, 0.0], [0.0, 0.87], [1.0, 0.87]]) {
+            let [x, y, z] = corners[corner];
             vertices.push(vertex(x, y, z, u, v, WHITE));
         }
     }
-    let mut indices = Vec::with_capacity(6 * (rings.len() - 1) * around as usize);
-    for row in 0..rings.len() as u16 - 1 {
-        for i in 0..around as u16 {
-            let a = row * ring_len + i;
-            let (b, c, d) = (a + 1, a + ring_len, a + ring_len + 1);
+    (vertices, (0..12).collect())
+}
+
+/// What a lathe turns around.
+#[derive(Clone, Copy)]
+enum Axis {
+    Y,
+    Z,
+}
+
+/// Turns an outline around an axis. The outline is a list of `[radius, height]` that goes up on the
+/// outside. One repeat of the textures is about one unit.
+fn lathe(outline: &[[f32; 2]], axis: Axis) -> (Vec<Vertex>, Vec<u16>) {
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    let mut way = 0.0;
+    for ends in outline.windows(2) {
+        let [[r0, h0], [r1, h1]] = [ends[0], ends[1]];
+        let step = (r1 - r0).hypot(h1 - h0);
+        if step < 1e-6 {
+            continue;
+        }
+        let flat = (h1 - h0).abs() < 1e-6;
+        let base = vertices.len() as u16;
+        for [radius, height, along] in [[r0, h0, way], [r1, h1, way + step]] {
+            for i in 0..=AROUND {
+                let share = f32::from(i) / f32::from(AROUND);
+                let (s, c) = (TAU * share).sin_cos();
+                let [x, y] = [radius * c, radius * s];
+                let [u, v] = if flat { [x, y] } else { [3.0 * share, along] };
+                vertices.push(match axis {
+                    Axis::Y => vertex(x, height, -y, u, v, WHITE),
+                    Axis::Z => vertex(x, y, height, u, v, WHITE),
+                });
+            }
+        }
+        way += step;
+        for i in 0..AROUND {
+            let a = base + i;
+            let (b, c, d) = (a + 1, a + AROUND + 1, a + AROUND + 2);
             indices.extend([a, b, c, b, d, c]);
         }
     }
     (vertices, indices)
+}
+
+/// Points on a circle around `[0, height]`, from the angle `from` to `to`. -90° is below.
+fn arc(height: f32, from: f32, to: f32, steps: u16) -> impl Iterator<Item = [f32; 2]> {
+    (0..=steps).map(move |i| {
+        let angle = from + (to - from) * f32::from(i) / f32::from(steps);
+        [RADIUS * angle.cos().max(0.0), height + RADIUS * angle.sin()]
+    })
+}
+
+fn cylinder_3d() -> (Vec<Vertex>, Vec<u16>) {
+    let (r, h) = (RADIUS, HALF_HEIGHT);
+    lathe(&[[0.0, -h], [r, -h], [r, h], [0.0, h]], Axis::Z)
+}
+
+fn sphere_3d() -> (Vec<Vertex>, Vec<u16>) {
+    let outline: Vec<_> = arc(0.0, -FRAC_PI_2, FRAC_PI_2, AROUND / 2).collect();
+    lathe(&outline, Axis::Y)
+}
+
+fn cone_3d() -> (Vec<Vertex>, Vec<u16>) {
+    lathe(
+        &[
+            [0.0, -HALF_HEIGHT],
+            [RADIUS, -HALF_HEIGHT],
+            [0.0, HALF_HEIGHT],
+        ],
+        Axis::Z,
+    )
+}
+
+/// Capsule along z: a cylinder with a half ball on each end.
+fn capsule_3d() -> (Vec<Vertex>, Vec<u16>) {
+    let lower = arc(-CAPSULE_HALF_HEIGHT, -FRAC_PI_2, 0.0, AROUND / 4);
+    let upper = arc(CAPSULE_HALF_HEIGHT, 0.0, FRAC_PI_2, AROUND / 4);
+    let outline: Vec<_> = lower.chain(upper).collect();
+    lathe(&outline, Axis::Z)
+}
+
+/// A ring that lies flat.
+fn torus() -> (Vec<Vertex>, Vec<u16>) {
+    const TUBE: f32 = 0.15;
+    let steps = AROUND / 2;
+    let outline: Vec<_> = (0..=steps)
+        .map(|i| {
+            let (s, c) = (TAU * f32::from(i) / f32::from(steps)).sin_cos();
+            [RADIUS - TUBE + TUBE * c, TUBE * s]
+        })
+        .collect();
+    lathe(&outline, Axis::Y)
+}
+
+/// A cube whose edges and corners are parts of cylinders and balls.
+fn rounded_cube() -> (Vec<Vertex>, Vec<u16>) {
+    const ROUND: f32 = 0.12;
+    const STEPS: u16 = 8;
+    // Corners along one side: a quarter circle, the flat part, and a quarter circle.
+    let flat = RADIUS - ROUND;
+    let line: Vec<f32> = (0..=2 * STEPS + 1)
+        .map(|i| {
+            let step = |i: u16| (0.25 * PI * f32::from(i) / f32::from(STEPS)).tan();
+            if i <= STEPS {
+                -flat - ROUND * step(STEPS - i)
+            } else {
+                flat + ROUND * step(i - STEPS - 1)
+            }
+        })
+        .collect();
+    let count = line.len() as u16;
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    for side in 0..6 {
+        let (axis, sign) = (side / 2, if side % 2 == 0 { 1.0 } else { -1.0 });
+        let base = vertices.len() as u16;
+        for v in &line {
+            for u in &line {
+                let mut outer = [0.0; 3];
+                outer[axis] = sign * RADIUS;
+                outer[(axis + 1) % 3] = sign * u;
+                outer[(axis + 2) % 3] = *v;
+                let inner = outer.map(|x: f32| x.clamp(-flat, flat));
+                let out: [f32; 3] = std::array::from_fn(|k| outer[k] - inner[k]);
+                let size = out.iter().map(|x| x * x).sum::<f32>().sqrt();
+                let [x, y, z] = std::array::from_fn(|k| inner[k] + ROUND * out[k] / size);
+                vertices.push(vertex(x, y, z, 0.5 + u, 0.5 - v, WHITE));
+            }
+        }
+        for row in 0..count - 1 {
+            for i in 0..count - 1 {
+                let a = base + row * count + i;
+                let (b, c, d) = (a + 1, a + count, a + count + 1);
+                indices.extend([a, b, d, a, d, c]);
+            }
+        }
+    }
+    (vertices, indices)
+}
+
+/// Outlines as `[radius, height]`. A point that stands twice is a sharp edge.
+const VASE: [[f32; 2]; 19] = [
+    [0.0, -0.5],
+    [0.17, -0.5],
+    [0.17, -0.5],
+    [0.19, -0.47],
+    [0.29, -0.28],
+    [0.33, -0.06],
+    [0.27, 0.14],
+    [0.15, 0.28],
+    [0.13, 0.38],
+    [0.2, 0.49],
+    [0.195, 0.5],
+    [0.18, 0.49],
+    [0.11, 0.38],
+    [0.13, 0.27],
+    [0.25, 0.13],
+    [0.3, -0.06],
+    [0.26, -0.27],
+    [0.15, -0.45],
+    [0.0, -0.46],
+];
+const PAWN: [[f32; 2]; 22] = [
+    [0.0, -0.5],
+    [0.3, -0.5],
+    [0.3, -0.5],
+    [0.31, -0.46],
+    [0.29, -0.4],
+    [0.25, -0.38],
+    [0.25, -0.38],
+    [0.22, -0.33],
+    [0.13, -0.2],
+    [0.095, 0.02],
+    [0.1, 0.09],
+    [0.1, 0.09],
+    [0.18, 0.12],
+    [0.18, 0.15],
+    [0.1, 0.18],
+    [0.1, 0.18],
+    [0.165, 0.25],
+    [0.18, 0.32],
+    [0.165, 0.39],
+    [0.127, 0.447],
+    [0.07, 0.486],
+    [0.0, 0.5],
+];
+
+/// A smooth line through the points (Catmull-Rom).
+fn rounded(points: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    const STEPS: u16 = 6;
+    let last = points.len() - 1;
+    let mut line = vec![points[0]];
+    for i in 0..last {
+        let [b, c] = [points[i], points[i + 1]];
+        let sharp = |p: [f32; 2], q: [f32; 2]| p == q;
+        // At a sharp edge, the line starts straight.
+        let before = points[i.saturating_sub(1)];
+        let after = points[(i + 2).min(last)];
+        let a = if sharp(before, b) { c } else { before };
+        let d = if sharp(after, c) { b } else { after };
+        let slope = |from: [f32; 2], to: [f32; 2], k: usize, share: f32| share * (to[k] - from[k]);
+        for step in 1..=STEPS {
+            let t = f32::from(step) / f32::from(STEPS);
+            line.push(std::array::from_fn(|k| {
+                let m0 = if a == c {
+                    slope(b, c, k, 1.0)
+                } else {
+                    slope(a, c, k, 0.5)
+                };
+                let m1 = if d == b {
+                    slope(b, c, k, 1.0)
+                } else {
+                    slope(b, d, k, 0.5)
+                };
+                let (t2, t3) = (t * t, t * t * t);
+                let value = (2.0 * t3 - 3.0 * t2 + 1.0) * b[k]
+                    + (t3 - 2.0 * t2 + t) * m0
+                    + (3.0 * t2 - 2.0 * t3) * c[k]
+                    + (t3 - t2) * m1;
+                if k == 0 {
+                    value.max(0.0)
+                } else {
+                    value
+                }
+            }));
+        }
+    }
+    line
 }
 
 #[cfg(test)]
@@ -516,7 +533,7 @@ mod tests {
     #[test]
     fn capsule_is_a_cylinder_with_two_half_balls() {
         let mesh = capsule_3d();
-        let (r, h) = (DEFAULT_CYLINDER_RADIUS, DEFAULT_CAPSULE_HALF_HEIGHT);
+        let (r, h) = (RADIUS, CAPSULE_HALF_HEIGHT);
         for v in &mesh.0 {
             // Distance to the segment in the middle of the capsule.
             let [x, y, z] = v.position;
@@ -531,6 +548,44 @@ mod tests {
         // positive if all triangles face outward.
         assert!((0.97..1.0).contains(&(area / exact_area)), "{area}");
         assert!((0.97..1.0).contains(&(volume / exact_volume)), "{volume}");
+    }
+
+    #[test]
+    fn solids_are_closed_and_fit_into_their_boxes() {
+        for shape in [
+            Primitive3D::Cylinder,
+            Primitive3D::Sphere,
+            Primitive3D::Cone,
+            Primitive3D::Capsule,
+            Primitive3D::Tetrahedron,
+            Primitive3D::Torus,
+            Primitive3D::RoundedCube,
+            Primitive3D::Vase,
+            Primitive3D::Pawn,
+        ] {
+            let shape = Primitive::ThreeD(shape);
+            let mesh = primitive_mesh(&shape);
+            // The surface of a closed body has no direction in sum.
+            let at = |i: u16| mesh.0[i as usize].position;
+            let mut sum = [0.0_f32; 3];
+            for t in mesh.1.chunks(3) {
+                let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+                for (i, sum) in sum.iter_mut().enumerate() {
+                    let [j, k] = [(i + 1) % 3, (i + 2) % 3];
+                    *sum += (b[j] - a[j]) * (c[k] - a[k]) - (b[k] - a[k]) * (c[j] - a[j]);
+                }
+            }
+            assert!(sum.iter().all(|v| v.abs() < 1e-3), "{shape:?}: {sum:?}");
+            assert!(area_and_volume(&mesh).1 > 0.02, "{shape:?}");
+
+            let bounds = crate::cull::primitive_aabb(&shape);
+            for k in 0..3 {
+                let all = || mesh.0.iter().map(|v| v.position[k]);
+                let (low, high) = (all().fold(9.0, f32::min), all().fold(-9.0, f32::max));
+                assert!((low - bounds.min[k]).abs() < 0.01, "{shape:?}: {low}");
+                assert!((high - bounds.max[k]).abs() < 0.01, "{shape:?}: {high}");
+            }
+        }
     }
 
     #[test]
