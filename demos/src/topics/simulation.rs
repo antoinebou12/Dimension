@@ -19,6 +19,7 @@ mod shell;
 mod skinning;
 mod springs;
 mod tearing;
+mod trampoline;
 mod verlet;
 mod viscosity;
 mod wet_cloth;

@@ -728,25 +728,11 @@ if (window.location.protocol === "file:") {
 
     // —— Sparse (CSR diagram) ——
     const SPARSE_TRIPLETS = [[0, 0, 1], [0, 2, 2], [1, 1, 3], [2, 0, 4]];
-    const sparseRows = 3, sparseCols = 3;
-    const sparseGrid = [];
-    for (let i = 0; i < sparseRows; i++) {
-      sparseGrid[i] = [];
-      for (let j = 0; j < sparseCols; j++) sparseGrid[i][j] = 0;
-    }
-    SPARSE_TRIPLETS.forEach(([i, j, val]) => {
-      if (i < sparseRows && j < sparseCols) sparseGrid[i][j] = val;
-    });
-    const sparseColMajor = [];
-    for (let j = 0; j < sparseCols; j++)
-      for (let i = 0; i < sparseRows; i++)
-        sparseColMajor.push(sparseGrid[i][j]);
     const outSparse = byId("out-sparse-matrix");
     if (outSparse) {
-      outSparse.innerHTML = "<div class=\"matrix-block\"><strong>Matrix (3×3), with zeros in gray:</strong>" +
-        renderMatrixHTMLWithColors(sparseRows, sparseCols, sparseColMajor, { colorBy: "value", decimals: 0 }) + "</div>";
+      outSparse.textContent = "Each row r spans indices row_ptr[r]..row_ptr[r+1] inside col_ind and values; zero entries are omitted.";
     }
-    drawSparseCSRDiagram("canvas-sparse-csr", 340, 220, 3, 3, SPARSE_TRIPLETS);
+    drawSparseCSRDiagram("canvas-sparse-csr", 560, 260, 3, 3, SPARSE_TRIPLETS);
 
   } catch (e) {
     const msg = (e.message || "").toLowerCase();

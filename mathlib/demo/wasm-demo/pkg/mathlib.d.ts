@@ -2108,11 +2108,11 @@ export interface InitOutput {
     readonly wave2d: (a: number, b: number) => number;
     readonly wave2dParams: (a: number, b: number, c: number, d: number) => number;
     readonly winding: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_3169: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3169_325: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3170: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_5051: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_5053: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1276: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1276_324: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1276_325: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2300: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2317: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

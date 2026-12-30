@@ -106,6 +106,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Springs and masses | [`springs`](src/simulation/springs.rs) | [springs](https://antoinebou12.github.io/Dimension/demos/springs/) |
 | Damping that stops a wobble but not the flight: drag, between neighbors (Laplacian), along springs | [`damping`](src/simulation/damping.rs) | [damping](https://antoinebou12.github.io/Dimension/demos/damping/) |
 | Cloth with self-collision, and Verlet cloth | [`cloth`](src/simulation/cloth.rs), [`hash_grid`](src/simulation/hash_grid.rs), [`verlet`](src/simulation/verlet.rs) | [cloth](https://antoinebou12.github.io/Dimension/demos/cloth/) |
+| A heavy ball on cloth that pushes back (two-way coupling) | [`trampoline`](src/simulation/trampoline.rs) | [trampoline](https://antoinebou12.github.io/Dimension/demos/trampoline/) |
 | Tearing and plastic threads | [`tearing`](src/simulation/tearing.rs) | [tearing](https://antoinebou12.github.io/Dimension/demos/tearing/) |
 | Water that soaks into cloth | [`wet_cloth`](src/simulation/wet_cloth.rs) | [wet-cloth](https://antoinebou12.github.io/Dimension/demos/wet-cloth/) |
 | Joints: ten kinds, gears, a machine and a puppet | [`joints`](src/simulation/joints.rs), [`gears`](src/simulation/joints/gears.rs), [`collision`](src/simulation/joints/collision.rs) | [joints](https://antoinebou12.github.io/Dimension/demos/joints/) |

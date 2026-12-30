@@ -13,6 +13,8 @@ demos({
   'cloth-hash': 'cloth',
   'cloth-verlet': 'cloth',
   'cloth-flat': 'cloth',
+  trampoline: 'trampoline',
+  'trampoline-contact': 'trampoline',
   joints: 'joints',
   'joints-machine': 'joints',
   'self-collision': 'self-collision',
@@ -550,6 +552,30 @@ test('tearing-split: splitting divides the particle mass between both sides', as
   expect(await value(read('torn'))).toBeGreaterThan(0);
   const sum = await value(read('sum'));
   expect(Math.abs((await value(read('old'))) + (await value(read('new'))) - sum)).toBeLessThan(1);
+});
+
+test('trampoline: the ball only bounces while the cloth pushes back', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'trampoline');
+  const time = demo.getByRole('slider', { name: 'Time' });
+  await set(time, '1.5');
+  const sag = await value(read('sag'));
+  expect(await value(read('rebound'))).toBeGreaterThan(5);
+  expect(await value(read('impulse'))).toBeGreaterThan(0.5);
+  await demo.getByLabel('The cloth pushes back').uncheck();
+  await set(time, '1.5');
+  await expect(read('rebound')).toHaveText('–');
+  await expect(read('impulse')).toHaveText('0.00 N·s');
+  expect(await value(read('sag'))).toBeGreaterThan(1.5 * sag);
+});
+
+test('trampoline-contact: mass times way is equal, unless the ball feels nothing', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'trampoline', 'trampoline-contact');
+  const result = async (name: string) => Number((await read(name).textContent())!.split('=')[1]);
+  await set(demo.getByRole('slider', { name: 'Mass of the ball' }), '10');
+  expect(await result('particle')).toBeGreaterThan(20);
+  expect(await result('ball')).toBeCloseTo(await result('particle'), 0);
+  await demo.getByLabel('The cloth pushes back').uncheck();
+  await expect(read('ball')).toHaveText('10 × 0.0 mm = 0.0');
 });
 
 test('wet-cloth: the cotton gets heavier by its water, and the raincoat stays dry', async ({ page }) => {

@@ -30,6 +30,7 @@ mod simulation {
     mod springs;
     mod stable_fluids;
     mod tearing;
+    mod trampoline;
     mod verlet;
     mod viscosity;
     mod wet_cloth;
