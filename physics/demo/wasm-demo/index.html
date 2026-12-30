@@ -24,7 +24,13 @@
         <button type="button" data-call="spawn_jelly" data-tool="jelly">Jelly</button>
         <button type="button" data-call="pour_water" data-tool="water">Water</button>
       </div>
-      <div class="tools end">
+      <div class="tools end" data-places="../render/photos/" role="group" aria-label="Place around the scene">
+        <button type="button" value="hills" data-tool="hills">Hills at noon</button>
+        <button type="button" value="venice" data-tool="sunset">Venice in the evening</button>
+        <button type="button" value="studio" data-tool="lamp">Photo studio</button>
+        <button type="button" value="own" data-tool="folder">Your own 360° photo (.hdr)</button>
+      </div>
+      <div class="tools">
         <button type="button" data-call="reset_scene" data-tool="again">Start again</button>
       </div>
     </div>

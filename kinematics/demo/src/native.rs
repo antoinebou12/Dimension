@@ -1,13 +1,13 @@
 //! Native platform: winit, kinematics scene, orbit + IK target from right-drag, and keys.
 
 use crate::scene::{
-    apply_kinematics_action, build_kinematics_scene, camera_view_forward, look_at_scene,
-    screen_to_plane_at_point, solver_display_name, step_ik, sync_armature_to_world,
-    update_auto_random_target, ArmPreset, ChainIndex, IkSolverType, KinematicsAction,
-    KinematicsScene,
+    apply_kinematics_action, build_kinematics_scene, camera_view_forward, screen_to_plane_at_point,
+    set_stage, solver_display_name, step_ik, sync_armature_to_world, update_auto_random_target,
+    ArmPreset, ChainIndex, IkSolverType, KinematicsAction, KinematicsScene,
 };
 use render::backend::Projection;
 use render::input_constants::PAN_SENSITIVITY;
+use render::places::PLACES;
 use render::{block_on, Engine, FrameClock};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -98,7 +98,8 @@ impl ApplicationHandler for KinematicsApp {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };
 
-        look_at_scene(engine.camera_mut());
+        set_stage(&mut engine);
+        let _ = engine.set_place(PLACES[0]);
         let scene = build_kinematics_scene(engine.world_mut());
 
         self.window = Some(window);
@@ -203,7 +204,9 @@ impl ApplicationHandler for KinematicsApp {
                     Key::Named(NamedKey::Tab) => "tab".to_string(),
                     _ => return,
                 };
-                if let Some(action) = action(scene, &key) {
+                if key == "p" {
+                    engine.next_place();
+                } else if let Some(action) = action(scene, &key) {
                     apply_kinematics_action(scene, engine, action);
                 }
             }
@@ -241,7 +244,7 @@ impl ApplicationHandler for KinematicsApp {
 
 /// Run on native (winit).
 pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    println!("Keys: {KEYS}");
+    println!("Keys: {KEYS}, P next place");
     let event_loop = EventLoop::new()?;
     let mut app = KinematicsApp::default();
     event_loop.run_app(&mut app)?;

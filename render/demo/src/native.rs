@@ -2,6 +2,7 @@
 
 use crate::aabb2d::update_aabb2d_demo;
 use render::input_constants::{ORBIT_SENSITIVITY, ZOOM_SENSITIVITY};
+use render::places::PLACES;
 use render::{
     auto_select_first_entity, block_on, build_demo_scene, pick_entity, pick_gizmo_handle,
     press_key, Aabb2dIds, Engine, FrameClock, RenderError, RunDemo, GIZMO_DEFAULT_SIZE, KEYS,
@@ -55,6 +56,7 @@ impl ApplicationHandler for RenderApp {
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let mut engine = block_on(Engine::new(Arc::clone(&window))).expect("init engine");
+        let _ = engine.set_place(PLACES[0]);
         let aabb2d_ids = build_demo_scene(&mut engine, self.demo);
         let aabb2d_start = if aabb2d_ids.is_some() {
             Some(Instant::now())
@@ -94,7 +96,6 @@ impl ApplicationHandler for RenderApp {
                         engine.resize(size.width, size.height);
                     }
                 }
-                engine.poll_device();
                 window.request_redraw();
             }
             WindowEvent::Resized(size) => {

@@ -94,7 +94,6 @@ impl VerticalLayout {
 
 /// Returns an iterator of rects for a vertical stack: `count` rows of `row_height` with `spacing` between, starting at (origin_x, origin_y).
 /// Row width is `row_width`; use for building fixed-size rows without mutating a layout.
-#[must_use]
 pub fn vertical_stack(
     origin_x: f32,
     origin_y: f32,

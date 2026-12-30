@@ -6,9 +6,10 @@
 #[cfg(feature = "bvh")]
 use crate::scene::build_chain_from_armature;
 use crate::scene::{
-    build_chain, build_kinematics_scene, camera_view_forward, format_armature_tree, look_at_scene,
-    randomize_ik_target_both, screen_to_plane_at_point, set_target_to_end_effector_for_chain,
-    step_ik, update_auto_random_target, ArmPreset, ChainIndex, IkSolverType, KinematicsScene,
+    build_chain, build_kinematics_scene, camera_view_forward, format_armature_tree,
+    randomize_ik_target_both, screen_to_plane_at_point, set_stage,
+    set_target_to_end_effector_for_chain, step_ik, update_auto_random_target, ArmPreset,
+    ChainIndex, IkSolverType, KinematicsScene,
 };
 use js_sys::Reflect;
 #[cfg(feature = "bvh")]
@@ -180,7 +181,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
-                look_at_scene(eng.camera_mut());
+                set_stage(&mut eng);
                 let scene = build_kinematics_scene(eng.world_mut());
                 eng.set_gizmo_mode(GizmoMode::Translate);
                 *engine_clone.borrow_mut() = Some((eng, scene));

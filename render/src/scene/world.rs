@@ -119,7 +119,7 @@ impl World {
         self.tree
             .dfs_preorder()
             .into_iter()
-            .filter(|&i| self.tree.nodes.get(i).map_or(false, |n| n.data.active))
+            .filter(|&i| self.tree.nodes.get(i).is_some_and(|n| n.data.active))
             .map(EntityId)
             .collect()
     }

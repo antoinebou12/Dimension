@@ -4,6 +4,7 @@ use crate::demo::{auto_select_first_entity, build_demo_scene, press_key, KEYS};
 use crate::engine::Engine;
 use crate::error::RenderError;
 use crate::pick_entity;
+use crate::places::PLACES;
 use crate::platform::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
 use crate::platform::{FrameClock, RunDemo};
 use mathlib::executor::block_on;
@@ -61,6 +62,7 @@ impl ApplicationHandler for RenderApp {
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let mut engine = block_on(Engine::new(Arc::clone(&window))).expect("init engine");
+        let _ = engine.set_place(PLACES[0]);
         let _ = build_demo_scene(&mut engine, self.demo);
         auto_select_first_entity(&mut engine);
         self.window = Some(window);
@@ -90,7 +92,6 @@ impl ApplicationHandler for RenderApp {
                         engine.resize(size.width, size.height);
                     }
                 }
-                engine.poll_device();
                 window.request_redraw();
             }
             WindowEvent::Resized(size) => {
@@ -105,8 +106,7 @@ impl ApplicationHandler for RenderApp {
                 if state == ElementState::Pressed {
                     self.mouse_down_pos = self.cursor_position;
                 } else {
-                    let is_click = self.mouse_down_pos.zip(self.cursor_position).map_or(
-                        false,
+                    let is_click = self.mouse_down_pos.zip(self.cursor_position).is_some_and(
                         |((dx, dy), (x, y))| {
                             let dist_sq = (x - dx).powi(2) + (y - dy).powi(2);
                             dist_sq <= PICK_CLICK_THRESHOLD_PX * PICK_CLICK_THRESHOLD_PX

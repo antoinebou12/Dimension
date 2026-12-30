@@ -1,10 +1,11 @@
 //! Scenes and keys that the desktop, SDL3 and web versions of the demo share.
 
 use crate::backend::Projection;
-use crate::engine::Engine;
+use crate::cull::primitive_aabb;
+use crate::engine::{Engine, Ground};
 use crate::gizmo::GizmoMode;
 use crate::platform::RunDemo;
-use crate::scene::{CurvePoint, EntityId, Primitive, Primitive2D, Primitive3D, Transform};
+use crate::scene::{CurvePoint, EntityId, Primitive, Primitive2D, Primitive3D, Transform, World};
 use crate::view_mode::ViewMode;
 use std::fmt::Write;
 
@@ -20,8 +21,11 @@ pub const SHAPE_COLORS: [[f32; 4]; 6] = [
     [0.389, 0.220, 0.891, 1.0],
     [0.891, 0.612, 0.072, 1.0],
 ];
-/// Light gray, for curves next to solid shapes.
-const CURVE_COLOR: [f32; 4] = [0.7, 0.75, 0.8, 1.0];
+/// Almost white, for curves next to solid shapes.
+const CURVE_COLOR: [f32; 4] = [0.95, 0.97, 1.0, 1.0];
+const GOLD: [f32; 4] = [1.0, 0.71, 0.29, 1.0];
+/// Height of the floor below the solid shapes.
+const FLOOR: f32 = -0.5;
 
 /// Entity IDs for the Aabb2d demo (two circles + four AABBs, each AABB = 4 line segments).
 /// Used by the platform to update the scene each frame.
@@ -50,6 +54,20 @@ fn aabb2d_segment_placeholder() -> Primitive {
     })
 }
 
+fn add(
+    world: &mut World,
+    parent: EntityId,
+    shape: Primitive3D,
+    [x, y, z]: [f32; 3],
+    color: [f32; 4],
+) -> EntityId {
+    let entity = world.spawn(parent);
+    world.set_primitive(entity, Primitive::ThreeD(shape));
+    world.set_transform(entity, Transform::with_position(x, y, z));
+    world.set_color(entity, color);
+    entity
+}
+
 /// Build the demo scene for the given preset. Used by native, SDL3, and WASM platforms.
 /// Returns [`Some(Aabb2dIds)`] when `demo` is [`RunDemo::Aabb2d`] for per-frame updates; otherwise `None`.
 #[must_use]
@@ -58,7 +76,7 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
     let (yaw, pitch, distance, target) = match demo {
         RunDemo::Default => (0.45, 0.35, 5.2, [0.0, -0.1, 0.0]),
         RunDemo::Curves => (0.0, 0.0, 3.4, [0.5, 1.05, 0.0]),
-        RunDemo::AllShapes => (0.35, 0.3, 7.6, [0.25, -0.1, 0.0]),
+        RunDemo::AllShapes => (0.0, 0.42, 7.8, [0.0, 0.0, 0.3]),
         RunDemo::Aabb2d => (0.0, 0.0, 8.0, [0.0; 3]),
     };
     // Entities of the previous scene may have had the same ids.
@@ -68,33 +86,52 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
         fov_y_rad: std::f32::consts::FRAC_PI_4,
     };
     camera.set_orbit(yaw, pitch, distance, target);
+    // Thin lines need a calm background.
+    engine.settings.background_blur = match demo {
+        RunDemo::Curves | RunDemo::Aabb2d => 0.6,
+        RunDemo::Default | RunDemo::AllShapes => 0.0,
+    };
+    engine.ground = match demo {
+        RunDemo::Default => Some(Ground::new(FLOOR, 3.2, "Cobblestones")),
+        RunDemo::AllShapes => Some(Ground::new(FLOOR, 4.6, "Cobblestones")),
+        RunDemo::Curves | RunDemo::Aabb2d => None,
+    };
     match demo {
         RunDemo::Default => {
-            let a = engine.world_mut().spawn(root);
-            engine
-                .world_mut()
-                .set_primitive(a, Primitive::ThreeD(Primitive3D::Cube));
-            engine
-                .world_mut()
-                .set_transform(a, Transform::with_position(0.0, 0.0, 0.0));
-            let b = engine.world_mut().spawn(root);
-            engine
-                .world_mut()
-                .set_primitive(b, Primitive::ThreeD(Primitive3D::Tetrahedron));
-            engine
-                .world_mut()
-                .set_transform(b, Transform::with_position(1.5, -0.3, 0.0));
-            let c = engine.world_mut().spawn(root);
-            engine
-                .world_mut()
-                .set_primitive(c, Primitive::ThreeD(Primitive3D::Cylinder));
-            engine
-                .world_mut()
-                .set_transform(c, Transform::with_position(-1.5, -0.3, 0.0));
-            for (entity, color) in [a, b, c].into_iter().zip(SHAPE_COLORS) {
-                engine.world_mut().set_color(entity, color);
+            let shapes = [
+                (
+                    Primitive3D::Cube,
+                    [0.0, 0.0, -0.2],
+                    0.3,
+                    1.0,
+                    Some("Bricks"),
+                ),
+                (Primitive3D::Vase, [-1.4, 0.1, -0.1], 0.0, 1.2, None),
+                (
+                    Primitive3D::Sphere,
+                    [1.35, 0.0, -0.1],
+                    0.0,
+                    1.0,
+                    Some("Mirror"),
+                ),
+                (Primitive3D::Pawn, [-0.75, -0.1, 1.1], 0.0, 0.8, None),
+                (
+                    Primitive3D::Torus,
+                    [0.55, -0.38, 1.15],
+                    0.0,
+                    0.8,
+                    Some("Metal"),
+                ),
+            ];
+            for (i, (shape, place, turn, size, material)) in shapes.into_iter().enumerate() {
+                let entity = add(engine.world_mut(), root, shape, place, SHAPE_COLORS[i]);
+                let node = engine.world_mut().get_mut(entity).expect("just added");
+                node.transform.rotation[1] = turn;
+                node.transform.scale = [size; 3];
+                node.material = material.map(str::to_owned);
             }
-            return None;
+            engine.world_mut().set_color(EntityId(5), GOLD);
+            None
         }
         RunDemo::Curves => {
             const LINE_Y: f32 = 0.0;
@@ -149,28 +186,48 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
             {
                 engine.world_mut().set_color(entity, color);
             }
-            return None;
+            None
         }
         RunDemo::AllShapes => {
-            let xs = [-2.5_f32, -1.4, -0.3, 0.8, 1.9, 3.0];
-            let solids = [
-                Primitive::ThreeD(Primitive3D::Cube),
-                Primitive::ThreeD(Primitive3D::Tetrahedron),
-                Primitive::ThreeD(Primitive3D::Cylinder),
-                Primitive::ThreeD(Primitive3D::Sphere),
-                Primitive::ThreeD(Primitive3D::Cone),
-                Primitive::ThreeD(Primitive3D::Capsule),
+            // One color per column.
+            let rows = [
+                [
+                    Primitive3D::Cube,
+                    Primitive3D::Tetrahedron,
+                    Primitive3D::Cylinder,
+                    Primitive3D::Sphere,
+                    Primitive3D::Cone,
+                    Primitive3D::Capsule,
+                ],
+                [
+                    Primitive3D::RoundedCube,
+                    Primitive3D::Torus,
+                    Primitive3D::Vase,
+                    Primitive3D::Pawn,
+                    Primitive3D::Quad,
+                    Primitive3D::Triangle,
+                ],
             ];
-            for (i, &prim) in solids.iter().enumerate() {
-                let e = engine.world_mut().spawn(root);
-                engine.world_mut().set_primitive(e, prim);
-                engine
-                    .world_mut()
-                    .set_transform(e, Transform::with_position(xs[i], 0.4, 0.0));
-                engine.world_mut().set_color(e, SHAPE_COLORS[i]);
+            for (row, shapes) in rows.into_iter().enumerate() {
+                for (i, shape) in shapes.into_iter().enumerate() {
+                    let bounds = primitive_aabb(&Primitive::ThreeD(shape));
+                    let place = [1.35 * i as f32 - 3.375, 0.0, 1.5 * row as f32 - 1.0];
+                    let entity = add(engine.world_mut(), root, shape, place, SHAPE_COLORS[i]);
+                    let node = engine.world_mut().get_mut(entity).expect("just added");
+                    // Shapes along z stand up.
+                    let upright = matches!(
+                        shape,
+                        Primitive3D::Cylinder | Primitive3D::Cone | Primitive3D::Capsule
+                    );
+                    let axis = if upright { 2 } else { 1 };
+                    if upright {
+                        node.transform.rotation[0] = -std::f32::consts::FRAC_PI_2;
+                    }
+                    node.transform.position[1] = FLOOR - bounds.min[axis];
+                }
             }
-            let cy = -1.0;
-            let cx = [-1.2, -0.4, 0.4, 1.2];
+            let (cy, cz) = (-0.3, 1.9);
+            let cx = [-2.3, -1.1, 0.1, 1.4];
             let line_ent = engine.world_mut().spawn(root);
             engine.world_mut().set_primitive(
                 line_ent,
@@ -181,7 +238,7 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
             );
             engine
                 .world_mut()
-                .set_transform(line_ent, Transform::with_position(cx[0], cy, 0.0));
+                .set_transform(line_ent, Transform::with_position(cx[0], cy, cz));
             let bez_ent = engine.world_mut().spawn(root);
             engine.world_mut().set_primitive(
                 bez_ent,
@@ -196,7 +253,7 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
             );
             engine
                 .world_mut()
-                .set_transform(bez_ent, Transform::with_position(cx[1], cy, 0.0));
+                .set_transform(bez_ent, Transform::with_position(cx[1], cy, cz));
             let herm_ent = engine.world_mut().spawn(root);
             engine.world_mut().set_primitive(
                 herm_ent,
@@ -209,7 +266,7 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
             );
             engine
                 .world_mut()
-                .set_transform(herm_ent, Transform::with_position(cx[2], cy, 0.0));
+                .set_transform(herm_ent, Transform::with_position(cx[2], cy, cz));
             let bspline_ent = engine.world_mut().spawn(root);
             engine.world_mut().set_primitive(
                 bspline_ent,
@@ -224,11 +281,13 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
             );
             engine
                 .world_mut()
-                .set_transform(bspline_ent, Transform::with_position(cx[3], cy, 0.0));
+                .set_transform(bspline_ent, Transform::with_position(cx[3], cy, cz));
             for entity in [line_ent, bez_ent, herm_ent, bspline_ent] {
                 engine.world_mut().set_color(entity, CURVE_COLOR);
+                let node = engine.world_mut().get_mut(entity).expect("just added");
+                node.transform.scale = [1.6; 3];
             }
-            return None;
+            None
         }
         RunDemo::Aabb2d => {
             let ball1 = engine.world_mut().spawn(root);
@@ -297,14 +356,14 @@ pub fn build_demo_scene(engine: &mut Engine, demo: RunDemo) -> Option<Aabb2dIds>
                     .set_transform(*id, Transform::with_position(0.0, 0.0, 0.0));
             }
 
-            return Some(Aabb2dIds {
+            Some(Aabb2dIds {
                 ball1,
                 ball2,
                 aabb1,
                 aabb2,
                 bounding,
                 loose,
-            });
+            })
         }
     }
 }
@@ -322,6 +381,10 @@ pub fn parse_primitive_name(name: &str) -> Option<Primitive> {
         "sphere" => Primitive::ThreeD(Primitive3D::Sphere),
         "cone" => Primitive::ThreeD(Primitive3D::Cone),
         "capsule" => Primitive::ThreeD(Primitive3D::Capsule),
+        "ring" | "torus" => Primitive::ThreeD(Primitive3D::Torus),
+        "roundedcube" => Primitive::ThreeD(Primitive3D::RoundedCube),
+        "vase" => Primitive::ThreeD(Primitive3D::Vase),
+        "pawn" => Primitive::ThreeD(Primitive3D::Pawn),
         "line" | "linesegment" => Primitive::ThreeD(Primitive3D::LineSegment {
             start: CurvePoint([0.0, 0.0, 0.0]),
             end: CurvePoint([1.0, 0.0, 0.0]),
@@ -354,7 +417,7 @@ pub fn parse_primitive_name(name: &str) -> Option<Primitive> {
     })
 }
 
-/// The first place without a neighbor, on rings around the middle that start in front.
+/// The first place without a neighbor, on rings around the middle that start behind it.
 fn free_place(taken: &[[f32; 3]]) -> [f32; 3] {
     const GAP: f32 = 1.3;
     let far = |place: &[f32; 3]| {
@@ -371,7 +434,7 @@ fn free_place(taken: &[[f32; 3]]) -> [f32; 3] {
             (0..count).map(move |i| {
                 let angle = std::f32::consts::TAU * f32::from(i) / f32::from(count);
                 let radius = GAP * f32::from(ring);
-                [radius * angle.sin(), 0.0, radius * angle.cos()]
+                [radius * angle.sin(), 0.0, -radius * angle.cos()]
             })
         })
         .find(far)
@@ -396,13 +459,14 @@ pub fn add_shape(engine: &mut Engine, name: &str) {
     }
     if let Some(node) = engine.world_mut().get_mut(entity) {
         node.transform.position = free_place(&taken);
+        node.color = SHAPE_COLORS[taken.len() % SHAPE_COLORS.len()];
     }
     engine.set_selected_entity(Some(entity));
 }
 
 /// What [`press_key`] understands.
 pub const KEYS: &str = "1 cube, 2 ball, 3 cylinder, 4 cone, 5 capsule, 6 tetrahedron, 7 line, \
-8 Bézier curve, 9 Hermite curve, X remove, G move, R turn, S resize, M material, V view, H reset view";
+8 Bézier curve, 9 Hermite curve, T ring, C rounded cube, U vase, N pawn, X remove, G move, R turn, S resize, M material, V view, P place, H reset view";
 
 /// Carries out a key of the desktop demos, see [`KEYS`].
 pub fn press_key(engine: &mut Engine, key: &str) {
@@ -422,12 +486,19 @@ pub fn press_key(engine: &mut Engine, key: &str) {
         ("r", _) => engine.set_gizmo_mode(GizmoMode::Rotate),
         ("s", _) => engine.set_gizmo_mode(GizmoMode::Scale),
         ("h", _) => engine.reset_camera(),
+        ("t", _) => add_shape(engine, "ring"),
+        ("c", _) => add_shape(engine, "roundedcube"),
+        ("u", _) => add_shape(engine, "vase"),
+        ("n", _) => add_shape(engine, "pawn"),
         ("v", _) => engine.set_view_mode(match engine.view_mode() {
             ViewMode::Solid => ViewMode::Wireframe,
             ViewMode::Wireframe => ViewMode::VertexPoints,
             ViewMode::VertexPoints => ViewMode::Normals,
+            ViewMode::Normals => ViewMode::Phong,
             _ => ViewMode::Solid,
         }),
+        #[cfg(not(target_arch = "wasm32"))]
+        ("p", _) => engine.next_place(),
         ("x", Some(entity)) => {
             engine.world_mut().despawn(entity);
             engine.set_selected_entity(None);
@@ -467,6 +538,10 @@ fn primitive_label(prim: &Primitive) -> &'static str {
         Primitive::ThreeD(Primitive3D::Sphere) => "Sphere",
         Primitive::ThreeD(Primitive3D::Cone) => "Cone",
         Primitive::ThreeD(Primitive3D::Capsule) => "Capsule",
+        Primitive::ThreeD(Primitive3D::Torus) => "Ring",
+        Primitive::ThreeD(Primitive3D::RoundedCube) => "Rounded cube",
+        Primitive::ThreeD(Primitive3D::Vase) => "Vase",
+        Primitive::ThreeD(Primitive3D::Pawn) => "Pawn",
         Primitive::ThreeD(Primitive3D::LineSegment { .. }) => "Line",
         Primitive::ThreeD(Primitive3D::Bezier { .. }) => "Bezier",
         Primitive::ThreeD(Primitive3D::Hermite { .. }) => "Hermite",

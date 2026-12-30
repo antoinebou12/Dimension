@@ -57,7 +57,7 @@ impl UiLayer {
         width: f32,
         height: f32,
     ) -> Result<Self, crate::error::RenderError> {
-        let pass = UiRenderPass::new(device, queue, format, width, height, None)?;
+        let pass = UiRenderPass::new(device, queue, format, width, height)?;
         Ok(Self {
             theme: Theme::default(),
             windows: Vec::new(),

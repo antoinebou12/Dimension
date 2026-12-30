@@ -1,7 +1,8 @@
 //! Native platform: winit, geometry scene, orbit + zoom.
 
-use crate::scene::{build_geometry_scene, look_at_scene};
+use crate::scene::{build_geometry_scene, set_stage};
 use render::backend::Projection;
+use render::places::PLACES;
 use render::{block_on, Engine, FrameClock};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -39,7 +40,8 @@ impl ApplicationHandler for GeometryApp {
         engine.camera_mut().projection = Projection::Perspective {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };
-        look_at_scene(engine.camera_mut());
+        set_stage(&mut engine);
+        let _ = engine.set_place(PLACES[0]);
         build_geometry_scene(engine.world_mut());
         self.window = Some(window);
         self.engine = Some(engine);
@@ -65,6 +67,12 @@ impl ApplicationHandler for GeometryApp {
             }
             WindowEvent::Resized(size) => {
                 engine.resize(size.width, size.height);
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                let pressed = event.state == ElementState::Pressed;
+                if pressed && event.logical_key.to_text() == Some("p") {
+                    engine.next_place();
+                }
             }
             WindowEvent::MouseInput {
                 state,
@@ -112,6 +120,7 @@ impl ApplicationHandler for GeometryApp {
 
 /// Run on native (winit).
 pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    println!("Keys: P next place");
     let event_loop = EventLoop::new()?;
     let mut app = GeometryApp::default();
     event_loop.run_app(&mut app)?;

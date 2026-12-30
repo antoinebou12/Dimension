@@ -16,7 +16,7 @@ algorithms = { path = "../algorithms" }
 mathlib = { path = "../mathlib", default-features = false, features = ["simd"] }
 collision = { path = "../collision", default-features = false, features = ["simd"] }
 wgpu = "28"
-parse = { path = "../parse", optional = true, features = ["image"] }
+parse = { path = "../parse", features = ["image"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
@@ -31,8 +31,8 @@ default = []
 simd = ["mathlib/simd"]
 parallel = ["mathlib/parallel"]
 sdl3 = ["dep:sdl3"]
-material = ["dep:parse"]
-screenshot = ["dep:parse"]
+# WebGL2 next to WebGPU in the browser.
+webgl = ["wgpu/webgl"]
 
 [lib]
 name = "render"

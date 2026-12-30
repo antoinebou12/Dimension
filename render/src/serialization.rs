@@ -261,6 +261,10 @@ impl Saved for Primitive3D {
             Self::Bezier { control_points } => (9, control_points),
             Self::Hermite { p0, p1, m0, m1 } => (10, &[*p0, *p1, *m0, *m1]),
             Self::BSpline { control_points } => (11, control_points),
+            Self::Torus => (12, &[]),
+            Self::RoundedCube => (13, &[]),
+            Self::Vase => (14, &[]),
+            Self::Pawn => (15, &[]),
         };
         kind.save(out);
         for point in points {
@@ -291,6 +295,10 @@ impl Saved for Primitive3D {
             11 => Self::BSpline {
                 control_points: Saved::load(bytes)?,
             },
+            12 => Self::Torus,
+            13 => Self::RoundedCube,
+            14 => Self::Vase,
+            15 => Self::Pawn,
             _ => return Err(unknown_shape()),
         })
     }

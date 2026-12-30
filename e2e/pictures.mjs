@@ -345,11 +345,11 @@ const click = (...names) => async (page) => {
 };
 const SCENES = {
   physics: { page: "physics/", act: click("Box", "Ball", "Water", "Water", "Capsule"), wait: 3500 },
-  kinematics: { page: "kinematics/", wide: 320 },
+  kinematics: { page: "kinematics/" },
   render: { page: "render/" },
   allshapes: { page: "render/#allshapes" },
-  curves: { page: "render/#curves", wide: 260 },
-  aabb2d: { page: "render/#aabb2d", wide: 260, wait: 2500 },
+  curves: { page: "render/#curves" },
+  aabb2d: { page: "render/#aabb2d", wide: 400, wait: 2500 },
   geometry: { page: "geometry/" },
   gpu: { page: "mathlib/gpu/", output: "out-gpu" },
   "speed-matrix": {

@@ -1,9 +1,10 @@
 //! Native platform: winit, physics scene, orbit + pan + zoom, and keys.
 
-use crate::scene::{look_at_scene, Action, PhysicsScene};
+use crate::scene::{set_stage, Action, PhysicsScene};
 use physics::{SoftSolverKind, SolverKind};
 use render::backend::Projection;
 use render::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
+use render::places::PLACES;
 use render::{block_on, Engine, FrameClock};
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
@@ -48,7 +49,8 @@ impl ApplicationHandler for PhysicsApp {
             fov_y_rad: std::f32::consts::FRAC_PI_4,
         };
 
-        look_at_scene(engine.camera_mut());
+        set_stage(&mut engine);
+        let _ = engine.set_place(PLACES[0]);
         let scene = PhysicsScene::new(engine.world_mut());
 
         self.window = Some(window);
@@ -92,6 +94,10 @@ impl ApplicationHandler for PhysicsApp {
                         }
                         Key::Character(c) => match c.to_lowercase().as_str() {
                             "s" => Some(Action::Sphere),
+                            "p" => {
+                                engine.next_place();
+                                None
+                            }
                             "b" => Some(Action::Box),
                             "c" => Some(Action::Capsule),
                             "j" => Some(Action::Jelly),
@@ -169,7 +175,7 @@ impl ApplicationHandler for PhysicsApp {
 /// Run on native (winit).
 pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     println!(
-        "Keys: S ball, B box, C capsule, J jelly, W water, R start again, Esc quit. \
+        "Keys: S ball, B box, C capsule, J jelly, W water, R start again, P next place, Esc quit. \
          Rigid bodies: 1 soft step, 2 XPBD, 3 AVBD. Soft bodies: 4 VBD, 5 XPBD, 6 NeDO."
     );
     let event_loop = EventLoop::new()?;

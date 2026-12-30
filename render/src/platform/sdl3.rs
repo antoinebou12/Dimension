@@ -4,6 +4,7 @@
 
 use crate::demo::{build_demo_scene, press_key};
 use crate::engine::Engine;
+use crate::places::PLACES;
 use crate::platform::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
 use crate::platform::RunDemo;
 use mathlib::executor::block_on;
@@ -28,7 +29,8 @@ pub fn run_sdl3() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let mut engine = block_on(Engine::new_sdl3(window)).map_err(|e| format!("Engine init: {e}"))?;
 
-    build_demo_scene(&mut engine, RunDemo::Default);
+    let _ = engine.set_place(PLACES[0]);
+    let _ = build_demo_scene(&mut engine, RunDemo::Default);
 
     let mut event_pump = sdl.event_pump()?;
     let mut orbit_pressing = false;

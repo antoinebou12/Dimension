@@ -29,7 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: `render` has its own text, saving and screenshots, and no longer uses `wgpu_text`, `ab_glyph`, `serde`, `bincode`, `bytemuck` and `image`:
   - The feature `serde` is gone. `world_to_bytes` and `world_from_bytes` are always there and read and write the same bytes as before, and `world_to_bytes` cannot fail any more
   - `Engine::snap_image` returns a `parse::image::ImageData`, which has `to_png`
-  - An own shader for the panels must also draw the letters, see `docs/render.md`
+- **BREAKING**: `render` draws with the new `render::studio::StudioRenderer`: light and reflections from a 360° photo behind the scene, shadows, metal, glass and clear coat, stones with depth, dark corners, glow, exposure and tone curves
+  - `Engine::set_sky`, `set_place`, `settings`, `lights` and `ground` replace `scene_lighting`
+  - `Material` describes a surface instead of matcaps. The features `material` and `screenshot` are gone, and `load_static_material` and `load_blendable_material` with them
+  - `Engine::headless` and `snap_image` replace `Framebuffer`, `render_frame_to` and `read_pixels_async`. `GpuRenderer`, `ShaderConfig` and `poll_device` are gone
+  - `Engine::draw_polyline` takes no width. `GizmoMesh` has only one kind of triangles
 - The demos of `render`, `physics`, `kinematics` and `geometry` have no panels inside of the picture any more. The web pages have bars with icons in HTML, and the windows have keys
   - **BREAKING**: `render` has `press_key`, `add_shape` and `FrameClock` instead of `build_scene_panel`, `build_material_panel`, `build_stats_panel`, `apply_scene_action` and `SceneAction`
 - **BREAKING**: `physics::CutVertex` has `parts`, up to four old vertices with their shares, instead of `ends` and `share`, because the end of a partial cut can lie inside of a tetrahedron.
@@ -50,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `algorithms::rendering::lettering`: letters made of pen strokes, and an atlas with distances that keeps them sharp at every size
 - `algorithms::structures::compression::deflate`: the packing of PNG and ZIP files, in both directions
 - `parse::image::ImageData::to_png`
+- `parse::image::parse_jpeg_with_range`: a photo with real brightness from two JPEG files
+- `algorithms::rendering::sky` and `tone`: skies from Radiance `.hdr` files or from a program, their light as spherical harmonics, their sun, and curves from light to screen
+- `render`: the shapes `Torus`, `RoundedCube`, `Vase` and `Pawn`, round shapes with smooth light, and an example that writes a picture without a window
+- The 3D pages show the scene in real places (hills, Venice, a photo studio) or in your own `.hdr` file, with exposure, tone curves and Phong highlights
 - The 3D pages can show corners and directions of the shapes, the limits of the joints, and targets that move on their own
 - `render::backend::bytes`: views of numbers as bytes for the graphics card, without a library
 - New Python module `dimension` with the functions of `algorithms` and `mathlib` (`just build-python`)

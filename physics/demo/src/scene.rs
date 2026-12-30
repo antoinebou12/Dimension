@@ -4,6 +4,7 @@ use mathlib::Quat4f;
 use physics::{CollisionShape, PhysicsWorld, RigidBody, SoftSolverKind, SolverKind};
 use render::demo::SHAPE_COLORS;
 use render::scene::{EntityId, Primitive, Primitive3D, Transform, World};
+use render::{Engine, Ground};
 
 /// Half of the inner size of the basin. Its walls end above the drop height.
 const BASIN: [f32; 3] = [1.5, 2.0, 1.5];
@@ -17,7 +18,6 @@ const JELLY_SPACING: f32 = 0.12;
 const WATER_COUNT: [usize; 3] = [7, 6, 7];
 const WATER_SPACING: f32 = 0.11;
 
-const GROUND_COLOR: [f32; 4] = [0.45, 0.48, 0.52, 1.0];
 const RIM_COLOR: [f32; 4] = [0.2, 0.22, 0.25, 1.0];
 const JELLY_COLOR: [f32; 4] = SHAPE_COLORS[3];
 const WATER_COLOR: [f32; 4] = SHAPE_COLORS[0];
@@ -50,8 +50,10 @@ pub enum Action {
     Reset,
 }
 
-/// Shows the whole basin, from the front and a bit above.
-pub fn look_at_scene(camera: &mut render::backend::Camera) {
+/// Puts the basin on a stone floor and shows all of it, from the front and a bit above.
+pub fn set_stage(engine: &mut Engine) {
+    engine.ground = Some(Ground::new(0.0, 3.4, "Cobblestones"));
+    let camera = engine.camera_mut();
     camera.set_orbit(0.5, 0.42, 5.2, [0.0, 0.45, 0.0]);
 }
 
@@ -63,7 +65,7 @@ pub struct PhysicsScene {
     bodies: Vec<Option<EntityId>>,
     /// Entity of each particle.
     particles: Vec<EntityId>,
-    /// Floor and rim.
+    /// The rim of the basin.
     basin: Vec<EntityId>,
     spawned: u32,
 }
@@ -100,16 +102,6 @@ impl PhysicsScene {
             world.set_color(entity, color);
             self.basin.push(entity);
         };
-        show(
-            Primitive3D::Quad,
-            Transform {
-                position: [0.0; 3],
-                rotation: [-std::f32::consts::FRAC_PI_2, 0.0, 0.0],
-                rotation_quat: None,
-                scale: [4.0 * x; 3],
-            },
-            GROUND_COLOR,
-        );
         // A low rim shows where the walls are without hiding what is inside.
         const RIM: f32 = 0.03;
         for (position, half_size) in [

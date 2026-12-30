@@ -16,6 +16,14 @@
   <p class="subtitle">A cube, a ball and a pyramid. <a href="../index.html#scenes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
+    <div class="toolbar">
+      <div class="tools end" data-places="../render/photos/" role="group" aria-label="Place around the scene">
+        <button type="button" value="hills" data-tool="hills">Hills at noon</button>
+        <button type="button" value="venice" data-tool="sunset">Venice in the evening</button>
+        <button type="button" value="studio" data-tool="lamp">Photo studio</button>
+        <button type="button" value="own" data-tool="folder">Your own 360° photo (.hdr)</button>
+      </div>
+    </div>
     <canvas id="canvas" class="stage" width="800" height="600" aria-label="3D view of three meshes"></canvas>
     <div id="error" class="failure" role="alert">
       <strong>This demo could not start.</strong> It needs WebGPU, which current versions of Chrome, Edge and Safari have. <span id="error-message"></span>

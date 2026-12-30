@@ -1,6 +1,6 @@
 //! WASM platform: canvas, requestAnimationFrame, geometry scene, orbit + zoom.
 
-use crate::scene::{build_geometry_scene, look_at_scene};
+use crate::scene::{build_geometry_scene, set_stage};
 use render::Engine;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -68,7 +68,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
-                look_at_scene(eng.camera_mut());
+                set_stage(&mut eng);
                 build_geometry_scene(eng.world_mut());
                 *engine_clone.borrow_mut() = Some(eng);
                 setup_listeners(&engine_clone, &orbit_clone, &canvas);

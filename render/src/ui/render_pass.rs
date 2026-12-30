@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use crate::backend::bytes::cast_slice;
-use crate::backend::{ShaderConfig, Vertex};
+use crate::backend::Vertex;
 use crate::error::RenderError;
 use crate::ui::layout::Rect;
 use crate::ui::mesh::Mesh;
@@ -57,17 +57,8 @@ impl UiRenderPass {
         format: wgpu::TextureFormat,
         width: f32,
         height: f32,
-        shader_config: Option<&ShaderConfig>,
     ) -> Result<Self, RenderError> {
-        let shader = if shader_config.and_then(|c| c.ui_wgsl.as_ref()).is_some() {
-            let wgsl = shader_config.unwrap().ui_wgsl();
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("ui_shader"),
-                source: wgpu::ShaderSource::Wgsl(wgsl.into()),
-            })
-        } else {
-            device.create_shader_module(wgpu::include_wgsl!("../../shaders/ui.wgsl"))
-        };
+        let shader = device.create_shader_module(wgpu::include_wgsl!("../../shaders/ui.wgsl"));
 
         let ortho = ui_ortho_matrix(width, height);
         let ortho_arr = matrix4f_to_array(&ortho);

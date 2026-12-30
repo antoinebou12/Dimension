@@ -28,6 +28,9 @@ use mathlib::Quat4f;
 use render::demo::SHAPE_COLORS;
 use render::scene::{CurvePoint, EntityId, Primitive, Primitive3D, Transform, World};
 
+/// Lines are thin, so the links are this many times thicker.
+const LINK_SCALE: f32 = 2.6;
+const METAL_COLOR: [f32; 4] = [0.62, 0.65, 0.7, 1.0];
 const LINK_LENGTH: f32 = 0.5;
 const JOINT_SCALE: f32 = 0.12;
 const TARGET_SCALE: f32 = 0.10;
@@ -363,7 +366,8 @@ pub fn build_chain(
                 scale: [JOINT_SCALE, JOINT_SCALE, JOINT_SCALE],
             },
         );
-        world.set_color(e, color);
+        world.set_color(e, METAL_COLOR);
+        set_material(world, e, "Metal");
         joint_entities.push(e);
     }
 
@@ -381,10 +385,11 @@ pub fn build_chain(
                 position: [0.0, 0.0, 0.0],
                 rotation: [0.0, 0.0, 0.0],
                 rotation_quat: None,
-                scale: [LINK_LENGTH, 1.0, 1.0],
+                scale: [LINK_LENGTH, LINK_SCALE, LINK_SCALE],
             },
         );
         world.set_color(e, color);
+        set_material(world, e, "Plastic");
         link_entities.push(e);
     }
 
@@ -435,9 +440,32 @@ pub fn build_chain(
     }
 }
 
-/// Shows both arms, from the front and a bit above.
-pub fn look_at_scene(camera: &mut render::backend::Camera) {
-    camera.set_orbit(0.3, 0.35, 3.0, [0.55, 0.05, 0.0]);
+/// Height of the floor. The arms stand on pillars, so that they can also reach down.
+const FLOOR: f32 = -0.6;
+
+/// Puts both arms on pillars and shows them, from the front and a bit above.
+pub fn set_stage(engine: &mut render::Engine) {
+    engine.ground = Some(render::Ground::new(FLOOR, 2.4, "Cobblestones"));
+    let camera = engine.camera_mut();
+    camera.set_orbit(0.3, 0.3, 2.9, [0.4, 0.0, 0.0]);
+}
+
+/// A pillar from the floor to the first joint of an arm.
+fn add_pillar(world: &mut World, [x, y, z]: [f32; 3]) {
+    let entity = world.spawn(world.root_entity());
+    let mut transform = Transform::with_position(x, 0.5 * (y + FLOOR), z);
+    transform.rotation[0] = -std::f32::consts::FRAC_PI_2;
+    transform.scale = [2.0 * JOINT_SCALE, 2.0 * JOINT_SCALE, y - FLOOR];
+    world.set_primitive(entity, Primitive::ThreeD(Primitive3D::Cylinder));
+    world.set_transform(entity, transform);
+    world.set_color(entity, METAL_COLOR);
+    set_material(world, entity, "Metal");
+}
+
+fn set_material(world: &mut World, entity: EntityId, name: &str) {
+    if let Some(node) = world.get_mut(entity) {
+        node.material = Some(name.to_owned());
+    }
 }
 
 /// Builds the dual-chain kinematics scene. Both chains use the same arm preset (MixedArm) and
@@ -460,6 +488,9 @@ pub fn build_kinematics_scene(world: &mut World) -> KinematicsScene {
         SHAPE_COLORS[3],
         IkSolverType::Jacobian,
     );
+    for chain in [&chain_a, &chain_b] {
+        add_pillar(world, chain.root_offset);
+    }
     crate::wasm_debug::log_always(
         "[kinematics] dual-chain init: same preset MixedArm, A=FABRIK @ -0.8, B=Jacobian @ 0.8",
     );
@@ -503,7 +534,8 @@ pub fn build_chain_from_armature(
                 scale: [JOINT_SCALE, JOINT_SCALE, JOINT_SCALE],
             },
         );
-        world.set_color(e, color);
+        world.set_color(e, METAL_COLOR);
+        set_material(world, e, "Metal");
         joint_entities.push(e);
     }
     let link_primitive = Primitive::ThreeD(Primitive3D::LineSegment {
@@ -520,10 +552,11 @@ pub fn build_chain_from_armature(
                 position: [0.0, 0.0, 0.0],
                 rotation: [0.0, 0.0, 0.0],
                 rotation_quat: None,
-                scale: [LINK_LENGTH, 1.0, 1.0],
+                scale: [LINK_LENGTH, LINK_SCALE, LINK_SCALE],
             },
         );
         world.set_color(e, color);
+        set_material(world, e, "Plastic");
         link_entities.push(e);
     }
     let target_entity = world.spawn(root_ent);
@@ -682,7 +715,7 @@ fn sync_chain_to_world(chain: &mut ChainState, world: &mut World, show_cones: bo
                 ];
                 if let Some(data) = world.get_mut(ent_id) {
                     data.transform = Transform::from_position_quat(pos, q);
-                    data.transform.scale = [len, 1.0, 1.0];
+                    data.transform.scale = [len, LINK_SCALE, LINK_SCALE];
                 }
             }
         }

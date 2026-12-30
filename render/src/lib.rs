@@ -10,6 +10,9 @@
 //! See the repository **docs/render.md** for architecture, main types, and conventions.
 
 mod error;
+#[cfg(target_arch = "wasm32")]
+mod page;
+mod painter;
 
 pub mod backend;
 pub mod cull;
@@ -19,21 +22,21 @@ pub mod gizmo;
 pub mod grid;
 pub mod material;
 pub mod pick;
+pub mod places;
 pub mod platform;
 pub mod scene;
 pub mod serialization;
+pub mod shapes;
 pub mod slice_plane;
 pub mod spatial;
+pub mod studio;
 pub mod ui;
 pub mod view_mode;
 
-pub use backend::{
-    Camera, Camera3d, Framebuffer, GizmoVertex, GpuRenderer, Projection, ReadbackGuard,
-    ReadbackLayout, RenderTarget, ShaderConfig, ShaderSources, Vertex,
-};
-pub use engine::{Engine, FrameStats, SceneLighting};
+pub use backend::{Camera, Camera3d, Projection, Vertex};
+pub use engine::{Engine, FrameStats, Ground};
 pub use error::RenderError;
-pub use material::{Material, MaterialKind, MaterialRegistry, MaterialViews};
+pub use material::{Material, MaterialRegistry};
 #[cfg(not(target_arch = "wasm32"))]
 pub use mathlib::executor::block_on;
 pub use platform::RunDemo;
@@ -46,7 +49,7 @@ pub use gizmo::{
     gizmo_mesh, pick_gizmo_handle, GizmoAxis, GizmoMesh, GizmoMode, GIZMO_DEFAULT_SIZE,
     GIZMO_X_COLOR, GIZMO_Y_COLOR, GIZMO_Z_COLOR,
 };
-pub use grid::{build_grid_cube_instances, unit_cube_mesh, GridCubeDescriptor};
+pub use grid::GridCubeDescriptor;
 pub use pick::pick_entity;
 pub use platform::input_constants;
 #[cfg(all(not(target_arch = "wasm32"), feature = "sdl3"))]

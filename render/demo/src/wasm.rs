@@ -146,7 +146,6 @@ pub fn run(demo: RunDemo) -> Result<(), Box<dyn std::error::Error + Send + Sync>
                     "render-demo: engine ready, viewport width {}",
                     eng.viewport_width()
                 ));
-                eng.scene_lighting.ambient_intensity = 0.6;
                 let aabb2d_ids = build_demo_scene(&mut eng, demo_clone);
                 if let Some(ids) = aabb2d_ids {
                     AABB2D_IDS.set(Some(ids));
@@ -603,7 +602,6 @@ fn schedule_frame(
                 };
                 timing.0 = Some(t1);
                 timing.1 = FPS_EMA_ALPHA * timing.1 + (1.0 - FPS_EMA_ALPHA) * fps;
-                eng.poll_device();
                 eng.set_last_frame_stats(FrameStats {
                     fps: timing.1,
                     cpu_time_ms,
@@ -812,11 +810,14 @@ pub fn set_gizmo_mode(mode: &str) {
     }
 }
 
-/// How the shapes are drawn: "solid", "points" (their corners) or "normals" (colors for the directions).
+/// How the shapes are drawn: "solid", "triangles", "points" (their corners), "normals" (colors for
+/// the directions) or "phong" (the older light model).
 pub fn set_view_mode(mode: &str) {
     PENDING_VIEW_MODE.set(Some(match mode {
+        "triangles" => ViewMode::Wireframe,
         "points" => ViewMode::VertexPoints,
         "normals" => ViewMode::Normals,
+        "phong" => ViewMode::Phong,
         _ => ViewMode::Solid,
     }));
 }

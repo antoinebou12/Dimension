@@ -46,7 +46,7 @@ pub enum Primitive3D {
     Triangle,
     /// Unit cube centered at origin.
     Cube,
-    /// Regular tetrahedron.
+    /// Regular tetrahedron that stands on a face, with edges of the length 1.
     Tetrahedron,
     /// Cylinder along z; resolution from mesh constants.
     Cylinder,
@@ -56,6 +56,14 @@ pub enum Primitive3D {
     Cone,
     /// Capsule along z (cylinder with hemispherical caps); resolution from mesh constants.
     Capsule,
+    /// Ring around y.
+    Torus,
+    /// Unit cube with round edges.
+    RoundedCube,
+    /// Hollow vase, as high as the unit cube.
+    Vase,
+    /// Chess pawn, as high as the unit cube.
+    Pawn,
     /// Line segment between two points (drawn as line list).
     LineSegment {
         /// Start point.

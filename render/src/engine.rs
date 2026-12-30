@@ -1,24 +1,23 @@
-//! Engine: window/canvas, wgpu, world, camera, optional UI layer.
+//! Engine: a window or canvas, worlds, a camera and the renderer.
 
-use crate::backend::{Camera, Framebuffer, GpuRenderer, ReadbackGuard, RenderTarget};
+use algorithms::rendering::sky::Sky;
+use mathlib::math3d::matrix4f_inverse;
+
+use crate::backend::Camera;
 use crate::error::RenderError;
 use crate::gizmo::{GizmoAxis, GizmoMode};
 use crate::grid::GridCubeDescriptor;
-use crate::material::MaterialRegistry;
+use crate::material::{builtin_materials, MaterialRegistry};
+use crate::painter::{Painter, Stage};
 use crate::pick::screen_ray_to_world;
 use crate::scene::{EntityId, World};
 use crate::slice_plane::SlicePlane;
+use crate::studio::{Light, LightKind, StudioRenderer, ViewSettings, PICTURE};
 use crate::ui::UiLayer;
 use crate::view_mode::ViewMode;
-use mathlib::math3d::matrix4f_inverse;
-use wgpu::Backends;
-use wgpu::InstanceDescriptor;
-use wgpu::PollType;
-use wgpu::RequestAdapterOptions;
 
 #[cfg(target_arch = "wasm32")]
-use web_sys::HtmlCanvasElement;
-
+use {crate::studio::BackendKind, web_sys::HtmlCanvasElement};
 #[cfg(not(target_arch = "wasm32"))]
 use {std::sync::Arc, winit::window::Window};
 
@@ -165,26 +164,28 @@ fn apply_gizmo_rotate_delta_from_start(
     }
 }
 
-/// Scene lighting parameters (ambient intensity, directional lights).
-#[derive(Clone, Debug)]
-pub struct SceneLighting {
-    /// Ambient intensity in [0, 1]. Default 0.45.
-    pub ambient_intensity: f32,
-    /// Direction toward the main directional light in view space (normalized). Default top-right-front.
-    pub light_direction: [f32; 3],
-    /// Directional light strength (0 = no diffuse). Default 1.0.
-    pub lighting_strength: f32,
-    /// Optional second light: [x, y, z] direction in view space (normalized), w = strength. None = single light.
-    pub second_light: Option<[f32; 4]>,
+/// A round floor below the scene.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ground {
+    /// Height of its upper side.
+    pub height: f32,
+    /// Radius in units of the world.
+    pub radius: f32,
+    /// Name of a material in [`Engine::materials`].
+    pub material: String,
+    /// Linear color, for materials that take one.
+    pub color: [f32; 4],
 }
 
-impl Default for SceneLighting {
-    fn default() -> Self {
+impl Ground {
+    /// A floor of a material.
+    #[must_use]
+    pub fn new(height: f32, radius: f32, material: &str) -> Self {
         Self {
-            ambient_intensity: 0.45,
-            light_direction: [0.577_350_27_f32; 3], // 1/sqrt(3) each axis
-            lighting_strength: 1.0,
-            second_light: None,
+            height,
+            radius,
+            material: material.to_owned(),
+            color: [0.35, 0.35, 0.37, 1.0],
         }
     }
 }
@@ -211,78 +212,33 @@ fn element_count(world: &World) -> usize {
         .count()
 }
 
-/// Shared wgpu init: request device, build config, configure surface.
-async fn wgpu_init(
-    surface: &wgpu::Surface<'_>,
-    adapter: &wgpu::Adapter,
-    width: u32,
-    height: u32,
-) -> Result<(wgpu::Device, wgpu::Queue, wgpu::SurfaceConfiguration), RenderError> {
-    // Disable on WASM: timestamp readback uses map_async and double-buffered staging; callbacks
-    // are deferred on WASM so buffers can be reused before unmapped, causing "Buffer is already mapped".
-    let timestamp_query = adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY)
-        && !cfg!(target_arch = "wasm32");
-    let required_features = if timestamp_query {
-        wgpu::Features::TIMESTAMP_QUERY
-    } else {
-        wgpu::Features::empty()
-    };
-    let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor {
-            label: None,
-            required_features,
-            required_limits: wgpu::Limits::default(),
-            memory_hints: wgpu::MemoryHints::Performance,
-            experimental_features: wgpu::ExperimentalFeatures::disabled(),
-            trace: wgpu::Trace::default(),
-        })
-        .await
-        .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
+/// Number of the sun in [`Engine::lights`] that belongs to the sky.
+const SUN: u32 = u32::MAX;
 
-    let caps = surface.get_capabilities(adapter);
-    // The shaders convert their colors for the screen. An sRGB surface would do it a second time.
-    let format = caps
-        .formats
-        .iter()
-        .find(|f: &&wgpu::TextureFormat| !f.is_srgb())
-        .copied()
-        .unwrap_or(caps.formats[0]);
-
-    let present_mode = caps
-        .present_modes
-        .iter()
-        .find(|m| matches!(m, wgpu::PresentMode::Mailbox))
-        .copied()
-        .unwrap_or(caps.present_modes[0]);
-
-    // On a web page, the background of the page shows through the canvas. All browsers can do that,
-    // but wgpu does not list it in `caps`.
-    let alpha_mode = if adapter.get_info().backend == wgpu::Backend::BrowserWebGpu {
-        wgpu::CompositeAlphaMode::PreMultiplied
-    } else {
-        caps.alpha_modes[0]
-    };
-
-    let config = wgpu::SurfaceConfiguration {
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        format,
-        width,
-        height,
-        present_mode,
-        alpha_mode,
-        view_formats: vec![],
-        desired_maximum_frame_latency: 2,
-    };
-
-    surface.configure(&device, &config);
-
-    Ok((device, queue, config))
+/// Direction and light of the part of a sky that differs from its opposite side. The second band of
+/// the spherical harmonics holds exactly that.
+fn brightest_side(sky: &Sky) -> ([f32; 3], [f32; 3]) {
+    let harmonics = sky.smaller(8).harmonics();
+    let sides = [harmonics[3], harmonics[1], harmonics[2]];
+    let direction = sides.map(|[r, g, b]| 0.2126 * r + 0.7152 * g + 0.0722 * b);
+    let size = direction.iter().map(|v| v * v).sum::<f32>().sqrt();
+    let direction = direction.map(|v| v / size.max(1e-9));
+    // Basis function times the cosine lobe: 0.4886 · 2π/3.
+    let light = std::array::from_fn(|c| {
+        let along: f32 = (0..3).map(|k| sides[k][c] * direction[k]).sum();
+        1.0233 * along.max(0.0)
+    });
+    (direction, light)
 }
 
-/// Engine: holds window/canvas, wgpu state, worlds, active world, camera, optional UI layer.
+/// Holds the worlds, the camera and the renderer with its window or canvas.
 pub struct Engine {
-    surface: wgpu::Surface<'static>,
-    renderer: GpuRenderer,
+    renderer: StudioRenderer,
+    painter: Painter,
+    size: [u32; 2],
+    has_sky: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    place: usize,
     /// Scene worlds; at least one. [`Self::active_world`] indexes the one used for rendering.
     worlds: Vec<World>,
     /// Index into [`Self::worlds`] for the current scene.
@@ -290,10 +246,9 @@ pub struct Engine {
     /// Entity selected in the scene UI (e.g. for primitive selector).
     selected_entity: Option<EntityId>,
     camera: Camera,
-    config: wgpu::SurfaceConfiguration,
     /// Optional UI layer (windows, buttons, sliders, checkboxes); rendered after the scene.
     pub ui: Option<UiLayer>,
-    /// How scene geometry is drawn (solid, wireframe, vertex points, color map).
+    /// How scene geometry is drawn.
     view_mode: ViewMode,
     /// Gizmo mode when an entity is selected (translate, rotate, scale).
     gizmo_mode: GizmoMode,
@@ -301,24 +256,26 @@ pub struct Engine {
     gizmo_hidden: bool,
     /// Active gizmo drag state (axis, start screen, start world position, axis direction).
     gizmo_drag: Option<GizmoDragState>,
-    /// Optional slice plane overlay (checker quad with lighting).
+    /// Optional slice plane overlay (see-through checkerboard).
     slice_plane: Option<SlicePlane>,
-    /// Optional grid cube overlay (instanced cells).
+    /// Optional grid cube overlay.
     grid_overlay: Option<GridCubeDescriptor>,
-    /// Batched 3D points to draw this frame (position, color, size). Cleared after each render.
+    /// Points to draw in this frame (position, color, size).
     points: Vec<([f32; 3], [f32; 4], f32)>,
-    /// Batched polylines to draw this frame (vertices, color, width). Cleared after each render.
-    polylines: Vec<(Vec<[f32; 3]>, [f32; 4], f32)>,
-    /// Scene lighting (ambient and directional light).
-    pub scene_lighting: SceneLighting,
+    /// Lines to draw in this frame (vertices, color).
+    polylines: Vec<(Vec<[f32; 3]>, [f32; 4])>,
+    /// Shading, exposure, tone curve, background and effects.
+    pub settings: ViewSettings,
+    /// Lamps next to the light of the sky.
+    pub lights: Vec<Light>,
+    /// The floor, if there is one.
+    pub ground: Option<Ground>,
+    /// Materials that entities can name.
+    pub materials: MaterialRegistry,
     /// Last frame stats (FPS, CPU/GPU time, element count); set by platform after each frame.
     last_frame_stats: Option<FrameStats>,
-    /// Material registry (static and blendable matcaps).
-    pub materials: MaterialRegistry,
-    #[cfg(target_arch = "wasm32")]
-    _canvas: HtmlCanvasElement,
-    #[cfg(not(target_arch = "wasm32"))]
-    _window: Option<Arc<Window>>,
+    last_gpu_time_ms: Option<f32>,
+    /// Dropped after the renderer, which draws into it.
     #[cfg(all(not(target_arch = "wasm32"), feature = "sdl3"))]
     _sdl_window: Option<sdl3::video::Window>,
 }
@@ -331,73 +288,10 @@ impl Engine {
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn new(window: Arc<Window>) -> Result<Self, RenderError> {
         let size = window.inner_size();
-        let instance = wgpu::Instance::new(&InstanceDescriptor {
-            backends: Backends::PRIMARY,
-            ..Default::default()
-        });
-
-        let surface = instance
-            .create_surface(Arc::clone(&window))
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
-
-        let adapter = instance
-            .request_adapter(&RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::default(),
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-            })
-            .await
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
-
-        let (device, queue, config) =
-            wgpu_init(&surface, &adapter, size.width, size.height).await?;
-
-        let renderer = GpuRenderer::new(device, queue, config.clone(), None)?;
-        let camera = Camera::new_perspective(
-            size.width as f32,
-            size.height as f32,
-            std::f32::consts::FRAC_PI_4,
-        );
-
-        // mut needed when feature "material" is enabled
-        #[allow(unused_mut)]
-        let mut engine = Self {
-            surface,
-            renderer,
-            worlds: vec![World::new()],
-            active_world: 0,
-            selected_entity: None,
-            camera,
-            config,
-            ui: None,
-            view_mode: ViewMode::default(),
-            gizmo_mode: GizmoMode::default(),
-            gizmo_hidden: false,
-            gizmo_drag: None,
-            slice_plane: None,
-            grid_overlay: None,
-            points: Vec::new(),
-            polylines: Vec::new(),
-            scene_lighting: SceneLighting::default(),
-            last_frame_stats: None,
-            materials: MaterialRegistry::new(),
-            _window: Some(window),
-            #[cfg(feature = "sdl3")]
-            _sdl_window: None,
-        };
-        #[cfg(feature = "material")]
-        crate::material::register_builtin_flat(
-            engine.renderer.device(),
-            engine.renderer.queue(),
-            &mut engine.materials,
-        );
-        #[cfg(feature = "material")]
-        crate::material::register_builtin_procedural(
-            engine.renderer.device(),
-            engine.renderer.queue(),
-            &mut engine.materials,
-        );
-        Ok(engine)
+        let ratio = window.scale_factor() as f32;
+        let mut renderer = StudioRenderer::for_window(window, size.width, size.height).await?;
+        renderer.set_pixel_ratio(ratio);
+        Ok(Self::with_renderer(renderer, size.width, size.height))
     }
 
     /// Create engine from SDL3 window (native only, requires sdl3 feature).
@@ -407,68 +301,25 @@ impl Engine {
     #[cfg(all(not(target_arch = "wasm32"), feature = "sdl3"))]
     pub async fn new_sdl3(window: sdl3::video::Window) -> Result<Self, RenderError> {
         let (width, height) = window.size_in_pixels();
-        let instance = wgpu::Instance::new(&InstanceDescriptor {
-            backends: Backends::PRIMARY,
-            ..Default::default()
-        });
-
-        let raw = unsafe { wgpu::SurfaceTargetUnsafe::from_window(&window) }
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
-        let surface = unsafe { instance.create_surface_unsafe(raw) }
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
-
-        let adapter = instance
-            .request_adapter(&RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::default(),
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-            })
-            .await
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
-
-        let (device, queue, config) = wgpu_init(&surface, &adapter, width, height).await?;
-
-        let renderer = GpuRenderer::new(device, queue, config.clone(), None)?;
-        let camera =
-            Camera::new_perspective(width as f32, height as f32, std::f32::consts::FRAC_PI_4);
-
-        #[allow(unused_mut)]
-        let mut engine = Self {
-            surface,
-            renderer,
-            worlds: vec![World::new()],
-            active_world: 0,
-            selected_entity: None,
-            camera,
-            config,
-            ui: None,
-            view_mode: ViewMode::default(),
-            gizmo_mode: GizmoMode::default(),
-            gizmo_hidden: false,
-            gizmo_drag: None,
-            slice_plane: None,
-            grid_overlay: None,
-            points: Vec::new(),
-            polylines: Vec::new(),
-            scene_lighting: SceneLighting::default(),
-            last_frame_stats: None,
-            materials: MaterialRegistry::new(),
-            _window: None,
-            _sdl_window: Some(window),
+        // SAFETY: The engine keeps the window, and drops it after the renderer.
+        let renderer = unsafe {
+            let raw = wgpu::SurfaceTargetUnsafe::from_window(&window)
+                .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
+            StudioRenderer::for_raw_window(raw, width, height).await?
         };
-        #[cfg(feature = "material")]
-        crate::material::register_builtin_flat(
-            engine.renderer.device(),
-            engine.renderer.queue(),
-            &mut engine.materials,
-        );
-        #[cfg(feature = "material")]
-        crate::material::register_builtin_procedural(
-            engine.renderer.device(),
-            engine.renderer.queue(),
-            &mut engine.materials,
-        );
+        let mut engine = Self::with_renderer(renderer, width, height);
+        engine._sdl_window = Some(window);
         Ok(engine)
+    }
+
+    /// Create engine without a window, for tests and for pictures (native only).
+    ///
+    /// # Errors
+    /// Returns error if there is no graphics card.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn headless(width: u32, height: u32) -> Result<Self, RenderError> {
+        let renderer = StudioRenderer::headless(width, height).await?;
+        Ok(Self::with_renderer(renderer, width, height))
     }
 
     /// Create engine from canvas (WASM only).
@@ -481,43 +332,50 @@ impl Engine {
         let height = canvas.height();
         if width == 0 || height == 0 {
             return Err(RenderError::WgpuInit(format!(
-                "Canvas has zero dimensions ({}x{}). Ensure the canvas has explicit width/height or is visible.",
-                width, height
+                "Canvas has zero dimensions ({width}x{height}). Ensure the canvas has explicit width/height or is visible."
             )));
         }
-        let instance = wgpu::Instance::new(&InstanceDescriptor {
-            backends: Backends::BROWSER_WEBGPU,
-            ..Default::default()
-        });
+        let ratio = width as f32 / canvas.client_width().max(1) as f32;
+        let mut renderer = StudioRenderer::for_canvas(canvas, BackendKind::Auto).await?;
+        renderer.set_pixel_ratio(ratio);
+        Ok(Self::with_renderer(renderer, width, height))
+    }
 
-        let surface = instance
-            .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
+    /// Puts the scene into one of the photographed [`PLACES`](crate::places::PLACES).
+    ///
+    /// # Errors
+    /// Returns error if there is no place with this name.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_place(&mut self, name: &str) -> Result<(), RenderError> {
+        self.set_sky(&crate::places::place(name)?);
+        let places = crate::places::PLACES.iter();
+        self.place = places.take_while(|place| **place != name).count();
+        Ok(())
+    }
 
-        let adapter = instance
-            .request_adapter(&RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::default(),
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-            })
-            .await
-            .map_err(|e| RenderError::WgpuInit(e.to_string()))?;
+    /// The next of the [`PLACES`](crate::places::PLACES), in a circle.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn next_place(&mut self) {
+        let places = crate::places::PLACES;
+        let _ = self.set_place(places[(self.place + 1) % places.len()]);
+    }
 
-        let (device, queue, config) = wgpu_init(&surface, &adapter, width, height).await?;
-
-        let renderer = GpuRenderer::new(device, queue, config.clone(), None)?;
-        let camera =
-            Camera::new_perspective(width as f32, height as f32, std::f32::consts::FRAC_PI_4);
-
-        #[allow(unused_mut)]
-        let mut engine = Self {
-            surface,
+    fn with_renderer(renderer: StudioRenderer, width: u32, height: u32) -> Self {
+        Self {
             renderer,
+            painter: Painter::default(),
+            size: [width, height],
+            has_sky: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            place: 0,
             worlds: vec![World::new()],
             active_world: 0,
             selected_entity: None,
-            camera,
-            config,
+            camera: Camera::new_perspective(
+                width as f32,
+                height as f32,
+                std::f32::consts::FRAC_PI_4,
+            ),
             ui: None,
             view_mode: ViewMode::default(),
             gizmo_mode: GizmoMode::default(),
@@ -527,24 +385,60 @@ impl Engine {
             grid_overlay: None,
             points: Vec::new(),
             polylines: Vec::new(),
-            scene_lighting: SceneLighting::default(),
+            settings: ViewSettings {
+                background_blur: 0.0,
+                grid: false,
+                // The borders of the relief are inside of triangles, where MSAA does not help.
+                fxaa: true,
+                ..ViewSettings::default()
+            },
+            lights: Vec::new(),
+            ground: None,
+            materials: builtin_materials(),
             last_frame_stats: None,
-            materials: MaterialRegistry::new(),
-            _canvas: canvas,
+            last_gpu_time_ms: None,
+            #[cfg(all(not(target_arch = "wasm32"), feature = "sdl3"))]
+            _sdl_window: None,
+        }
+    }
+
+    /// The renderer below, for example to read a picture back on a web page.
+    pub fn renderer_mut(&mut self) -> &mut StudioRenderer {
+        &mut self.renderer
+    }
+
+    /// Sets the background, which also gives the light and the reflections. A sun in it becomes a
+    /// lamp with shadows in [`Self::lights`]. Under a cloudy sky, a weaker lamp shines from the
+    /// brightest side. Without a call, there is a painted photo studio.
+    pub fn set_sky(&mut self, sky: &Sky) {
+        /// A lower sun would throw shadows without an end.
+        const LOWEST: f32 = 0.35;
+        self.has_sky = true;
+        self.lights.retain(|light| light.id != SUN);
+        let mut upload = |sky: &Sky| {
+            self.renderer
+                .set_sky(sky.width as u32, sky.height as u32, &sky.rgb);
         };
-        #[cfg(feature = "material")]
-        crate::material::register_builtin_flat(
-            engine.renderer.device(),
-            engine.renderer.queue(),
-            &mut engine.materials,
-        );
-        #[cfg(feature = "material")]
-        crate::material::register_builtin_procedural(
-            engine.renderer.device(),
-            engine.renderer.queue(),
-            &mut engine.materials,
-        );
-        Ok(engine)
+        let sun = sky.brightest();
+        if sun.is_some() {
+            upload(&sky.without_sun());
+        } else {
+            upload(sky);
+        }
+        let ([x, y, z], light) = sun.unwrap_or_else(|| brightest_side(sky));
+        let height = y.max(LOWEST);
+        let flat = ((1.0 - height * height) / (x * x + z * z).max(1e-9)).sqrt();
+        let intensity = light.into_iter().fold(1e-6, f32::max);
+        self.lights.push(Light {
+            id: SUN,
+            kind: LightKind::Sun,
+            position: [0.0; 3],
+            direction: [-x * flat, -height, -z * flat],
+            color: light.map(|v| v / intensity),
+            intensity,
+            range: 0.0,
+            casts_shadow: true,
+        });
     }
 
     /// Enable the UI layer (semi-transparent windows, buttons, sliders, checkboxes). Call after construction.
@@ -552,12 +446,11 @@ impl Engine {
     /// # Errors
     /// Returns error if UI pipeline creation fails.
     pub fn enable_ui(&mut self) -> Result<(), RenderError> {
-        let width = self.config.width as f32;
-        let height = self.config.height as f32;
+        let [width, height] = self.size.map(|side| side as f32);
         let layer = UiLayer::new(
             self.renderer.device(),
             self.renderer.queue(),
-            self.config.format,
+            PICTURE,
             width,
             height,
         )?;
@@ -568,9 +461,7 @@ impl Engine {
     /// Resize viewport.
     pub fn resize(&mut self, width: u32, height: u32) {
         if width > 0 && height > 0 {
-            self.config.width = width;
-            self.config.height = height;
-            self.surface.configure(self.renderer.device(), &self.config);
+            self.size = [width, height];
             self.renderer.resize(width, height);
             self.camera.resize(width, height);
             if let Some(ref mut ui) = self.ui {
@@ -582,7 +473,7 @@ impl Engine {
     /// Current viewport width in pixels (for UI layout, e.g. stats panel position).
     #[must_use]
     pub fn viewport_width(&self) -> u32 {
-        self.config.width
+        self.size[0]
     }
 
     /// Queue a 3D point to be drawn this frame. Cleared after [`Self::render_frame`].
@@ -590,140 +481,48 @@ impl Engine {
         self.points.push((position, color, size));
     }
 
-    /// Queue a polyline to be drawn this frame. Cleared after [`Self::render_frame`].
-    ///
-    /// Draws a thick line through the given `vertices` with the given `color` and `width`.
-    /// Requires at least two vertices; single-point or empty polylines are ignored.
-    pub fn draw_polyline(
-        &mut self,
-        vertices: impl Into<Vec<[f32; 3]>>,
-        color: [f32; 4],
-        width: f32,
-    ) {
-        let v = vertices.into();
-        if v.len() >= 2 && width > 0.0 {
-            self.polylines.push((v, color, width));
-        }
+    /// Queue a thin line through the `vertices` to be drawn this frame. Cleared after
+    /// [`Self::render_frame`].
+    pub fn draw_polyline(&mut self, vertices: impl Into<Vec<[f32; 3]>>, color: [f32; 4]) {
+        self.polylines.push((vertices.into(), color));
     }
 
-    /// Creates an offscreen framebuffer (FBO) for render-to-texture and readback.
-    ///
-    /// Uses the surface format. The FBO is fixed at creation; create a new one when you need a
-    /// different size (e.g. after window resize).
+    /// Render one frame (scene, then UI if enabled).
     ///
     /// # Errors
-    /// Returns error if width or height is zero or if texture creation fails.
-    pub fn create_framebuffer(&self, width: u32, height: u32) -> Result<Framebuffer, RenderError> {
-        self.renderer.create_framebuffer(width, height, None)
-    }
-
-    /// Renders one frame to an offscreen framebuffer (no present).
-    ///
-    /// Same scene, points overlay, and optional UI as [`Self::render_frame`], but the result
-    /// is written to `target` and nothing is presented to the surface. Uses the active world.
-    /// Use [`Self::read_pixels_async_from`] to read pixels from the framebuffer.
-    ///
-    /// # Errors
-    /// Returns error on render failure.
-    pub fn render_frame_to(&mut self, target: &Framebuffer) -> Result<(), RenderError> {
-        let world = &self.worlds[self.active_world];
-        let points = std::mem::take(&mut self.points);
-        let polylines = std::mem::take(&mut self.polylines);
-        let effective_selected = if self.gizmo_hidden {
-            None
-        } else {
-            self.selected_entity
-        };
-        self.renderer.render(
-            RenderTarget::Framebuffer(target),
-            world,
-            &self.materials,
-            &mut self.camera,
-            self.scene_lighting.ambient_intensity,
-            self.scene_lighting.light_direction,
-            self.scene_lighting.lighting_strength,
-            self.scene_lighting.second_light,
-            self.view_mode,
-            effective_selected,
-            self.gizmo_mode,
-            self.slice_plane.as_ref(),
-            self.grid_overlay.as_ref(),
-            &points,
-            &polylines,
-            self.ui.as_mut(),
-        )
-    }
-
-    /// Render one frame (scene, points overlay, then UI if enabled).
-    ///
-    /// # Errors
-    /// Returns error on render failure.
+    /// Returns error if the graphics device was lost.
     pub fn render_frame(&mut self) -> Result<(), RenderError> {
-        let world = &self.worlds[self.active_world];
-        let points = std::mem::take(&mut self.points);
-        let polylines = std::mem::take(&mut self.polylines);
-        let effective_selected = if self.gizmo_hidden {
-            None
-        } else {
-            self.selected_entity
+        #[cfg(target_arch = "wasm32")]
+        for change in crate::page::changes() {
+            change(self);
+        }
+        if !self.has_sky {
+            if let Some(sky) = Sky::preset("studio", 512) {
+                self.set_sky(&sky);
+            }
+        }
+        let stage = Stage {
+            world: &self.worlds[self.active_world],
+            camera: &self.camera,
+            materials: &self.materials,
+            settings: self.settings,
+            lights: &self.lights,
+            view_mode: self.view_mode,
+            selected: self.selected_entity,
+            handles: (!self.gizmo_hidden).then_some(self.gizmo_mode),
+            ground: self.ground.as_ref(),
+            slice_plane: self.slice_plane.as_ref(),
+            grid: self.grid_overlay.as_ref(),
+            points: &self.points,
+            polylines: &self.polylines,
         };
-        self.renderer.render(
-            RenderTarget::Surface(&self.surface),
-            world,
-            &self.materials,
-            &mut self.camera,
-            self.scene_lighting.ambient_intensity,
-            self.scene_lighting.light_direction,
-            self.scene_lighting.lighting_strength,
-            self.scene_lighting.second_light,
-            self.view_mode,
-            effective_selected,
-            self.gizmo_mode,
-            self.slice_plane.as_ref(),
-            self.grid_overlay.as_ref(),
-            &points,
-            &polylines,
-            self.ui.as_mut(),
-        )
-    }
-
-    /// Reads pixels asynchronously from the readback texture (last frame rendered to surface).
-    ///
-    /// On WASM, call [`Self::poll_device`] after each frame so the callback runs; do not block
-    /// the main thread.
-    ///
-    /// # Errors
-    /// Returns error if the readback texture is not available.
-    pub fn read_pixels_async(
-        &self,
-        x: usize,
-        y: usize,
-        width: usize,
-        height: usize,
-        callback: impl FnOnce(Result<(), RenderError>, Option<ReadbackGuard>) + Send + 'static,
-    ) -> Result<(), RenderError> {
-        self.renderer
-            .read_pixels_async(x, y, width, height, callback)
-    }
-
-    /// Reads pixels asynchronously from a framebuffer (e.g. after [`Self::render_frame_to`]).
-    ///
-    /// Use this to read back from an offscreen target without going through the surface readback
-    /// texture. On WASM, call [`Self::poll_device`] so the callback runs.
-    ///
-    /// # Errors
-    /// Returns error if the copy or map fails.
-    pub fn read_pixels_async_from(
-        &self,
-        framebuffer: &Framebuffer,
-        x: usize,
-        y: usize,
-        width: usize,
-        height: usize,
-        callback: impl FnOnce(Result<(), RenderError>, Option<ReadbackGuard>) + Send + 'static,
-    ) -> Result<(), RenderError> {
-        self.renderer
-            .read_pixels_async_from(framebuffer, x, y, width, height, callback)
+        let report = self
+            .painter
+            .paint(&mut self.renderer, &stage, self.ui.as_mut());
+        self.points.clear();
+        self.polylines.clear();
+        self.last_gpu_time_ms = report?.gpu_ms;
+        Ok(())
     }
 
     /// Set last frame stats. Call from platform after each frame with FPS and CPU time;
@@ -742,7 +541,7 @@ impl Engine {
     /// Last completed GPU time in milliseconds (from timestamp queries), if available.
     #[must_use]
     pub fn last_gpu_time_ms(&self) -> Option<f32> {
-        self.renderer.last_gpu_time_ms()
+        self.last_gpu_time_ms
     }
 
     /// Number of entities in the active world that have a primitive (drawn elements).
@@ -751,74 +550,60 @@ impl Engine {
         element_count(&self.worlds[self.active_world])
     }
 
-    /// Process wgpu async callbacks (e.g. timestamp readback for GPU timing).
-    /// Call after [`Self::render_frame`] on native so [`Self::last_gpu_time_ms`] can update.
-    /// No-op on WebGPU for blocking behavior; GPU time remains unavailable on WASM.
-    pub fn poll_device(&self) {
-        let _ = self.renderer.device().poll(PollType::Poll);
-    }
-
-    /// Captures the current framebuffer as raw RGB pixel data.
+    /// Captures the current picture as raw RGB pixel data (3 bytes per pixel), row by row from the
+    /// bottom to the top. Native only; on a web page, use [`Self::renderer_mut`].
     ///
-    /// Reads all pixels currently displayed on the screen into a buffer.
-    /// The buffer is automatically resized to fit the screen dimensions.
-    /// Pixels are stored in RGB format (3 bytes per pixel), row by row from bottom to top.
-    ///
-    /// Call [`Self::render_frame`] at least once before snapping to capture the current view.
-    ///
-    /// # Arguments
-    /// * `out` - The output buffer. It will be resized to width × height × 3 bytes.
+    /// Call [`Self::render_frame`] at least once before.
     ///
     /// # Example
     /// ```ignore
     /// let mut pixels = Vec::new();
     /// engine.snap(&mut pixels);
-    /// // pixels now contains RGB data (width × height × 3 bytes)
     /// ```
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn snap(&self, out: &mut Vec<u8>) {
-        let (width, height) = (self.config.width, self.config.height);
-        self.snap_rect(out, 0, 0, width as usize, height as usize);
+        let [width, height] = self.size.map(|side| side as usize);
+        self.snap_rect(out, 0, 0, width, height);
     }
 
-    /// Captures a rectangular region of the framebuffer as raw RGB pixel data.
-    ///
-    /// Reads a specific rectangular region of pixels from the screen.
-    /// Pixels are stored in RGB format (3 bytes per pixel), rows from bottom to top.
-    ///
-    /// # Arguments
-    /// * `out` - The output buffer. It will be resized to width × height × 3 bytes.
-    /// * `x` - The x-coordinate of the rectangle's bottom-left corner.
-    /// * `y` - The y-coordinate of the rectangle's bottom-left corner.
-    /// * `width` - The width of the rectangle in pixels.
-    /// * `height` - The height of the rectangle in pixels.
+    /// Like [`Self::snap`], for the rectangle whose lower left corner is `x`, `y`.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn snap_rect(&self, out: &mut Vec<u8>, x: usize, y: usize, width: usize, height: usize) {
-        self.renderer.read_pixels(out, x, y, width, height);
+        out.clear();
+        let Ok(image) = self.snap_image() else {
+            return;
+        };
+        for row in y..(y + height).min(image.height) {
+            let start = image.width * (image.height - 1 - row);
+            let columns = start + x.min(image.width)..start + (x + width).min(image.width);
+            let pixels = &image.data[4 * columns.start..4 * columns.end];
+            out.extend(
+                pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| [p[0], p[1], p[2]]),
+            );
+        }
     }
 
-    /// Captures the current framebuffer as a picture. Unlike in [`Self::snap`], the first row is at the top.
+    /// Captures the current picture. The first row is at the top.
     ///
-    /// Requires the `screenshot` feature.
+    /// # Errors
+    /// Returns error if nothing was drawn yet.
     ///
     /// # Example
     /// ```ignore
-    /// std::fs::write("screenshot.png", engine.snap_image().to_png())?;
+    /// std::fs::write("screenshot.png", engine.snap_image()?.to_png())?;
     /// ```
-    #[cfg(feature = "screenshot")]
-    #[must_use]
-    pub fn snap_image(&self) -> parse::image::ImageData {
-        let [width, height] = [self.config.width, self.config.height].map(|side| side as usize);
-        let mut pixels = Vec::new();
-        self.snap(&mut pixels);
-        let rows = pixels.chunks_exact(3 * width).rev();
-        let opaque = |pixel: &[u8]| [pixel[0], pixel[1], pixel[2], 255];
-        let data = rows
-            .flat_map(|row| row.chunks_exact(3).flat_map(opaque))
-            .collect();
-        parse::image::ImageData {
-            width,
-            height,
-            data,
-        }
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn snap_image(&self) -> Result<parse::image::ImageData, RenderError> {
+        let picture = crate::block_on(self.renderer.read_pixels()?)?;
+        Ok(parse::image::ImageData {
+            width: picture.width as usize,
+            height: picture.height as usize,
+            data: picture.rgba,
+        })
     }
 
     /// Reference to the active world.
@@ -1179,115 +964,5 @@ impl Engine {
     /// Set the grid cube overlay. Pass `None` to disable.
     pub fn set_grid_overlay(&mut self, overlay: Option<GridCubeDescriptor>) {
         self.grid_overlay = overlay;
-    }
-
-    /// Load a static material from bytes. Requires `material` feature.
-    ///
-    /// # Errors
-    /// Returns error if image parsing or texture creation fails.
-    #[cfg(feature = "material")]
-    pub fn load_static_material_from_bytes(
-        &mut self,
-        name: impl Into<String>,
-        data: &[u8],
-        as_png: bool,
-    ) -> Result<(), RenderError> {
-        use crate::backend::create_texture_from_image;
-        let image = if as_png {
-            parse::image::parse_png(data).map_err(|e| RenderError::MaterialLoad(e.to_string()))?
-        } else {
-            parse::image::parse_jpeg(data).map_err(|e| RenderError::MaterialLoad(e.to_string()))?
-        };
-        let (texture, _) =
-            create_texture_from_image(self.renderer.device(), self.renderer.queue(), &image, None)?;
-        let mat = crate::material::Material::static_mat(name.into(), texture);
-        self.materials.insert(mat.name.clone(), mat);
-        Ok(())
-    }
-
-    /// Load a static material from a file path. Native only. Requires `material` feature.
-    ///
-    /// # Errors
-    /// Returns error if file read, image parsing, or texture creation fails.
-    #[cfg(all(feature = "material", not(target_arch = "wasm32")))]
-    pub fn load_static_material(
-        &mut self,
-        name: impl Into<String>,
-        path: &std::path::Path,
-    ) -> Result<(), RenderError> {
-        let data = std::fs::read(path)
-            .map_err(|e| RenderError::MaterialLoad(format!("read file: {e}")))?;
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|s| s.to_lowercase())
-            .unwrap_or_default();
-        let as_png = ext == "png" || ext.is_empty();
-        self.load_static_material_from_bytes(name, &data, as_png)
-    }
-
-    /// Load a blendable material from four image file paths. Native only. Requires `material` feature.
-    ///
-    /// Files should be R, G, B, K basis matcaps.
-    ///
-    /// # Errors
-    /// Returns error if any file read, image parsing, or texture creation fails.
-    #[cfg(all(feature = "material", not(target_arch = "wasm32")))]
-    pub fn load_blendable_material(
-        &mut self,
-        name: impl Into<String>,
-        paths: [&std::path::Path; 4],
-    ) -> Result<(), RenderError> {
-        use crate::backend::create_texture_from_image;
-        let name = name.into();
-        let device = self.renderer.device();
-        let queue = self.renderer.queue();
-        let mut images = Vec::with_capacity(4);
-        for p in &paths {
-            let data = std::fs::read(p)
-                .map_err(|e| RenderError::MaterialLoad(format!("read {}: {e}", p.display())))?;
-            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
-            let img = if ext.eq_ignore_ascii_case("png") {
-                parse::image::parse_png(&data)
-                    .map_err(|e| RenderError::MaterialLoad(e.to_string()))?
-            } else {
-                parse::image::parse_jpeg(&data)
-                    .map_err(|e| RenderError::MaterialLoad(e.to_string()))?
-            };
-            images.push(img);
-        }
-        let (tex_r, _) = create_texture_from_image(device, queue, &images[0], Some("mat_r"))?;
-        let (tex_g, _) = create_texture_from_image(device, queue, &images[1], Some("mat_g"))?;
-        let (tex_b, _) = create_texture_from_image(device, queue, &images[2], Some("mat_b"))?;
-        let (tex_k, _) = create_texture_from_image(device, queue, &images[3], Some("mat_k"))?;
-        let mat = crate::material::Material::blendable(name.clone(), tex_r, tex_g, tex_b, tex_k);
-        self.materials.insert(name, mat);
-        Ok(())
-    }
-
-    /// Load a blendable material from base path and extension. Native only. Requires `material` feature.
-    ///
-    /// Loads `base_r.ext`, `base_g.ext`, `base_b.ext`, `base_k.ext`.
-    /// Extension should include the dot (e.g. `".png"`) or will be added.
-    #[cfg(all(feature = "material", not(target_arch = "wasm32")))]
-    pub fn load_blendable_material_from_base(
-        &mut self,
-        name: impl Into<String>,
-        base_path: &std::path::Path,
-        filename_ext: &str,
-    ) -> Result<(), RenderError> {
-        let base = base_path.to_string_lossy();
-        let ext = if filename_ext.starts_with('.') {
-            filename_ext.to_string()
-        } else {
-            format!(".{filename_ext}")
-        };
-        let paths = [
-            std::path::PathBuf::from(format!("{base}_r{ext}")),
-            std::path::PathBuf::from(format!("{base}_g{ext}")),
-            std::path::PathBuf::from(format!("{base}_b{ext}")),
-            std::path::PathBuf::from(format!("{base}_k{ext}")),
-        ];
-        self.load_blendable_material(name, [&paths[0], &paths[1], &paths[2], &paths[3]])
     }
 }

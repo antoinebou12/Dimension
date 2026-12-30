@@ -1,6 +1,6 @@
 //! WASM platform: canvas, requestAnimationFrame, physics scene, orbit + pan + zoom, FPS overlay.
 
-use crate::scene::{look_at_scene, Action, PhysicsScene};
+use crate::scene::{set_stage, Action, PhysicsScene};
 use crate::wasm_debug;
 use render::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
 use render::Engine;
@@ -84,7 +84,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
-                look_at_scene(eng.camera_mut());
+                set_stage(&mut eng);
                 let scene = PhysicsScene::new(eng.world_mut());
                 wasm_debug::maybe_enable_debug_from_url();
                 *engine_clone.borrow_mut() = Some((eng, scene));

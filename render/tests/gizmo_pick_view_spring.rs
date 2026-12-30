@@ -9,11 +9,7 @@ use render::{Camera, ControlId, CurvePoint, Primitive, Primitive3D, Rect, World}
 
 #[test]
 fn gizmo_mesh_translate_vertex_count_and_colors() {
-    let mesh = gizmo_mesh(GizmoMode::Translate, 0.5);
-    let (vertices, indices) = match &mesh {
-        render::gizmo::GizmoMesh::Arrows(v, i) => (v, i),
-        render::gizmo::GizmoMesh::Rings(..) => panic!("Translate returns Arrows"),
-    };
+    let render::GizmoMesh { vertices, indices } = gizmo_mesh(GizmoMode::Translate, 0.5);
     assert_eq!(vertices.len(), 24, "three boxes × 8 vertices");
     assert_eq!(
         indices.len(),
@@ -26,27 +22,16 @@ fn gizmo_mesh_translate_vertex_count_and_colors() {
 }
 
 #[test]
-fn gizmo_mesh_rotate_rings_and_scale_arrows() {
-    let mesh_t = gizmo_mesh(GizmoMode::Translate, 0.5);
-    let mesh_r = gizmo_mesh(GizmoMode::Rotate, 0.5);
-    let mesh_s = gizmo_mesh(GizmoMode::Scale, 0.5);
-    let (v_t, i_t) = match &mesh_t {
-        render::gizmo::GizmoMesh::Arrows(v, i) => (v.len(), i.len()),
-        _ => (0, 0),
-    };
-    let (v_r, i_r) = match &mesh_r {
-        render::gizmo::GizmoMesh::Rings(v, i) => (v.len(), i.len()),
-        _ => (0, 0),
-    };
-    let (v_s, i_s) = match &mesh_s {
-        render::gizmo::GizmoMesh::Arrows(v, i) => (v.len(), i.len()),
-        _ => (0, 0),
-    };
-    assert_eq!(v_t, 24);
-    assert_eq!(i_t, 108);
-    assert!(v_r > 0 && i_r > 0, "Rotate returns ring geometry");
-    assert_eq!(v_s, v_t);
-    assert_eq!(i_s, i_t);
+fn rings_go_around_their_axes() {
+    let mesh = gizmo_mesh(GizmoMode::Rotate, 0.5);
+    for vertex in &mesh.vertices {
+        let axis = [GIZMO_X_COLOR, GIZMO_Y_COLOR, GIZMO_Z_COLOR]
+            .iter()
+            .position(|color| *color == vertex.color)
+            .expect("a color of an axis");
+        let [a, b] = [1, 2].map(|k| vertex.position[(axis + k) % 3]);
+        assert!((a.hypot(b) - 0.5).abs() < 0.02 && vertex.position[axis].abs() < 0.02);
+    }
 }
 
 #[test]
@@ -120,8 +105,8 @@ fn slider_spring_moves_value_toward_target() {
 
 #[test]
 fn slider_spring_constants_are_positive() {
-    assert!(SLIDER_SPRING_STIFFNESS > 0.0);
-    assert!(SLIDER_SPRING_DAMPING > 0.0 && SLIDER_SPRING_DAMPING <= 1.0);
+    const { assert!(SLIDER_SPRING_STIFFNESS > 0.0) };
+    const { assert!(SLIDER_SPRING_DAMPING > 0.0 && SLIDER_SPRING_DAMPING <= 1.0) };
 }
 
 #[test]
