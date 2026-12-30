@@ -58,6 +58,13 @@ test('a topic button shows this topic only', async ({ page }) => {
   await expect(topic(page, '3D')).toBeVisible();
 });
 
+test('on a phone, a topic button leads down to its boxes', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+  await button(page, 'Matrices').click();
+  await expect(topic(page, 'Matrices').getByRole('listitem').first()).toBeInViewport();
+});
+
 for (const part of PARTS) {
   test(`every box leads to a page and back to its topic, part ${part + 1}`, async ({ page }) => {
     test.slow();

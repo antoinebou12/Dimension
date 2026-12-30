@@ -75,6 +75,7 @@
       /* The search gets a line of its own below the title. */
       .page-header .menu-search { order: 1; flex: 1 0 100%; }
       .page-header-actions { margin-left: auto; }
+      .topic { scroll-margin-top: 0.75rem; }
     }
     @media (max-width: 30rem) {
       .topic { padding: 1rem; }
@@ -595,7 +596,9 @@
       function choose() {
         field.value = "";
         show();
-        scrollTo(0, 0);
+        // On a phone, the menu fills the screen, so go to the boxes below it.
+        const one = sections.find((section) => "#" + section.id === location.hash);
+        one && matchMedia("(max-width: 40rem)").matches ? one.scrollIntoView() : scrollTo(0, 0);
       }
       field.addEventListener("input", show);
       field.addEventListener("keydown", (e) => {
