@@ -1,63 +1,62 @@
-# editor (Dimension Studio)
+# Dimension Studio
 
-Interactive 2D/3D scene, physics, and rendering studio built on top of Dimension's crates (`physics`, `collision`, `kinematics`, `geometry`, `parse`, and `algorithms`) with **zero extra external dependencies**.
+Build a scene, let it run, cut it, render it, and take it to Blender. The Studio runs in the browser on WebGPU or WebGL2. Everything but the page around the picture is Rust: physics, geometry, textures, renderer, path tracer and file formats.
 
-- **Primary target**: WebAssembly (`wasm-demo/`), served straight from the repo via `just website-dev` at `/editor/`.
-- **Desktop target**: Optional SDL3 + wgpu app (`--features sdl3`).
-- **MCP server**: Zero-dependency stdio JSON-RPC 2.0 binary (`dimension-studio-mcp`) for AI-driven scene authoring, physics auditing, Mist PNG screenshots, and export.
+[Open it](https://antoinebou12.github.io/Dimension/editor/)
 
-## What it supports
+## What it does
 
-- **Modern desktop-app UI/UX**: `File / Edit / View / Scene / Help` menu bar, inline SVG Scene Tree icons, vibrant indigo/teal/amber/violet theme, light & dark modes, and responsive 375px mobile layout.
-- **Switchable WebGPU + WebGL2 viewport**: uses WebGPU when available (with `depth24plus` depth buffer) and falls back cleanly to WebGL2 with Rust-generated procedural albedo and Sobel bump normal maps (`none`, `noise`, `checker`, `wood`, `brick`, `grid`).
-- **True 2D & 3D scenes**: distinct XY-plane 2D solver mode with the **Drag 2D** live spring constraint, plus full 3D rigid/soft/fluid presets.
-- **Solvers & overlays**: six rigid solvers (`soft-step`, `pbd`, `xpbd`, `avbd`, `cg`, `cr`), soft solvers (`vbd`, `xpbd`, `neural`), soft self-collision toggle, directional asymmetric friction (`mu_forward`, `mu_backward`), built-in **Contact Clusters** (`algorithms::mechanics::manifolds::cluster_contacts`), and **Union-Find Simulation Islands**.
-- **Robotics, characters, and CSG**: stiff PD / analytical 2-link IK URDF robot arm with editable 3D waypoint path (`Path` tool), muscle-driven **Stick Figure**, fast 16x16x16 **Voxel CSG** booleans with smoothing and one-click **Convert to Soft Tet**.
-- **Lights, Cameras, and Offline Mist Render**: placeable scene lights and switchable cameras feeding a pure-Rust raytracer (`offline_render.rs`) with soft shadows, glossy reflections, bump perturbation, exponential atmospheric mist, and zero-dependency PNG export.
-- **Importers & shareable links**: URDF, ASCII USD (`.usda`), Wavefront OBJ, binary/ASCII STL, and static `?scene=<base64url>` share links with no database required.
+| | |
+|---|---|
+| **2D and 3D** | Two spaces with solvers, tools and scenes of their own. |
+| **Objects** | Bodies, soft bodies, water, ropes, joints, lights, decals and whole models from the menu "Add". |
+| **Cuts** | Partial and complete, through rigid and soft bodies, ropes and springs. |
+| **Timeline** | Records while it runs. Replay it, jump to any moment, and go on from there. |
+| **Light** | HDR skies as presets or from a file, and lights that you can take and move. |
+| **Rendering** | Several shadings for the live picture, and a path tracer for the final one. |
+| **Textures** | 16 materials from noise, UV maps with an editor view, decals, and wear where bodies really rub. |
+| **Debug view** | Contacts, islands, boxes, joints and velocities. |
+| **Files** | Opens glTF, USD, URDF, OBJ, STL and `.hdr`. Writes glTF and USD with the recording as animation, OBJ, STL, CSV, PNG and [tables of entities](../docs/ecs-format.md). |
 
-## MCP Server (`dimension-studio-mcp`)
+How it is built, all commands and the class for JavaScript: [docs/studio.md](../docs/studio.md).
 
-Build and run the stdio MCP server (protocol version `2024-11-05`):
+## MCP server
+
+With the program `dimension-studio-mcp`, an AI assistant builds a scene, runs it, looks at it and writes it to a file. It talks over stdin and stdout and needs nothing but Rust:
 
 ```bash
-cargo build -p editor --bin dimension-studio-mcp
+cargo build --release -p editor --bin dimension-studio-mcp
 ```
 
-Example MCP client config:
+A client starts it with a configuration such as:
 
 ```json
 {
   "mcpServers": {
-    "dimension-studio": {
-      "command": "cargo",
-      "args": ["run", "--quiet", "-p", "editor", "--bin", "dimension-studio-mcp"]
-    }
+    "dimension-studio": { "command": "/path/to/Dimension/target/release/dimension-studio-mcp" }
   }
 }
 ```
 
-### Tools (19) & Resources (3)
+| | |
+|---|---|
+| **Find out** | `studio_schema`, `list_scenes`, `get_scene`, `get_node` |
+| **Open and change** | `new_scene`, `load_preset`, `close_scene`, `edit_scene`, `undo`, `redo`, `import_asset` |
+| **Simulate** | `step_simulation`, `reset_simulation`, `inspect_physics` |
+| **Take out** | `render_screenshot` (3D only), `export_scene` with a file and a link |
 
-- **Resources**: `studio://schema`, `studio://scene`, `studio://stats`
-- **Scene & assets**: `studio_schema`, `load_preset`, `new_scene`, `get_scene`, `add_node`, `update_node`, `delete_node`, `duplicate_node`, `add_builtin_model`, `mesh_edit`, `import_asset`
-- **Physics & robotics**: `set_physics`, `set_robot_path`, `step_simulation`, `reset_simulation`, `inspect_physics`
-- **Rendering & export**: `set_render`, `render_screenshot` (returns PNG MCP `image` block + optional file save), `export_scene` (writes `.dimension.json` + `?scene=` share URL)
+`edit_scene` takes a list of [commands of the Studio](../docs/studio.md#one-command-for-everything). They count together or not at all. How the server works: [docs/studio.md](../docs/studio.md#mcp-server).
 
-## Showcase Scenarios (`editor/scenarios/`)
+## Scenes
 
-Generated and audited end-to-end through `dimension-studio-mcp`:
+The page lists its scenes under "File". Four of them are files in [scenarios/](scenarios/), made through the MCP server by an older version of the Studio. They still open, and a test makes sure of it.
 
-- `asymmetric-friction-race.dimension.json` (2D opposing ratchet sliders, draggable stack, pendulum)
-- `stiff-urdf-pick-place.dimension.json` (stiff PD URDF arm tracing a 5-point 3D waypoint arc)
-- `voxel-csg-soft-drop.dimension.json` (carved voxel CSG boolean converted to deformable FEM soft tet)
-- `muscle-runner-gallery.dimension.json` (muscle-driven stick figure with studio lighting and pillars)
+The other six files there are for `load_preset` of the server. The calls in [src/mcp/calls/](src/mcp/calls/) build them, and tests check that they still do and that the physics is right.
 
-## Build and run
+## Build and test
 
 ```bash
-just test-editor           # Rust unit, MCP stdio, and showcase scenario tests
-just wasm-editor-demo      # Build WASM and serve at http://localhost:3000/editor/
-just run-editor-sdl3       # Run desktop SDL3 app (requires SDL3 installed)
-just e2e-editor            # Playwright browser tests
+just wasm-editor-demo      # Build the WASM and serve the site at http://localhost:3000/editor/
+just test-editor           # Whole behaviors in Rust, without a browser
+just e2e-editor            # The page in a browser, with Playwright
 ```

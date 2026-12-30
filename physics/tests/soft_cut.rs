@@ -1,7 +1,8 @@
 //! Cutting soft bodies: nothing may be lost, the pieces must be whole, and they must stay calm.
 
 use physics::{
-    PhysicsWorld, PinConstraint, SoftBody, SoftCutError, SoftSolverKind, TetMesh, TetPiece,
+    Particle, PhysicsWorld, PinConstraint, SoftBody, SoftCutError, SoftSolverKind, TetMesh,
+    TetPiece,
 };
 use std::collections::HashMap;
 
@@ -381,4 +382,33 @@ fn cut_faces_are_the_ones_inside() {
     }
     assert!((outside - 6.0).abs() < 1e-3, "{outside}");
     assert!(inside > 6.0, "{inside}");
+}
+
+#[test]
+fn a_cut_through_a_held_sheet_does_not_tear_it_apart() {
+    let (cells, side, thick) = (8, 0.14, 0.01);
+    let (cube, mesh) = TetMesh::cube(cells, 1, cells, side);
+    let flat: Vec<[f32; 3]> = cube
+        .iter()
+        .map(|p| [p[0], p[1] * thick / side, p[2]])
+        .collect();
+    let mesh = TetMesh::from_vertices_and_tets(&flat, mesh.tets);
+    let mut world = PhysicsWorld::new();
+    let sheet = world.add_soft_mesh(&flat, mesh, 0.5 * thick, 400.0, 6e4, 0.35);
+    for p in world.state.particles.iter_mut().filter(|p| p.x[2] < 0.01) {
+        *p = Particle::kinematic(p.x).with_radius(p.radius);
+    }
+    let pieces = world
+        .cut_soft_body(sheet, [1.0, 0.0, 0.0], 3.5 * side)
+        .unwrap();
+    assert_eq!(pieces.len(), 2);
+    for _ in 0..120 {
+        world.step(1.0 / 60.0);
+    }
+    let long = side * cells as f32;
+    let inside = |x: f32| (-0.5 * long..1.5 * long).contains(&x);
+    assert!(
+        world.state.particles.iter().all(|p| inside(p.x[0])),
+        "a piece flew away"
+    );
 }

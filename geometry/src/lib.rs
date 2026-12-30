@@ -16,6 +16,7 @@
 #![warn(rust_2018_idioms)]
 
 pub mod csg;
+pub mod decal;
 pub mod error;
 pub mod exact;
 pub mod geodesic;
@@ -29,6 +30,7 @@ pub mod smooth;
 pub mod split;
 pub mod tet;
 pub mod topology;
+pub mod uv;
 mod vec3;
 pub mod voxel;
 

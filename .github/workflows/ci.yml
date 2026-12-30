@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [algorithms, collision, physics, kinematics, geometry, demos, editor]
+        crate: [algorithms, collision, physics, kinematics, geometry, exchange, demos, editor]
     steps:
       - uses: actions/checkout@v6
       - name: Rust setup
@@ -81,7 +81,7 @@ jobs:
         run: cargo test -p ${{ matrix.crate }}
 
       - name: Test the JavaScript classes
-        if: matrix.crate != 'demos' && matrix.crate != 'algorithms' && matrix.crate != 'editor'
+        if: matrix.crate != 'demos' && matrix.crate != 'algorithms' && matrix.crate != 'exchange' && matrix.crate != 'editor'
         run: cargo test -p ${{ matrix.crate }} --features wasm --test wasm
 
       - name: Test loaded models

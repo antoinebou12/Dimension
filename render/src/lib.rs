@@ -26,6 +26,7 @@ pub mod scene;
 pub mod serialization;
 pub mod slice_plane;
 pub mod spatial;
+pub mod studio;
 pub mod ui;
 pub mod view_mode;
 

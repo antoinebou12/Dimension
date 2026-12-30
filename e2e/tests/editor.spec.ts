@@ -1,193 +1,332 @@
-import { test, expect } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
-const problems: string[] = [];
+// Whole flows of Dimension Studio. The page has a small interface for tests: `DimensionStudio`.
+type Node = { id: number; name: string; group: string; kind: string; parent: number | null };
+type State = { space: string; name: string; tool: string; playing: boolean; selection: number[]; tree: Node[]; timeline: { mode: string; frame: number; frames: number; replays: number; markers: { kind: string }[] } };
 
+let problems: string[] = [];
 test.beforeEach(({ page }) => {
-  problems.length = 0;
+  problems = [];
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   page.on('pageerror', (e) => problems.push(e.message));
 });
+test.afterEach(() => expect(problems).toEqual([]));
 
-test.afterEach(() => {
-  expect(problems).toEqual([]);
-});
-
-test('studio renders WebGL2 scene, nested tree, exact position edit, export, and share link', async ({ page }) => {
-  await page.goto('/editor/');
+async function open(page: Page, query = '') {
+  await page.goto(`/editor/?backend=webgl2&${query}`);
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-  const canvas = page.locator('#viewport-canvas');
-  await expect(canvas).toBeVisible();
-
-  // Confirm graph UI is completely removed.
-  await expect(page.locator('#pane-graph')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '+ Graph' })).toHaveCount(0);
-
-  // Confirm real nested tree with disclosure toggles and category folders.
-  await expect(page.locator('#scene-tree')).toContainText('Environment');
-  await expect(page.locator('#scene-tree')).toContainText('Rigid Bodies');
-  await page.getByRole('button', { name: 'Collapse Environment' }).click();
-  await expect(page.locator('#scene-tree')).not.toContainText('Floor');
-  await page.getByRole('button', { name: 'Expand Environment' }).click();
-  await expect(page.locator('#scene-tree')).toContainText('Floor');
-
-  // Verify the viewport rendered multiple colors (WebGL2 or 2D fallback).
-  await expect.poll(() =>
-    canvas.evaluate((el: HTMLCanvasElement) => {
-      const gl = el.getContext('webgl2');
-      if (gl) {
-        const px = new Uint8Array(el.width * el.height * 4);
-        gl.readPixels(0, 0, el.width, el.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        const seen = new Set<number>();
-        for (let i = 0; i < px.length; i += 4 * 509) seen.add((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]);
-        return seen.size;
-      }
-      const ctx = el.getContext('2d');
-      if (!ctx) return 0;
-      const { data } = ctx.getImageData(0, 0, el.width, el.height);
-      const seen = new Set<number>();
-      for (let i = 0; i < data.length; i += 4 * 127) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
-      return seen.size;
-    }),
-  ).toBeGreaterThan(6);
-
-  // Add a box, rename, edit exact position X, change color, and friction.
-  const initialCount = Number(await page.locator('#tree-count').textContent());
-  await page.getByRole('button', { name: '+ Box' }).click();
-  await expect(page.locator('#tree-count')).toHaveText(String(initialCount + 1));
-  await page.locator('#obj-name').fill('Cobalt Cube');
-  await page.locator('#obj-name').dispatchEvent('change');
-  await page.getByLabel('Position (m) X').fill('1.75');
-  await page.getByLabel('Position (m) X').dispatchEvent('change');
-  await page.getByRole('button', { name: 'Color #ef6b73' }).click();
-  await page.getByRole('slider', { name: 'Friction (μ)' }).fill('0.88');
-
-  // Switch solver in Physics tab.
-  await page.getByRole('tab', { name: 'Physics' }).click();
-  await page.locator('#sim-solver').selectOption('avbd');
-  await expect(page.locator('#hud-solver')).toHaveText('avbd');
-
-  // Step simulation forward while paused.
-  await page.getByRole('button', { name: 'Pause' }).click();
-  const t0 = Number.parseFloat((await page.locator('#hud-time').textContent()) || '0');
-  await page.getByRole('button', { name: 'Step' }).click();
-  const t1 = Number.parseFloat((await page.locator('#hud-time').textContent()) || '0');
-  expect(t1).toBeGreaterThan(t0);
-
-  // Check self-describing software/AI API.
-  const schema = await page.evaluate(() => (window as any).DimensionStudio.getSchema());
-  expect(schema.schema).toBe('dimension.studio.scene/v2');
-  expect(schema.commands.length).toBeGreaterThanOrEqual(10);
-
-  // Share link round-trip preserves solver, edits, and exact position.
-  await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page).toHaveURL(/\?scene=/);
-  const sharedUrl = page.url();
-  await page.goto('about:blank');
-  await page.goto(sharedUrl);
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-  await expect(page.locator('#hud-solver')).toHaveText('avbd');
-  await expect(page.locator('#scene-tree')).toContainText('Cobalt Cube');
-});
-
-test('studio model loader, tetrahedralizer, soft-tet-drop preset, and tutorial work', async ({ page }) => {
-  await page.goto('/editor/');
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-
-  await page.locator('#preset-select').selectOption('soft-tet-drop');
-  await expect.poll(async () => Number(await page.locator('#hud-tets').textContent())).toBeGreaterThan(20);
-
-  await page.getByRole('tab', { name: 'Model & Tet' }).click();
-  await page.getByRole('button', { name: 'Sample STL' }).click();
-  await expect(page.locator('#pane-model')).toContainText('Sample Wedge STL');
-  await page.getByRole('button', { name: 'Tetrahedralize Mesh' }).click();
-  await expect(page.locator('#pane-model')).toContainText('tets');
-
-  // Tutorial dialog opens and navigates.
-  await page.getByRole('button', { name: 'Tutorial' }).click();
-  await expect(page.locator('#tutorial-dialog')).toBeVisible();
-  await expect(page.locator('#tutorial-title')).toContainText('Hierarchical Scene Tree');
-  await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.locator('#tutorial-title')).toContainText('WebGL2');
-  await page.getByRole('button', { name: 'Close tutorial' }).click();
-});
-
-test('studio imports nested URDF tree, USDA, and fits on a 375px phone', async ({ page }) => {
-  await page.goto('/editor/');
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-
-  await page.locator('#preset-select').selectOption('robot-arm');
-  await expect(page.locator('#scene-tree')).toContainText('Robot: atelier_arm');
-  await expect(page.locator('#scene-tree')).toContainText('upper_arm');
-  await expect(page.locator('#scene-tree')).toContainText('forearm');
-  await expect(page.locator('#scene-tree')).toContainText('Joints');
-
-  await page.getByRole('button', { name: 'Import' }).click();
-  await page.getByRole('button', { name: 'Sample USDA' }).click();
-  await page.getByRole('button', { name: 'Import into scene' }).click();
-  await expect(page.locator('#scene-tree')).toContainText('USD Stage');
-
-  await page.setViewportSize({ width: 375, height: 800 });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test('studio covers menu bar, 2D drag lab, stiff URDF path, stick figure, voxel CSG, clusters/islands, and offline mist render', async ({ page }) => {
-  await page.goto('/editor/');
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-
-  // Menu bar opens and loads 2D Drag & Friction Lab
-  await page.getByRole('button', { name: 'Scene' }).click();
-  await page.getByRole('menuitem', { name: '2D Drag & Friction Lab' }).click();
-  await expect(page.locator('#hud-mode')).toHaveText('2D');
-  await expect(page.locator('#scene-tree')).toContainText('Ratchet Slider');
-  await expect(page.getByRole('button', { name: 'Drag 2D' })).toHaveAttribute('aria-pressed', 'true');
-
-  // Physics tab exposes all 6 solvers and asymmetric friction + self-collision
-  await page.getByRole('tab', { name: 'Physics' }).click();
-  for (const solver of ['soft-step', 'pbd', 'xpbd', 'avbd', 'cg', 'cr']) {
-    await expect(page.locator(`#sim-solver option[value="${solver}"]`)).toHaveCount(1);
-  }
-  await page.locator('#sim-self-collision').check();
-  await page.locator('#sim-asym').check();
-  await expect(page.getByRole('slider', { name: 'mu forward (+X)' })).toBeVisible();
-
-  // Stick figure preset with muscle sliders
-  await page.locator('#preset-select').selectOption('stick-figure');
-  await expect(page.locator('#scene-tree')).toContainText('Muscle Runner');
-  await page.getByRole('tab', { name: 'Object' }).click();
-  await expect(page.getByRole('slider', { name: 'Arm muscle' })).toBeVisible();
-
-  // Voxel CSG booleans + convert to soft tet
-  await page.locator('#preset-select').selectOption('voxel-booleans');
-  await expect(page.locator('#scene-tree')).toContainText('Carved Cube');
-  await page.getByRole('button', { name: 'Convert to Soft Tet' }).click();
-  await expect.poll(async () => Number(await page.locator('#hud-tets').textContent())).toBeGreaterThan(10);
-
-  // Box Stack contact clusters & simulation islands overlays
-  await page.locator('#preset-select').selectOption('box-stack');
-  await page.getByRole('tab', { name: 'Render' }).click();
-  await page.locator('#chk-clusters').check();
-  await page.locator('#chk-islands').check();
-  await page.waitForTimeout(350);
-  const dbg = await page.evaluate(() => (window as any).DimensionStudio.getDebugOverlays());
-  expect(dbg.islands.length).toBeGreaterThanOrEqual(1);
-
-  // WebGPU/WebGL2 backend selector is present
-  await expect(page.locator('#render-backend option[value="webgpu"]')).toHaveCount(1);
-  await expect(page.locator('#render-backend option[value="webgl2"]')).toHaveCount(1);
-
-  // Offline Mist Render dialog renders non-empty pixels
-  await page.getByRole('button', { name: 'Mist Render' }).click();
-  await expect(page.locator('#offline-render-dialog')).toBeVisible();
-  await expect(page.locator('#offline-status')).toContainText('Rendered');
-  const offlineColors = await page.locator('#offline-canvas').evaluate((el: HTMLCanvasElement) => {
-    const ctx = el.getContext('2d');
-    if (!ctx) return 0;
-    const { data } = ctx.getImageData(0, 0, el.width, el.height);
-    const seen = new Set<number>();
-    for (let i = 0; i < data.length; i += 4 * 97) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
-    return seen.size;
+}
+/** Six boxes on top of each other. */
+async function openStack(page: Page) {
+  await open(page, 'start=3d&tutorial=0');
+  await page.evaluate(() => {
+    const { run } = (window as any).DimensionStudio;
+    for (let i = 0; i < 6; i++) run({ type: 'add', kind: 'box', at: [0, i, 0] });
+    run({ type: 'select', ids: [] });
   });
-  expect(offlineColors).toBeGreaterThan(15);
-  await page.getByRole('button', { name: 'Close offline render dialog' }).click();
+}
+const state = (page: Page): Promise<State> => page.evaluate(() => (window as any).DimensionStudio.state());
+const run = (page: Page, command: object) => page.evaluate((c) => (window as any).DimensionStudio.run(c), command);
+const id = (page: Page, name: string) => page.getByTestId(name).first();
+const nodes = async (page: Page) => (await state(page)).tree.length;
+
+/** Shows only the first body, in the middle, and returns where it is on the page. */
+async function oneBody(page: Page) {
+  const body = (await state(page)).tree.find((n) => n.group === 'rigid' && n.kind !== 'group')!;
+  await run(page, { type: 'select', ids: [body.id] });
+  await run(page, { type: 'view', name: 'focus' });
+  await page.waitForTimeout(500);
+  const [x, y] = await page.evaluate((i) => [...(window as any).DimensionStudio.studio.project(i)], body.id);
+  const box = (await id(page, 'canvas').boundingBox())!;
+  return { body, x: box.x + x, y: box.y + y };
+}
+
+test('adds a body from the catalog, edits it in the inspector, and takes both back', async ({ page }) => {
+  await openStack(page);
+  const before = await nodes(page);
+  await id(page, 'add').click();
+  await page.getByTestId('catalog').getByTestId('add-sphere').click();
+  await expect.poll(() => nodes(page)).toBe(before + 1);
+  await page.keyboard.press('Escape');
+
+  await id(page, 'tab-object').click();
+  const x = page.getByTestId('inspector').getByRole('spinbutton', { name: 'Position X' });
+  await x.click();
+  await x.fill('1.5');
+  await x.press('Enter');
+  const added = (await state(page)).selection[0];
+  const position = () => page.evaluate((i) => (window as any).DimensionStudio.inspect('object', i).sections.flatMap((s: any) => s.fields).find((f: any) => f.label === 'Position').value, added);
+  expect((await position())[0]).toBeCloseTo(1.5);
+  await x.blur();
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await position())[0]).not.toBeCloseTo(1.5);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => nodes(page)).toBe(before);
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => nodes(page)).toBe(before + 1);
+});
+
+test('menus and the scene tree work with the keyboard alone', async ({ page }) => {
+  await openStack(page);
+  await page.getByRole('menuitem', { name: 'File' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menu', { name: 'File' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menu', { name: 'Edit' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menu', { name: 'Add' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menu')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.keyboard.type('time');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Timeline' })).toBeHidden();
+  await page.keyboard.press('t');
+  await expect(page.getByRole('region', { name: 'Timeline' })).toBeVisible();
+
+  const rows = page.getByRole('treeitem');
+  await rows.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(async () => (await state(page)).selection.length).toBe(2);
+  await page.keyboard.press('F2');
+  await page.keyboard.type('Named here');
+  await page.keyboard.press('Enter');
+  await expect(rows.filter({ hasText: 'Named here' })).toHaveCount(1);
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('select nothing');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await state(page)).selection.length).toBe(0);
+});
+
+test('a click opens the small window of an object, and it stays on the screen', async ({ page }) => {
+  await openStack(page);
+  const { x, y } = await oneBody(page);
+  await page.mouse.click(x, y);
+  const quick = page.getByTestId('quick');
+  await expect(quick).toBeVisible();
+  const box = (await quick.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  expect(box.y + box.height).toBeLessThanOrEqual(720);
+  await page.keyboard.press('Escape');
+  await expect(quick).toHaveCount(0);
+
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(page.getByTestId('context-menu').getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
+});
+
+test('cuts partly and completely, by command and by dragging a line', async ({ page }) => {
+  test.slow();
+  await openStack(page);
+  const { body, x, y } = await oneBody(page);
+  const before = await nodes(page);
+  const origin = await page.evaluate((i) => (window as any).DimensionStudio.inspect('object', i).sections.flatMap((s: any) => s.fields).find((f: any) => f.label === 'Position').value, body.id);
+  const partial = await run(page, { type: 'cut', origin, normal: [1, 0, 0], depth: 0.5, ids: [body.id] });
+  expect(partial).toMatchObject({ partial: 1, complete: 0 });
+  expect(await nodes(page)).toBe(before);
+  await run(page, { type: 'undo' });
+  const complete = await run(page, { type: 'cut', origin, normal: [1, 0, 0], depth: 1, ids: [body.id] });
+  expect(complete).toMatchObject({ partial: 0, complete: 1 });
+  expect(complete.pieces).toBeGreaterThanOrEqual(2);
+  await run(page, { type: 'undo' });
+  expect(await nodes(page)).toBe(before);
+
+  await id(page, 'tool-cut').click();
+  await page.getByTestId('cut-complete').click();
+  await page.keyboard.press('Escape');
+  await page.mouse.move(x, y - 210);
+  await page.mouse.down();
+  await page.mouse.move(x + 4, y, { steps: 2 });
+  await page.mouse.move(x + 8, y + 210, { steps: 2 });
+  await page.mouse.up();
+  await expect.poll(() => nodes(page)).toBeGreaterThan(before);
+});
+
+test('records the simulation, goes back in time, replays and goes on', async ({ page }) => {
+  await openStack(page);
+  await id(page, 'play').click();
+  await expect.poll(async () => (await state(page)).timeline.frames, { timeout: 20_000 }).toBeGreaterThan(20);
+  await id(page, 'play').click();
+  const track = page.getByTestId('track');
+  const box = (await track.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
+  await expect.poll(async () => (await state(page)).timeline.mode).toBe('replay');
+  const { frame, frames } = (await state(page)).timeline;
+  expect(frame / frames).toBeCloseTo(0.3, 1);
+  await track.press('ArrowRight');
+  await expect.poll(async () => (await state(page)).timeline.frame).toBe(frame + 1);
+
+  await track.press('Home');
+  await id(page, 'replay').click();
+  await expect.poll(async () => (await state(page)).timeline.replays).toBeGreaterThan(0);
+  await expect(page.getByTestId('stat-replays')).not.toHaveText('0');
+  await track.press('Home');
+  await track.press('ArrowRight');
+  await page.getByTestId('resume').click();
+  await expect.poll(async () => (await state(page)).timeline.mode).toBe('live');
+});
+
+test('the 2D space is separate from the 3D space', async ({ page }) => {
+  await openStack(page);
+  const solid = await state(page);
+  await id(page, 'space-2d').click();
+  await expect(page.locator('html')).toHaveAttribute('data-space', '2d');
+  const flat = await state(page);
+  expect(flat.space).toBe('2d');
+  await expect(page.getByTestId('view-top')).toBeHidden();
+  await id(page, 'add').click();
+  await page.getByTestId('catalog').locator('.tile').first().click();
+  await expect.poll(() => nodes(page)).toBeGreaterThan(flat.tree.length);
+  await page.keyboard.press('Escape');
+  await id(page, 'space-3d').click();
+  await expect.poll(async () => (await state(page)).tree).toEqual(solid.tree);
+});
+
+test('every format of the export window gives a real file', async ({ page }) => {
+  await openStack(page);
+  await run(page, { type: 'step', count: 20 });
+  await page.keyboard.press('Control+e');
+  const window = page.getByTestId('export-dialog');
+  const starts: Record<string, (b: Buffer) => boolean> = {
+    json: (b) => JSON.parse(b.toString()) !== null,
+    glb: (b) => b.subarray(0, 4).toString() === 'glTF',
+    usda: (b) => b.toString().startsWith('#usda 1.0'),
+    usdz: (b) => b.subarray(0, 2).toString() === 'PK',
+    ecs: (b) => JSON.parse(b.toString()) !== null,
+    obj: (b) => b.subarray(0, 2).toString() === 'PK',
+    stl: (b) => b.length > 84,
+    png: (b) => b.subarray(1, 4).toString() === 'PNG',
+    csv: (b) => b.toString().split('\n').length > 2,
+  };
+  const formats: { id: string }[] = await page.evaluate(() => (window as any).DimensionStudio.catalog().formats);
+  expect(formats.length).toBeGreaterThanOrEqual(7);
+  for (const { id: format } of formats) {
+    await window.getByTestId(`format-${format}`).click();
+    await expect(window.getByTestId('export-download')).toBeEnabled({ timeout: 20_000 });
+    const [file] = await Promise.all([page.waitForEvent('download'), window.getByTestId('export-download').click()]);
+    expect(starts[format]?.(readFileSync(await file.path())) ?? true, format).toBe(true);
+  }
+});
+
+test('a link holds the whole scene, and a reload keeps the work', async ({ page, context }) => {
+  test.slow();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openStack(page);
+  await id(page, 'scene-name').fill('My tower');
+  await id(page, 'scene-name').press('Enter');
+  await run(page, { type: 'add', kind: 'sphere', at: [1, 2, 0] });
+  const { tree } = await state(page);
+  await id(page, 'top-share').click();
+  await expect(page.getByTestId('toast').filter({ hasText: 'Link copied' })).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(link).search).toBe('');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  expect((await state(page)).tree).toHaveLength(tree.length);
+
+  const other = await context.newPage();
+  await other.goto(link.replace('#', '?backend=webgl2&tutorial=0#'));
+  await expect(other.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  const opened = await state(other);
+  expect(opened.name).toBe('My tower');
+  expect(opened.tree.map((n) => n.name)).toEqual(tree.map((n) => n.name));
+});
+
+test('the start window opens scenes, and the tour can be followed to its end', async ({ page }) => {
+  test.slow();
+  await open(page);
+  const welcome = page.getByTestId('welcome');
+  await expect(welcome).toBeVisible();
+  const presets: { id: string }[] = await page.evaluate(() => (window as any).DimensionStudio.catalog().presets);
+  await expect(welcome.locator('.scene-card')).toHaveCount(presets.length);
+  await welcome.locator('[data-of="3d"] .scene-card').first().click();
+  await page.getByTestId('invite-start').click();
+
+  const card = page.getByTestId('tour');
+  const solved = () => expect(card).toHaveClass(/solved/);
+  const next = () => page.getByTestId('tour-next').click();
+  await page.waitForTimeout(500);
+  await id(page, 'add').click();
+  await page.getByTestId('catalog').getByTestId('add-sphere').click();
+  await solved();
+  await next();
+  await page.waitForTimeout(500);
+  await id(page, 'play').click();
+  await solved();
+  await expect.poll(async () => (await state(page)).timeline.frames, { timeout: 20_000 }).toBeGreaterThan(10);
+  for (const title of ['Click an object', 'All its properties', 'Cut it in two', 'Go back in time']) {
+    await next();
+    await expect(card).toContainText(title);
+  }
+  await page.waitForTimeout(500);
+  await id(page, 'first').click();
+  await solved();
+  await next();
+  await page.waitForTimeout(500);
+  await id(page, 'debug').click();
+  await page.getByTestId('show-island').click();
+  await solved();
+  await next();
+  await next();
+  await page.waitForTimeout(500);
+  await id(page, 'space-2d').click();
+  await solved();
+  await next();
+  await page.waitForTimeout(500);
+  await id(page, 'export').click();
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
+
+test('renders a picture in the background and imports a dropped model', async ({ page }) => {
+  await openStack(page);
+  const width = await page.evaluate(() => (window as any).DimensionStudio.inspect('offline').sections.flatMap((s: any) => s.fields).map((f: any) => f.path));
+  for (const [end, value] of [['width', 160], ['height', 100], ['samples', 4]] as const) await run(page, { type: 'set', path: width.find((p: string) => p.endsWith(end)), value });
+  await page.keyboard.press('F12');
+  await page.getByTestId('offline-start').click();
+  await expect(page.getByTestId('offline-progress')).toContainText('4 of 4 samples', { timeout: 60_000 });
+  const [picture] = await Promise.all([page.waitForEvent('download'), page.getByTestId('offline-save').click()]);
+  expect(readFileSync(await picture.path()).readUInt32BE(16)).toBe(160);
+  await page.keyboard.press('Escape');
+
+  const before = await nodes(page);
+  const data = await page.evaluateHandle(() => {
+    const files = new DataTransfer();
+    files.items.add(new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n'], 'corner.obj'));
+    return files;
+  });
+  await page.dispatchEvent('body', 'dragenter', { dataTransfer: data });
+  await expect(page.getByTestId('drop')).toBeVisible();
+  await page.dispatchEvent('body', 'drop', { dataTransfer: data });
+  await expect.poll(() => nodes(page)).toBe(before + 1);
+  await expect(page.getByTestId('toast').filter({ hasText: /ms|s\)/ })).toBeVisible();
+});
+
+test('everything can be reached on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openStack(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const canvas = (await id(page, 'canvas').boundingBox())!;
+  expect(canvas.height).toBeGreaterThan(400);
+  await id(page, 'play').click();
+  await expect.poll(async () => (await state(page)).playing).toBe(true);
+  await id(page, 'top-side').click();
+  await expect(page.getByRole('treeitem').first()).toBeInViewport();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('treeitem').first()).not.toBeInViewport();
+  await id(page, 'burger').click();
+  await page.getByRole('menuitem', { name: 'File' }).click();
+  await page.getByTestId('do-export').click();
+  const box = (await page.getByTestId('export-dialog').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
 });

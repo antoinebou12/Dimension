@@ -3,6 +3,7 @@
 mod b_plus_tree;
 mod cache;
 mod compression;
+mod ecs;
 mod hash_table;
 mod morton;
 mod search_tree;

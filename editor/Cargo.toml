@@ -3,7 +3,7 @@ name = "editor"
 version = "0.1.0"
 edition = "2024"
 authors = ["Dimension"]
-description = "Interactive scene, physics and rendering editor for Dimension (WASM primary, optional desktop SDL3)"
+description = "Dimension Studio: a 2D and 3D editor for simulations, as WebAssembly and as a library"
 license = "MIT"
 repository = "https://github.com/antoinebou12/Dimension"
 readme = "README.md"
@@ -15,28 +15,23 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 algorithms = { path = "../algorithms" }
+collision = { path = "../collision", default-features = false, features = ["simd"] }
+exchange = { path = "../exchange" }
 geometry = { path = "../geometry" }
+mathlib = { path = "../mathlib", default-features = false, features = ["simd"] }
 parse = { path = "../parse", features = ["obj", "stl", "xml", "json"] }
 physics = { path = "../physics" }
-serde = { version = "1", features = ["derive"] }
+render = { path = "../render" }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+render = { path = "../render", features = ["webgl"] }
+js-sys = "0.3"
 wasm-bindgen = "0.2"
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-mathlib = { path = "../mathlib", default-features = false, optional = true }
-render = { path = "../render", optional = true }
-sdl3 = { version = "0.17", optional = true, features = ["raw-window-handle"] }
-
-[features]
-default = []
-sdl3 = ["dep:mathlib", "dep:render", "render/sdl3", "dep:sdl3"]
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "Performance", "Window", "console"] }
 
 [[bin]]
 name = "dimension-studio-mcp"
 path = "src/bin/dimension_studio_mcp.rs"
-
-[[example]]
-name = "editor_sdl3"
-required-features = ["sdl3"]

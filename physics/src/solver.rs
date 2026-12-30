@@ -11,7 +11,7 @@ use crate::body_constraint::{
 use crate::constraint::Constraint;
 use crate::hooks::SubstepHooks;
 use crate::math_util::mul_add;
-use crate::particle_solver::{ParticleConstraints, ParticleSolver};
+use crate::particle_solver::{ParticleConstraints, ParticleMemory, ParticleSolver};
 use crate::rigid_solver::{RigidConstraints, RigidSolver, capture_rest_poses, gyroscopic_step};
 use crate::sleep;
 use crate::soft_cut::CutVertex;
@@ -26,7 +26,34 @@ pub(crate) struct Solver {
     particles: ParticleSolver,
 }
 
+/// The part of the solver memory that the next step depends on.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Memory {
+    last_h: f32,
+    particles: ParticleMemory,
+}
+
+impl Memory {
+    pub fn bytes(&self) -> usize {
+        self.particles.bytes()
+    }
+}
+
 impl Solver {
+    pub fn memory(&self) -> Memory {
+        Memory {
+            last_h: self.rigid.last_h(),
+            particles: self.particles.memory(),
+        }
+    }
+
+    pub fn from_memory(memory: &Memory, state: &PhysicsState) -> Self {
+        Self {
+            rigid: RigidSolver::after(memory.last_h),
+            particles: ParticleSolver::from_memory(&memory.particles, state),
+        }
+    }
+
     pub fn particles_were_cut(
         &mut self,
         body: usize,

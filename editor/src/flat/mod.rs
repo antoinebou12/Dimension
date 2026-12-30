@@ -1,0 +1,358 @@
+//! The 2D space: polygons, circles and capsules with a solver of their own, water, soft bodies,
+//! ropes and cuts. It shares nothing with the 3D space but the trait [`Space`].
+
+mod cut;
+pub mod document;
+mod draw;
+mod edit;
+mod fields;
+mod ink;
+pub mod kit;
+mod paint;
+mod panel;
+mod scenes;
+mod shape;
+mod sim;
+mod stage;
+
+pub use document::{Document, SCHEMA};
+pub use scenes::scene;
+pub use sim::Pose;
+
+use crate::command::Command;
+use crate::space::{
+    Catalog, CatalogItem, Drawing, Grab, Hit, Moving, Panel, Sky, Space, SpaceStats, Tab, TreeNode,
+};
+use exchange::Stage;
+use physics::flat::{Bounds, Vec2, vec2};
+use render::studio::ViewSettings;
+use serde_json::Value;
+use sim::{Part, Sim};
+use std::cell::OnceCell;
+
+pub struct Flat {
+    document: Document,
+    /// Built when somebody asks for it, so that a list of changes builds it only once.
+    sim: OnceCell<Sim>,
+    /// The last one. Shapes that did not change keep their pictures.
+    old: Option<Sim>,
+    restarts: u64,
+    stiffness: f32,
+}
+
+impl Flat {
+    fn from_document(document: Document) -> Self {
+        Self {
+            document,
+            sim: OnceCell::new(),
+            old: None,
+            restarts: 0,
+            stiffness: 0.5,
+        }
+    }
+
+    fn sim(&self) -> &Sim {
+        self.sim
+            .get_or_init(|| Sim::new(&self.document, self.old.as_ref()).unwrap_or_else(Sim::broken))
+    }
+
+    fn with_sim(&mut self, work: impl FnOnce(&mut Sim, &Document)) {
+        self.sim();
+        if let Some(sim) = self.sim.get_mut() {
+            work(sim, &self.document);
+        }
+    }
+
+    fn restart(&mut self) {
+        if let Some(sim) = self.sim.take() {
+            self.old = Some(sim);
+        }
+        self.restarts += 1;
+    }
+
+    fn mass(&self, id: u32) -> Option<f32> {
+        let sim = self.sim();
+        sim.mass(sim.item(id)?)
+    }
+
+    fn force(&self, id: u32) -> Option<f32> {
+        match self.sim().item(id)?.part {
+            Part::Joint(Some(joint)) => Some(self.sim().world.joints[joint].force()),
+            _ => None,
+        }
+    }
+
+    /// Box around an object and everything below it.
+    fn around(&self, id: u32) -> Option<Bounds> {
+        let sim = self.sim();
+        let family = self.document.family(id);
+        let items = family.iter().filter_map(|&id| sim.bounds(sim.item(id)?));
+        items.reduce(Bounds::union)
+    }
+}
+
+fn space3(p: Vec2) -> [f32; 3] {
+    [p.x, p.y, 0.0]
+}
+
+impl Space for Flat {
+    type Document = Document;
+    type Pose = Pose;
+
+    const NAME: &'static str = "2d";
+
+    fn new() -> Self {
+        Self::from_document(Document::sandbox())
+    }
+
+    fn title(&self) -> &str {
+        &self.document.name
+    }
+
+    fn document(&self) -> &Document {
+        &self.document
+    }
+
+    fn set_document(&mut self, document: Document) {
+        self.document = document;
+        self.restart();
+    }
+
+    fn to_json(&self) -> Value {
+        let mut json = serde_json::to_value(&self.document).unwrap_or_default();
+        document::tidy(&mut json);
+        json
+    }
+
+    fn load_json(&mut self, json: &Value) -> Result<(), String> {
+        let document: Document =
+            serde_json::from_value(json.clone()).map_err(|e| format!("The scene file: {e}"))?;
+        document.check()?;
+        self.set_document(document);
+        Ok(())
+    }
+
+    fn catalog() -> Catalog {
+        Catalog {
+            groups: kit::groups(),
+            presets: scenes::SCENES.to_vec(),
+            skies: Vec::new(),
+            shadings: fields::SHADINGS
+                .iter()
+                .map(|[id, label, icon]| CatalogItem::new(id, label, icon, ""))
+                .collect(),
+        }
+    }
+
+    fn load_preset(&mut self, name: &str) -> Result<(), String> {
+        let document = scene(name).ok_or_else(|| {
+            let all: Vec<&str> = scenes::SCENES.iter().map(|s| s.id).collect();
+            format!("name: \"{name}\" is not one of {}", all.join(", "))
+        })?;
+        self.set_document(document);
+        Ok(())
+    }
+
+    fn tree(&self) -> Vec<TreeNode> {
+        let nodes = self.document.nodes.iter().map(|node| {
+            let [kind, icon] = node.kind.names();
+            TreeNode {
+                id: node.id,
+                parent: node.parent,
+                name: node.name.clone(),
+                kind,
+                icon,
+                group: node.group(),
+                visible: node.visible,
+                locked: node.locked,
+                color: node.material.color.hex(),
+            }
+        });
+        nodes.collect()
+    }
+
+    fn tabs(&self, selection: &[u32]) -> Vec<Tab> {
+        panel::tabs(&self.document, selection)
+    }
+
+    fn inspect(&self, tab: &str, selection: &[u32]) -> Result<Panel, String> {
+        panel::inspect(self, tab, selection)
+    }
+
+    fn set(&mut self, id: Option<u32>, path: &str, value: &Value) -> Result<(), String> {
+        match id {
+            Some(id) => self.set_node(id, path, value),
+            None => self.set_scene(path, value),
+        }
+    }
+
+    fn add(
+        &mut self,
+        kind: &str,
+        at: Option<[f32; 3]>,
+        name: Option<&str>,
+    ) -> Result<Vec<u32>, String> {
+        self.add_kind(kind, at, name)
+    }
+
+    fn edit(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String> {
+        self.run(command, selection)
+    }
+
+    fn dt(&self) -> f32 {
+        1.0 / self.document.world.rate
+    }
+
+    fn step(&mut self) {
+        let dt = self.dt();
+        self.with_sim(|sim, _| sim.step(dt));
+    }
+
+    fn reset(&mut self) {
+        self.restart();
+    }
+
+    fn restarts(&self) -> u64 {
+        self.restarts
+    }
+
+    fn capture(&self) -> Pose {
+        self.sim().capture()
+    }
+
+    fn show(&mut self, pose: &Pose) {
+        self.with_sim(|sim, _| {
+            sim.show(pose);
+            sim.world.refresh();
+        });
+    }
+
+    fn resume(&mut self) {
+        self.follow();
+        self.with_sim(|sim, doc| sim.tune(doc));
+    }
+
+    fn pose_bytes(pose: &Pose) -> usize {
+        pose.bytes()
+    }
+
+    fn stats(&self) -> SpaceStats {
+        use physics::flat::Kind;
+        let sim = self.sim();
+        let world = &sim.world;
+        let bodies = || {
+            world
+                .bodies
+                .iter()
+                .filter(|b| b.present && b.kind != Kind::Static)
+        };
+        SpaceStats {
+            nodes: self.document.nodes.len(),
+            bodies: bodies().count(),
+            awake: bodies().filter(|b| b.awake).count(),
+            particles: world.grains.group.iter().filter(|g| **g == 0).count(),
+            soft_bodies: world.grains.softs.len(),
+            tets: 0,
+            joints: world.joints.iter().filter(|j| !j.broken).count(),
+            contacts: world.contacts().iter().filter(|c| c.is_touching()).count(),
+            islands: world.island_count(),
+            energy: world.energy(),
+            solver: sim.problem.clone().unwrap_or_else(|| "soft-step".into()),
+        }
+    }
+
+    fn bodies(&self) -> Vec<Moving> {
+        self.sim().moving(&self.document)
+    }
+
+    fn stage(&self, only: Option<&[u32]>, clip: &[(f32, &Pose)]) -> Stage {
+        stage::stage(&self.document, self.sim(), only, clip)
+    }
+
+    fn view(&self) -> ViewSettings {
+        draw::view(&self.document)
+    }
+
+    fn sky(&self) -> Sky {
+        Sky::default()
+    }
+
+    fn draw(&self, selection: &[u32], out: &mut Drawing) {
+        draw::draw(&self.document, self.sim(), selection, out);
+    }
+
+    fn pick(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<Hit> {
+        // The ray meets the plane z = 0.
+        let distance = if direction[2] == 0.0 {
+            0.0
+        } else {
+            -origin[2] / direction[2]
+        };
+        let p = vec2(
+            origin[0] + direction[0] * distance,
+            origin[1] + direction[1] * distance,
+        );
+        let id = self.sim().at(&self.document, p)?;
+        Some(Hit {
+            id,
+            distance,
+            point: space3(p),
+            normal: [0.0, 0.0, 1.0],
+        })
+    }
+
+    fn start(&self) -> Option<[[f32; 3]; 2]> {
+        let [[x, y], [width, height]] = self.document.start?;
+        Some([[x, y, 0.0], [0.5 * width, 0.5 * height, 0.0]])
+    }
+
+    fn bounds(&self, id: Option<u32>) -> Option<[[f32; 3]; 2]> {
+        let bounds = match id {
+            Some(id) => self.around(id)?,
+            None => {
+                let sim = self.sim();
+                let near = |b: &Bounds| b.min.length().max(b.max.length()) < 200.0;
+                let items = sim
+                    .items()
+                    .iter()
+                    .filter(|i| i.node.group() != "environment");
+                let mut all = items
+                    .filter_map(|i| sim.bounds(i))
+                    .filter(near)
+                    .reduce(Bounds::union)?;
+                // A little of the ground belongs to the picture.
+                all.min.y -= 0.5;
+                all
+            }
+        };
+        let half = (bounds.max - bounds.min) * 0.5;
+        half.is_finite()
+            .then(|| [space3(bounds.min + half), space3(half)])
+    }
+
+    fn extent(&self, id: u32) -> Option<[[f32; 3]; 2]> {
+        let all = self.around(id)?;
+        let solid = all.min.is_finite() && all.max.is_finite();
+        solid.then(|| [space3(all.min), space3(all.max)])
+    }
+
+    fn placement(&self, id: u32) -> Option<([f32; 3], [f32; 4], [f32; 3])> {
+        let node = self.document.node(id)?;
+        let (position, angle) = self.sim().placement(&self.document, node);
+        let (sin, cos) = physics::flat::sin_cos(0.5 * angle);
+        let [x, y] = node.transform.scale;
+        Some((space3(position), [cos, 0.0, 0.0, sin], [x, y, 1.0]))
+    }
+
+    fn grab(&mut self, grab: Option<Grab>) {
+        let stiffness = self.stiffness;
+        self.with_sim(|sim, _| match grab {
+            Some(grab) => sim.pull(&grab, stiffness),
+            None => sim.release(),
+        });
+    }
+
+    fn set_grab_stiffness(&mut self, stiffness: f32) {
+        self.stiffness = stiffness.clamp(0.0, 1.0);
+    }
+}

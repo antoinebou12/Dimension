@@ -1,0 +1,139 @@
+// The only module that talks to Rust. Everybody else reads `state()` and sends commands.
+import init, { Studio } from "../pkg/editor.js";
+import { errorText } from "./dom.js";
+import { toast } from "./toast.js";
+
+export let studio = null;
+let wasm = null;
+let now = null;
+let seen = -1;
+let shown = null;
+let counters = null;
+let offers = null;
+const watchers = new Set();
+const tickers = new Set();
+
+/** Calls `f(state, changed)` once per frame if the state changed. `changed("tree")` tells what. */
+export function onState(f) {
+  watchers.add(f);
+  return () => watchers.delete(f);
+}
+export function onFrame(f) {
+  tickers.add(f);
+  return () => tickers.delete(f);
+}
+
+export async function load() {
+  wasm = await init();
+  studio = new Studio();
+  read();
+  counters = parse(studio.stats());
+}
+
+export const parse = (value) => (typeof value === "string" ? (value ? JSON.parse(value) : null) : value ?? null);
+
+function read() {
+  const revision = studio.revision();
+  if (revision === seen) return;
+  seen = revision;
+  const space = now?.space;
+  now = parse(studio.state());
+  if (now.space !== space) offers = parse(studio.catalog());
+}
+
+export const state = () => now;
+export const catalog = () => offers;
+export const stats = () => counters;
+/** For tests and scripts, which do not wait for the next frame. */
+export const statsNow = () => parse(studio.stats());
+export const wasmBytes = () => wasm?.memory?.buffer.byteLength ?? 0;
+
+/** Sends a command. Fails with a message for people. */
+export function run(command) {
+  const answer = parse(studio.run(typeof command === "string" ? command : JSON.stringify(command)));
+  read();
+  return answer;
+}
+
+/** Runs something that may fail, and shows the message then. Returns null if it failed. */
+export function attempt(f) {
+  try {
+    const answer = f() ?? {};
+    read();
+    return answer;
+  } catch (error) {
+    toast(errorText(error), "bad");
+    return null;
+  }
+}
+export const act = (command) => attempt(() => run(command));
+
+/** Limits and steps come with the rounding of 32 bits, 0.0099999998 instead of 0.01. */
+function tidy(panel) {
+  for (const field of panel.sections.flatMap((s) => s.fields)) {
+    for (const key of ["min", "max", "step"]) if (field[key] !== undefined) field[key] = Number(field[key].toPrecision(6));
+  }
+  return panel;
+}
+
+let panels = new Map();
+let panelsOf = -1;
+/** Fields of a tab, or null if there is no such tab now. `fresh` asks again, for values that move with the simulation. */
+export function inspect(tab, fresh = false) {
+  if (panelsOf !== seen) {
+    panels = new Map();
+    panelsOf = seen;
+  }
+  if (fresh || !panels.has(tab)) {
+    try {
+      panels.set(tab, tidy(parse(studio.inspect(tab))));
+    } catch {
+      panels.set(tab, null);
+    }
+  }
+  return panels.get(tab);
+}
+export const fieldsOf = (tab) => inspect(tab)?.sections.flatMap((s) => s.fields) ?? [];
+export const setField = (field, value) => act({ type: "set", id: field.id, path: field.path, value });
+
+/** The choice in a tab that offers these catalog items, for example the skies. */
+export function choiceOf(tab, items = []) {
+  const ids = new Set(items.map((item) => item.id));
+  return fieldsOf(tab).find((f) => f.type === "choice" && f.options?.some((o) => ids.has(o.value)));
+}
+export const byIcon = (tab, ...names) => names.map((name) => fieldsOf(tab).find((f) => f.icon === name)).filter(Boolean);
+
+/** Advances the simulation and tells everybody what changed since the last frame. True if there is something new to draw. */
+export function frame(ms) {
+  const moved = studio.tick(ms);
+  const before = shown;
+  counters = parse(studio.stats());
+  read();
+  follow();
+  tell();
+  for (const f of tickers) f(ms, counters);
+  return moved || shown !== before;
+}
+
+/** The simulation does not change the revision, so the clock of the state follows the counters. */
+function follow() {
+  const { frame, frames, time, replays } = counters;
+  const t = now.timeline;
+  if (t.frame === frame && t.frames === frames && t.time === time) return;
+  now = { ...now, timeline: { ...t, frame, frames, time, replays, duration: t.mode === "live" ? time : t.duration } };
+}
+
+function tell() {
+  if (shown === now) return;
+  const before = shown;
+  shown = now;
+  const known = new Map();
+  const changed = (...keys) => keys.some((key) => {
+    if (!known.has(key)) known.set(key, !before || (before[key] !== now[key] && JSON.stringify(before[key]) !== JSON.stringify(now[key])));
+    return known.get(key);
+  });
+  for (const f of watchers) f(now, changed);
+}
+
+export const nodeOf = (id) => now.tree.find((n) => n.id === id) ?? null;
+export const selected = () => now.selection.map(nodeOf).filter(Boolean);

@@ -13,6 +13,7 @@ pub mod grain_size;
 pub mod integrators;
 pub mod lubrication;
 pub mod manifolds;
+pub mod micro_wear;
 pub mod muscle;
 pub mod ogc;
 pub mod orbits;

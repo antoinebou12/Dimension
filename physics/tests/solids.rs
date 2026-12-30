@@ -293,3 +293,36 @@ fn soft_bodies_lie_on_solids() {
         .unwrap();
     assert!((distance - 2.5).abs() < 0.01, "{distance}");
 }
+
+#[test]
+fn a_ball_falls_through_a_gap_that_a_hull_would_close() {
+    let cube = |at: [f32; 3], half: [f32; 3]| -> Vec<[f32; 3]> {
+        let (points, _) = cuboid(half);
+        let place = |p: &[f32; 3]| std::array::from_fn(|k| p[k] + at[k]);
+        points.iter().map(place).collect()
+    };
+    let parts = [
+        cube([-1.0, 0.0, 0.0], [0.5, 0.25, 1.0]),
+        cube([1.0, 0.0, 0.0], [0.5, 0.25, 1.0]),
+    ];
+    let gate = physics::Compound::from_corners(&parts).unwrap();
+    let mut w = world(SolverKind::SoftStep);
+    let shape = CollisionShape::Compound(std::sync::Arc::new(gate));
+    let gate = w.add_body(RigidBody::kinematic([0.0, 3.0, 0.0], shape.clone()));
+    let falls = w.add_sphere([0.0, 4.0, 0.0], 0.3, 1.0);
+    let stays = w.add_sphere([1.0, 4.0, 0.0], 0.3, 1.0);
+    let loose = w.add_body(RigidBody::new([5.0, 1.0, 0.0], 2.0, shape));
+    let start = w.snapshot();
+    run(&mut w, 2.0);
+    let end: Vec<_> = w.state.rigid_bodies.iter().map(|b| (b.x, b.q)).collect();
+    assert!(end[falls].0[1] < 0.31, "{:?}", end[falls]);
+    assert!((end[stays].0[1] - 3.55).abs() < 0.01, "{:?}", end[stays]);
+    assert!((end[loose].0[1] - 0.25).abs() < 0.01, "{:?}", end[loose]);
+    let islands = w.islands();
+    assert_eq!(islands.of_body[gate], None);
+    assert_eq!(islands.count, 3);
+
+    w.restore(&start);
+    run(&mut w, 2.0);
+    assert!(w.state.rigid_bodies.iter().map(|b| (b.x, b.q)).eq(end));
+}

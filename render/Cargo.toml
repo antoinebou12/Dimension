@@ -39,6 +39,8 @@ parallel = ["mathlib/parallel"]
 sdl3 = ["dep:sdl3"]
 material = ["dep:parse"]
 screenshot = ["dep:image"]
+# WebGL2 next to WebGPU in the browser.
+webgl = ["wgpu/webgl"]
 
 [lib]
 name = "render"

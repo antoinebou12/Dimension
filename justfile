@@ -26,6 +26,7 @@ _set_pointsetregistration := "cd pointsetregistration && " + _rust
 _set_demos := "cd demos && " + _rust
 _set_editor := "cd editor && " + _rust
 _set_algorithms := "cd algorithms && " + _rust
+_set_exchange := "cd exchange && " + _rust
 
 # Default: build sequential (no extra features)
 build:
@@ -229,7 +230,7 @@ build-demos-wasm: _wasm-render-deps
 wasm-demos: build-demos-wasm
     node e2e/serve.mjs site 3000
 
-# Studio editor (editor/): scene tree, inspector, URDF/USD import, shareable links, optional SDL3 desktop
+# Studio editor (editor/), see docs/studio.md
 test-editor:
     {{_set_editor}} cargo test
 
@@ -240,8 +241,9 @@ build-editor-wasm: _wasm-render-deps
 wasm-editor-demo: build-editor-wasm
     just _serve-demo editor
 
-run-editor-sdl3:
-    {{_set_editor}} cargo run --example editor_sdl3 --features sdl3
+# Writers for glTF, USD, OBJ, STL, PNG and the ECS format
+test-exchange:
+    {{_set_exchange}} cargo test
 
 # Classic engineering algorithms without dependencies
 test-algorithms:

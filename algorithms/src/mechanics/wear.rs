@@ -107,11 +107,11 @@ pub struct Material {
 
 impl Material {
     /// Depth that the body loses per pressure and way.
-    fn rate(&self) -> f64 {
+    pub(super) fn rate(&self) -> f64 {
         self.coefficient / self.hardness
     }
 
-    fn check(&self) -> Result<(), WearError> {
+    pub(super) fn check(&self) -> Result<(), WearError> {
         if !(self.hardness.is_finite() && self.hardness > 0.0) {
             return Err(WearError::Value("the hardness"));
         }

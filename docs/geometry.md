@@ -17,6 +17,8 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Topology](../demos/wasm-demo/topology/index.html) | `topology`: `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
 | [Heat and geodesics](../demos/wasm-demo/geodesics/index.html) | `geodesic`: `HeatFlow`, `HeatMethod`, `SurfacePaths`, `SparseCholesky` |
 | [Exact cutting](../demos/wasm-demo/exact-cutting/index.html) | `exact`: `exact_boolean`, `ExactSolid`, `ExactGrid`, `Plane`, `Int256` |
+| [UV mapping](../demos/wasm-demo/uv-mapping/index.html) | `uv`: `project`, `unwrap`, `flatten_chart`, `UvMap` |
+| [Decals and wear](../demos/wasm-demo/decal-wear/index.html) | `decal`: `project_decal`, `DecalSurface`, `Projector` |
 
 They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
 
@@ -69,6 +71,10 @@ draw(even.positions, even.indices); // Float32Array, Uint32Array
 All decisions about where the meshes cross are exact: the corners are put on a grid of whole numbers with 38 bits, and close calls use 128-bit integers. New corners have to be rounded, which can fold very thin triangles over. So each result is cleaned: corners closer than 1/100 000 of the size are joined, and triangles thinner than that are opened again if they lie on their back. At the end the cut checks itself. If the surface does not change from inside to outside along every line, it tries another direction, and after three of them it returns `GeometryError::DegenerateMesh`. It never returns a mesh with a hole. In 48 000 random cuts with up to 40 in a row, one ended with that error.
 
 **Cutting** (`split.rs`). `split_by_plane` cuts with a box that has one side on the plane, and returns the part in front of the plane and the part behind it. A side without triangles means that the plane missed. `loose_parts` divides a mesh into the parts that do not touch each other. A cavity stays with the solid around it. For pieces that fall, give each part to `RigidBody::from_mesh` or, if the body already moves, to `RigidBody::piece`; see [physics.md](physics.md).
+
+**Texture coordinates** (`uv.rs`). `project` throws a picture onto a mesh along a direction, from six sides, or around a cylinder or a sphere. `unwrap` cuts the mesh into charts, flattens each with a least squares conformal map (Lévy et al., 2002) and packs them into the unit square. Triangles never overlap there, and the picture is never mirrored. Row 0 of a picture is its top, as in glTF. `UvMap::split` doubles the vertices along the seams for a graphics card, `seams` lists the cut edges, and `stretch` measures how much angles and areas change.
+
+**Decals** (`decal.rs`). `project_decal` cuts the triangles inside of a box by its six sides and gives the pieces texture coordinates. They lie exactly on the surface, so draw them with a depth bias. For many decals on one mesh, keep a `DecalSurface` with its tree of boxes.
 
 **Topology** (`topology.rs`). `Topology::of` counts vertices, edges, triangles, parts and borders, and tells whether the surface has two sides. From these numbers follow `euler_characteristic` and `genus`, the number of holes. It is a quick check after an operation: a union must not leave small tunnels. `TreeCotree` finds two loops per hole that cannot shrink to a point, as short as possible through a start vertex (Erickson and Whittlesey, 2005). `angle_defects` measures the curvature at each vertex, whose sum only depends on the topology. `tighten` pulls a closed line tight on the zero surface of a function.
 

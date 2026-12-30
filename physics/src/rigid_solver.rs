@@ -61,6 +61,8 @@ pub(crate) struct SolverBody {
     pub inv_mass: f32,
     /// World-space inverse inertia, refreshed in every substep.
     pub inv_inertia: Mat3,
+    pub gravity_scale: f32,
+    pub damping: [f32; 2],
 }
 
 impl SolverBody {
@@ -77,6 +79,8 @@ impl SolverBody {
             } else {
                 [0.0; 9]
             },
+            gravity_scale: b.gravity_scale,
+            damping: b.damping,
         }
     }
 
@@ -212,7 +216,9 @@ impl ContactRow {
                 .contact_restitution
                 .max(ma.restitution)
                 .max(mb.restitution),
-            rolling: config.contact_rolling_friction * c.round_a.max(c.round_b),
+            rolling: config.contact_rolling_friction
+                * (ma.rolling_friction * mb.rolling_friction).max(0.0).sqrt()
+                * c.round_a.max(c.round_b),
             rolling_mass: invert(spin(a) + spin(b)),
             against_fixed: a.inv_mass == 0.0 || b.inv_mass == 0.0,
             lambda: scale(c.lambda_accum, warm),
@@ -640,6 +646,18 @@ pub(crate) struct RigidSolver {
 }
 
 impl RigidSolver {
+    /// Continues after a step with substeps of length `last_h`.
+    pub fn after(last_h: f32) -> Self {
+        Self {
+            last_h,
+            ..Self::default()
+        }
+    }
+
+    pub fn last_h(&self) -> f32 {
+        self.last_h
+    }
+
     /// Copies the bodies in and prepares the contacts for a step with substeps of length `h`.
     pub fn begin(
         &mut self,
@@ -811,10 +829,13 @@ impl RigidSolver {
 
     fn integrate_velocities(&mut self, config: &PhysicsConfig, h: f32) {
         let gravity = config.gravity_vector();
-        let keep = 1.0 / (1.0 + h * config.damping.max(0.0));
         for b in self.bodies.iter_mut().filter(|b| b.inv_mass > 0.0) {
-            b.v = scale(mul_add(b.v, gravity, h), keep);
-            b.w = scale(b.w, keep);
+            let keep = |own: f32| 1.0 / (1.0 + h * (config.damping.max(0.0) + own.max(0.0)));
+            b.v = scale(
+                mul_add(b.v, gravity, h * b.gravity_scale),
+                keep(b.damping[0]),
+            );
+            b.w = scale(b.w, keep(b.damping[1]));
         }
         for g in &self.gyros {
             let b = &mut self.bodies[g.body];

@@ -51,6 +51,7 @@ const DEMOS = {
   "partial-cutting": { demo: "partial-cut", wait: 6500, zoom: 1.25 },
   morton: { act: slide("Position", 63), zoom: 1.85 },
   "path-tracing": { wait: 25000, zoom: 1.75 },
+  "hdr-lighting": { demo: "hdr-lighting-ball", wait: 25000, zoom: 1.1 },
   rasterizer: { zoom: 1.15 },
   microfacet: { wait: 2500, zoom: 1.8 },
   jpeg: { count: 2, act: slide("Quality", 15), wait: 800, zoom: 1.35 },
@@ -91,6 +92,7 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   "b-tree": { act: slide("Change", 99) },
   "hash-table": { act: slide("Step", 99) },
   cache: { act: async (demo) => { await demo.getByRole("button", { name: "Columns" }).click(); await slide("Read", 70)(demo); } },
+  ecs: { act: slide("Step", 4) },
   compression: { demo: "compression-huffman", act: slide("Step", 99) },
   "string-search": { act: async (demo) => { await demo.getByRole("button", { name: "Horspool" }).first().click(); await demo.getByLabel("Text to search in").fill("a hash table is fast, a tree keeps the order, and a list is simple. a stack is small, and a queue is fair. so which one is a good structure for this question? it depends on what you ask, how often you ask, and how much data you have"); await slide("Step", 99)(demo); } },
   bm25: { demo: "bm25-index", act: slide("Step", 99) },
@@ -108,6 +110,19 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   geodesics: { act: slide("Step", 4), zoom: 1.2 },
 "exact-cutting": { act: slide("Cut", 10), zoom: 1.05 },
   wear: { demo: "wear-space", wait: 5000, zoom: 1.15 },
+  "rigid-2d": {
+    act: async (demo) => {
+      const { x, y, width, height } = await demo.locator("canvas").boundingBox();
+      const { mouse } = demo.page();
+      for (const [a, b] of [[[0.2, 0.55], [0.8, 0.85]], [[0.5, 0.1], [0.42, 0.95]]]) {
+        await mouse.move(x + a[0] * width, y + a[1] * height);
+        await mouse.down();
+        await mouse.move(x + b[0] * width, y + b[1] * height, { steps: 4 });
+        await mouse.up();
+      }
+    },
+    wait: 500, zoom: 1.1,
+  },
   gaussian: {},
   "gaussian-splatting": { act: async (demo) => demo.getByLabel("Keep turning").uncheck(), wait: 1500, zoom: 1.05 },
   springs: { page: "springs/#net", demo: "springs-net", wait: 900, zoom: 1.2 },
@@ -180,6 +195,8 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   "noise-colors": { canvas: 1 },
   "blue-noise": { demo: "blue-darts", wait: 9000, zoom: 1.7 },
   subdivision: { wait: 4500, zoom: 1.05 },
+  "uv-mapping": { count: 2, act: slide("Unfold", 0), zoom: 1.2 },
+  "decal-wear": { wait: 9000, zoom: 1.2 },
   delaunay: { demo: "delaunay-voronoi" },
   "reaction-diffusion": { act: async (demo) => demo.getByRole("button", { name: "Coral" }).click(), wait: 9000 },
   "wave-collapse": { demo: "wave-collapse-map", act: async (demo) => demo.getByRole("button", { name: "Village" }).click(), wait: 5000, zoom: 1.2 },
@@ -415,6 +432,8 @@ try {
     await root.scrollIntoViewIfNeeded();
     await root.and(page.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 });
     await page.addStyleTag({ content: `.demo .stage { width: ${Math.floor(WIDTH / count)}px !important; height: ${HEIGHT}px !important; border: 0 }` });
+    // The page is shorter now, and a demo out of view does not draw.
+    await root.scrollIntoViewIfNeeded();
     await act?.(root);
     await page.waitForTimeout(wait);
     const stages = root.locator("canvas.stage");

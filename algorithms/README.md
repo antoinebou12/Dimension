@@ -42,6 +42,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Path tracing with direct light and Russian roulette | [`path_tracing`](src/rendering/path_tracing.rs) | [path-tracing](https://antoinebou12.github.io/Dimension/demos/path-tracing/) |
 | Triangles, depth buffer, anti-aliasing, Bresenham lines | [`rasterizer`](src/rendering/rasterizer.rs), [`line`](src/rendering/line.rs) | [rasterizer](https://antoinebou12.github.io/Dimension/demos/rasterizer/) |
+| Light from a picture of the sky: HDR files, computed skies, spherical harmonics, rays by brightness | [`sky`](src/rendering/sky.rs) | [hdr-lighting](https://antoinebou12.github.io/Dimension/demos/hdr-lighting/) |
+| Path tracer for meshes: textures, metal, glass, coat, lamps, denoiser | [`mesh_tracing`](src/rendering/mesh_tracing.rs) | [hdr-lighting](https://antoinebou12.github.io/Dimension/demos/hdr-lighting/) |
 | Reflection on rough surfaces (GGX) | [`microfacet`](src/rendering/microfacet.rs) | [microfacet](https://antoinebou12.github.io/Dimension/demos/microfacet/) |
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/demos/gaussian-splatting/) |
 | Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/demos/compute-shaders/) |
@@ -87,6 +89,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Wear of two bodies, and material that sticks | [`wear`](src/mechanics/wear.rs) | [wear](https://antoinebou12.github.io/Dimension/demos/wear/) |
 | Collisions between two steps of time (CCD) | [`ccd`](src/mechanics/ccd.rs) | [ccd](https://antoinebou12.github.io/Dimension/demos/ccd/) |
 | Rolling, slipping and rolling friction | [`rolling`](src/mechanics/rolling.rs) | [rolling](https://antoinebou12.github.io/Dimension/demos/rolling/) |
+| Wear at the peaks that really touch, and paint on them | [`micro_wear`](src/mechanics/micro_wear.rs) | [decal-wear](https://antoinebou12.github.io/Dimension/demos/decal-wear/) |
 | Contact of rough surfaces (Hertz, Greenwood and Williamson) | [`rough_contact`](src/mechanics/rough_contact.rs) | [rough-contact](https://antoinebou12.github.io/Dimension/demos/rough-contact/) |
 | Orbits, a flight to Mars, and three bodies | [`orbits`](src/mechanics/orbits.rs) | [orbits](https://antoinebou12.github.io/Dimension/demos/orbits/) |
 | Vertex block descent (VBD) | [`vbd`](src/mechanics/vbd.rs) | [vbd](https://antoinebou12.github.io/Dimension/demos/vbd/) |

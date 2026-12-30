@@ -1,0 +1,15 @@
+[
+  {"tool": "load_preset", "arguments": {"name": "robot-arm"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "name", "value": "Arm between two tables"},
+    {"type": "set", "path": "description", "value": "The arm carries its gripper from one table to the other. Inverse kinematics finds the angles for every point of the path."},
+    {"type": "delete", "ids": [2, 4]},
+    {"type": "set", "id": 7, "path": "robot.waypoints", "value": [[0.95, 0.75, 0.55], [0.95, 1.25, 0.55], [0.2, 1.45, 0.75], [-0.75, 1.25, 0.65], [-0.75, 0.75, 0.65], [-0.2, 1.4, 0.8]]},
+    {"type": "set", "id": 7, "path": "robot.path_speed", "value": 0.9},
+    {"type": "add", "kind": "table", "name": "Right table", "at": [0.95, 0, 0.55], "set": {"shape.size": [0.7, 0.56, 0.7], "physics.motion": "static"}},
+    {"type": "add", "kind": "table", "name": "Left table", "at": [-0.75, 0, 0.65], "set": {"shape.size": [0.7, 0.56, 0.7], "physics.motion": "static"}},
+    {"type": "set", "id": 6, "path": "transform.position", "value": [2.3, 1.9, 3.3]},
+    {"type": "set", "id": 6, "path": "camera.target", "value": [0.12, 0.62, 0.2]},
+    {"type": "set", "id": 6, "path": "camera.fov", "value": 41}
+  ]}}
+]

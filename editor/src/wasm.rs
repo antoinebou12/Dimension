@@ -1,440 +1,216 @@
-//! WebAssembly bindings for Dimension Studio.
+//! The class `Studio` for JavaScript. It only converts types, see [`crate::studio::Studio`].
 
-use crate::model_ops::BUILTIN_MODELS;
-use crate::offline_render::render_offline_rgba;
-use crate::presets::{PRESET_NAMES, SAMPLE_OBJ, SAMPLE_STL, SAMPLE_URDF, SAMPLE_USDA};
-use crate::schema::studio_manifest_json;
-use crate::session::EditorSession;
-use crate::textures::{PROCEDURAL_TEXTURES, procedural_albedo_rgba, procedural_bump_rgba};
+use crate::viewport::{Pointer, PointerKind};
+use render::studio::{BackendKind, StudioRenderer};
+use std::cell::RefCell;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::future_to_promise;
+use web_sys::HtmlCanvasElement;
 
-/// Browser handle to an [`EditorSession`].
-#[wasm_bindgen]
-pub struct Editor {
-    inner: EditorSession,
+type Text = Result<String, JsError>;
+
+fn error(message: impl AsRef<str>) -> JsError {
+    JsError::new(message.as_ref())
+}
+
+#[wasm_bindgen(start)]
+fn start() {
+    std::panic::set_hook(Box::new(|info| {
+        web_sys::console::error_1(&format!("Dimension Studio stopped: {info}").into());
+    }));
 }
 
 #[wasm_bindgen]
-impl Editor {
-    /// Creates a new editor loaded with the default `"friction-ramp"` preset.
+pub struct Studio {
+    /// Shared with [`Studio::attach`], which waits for the graphics card while the page goes on.
+    inner: Rc<RefCell<crate::studio::Studio>>,
+}
+
+impl Default for Studio {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[wasm_bindgen]
+impl Studio {
     #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(preset: Option<String>) -> Self {
-        let name = preset.as_deref().unwrap_or("friction-ramp");
+    pub fn new() -> Self {
         Self {
-            inner: EditorSession::new(name),
+            inner: Rc::new(RefCell::new(crate::studio::Studio::new())),
         }
     }
 
-    /// Returns the self-describing JSON schema and command manifest for software/AI integration.
-    #[wasm_bindgen(js_name = studioSchemaJson)]
-    #[must_use]
-    pub fn studio_schema_json() -> String {
-        studio_manifest_json()
+    pub fn run(&self, command: &str) -> Text {
+        self.inner.borrow_mut().run_json(command).map_err(error)
     }
 
-    /// Returns the list of built-in preset names as JSON.
-    #[wasm_bindgen(js_name = presetNames)]
-    #[must_use]
-    pub fn preset_names() -> String {
-        serde_json::to_string(PRESET_NAMES).unwrap_or_else(|_| "[]".to_string())
+    pub fn catalog(&self) -> String {
+        self.inner.borrow().catalog().to_string()
     }
 
-    /// Returns the list of built-in watertight model names as JSON.
-    #[wasm_bindgen(js_name = builtinModelNames)]
-    #[must_use]
-    pub fn builtin_model_names() -> String {
-        serde_json::to_string(BUILTIN_MODELS).unwrap_or_else(|_| "[]".to_string())
+    pub fn state(&self) -> String {
+        self.inner.borrow().state().to_string()
     }
 
-    /// Returns the built-in sample URDF XML.
-    #[wasm_bindgen(js_name = sampleUrdf)]
-    #[must_use]
-    pub fn sample_urdf() -> String {
-        SAMPLE_URDF.to_string()
+    pub fn revision(&self) -> f64 {
+        self.inner.borrow().revision() as f64
     }
 
-    /// Returns the built-in sample ASCII USD (`.usda`).
-    #[wasm_bindgen(js_name = sampleUsda)]
-    #[must_use]
-    pub fn sample_usda() -> String {
-        SAMPLE_USDA.to_string()
+    pub fn inspect(&self, tab: &str, id: Option<u32>) -> Text {
+        let panel = self.inner.borrow().inspect(tab, id);
+        panel.map(|panel| panel.to_string()).map_err(error)
     }
 
-    /// Returns the built-in watertight ASCII STL sample.
-    #[wasm_bindgen(js_name = sampleStl)]
-    #[must_use]
-    pub fn sample_stl() -> String {
-        SAMPLE_STL.to_string()
+    pub fn stats(&self) -> String {
+        self.inner.borrow().stats().to_string()
     }
 
-    /// Returns the built-in watertight Wavefront OBJ sample.
-    #[wasm_bindgen(js_name = sampleObj)]
-    #[must_use]
-    pub fn sample_obj() -> String {
-        SAMPLE_OBJ.to_string()
+    pub fn bodies(&self) -> String {
+        self.inner.borrow().bodies().to_string()
     }
 
-    /// Loads a named preset and resets simulation state.
-    #[wasm_bindgen(js_name = loadPreset)]
-    pub fn load_preset(&mut self, name: &str) {
-        self.inner.load_preset(name);
+    pub fn document(&self) -> String {
+        self.inner.borrow().document()
     }
 
-    /// Switches project mode between `"2d"` and `"3d"`.
-    #[wasm_bindgen(js_name = setMode)]
-    pub fn set_mode(&mut self, mode: &str) {
-        self.inner.set_mode(mode);
+    pub fn tick(&self, ms: f32) -> bool {
+        self.inner.borrow_mut().tick(ms)
     }
 
-    /// Slices soft sheets, soft tet bodies, springs, and rod links crossed by the plane.
-    #[wasm_bindgen(js_name = cutPlane)]
-    pub fn cut_plane(&mut self, ox: f32, oy: f32, oz: f32, nx: f32, ny: f32, nz: f32) -> String {
-        let report = self.inner.cut_plane([ox, oy, oz], [nx, ny, nz]);
-        serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string())
+    /// Resolves when the graphics card is ready.
+    pub fn attach(&self, canvas: HtmlCanvasElement, backend: &str) -> js_sys::Promise {
+        let kind = match backend {
+            "auto" => Ok(BackendKind::Auto),
+            "webgpu" => Ok(BackendKind::WebGpu),
+            "webgl2" => Ok(BackendKind::WebGl2),
+            other => Err(format!(
+                "backend: \"{other}\" is not one of auto, webgpu, webgl2"
+            )),
+        };
+        let inner = Rc::clone(&self.inner);
+        future_to_promise(async move {
+            let kind = kind.map_err(error)?;
+            let renderer = StudioRenderer::for_canvas(canvas, kind).await;
+            let renderer = renderer.map_err(|e| error(e.to_string()))?;
+            inner.borrow_mut().attach(renderer);
+            Ok(JsValue::UNDEFINED)
+        })
     }
 
-    /// Serializes the full editable scene document as compact JSON.
-    #[wasm_bindgen(js_name = exportJson)]
-    pub fn export_json(&self) -> Result<String, JsError> {
-        self.inner.export_json().map_err(|e| JsError::new(&e))
+    pub fn resize(&self, width: f32, height: f32, scale: f32) {
+        self.inner.borrow_mut().resize(width, height, scale);
     }
 
-    /// Serializes the full editable scene document as indented JSON for `.dimension.json` files.
-    #[wasm_bindgen(js_name = exportPrettyJson)]
-    pub fn export_pretty_json(&self) -> Result<String, JsError> {
-        self.inner
-            .export_pretty_json()
-            .map_err(|e| JsError::new(&e))
+    pub fn draw(&self) -> Result<(), JsError> {
+        self.inner.borrow_mut().draw().map_err(error)
     }
 
-    /// Restores the full scene document from JSON.
-    #[wasm_bindgen(js_name = importJson)]
-    pub fn import_json(&mut self, json: &str) -> Result<(), JsError> {
-        self.inner.import_json(json).map_err(|e| JsError::new(&e))
-    }
-
-    /// Advances the physics simulation by `dt` seconds.
-    pub fn step(&mut self, dt: f32) {
-        self.inner.step(dt);
-    }
-
-    /// Resets the simulation to its authored start pose.
-    pub fn reset(&mut self) {
-        self.inner.reset();
-    }
-
-    /// Adds a primitive node (`"box"`, `"sphere"`, `"capsule"`, `"cylinder"`, `"ramp"`, `"water"`, `"spring"`, `"rod"`, `"thin"`).
-    #[wasm_bindgen(js_name = addNode)]
-    pub fn add_node(&mut self, kind: &str) -> u32 {
-        self.inner.add_primitive(kind)
-    }
-
-    /// Adds a built-in watertight model (`"torus"`, `"l-bracket"`, `"icosphere"`, `"cylinder"`, `"cube"`).
-    #[wasm_bindgen(js_name = addBuiltinModel)]
-    pub fn add_builtin_model(&mut self, name: &str) -> Result<u32, JsError> {
-        self.inner
-            .add_builtin_model(name)
-            .map_err(|e| JsError::new(&e))
-    }
-
-    /// Tetrahedralizes a mesh node in place and returns its updated diagnostics JSON.
-    #[wasm_bindgen(js_name = tetrahedralizeNode)]
-    pub fn tetrahedralize_node(
-        &mut self,
-        id: u32,
-        resolution: u32,
-        simulate_soft: bool,
-    ) -> Result<String, JsError> {
-        let stats = self
-            .inner
-            .tetrahedralize_node(id, resolution as usize, simulate_soft)
-            .map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Applies uniform Laplacian smoothing to a mesh node and returns updated diagnostics JSON.
-    #[wasm_bindgen(js_name = smoothNode)]
-    pub fn smooth_node(
-        &mut self,
-        id: u32,
-        iterations: u32,
-        lambda: f32,
-    ) -> Result<String, JsError> {
-        let stats = self
-            .inner
-            .smooth_node(id, iterations as usize, lambda)
-            .map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Uniformly scales a mesh node's vertices and optionally re-centers them at the local origin.
-    #[wasm_bindgen(js_name = scaleNodeMesh)]
-    pub fn scale_node_mesh(
-        &mut self,
-        id: u32,
-        factor: f32,
-        center_to_origin: bool,
-    ) -> Result<String, JsError> {
-        let stats = self
-            .inner
-            .scale_node_mesh(id, factor, center_to_origin)
-            .map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Returns geometry and tet diagnostics JSON for a mesh node (empty string if not a mesh).
-    #[wasm_bindgen(js_name = nodeMeshStatsJson)]
-    #[must_use]
-    pub fn node_mesh_stats_json(&self, id: u32) -> String {
-        self.inner
-            .node_mesh_stats(id)
-            .and_then(|s| serde_json::to_string(&s).ok())
-            .unwrap_or_default()
-    }
-
-    /// Duplicates an existing node and returns the new node id (or 0 if not found).
-    #[wasm_bindgen(js_name = duplicateNode)]
-    pub fn duplicate_node(&mut self, id: u32) -> u32 {
-        self.inner.duplicate_node(id).unwrap_or(0)
-    }
-
-    /// Deletes a node and its descendants.
-    #[wasm_bindgen(js_name = deleteNode)]
-    pub fn delete_node(&mut self, id: u32) -> bool {
-        self.inner.delete_node(id)
-    }
-
-    /// Replaces a node from JSON and rebuilds physics.
-    #[wasm_bindgen(js_name = updateNode)]
-    pub fn update_node(&mut self, id: u32, json: &str) -> Result<(), JsError> {
-        self.inner
-            .update_node_json(id, json)
-            .map_err(|e| JsError::new(&e))
-    }
-
-    /// Updates global simulation settings from JSON.
-    #[wasm_bindgen(js_name = updateSim)]
-    pub fn update_sim(&mut self, json: &str) -> Result<(), JsError> {
-        self.inner
-            .update_sim_json(json)
-            .map_err(|e| JsError::new(&e))
-    }
-
-    /// Updates global rendering settings from JSON.
-    #[wasm_bindgen(js_name = updateRender)]
-    pub fn update_render(&mut self, json: &str) -> Result<(), JsError> {
-        self.inner
-            .update_render_json(json)
-            .map_err(|e| JsError::new(&e))
-    }
-
-    /// Imports a URDF robot XML description and returns a JSON report.
-    #[wasm_bindgen(js_name = importUrdf)]
-    pub fn import_urdf(&mut self, xml: &str) -> Result<String, JsError> {
-        let report = self.inner.import_urdf(xml).map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&report).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Imports an ASCII USD (`.usda`) stage and returns a JSON report.
-    #[wasm_bindgen(js_name = importUsda)]
-    pub fn import_usda(&mut self, text: &str) -> Result<String, JsError> {
-        let report = self.inner.import_usda(text).map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&report).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Imports a Wavefront OBJ mesh and returns a JSON report.
-    #[wasm_bindgen(js_name = importObj)]
-    pub fn import_obj(&mut self, text: &str, name: &str) -> Result<String, JsError> {
-        let report = self
-            .inner
-            .import_obj(text, name)
-            .map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&report).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Imports an ASCII or binary STL mesh and returns a JSON report.
-    #[wasm_bindgen(js_name = importStl)]
-    pub fn import_stl(&mut self, bytes: &[u8], name: &str) -> Result<String, JsError> {
-        let report = self
-            .inner
-            .import_stl(bytes, name)
-            .map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&report).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Flat array of live body states (19 floats per body).
-    #[wasm_bindgen(js_name = bodyState)]
-    #[must_use]
-    pub fn body_state(&self) -> Vec<f32> {
-        self.inner.packed_body_state()
-    }
-
-    /// Flat array of fluid water particles `[x, y, z, radius, ...]`.
-    #[wasm_bindgen(js_name = waterParticles)]
-    #[must_use]
-    pub fn water_particles(&self) -> Vec<f32> {
-        self.inner.packed_water_particles()
-    }
-
-    /// Flat array of spring coil endpoints `[ax, ay, az, bx, by, bz, node_id, ...]`.
-    #[wasm_bindgen(js_name = springSegments)]
-    #[must_use]
-    pub fn spring_segments(&self) -> Vec<f32> {
-        self.inner.packed_springs()
-    }
-
-    /// Flat array of deformable soft-body triangles (12 floats per triangle).
-    #[wasm_bindgen(js_name = softSurfaces)]
-    #[must_use]
-    pub fn soft_surfaces(&self) -> Vec<f32> {
-        self.inner.packed_soft_surfaces()
-    }
-
-    /// Flat array of tetrahedral wireframe edge endpoints `[ax, ay, az, bx, by, bz, ...]`.
-    #[wasm_bindgen(js_name = tetEdges)]
-    #[must_use]
-    pub fn tet_edges(&self) -> Vec<f32> {
-        self.inner.packed_tet_edges()
-    }
-
-    /// Flat vertex coordinates `[x, y, z, ...]` for a mesh node.
-    #[wasm_bindgen(js_name = meshVertices)]
-    #[must_use]
-    pub fn mesh_vertices(&self, id: u32) -> Vec<f32> {
-        self.inner.mesh_vertices(id)
-    }
-
-    /// Flat triangle indices `[i0, i1, i2, ...]` for a mesh node.
-    #[wasm_bindgen(js_name = meshIndices)]
-    #[must_use]
-    pub fn mesh_indices(&self, id: u32) -> Vec<u32> {
-        self.inner.mesh_indices(id)
-    }
-
-    /// Live simulation stats as JSON.
-    #[wasm_bindgen(js_name = statsJson)]
-    #[must_use]
-    pub fn stats_json(&self) -> String {
-        serde_json::to_string(&self.inner.stats()).unwrap_or_else(|_| "{}".to_string())
-    }
-
-    /// Returns the supported procedural texture names as JSON.
-    #[wasm_bindgen(js_name = proceduralTextureNames)]
-    #[must_use]
-    pub fn procedural_texture_names() -> String {
-        serde_json::to_string(PROCEDURAL_TEXTURES).unwrap_or_else(|_| "[]".to_string())
-    }
-
-    /// Generates a tileable procedural RGBA albedo texture (`size x size x 4`).
-    #[wasm_bindgen(js_name = proceduralTextureRgba)]
-    #[must_use]
-    pub fn procedural_texture_rgba(kind: &str, size: u32) -> Vec<u8> {
-        procedural_albedo_rgba(kind, size as usize)
-    }
-
-    /// Generates a tileable procedural tangent-space bump normal map (`size x size x 4`).
-    #[wasm_bindgen(js_name = proceduralBumpRgba)]
-    #[must_use]
-    pub fn procedural_bump_rgba(kind: &str, size: u32) -> Vec<u8> {
-        procedural_bump_rgba(kind, size as usize)
-    }
-
-    /// Returns live contact clusters and simulation islands as JSON.
-    #[wasm_bindgen(js_name = debugOverlaysJson)]
-    #[must_use]
-    pub fn debug_overlays_json(&self) -> String {
-        self.inner.debug_overlays_json()
-    }
-
-    /// Grabs the nearest dynamic rigid body in the 2D XY plane for live dragging.
-    #[wasm_bindgen(js_name = beginDrag2d)]
-    pub fn begin_drag_2d(&mut self, x: f32, y: f32) -> u32 {
-        self.inner.begin_drag_2d(x, y)
-    }
-
-    /// Updates the target position of the active 2D drag constraint.
-    #[wasm_bindgen(js_name = moveDrag2d)]
-    pub fn move_drag_2d(&mut self, x: f32, y: f32) {
-        self.inner.move_drag_2d(x, y);
-    }
-
-    /// Releases the active 2D drag constraint.
-    #[wasm_bindgen(js_name = endDrag2d)]
-    pub fn end_drag_2d(&mut self) {
-        self.inner.end_drag_2d();
-    }
-
-    /// Returns the active 2D drag tether segment `[ax, ay, az, tx, ty, tz]`.
-    #[wasm_bindgen(js_name = dragSegment)]
-    #[must_use]
-    pub fn drag_segment(&self) -> Vec<f32> {
-        self.inner.packed_drag_segment()
-    }
-
-    /// Replaces the URDF robot end-effector waypoint path from JSON (`[[x, y, z], ...]`).
-    #[wasm_bindgen(js_name = setRobotWaypointsJson)]
-    pub fn set_robot_waypoints_json(&mut self, json: &str) -> Result<(), JsError> {
-        let wps: Vec<[f32; 3]> =
-            serde_json::from_str(json).map_err(|e| JsError::new(&e.to_string()))?;
-        self.inner.set_robot_waypoints(wps);
-        Ok(())
-    }
-
-    /// Appends a world-space waypoint `[x, y, z]` to the URDF robot path.
-    #[wasm_bindgen(js_name = appendRobotWaypoint)]
-    pub fn append_robot_waypoint(&mut self, x: f32, y: f32, z: f32) {
-        self.inner.append_robot_waypoint([x, y, z]);
-    }
-
-    /// Clears all URDF robot path waypoints.
-    #[wasm_bindgen(js_name = clearRobotWaypoints)]
-    pub fn clear_robot_waypoints(&mut self) {
-        self.inner.clear_robot_waypoints();
-    }
-
-    /// Returns flat `[x, y, z, ...]` coordinates of the URDF robot waypoints.
-    #[wasm_bindgen(js_name = robotPathPoints)]
-    #[must_use]
-    pub fn robot_path_points(&self) -> Vec<f32> {
-        self.inner.packed_robot_path()
-    }
-
-    /// Converts a `VoxelCsg` node into a tetrahedralized soft-body `Mesh` node.
-    #[wasm_bindgen(js_name = convertVoxelToSoft)]
-    pub fn convert_voxel_to_soft(&mut self, id: u32, resolution: u32) -> Result<String, JsError> {
-        let stats = self
-            .inner
-            .convert_voxel_to_soft_tet(id, resolution as usize)
-            .map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&stats).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    /// Renders the scene offline with soft shadows, bump textures, reflections, and mist.
-    #[wasm_bindgen(js_name = renderOfflineRgba)]
-    #[must_use]
-    #[allow(clippy::too_many_arguments)]
-    pub fn render_offline_rgba(
+    pub fn pointer(
         &self,
-        width: u32,
-        height: u32,
-        samples: u32,
-        eye_x: f32,
-        eye_y: f32,
-        eye_z: f32,
-        target_x: f32,
-        target_y: f32,
-        target_z: f32,
-        fov_deg: f32,
-    ) -> Vec<u8> {
-        render_offline_rgba(
-            &self.inner,
-            width as usize,
-            height as usize,
-            samples,
-            [eye_x, eye_y, eye_z],
-            [target_x, target_y, target_z],
-            fov_deg,
-        )
+        kind: &str,
+        x: f32,
+        y: f32,
+        button: i32,
+        buttons: u32,
+        keys: u32,
+    ) -> Text {
+        let kind = match kind {
+            "down" => PointerKind::Down,
+            "move" => PointerKind::Move,
+            "up" => PointerKind::Up,
+            "double" => PointerKind::Double,
+            "leave" => PointerKind::Leave,
+            other => return Err(error(format!("pointer: there is no event \"{other}\""))),
+        };
+        let input = Pointer {
+            kind,
+            x,
+            y,
+            button,
+            buttons,
+            keys,
+        };
+        let answer = self.inner.borrow_mut().pointer(input);
+        answer.map(|answer| answer.to_string()).map_err(error)
+    }
+
+    pub fn wheel(&self, delta: f32, x: f32, y: f32) {
+        self.inner.borrow_mut().wheel(delta, x, y);
+    }
+
+    pub fn project(&self, id: u32) -> Vec<f32> {
+        self.inner
+            .borrow()
+            .project(id)
+            .map_or(Vec::new(), |p| p.to_vec())
+    }
+
+    pub fn place(&self, x: f32, y: f32) -> Vec<f32> {
+        self.inner
+            .borrow()
+            .place(x, y)
+            .map_or(Vec::new(), |p| p.to_vec())
+    }
+
+    #[wasm_bindgen(js_name = importFile)]
+    pub fn import_file(&self, name: &str, bytes: &[u8]) -> Text {
+        let result = self.inner.borrow_mut().import_file(name, bytes);
+        result.map(|result| result.to_string()).map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = exportFile)]
+    pub fn export_file(&self, format: &str, options: &str) -> Result<Vec<u8>, JsError> {
+        self.inner
+            .borrow_mut()
+            .export_file(format, options)
+            .map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = texturePixels)]
+    pub fn texture_pixels(&self, recipe: &str, size: u32) -> Result<Vec<u8>, JsError> {
+        crate::studio::Studio::texture_pixels(recipe, size).map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = skyPixels)]
+    pub fn sky_pixels(&self, name: &str, width: u32, height: u32) -> Result<Vec<u8>, JsError> {
+        crate::studio::Studio::sky_pixels(name, width, height).map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = uvLines)]
+    pub fn uv_lines(&self, id: u32) -> Vec<f32> {
+        self.inner.borrow().uv_lines(id)
+    }
+
+    #[wasm_bindgen(js_name = offlineScene)]
+    pub fn offline_scene(&self) -> Vec<u8> {
+        self.inner.borrow().offline_scene()
+    }
+
+    /// `options` is an object, or JSON.
+    #[wasm_bindgen(js_name = offlineStart)]
+    pub fn offline_start(&self, options: &JsValue, scene: Option<Vec<u8>>) -> Result<(), JsError> {
+        let text = options.as_string().or_else(|| {
+            let text = js_sys::JSON::stringify(options).ok()?;
+            text.as_string()
+        });
+        let text = text.unwrap_or_else(|| "{}".into());
+        let options = serde_json::from_str(&text).map_err(|e| error(format!("options: {e}")))?;
+        let mut studio = self.inner.borrow_mut();
+        studio
+            .offline_start(&options, scene.as_deref())
+            .map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = offlineSample)]
+    pub fn offline_sample(&self, ms: f64) -> Text {
+        let progress = self.inner.borrow_mut().offline_sample(ms);
+        progress.map(|progress| progress.to_string()).map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = offlinePixels)]
+    pub fn offline_pixels(&self) -> Result<Vec<u8>, JsError> {
+        self.inner.borrow().offline_pixels().map_err(error)
     }
 }

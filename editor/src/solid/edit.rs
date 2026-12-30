@@ -1,0 +1,475 @@
+//! Commands that change what is in the scene.
+
+use super::build::{Place, STILL};
+use super::cut::Blade;
+use super::document::{Joined, Kind, Node, Transform};
+use super::live::Carry;
+use super::tools::MeshTool;
+use super::{Solid, catalog, props};
+use crate::command::Command;
+use crate::viewport::math::{Vec3, add, inverse, mul, scale, sub, turn, unit};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Objects that a scene may have, so that a slip of the finger does not fill the memory.
+const MOST: usize = 20_000;
+
+fn only(id: Option<u32>, selection: &[u32]) -> Result<u32, String> {
+    id.or(selection.first().copied())
+        .ok_or_else(|| "Select an object first".into())
+}
+
+impl Solid {
+    pub(super) fn add_kind(
+        &mut self,
+        kind: &str,
+        at: Option<Vec3>,
+        name: Option<&str>,
+    ) -> Result<Vec<u32>, String> {
+        if at.is_some_and(|at| at.iter().any(|v| !v.is_finite() || v.abs() > 1e4)) {
+            return Err("at: the point is more than 10 km away".into());
+        }
+        self.go_on();
+        let at = at.unwrap_or_else(|| self.landing());
+        let mut doc = self.doc.clone();
+        let made = catalog::add(&mut doc, self.store.get_mut(), kind, at, name)?;
+        if kind == "decal" {
+            let parent = self
+                .surface_at(at)
+                .ok_or("A decal needs a surface under it")?;
+            let start = self.to_start(parent, &Place { at, q: STILL });
+            if let Some(node) = made.first().and_then(|id| doc.node_mut(*id)) {
+                node.parent = Some(parent);
+                start.write(&mut node.transform);
+            }
+        }
+        self.doc = doc;
+        if self.is_physical(&made) || made.iter().any(|id| self.has_body(*id)) {
+            self.rebuild(&Carry::default(), true);
+        } else {
+            self.structure += 1;
+            let cast = Arc::make_mut(&mut self.cast);
+            (cast.structure, cast.doc) = (self.structure, self.doc.clone());
+        }
+        Ok(made)
+    }
+
+    fn has_body(&self, id: u32) -> bool {
+        self.doc.node(id).is_some_and(|n| {
+            !matches!(
+                n.kind,
+                Kind::Group | Kind::Light { .. } | Kind::Camera { .. } | Kind::Decal { .. }
+            )
+        })
+    }
+
+    /// The place in the document of something that is carried by an object and is here now.
+    fn to_start(&self, carrier: u32, now: &Place) -> Place {
+        match self.carrier(carrier).filter(|_| self.steps > 0) {
+            Some((_, shift)) => shift.back().after(now),
+            None => *now,
+        }
+    }
+
+    pub(super) fn set_transform(
+        &mut self,
+        id: u32,
+        path: &str,
+        value: &Value,
+    ) -> Result<(), String> {
+        self.go_on();
+        let mut wish = Node::clone(self.doc.get(id)?);
+        let now = self.place(id).unwrap_or(Place::of(&wish.transform));
+        if self.steps > 0 {
+            now.write(&mut wish.transform);
+        }
+        let before = wish.transform;
+        props::set_node(&mut wish, path, value)?;
+        let way = match path {
+            "transform.position" => Place {
+                at: sub(wish.transform.position, before.position),
+                q: STILL,
+            },
+            "transform.rotation" => {
+                let q = mul(wish.transform.turn(), inverse(now.q));
+                Place {
+                    at: sub(now.at, turn(q, now.at)),
+                    q,
+                }
+            }
+            _ => return self.stretch(id, wish.transform.scale),
+        };
+        self.move_by(id, &way, &wish.transform);
+        Ok(())
+    }
+
+    /// Moves an object with everything below it. `exact` is where the object itself comes to.
+    fn move_by(&mut self, id: u32, way: &Place, exact: &Transform) {
+        let mut family = self.doc.family(id);
+        for node in &self.doc.nodes {
+            if let Kind::Joint { a, b, .. } = node.kind {
+                let mut ends = [a, b].into_iter().flatten().peekable();
+                let all = ends.peek().is_some() && ends.all(|end| family.contains(&end));
+                if all && !family.contains(&node.id) {
+                    family.push(node.id);
+                }
+            }
+        }
+        let started = self.steps > 0;
+        let targets: Vec<_> = family
+            .iter()
+            .filter_map(|f| {
+                let start = Place::of(&self.doc.node(*f)?.transform);
+                let Some((carrier, shift)) = self.carrier(*f).filter(|_| started) else {
+                    return Some((*f, way.after(&start), true));
+                };
+                let target = way.after(&shift.after(&start));
+                let own = family.contains(&carrier);
+                Some((
+                    *f,
+                    if own {
+                        target
+                    } else {
+                        shift.back().after(&target)
+                    },
+                    own,
+                ))
+            })
+            .collect();
+        for (f, target, in_world) in targets {
+            let Some(node) = self.doc.node_mut(f) else {
+                continue;
+            };
+            if f == id && in_world {
+                node.transform.position = exact.position;
+                node.transform.rotation = exact.rotation;
+            } else {
+                node.transform.position = target.at;
+                if way.q != STILL || started {
+                    node.transform.set_turn(target.q);
+                }
+            }
+            match &mut node.kind {
+                Kind::Robot { waypoints, .. } => {
+                    waypoints.iter_mut().for_each(|p| *p = way.apply(*p));
+                }
+                Kind::Camera { target, .. } if f != id => *target = way.apply(*target),
+                _ => {}
+            }
+        }
+        if self.is_physical(&family) {
+            let carry = Carry {
+                moved: family.iter().map(|f| (*f, *way)).collect(),
+                fresh: vec![id],
+                ..Carry::default()
+            };
+            self.rebuild(&carry, false);
+        }
+    }
+
+    /// Scales an object, and what belongs to it along with it.
+    fn stretch(&mut self, id: u32, size: Vec3) -> Result<(), String> {
+        let node = self.doc.get(id)?.clone();
+        let group = matches!(node.kind, Kind::Group | Kind::Robot { .. });
+        let ratio = [0, 1, 2].map(|k| size[k] / node.transform.scale[k]);
+        let home = Place::of(&node.transform);
+        for f in self.doc.family(id) {
+            let Some(part) = self.doc.node_mut(f) else {
+                continue;
+            };
+            if f == id {
+                part.transform.scale = size;
+                continue;
+            }
+            let sticks = matches!(part.kind, Kind::Decal { .. } | Kind::Joint { .. });
+            if group || sticks {
+                let local = home.back().apply(part.transform.position);
+                part.transform.position = home.apply([0, 1, 2].map(|k| local[k] * ratio[k]));
+            }
+            if group && !sticks {
+                let grown = [0, 1, 2].map(|k| part.transform.scale[k] * ratio[k]);
+                part.transform.scale = grown.map(|v| v.clamp(0.001, 1000.0));
+            }
+        }
+        if self.is_physical(&self.doc.family(id)) {
+            self.rebuild(&Carry::default(), true);
+        }
+        Ok(())
+    }
+
+    pub(super) fn edit_one(
+        &mut self,
+        command: &Command,
+        selection: &[u32],
+    ) -> Result<Value, String> {
+        let some = |ids: &Option<Vec<u32>>| {
+            let ids = ids.clone().unwrap_or_else(|| selection.to_vec());
+            if ids.is_empty() {
+                Err("Select an object first".to_string())
+            } else {
+                Ok(ids)
+            }
+        };
+        match command {
+            Command::Duplicate { ids } => self.duplicate(&some(ids)?),
+            Command::Delete { ids } => self.delete(&some(ids)?),
+            Command::Rename { id, name } => {
+                self.set_one(*id, "name", &json!(name))?;
+                Ok(json!({}))
+            }
+            Command::Show { id, value } => {
+                self.set_one(*id, "visible", &json!(value))?;
+                Ok(json!({}))
+            }
+            Command::Lock { id, value } => {
+                self.set_one(*id, "locked", &json!(value))?;
+                Ok(json!({}))
+            }
+            Command::Reparent { id, parent } => self.reparent(*id, *parent),
+            Command::Joint {
+                a,
+                b,
+                kind,
+                anchor,
+                axis,
+                limits,
+            } => self.connect([*a, *b], kind, *anchor, *axis, *limits),
+            Command::Texture { id, recipe, slot } => {
+                let id = only(*id, selection)?;
+                let decal = matches!(self.doc.get(id)?.kind, Kind::Decal { .. });
+                let path = match slot.as_deref() {
+                    None | Some("base" | "all") if decal => "decal.picture",
+                    None | Some("base" | "all") => "material.texture",
+                    Some(slot) => {
+                        return Err(format!(
+                            "There is no slot \"{slot}\". A recipe fills all maps"
+                        ));
+                    }
+                };
+                self.set_one(id, path, recipe)?;
+                Ok(json!({}))
+            }
+            Command::Cut {
+                origin,
+                normal,
+                into,
+                depth,
+                until,
+                kerf,
+                ids,
+                ..
+            } => {
+                let blade = Blade::new(*origin, *normal, *into, *depth, *until, *kerf)?;
+                let ids = ids
+                    .as_deref()
+                    .or((!selection.is_empty()).then_some(selection));
+                self.cut(&blade, ids)
+            }
+            Command::Boolean { a, b, op } => self.combine(*a, *b, op),
+            Command::Fracture { id, pieces, seed } => {
+                self.fracture(only(*id, selection)?, *pieces, *seed)
+            }
+            Command::Unwrap { id, method } => self.lay_flat(only(*id, selection)?, method),
+            Command::Smooth { id, amount } => {
+                self.change_mesh(only(*id, selection)?, MeshTool::Smooth, *amount)
+            }
+            Command::Subdivide { id, amount } => {
+                self.change_mesh(only(*id, selection)?, MeshTool::Subdivide, *amount)
+            }
+            Command::Decimate { id, amount } => {
+                self.change_mesh(only(*id, selection)?, MeshTool::Decimate, *amount)
+            }
+            Command::Remesh { id, amount } => {
+                self.change_mesh(only(*id, selection)?, MeshTool::Remesh, *amount)
+            }
+            Command::Tetrahedralize { id, amount } => self.soften(only(*id, selection)?, *amount),
+            _ => Err("The 3D space has no such command".into()),
+        }
+    }
+
+    fn duplicate(&mut self, ids: &[u32]) -> Result<Value, String> {
+        let mut family = Vec::new();
+        let mut tops = Vec::new();
+        for id in ids {
+            self.doc.get(*id)?;
+            let mut below = self.doc.family(*id);
+            if !family.contains(id) {
+                tops.push(*id);
+                below.retain(|f| !family.contains(f));
+                family.extend(below);
+            }
+        }
+        for node in &self.doc.nodes {
+            if let Kind::Joint { a, b, .. } = node.kind {
+                let inside = |end: Option<u32>| end.is_some_and(|e| family.contains(&e));
+                if inside(a) && inside(b) && !family.contains(&node.id) {
+                    family.push(node.id);
+                }
+            }
+        }
+        if self.doc.nodes.len() + family.len() > MOST {
+            return Err(format!("A scene can have {MOST} objects at most"));
+        }
+        let first = self.doc.next_id();
+        let ids: HashMap<u32, u32> = family.iter().copied().zip(first..).collect();
+        let wide = tops
+            .iter()
+            .filter_map(|id| self.bounds_of_id(Some(*id)))
+            .fold(0.0_f32, |wide, [_, half]| wide.max(2.0 * half[0]));
+        let aside = [(wide + 0.1).min(5.0), 0.0, 0.0];
+        for id in &family {
+            let Some(node) = self.doc.node(*id) else {
+                continue;
+            };
+            let mut copy = Node::clone(node);
+            let place = self.place(*id).unwrap_or(Place::of(&copy.transform));
+            if self.steps > 0 {
+                place.write(&mut copy.transform);
+            }
+            let position = &mut copy.transform.position;
+            *position = add(*position, aside);
+            copy.id = ids[id];
+            copy.name = self.doc.free_name(&copy.name);
+            copy.parent = copy.parent.map(|p| ids.get(&p).copied().unwrap_or(p));
+            match &mut copy.kind {
+                Kind::Joint { a, b, .. } => {
+                    for end in [a, b] {
+                        *end = end.map(|e| ids.get(&e).copied().unwrap_or(e));
+                    }
+                }
+                Kind::Robot { waypoints, .. } => {
+                    waypoints.iter_mut().for_each(|p| *p = add(*p, aside));
+                }
+                _ => {}
+            }
+            self.doc.nodes.push(Arc::new(copy));
+        }
+        self.rebuild(&Carry::default(), true);
+        let tops: Vec<u32> = tops.iter().map(|id| ids[id]).collect();
+        Ok(json!({ "ids": tops }))
+    }
+
+    fn delete(&mut self, ids: &[u32]) -> Result<Value, String> {
+        let mut gone = Vec::new();
+        for id in ids {
+            self.doc.get(*id)?;
+            gone.extend(self.doc.family(*id));
+        }
+        // A joint without one of its ends holds nothing.
+        for node in &self.doc.nodes {
+            if let Kind::Joint { a, b, .. } = node.kind
+                && [a, b].into_iter().flatten().any(|end| gone.contains(&end))
+            {
+                gone.push(node.id);
+            }
+        }
+        let before = self.doc.nodes.len();
+        self.doc.nodes.retain(|n| !gone.contains(&n.id));
+        self.rebuild(&Carry::default(), true);
+        Ok(json!({ "ids": [], "deleted": before - self.doc.nodes.len() }))
+    }
+
+    fn reparent(&mut self, id: u32, parent: Option<u32>) -> Result<Value, String> {
+        let name = self.doc.get(id)?.name.clone();
+        if let Some(parent) = parent {
+            self.doc.get(parent)?;
+            if self.doc.family(id).contains(&parent) {
+                return Err(format!("{name} cannot be below itself"));
+            }
+        }
+        let place = self.place(id).unwrap_or(Place::HOME);
+        let mut doc = self.doc.clone();
+        if let Some(node) = doc.node_mut(id) {
+            node.parent = parent;
+        }
+        doc.check()?;
+        let carried = self.carrier(id).is_none_or(|(carrier, _)| carrier != id);
+        if carried && self.steps > 0 {
+            let start = parent.map_or(place, |parent| self.to_start(parent, &place));
+            if let Some(node) = doc.node_mut(id) {
+                start.write(&mut node.transform);
+            }
+        }
+        self.doc = doc;
+        self.rebuild(&Carry::default(), true);
+        Ok(json!({}))
+    }
+
+    fn connect(
+        &mut self,
+        [a, b]: [u32; 2],
+        kind: &str,
+        anchor: Option<Vec3>,
+        axis: Option<Vec3>,
+        limits: Option<[f32; 2]>,
+    ) -> Result<Value, String> {
+        let joint = match kind {
+            "ball" => Joined::Ball,
+            "hinge" => Joined::Hinge,
+            "weld" | "fixed" => Joined::Weld,
+            "motor" => Joined::Motor,
+            "spring" => Joined::Spring,
+            _ => {
+                return Err(format!(
+                    "There is no joint \"{kind}\", but ball, hinge, fixed, motor and spring"
+                ));
+            }
+        };
+        if a == b {
+            return Err("A joint needs two different objects".into());
+        }
+        for id in [a, b] {
+            let node = self.doc.get(id)?;
+            if self
+                .cast
+                .actor(id)
+                .is_none_or(|actor| actor.parts.is_empty())
+            {
+                return Err(format!(
+                    "{} is no rigid body, so no joint can hold it",
+                    node.name
+                ));
+            }
+        }
+        let numbers = anchor
+            .iter()
+            .chain(&axis)
+            .flatten()
+            .chain(limits.iter().flatten());
+        if numbers.into_iter().any(|v| !v.is_finite() || v.abs() > 1e4) {
+            return Err("The joint is too far away".into());
+        }
+        let axis = match axis {
+            Some(axis) => unit(axis).ok_or("axis: it has no direction")?,
+            None => [0.0, 0.0, 1.0],
+        };
+        let middle = || {
+            let at = [a, b].map(|id| self.bounds_of_id(Some(id)).map_or([0.0; 3], |b| b[0]));
+            scale(add(at[0], at[1]), 0.5)
+        };
+        let at = anchor.unwrap_or_else(middle);
+        let start = self.to_start(a, &Place { at, q: STILL });
+        let mut maker = catalog::Maker::new(&mut self.doc);
+        let id = maker.joint(joint, [a, b], start.at, Some(a));
+        maker.change(id, |node| {
+            node.transform.set_turn(start.q);
+            if let Kind::Joint {
+                axis: way,
+                limited,
+                low,
+                high,
+                ..
+            } = &mut node.kind
+            {
+                *way = axis;
+                if let Some([from, to]) = limits {
+                    *limited = true;
+                    [*low, *high] = [from.min(to), from.max(to)].map(|v| v.clamp(-180.0, 180.0));
+                }
+            }
+        });
+        self.rebuild(&Carry::default(), true);
+        Ok(json!({ "ids": [id] }))
+    }
+}

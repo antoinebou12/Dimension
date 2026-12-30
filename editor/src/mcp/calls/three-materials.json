@@ -1,0 +1,19 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Ramp with three materials"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Three blocks of the same mass on a ramp of 25°. Ice (μ = 0.1) and wood (μ = 0.3) slide, rubber (μ = 0.9) stays: a block slides if μ is below tan 25° = 0.47."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "set", "path": "world.sleep", "value": 0},
+    {"type": "set", "path": "sky.preset", "value": "day"},
+    {"type": "set", "path": "sky.turn", "value": 40},
+    {"type": "set", "id": 1, "path": "material.texture", "value": "wood"},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#f0dcc0"},
+    {"type": "set", "id": 1, "path": "uv.repeat", "value": 0.35},
+    {"type": "set", "id": 1, "path": "physics.friction", "value": 0.36},
+    {"type": "add", "kind": "ramp", "name": "Ramp of 25°", "at": [1, 0, 0], "set": {"shape.size": [5.4, 2.51806, 2.6], "physics.friction": 1}},
+    {"type": "add", "kind": "box", "name": "Ice", "set": {"transform.position": [2.9357, 2.3824, -0.85], "transform.rotation": [0, 0, 25], "shape.size": [0.4, 0.4, 0.4], "physics.friction": 0.01, "comment": "μ = √(0.01 · 1) = 0.1", "material.color": "#bfe6ff", "material.roughness": 0.08, "material.glass": 0.6, "material.coat": 1}},
+    {"type": "add", "kind": "box", "name": "Wood", "set": {"transform.position": [2.9357, 2.3824, 0], "transform.rotation": [0, 0, 25], "shape.size": [0.4, 0.4, 0.4], "physics.friction": 0.09, "comment": "μ = √(0.09 · 1) = 0.3", "material.texture": "wood"}},
+    {"type": "add", "kind": "box", "name": "Rubber", "set": {"transform.position": [2.9357, 2.3824, 0.85], "transform.rotation": [0, 0, 25], "shape.size": [0.4, 0.4, 0.4], "physics.friction": 0.81, "comment": "μ = √(0.81 · 1) = 0.9", "material.color": "#e4572e", "material.roughness": 0.9}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [-2.6, 3.4, 5.6], "camera.target": [0.75, 0.9, 0], "camera.fov": 44, "camera.active": true}}
+  ]}}
+]

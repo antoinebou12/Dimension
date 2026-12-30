@@ -1,0 +1,247 @@
+//! Values that the shaders read, in the layout of WGSL.
+
+use bytemuck::{Pod, Zeroable};
+
+use super::environment::Environment;
+use super::lens::Lens;
+use super::math::{add, dot, scale, sub, unit_or, Mat4, Vec3, IDENTITY};
+use super::shadows::{ShadowPlan, TILES};
+use super::types::{Light, LightKind, Shading, ToneMap, ViewSettings};
+
+pub(super) const MAX_LIGHTS: usize = 16;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(super) struct ViewData {
+    view_projection: Mat4,
+    to_view: Mat4,
+    eye: [f32; 4],
+    forward: [f32; 4],
+    right: [f32; 4],
+    up: [f32; 4],
+    size: [f32; 4],
+    lens: [f32; 4],
+}
+
+fn with(v: Vec3, w: f32) -> [f32; 4] {
+    [v[0], v[1], v[2], w]
+}
+
+impl ViewData {
+    pub fn new(lens: &Lens) -> Self {
+        let [width, height] = lens.size;
+        Self {
+            view_projection: lens.view_projection,
+            to_view: lens.view,
+            eye: with(lens.position, f32::from(u8::from(lens.orthographic))),
+            forward: with(lens.forward, lens.focus),
+            right: with(lens.right, 0.0),
+            up: with(lens.up, 0.0),
+            size: [width, height, 1.0 / width, 1.0 / height],
+            lens: [lens.half[0], lens.half[1], lens.near, lens.far],
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct LightData {
+    position: [f32; 4],
+    direction: [f32; 4],
+    color: [f32; 4],
+    cone: [f32; 4],
+}
+
+impl LightData {
+    fn new(light: &Light, tile: i32) -> Self {
+        let (kind, cone) = match light.kind {
+            LightKind::Sun => (0.0, [0.0; 4]),
+            LightKind::Point => (1.0, [0.0; 4]),
+            LightKind::Spot { inner, outer } => {
+                let (inner, outer) = (inner.min(outer).cos(), outer.cos());
+                let slope = 1.0 / (inner - outer).max(1e-4);
+                (2.0, [slope, -outer * slope, 0.0, 0.0])
+            }
+        };
+        let fade = if light.range > 0.0 {
+            1.0 / (light.range * light.range)
+        } else {
+            0.0
+        };
+        Self {
+            position: with(light.position, kind),
+            direction: with(unit_or(light.direction, [0.0, -1.0, 0.0]), fade),
+            color: with(scale(light.color, light.intensity.max(0.0)), tile as f32),
+            cone,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(super) struct SceneData {
+    environment: [f32; 4],
+    style: [f32; 4],
+    shadow: [f32; 4],
+    shadow_texels: [f32; 4],
+    shadow_tiles: [[f32; 4]; TILES],
+    shadow_sources: [[f32; 4]; TILES],
+    shadow_matrices: [Mat4; TILES],
+    harmonics: [[f32; 4]; 9],
+    lights: [LightData; MAX_LIGHTS],
+}
+
+impl SceneData {
+    pub fn new(
+        settings: &ViewSettings,
+        lights: &[Light],
+        shadows: &ShadowPlan,
+        environment: &Environment,
+        occlusion: bool,
+    ) -> Self {
+        let (sine, cosine) = settings.environment_turn.sin_cos();
+        let mut data = Self {
+            environment: [
+                settings.environment.max(0.0),
+                cosine,
+                sine,
+                environment.last_level,
+            ],
+            style: [
+                settings.shading as u32 as f32,
+                if occlusion {
+                    2.0 * settings.occlusion.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                },
+                settings.background_blur.clamp(0.0, 1.0),
+                lights.len().min(MAX_LIGHTS) as f32,
+            ],
+            shadow: [
+                settings.shadow_softness.max(0.0),
+                1.0 / shadows.atlas[0].max(1) as f32,
+                1.0 / shadows.atlas[1].max(1) as f32,
+                0.0,
+            ],
+            shadow_matrices: [IDENTITY; TILES],
+            harmonics: environment.harmonics,
+            ..Self::zeroed()
+        };
+        for (i, tile) in shadows.tiles.iter().enumerate() {
+            if let Some(tile) = tile {
+                data.shadow_texels[i] = tile.texel;
+                data.shadow_tiles[i] = shadows.area(tile);
+                data.shadow_sources[i] = if tile.lens.orthographic {
+                    with(scale(tile.lens.forward, -1.0), 1.0)
+                } else {
+                    with(tile.lens.position, 2.0)
+                };
+                data.shadow_matrices[i] = tile.lens.view_projection;
+            }
+        }
+        for ((slot, light), tile) in data.lights.iter_mut().zip(lights).zip(&shadows.of_light) {
+            *slot = LightData::new(light, *tile);
+        }
+        data
+    }
+}
+
+/// Shadings that show values instead of light.
+pub(super) fn shows_data(shading: Shading) -> bool {
+    matches!(
+        shading,
+        Shading::Albedo
+            | Shading::Normals
+            | Shading::Depth
+            | Shading::Roughness
+            | Shading::Metallic
+            | Shading::Uv
+            | Shading::Id
+    )
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(super) struct FinishData {
+    curve: [f32; 4],
+    top: [f32; 4],
+    bottom: [f32; 4],
+}
+
+impl FinishData {
+    pub fn new(settings: &ViewSettings) -> Self {
+        let data = shows_data(settings.shading);
+        let curve = match settings.tone_map {
+            ToneMap::Linear => 0.0,
+            ToneMap::Reinhard => 1.0,
+            ToneMap::Aces => 2.0,
+            ToneMap::Agx => 3.0,
+            ToneMap::Neutral => 4.0,
+        };
+        let borders = settings.shading == Shading::Toon;
+        Self {
+            curve: [
+                curve,
+                settings.exposure.clamp(-30.0, 30.0).exp2(),
+                if data {
+                    0.0
+                } else {
+                    settings.bloom.clamp(0.0, 1.0)
+                },
+                f32::from(u8::from(data)),
+            ],
+            top: with(settings.backdrop[0], f32::from(u8::from(borders))),
+            bottom: with(settings.backdrop[1], 0.0),
+        }
+    }
+}
+
+const RED: [f32; 4] = [0.93, 0.27, 0.33, 1.0];
+const GREEN: [f32; 4] = [0.45, 0.78, 0.25, 1.0];
+const BLUE: [f32; 4] = [0.27, 0.52, 0.95, 1.0];
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(super) struct OverlayData {
+    grid_middle: [f32; 4],
+    grid_u: [f32; 4],
+    grid_v: [f32; 4],
+    color_u: [f32; 4],
+    color_v: [f32; 4],
+    widths: [f32; 4],
+}
+
+impl OverlayData {
+    /// The grid lies on the floor. A parallel eye that looks along the floor gets a grid behind the
+    /// scene that faces it.
+    pub fn new(lens: &Lens, settings: &ViewSettings, pixel_ratio: f32) -> Self {
+        const X: Vec3 = [1.0, 0.0, 0.0];
+        const Y: Vec3 = [0.0, 1.0, 0.0];
+        const Z: Vec3 = [0.0, 0.0, 1.0];
+        let ahead = lens.forward.map(f32::abs);
+        let upright = lens.orthographic && ahead[1] < 0.05;
+        let (normal, u, v, color_u, color_v) = match upright {
+            true if ahead[2] >= ahead[0] => (Z, X, Y, RED, GREEN),
+            true => (X, Z, Y, BLUE, GREEN),
+            false => (Y, Z, X, BLUE, RED),
+        };
+        let target = add(lens.position, scale(lens.forward, lens.focus));
+        let middle = sub(target, scale(normal, dot(target, normal)));
+        let reach = if lens.orthographic {
+            // A flat view of the floor sees more of it the lower the eye looks.
+            let slant = dot(lens.forward, normal).abs().max(0.02);
+            1.5 * (lens.half[0] + lens.half[1] + dot(target, normal).abs()) / slant
+        } else {
+            let height = dot(lens.position, normal).abs();
+            (24.0 * lens.focus.max(height)).max(20.0 * settings.grid_step)
+        };
+        Self {
+            grid_middle: with(middle, reach),
+            grid_u: with(u, settings.grid_step.max(1e-4)),
+            grid_v: with(v, f32::from(u8::from(upright))),
+            color_u,
+            color_v,
+            widths: [1.6 * pixel_ratio, 2.2 * pixel_ratio, 0.0, 0.0],
+        }
+    }
+}

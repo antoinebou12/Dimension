@@ -79,6 +79,14 @@ name = "geodesic"
 path = "tests/geodesic.rs"
 
 [[test]]
+name = "uv"
+path = "tests/uv.rs"
+
+[[test]]
+name = "decal"
+path = "tests/decal.rs"
+
+[[test]]
 name = "exact"
 path = "tests/exact.rs"
 

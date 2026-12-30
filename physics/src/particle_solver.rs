@@ -12,7 +12,7 @@ use crate::particle::Particle;
 use crate::rigid_solver::SolverBody;
 use crate::soft_contact::{Above, DEPTH, SoftContact, above};
 use crate::soft_cut::CutVertex;
-use crate::soft_step::SoftMemory;
+use crate::soft_step::{NeuralMemory, SoftMemory};
 use crate::state::PhysicsState;
 use crate::state::SoftSolverKind;
 
@@ -85,13 +85,51 @@ impl Touch {
     }
 
     /// How far the two sides move apart per unit of push.
+    ///
+    /// If only a corner far from the vertex is free, it would have to jump to make up for the
+    /// others. So nothing moves by more than ten times the overlap.
     fn weight(&self, particles: &[Particle]) -> f32 {
-        let parts = self.parts().into_iter();
-        parts.map(|(k, s)| s * s * particles[k].inv_mass).sum()
+        let parts = self
+            .parts()
+            .map(|(k, s)| (s.abs(), s.abs() * particles[k].inv_mass));
+        let apart: f32 = parts.iter().map(|(share, moves)| share * moves).sum();
+        parts
+            .iter()
+            .fold(apart, |weight, (_, moves)| weight.max(0.1 * moves))
+    }
+}
+
+/// What the next step needs to go on as if nothing had happened.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ParticleMemory {
+    last_velocity: Vec<V3>,
+    softs: Vec<Option<NeuralMemory>>,
+}
+
+impl ParticleMemory {
+    pub fn bytes(&self) -> usize {
+        size_of_val(self.last_velocity.as_slice())
     }
 }
 
 impl ParticleSolver {
+    pub fn memory(&self) -> ParticleMemory {
+        ParticleMemory {
+            last_velocity: self.last_velocity.clone(),
+            softs: self.softs.iter().map(SoftMemory::neural).collect(),
+        }
+    }
+
+    pub fn from_memory(memory: &ParticleMemory, state: &PhysicsState) -> Self {
+        let bodies = state.soft_bodies.iter().zip(&memory.softs);
+        let softs = bodies.map(|(body, neural)| SoftMemory::with_neural(body, neural.clone()));
+        Self {
+            last_velocity: memory.last_velocity.clone(),
+            softs: softs.collect(),
+            ..Self::default()
+        }
+    }
+
     pub fn begin(&mut self, state: &PhysicsState) {
         let n = state.particles.len();
         self.softs.truncate(state.soft_bodies.len());

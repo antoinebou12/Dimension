@@ -1,0 +1,1178 @@
+//! The scene file of the 3D space, `dimension.studio.scene/v3`.
+
+use super::shape::{Shape, Tets};
+use crate::texture::Recipe;
+use crate::viewport::math::{Quat, Vec3, angles};
+use physics::{PhysicsConfig, SoftSolverKind, SolverKind};
+use render::studio::{Shading, ToneMap, ViewSettings};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::HashSet;
+use std::sync::Arc;
+
+pub const SCHEMA: &str = "dimension.studio.scene/v3";
+/// How deep objects may hang below each other.
+const MOST_LEVELS: usize = 64;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Document {
+    pub schema: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    pub world: World,
+    pub sky: SkyPart,
+    pub render: Render,
+    pub offline: Offline,
+    pub debug: Debug,
+    pub nodes: Vec<Arc<Node>>,
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self {
+            schema: SCHEMA.into(),
+            name: "Untitled".into(),
+            description: String::new(),
+            tags: Vec::new(),
+            world: World::default(),
+            sky: SkyPart::default(),
+            render: Render::default(),
+            offline: Offline::default(),
+            debug: Debug::default(),
+            nodes: Vec::new(),
+        }
+    }
+}
+
+impl Document {
+    /// A floor and a sky.
+    pub fn sandbox() -> Self {
+        let mut doc = Self::default();
+        let mut floor = Node::new(1, "Floor", Kind::Ground { size: 40.0 });
+        floor.physics.motion = Motion::Static;
+        floor.material = Material {
+            color: Color([0x8b, 0x92, 0xa3]),
+            roughness: 0.75,
+            ..Material::default()
+        };
+        doc.nodes.push(Arc::new(floor));
+        doc
+    }
+
+    pub fn next_id(&self) -> u32 {
+        self.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1
+    }
+
+    pub fn index(&self, id: u32) -> Option<usize> {
+        self.nodes.iter().position(|n| n.id == id)
+    }
+
+    pub fn node(&self, id: u32) -> Option<&Arc<Node>> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+
+    pub fn node_mut(&mut self, id: u32) -> Option<&mut Node> {
+        self.nodes
+            .iter_mut()
+            .find(|n| n.id == id)
+            .map(Arc::make_mut)
+    }
+
+    pub fn get(&self, id: u32) -> Result<&Arc<Node>, String> {
+        self.node(id)
+            .ok_or_else(|| format!("There is no object {id}"))
+    }
+
+    /// The object and everything below it.
+    pub fn family(&self, id: u32) -> Vec<u32> {
+        let mut family = vec![id];
+        let mut next = 0;
+        while next < family.len() {
+            let parent = Some(family[next]);
+            family.extend(
+                self.nodes
+                    .iter()
+                    .filter(|n| n.parent == parent)
+                    .map(|n| n.id),
+            );
+            next += 1;
+        }
+        family
+    }
+
+    /// Whether the object and all of its parents are shown.
+    pub fn is_shown(&self, node: &Node) -> bool {
+        let up = |id: &u32| self.node(*id).and_then(|n| n.parent);
+        node.visible
+            && std::iter::successors(node.parent, up)
+                .take(MOST_LEVELS)
+                .all(|id| self.node(id).is_none_or(|n| n.visible))
+    }
+
+    /// A name that no other object has.
+    pub fn free_name(&self, name: &str) -> String {
+        let taken: HashSet<&str> = self.nodes.iter().map(|n| n.name.as_str()).collect();
+        if !taken.contains(name) {
+            return name.into();
+        }
+        let stem = name
+            .trim_end_matches(|c: char| c.is_ascii_digit())
+            .trim_end();
+        let stem = if stem.is_empty() { name } else { stem };
+        (2..)
+            .map(|k| format!("{stem} {k}"))
+            .find(|n| !taken.contains(n.as_str()))
+            .unwrap()
+    }
+
+    /// Finds what a broken or hostile file could contain.
+    pub fn check(&self) -> Result<(), String> {
+        let mut ids = HashSet::new();
+        for node in &self.nodes {
+            if node.id == 0 {
+                return Err(format!("{}: the id 0 is reserved", node.name));
+            }
+            if !ids.insert(node.id) {
+                return Err(format!("Two objects have the id {}", node.id));
+            }
+        }
+        for node in &self.nodes {
+            let up = |id: &u32| self.node(*id).and_then(|n| n.parent);
+            if let Some(parent) = node.parent {
+                if !ids.contains(&parent) {
+                    return Err(format!("{}: there is no parent {parent}", node.name));
+                }
+                if std::iter::successors(Some(parent), up)
+                    .take(MOST_LEVELS + 1)
+                    .count()
+                    > MOST_LEVELS
+                {
+                    return Err(format!(
+                        "{}: its parents form a loop or go too deep",
+                        node.name
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Node {
+    pub id: u32,
+    pub parent: Option<u32>,
+    pub name: String,
+    pub visible: bool,
+    pub locked: bool,
+    pub kind: Kind,
+    /// Place in the world, not relative to the parent.
+    pub transform: Transform,
+    pub material: Material,
+    pub uv: Uv,
+    pub physics: Physics,
+    pub soft: Soft,
+    /// The shape of a [`Kind::Mesh`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shape: Option<Shape>,
+    /// The inside of a soft body that was cut or came with one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tets: Option<Tets>,
+    /// How often something was cut off or slit.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub cuts: u32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
+impl Default for Node {
+    fn default() -> Self {
+        Self::new(0, "Object", Kind::Group)
+    }
+}
+
+impl Node {
+    pub fn new(id: u32, name: impl Into<String>, kind: Kind) -> Self {
+        Self {
+            id,
+            parent: None,
+            name: name.into(),
+            visible: true,
+            locked: false,
+            kind,
+            transform: Transform::default(),
+            material: Material::default(),
+            uv: Uv::default(),
+            physics: Physics::default(),
+            soft: Soft::default(),
+            shape: None,
+            tets: None,
+            cuts: 0,
+            source: String::new(),
+            tags: Vec::new(),
+            comment: String::new(),
+        }
+    }
+
+    pub fn at(mut self, position: Vec3) -> Self {
+        self.transform.position = position;
+        self
+    }
+
+    pub fn turned(mut self, degrees: Vec3) -> Self {
+        self.transform.rotation = degrees;
+        self
+    }
+
+    pub fn under(mut self, parent: u32) -> Self {
+        self.parent = Some(parent);
+        self
+    }
+
+    pub fn is_soft(&self) -> bool {
+        self.kind.is_body() && self.physics.motion == Motion::Soft
+            || matches!(self.kind, Kind::Sheet { .. })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Transform {
+    pub position: Vec3,
+    /// XYZ in degrees: first about X, then about Y, then about Z.
+    pub rotation: Vec3,
+    pub scale: Vec3,
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self {
+            position: [0.0; 3],
+            rotation: [0.0; 3],
+            scale: [1.0; 3],
+        }
+    }
+}
+
+impl Transform {
+    pub fn turn(&self) -> Quat {
+        quat(self.rotation)
+    }
+
+    pub fn set_turn(&mut self, q: Quat) {
+        self.rotation = angles(q).map(|a| (a * 1e4).round() / 1e4);
+    }
+}
+
+pub fn quat(degrees: Vec3) -> Quat {
+    use crate::viewport::math::{X, Y, Z, about, mul};
+    let [x, y, z] = degrees.map(f32::to_radians);
+    mul(about(Z, z), mul(about(Y, y), about(X, x)))
+}
+
+/// sRGB, `#rrggbb` in files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Color(pub [u8; 3]);
+
+impl Color {
+    pub fn parse(text: &str) -> Option<Self> {
+        let digits = text
+            .strip_prefix('#')
+            .filter(|d| d.len() == 6 && d.is_ascii())?;
+        let part = |i: usize| u8::from_str_radix(&digits[2 * i..2 * i + 2], 16).ok();
+        Some(Self([part(0)?, part(1)?, part(2)?]))
+    }
+
+    pub fn hex(self) -> String {
+        let [r, g, b] = self.0;
+        format!("#{r:02x}{g:02x}{b:02x}")
+    }
+
+    pub fn linear(self) -> Vec3 {
+        self.0.map(|v| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        })
+    }
+
+    pub fn from_linear(rgb: Vec3) -> Self {
+        Self(rgb.map(|v| {
+            let v = v.clamp(0.0, 1.0);
+            let v = if v <= 0.003_130_8 {
+                12.92 * v
+            } else {
+                1.055 * v.powf(1.0 / 2.4) - 0.055
+            };
+            (255.0 * v).round() as u8
+        }))
+    }
+}
+
+impl Serialize for Color {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.hex())
+    }
+}
+
+impl<'de> Deserialize<'de> for Color {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::parse(&text)
+            .ok_or_else(|| serde::de::Error::custom(format!("\"{text}\" is not like #rrggbb")))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Material {
+    pub color: Color,
+    pub roughness: f32,
+    pub metal: f32,
+    pub coat: f32,
+    pub coat_roughness: f32,
+    pub glow: f32,
+    pub glow_color: Color,
+    pub opacity: f32,
+    /// Share of the light that goes through, for the path tracer.
+    pub glass: f32,
+    pub ior: f32,
+    pub bump: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub texture: Option<Recipe>,
+}
+
+impl Default for Material {
+    fn default() -> Self {
+        Self {
+            color: Color([0x5b, 0x8d, 0xef]),
+            roughness: 0.5,
+            metal: 0.0,
+            coat: 0.0,
+            coat_roughness: 0.1,
+            glow: 0.0,
+            glow_color: Color([255; 3]),
+            opacity: 1.0,
+            glass: 0.0,
+            ior: 1.5,
+            bump: 1.0,
+            texture: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UvMethod {
+    /// As the shape or the file has them.
+    #[default]
+    Own,
+    Charts,
+    Box,
+    Planar,
+    Cylinder,
+    Sphere,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Uv {
+    pub method: UvMethod,
+    pub repeat: f32,
+    /// Charts: largest angle between neighbors, in degrees.
+    pub angle: f32,
+    /// Charts: empty space around each one.
+    pub padding: f32,
+    /// Normals are smooth over edges flatter than this, in degrees.
+    pub smooth: f32,
+}
+
+impl Default for Uv {
+    fn default() -> Self {
+        Self {
+            method: UvMethod::Own,
+            repeat: 1.0,
+            angle: 66.0,
+            padding: 0.01,
+            smooth: 40.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Motion {
+    #[default]
+    Dynamic,
+    Static,
+    /// Moves with its velocity, whatever is in its way.
+    Kinematic,
+    Soft,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Collides {
+    #[default]
+    All,
+    Others,
+    Same,
+    None,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Physics {
+    pub motion: Motion,
+    pub by_density: bool,
+    pub mass: f32,
+    pub density: f32,
+    pub friction: f32,
+    pub rolling: f32,
+    pub bounce: f32,
+    pub damping: f32,
+    pub spin_damping: f32,
+    pub gravity: f32,
+    pub velocity: Vec3,
+    /// In degrees per second.
+    pub spin: Vec3,
+    pub layer: u32,
+    pub collides: Collides,
+    pub asleep: bool,
+    /// Friction that depends on the direction of the motion, like the hairs of a brush.
+    pub directional: bool,
+    pub forward: f32,
+    pub backward: f32,
+    pub wear: bool,
+    /// In GPa.
+    pub hardness: f32,
+    pub wear_rate: f32,
+    /// In micrometers.
+    pub paint: f32,
+    pub peaks: f32,
+}
+
+impl Default for Physics {
+    fn default() -> Self {
+        Self {
+            motion: Motion::Dynamic,
+            by_density: false,
+            mass: 1.0,
+            density: 1000.0,
+            friction: 0.5,
+            rolling: 1.0,
+            bounce: 0.1,
+            damping: 0.0,
+            spin_damping: 0.0,
+            gravity: 1.0,
+            velocity: [0.0; 3],
+            spin: [0.0; 3],
+            layer: 0,
+            collides: Collides::All,
+            asleep: false,
+            directional: false,
+            forward: 0.15,
+            backward: 0.85,
+            wear: false,
+            hardness: 1.0,
+            wear_rate: 1.0,
+            paint: 20.0,
+            peaks: 10.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Soft {
+    /// Tetrahedra along the longest side.
+    pub detail: u32,
+    pub young: f32,
+    pub poisson: f32,
+    pub density: f32,
+    pub damping: f32,
+    pub self_collision: bool,
+}
+
+impl Default for Soft {
+    fn default() -> Self {
+        Self {
+            detail: 6,
+            young: 30_000.0,
+            poisson: 0.35,
+            density: 1000.0,
+            damping: 0.02,
+            self_collision: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Joined {
+    #[default]
+    Ball,
+    Hinge,
+    Weld,
+    Motor,
+    Spring,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lamp {
+    Sun,
+    #[default]
+    Point,
+    Spot,
+}
+
+/// Serde keeps the fields flat, so the path `shape.radius` is the key `radius` in here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Kind {
+    #[default]
+    Group,
+    Ground {
+        size: f32,
+    },
+    Box {
+        size: Vec3,
+    },
+    Sphere {
+        radius: f32,
+    },
+    Capsule {
+        radius: f32,
+        height: f32,
+    },
+    Cylinder {
+        radius: f32,
+        height: f32,
+    },
+    Cone {
+        radius: f32,
+        height: f32,
+    },
+    Torus {
+        radius: f32,
+        tube: f32,
+    },
+    Ramp {
+        size: Vec3,
+    },
+    Stairs {
+        size: Vec3,
+        steps: u32,
+    },
+    Arch {
+        size: Vec3,
+        thickness: f32,
+    },
+    Gear {
+        radius: f32,
+        hole: f32,
+        thickness: f32,
+        teeth: u32,
+    },
+    Table {
+        size: Vec3,
+        top: f32,
+        leg: f32,
+    },
+    Bracket {
+        size: Vec3,
+        thickness: f32,
+    },
+    Voxel {
+        op: String,
+        a: String,
+        b: String,
+        smooth: u32,
+        cell: f32,
+    },
+    Mesh,
+    Sheet {
+        size: [f32; 2],
+        thickness: f32,
+        cells: u32,
+        #[serde(default)]
+        pins: Pins,
+    },
+    Water {
+        count: [u32; 3],
+        spacing: f32,
+        density: f32,
+        viscosity: f32,
+    },
+    Spring {
+        length: f32,
+        stiffness: f32,
+        damping: f32,
+        bob: f32,
+        #[serde(default)]
+        snapped: bool,
+    },
+    Rope {
+        style: RopeStyle,
+        segments: u32,
+        length: f32,
+        radius: f32,
+        hangs: bool,
+        /// Numbers of the joints that were cut.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        snapped: Vec<u32>,
+    },
+    Joint {
+        a: Option<u32>,
+        b: Option<u32>,
+        #[serde(rename = "kind")]
+        joint: Joined,
+        axis: Vec3,
+        limited: bool,
+        low: f32,
+        high: f32,
+        speed: f32,
+        torque: f32,
+        stiffness: f32,
+        damping: f32,
+        /// Force at which it breaks, or 0.
+        breaks: f32,
+        #[serde(default)]
+        snapped: bool,
+    },
+    Light {
+        #[serde(rename = "kind")]
+        lamp: Lamp,
+        color: Color,
+        intensity: f32,
+        range: f32,
+        angle: f32,
+        blend: f32,
+        shadow: bool,
+    },
+    Camera {
+        fov: f32,
+        target: Vec3,
+        active: bool,
+    },
+    Decal {
+        picture: Recipe,
+        size: f32,
+        depth: f32,
+    },
+    Figure {
+        arm: f32,
+        leg: f32,
+        stiffness: f32,
+    },
+    Robot {
+        waypoints: Vec<Vec3>,
+        path_speed: f32,
+        ik: bool,
+    },
+}
+
+/// Where a sheet is held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pins {
+    #[default]
+    None,
+    Corners,
+    Edge,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RopeStyle {
+    #[default]
+    Rope,
+    Chain,
+    Rod,
+}
+
+impl Kind {
+    pub fn joint(joint: Joined, a: Option<u32>, b: Option<u32>) -> Self {
+        Self::Joint {
+            a,
+            b,
+            joint,
+            axis: [0.0, 0.0, 1.0],
+            limited: false,
+            low: -45.0,
+            high: 45.0,
+            speed: 90.0,
+            torque: 200.0,
+            stiffness: 200.0,
+            damping: 2.0,
+            breaks: 0.0,
+            snapped: false,
+        }
+    }
+
+    pub fn lamp(lamp: Lamp) -> Self {
+        Self::Light {
+            lamp,
+            color: Color([0xff, 0xf1, 0xdd]),
+            intensity: match lamp {
+                Lamp::Sun => 3.0,
+                Lamp::Point => 30.0,
+                Lamp::Spot => 60.0,
+            },
+            range: 0.0,
+            angle: 35.0,
+            blend: 0.3,
+            shadow: true,
+        }
+    }
+
+    pub fn voxel() -> Self {
+        Self::Voxel {
+            op: "subtract".into(),
+            a: "box".into(),
+            b: "sphere".into(),
+            smooth: 2,
+            cell: 0.07,
+        }
+    }
+
+    /// The word in the file, the icon, and the group of the tree.
+    pub fn words(&self) -> [&'static str; 3] {
+        match self {
+            Self::Group => ["group", "group", "empty"],
+            Self::Ground { .. } => ["ground", "ground", "environment"],
+            Self::Box { .. } => ["box", "cube", "rigid"],
+            Self::Sphere { .. } => ["sphere", "sphere", "rigid"],
+            Self::Capsule { .. } => ["capsule", "capsule", "rigid"],
+            Self::Cylinder { .. } => ["cylinder", "cylinder", "rigid"],
+            Self::Cone { .. } => ["cone", "cone", "rigid"],
+            Self::Torus { .. } => ["torus", "torus", "rigid"],
+            Self::Ramp { .. } => ["ramp", "ramp", "rigid"],
+            Self::Stairs { .. } => ["stairs", "stairs", "rigid"],
+            Self::Arch { .. } => ["arch", "arch", "rigid"],
+            Self::Gear { .. } => ["gear", "gear", "rigid"],
+            Self::Table { .. } => ["table", "table", "rigid"],
+            Self::Bracket { .. } => ["bracket", "bracket", "rigid"],
+            Self::Voxel { .. } => ["voxel", "difference", "mesh"],
+            Self::Mesh => ["mesh", "mesh", "mesh"],
+            Self::Sheet { .. } => ["sheet", "sheet", "soft"],
+            Self::Water { .. } => ["water", "water", "fluid"],
+            Self::Spring { .. } => ["spring", "spring", "joint"],
+            Self::Rope { style, .. } => match style {
+                RopeStyle::Rope => ["rope", "rope", "joint"],
+                RopeStyle::Chain => ["chain", "chain", "joint"],
+                RopeStyle::Rod => ["rod", "rod", "joint"],
+            },
+            Self::Joint { joint, .. } => match joint {
+                Joined::Ball => ["ball", "ball", "joint"],
+                Joined::Hinge => ["hinge", "hinge", "joint"],
+                Joined::Weld => ["weld", "weld", "joint"],
+                Joined::Motor => ["motor", "motor", "joint"],
+                Joined::Spring => ["link", "spring", "joint"],
+            },
+            Self::Light { lamp, .. } => match lamp {
+                Lamp::Sun => ["sun", "sun", "light"],
+                Lamp::Point => ["point", "point", "light"],
+                Lamp::Spot => ["spot", "spot", "light"],
+            },
+            Self::Camera { .. } => ["camera", "camera", "empty"],
+            Self::Decal { .. } => ["decal", "decal", "decal"],
+            Self::Figure { .. } => ["figure", "robot", "rigid"],
+            Self::Robot { .. } => ["robot", "robot", "empty"],
+        }
+    }
+
+    /// Whether it has a surface of its own that can be rigid, soft, cut or textured.
+    pub fn is_body(&self) -> bool {
+        matches!(
+            self,
+            Self::Box { .. }
+                | Self::Sphere { .. }
+                | Self::Capsule { .. }
+                | Self::Cylinder { .. }
+                | Self::Cone { .. }
+                | Self::Torus { .. }
+                | Self::Ramp { .. }
+                | Self::Stairs { .. }
+                | Self::Arch { .. }
+                | Self::Gear { .. }
+                | Self::Table { .. }
+                | Self::Bracket { .. }
+                | Self::Voxel { .. }
+                | Self::Mesh
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JointSolver {
+    #[default]
+    Pgs,
+    Cg,
+}
+
+/// Settings of the whole simulation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct World {
+    pub gravity: Vec3,
+    /// Steps per second.
+    pub rate: f32,
+    pub solver: String,
+    pub soft_solver: String,
+    pub joint_solver: JointSolver,
+    pub substeps: u32,
+    pub iterations: u32,
+    pub relax: u32,
+    pub friction: f32,
+    pub bounce: f32,
+    pub rolling: f32,
+    pub damping: f32,
+    /// Speed below which bodies fall asleep, or 0.
+    pub sleep: f32,
+    pub warm_start: f32,
+    pub margin: f32,
+    pub max_push: f32,
+    pub over_relax: f32,
+    pub accelerate: bool,
+    pub rho: f32,
+    pub joint_gamma: f32,
+    pub cg_iterations: u32,
+    pub penalty: f32,
+    pub post_stabilize: bool,
+    /// Everything stays in the XY plane.
+    pub flat: bool,
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self {
+            gravity: [0.0, -9.81, 0.0],
+            rate: 60.0,
+            solver: "soft-step".into(),
+            soft_solver: "vbd".into(),
+            joint_solver: JointSolver::Pgs,
+            substeps: 4,
+            iterations: 2,
+            relax: 1,
+            friction: 1.0,
+            bounce: 0.0,
+            rolling: 0.02,
+            damping: 0.0,
+            sleep: 0.05,
+            warm_start: 1.0,
+            margin: 0.01,
+            max_push: 0.0,
+            over_relax: 1.0,
+            accelerate: false,
+            rho: 0.5,
+            joint_gamma: 0.3,
+            cg_iterations: 50,
+            penalty: 1e5,
+            post_stabilize: true,
+            flat: false,
+        }
+    }
+}
+
+impl World {
+    /// Takes over the numbers of substeps and iterations that suit the solver.
+    pub fn use_solver(&mut self, name: &str) {
+        let solver = SolverKind::from_name(name).unwrap_or_default();
+        let config = PhysicsConfig::default().with_solver(solver);
+        self.solver = solver.name().into();
+        self.substeps = config.substeps;
+        self.iterations = config.solver_iterations;
+    }
+
+    pub fn dt(&self) -> f32 {
+        1.0 / self.rate.clamp(20.0, 480.0)
+    }
+
+    pub fn config(&self) -> PhysicsConfig {
+        PhysicsConfig {
+            dt: self.dt(),
+            substeps: self.substeps.clamp(1, 60),
+            solver_iterations: self.iterations.clamp(1, 100),
+            stabilization_iterations: self.relax.min(10),
+            sor_omega: self.over_relax,
+            sleep_threshold: self.sleep,
+            gravity: self.gravity,
+            damping: self.damping,
+            contact_friction: self.friction,
+            contact_restitution: self.bounce,
+            contact_rolling_friction: self.rolling,
+            rigid_bilateral_solver: match self.joint_solver {
+                JointSolver::Pgs => physics::RigidBilateralSolver::Pgs,
+                JointSolver::Cg => physics::RigidBilateralSolver::ConjugateGradient,
+            },
+            cg_max_iter: self.cg_iterations,
+            constraint_gamma: self.joint_gamma,
+            use_acceleration: self.accelerate,
+            acceleration_rho: self.rho,
+            warmstart_gamma: self.warm_start,
+            post_stabilize: self.post_stabilize,
+            solver: SolverKind::from_name(&self.solver).unwrap_or_default(),
+            soft_solver: SoftSolverKind::from_name(&self.soft_solver).unwrap_or_default(),
+            avbd_penalty: self.penalty,
+            contact_margin: self.margin,
+            contact_max_correction: self.max_push,
+            dim2: self.flat,
+            ..PhysicsConfig::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkyPart {
+    pub preset: String,
+    pub strength: f32,
+    /// In degrees, counterclockwise from above.
+    pub turn: f32,
+    pub sun: bool,
+    pub background: bool,
+    pub blur: f32,
+    pub top: Color,
+    pub bottom: Color,
+    /// An own picture, as the bytes of a `.hdr` file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<super::sky::Picture>,
+}
+
+impl Default for SkyPart {
+    fn default() -> Self {
+        Self {
+            preset: "studio".into(),
+            strength: 1.0,
+            turn: 0.0,
+            sun: true,
+            background: true,
+            blur: 0.35,
+            top: Color([0x2a, 0x2d, 0x3b]),
+            bottom: Color([0x12, 0x13, 0x1a]),
+            picture: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Render {
+    pub shading: String,
+    pub tone_map: String,
+    pub exposure: f32,
+    pub grid: bool,
+    pub grid_step: f32,
+    pub wireframe: bool,
+    pub shadows: bool,
+    pub shadow_softness: f32,
+    pub occlusion: f32,
+    pub bloom: f32,
+    pub multisample: bool,
+    pub fxaa: bool,
+}
+
+impl Default for Render {
+    fn default() -> Self {
+        Self {
+            shading: "pbr".into(),
+            tone_map: "aces".into(),
+            exposure: 0.0,
+            grid: true,
+            grid_step: 1.0,
+            wireframe: false,
+            shadows: true,
+            shadow_softness: 1.5,
+            occlusion: 0.6,
+            bloom: 0.15,
+            multisample: true,
+            fxaa: false,
+        }
+    }
+}
+
+/// Id, label and hint of each way to shade, in the order of [`Shading`].
+pub const SHADINGS: [(&str, &str, &str, Shading); 14] = [
+    (
+        "pbr",
+        "Realistic",
+        "Light, metal, gloss and the sky",
+        Shading::Pbr,
+    ),
+    ("matte", "Matte", "Diffuse light only", Shading::Matte),
+    ("phong", "Phong", "The classic highlights", Shading::Phong),
+    (
+        "toon",
+        "Toon",
+        "A few steps of light and an outline",
+        Shading::Toon,
+    ),
+    (
+        "clay",
+        "Clay",
+        "Gray material, to judge the shape",
+        Shading::Clay,
+    ),
+    ("flat", "Flat", "One normal per triangle", Shading::Flat),
+    ("albedo", "Color", "Colors without light", Shading::Albedo),
+    (
+        "normals",
+        "Normals",
+        "Direction of the surface",
+        Shading::Normals,
+    ),
+    ("depth", "Depth", "Distance to the camera", Shading::Depth),
+    (
+        "roughness",
+        "Roughness",
+        "Smooth is dark",
+        Shading::Roughness,
+    ),
+    ("metallic", "Metal", "Metal is bright", Shading::Metallic),
+    ("uv", "UV", "Texture coordinates as a checker", Shading::Uv),
+    ("id", "Objects", "One color per object", Shading::Id),
+    (
+        "environment",
+        "Reflection",
+        "What a mirror would show",
+        Shading::Environment,
+    ),
+];
+
+pub const TONE_MAPS: [(&str, &str, ToneMap); 5] = [
+    ("aces", "ACES", ToneMap::Aces),
+    ("agx", "AgX", ToneMap::Agx),
+    ("neutral", "Neutral", ToneMap::Neutral),
+    ("reinhard", "Reinhard", ToneMap::Reinhard),
+    ("linear", "Linear", ToneMap::Linear),
+];
+
+impl Document {
+    pub fn view(&self) -> ViewSettings {
+        let r = &self.render;
+        let shading = SHADINGS
+            .iter()
+            .find(|s| s.0 == r.shading)
+            .map_or(Shading::Pbr, |s| s.3);
+        let tone_map = TONE_MAPS
+            .iter()
+            .find(|t| t.0 == r.tone_map)
+            .map_or(ToneMap::Aces, |t| t.2);
+        ViewSettings {
+            shading,
+            tone_map,
+            exposure: r.exposure,
+            environment: self.sky.strength,
+            environment_turn: self.sky.turn.to_radians(),
+            background: self.sky.background,
+            background_blur: self.sky.blur,
+            backdrop: [self.sky.top.linear(), self.sky.bottom.linear()],
+            wireframe: r.wireframe,
+            grid: r.grid,
+            grid_step: r.grid_step,
+            shadows: r.shadows,
+            shadow_softness: r.shadow_softness,
+            occlusion: r.occlusion,
+            bloom: r.bloom,
+            samples: if r.multisample { 4 } else { 1 },
+            fxaa: r.fxaa,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Offline {
+    pub width: u32,
+    pub height: u32,
+    pub samples: u32,
+    pub bounces: u32,
+    pub integrator: String,
+    pub sampler: String,
+    pub filter: String,
+    pub clamp: f32,
+    pub seed: u32,
+    pub denoise: bool,
+    pub transparent: bool,
+    pub aperture: f32,
+    pub focus: f32,
+    pub reach: f32,
+}
+
+impl Default for Offline {
+    fn default() -> Self {
+        Self {
+            width: 1280,
+            height: 720,
+            samples: 256,
+            bounces: 8,
+            integrator: "path".into(),
+            sampler: "sobol".into(),
+            filter: "gaussian".into(),
+            clamp: 10.0,
+            seed: 1,
+            denoise: true,
+            transparent: false,
+            aperture: 0.0,
+            focus: 0.0,
+            reach: 1.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Debug {
+    pub contacts: bool,
+    pub forces: bool,
+    pub islands: bool,
+    pub boxes: bool,
+    pub tree: bool,
+    pub joints: bool,
+    pub centers: bool,
+    pub velocities: bool,
+    pub sleeping: bool,
+    pub tets: bool,
+    pub colliders: bool,
+    pub seams: bool,
+    /// Length of an arrow for 1 m/s, and for 100 N, in meters.
+    pub arrows: f32,
+}
+
+impl Default for Debug {
+    fn default() -> Self {
+        Self {
+            contacts: false,
+            forces: false,
+            islands: false,
+            boxes: false,
+            tree: false,
+            joints: false,
+            centers: false,
+            velocities: false,
+            sleeping: false,
+            tets: false,
+            colliders: false,
+            seams: false,
+            arrows: 0.2,
+        }
+    }
+}

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Dimension Studio
+
+- The Studio is new. Its picture comes from a renderer in Rust that runs on WebGPU and on WebGL2, and the page can switch between them. 2D and 3D are two spaces with solvers, documents and scenes of their own.
+- Rigid and soft bodies can be cut partly or completely, in both spaces.
+- A timeline records the simulation, replays it, and goes on from any moment.
+- Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
+- **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).
+- **BREAKING**: scene files have the version 3. Files of the version 2 still open.
+- **BREAKING**: the desktop window with SDL3 (`editor_sdl3`) is gone.
+- New crate `exchange`, new modules `physics::flat` (2D rigid bodies), `geometry::{uv, decal}`, `algorithms::rendering::{sky, mesh_tracing, tone}` and `algorithms::mechanics::micro_wear`, each with a page that explains it.
+
 ### Fixed
 
 - `simplex_solve` found the largest value of the objective, although it promises the smallest. Programs that worked around this by turning the signs of `c` around must turn them back.
