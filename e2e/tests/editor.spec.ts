@@ -15,8 +15,8 @@ test.afterEach(() => {
 test('studio renders WebGL2 scene, nested tree, exact position edit, export, and share link', async ({ page }) => {
   await page.goto('/editor/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
-  const canvas = page.locator('#viewport-canvas');
-  await expect(canvas).toBeVisible();
+  const activeCanvas = page.locator('#viewport-webgpu:visible, #viewport-canvas:visible').first();
+  await expect(activeCanvas).toBeVisible();
 
   // Confirm graph UI is completely removed.
   await expect(page.locator('#pane-graph')).toHaveCount(0);
@@ -30,9 +30,27 @@ test('studio renders WebGL2 scene, nested tree, exact position edit, export, and
   await page.getByRole('button', { name: 'Expand Environment' }).click();
   await expect(page.locator('#scene-tree')).toContainText('Floor');
 
-  // Verify the viewport rendered multiple colors (WebGL2 or 2D fallback).
-  await expect.poll(() =>
-    canvas.evaluate((el: HTMLCanvasElement) => {
+  // Verify the active viewport rendered multiple colors (WebGPU, WebGL2, or 2D fallback).
+  await expect.poll(async () => {
+    const backend = await page.locator('#hud-backend').textContent();
+    if (backend === 'WebGPU') {
+      const png = (await page.locator('#viewport-webgpu').screenshot()).toString('base64');
+      return page.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const ctx = c.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const { data } = ctx.getImageData(0, 0, c.width, c.height);
+        const seen = new Set<number>();
+        for (let i = 0; i < data.length; i += 4 * 509) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+        return seen.size;
+      }, png);
+    }
+    return page.locator('#viewport-canvas').evaluate((el: HTMLCanvasElement) => {
       const gl = el.getContext('webgl2');
       if (gl) {
         const px = new Uint8Array(el.width * el.height * 4);
@@ -47,8 +65,8 @@ test('studio renders WebGL2 scene, nested tree, exact position edit, export, and
       const seen = new Set<number>();
       for (let i = 0; i < data.length; i += 4 * 127) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
       return seen.size;
-    }),
-  ).toBeGreaterThan(6);
+    });
+  }).toBeGreaterThan(6);
 
   // Add a box, rename, edit exact position X, change color, and friction.
   const initialCount = Number(await page.locator('#tree-count').textContent());

@@ -598,99 +598,295 @@ export function drawStorageGrid(ctx, width, height, rows, cols, storage, values)
 }
 
 /**
- * Draw a sparse matrix and its CSR (Compressed Sparse Row) arrays.
- * triplets: array of [row, col, value]. Draws matrix grid (zeros light gray, non-zeros colored)
- * and below it row_ptr, col_ind, values with labels.
+ * Draw a crisp, DPR-scaled sparse matrix and its CSR (Compressed Sparse Row) arrays side by side.
+ * triplets: array of [row, col, value]. Adapts automatically to light and dark themes.
  */
 export function drawSparseCSRDiagram(canvasId, width, height, matrixRows, matrixCols, triplets) {
   const canvas = byId(canvasId);
   if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  canvas.style.width = "100%";
+  canvas.style.maxWidth = `${width}px`;
+  canvas.style.height = "auto";
+  canvas.style.aspectRatio = `${width} / ${height}`;
   const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
   const theme = getCanvasThemeColors();
-  ctx.fillStyle = theme.bg;
-  ctx.fillRect(0, 0, width, height);
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark" ||
+    /^#(?:0|1|2)/i.test(theme.bg);
 
-  const palette = ["#0d6efd", "#198754", "#fd7e14", "#6f42c1", "#20c997"];
-  const cellW = Math.min(36, (width - 2 * CANVAS_PADDING) / matrixCols);
-  const cellH = Math.min(28, (height - 2 * CANVAS_PADDING - 60) / matrixRows);
-  const matrixW = cellW * matrixCols;
-  const matrixH = cellH * matrixRows;
-  const startX = CANVAS_PADDING;
-  const startY = CANVAS_PADDING;
+  const colors = isDark
+    ? {
+        bg: "#111728",
+        border: "#2a3552",
+        text: "#e6ecf8",
+        muted: "#8b9ab8",
+        zeroBg: "#1b2338",
+        zeroBorder: "#2d3a58",
+        zeroText: "#6c7b99",
+        ptrBg: "#1f2a44",
+        ptrBorder: "#4a5e8c",
+        pillBg: "#19223a",
+        arrow: "#7c93c3",
+      }
+    : {
+        bg: "#f8faff",
+        border: "#cfd9ea",
+        text: "#152036",
+        muted: "#5b6b87",
+        zeroBg: "#eef2f8",
+        zeroBorder: "#d5deec",
+        zeroText: "#8a98b0",
+        ptrBg: "#e8f0fe",
+        ptrBorder: "#8fb0ea",
+        pillBg: "#edf2fb",
+        arrow: "#5b739e",
+      };
 
-  const matrix = [];
-  for (let i = 0; i < matrixRows; i++) {
-    matrix[i] = [];
-    for (let j = 0; j < matrixCols; j++) matrix[i][j] = 0;
-  }
-  const tripletColors = [];
-  triplets.forEach(([i, j, val], idx) => {
-    if (i < matrixRows && j < matrixCols) {
-      matrix[i][j] = val;
-      tripletColors.push(palette[idx % palette.length]);
+  const rowPalette = isDark
+    ? ["#3b82f6", "#f97316", "#8b5cf6", "#14b8a6", "#ec4899"]
+    : ["#2563eb", "#ea580c", "#7c3aed", "#0d9488", "#db2777"];
+
+  const roundRect = (x, y, w, h, r) => {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  };
+
+  // Card background
+  roundRect(0.5, 0.5, width - 1, height - 1, 10);
+  ctx.fillStyle = colors.bg;
+  ctx.fill();
+  ctx.strokeStyle = colors.border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const matrix = Array.from({ length: matrixRows }, () => Array(matrixCols).fill(0));
+  const nonZeroSet = new Set();
+  for (const [r, c, val] of triplets) {
+    if (r >= 0 && r < matrixRows && c >= 0 && c < matrixCols && val !== 0) {
+      matrix[r][c] = val;
+      nonZeroSet.add(`${r},${c}`);
     }
-  });
-
-  const valToColor = new Map();
-  triplets.forEach(([i, j, val], idx) => {
-    valToColor.set(i + "," + j, palette[idx % palette.length]);
-  });
-
-  for (let i = 0; i < matrixRows; i++) {
-    for (let j = 0; j < matrixCols; j++) {
-      const x = startX + j * cellW;
-      const y = startY + i * cellH;
-      const key = i + "," + j;
-      ctx.fillStyle = valToColor.has(key) ? valToColor.get(key) : "#eee";
-      ctx.strokeStyle = theme.stroke;
-      ctx.lineWidth = 1;
-      ctx.fillRect(x, y, cellW, cellH);
-      ctx.strokeRect(x, y, cellW, cellH);
-      ctx.fillStyle = theme.stroke;
-      ctx.font = "11px \"DM Sans\", system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(matrix[i][j]), x + cellW / 2, y + cellH / 2);
-    }
   }
 
-  const sortedTriplets = triplets.slice().sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+  const sortedTriplets = triplets
+    .filter(([r, c, val]) => r >= 0 && r < matrixRows && c >= 0 && c < matrixCols && val !== 0)
+    .slice()
+    .sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+
   const rowPtr = [0];
   for (let i = 0; i < matrixRows; i++) {
-    const count = sortedTriplets.filter(([r]) => r === i).length;
-    rowPtr.push(rowPtr[rowPtr.length - 1] + count);
+    rowPtr.push(rowPtr[i] + sortedTriplets.filter(([r]) => r === i).length);
   }
-  const colInd = sortedTriplets.map(([, j]) => j);
+  const colInd = sortedTriplets.map(([, c]) => c);
   const values = sortedTriplets.map(([, , v]) => v);
+  const entryRow = sortedTriplets.map(([r]) => r);
 
-  const arrH = 22;
-  const gap = 6;
-  let y = startY + matrixH + 14;
-  ctx.font = "10px \"DM Sans\", system-ui, sans-serif";
-  ctx.fillStyle = "#495057";
+  const fontBody = '600 13px "DM Sans", system-ui, -apple-system, sans-serif';
+  const fontMono = '600 11px ui-monospace, "Cascadia Code", Menlo, monospace';
+  const fontSmall = '500 10px ui-monospace, "Cascadia Code", Menlo, monospace';
 
-  function drawArray(label, arr, colors) {
-    ctx.fillStyle = theme.stroke;
-    ctx.fillText(label, startX, y - 2);
-    y += 4;
-    const boxW = Math.min(28, (width - startX - 20) / arr.length - 2);
-    for (let k = 0; k < arr.length; k++) {
-      const x = startX + k * (boxW + 2);
-      ctx.fillStyle = colors && colors[k] != null ? colors[k] : "#e3f2fd";
-      ctx.strokeStyle = theme.stroke;
-      ctx.fillRect(x, y, boxW, arrH);
-      ctx.strokeRect(x, y, boxW, arrH);
-      ctx.fillStyle = theme.stroke;
-      ctx.textAlign = "center";
-      ctx.fillText(String(arr[k]), x + boxW / 2, y + arrH / 2);
-    }
-    y += arrH + gap;
+  // Left: Dense Matrix grid
+  const leftX = 44;
+  const topLabelY = 26;
+  const gridY = 58;
+  const cellGap = 6;
+  const cellSize = Math.max(24, Math.min(44, Math.floor((144 - cellGap * (matrixCols - 1)) / matrixCols), Math.floor((152 - cellGap * (matrixRows - 1)) / matrixRows)));
+  const gridW = matrixCols * cellSize + (matrixCols - 1) * cellGap;
+  const gridH = matrixRows * cellSize + (matrixRows - 1) * cellGap;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '700 12px "DM Sans", system-ui, sans-serif';
+  ctx.fillStyle = colors.text;
+  ctx.fillText(`Dense A (${matrixRows}×${matrixCols})`, leftX + gridW / 2, topLabelY);
+
+  // Column indices
+  ctx.font = fontSmall;
+  ctx.fillStyle = colors.muted;
+  for (let j = 0; j < matrixCols; j++) {
+    const cx = leftX + j * (cellSize + cellGap) + cellSize / 2;
+    ctx.fillText(`c${j}`, cx, gridY - 12);
   }
 
-  drawArray("row_ptr", rowPtr);
-  const colIndColors = colInd.map((_, k) => palette[k % palette.length]);
-  drawArray("col_ind", colInd, colIndColors);
-  drawArray("values", values, colIndColors);
+  // Row indices & colored indicator dots
+  for (let i = 0; i < matrixRows; i++) {
+    const cy = gridY + i * (cellSize + cellGap) + cellSize / 2;
+    ctx.fillStyle = rowPalette[i % rowPalette.length];
+    ctx.font = '700 10px ui-monospace, "Cascadia Code", Menlo, monospace';
+    ctx.textAlign = "right";
+    ctx.fillText(`r${i}`, leftX - 10, cy);
+  }
+
+  ctx.textAlign = "center";
+  for (let i = 0; i < matrixRows; i++) {
+    const rc = rowPalette[i % rowPalette.length];
+    for (let j = 0; j < matrixCols; j++) {
+      const x = leftX + j * (cellSize + cellGap);
+      const y = gridY + i * (cellSize + cellGap);
+      const nz = nonZeroSet.has(`${i},${j}`);
+      roundRect(x, y, cellSize, cellSize, 7);
+      if (nz) {
+        ctx.fillStyle = rc;
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = fontBody;
+      } else {
+        ctx.fillStyle = colors.zeroBg;
+        ctx.fill();
+        ctx.strokeStyle = colors.zeroBorder;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = colors.zeroText;
+        ctx.font = '500 12px "DM Sans", system-ui, sans-serif';
+      }
+      ctx.fillText(String(matrix[i][j]), x + cellSize / 2, y + cellSize / 2 + 0.5);
+    }
+  }
+
+  // Center arrow
+  const arrowStartX = leftX + gridW + 18;
+  const arrowEndX = arrowStartX + 34;
+  const arrowY = gridY + gridH / 2;
+  ctx.strokeStyle = colors.arrow;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(arrowStartX, arrowY);
+  ctx.lineTo(arrowEndX - 6, arrowY);
+  ctx.stroke();
+  ctx.fillStyle = colors.arrow;
+  ctx.beginPath();
+  ctx.moveTo(arrowEndX, arrowY);
+  ctx.lineTo(arrowEndX - 8, arrowY - 5);
+  ctx.lineTo(arrowEndX - 8, arrowY + 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.font = '700 10px "DM Sans", system-ui, sans-serif';
+  ctx.fillStyle = colors.muted;
+  ctx.textAlign = "center";
+  ctx.fillText("CSR", (arrowStartX + arrowEndX) / 2, arrowY - 12);
+
+  // Right: CSR Arrays
+  const rightAreaX = arrowEndX + 18;
+  const labelW = 62;
+  const arrX = rightAreaX + labelW;
+  const maxArrW = Math.max(120, width - arrX - 22);
+  const maxLen = Math.max(rowPtr.length, colInd.length, values.length, 1);
+  const boxGap = 6;
+  const boxW = Math.max(24, Math.min(40, Math.floor((maxArrW - boxGap * (maxLen - 1)) / maxLen)));
+  const boxH = 30;
+
+  ctx.textAlign = "left";
+  ctx.font = '700 12px "DM Sans", system-ui, sans-serif';
+  ctx.fillStyle = colors.text;
+  ctx.fillText("Compressed Sparse Row", rightAreaX, topLabelY);
+
+  // Array index ticks above row_ptr
+  ctx.font = fontSmall;
+  ctx.fillStyle = colors.muted;
+  ctx.textAlign = "center";
+  for (let k = 0; k < maxLen; k++) {
+    ctx.fillText(String(k), arrX + k * (boxW + boxGap) + boxW / 2, gridY - 10);
+  }
+
+  function drawRow(label, arr, y, styleForIdx) {
+    ctx.textAlign = "left";
+    ctx.font = fontMono;
+    ctx.fillStyle = colors.text;
+    ctx.fillText(label, rightAreaX, y + boxH / 2 + 0.5);
+
+    ctx.textAlign = "center";
+    for (let k = 0; k < arr.length; k++) {
+      const bx = arrX + k * (boxW + boxGap);
+      const st = styleForIdx(k);
+      roundRect(bx, y, boxW, boxH, 6);
+      ctx.fillStyle = st.bg;
+      ctx.fill();
+      if (st.border) {
+        ctx.strokeStyle = st.border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.fillStyle = st.fg;
+      ctx.font = fontBody;
+      ctx.fillText(String(arr[k]), bx + boxW / 2, y + boxH / 2 + 0.5);
+    }
+  }
+
+  const row1Y = gridY;
+  const row2Y = gridY + 46;
+  const row3Y = gridY + 90;
+
+  drawRow("row_ptr", rowPtr, row1Y, () => ({
+    bg: colors.ptrBg,
+    border: colors.ptrBorder,
+    fg: colors.text,
+  }));
+
+  drawRow("col_ind", colInd, row2Y, (k) => ({
+    bg: rowPalette[entryRow[k] % rowPalette.length],
+    border: null,
+    fg: "#ffffff",
+  }));
+
+  drawRow("values", values, row3Y, (k) => ({
+    bg: rowPalette[entryRow[k] % rowPalette.length],
+    border: null,
+    fg: "#ffffff",
+  }));
+
+  // Color-coded row-slice brackets under values showing row_ptr[r]..row_ptr[r+1]
+  const bracketY = row3Y + boxH + 7;
+  for (let r = 0; r < matrixRows; r++) {
+    const start = rowPtr[r];
+    const end = rowPtr[r + 1];
+    if (end <= start) continue;
+    const x0 = arrX + start * (boxW + boxGap) + 2;
+    const x1 = arrX + (end - 1) * (boxW + boxGap) + boxW - 2;
+    const rc = rowPalette[r % rowPalette.length];
+    ctx.strokeStyle = rc;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, bracketY - 3);
+    ctx.lineTo(x0, bracketY + 2);
+    ctx.lineTo(x1, bracketY + 2);
+    ctx.lineTo(x1, bracketY - 3);
+    ctx.stroke();
+
+    ctx.fillStyle = rc;
+    ctx.font = '700 9px ui-monospace, "Cascadia Code", Menlo, monospace';
+    ctx.textAlign = "center";
+    ctx.fillText(`r${r}`, (x0 + x1) / 2, bracketY + 12);
+  }
+
+  // Footer summary pill
+  const totalCells = matrixRows * matrixCols;
+  const nnz = values.length;
+  const skipped = totalCells - nnz;
+  const summary = `${nnz} non-zeros stored / ${totalCells} cells · ${skipped} zeros skipped`;
+  const pillW = Math.min(width - 40, 340);
+  const pillH = 24;
+  const pillX = (width - pillW) / 2;
+  const pillY = height - 34;
+  roundRect(pillX, pillY, pillW, pillH, 12);
+  ctx.fillStyle = colors.pillBg;
+  ctx.fill();
+  ctx.strokeStyle = colors.border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = colors.muted;
+  ctx.font = '600 11px "DM Sans", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText(summary, width / 2, pillY + pillH / 2 + 0.5);
 }
 
 /** Draw vector bar chart (reusable). */

@@ -586,6 +586,11 @@ body.studio-body {
   height: 100%;
 }
 
+#viewport-canvas[hidden],
+#viewport-webgpu[hidden] {
+  display: none !important;
+}
+
 #viewport-canvas,
 #viewport-webgpu {
   cursor: grab;
