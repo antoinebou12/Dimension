@@ -9,7 +9,11 @@
 //! - **[Geodesics](geodesic)**: heat on a surface, distances along it and shortest paths.
 //! - **Cutting** — Splitting a solid along a plane, and into its loose parts.
 //! - **Remeshing** — Isotropic remeshing (split/collapse/flip/smooth).
+//! - **[Reconstruction](reconstruct)**: a closed mesh from a cloud of points, as a [scanner](scan)
+//!   gives it.
 //! - **Smoothing** — Laplacian diffusion (uniform, cotangent, implicit).
+//! - **Shapes and [models]**: box, ball, ring, cylinder, twisted band and knot, a duck and a mug.
+//! - **Quality** — Edge lengths and smallest angles of triangles, roughness, balls of tetrahedra.
 //! - **[Topology](topology)**: holes, borders and sides of a surface, and loops around its holes.
 
 #![warn(missing_docs)]
@@ -24,7 +28,11 @@ pub mod half_edge;
 mod hash;
 pub mod inside;
 pub mod mesh;
+pub mod models;
+mod quality;
+pub mod reconstruct;
 pub mod remesh;
+pub mod scan;
 mod shapes;
 pub mod smooth;
 pub mod split;
@@ -40,13 +48,15 @@ pub mod wasm;
 pub use csg::{csg_difference, csg_intersection, csg_union, CsgCut, CsgOp};
 pub use error::GeometryError;
 pub use half_edge::{FaceId, HalfEdge, HalfEdgeId, HalfEdgeMesh, HeFace, HeVertex, VertexId};
-pub use inside::{Crossing, InsideTest};
+pub use inside::{Crossing, InsideTest, Stretch};
 pub use mesh::TriMesh;
+pub use reconstruct::reconstruct_surface;
 pub use remesh::{remesh_isotropic, Remesher};
+pub use scan::scan_mesh;
 pub use smooth::{smooth_cotangent, smooth_implicit, smooth_uniform};
 pub use split::{loose_parts, split_by_plane};
 pub use tet::TetMesh;
-pub use voxel::{flood_fill, isosurface, marching_cubes, voxelize_mesh, VoxelGrid};
+pub use voxel::{flood_fill, flood_steps, isosurface, marching_cubes, voxelize_mesh, VoxelGrid};
 
 /// Prelude: commonly used types.
 pub mod prelude {

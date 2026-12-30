@@ -10,7 +10,6 @@ use geometry::geodesic::{
 };
 use geometry::wasm::WasmTriMesh;
 use geometry::{CsgCut, CsgOp, TriMesh, csg_union, remesh_isotropic};
-use std::f64::consts::TAU;
 use wasm_bindgen::prelude::*;
 
 fn failed(error: impl std::fmt::Display) -> JsError {
@@ -60,70 +59,15 @@ pub fn surface_shape(name: &str, edge: f32) -> Result<WasmTriMesh, JsError> {
     let steps = |around: f32| ((around / edge).round() as usize).max(3);
     let mesh = match name {
         "duck" => {
-            let rough = crate::mesh::duck((2.4 / edge) as usize);
-            remesh_isotropic(rough.mesh(), edge, 5).map_err(failed)?
+            let rough = geometry::models::duck((2.4 / edge) as usize);
+            remesh_isotropic(&rough, edge, 5).map_err(failed)?
         }
         "ring" => TriMesh::torus(0.9, 0.36, steps(0.95 * 5.65) as u32, steps(2.26) as u32),
         "ball" => TriMesh::icosphere(1.0, (1.2 / edge).log2().round().max(1.0) as u32),
-        "knot" => knot(0.36, 0.22, edge),
+        "knot" => TriMesh::trefoil(0.36, 0.22, edge),
         _ => return Err(JsError::new(&format!("there is no shape {name}"))),
     };
     Ok(mesh.into())
-}
-
-/// A tube along a knot with three loops.
-fn knot(size: f64, radius: f64, edge: f32) -> TriMesh {
-    let line = |t: f64| {
-        let far = 2.0 + (3.0 * t).cos();
-        [
-            far * (2.0 * t).cos(),
-            far * (2.0 * t).sin(),
-            (3.0 * t).sin(),
-        ]
-        .map(|v| size * v)
-    };
-    let edge = f64::from(edge);
-    let around = ((TAU * radius / edge) as usize).max(3);
-    let length: f64 = (0..600)
-        .map(|i| {
-            let step = sub(
-                line(TAU * f64::from(i + 1) / 600.0),
-                line(TAU * f64::from(i) / 600.0),
-            );
-            dot(step, step).sqrt()
-        })
-        .sum();
-    // Rows of even triangles are closer to each other than the points in a row.
-    let along = ((length / (0.87 * edge)) as usize).max(8) & !1;
-    let mut positions = Vec::new();
-    let mut indices = Vec::new();
-    for i in 0..along {
-        let t = TAU * i as f64 / along as f64;
-        let (p, tangent) = (line(t), unit(sub(line(t + 1e-4), line(t - 1e-4))));
-        // The knot runs around a ring. Away from its middle line is never along the knot.
-        let ring = [(2.0 * t).cos(), (2.0 * t).sin(), 0.0].map(|v| 2.0 * size * v);
-        let out = sub(p, ring);
-        let out = unit(sub(out, tangent.map(|v| v * dot(out, tangent))));
-        let side = cross(tangent, out);
-        for j in 0..around {
-            // Every second row is turned by half a step.
-            let (sin, cos) = (TAU * (j as f64 + 0.5 * (i % 2) as f64) / around as f64).sin_cos();
-            positions
-                .push([0, 1, 2].map(|k| (p[k] + radius * (cos * out[k] + sin * side[k])) as f32));
-            let at = |i: usize, j: usize| ((i % along) * around + j % around) as u32;
-            let (a, b, c, d) = (at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
-            indices.extend(if i % 2 == 0 {
-                [[a, b, c], [b, d, c]]
-            } else {
-                [[a, d, c], [a, b, d]]
-            });
-        }
-    }
-    TriMesh {
-        positions,
-        indices,
-        normals: None,
-    }
 }
 
 /// The point of a mesh under the pointer: its triangle, three weights, its position and the normal
@@ -284,11 +228,8 @@ impl SurfaceDistance {
     /// Distance of any point, from the distances of the corners of its triangle.
     #[wasm_bindgen(js_name = distanceTo)]
     pub fn distance_to(&self, to: &[f64]) -> Result<f64, JsError> {
-        let to = point(to)?;
-        let corners = self.mesh.indices.get(to.triangle);
-        let corners = corners.ok_or_else(|| JsError::new("there is no such triangle"))?;
-        let all = corners.iter().zip(to.weights);
-        Ok(all.map(|(v, w)| w * self.field.distance[*v as usize]).sum())
+        let distance = self.field.at(&self.mesh, &point(to)?);
+        distance.ok_or_else(|| JsError::new("there is no such triangle"))
     }
 
     /// The shortest way to a point: its length, and then its corners.
@@ -546,7 +487,7 @@ mod tests {
                 let mesh = surface_shape(name, edge).unwrap_or_else(|_| panic!("{name}"));
                 let mesh = mesh.mesh();
                 assert!(mesh.is_closed() && mesh.volume() > 0.0, "{name} {edge}");
-                let lengths = crate::mesh::edge_lengths(&mesh.clone().into());
+                let lengths = mesh.edge_lengths();
                 let mean = lengths.iter().sum::<f32>() / lengths.len() as f32;
                 assert!((0.6..1.4).contains(&(mean / edge)), "{name} {edge}: {mean}");
             }

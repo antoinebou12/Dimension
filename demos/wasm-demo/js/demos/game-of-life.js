@@ -1,4 +1,4 @@
-// Synchronous double-buffered Conway's Game of Life (plus HighLife and Seeds).
+// A large Game of Life to draw in, with other rules to compare.
 
 import { Pixels } from "../pixels.js";
 import { caption, choice, controls, readouts, stage } from "../ui.js";
@@ -36,7 +36,7 @@ export function mount(root, { GameOfLifeLab }) {
     setNote(ruleCaption(value));
   });
   const speed = bar.slider("Speed", { min: 1, max: 30, step: 1, value: 12, format: (v) => `${v} gen/s` });
-  const wrap = bar.toggle("Wrap edges", true, (checked) => life.setWrap(checked));
+  const wrap = bar.toggle("Wrap edges", false, (checked) => life.setWrap(checked));
   let running = true;
   const playBtn = bar.button("Pause", () => {
     running = !running;

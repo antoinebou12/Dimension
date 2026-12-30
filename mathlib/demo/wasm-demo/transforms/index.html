@@ -3,92 +3,204 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Transforms (FFT, DCT, wavelets, convolution)</title>
+  <title>mathlib: Transforms (FFT, DCT, wavelets)</title>
+  <meta name="description" content="Three ways to take a signal apart: the Fourier transform with turning arrows and butterfly steps, the cosine transform behind JPEG, and wavelets that say when something happens.">
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
   <link rel="apple-touch-icon" href="../icon.png">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="transforms.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
   <h1>mathlib: Transforms</h1>
-  <p class="subtitle">Compare FFT, DCT-II, multi-level Haar and Daubechies-4 wavelets with live windowing and compression. <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Three ways to write a signal as a sum of simple patterns <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <nav class="part-choice" aria-label="Transforms">
+    <a href="#sec-fft"><b>FFT</b> Waves that go on forever. Which tones are in it?</a>
+    <a href="#sec-dct"><b>DCT</b> Half cosine waves. How few numbers are enough?</a>
+    <a href="#sec-wavelet"><b>Wavelets</b> Short patterns at each place. When does something happen?</a>
+  </nav>
 
-  <section class="section" id="sec-transforms">
-    <h2><span class="badge">1</span> Signal transforms &amp; compression</h2>
-    <p>Choose a signal, pick a transform, apply a spectral window (for FFT) and keep only the largest <strong>K%</strong> of coefficients. The inverse transform runs in Rust (WASM) so you can compare energy compaction, ringing, and reconstruction SNR directly.</p>
+  <section class="section part" id="sec-fft" data-subtitle="Every signal is a sum of turning arrows">
+    <h2>Fast Fourier transform</h2>
 
-    <div class="example-selector" id="transforms-examples"></div>
-
-    <div style="display:flex;flex-wrap:wrap;gap:0.75rem 1.25rem;align-items:center;margin:0.75rem 0;">
-      <label style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
-        Signal:
-        <select id="transforms-signal-preset">
-          <option value="two-sines">Two sines (smooth)</option>
-          <option value="chirp">Chirp (rising freq)</option>
-          <option value="step-spike">Step + spike (sharp)</option>
-          <option value="square">Square wave</option>
-          <option value="noisy">Noisy sine</option>
-          <option value="impulse">Impulse</option>
-        </select>
-      </label>
-      <label id="wrap-window" style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
-        FFT Window:
-        <select id="transforms-window">
-          <option value="rect">Rectangular</option>
-          <option value="hann">Hann</option>
-          <option value="hamming">Hamming</option>
-          <option value="blackman">Blackman</option>
-          <option value="tukey">Tukey (0.5)</option>
-        </select>
-      </label>
-      <label id="wrap-levels" style="display:none;gap:0.4rem;align-items:center;font-size:0.9rem;">
-        Haar levels: <strong id="val-levels">3</strong>
-        <input id="transforms-levels" type="range" min="1" max="5" step="1" value="3">
-      </label>
-      <label id="wrap-keep" style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
-        Keep top coeffs: <strong id="val-keep">35%</strong>
-        <input id="transforms-keep" type="range" min="5" max="100" step="5" value="35">
-      </label>
-      <label style="display:flex;gap:0.4rem;align-items:center;font-size:0.9rem;">
-        Noise: <strong id="val-noise">0.00</strong>
-        <input id="transforms-noise" type="range" min="0" max="0.6" step="0.05" value="0">
-      </label>
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Arrows that turn</h3>
+      <p>Take an arrow that turns with a steady speed, and watch only the height of its tip. The height goes up and down as a wave. Now put a second arrow on the tip of the first one, and let it turn faster. With enough arrows, the height of the last tip can follow any signal.</p>
+      <p>The <dfn>Fourier transform</dfn> finds these arrows: how long each one is, and where it starts. The speeds are fixed. The first arrow does not turn, the next goes around once during the signal, then twice, and so on. The number of turns is the <dfn>frequency</dfn>. Add arrows with the slider, or draw your own signal into the picture.</p>
+      <div class="demo" data-demo="fft-arrows"></div>
     </div>
 
-    <pre id="out-transforms">-</pre>
-
-    <div class="plot-wrap">
-      <canvas id="canvas-transforms-signal" width="760" height="160" aria-label="Input and reconstructed signal" style="width:100%;max-width:760px;height:auto;"></canvas>
-      <div class="plot-caption">Input signal (blue) vs inverse reconstruction from kept coefficients (orange dashed)</div>
-    </div>
-    <div class="plot-wrap">
-      <canvas id="canvas-transforms-output" width="760" height="170" aria-label="Transform output" style="width:100%;max-width:760px;height:auto;"></canvas>
-      <div class="plot-caption" id="transforms-output-caption">Spectrum / coefficients (dimmed bars were zeroed before inverse)</div>
+    <div class="section">
+      <div class="section-title">One frequency</div>
+      <h3><span class="badge">2</span> How to find an arrow</h3>
+      <p>How much of the frequency 3 is in a signal? Wind the signal around a circle, so that it goes around three times. Each sample lies as far from the middle as the signal is high. Then look for the balance point of all samples.</p>
+      <p>If the signal repeats three times too, its high places meet on one side, and the balance point moves there. If it has another rhythm, they spread around the circle and cancel out. The place of the balance point is the arrow, half as long.</p>
+      <div class="demo" data-demo="fft-winding"></div>
     </div>
 
-    <div class="columns" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem;margin-top:1rem;">
-      <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;">
-        <h3 style="margin:0 0 0.35rem;font-size:0.95rem;">FFT (complex sinusoids)</h3>
-        <p style="margin:0;font-size:0.86rem;">Global frequency bins using periodic <code>e^(-i 2 pi k n / N)</code> waves. Windows such as Hann or Blackman taper the edges to suppress spectral leakage when frequencies do not hit an exact bin.</p>
+    <div class="section">
+      <div class="section-title">The algorithm</div>
+      <h3><span class="badge">3</span> Butterflies</h3>
+      <p>For <var>n</var> samples there are <var>n</var> frequencies, and each looks at all <var>n</var> samples. That makes <var>n</var>² turns. The <dfn>fast Fourier transform</dfn> gets exactly the same result with much less work, because it never computes the same thing twice.</p>
+      <p>It splits the samples into those with an even number and those with an odd number. If the transforms of both halves are known, a <dfn>butterfly</dfn> makes two values of the whole from one value of each half: turn the second one, then add it once and subtract it once. The halves are split in the same way, until only single samples are left.</p>
+      <div class="demo" data-demo="fft-butterfly"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Real signals</div>
+      <h3><span class="badge">4</span> Tones that do not fit</h3>
+      <p>The arrows go around a whole number of times, so the sum of the arrows starts again after the last sample. A real recording is cut at some place, and then its end does not match its start. The jump between them shows up in every frequency. This is called <dfn>leakage</dfn>.</p>
+      <p>A <dfn>window</dfn> helps: multiply the piece with a curve that fades both ends. Leave the slider at 6.50 turns and try the windows. They trade a slim peak against quiet far away from it.</p>
+      <div class="demo" data-demo="fft-window"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">What it is good for</div>
+      <h3><span class="badge">5</span> Smoothing is a multiplication</h3>
+      <p>A sliding average replaces each sample by a mix of itself and its neighbors. That is a <dfn>convolution</dfn>. In the picture of the frequencies, the same thing is much simpler: each arrow is multiplied by one factor. Slow waves keep their size, and fast ones get small. For long lists of weights, it is therefore faster to go to the frequencies, multiply, and go back.</p>
+      <div class="demo" data-demo="fft-smooth"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">6</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>X<sub>k</sub></var> = Σ<sub><var>i</var></sub> <var>x<sub>i</sub></var> · <var>w</var><sup><var>k i</var></sup></div>
+        <div>The definition. <var>w</var> is an arrow of length 1 that points 1/<var>n</var> of a full turn backward, and its power <var>k i</var> repeats this turn <var>k i</var> times.</div>
+        <div class="formula"><var>X<sub>k</sub></var> = <var>E<sub>k</sub></var> + <var>w<sup>k</sup></var> <var>O<sub>k</sub></var></div>
+        <div>The butterfly. <var>E</var> is the transform of the samples with an even number, and <var>O</var> of those with an odd number.</div>
+        <div class="formula"><var>X</var><sub><var>k</var>+<var>n</var>/2</sub> = <var>E<sub>k</sub></var> − <var>w<sup>k</sup></var> <var>O<sub>k</sub></var></div>
+        <div>Its second half. Half of a round further, <var>w<sup>k</sup></var> only changes its sign, so this value costs no new turn.</div>
       </div>
-      <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;">
-        <h3 style="margin:0 0 0.35rem;font-size:0.95rem;">DCT-II (JPEG &amp; audio)</h3>
-        <p style="margin:0;font-size:0.86rem;">Reflects the signal evenly at its borders so there is no artificial jump. Smooth signals pack nearly all energy into the first few low-frequency cosine coefficients.</p>
-      </div>
-      <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;">
-        <h3 style="margin:0 0 0.35rem;font-size:0.95rem;">Haar &amp; Daubechies-4 (db4)</h3>
-        <p style="margin:0;font-size:0.86rem;">Wavelets localize both <em>when</em> and <em>how fast</em> a signal changes. Multi-level Haar splits <code>[cA_L, cD_L, ..., cD_1]</code>; db4 uses 4-tap orthogonal filters with two vanishing moments, making ramps vanish in detail bands.</p>
-      </div>
+      <p>There are log₂ <var>n</var> stages with <var>n</var>/2 butterflies each. For 64 samples, that is 192 turns where the definition needs 4096. For about a million samples (2²⁰), it is 10 million where the definition needs a million times a million.</p>
+      <p>The arrow of the frequency <var>k</var> has the length 2|<var>X<sub>k</sub></var>|/<var>n</var>, because <var>X<sub>k</sub></var> and <var>X<sub>n−k</sub></var> belong to the same wave if the samples are plain numbers. The arrow without turns and the one with <var>n</var>/2 turns have no partner, so the 2 is missing there.</p>
+      <p>The version on this page needs a power of two as the number of samples. Variants for other numbers exist, but mathlib does not have them. And the arrows run through the whole signal: the transform tells which tones are in it, not when they sound. For that, look at the <a href="#sec-wavelet">wavelets</a>.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::transforms</code> with <code>fft_forward</code>, <code>fft_inverse</code> and <code>fft_forward_real</code>. The pictures use <code>fourier_arrows</code> and <code>arrow_chain</code>, <code>winding</code>, and <code>fft_trace</code>, which records every butterfly of the same loop. The windows are <code>hann</code>, <code>hamming</code>, <code>blackman</code> and <code>tukey</code>, and the smoothing is <code>conv_1d_same</code>.</p>
+      <ul class="sources">
+        <li>J. Cooley and J. Tukey, <a href="https://doi.org/10.1090/S0025-5718-1965-0178586-1">An Algorithm for the Machine Calculation of Complex Fourier Series</a>, 1965</li>
+        <li>M. Heideman, D. Johnson and C. Burrus, <a href="https://doi.org/10.1109/MASSP.1984.1162257">Gauss and the History of the Fast Fourier Transform</a>, 1984. Gauss had the idea long before computers</li>
+        <li>F. Harris, <a href="https://doi.org/10.1109/PROC.1978.10837">On the Use of Windows for Harmonic Analysis with the Discrete Fourier Transform</a>, 1978</li>
+      </ul>
+      <p class="see-also">See also: the <a href="#sec-dct">DCT</a> for smooth signals, <a href="#sec-wavelet">wavelets</a> for short events, and <a href="../../demos/waves/">ocean waves</a> made with an FFT.</p>
     </div>
   </section>
 
-  <script type="module" src="transforms.js"></script>
+  <section class="section part" id="sec-dct" data-subtitle="How a few cosine waves describe a smooth signal">
+    <h2>Discrete cosine transform</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Eight samples, eight patterns</h3>
+      <p>The <dfn>discrete cosine transform</dfn>, or DCT, writes a signal as a sum of cosine waves. The first pattern is flat, the second goes once from high to low, and each further one crosses zero once more. The question is how much of each pattern is in the signal.</p>
+      <p>The answer is simple: multiply the samples with the pattern, one by one, and add up the products. If the signal goes up and down together with the pattern, the sum is large. Step through the eight patterns, and drag the bars to change the samples.</p>
+      <div class="demo" data-demo="dct-patterns"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Why it is useful</div>
+      <h3><span class="badge">2</span> A mirror has no jump</h3>
+      <p>Smooth signals need only the first few patterns. The other numbers are almost zero, and you can leave them out. People say that the DCT <dfn>packs the energy</dfn> into few numbers. The <a href="#sec-fft">FFT</a> is not as good at this, and the reason lies at the ends of the signal.</p>
+      <p>The FFT acts as if the signal starts again after its end. If the ends differ, there is a jump, and a jump needs many frequencies. The cosines go on as a mirror image, so the end always meets itself. Keep only some of the numbers and compare.</p>
+      <div class="demo" data-demo="dct-energy"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>X<sub>k</sub></var> = <var>c<sub>k</sub></var> Σ<sub><var>i</var></sub> <var>x<sub>i</sub></var> cos(π <var>k</var> (2<var>i</var> + 1) / 2<var>n</var>)</div>
+        <div>The amount of pattern <var>k</var>: each sample times the pattern, added up.</div>
+        <div class="formula"><var>x<sub>i</sub></var> = Σ<sub><var>k</var></sub> <var>c<sub>k</sub></var> <var>X<sub>k</sub></var> cos(π <var>k</var> (2<var>i</var> + 1) / 2<var>n</var>)</div>
+        <div>The way back: each pattern times its amount, added up.</div>
+        <div class="formula"><var>c</var><sub>0</sub> = √(1/<var>n</var>), &nbsp;<var>c<sub>k</sub></var> = √(2/<var>n</var>)</div>
+        <div>With these factors, each pattern has the length 1, and the sum of all squares is the same before and after.</div>
+      </div>
+      <p>The patterns stand at right angles to each other: multiply two different ones and add up, and the result is zero. That is why each amount can be found alone, and why it does not change when more patterns follow. It also gives the error of leaving something out: it is the root of the sum of the squares that are missing.</p>
+      <p>The half in (2<var>i</var> + 1)/2 puts the mirror between two samples. There are other versions of the DCT with the mirror at another place. This one, called DCT-II, is the common one, and its way back is DCT-III.</p>
+      <p>mathlib computes the sums directly, which takes <var>n</var>² products. For the 8 samples of a block that is fine. For long signals, one would mirror the signal and use an FFT.</p>
+      <p>JPEG uses the DCT in two directions, on blocks of 8 × 8 pixels. How that works, and what one sees when numbers are missing, is on the page about <a href="../../demos/jpeg/">JPEG</a>.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::transforms</code> with <code>dct2_forward</code> and <code>dct2_inverse</code>. The pictures use <code>dct2_products</code> for the products of one pattern, and <code>keep_largest</code> to leave numbers out. In the comparison, an arrow of the FFT counts as two numbers, its length and its angle.</p>
+      <ul class="sources">
+        <li>N. Ahmed, T. Natarajan and K. Rao, <a href="https://doi.org/10.1109/T-C.1974.223784">Discrete Cosine Transform</a>, 1974</li>
+        <li>G. Strang, <a href="https://doi.org/10.1137/S0036144598336745">The Discrete Cosine Transform</a>, 1999, with all versions and their mirrors</li>
+      </ul>
+      <p class="see-also">See also: the <a href="#sec-fft">FFT</a>, <a href="#sec-wavelet">wavelets</a> for signals with edges, and <a href="../../demos/jpeg/">JPEG</a>.</p>
+    </div>
+  </section>
+
+  <section class="section part" id="sec-wavelet" data-subtitle="Averages and differences, level by level, tell what happens and when">
+    <h2>Wavelets</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Averages and differences</h3>
+      <p>Take two neighbors, for example 6 and 4. Write down their average, 5, and how far the first one lies above it, 1. From these two numbers you get both back: 5 + 1 = 6 and 5 − 1 = 4. Nothing is lost.</p>
+      <p>Do this for all pairs, and then again for the averages, and again, until one average is left. The result is a pyramid of differences: small steps at the top, wide ones below. This is the <dfn>Haar transform</dfn>, the simplest of all <dfn>wavelet</dfn> transforms. Where neighbors are almost equal, the differences are almost zero.</p>
+      <div class="demo" data-demo="wavelet-steps"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">When it happens</div>
+      <h3><span class="badge">2</span> A map of time</h3>
+      <p>Each difference knows its place, because it comes from a few neighbors. So the pyramid is a map: from left to right is time, and each row stands for another width. The <a href="#sec-fft">FFT</a> can not do this. Its waves run through the whole signal, and it tells which tones there are, but not when.</p>
+      <p>Drag the click along the slow wave and watch both. Then point at a tile to see the pattern that it stands for. The name means small wave: it goes up and down once or twice, and it is zero everywhere else.</p>
+      <div class="demo" data-demo="wavelet-map"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">What it is good for</div>
+      <h3><span class="badge">3</span> Take out the noise</h3>
+      <p>Noise changes all differences a little. A real edge changes only a few, but by a lot. So transform the signal, set all small differences to zero, and transform back. The noise is mostly gone and the edges are still sharp. A sliding average can not do that: it makes the edges soft too.</p>
+      <p>The gray band shows what is dropped. Move its limit, and compare the two wavelets. Haar fits to steps. The one of Daubechies fits better to smooth hills.</p>
+      <div class="demo" data-demo="wavelet-denoise"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">4</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>a</var> = (<var>x</var> + <var>y</var>) / √2, &nbsp;<var>d</var> = (<var>x</var> − <var>y</var>) / √2</div>
+        <div>One pair of the Haar transform. The first picture on this page divides by 2, which is easier to read. With √2, the sum of the squares stays the same: <var>a</var>² + <var>d</var>² = <var>x</var>² + <var>y</var>².</div>
+        <div class="formula"><var>x</var> = (<var>a</var> + <var>d</var>) / √2, &nbsp;<var>y</var> = (<var>a</var> − <var>d</var>) / √2</div>
+        <div>The way back.</div>
+        <div class="formula"><var>t</var> = σ √(2 ln <var>n</var>), &nbsp;σ = median |<var>d</var>| / 0.6745</div>
+        <div>The suggested limit. Of <var>n</var> random numbers with a bell curve of the width σ, hardly any is larger than <var>t</var>. The median of the finest differences gives σ, because a few edges do not change a median.</div>
+      </div>
+      <p>The next level does the same with the averages, so it has only half of the work. All levels together need less than 2<var>n</var> steps, even fewer than the FFT.</p>
+      <h4>The wavelet of Daubechies</h4>
+      <p>Haar compares two values, so a slope gives differences everywhere. Ingrid Daubechies found longer lists of factors that keep all the good properties. The shortest of them takes four neighbors, and its differences are zero on every straight line. mathlib calls it db4 after its four factors. Many programs count in another way: there, the same wavelet is called D4 or db2, and db4 has eight factors.</p>
+      <h4>What to keep in mind</h4>
+      <p>The levels have fixed places: a pair starts at an even sample. If the signal moves by one sample, the numbers change, and not only their places. After denoising, one sometimes sees this as small steps near an edge. The version with four factors treats the signal as a ring, so its last samples also look at the first ones. And all levels need an even number of values. If a level has an odd number, the Haar transform stops there.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::transforms</code> with <code>dwt_haar_multilevel_forward</code>, <code>dwt_db4_multilevel_forward</code> and their inverses. <code>haar_steps</code> records the pairs for the first picture. <code>noise_limit</code> suggests the limit, and <code>drop_small_details</code> sets everything below it to zero.</p>
+      <ul class="sources">
+        <li>A. Haar, <a href="https://doi.org/10.1007/BF01456326">Zur Theorie der orthogonalen Funktionensysteme</a>, 1910, in German</li>
+        <li>I. Daubechies, <a href="https://doi.org/10.1002/cpa.3160410705">Orthonormal Bases of Compactly Supported Wavelets</a>, 1988</li>
+        <li>S. Mallat, <a href="https://doi.org/10.1109/34.192463">A Theory for Multiresolution Signal Decomposition: The Wavelet Representation</a>, 1989, the pyramid</li>
+        <li>D. Donoho and I. Johnstone, <a href="https://doi.org/10.1093/biomet/81.3.425">Ideal Spatial Adaptation by Wavelet Shrinkage</a>, 1994, the limit for noise</li>
+      </ul>
+      <p class="see-also">See also: the <a href="#sec-fft">FFT</a> for steady tones, and the <a href="#sec-dct">DCT</a> for smooth signals.</p>
+    </div>
+  </section>
+
+  <script src="../single.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

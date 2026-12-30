@@ -79,7 +79,7 @@ impl<'a> Parser<'a> {
     /// Returns true if current char is in the set.
     pub fn one_of(&self, chars: &[u8]) -> bool {
         let p = self.peek();
-        chars.iter().any(|&c| c == p)
+        chars.contains(&p)
     }
 
     /// Parses whitespace (space, tab, CR, vertical tab). Stops at newline or non-whitespace.
@@ -111,7 +111,7 @@ impl<'a> Parser<'a> {
         }
         for (i, &b) in s.iter().enumerate() {
             let c = self.data[self.offset + i];
-            if c.to_ascii_lowercase() != b.to_ascii_lowercase() {
+            if !c.eq_ignore_ascii_case(&b) {
                 return Ok(false);
             }
         }
@@ -157,20 +157,5 @@ fn char_name(c: u8) -> String {
         b'\x08' => "backspace".to_string(),
         b'\x0c' => "form feed".to_string(),
         _ => format!("'{}'", c as char),
-    }
-}
-
-#[allow(dead_code)]
-trait ToAsciiLowercase {
-    fn to_ascii_lowercase(self) -> u8;
-}
-
-impl ToAsciiLowercase for u8 {
-    fn to_ascii_lowercase(self) -> u8 {
-        if (b'A'..=b'Z').contains(&self) {
-            self + 32
-        } else {
-            self
-        }
     }
 }

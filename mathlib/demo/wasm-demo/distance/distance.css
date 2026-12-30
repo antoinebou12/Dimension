@@ -1,0 +1,19 @@
+/* The fourth color, as in linear/matrix-grid.css. */
+:root { --s4: #9b51c9; }
+[data-theme="dark"] { --s4: #b97be0; }
+
+.distance-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; }
+.demo .stage { height: 27rem; }
+.demo .controls input[type="range"] { width: min(22rem, 76vw); }
+
+.table-wrap { overflow-x: auto; margin: 0.75rem 0; }
+.distance-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.distance-table th, .distance-table td { padding: 0.3rem 0.9rem; text-align: right; border-bottom: 1px solid var(--border); }
+.distance-table th[scope="row"] { text-align: left; font-weight: 400; color: var(--muted); }
+.distance-table .chosen th[scope="row"] { font-weight: 700; color: var(--text); }
+.distance-table .winner { font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--own) 26%, transparent); }
+
+@media (max-width: 40rem) {
+  .demo .stage { height: 19rem; }
+  .distance-table th, .distance-table td { padding: 0.3rem 0.5rem; }
+}

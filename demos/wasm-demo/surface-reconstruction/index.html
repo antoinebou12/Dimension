@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Surface from points</title>
+  <meta name="description" content="From the points of a 3D scan to a closed mesh: planes, normals, the Poisson function and marching cubes, step by step.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    @media (max-width: 700px) { [data-demo="surface-reconstruction-flat"] .stage { height: 17.5rem; } }
+  </style>
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Surface from points</h1>
+  <p class="subtitle">How does a scan become a solid shape? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">All steps</div>
+    <h2><span class="badge">1</span> From dots to a duck</h2>
+    <p>A 3D scanner measures where its light hits a surface. The result is a <dfn>point cloud</dfn>: thousands of places, and nothing that connects them. To print, measure or simulate the shape, we need a closed surface of triangles. <dfn>Surface reconstruction</dfn> finds it. Step through it, and drag the picture to turn it.</p>
+    <div class="demo" data-demo="surface-reconstruction"></div>
+    <p>Then make it harder. With only one place for the scanner, the far side of the duck is a guess: turn it around and look. With 300 points and the most noise, it loses its beak.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Step 1: normals</div>
+    <h2><span class="badge">2</span> A plane for every point</h2>
+    <p>A single point has no direction. Its neighbors do: on a smooth surface, they lie almost in a plane. The direction in which they are spread the least is at a right angle to it. This is the <dfn>normal</dfn>. Click on another place, and try the beak.</p>
+    <div class="demo" data-demo="surface-reconstruction-plane"></div>
+    <p>Few neighbors follow the noise, and many of them round off the edges. There is no number that is best everywhere.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Step 2: which side is outside?</div>
+    <h2><span class="badge">3</span> Ask the neighbor</h2>
+    <p>The plane does not say which end of the normal points out. But at the highest point of a shape, the normal must point up. From there, the answer goes from point to point. A neighbor whose normal points to the other side turns it around.</p>
+    <p>At a sharp edge, two neighbors can have very different normals, and then the answer could be wrong. So the news travels along a <a href="../spanning-tree/">spanning tree</a> that always takes the step with the smallest bend first. It goes around the edge as long as it can. A scanner that writes down where it stood knows even more: the normal points to it.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Step 3: the function</div>
+    <h2><span class="badge">4</span> A mountain with steep sides</h2>
+    <p>This is the main idea, and it is easier to see in the plane. Instead of connecting the points, we look for a function that is 1 inside and 0 outside. Its slope is zero almost everywhere. Only at the surface it is steep, and there it points against the normal. So the normals tell us the slope, and we have to find the function that has it.</p>
+    <div class="demo" data-demo="surface-reconstruction-flat"></div>
+    <p>Turn some normals around and see what a few wrong ones do. Then remove a part of the curve: the function still closes it.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Compare</div>
+    <h2><span class="badge">5</span> What happens at a hole</h2>
+    <p>An older way needs no equation. Each place in space asks for the nearest point, and takes the distance to the small plane there: positive on one side and negative on the other. This is good where there are many points. But it only knows what happens next to a point.</p>
+    <div class="demo" data-demo="surface-reconstruction-holes"></div>
+    <p>Then choose the knot. Its tube is thinner than the hole, so Poisson closes the two ends instead of joining them. The result is closed, but it is not right.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">6</span> The best answer to all wishes</h2>
+    <div class="formulas explained">
+      <math display="block"><mi>C</mi><mo>=</mo><mfrac><mn>1</mn><mi>k</mi></mfrac><munder><mo>∑</mo><mi>i</mi></munder><mo>(</mo><msub><mi mathvariant="bold">p</mi><mi>i</mi></msub><mo>−</mo><mi mathvariant="bold">c</mi><mo>)</mo><msup><mrow><mo>(</mo><msub><mi mathvariant="bold">p</mi><mi>i</mi></msub><mo>−</mo><mi mathvariant="bold">c</mi><mo>)</mo></mrow><mo>⊤</mo></msup></math>
+      <div>The <dfn>covariance</dfn> of k neighbors around their mean <b>c</b>, a 3 × 3 matrix. Its eigenvector with the smallest eigenvalue is the normal.</div>
+      <math display="block"><mi mathvariant="bold">V</mi><mo>(</mo><mi mathvariant="bold">x</mi><mo>)</mo><mo>=</mo><mo>−</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>A</mi><mi>i</mi></msub><msub><mi mathvariant="bold">n</mi><mi>i</mi></msub><mi>K</mi><mo>(</mo><mi mathvariant="bold">x</mi><mo>−</mo><msub><mi mathvariant="bold">p</mi><mi>i</mi></msub><mo>)</mo></math>
+      <div>The wishes. Each point stands for a piece of the surface with the area A, and a small hill K spreads its normal <b>n</b> to the grid. A is large where the points are far apart.</div>
+      <math display="block"><munder><mo>min</mo><mi>χ</mi></munder><mo>∫</mo><msup><mrow><mo>|</mo><mo>∇</mo><mi>χ</mi><mo>−</mo><mi mathvariant="bold">V</mi><mo>|</mo></mrow><mn>2</mn></msup><mi>d</mi><mi mathvariant="bold">x</mi></math>
+      <div>No function χ has exactly these slopes. We take the one with the smallest sum of squared errors.</div>
+      <math display="block"><mi>Δ</mi><mi>χ</mi><mo>=</mo><mo>∇</mo><mo>·</mo><mi mathvariant="bold">V</mi></math>
+      <div>This is the same as a <dfn>Poisson equation</dfn>, which gives the method its name. On the grid, it is one simple equation for each corner.</div>
+    </div>
+    <p>The page <a href="../diffusion/">Heat and Poisson</a> explains this equation and its solvers on a flat plate. Here, the solver is <dfn>multigrid</dfn>: it finds the large hills on a coarse grid and the details on a fine one. Five rounds are enough for every grid on this page. The border of the grid has the value 0, so it is always outside. That is why the surface is always closed.</p>
+    <p>At the end, the value of the surface is the mean of the function at all points. <a href="../marching-cubes/">Marching cubes</a> puts triangles where the function has this value.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Limits</div>
+    <h2><span class="badge">7</span> Where it goes wrong</h2>
+    <ul>
+      <li><b>It always closes.</b> A sheet of paper or a room without a ceiling is not a closed shape. The function closes it anyway, with a bubble.</li>
+      <li><b>A hole is a guess.</b> The patch is smooth, but nobody measured it. If the scanner missed a dent, it is gone.</li>
+      <li><b>Details need small cells and many points.</b> Two sheets that are closer than about two cells melt together. If the gap is as narrow as the distance between the points, even the normals get mixed up. Real programs use an <dfn>octree</dfn>, a grid that is fine only near the points. Here, all cells have the same size.</li>
+      <li><b>The surface is smoother than the points.</b> It does not go exactly through them. A later version, <i>screened</i> Poisson reconstruction, also pulls the function to the middle value at each point. This page does not do that.</li>
+      <li><b>One wrong step spoils a lot.</b> If the tree crosses to the other side of a thin part, all normals behind it are wrong.</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::reconstruct_surface</code> does everything at once. Its parts are in <code>geometry::reconstruct</code>: <code>PointCloud</code> for the planes and the tree, <code>poisson_field</code> and <code>plane_field</code> for the two functions, and <code>GridField::surface</code> for the triangles. The flat picture runs the same code with two coordinates. <code>scan_mesh</code> is the scanner.</p>
+    <ul class="sources">
+      <li>Hoppe, DeRose, Duchamp, McDonald, Stuetzle, <a href="https://doi.org/10.1145/133994.134011">Surface reconstruction from unorganized points</a>, 1992, for the planes, the tree and the distance to the nearest plane</li>
+      <li>Kazhdan, Bolitho, Hoppe, <a href="https://doi.org/10.2312/SGP/SGP06/061-070">Poisson surface reconstruction</a>, 2006, for the function</li>
+      <li>Kazhdan, Hoppe, <a href="https://doi.org/10.1145/2487228.2487237">Screened Poisson surface reconstruction</a>, 2013, for the version that stays closer to the points</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../../pointsetregistration/">← Match two scans</a>
+    <a href="../marching-cubes/">Marching cubes →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -196,6 +196,7 @@ impl Executor for CpuExecutor {
 #[cfg(feature = "gpu")]
 mod gpu_exec {
     use super::{CpuExecutor, Executor, ExecutorThresholds};
+    use crate::events::warn;
     use crate::gpu;
     use crate::matrix::Matrix;
     use crate::vector::Vector;
@@ -256,7 +257,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU matmul failed, falling back to CPU");
+                warn!("mathlib executor: GPU matmul failed, falling back to CPU");
             }
             CpuExecutor.matmul(a, b)
         }
@@ -267,7 +268,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU matvec failed, falling back to CPU");
+                warn!("mathlib executor: GPU matvec failed, falling back to CPU");
             }
             CpuExecutor.matvec(a, x)
         }
@@ -278,7 +279,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU dot failed, falling back to CPU");
+                warn!("mathlib executor: GPU dot failed, falling back to CPU");
             }
             CpuExecutor.dot(x, y)
         }
@@ -291,7 +292,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU add_matrix failed, falling back to CPU");
+                warn!("mathlib executor: GPU add_matrix failed, falling back to CPU");
             }
             CpuExecutor.add_matrix(a, b)
         }
@@ -304,7 +305,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU add_vector failed, falling back to CPU");
+                warn!("mathlib executor: GPU add_vector failed, falling back to CPU");
             }
             CpuExecutor.add_vector(x, y)
         }
@@ -317,7 +318,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU scale_matrix failed, falling back to CPU");
+                warn!("mathlib executor: GPU scale_matrix failed, falling back to CPU");
             }
             CpuExecutor.scale_matrix(s, a)
         }
@@ -330,7 +331,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU scale_vector failed, falling back to CPU");
+                warn!("mathlib executor: GPU scale_vector failed, falling back to CPU");
             }
             CpuExecutor.scale_vector(s, x)
         }
@@ -343,7 +344,7 @@ mod gpu_exec {
             }
             static WARNED: AtomicBool = AtomicBool::new(false);
             if !WARNED.swap(true, Ordering::Relaxed) {
-                tracing::warn!("mathlib executor: GPU axpy failed, falling back to CPU");
+                warn!("mathlib executor: GPU axpy failed, falling back to CPU");
             }
             CpuExecutor.axpy(alpha, x, y)
         }
@@ -404,7 +405,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!("mathlib AutoExecutor: GPU matmul failed, falling back to CPU");
+                    warn!("mathlib AutoExecutor: GPU matmul failed, falling back to CPU");
                 }
             }
             CpuExecutor.matmul(a, b)
@@ -419,7 +420,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!("mathlib AutoExecutor: GPU matvec failed, falling back to CPU");
+                    warn!("mathlib AutoExecutor: GPU matvec failed, falling back to CPU");
                 }
             }
             CpuExecutor.matvec(a, x)
@@ -433,7 +434,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!("mathlib AutoExecutor: GPU dot failed, falling back to CPU");
+                    warn!("mathlib AutoExecutor: GPU dot failed, falling back to CPU");
                 }
             }
             CpuExecutor.dot(x, y)
@@ -449,9 +450,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!(
-                        "mathlib AutoExecutor: GPU add_matrix failed, falling back to CPU"
-                    );
+                    warn!("mathlib AutoExecutor: GPU add_matrix failed, falling back to CPU");
                 }
             }
             CpuExecutor.add_matrix(a, b)
@@ -467,9 +466,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!(
-                        "mathlib AutoExecutor: GPU add_vector failed, falling back to CPU"
-                    );
+                    warn!("mathlib AutoExecutor: GPU add_vector failed, falling back to CPU");
                 }
             }
             CpuExecutor.add_vector(x, y)
@@ -485,9 +482,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!(
-                        "mathlib AutoExecutor: GPU scale_matrix failed, falling back to CPU"
-                    );
+                    warn!("mathlib AutoExecutor: GPU scale_matrix failed, falling back to CPU");
                 }
             }
             CpuExecutor.scale_matrix(s, a)
@@ -503,9 +498,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!(
-                        "mathlib AutoExecutor: GPU scale_vector failed, falling back to CPU"
-                    );
+                    warn!("mathlib AutoExecutor: GPU scale_vector failed, falling back to CPU");
                 }
             }
             CpuExecutor.scale_vector(s, x)
@@ -521,7 +514,7 @@ mod gpu_exec {
                 }
                 static WARNED: AtomicBool = AtomicBool::new(false);
                 if !WARNED.swap(true, Ordering::Relaxed) {
-                    tracing::warn!("mathlib AutoExecutor: GPU axpy failed, falling back to CPU");
+                    warn!("mathlib AutoExecutor: GPU axpy failed, falling back to CPU");
                 }
             }
             CpuExecutor.axpy(alpha, x, y)

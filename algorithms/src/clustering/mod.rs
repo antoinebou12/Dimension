@@ -2,3 +2,4 @@
 
 pub mod kmeans;
 pub mod mixture;
+pub mod samples;

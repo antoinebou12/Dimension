@@ -1,6 +1,9 @@
 //! Parallel correctness tests: verify parallel implementations match sequential results.
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+mod threads;
+
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 mod tests {
     use mathlib::prelude::*;
     use mathlib::{clustering, distance, graph::*, stats};

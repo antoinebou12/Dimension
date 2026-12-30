@@ -261,7 +261,7 @@ impl Agent {
 /// The way of an agent that always takes the best action and never slips, as a list of cells.
 ///
 /// The second result tells whether it arrives at an end. If not, the way stops where it would go in
-/// circles.
+/// circles, or in a cell where all four numbers are equal, because there the agent knows nothing.
 #[must_use]
 pub fn best_way(world: &GridWorld, values: &[f64]) -> (Vec<usize>, bool) {
     let mut random = Pcg32::new(1);
@@ -270,6 +270,10 @@ pub fn best_way(world: &GridWorld, values: &[f64]) -> (Vec<usize>, bool) {
     let mut way = vec![world.start];
     let mut cell = world.start;
     loop {
+        let four = row(values, cell);
+        if four.iter().all(|value| *value == four[0]) {
+            return (way, false);
+        }
         let action = best_action(values, cell, &mut random);
         match firm.outcomes(cell, action)[0].next {
             None => return (way, true),

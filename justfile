@@ -50,7 +50,7 @@ build-parallel:
 build-parallel-release:
     {{_set_cargo}} cargo build --release --features parallel
 
-# Build with SIMD (wide) backend
+# Build with SIMD
 build-simd:
     {{_set_cargo}} cargo build --features simd
 
@@ -609,7 +609,7 @@ build-parse: build
     {{_set_parse}} cargo build
 
 test-parse:
-    {{_set_parse}} cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,image,archive"
+    {{_set_parse}} cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,stl,msh,image,archive"
 
 bench-parse:
     {{_set_parse}} cargo bench --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,image,archive"

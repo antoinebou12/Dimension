@@ -62,6 +62,12 @@ dfn { font-style: normal; font-weight: 600; color: var(--text); }
 .stage.low { height: 15rem; }
 .grab { cursor: grab; }
 .grab:active { cursor: grabbing; }
+.ground { position: relative; }
+.ground:has(> .square) { max-width: 34rem; }
+.ground .example-selector { position: absolute; top: 0.5rem; right: 0.5rem; margin: 0; gap: 0; }
+.ground .example-selector button { min-width: 0; margin: 0; padding: 0.2rem 0.55rem; font-size: 0.8rem; border-radius: 0; }
+.ground .example-selector button:first-child { border-radius: 6px 0 0 6px; }
+.ground .example-selector button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; align-items: start; }
 .triple { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; }
 .main-side { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr); gap: 1rem 1.25rem; align-items: start; }
@@ -359,6 +365,7 @@ mark { color: #fff; border-radius: 3px; padding: 0 0.2em; }
 
 /* simulation */
 pre.formula { white-space: pre; margin-bottom: 1rem; }
+.section pre + p { margin-top: 0.85rem; }
 
 /* fem, dem: formulas with a few words next to each, or below it on a phone */
 .explained { display: grid; grid-template-columns: auto 1fr; gap: 0 2rem; align-items: baseline; color: var(--muted); font-size: 0.9rem; }

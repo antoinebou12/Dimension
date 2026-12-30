@@ -23,7 +23,7 @@ For project context see [AGENTS.md](../AGENTS.md).
 | `collision/src/polyhedron.rs` | `Polyhedron`: a convex solid, for example `from_points` (the convex hull with a limit for the number of corners); mass properties. `PlacedPolyhedron` puts it somewhere; contacts with balls, capsules, half-spaces and other solids. |
 | `collision/src/gjk.rs` | `gjk_distance`, `convex_contact` (GJK + EPA) for anything that implements `Support`; `gjk_trace` and `epa_trace` return every step. |
 | `collision/src/kdop.rs` | `KDop`: bounds with 6, 14, 18 or 26 sides; union, overlap, ray, faces, volume. |
-| `collision/src/sdf.rs` | `Sdf` trait, `union`, `difference`, `smooth_union`, `rounded`, `SdfGrid`, `sdf_sphere_contact`. |
+| `collision/src/sdf.rs` | `Sdf` trait, `union`, `difference`, `smooth_union`, `rounded`, `Torus`, `Ellipsoid`, `RoundCylinder`, `march` (every step of a ray), `SdfGrid`, `sdf_sphere_contact`. |
 | `collision/src/half_space.rs` | `HalfSpace`: ground and walls. |
 | `collision/src/wasm.rs` | `Shape`, `Bvh` and `Dop` for JavaScript (feature `wasm`). |
 | `collision/src/circle.rs` | Circle (2D center, radius); aabb, contains_point, ray_intersect; ray_circle_2d. |
@@ -40,8 +40,8 @@ For project context see [AGENTS.md](../AGENTS.md).
 | Feature | Purpose |
 |---------|---------|
 | `default` | Scalar only. |
-| `simd` | SIMD paths (AABB union, ray_aabb slab, Aabb2 union, frustum `intersects_aabb`, point-cloud min/max with `wide`). |
-| `parallel` | Parallel BVH build via par-core/chili; enables mathlib/parallel. Not on `wasm32` (build script rejects). `BvhTree<T>` requires `T: Send + Sync` when this feature is enabled. |
+| `simd` | SIMD paths (AABB union, ray_aabb slab, Aabb2 union, frustum `intersects_aabb`, point-cloud min/max). |
+| `parallel` | Parallel BVH build with `mathlib::cpu::threads`; enables mathlib/parallel. Not on `wasm32` (build script rejects). `BvhTree<T>` requires `T: Send + Sync` when this feature is enabled. |
 | `serde` | `HalfSpace` and `Polyhedron` can be saved. |
 | `wasm` | JavaScript classes. The [demos](../demos/README.md) module includes them. |
 

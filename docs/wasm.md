@@ -19,7 +19,7 @@ The repo also has a **unified website** that serves all WASM demos (mathlib, ren
 | wasm32 + SIMD | `cargo build --target wasm32-unknown-unknown --features "wasm simd"` | Faster CPU path where supported |
 | wasm32 + GPU | `cargo build --target wasm32-unknown-unknown --features "wasm gpu"` | Adds WebGPU init and `gpuAvailable` / `initGpuAsync` for the demo |
 
-Do **not** use the `parallel` feature with wasm32 (Rayon is not available); the build script will error.
+Do **not** use the `parallel` feature with wasm32 (it has no threads); the build script will error.
 
 From the repo root you can use:
 
@@ -30,7 +30,7 @@ From the repo root you can use:
 
 ## SIMD
 
-[.cargo/config.toml](../.cargo/config.toml) turns on `simd128` for every wasm32 build, so the compiler computes four numbers at a time where it can. The feature `simd` adds the hand-written loops based on `wide`, which need this setting too. Browsers have it since Chrome 91, Firefox 89 and Safari 16.4. If you set `RUSTFLAGS` yourself, it replaces this file: add `-C target-feature=+simd128` to it.
+[.cargo/config.toml](../.cargo/config.toml) turns on `simd128` for every wasm32 build, so the compiler computes four numbers at a time where it can. The feature `simd` adds the hand-written loops based on `mathlib::cpu::x4`, which need this setting too. Browsers have it since Chrome 91, Firefox 89 and Safari 16.4. If you set `RUSTFLAGS` yourself, it replaces this file: add `-C target-feature=+simd128` to it.
 
 ## Running WASM tests (Node)
 

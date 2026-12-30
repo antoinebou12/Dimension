@@ -10,6 +10,7 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Even triangles](../demos/wasm-demo/remesh/index.html) | `remesh_isotropic`, `Remesher` |
 | [Voxels](../demos/wasm-demo/voxels/index.html) | `voxelize_mesh`, `flood_fill` |
 | [Marching cubes](../demos/wasm-demo/marching-cubes/index.html) | `isosurface`, `marching_cubes` |
+| [Surface from points](../demos/wasm-demo/surface-reconstruction/index.html) | `reconstruct_surface`, `reconstruct`: `PointCloud`, `poisson_field`, `plane_field`; `scan_mesh` |
 | [Tetrahedra](../demos/wasm-demo/tetrahedra/index.html) | `TetMesh` |
 | [Winding numbers](../demos/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
 | [Cut and join](../demos/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
@@ -58,13 +59,15 @@ draw(even.positions, even.indices); // Float32Array, Uint32Array
 
 **Remeshing** (`remesh.rs`) follows Botsch and Kobbelt (2004): split edges longer than 4/3 of the target, collapse those shorter than 4/5, flip edges toward six neighbors, relax along the surface and project back onto the original. Each round splits an edge only once, so that the other passes can repair thin triangles before they multiply. Borders and edges sharper than 45° stay.
 
-**Voxels** (`voxel.rs`). `voxelize_mesh` marks every voxel that a triangle touches, with an exact test of 13 separating axes. `flood_fill` then makes everything solid that cannot be reached from the border of the grid.
+**Voxels** (`voxel.rs`). `voxelize_mesh` marks every voxel that a triangle touches, with an exact test of 13 separating axes. `flood_fill` then makes everything solid that cannot be reached from the border of the grid, and `flood_steps` tells when the flood gets to each voxel.
 
 **Marching cubes** (`voxel.rs`). `isosurface` takes a function that is negative inside, for example one from `collision::sdf`. `marching_cubes` takes voxels. The 256 cases are worked out at the first use, side by side, so neighbors always agree and the surface is closed.
 
-**Tetrahedra** (`tet.rs`). `tetrahedralize_surface` cuts a grid of cubes into six tetrahedra each and keeps those whose middle is inside. `radius_ratio` and `min_dihedral_angle` measure their quality.
+**Surface from points** (`reconstruct.rs`, `scan.rs`). `reconstruct_surface` turns the points of a scan into a closed mesh. `PointCloud` fits a plane to the neighbors of each point and turns all normals to the same side with a tree from neighbor to neighbor (Hoppe et al., 1992). `poisson_field` then finds the function whose slopes fit these normals best (Kazhdan et al., 2006), on a regular grid with multigrid, and marching cubes puts triangles on it. It closes holes. `plane_field` is the older way, and leaves them open. A detail that is smaller than a cell of the grid gets lost. `scan_mesh` makes test points as a scanner would, with noise along the ray, and `distances_to_mesh` measures the result.
 
-**Winding numbers** (`inside.rs`). `InsideTest` answers whether a point is inside a mesh. `winding` sends a ray along +X and adds 1 for every face it leaves through and -1 for every face it enters through; `crossings` lists them. The result is 0 outside and 1 inside. Where parts of a mesh overlap it is higher, and below 0 inside of a part that is turned inside out. `contains` counts everything except 0 as inside. All of this needs a closed mesh. `average_winding` is the generalized winding number of Jacobson et al. (2013): it adds up the solid angles of all triangles, so it also works next to a hole, where it is a fraction, but it visits every triangle.
+**Tetrahedra** (`tet.rs`). `tetrahedralize_surface` cuts a grid of cubes into six tetrahedra each and keeps those whose middle is inside. `radius_ratio` and `min_dihedral_angle` measure their quality, and `inner_ball` and `outer_ball` are the balls behind the first one.
+
+**Winding numbers** (`inside.rs`). `InsideTest` answers whether a point is inside a mesh. `winding` sends a ray along +X and adds 1 for every face it leaves through and -1 for every face it enters through; `crossings` lists them, `ordered_crossings` from near to far, and `stretches` gives the number along a whole line. The result is 0 outside and 1 inside. Where parts of a mesh overlap it is higher, and below 0 inside of a part that is turned inside out. `contains` counts everything except 0 as inside. All of this needs a closed mesh. `average_winding` is the generalized winding number of Jacobson et al. (2013): it adds up the solid angles of all triangles, so it also works next to a hole, where it is a fraction, but it visits every triangle.
 
 **Union, intersection, difference** (`csg.rs`). `CsgCut` cuts both meshes along the lines where they cross, and one test per part tells whether it is inside of the other mesh. Each operation picks other parts. Both meshes must be closed, otherwise the result is `GeometryError::NonManifold`. To avoid faces in the same plane, the second mesh is moved by a millionth of the size during the cut, so results are exact to about 1/100 000 of the size.
 
@@ -98,10 +101,14 @@ Use `CsgCut` for a single cut of shapes in general position, where it is about t
 | Path | Role |
 |------|------|
 | `geometry/src/mesh.rs` | `TriMesh`: positions, indices, normals; volume, area, bounds, open edges; conversion from parse and to render |
-| `geometry/src/shapes.rs` | Box, ball, ring and cylinder |
+| `geometry/src/shapes.rs` | Box, ball, ring, cylinder, box with a grid, twisted band and trefoil knot |
+| `geometry/src/models.rs` | Sample models from distance fields: a duck, and a mug that becomes a ring |
+| `geometry/src/quality.rs` | `edge_lengths`, `smallest_angles`, `with_noise`, `HalfEdgeMesh::roughness` |
 | `geometry/src/half_edge.rs` | `HalfEdgeMesh`: neighbors, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops` |
-| `geometry/src/inside.rs` | `InsideTest`, `Crossing` |
+| `geometry/src/inside.rs` | `InsideTest`, `Crossing`, `Stretch` |
 | `geometry/src/{smooth,remesh,voxel,tet,csg,split}.rs` | The algorithms above |
+| `geometry/src/reconstruct.rs` | `reconstruct_surface`, `PointCloud`, `GridField`, `poisson_field`, `plane_field` |
+| `geometry/src/scan.rs` | `scan_mesh`, `MeshTree`, `distances_to_mesh` |
 | `geometry/src/topology.rs` | `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
 | `geometry/src/geodesic.rs`, `geometry/src/geodesic/` | `SurfacePoint`, `HeatFlow`, `HeatMethod`; `SparseCholesky` and `nested_dissection`; `SurfacePaths` |
 | `geometry/src/exact.rs`, `geometry/src/exact/` | `ExactGrid`, `ExactSolid`, `exact_boolean`; `Int256`; `Plane` and `Point`; cutting; triangles |

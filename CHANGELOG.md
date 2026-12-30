@@ -21,22 +21,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `simplex_solve` found the largest value of the objective, although it promises the smallest. Programs that worked around this by turning the signs of `c` around must turn them back.
+- `simplex_solve` returned a point with negative numbers for programs without a solution. It now returns `SimplexError::Infeasible`. Rows with their own slack variable start with it, so a program with several best corners can return another one of them.
+- `lbfgsb` tested its steps outside of the box and moved them back afterwards, so it could stop at a wrong place when a bound was active. It now searches along the path inside of the box.
+- `Perspective3::inverse_matrix` used an inverse that only fits rigid matrices, so `unproject_point` and `screen_to_view_ray` were wrong.
 - `CsgCut` and `csg_union`, `csg_intersection`, `csg_difference` could return a mesh with a hole if faces almost lay in one plane. They now try another direction, and return an error if none gives a closed mesh.
 - `svm` and `svm_rbf` stopped before the best solution, and could put points on the wrong side that a line separates easily. The check of the class -1 was wrong. Both now share one solver, and a test proves its results with the duality gap.
 
 ### Changed
 
+- **BREAKING**: `mathlib` and `parse` need no outside library for their algorithms any more. `parse` reads all its formats with its own code, and `mathlib` has its own SIMD, threads, random numbers and messages:
+  - `mathlib::events::listen` replaces a `tracing` subscriber
+  - `sample_standard_normal` takes a `monte_carlo::XorShift64`, and seeded runs of CMA-ES give other numbers than before
+  - `parse::vrm::VrmData` holds `JsonValue` instead of `serde_json::Value`
+  - `parse` returns an error for lossless JPEG, and for ZIP files that are packed with anything else than deflate
 - **BREAKING**: `physics::CutVertex` has `parts`, up to four old vertices with their shares, instead of `ends` and `share`, because the end of a partial cut can lie inside of a tetrahedron.
 
 #### Parallel Execution Backend
-- **BREAKING**: Replaced Rayon with par-iter + chili backend for parallel execution
-  - The `parallel` feature now uses par-iter (v2.0) with chili backend instead of Rayon
-  - Chili uses "heartbeat scheduling" instead of work-stealing, which provides better performance for workloads with many short-lived tasks
-  - API remains identical - all `.par_iter()`, `.into_par_iter()` calls work unchanged
-  - Affected modules: graph algorithms (Dijkstra, A*, BFS), clustering (K-means, DBSCAN), optimization (PSO, CMA-ES), statistics (covariance), transforms (convolution)
-  - All tests pass with the new backend; parallel correctness verified
-  - Performance characteristics may differ from Rayon - heartbeat scheduling reduces synchronization overhead
-  - Still not available on `wasm32` target (par-iter with chili does not support wasm32)
+- The feature `parallel` needs no library any more. The own module `mathlib::cpu::threads` shares work between the cores with `map`, `for_each`, `sum` and `join`, and `collision` and `kinematics` use it too
+  - `map`, `for_each` and `sum` start alone and ask other threads for help only after 20 microseconds, so small inputs no longer pay for threads
+  - A panic in one part reaches the caller, and calls inside of calls cannot block each other
+  - `sum` rounds the same way on every computer
+  - Used by graph algorithms (Dijkstra, A*, BFS, DFS), clustering (K-means, DBSCAN), optimization (PSO, CMA-ES), covariance, convolution, dual quaternions, the collision tree and batches of inverse kinematics
+  - Still not available on `wasm32`, which has no threads
 
 ### Added
 
@@ -46,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New Python module `dimension` with the functions of `algorithms` and `mathlib` (`just build-python`)
 - `physics::SoftBody::self_collision`: soft bodies that do not pass through themselves
 - `geometry::geodesic`: heat on a mesh, distances along it and shortest paths, with a sparse Cholesky factorization
+- `geometry::reconstruct` and `geometry::scan`: a closed surface from the points of a scan (Poisson), and a scanner to make such points
 - `geometry::exact`: boolean operations on meshes with whole numbers, without any rounding between the cuts
 - `geometry::topology`: holes, borders and sides of a mesh, the shortest loops around its holes, curvature by missing angles, and rubber bands on a surface
 - `algorithms::simulation::shallow_water`: water that flows over uneven ground, with dry land, dams that break, rivers that jump and lakes that stay calm
@@ -90,6 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Schur` — Real Schur decomposition
 - `Qz` — Generalized Schur (QZ) decomposition
 - `Pca` — Principal Component Analysis via SVD
+- `linear::chol_steps`, `linear::householder`, `linear::damped`, `decomposition::svd_steps` — Cholesky, QR with mirrors, damped least squares and SVD step by step, tested against the real ones
+- `linear::elimination`, `linear::combination` — Each step of elimination, LU, the dot product and matrix × vector; systems with no or many answers; `condition_number`
 
 #### Linear Solvers
 - `solve(A, b)` — General linear solve for square systems
@@ -112,6 +121,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `model_view_projection` — Combined MVP matrix
 - `screen_to_view_ray` — Unproject screen coordinates
 - `transform_point` — Apply transformation to point
+- `frustum` — What a camera sees: `is_in_view`, `clip_to_view`, `project_point`, `cube_to_world`, `between_lenses` from perspective to orthographic, `squeeze_matrix`, `distance_at`, `depth_step`
+
+#### Transforms
+- `dwt_db4_multilevel_forward`, `dwt_db4_multilevel_inverse` — Daubechies wavelets with several levels
+- `keep_largest`, `drop_small_details`, `noise_limit` — Compression and denoising
+- `fft_trace`, `fourier_arrows`, `arrow_chain`, `winding`, `haar_steps`, `dct2_products` — The transforms step by step
 
 #### Clustering
 - `kmeans` — K-means clustering
@@ -181,8 +196,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Features
 - `serde` — Serialization support for key types
-- `parallel` — Rayon-based parallelization (non-WASM)
-- `simd` — SIMD acceleration via `wide` crate
+- `parallel` — Work on all cores (non-WASM)
+- `simd` — SIMD acceleration
 - `wasm` — WebAssembly bindings
 - `genetic` — CMA-ES optimizer
 - `full` — Shorthand for `parallel` + `simd`

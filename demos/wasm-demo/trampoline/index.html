@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Trampoline</title>
+  <meta name="description" content="A ball falls on cloth, and a switch decides whether the cloth pushes back: one-way and two-way coupling with XPBD.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Trampoline</h1>
+  <p class="subtitle">What if the cloth could not push back? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The drop</div>
+    <h2><span class="badge">1</span> One ball, two worlds</h2>
+    <p>Turn the switch off, and the ball only pushes the cloth: <dfn>one-way coupling</dfn>. Turn it on, and the cloth pushes the ball as well: <dfn>two-way coupling</dfn>. The dashed circle is the ball of the other case.</p>
+    <div class="demo" data-demo="trampoline"></div>
+  </section>
+
+  <section id="contact" class="section graph-section">
+    <div class="section-title">One contact</div>
+    <h2><span class="badge">2</span> Who has to move?</h2>
+    <p>Where the ball and a particle of the cloth overlap, both move apart. The lighter one moves more. Drag the particle, and make the ball heavier.</p>
+    <div class="demo" data-demo="trampoline-contact"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The same small steps for both</h2>
+    <p>w is one divided by the mass, n points from the ball to the particle, and d is how deep they overlap:</p>
+    <pre class="formula">for each small step of length h:
+    move the ball and the particles freely
+    correct the threads
+    for each particle inside of the ball:
+        particle += n · d · w / (w + w ball)
+        ball     −= n · d · w ball / (w + w ball)
+    velocity = way / h</pre>
+    <p>The switch only sets w ball to 0, as if the ball were infinitely heavy. The ball touches particles, not threads, so the distance between two particles must stay small compared to the ball. The page <a href="../cloth/">Cloth</a> explains the threads.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::trampoline</code> with <code>trampoline</code>, <code>HeavyBall</code>, <code>separate</code> and <code>Cloth::step_with_ball</code>.</p>
+    <ul class="sources">
+      <li>Holz, Jeske, Löschner, Bender, Yang, Andrews, <a href="https://doi.org/10.1111/cgf.70082">Multiphysics simulation methods in computer graphics</a>, 2025, for the kinds of coupling</li>
+      <li>Macklin, Müller, Chentanez, <a href="https://matthias-research.github.io/pages/publications/XPBD.pdf">XPBD: Position-based simulation of compliant constrained dynamics</a>, 2016</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

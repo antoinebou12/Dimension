@@ -17,10 +17,6 @@ fn dot(a: Vector, b: Vector) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn sum(a: Vector, b: Vector) -> Vector {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
 /// The same direction with length 1, or zero.
 fn unit(a: Vector) -> Vector {
     let length = dot(a, a).sqrt();
@@ -30,23 +26,6 @@ fn unit(a: Vector) -> Vector {
 /// The same numbers for the graphics card.
 fn small(a: &Vector) -> [f32; 3] {
     a.map(|x| x as f32)
-}
-
-/// A vector that stands on a face and is twice as long as the area of the face.
-fn normal(points: &[Vector], face: &[u32]) -> Vector {
-    let first = points[face[0] as usize];
-    let away = |i: u32| [0, 1, 2].map(|k| points[i as usize][k] - first[k]);
-    let mut out = [0.0; 3];
-    for pair in face[1..].windows(2) {
-        let [a, b] = [away(pair[0]), away(pair[1])];
-        let cross = [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ];
-        out = sum(out, cross);
-    }
-    out
 }
 
 /// A coarse shape with corners to drag, and the smooth shape that comes from it.
@@ -130,10 +109,11 @@ impl SubdivisionCage {
     /// The direction in which each corner of the coarse shape points.
     pub fn directions(&self) -> Vec<f64> {
         let mut out = vec![[0.0; 3]; self.cage.points().len()];
-        for face in self.cage.faces() {
-            let normal = unit(normal(self.cage.points(), face));
+        for (face, normal) in self.cage.faces().zip(self.cage.face_normals()) {
+            let normal = unit(normal);
             for &i in face {
-                out[i as usize] = sum(out[i as usize], normal);
+                let sum = &mut out[i as usize];
+                *sum = [0, 1, 2].map(|k| sum[k] + normal[k]);
             }
         }
         out.into_iter().flat_map(unit).collect()
@@ -187,8 +167,8 @@ impl SubdivisionCage {
     /// the outline of the front and the back.
     pub fn bends(&self, all: bool) -> Vec<u32> {
         let mut normals = vec![Vec::new(); self.cage.edges().len()];
-        for face in self.cage.faces() {
-            let normal = unit(normal(self.cage.points(), face));
+        for (face, normal) in self.cage.faces().zip(self.cage.face_normals()) {
+            let normal = unit(normal);
             for (k, &a) in face.iter().enumerate() {
                 let b = face[(k + 1) % face.len()];
                 let same = |edge: &[u32; 2]| *edge == [a, b] || *edge == [b, a];
@@ -257,52 +237,13 @@ impl SubdivisionCage {
 
     /// The direction of the surface at each of these corners.
     pub fn normals(&self) -> Vec<f32> {
-        let mesh = &self.fine;
-        let normals: Vec<_> = mesh
-            .faces()
-            .map(|face| normal(mesh.points(), face))
-            .collect();
-        let units: Vec<_> = normals.iter().map(|&n| unit(n)).collect();
-        let mut out = Vec::with_capacity(12 * units.len());
-        if self.rounds < SMOOTH_LIGHT {
-            for (face, own) in mesh.faces().zip(&units) {
-                for _ in face {
-                    out.extend_from_slice(&small(own));
-                }
-            }
-            return out;
-        }
-        // The faces at each point, one point after the other. `starts` first counts them, then says
-        // where the ones of a point end, and at last where they start.
-        let mut starts = vec![0; mesh.points().len() + 1];
-        for &i in mesh.faces().flatten() {
-            starts[i as usize] += 1;
-        }
-        let mut total = 0;
-        for start in &mut starts {
-            total += *start;
-            *start = total;
-        }
-        let mut around = vec![0; total];
-        for (number, face) in mesh.faces().enumerate() {
-            for &i in face {
-                starts[i as usize] -= 1;
-                around[starts[i as usize]] = number;
-            }
-        }
-        for (face, own) in mesh.faces().zip(&units) {
-            for &i in face {
-                let near = &around[starts[i as usize]..starts[i as usize + 1]];
-                let mut mean = [0.0; 3];
-                for &n in near {
-                    if dot(units[n], *own) > ALMOST_FLAT {
-                        mean = sum(mean, normals[n]);
-                    }
-                }
-                out.extend_from_slice(&small(&unit(mean)));
-            }
-        }
-        out
+        let almost_flat = if self.rounds < SMOOTH_LIGHT {
+            f64::INFINITY
+        } else {
+            ALMOST_FLAT
+        };
+        let normals = self.fine.corner_normals(almost_flat);
+        normals.iter().flat_map(small).collect()
     }
 
     /// Triangles between the corners of [`positions`](Self::positions).

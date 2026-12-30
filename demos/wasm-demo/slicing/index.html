@@ -3,70 +3,81 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Meshes: 3D printing slicers (FDM and resin)</title>
-  <meta name="description" content="How a 3D model becomes printer layers: FDM walls, clipped infill, overhangs and G-code alongside resin MSLA exposure masks, floating islands and suction cups.">
+  <title>Meshes: Filament slicer (FDM)</title>
+  <meta name="description" content="How a 3D model becomes the path of a nozzle, one step at a time: cut the triangles, join closed loops, add walls and infill, find overhangs, order the lines and write G-code.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
   <script src="../../mathlib/nav.js"></script>
   <link rel="stylesheet" href="../style.css">
+  <style>
+    .gcode { min-height: 11.5rem; margin-top: 0.75rem; }
+    .print > div { min-width: 0; }
+    @media (max-width: 52rem) { .slicer .stage, .print .stage:not(.tall) { height: 17rem; } }
+  </style>
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Meshes: 3D printing slicers</h1>
-  <p class="subtitle">How does a 3D mesh turn into layers of plastic or cured resin? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Meshes: Filament slicer</h1>
+  <p class="subtitle">How does a 3D model turn into the path of a nozzle? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Filament (FDM)</div>
-    <h2><span class="badge">1</span> Contours, walls, infill and overhangs</h2>
-    <p>An FDM printer draws each horizontal slice one bead at a time. The slicer cuts every triangle against a height plane <code>z</code>, stitches the segments into closed outer shells and inner holes, offsets concentric perimeter walls inward, fills the interior with a clipped pattern such as a gyroid, and warns where downward faces exceed the overhang limit.</p>
-    <p>Move the layer slider, switch infill patterns, or tilt the part to watch the 3D cut plane, the 2D toolpath, and the generated G-code update together.</p>
-    <div class="demo" data-demo="slicing-fdm"></div>
+    <div class="section-title">One layer</div>
+    <h2><span class="badge">1</span> From triangles to lines of plastic</h2>
+    <p>A filament printer melts a plastic thread and draws with it, one flat layer on top of the other. The program that plans this is called a <dfn>slicer</dfn>. It gets a surface made of triangles, and it has to answer one question for each layer: where should the nozzle go? Follow one layer through all the steps.</p>
+    <div class="demo" data-demo="slicing"></div>
+    <p>A resin printer starts with the same cut, but then it has no path at all: it lights each layer at once, as a picture. See the <a href="../resin-slicing/">resin slicer</a>.</p>
   </section>
 
   <section class="section graph-section">
-    <div class="section-title">Resin (SLA / MSLA)</div>
-    <h2><span class="badge">2</span> Exposure masks, islands and suction cups</h2>
-    <p>A resin printer flashes an entire layer at once through an LCD mask, so every pixel is either cured or dark (with optional anti-aliasing along curved borders). Instead of nozzle paths, the slicer must compare each layer with the layer underneath to catch <strong>floating islands</strong> (resin cured in mid-air with no support) and <strong>suction cups</strong> (hollow pockets sealed against the build plate that pull vacuum on the vat film).</p>
-    <p>Select <em>Hollow cup</em> upright to see a sealed suction cup across most layers, then press <em>Tilt 38 deg (fix print)</em> to watch the cavity vent to open air and the peak peel force drop.</p>
-    <div class="demo" data-demo="slicing-resin"></div>
+    <div class="section-title">All layers</div>
+    <h2><span class="badge">2</span> Print the part</h2>
+    <p>The commands of all layers in a row are the whole print. The format is called <dfn>G-code</dfn>: <code>G0</code> moves without printing, <code>G1</code> prints on the way, <code>X</code>, <code>Y</code> and <code>Z</code> are places in millimeters, <code>E</code> is the length of thread that goes in, and <code>F</code> is the speed in millimeters per minute. Turn the part over and watch what happens to the supports.</p>
+    <div class="demo" data-demo="slicing-print"></div>
   </section>
 
-  <section class="section">
+  <section class="section graph-section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> Two printers, two slicing pipelines</h2>
+    <h2><span class="badge">3</span> The ideas behind the steps</h2>
     <div class="formulas explained">
-      <div><code>t = (z - z0) / (z1 - z0)</code></div><div>plane-edge intersection along every triangle that crosses height <code>z</code></div>
-      <div><code>n_in = (-dy, dx) / len</code></div><div>inward normal used to offset each perimeter wall away from the outer boundary</div>
-      <div><code>sin(x)cos(y) + sin(y)cos(z) + sin(z)cos(x) = 0</code></div><div>implicit gyroid minimal surface sliced with 2D marching squares</div>
-      <div><code>n.z &lt; -cos(angle)</code></div><div>overhang test flagging downward-facing triangles steeper than the limit</div>
+      <div class="formula">t = (z − z₀) / (z₁ − z₀)</div><div>where the plane at height z meets an edge between the heights z₀ and z₁</div>
+      <div class="formula">winding = Σ (+1 up, −1 down)</div><div>over all sides that a look to the right meets; above 0 is inside</div>
+      <div class="formula">reach = h · tan(angle)</div><div>how far a layer of thickness h may stick out if walls may lean by this angle</div>
+      <div class="formula">E = length · w · h / (π · 0.875²)</div><div>thread with a diameter of 1.75 mm for a line of width w: the volume stays the same</div>
+      <div class="formula">sin x cos y + sin y cos z + sin z cos x = 0</div><div>the gyroid, a smooth surface that never crosses itself; each layer shows a cut through it</div>
     </div>
     <div class="columns">
       <div>
-        <h3>Loop stitching and orientation</h3>
-        <p>Each intersected triangle contributes one segment directed so the solid stays on its left. Welding matching endpoints produces counter-clockwise outer shells (positive signed area) and clockwise holes (negative area). A tiny vertical offset <code>z + 1.37e-5</code> avoids landing directly on flat vertices.</p>
+        <h3>Loops without guessing</h3>
+        <p>Two triangles that share an edge compute the very same point on it. So the lines are joined by the edge that they end on, not by looking for points that are close. For a surface without holes, every loop closes.</p>
       </div>
       <div>
-        <h3>Islands in bottom-up resin</h3>
-        <p>A 4-connected component of lit pixels on layer <code>k &gt; 0</code> that touches zero lit pixels (within a 1-pixel margin) on layer <code>k - 1</code> stays stuck to the vat film instead of lifting with the part. The slicer flags it in red and places a support touch-point at its centroid.</p>
+        <h3>Moving an outline</h3>
+        <p>Moving each side inward is easy, but the new sides can cross, and a narrow part can vanish or split in two. Here, the sides are moved, all crossings are found, and only the pieces with a winding number above 0 on one side and not on the other remain.</p>
       </div>
       <div>
-        <h3>Why tilting fixes suction</h3>
-        <p>Tracking which empty pixels connect to the outside resin vat from layer 0 upward reveals sealed pockets trapped against the build plate. Tilting an inverted cup by 35 to 45 degrees opens the rim to the air on the earliest cavity layers, eliminating suction and flattening sharp peel-force spikes.</p>
+        <h3>The same trick again</h3>
+        <p>An overhang is “this layer without the grown layer below”. Add the loops of the lower layer in reverse and use the winding number again. It also merges two bodies that overlap. More about it on the page of <a href="../winding/">winding numbers</a>.</p>
       </div>
     </div>
+    <h3>What is left out</h3>
+    <p>Real slicers also print solid layers at the top and at the bottom, pull the thread back before a long way so that nothing drips, let the plastic cool, bridge gaps, and speed up and slow down with care. The layers here are 0.6 mm thick so that you can see them. Common ones have 0.1 to 0.3 mm.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::shapes::slicing</code> with <code>build_part</code>, <code>rotate_and_ground</code>, <code>slice_contours</code>, <code>slice_fdm</code>, <code>slice_resin_stack</code> and <code>resin_profile</code>. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::shapes::slicing</code> cuts and joins (<code>cut</code>, <code>join</code>, <code>outlines</code>), <code>slicing::regions</code> works with areas (<code>winding</code>, <code>covered</code>, <code>grow</code>, <code>minus</code>), and <code>slicing::filament</code> makes the lines and the G-code (<code>slice</code>, <code>program</code>).</p>
     <ul class="sources">
-      <li>E. Guennebaud et al., <a href="https://en.wikipedia.org/wiki/Slicer_(3D_printing)">3D printing slicer fundamentals</a>: contour extraction, perimeters, infill and support generation</li>
-      <li>A. H. Schoen, <a href="https://ntrs.nasa.gov/citations/19700020472">Infinite periodic minimal surfaces without self-intersections</a>, NASA TN D-5541, 1970, for the gyroid infill equation</li>
-      <li>Prusa Research, <a href="https://help.prusa3d.com/article/suction-cups_112405">Suction cups and hollowing in SLA/MSLA printing</a></li>
+      <li>X. Chen and S. McMains, <a href="https://doi.org/10.1115/DETC2005-85513">Polygon offsetting by computing winding numbers</a>, ASME IDETC/CIE 2005: how to move an outline</li>
+      <li>A. H. Schoen, <a href="https://ntrs.nasa.gov/citations/19700020472">Infinite periodic minimal surfaces without self-intersections</a>, NASA TN D-5541, 1970: the gyroid</li>
     </ul>
   </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../marching-cubes/">← Marching cubes</a>
+    <a href="../resin-slicing/">Resin slicer →</a>
+  </nav>
 
   <script type="module" src="../js/main.js"></script>
 </body>

@@ -3,34 +3,69 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Distance metrics</title>
+  <title>mathlib: Distance</title>
+  <meta name="description" content="How far is it from A to B? Straight, along streets, like a chess king or by the angle, in 2D and 3D, and why the nearest point depends on it.">
   <link rel="icon" type="image/svg+xml" href="../icon.svg">
   <link rel="apple-touch-icon" href="../icon.png">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="distance.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
   <h1>mathlib: Distance</h1>
-  <p class="subtitle">Euclidean, Manhattan, cosine similarity/distance, Chebyshev, Minkowski. <a href="../../index.html#matrices">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">There is more than one way to say how far two things are apart <a href="../../index.html#matrices">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
-
-  <section class="section" id="sec-distance">
-    <h2><span class="badge">1</span> Distance metrics</h2>
-    <p>Euclidean, Manhattan, cosine similarity/distance, Chebyshev, Minkowski(p=3) between two vectors.</p>
-    <div class="example-selector" id="distance-examples"></div>
-    <div class="plot-wrap" id="distance-plot-wrap" style="display: none;">
-      <canvas id="canvas-distance" width="280" height="280" aria-label="Two 2D vectors as arrows"></canvas>
-      <div class="plot-caption">2D vectors from origin; metric value shown.</div>
+  <section class="section part" id="sec-distance">
+    <div class="section">
+      <div class="section-title">From A to B</div>
+      <h3><span class="badge">1</span> Three ways to measure</h3>
+      <p>A bird flies straight from A to B. A taxi has to follow the streets. A king on a chessboard may also step diagonally. All three are right, and each one has its own distance. The green shape shows all places that are as far from A as B, so it is the circle of this distance.</p>
+      <p>Drag A and B, and then the slider. One number, <var>p</var>, turns the first way into the second and the second into the third.</p>
+      <div class="demo" data-demo="ways"></div>
     </div>
-    <pre id="out-distance">—</pre>
+
+    <div class="section">
+      <div class="section-title">Without the length</div>
+      <h3><span class="badge">2</span> Only the angle counts</h3>
+      <p>A long text and a short one can have the same topic. If each text is an arrow, with one number for how often each word occurs, the long text has a long arrow. But both arrows point the same way. The <dfn>cosine distance</dfn> only looks at the angle between them.</p>
+      <div class="demo" data-demo="angle"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Why it matters</div>
+      <h3><span class="badge">3</span> Who is the nearest?</h3>
+      <p>A search, a recommendation or a group of similar pictures all ask for the nearest point. The answer depends on the way to measure. Here each of the four ways has a different winner. In 3D, the height is the distance, so every place slopes down to its nearest point.</p>
+      <div class="demo" data-demo="nearest"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">4</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>d</var> = (|<var>x</var>₁|<sup><var>p</var></sup> + |<var>x</var>₂|<sup><var>p</var></sup> + …)<sup>1/<var>p</var></sup></div>
+        <div>The <dfn>Minkowski distance</dfn>. <var>x</var>₁, <var>x</var>₂ … are the sides: how far B is from A along each axis.</div>
+        <div class="formula"><var>p</var> = 1: &nbsp;|<var>x</var>₁| + |<var>x</var>₂| + …</div>
+        <div>Along streets, the <dfn>Manhattan distance</dfn>. One wrong number changes it less than the others, because nothing is squared.</div>
+        <div class="formula"><var>p</var> = 2: &nbsp;√(<var>x</var>₁² + <var>x</var>₂² + …)</div>
+        <div>The straight line, the <dfn>Euclidean distance</dfn>. It is the only one that stays the same when everything is turned.</div>
+        <div class="formula"><var>p</var> = ∞: &nbsp;max(|<var>x</var>₁|, |<var>x</var>₂|, …)</div>
+        <div>The chess king, the <dfn>Chebyshev distance</dfn>. A machine whose axes move at the same time needs as long as its slowest axis.</div>
+        <div class="formula">1 − <span class="fraction"><span><b>a</b> · <b>b</b></span><span>‖<b>a</b>‖ ‖<b>b</b>‖</span></span></div>
+        <div>The cosine distance. The fraction is the cosine of the angle, from 1 for the same direction to −1 for the opposite one.</div>
+      </div>
+      <p>For very large <var>p</var>, the longest side raised to the power of <var>p</var> is so much larger than the others that the sum is almost only this side. That is why the shape becomes a square. For <var>p</var> below 1, a detour could be shorter than the direct way, so that is no real distance, and the slider starts at 1.</p>
+      <p>The cosine distance breaks a rule too. The way over a third point can be shorter than the direct one: from 0° to 90° it is 1, but over 45° it is only 0.29 + 0.29. Methods that rely on this rule, such as some search trees, need the angle itself instead.</p>
+      <h3>In the code</h3>
+      <p><code>mathlib::distance</code> with <code>manhattan</code>, <code>euclidean</code>, <code>chebyshev</code>, <code>minkowski</code> and <code>cosine_distance</code>. All numbers on this page come from there.</p>
+      <p class="see-also">See also: <a href="../linear/#sec-vector">vectors</a> with the length and the dot product, and <a href="../../demos/edit-distance/">edit distance</a> for words.</p>
+    </div>
   </section>
 
-  <script type="module" src="distance.js"></script>
+  <script src="../single.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

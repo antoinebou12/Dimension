@@ -3,5 +3,7 @@
 mod convolution;
 mod dct;
 mod fft;
+mod shrink;
+mod trace;
 mod wavelets;
 mod windows;

@@ -1,11 +1,9 @@
 //! Bindings of `algorithms::optimization::minimax` for the page about games.
 
-use algorithms::optimization::games::{ChessMove, MiniChess, solve_sudoku, sudoku_preset};
 use algorithms::optimization::minimax::{
     GameError, Learner, Match, answers_to_column, answers_to_row, draw, solve,
 };
 use algorithms::statistic::Pcg32;
-use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
 
 fn text(error: impl std::fmt::Display) -> String {
@@ -157,104 +155,6 @@ impl MinimaxOpponent {
             .into_iter()
             .fold(f64::NEG_INFINITY, f64::max)
     }
-}
-
-/// Interactive 5x5 Gardner Mini-Chess with alpha-beta pruning comparison.
-#[wasm_bindgen]
-pub struct MiniChessLab {
-    game: MiniChess,
-}
-
-#[wasm_bindgen]
-impl MiniChessLab {
-    /// Creates a position from `"start"`, `"fork-tactic"`, or `"mate-in-2"`.
-    #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(preset: &str) -> Self {
-        Self {
-            game: MiniChess::preset(preset),
-        }
-    }
-
-    /// Resets the board to a preset position.
-    #[wasm_bindgen(js_name = setPreset)]
-    pub fn set_preset(&mut self, preset: &str) {
-        self.game = MiniChess::preset(preset);
-    }
-
-    /// Applies a move if legal and returns whether it succeeded.
-    #[wasm_bindgen(js_name = makeMove)]
-    pub fn make_move(&mut self, from: usize, to: usize) -> bool {
-        let mv = ChessMove { from, to };
-        if self.game.legal_moves().contains(&mv) {
-            self.game = self.game.apply(mv);
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Runs alpha-beta minimax at `depth` (`1..=4`, recommended `3`), optionally playing the best move.
-    #[wasm_bindgen(js_name = searchJson)]
-    #[must_use]
-    pub fn search_json(&mut self, depth: u8, play_best: bool) -> String {
-        let res = self.game.search(depth);
-        let (from, to) = res
-            .best_move
-            .map_or((-1_i32, -1_i32), |m| (m.from as i32, m.to as i32));
-        if play_best && let Some(mv) = res.best_move {
-            self.game = self.game.apply(mv);
-        }
-        format!(
-            "{{\"from\":{from},\"to\":{to},\"score\":{},\"nodes_ab\":{},\"nodes_raw\":{},\"white\":{}}}",
-            res.score, res.nodes_ab, res.nodes_raw, self.game.white_to_move
-        )
-    }
-
-    /// Returns the 25-square board array as JSON.
-    #[wasm_bindgen(js_name = boardJson)]
-    #[must_use]
-    pub fn board_json(&self) -> String {
-        let mut out = String::with_capacity(160);
-        let _ = write!(out, "{{\"white\":{},\"board\":[", self.game.white_to_move);
-        for (i, &v) in self.game.board.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(out, "{v}");
-        }
-        out.push_str("]}");
-        out
-    }
-}
-
-/// Solves a preset Sudoku puzzle (`"easy"`, `"medium"`, `"hard"`) using MRV backtracking.
-#[wasm_bindgen(js_name = sudokuSolveJson)]
-#[must_use]
-pub fn sudoku_solve_json(preset: &str) -> String {
-    let initial = sudoku_preset(preset);
-    let res = solve_sudoku(&initial);
-    let mut out = String::with_capacity(512);
-    let _ = write!(
-        out,
-        "{{\"solved\":{},\"nodes\":{},\"backtracks\":{},\"initial\":[",
-        res.solved, res.nodes, res.backtracks
-    );
-    for (i, &v) in initial.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        let _ = write!(out, "{v}");
-    }
-    out.push_str("],\"solved_board\":[");
-    for (i, &v) in res.board.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        let _ = write!(out, "{v}");
-    }
-    out.push_str("]}");
-    out
 }
 
 #[cfg(test)]

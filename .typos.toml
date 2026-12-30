@@ -48,6 +48,10 @@ Traiger = "Traiger"   # author of a paper about caches
 Brin = "Brin"         # author of PageRank
 Strack = "Strack"     # author of the paper about grains
 Suh = "Suh"           # author of a paper about slopes of simulations
+Strang = "Strang"     # author of the book about wavelets
+sur = "sur"           # French title of the paper about Cholesky
+normales = "normales"
+paeth = "paeth"       # filter of PNG files, named after its inventor
 
 # Case insensitive, matches inside word.
 [default.extend-words]

@@ -3,7 +3,6 @@
 use algorithms::networks::distance_vector::DistanceVector;
 use algorithms::networks::fields::{Field, fields};
 use algorithms::networks::link_state::LinkState;
-use algorithms::networks::p2p::{DhtNetwork, GossipNetwork};
 use algorithms::networks::packets::{
     self, ETHERNET_IPV4, EchoHeader, EthernetHeader, Ipv4Header, PROTOCOL_ICMP, PROTOCOL_TCP,
     PROTOCOL_UDP, Packet, TcpHeader, Transport, UdpHeader,
@@ -11,7 +10,6 @@ use algorithms::networks::packets::{
 use algorithms::networks::routing::{Prefix, RoutingTable, format_address, parse_address};
 use algorithms::networks::tcp::{self, Cause, Fate, Flow, Link, SECOND, Simulation};
 use algorithms::networks::torrent::{PiecePolicy, TorrentSwarm};
-use algorithms::networks::udp::{self, NatKind, UdpLink};
 use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
 
@@ -444,148 +442,6 @@ impl TcpSimulation {
 #[wasm_bindgen(js_name = tcpFairness)]
 pub fn tcp_fairness(shares: &[f64]) -> f64 {
     tcp::fairness(shares)
-}
-
-/// Compares UDP datagrams against TCP-style ordered delivery over a lossy link.
-///
-/// Header (7 floats): `[delivery_rate, out_of_order, duplicates, udp_p50, udp_p95, tcp_p50, tcp_p95]`.
-/// Then 6 floats per packet: `[seq, sent_ms, udp_arrived_ms (-1 if lost), out_of_order, tcp_delivered_ms, hol_wait_ms]`.
-#[wasm_bindgen(js_name = udpSimulate)]
-pub fn udp_simulate(
-    count: u32,
-    interval_ms: f64,
-    loss_pct: f64,
-    jitter_ms: f64,
-    seed: u32,
-) -> Vec<f64> {
-    let link = UdpLink {
-        loss_rate: (loss_pct / 100.0).clamp(0.0, 0.9),
-        jitter_ms: jitter_ms.max(0.0),
-        latency_ms: 30.0,
-        duplicate_rate: 0.04,
-    };
-    let result = udp::simulate_udp_vs_tcp(count.clamp(4, 80), interval_ms, &link, seed as u64);
-    let mut out = Vec::with_capacity(7 + result.events.len() * 6);
-    out.extend([
-        result.delivery_rate,
-        result.out_of_order_count as f64,
-        result.duplicate_count as f64,
-        result.udp_median_ms,
-        result.udp_p95_ms,
-        result.tcp_median_ms,
-        result.tcp_p95_ms,
-    ]);
-    for ev in result.events {
-        out.extend([
-            ev.seq as f64,
-            ev.sent_ms,
-            ev.udp_arrived_ms.unwrap_or(-1.0),
-            if ev.out_of_order { 1.0 } else { 0.0 },
-            ev.tcp_delivered_ms,
-            ev.hol_wait_ms,
-        ]);
-    }
-    out
-}
-
-/// Evaluates STUN + simultaneous UDP hole punching between two NAT types and returns JSON.
-#[wasm_bindgen(js_name = natHolePunch)]
-pub fn nat_hole_punch(nat_a: &str, nat_b: &str) -> String {
-    let a = NatKind::from_name(nat_a).unwrap_or(NatKind::Restricted);
-    let b = NatKind::from_name(nat_b).unwrap_or(NatKind::Restricted);
-    let outcome = udp::hole_punch(a, b);
-    let steps: Vec<String> = outcome
-        .steps
-        .iter()
-        .map(|s| {
-            format!(
-                r#"{{"actor":"{}","target":"{}","label":"{}","ok":{}}}"#,
-                s.actor, s.target, s.label, s.ok
-            )
-        })
-        .collect();
-    format!(
-        r#"{{"direct":{},"relayed":{},"steps":[{}]}}"#,
-        outcome.direct,
-        outcome.relayed,
-        steps.join(",")
-    )
-}
-
-/// Runs a Kademlia XOR DHT lookup over a deterministic peer ring.
-///
-/// Header (3 floats): `[peer_count, hop_count, found_exact]`.
-/// Then `peer_count` sorted 16-bit peer IDs, followed by `hop_count * 3` floats:
-/// `[peer_index, peer_id, xor_distance]`.
-#[wasm_bindgen(js_name = p2pDhtLookup)]
-pub fn p2p_dht_lookup(
-    peer_count: u32,
-    bucket_k: u32,
-    start_idx: u32,
-    target_id: u32,
-    seed: u32,
-) -> Vec<f64> {
-    let net = DhtNetwork::new(peer_count as usize, bucket_k as usize, seed as u64);
-    let lookup = net.lookup(start_idx as usize, target_id as u16);
-    let mut out = Vec::with_capacity(3 + net.peer_ids.len() + lookup.hops.len() * 3);
-    out.extend([
-        net.peer_ids.len() as f64,
-        lookup.hops.len() as f64,
-        if lookup.found_exact { 1.0 } else { 0.0 },
-    ]);
-    for id in &net.peer_ids {
-        out.push(*id as f64);
-    }
-    for hop in lookup.hops {
-        out.extend([
-            hop.peer_index as f64,
-            hop.peer_id as f64,
-            hop.distance as f64,
-        ]);
-    }
-    out
-}
-
-/// Simulates push-gossip broadcast across a small-world peer overlay.
-///
-/// Header (4 floats): `[peer_count, rounds, messages_sent, edge_count]`.
-/// Then `peer_count` reached-round values (`-1` if unreached), `rounds` cumulative counts,
-/// and `edge_count * 2` undirected edge endpoint indices.
-#[wasm_bindgen(js_name = p2pGossip)]
-pub fn p2p_gossip(peer_count: u32, fanout: u32, loss_pct: f64, seed: u32) -> Vec<f64> {
-    let mesh = GossipNetwork::new(peer_count as usize, seed as u64);
-    let run = mesh.run(
-        0,
-        fanout as usize,
-        (loss_pct / 100.0).clamp(0.0, 0.9),
-        seed as u64 + 7,
-    );
-    let mut edges = Vec::new();
-    for (u, adj) in mesh.neighbors.iter().enumerate() {
-        for &v in adj {
-            if u < v {
-                edges.push((u, v));
-            }
-        }
-    }
-    let mut out = Vec::with_capacity(4 + mesh.peer_count + run.cumulative.len() + edges.len() * 2);
-    out.extend([
-        mesh.peer_count as f64,
-        run.cumulative.len() as f64,
-        run.messages_sent as f64,
-        edges.len() as f64,
-    ]);
-    for r in run.round_reached {
-        out.push(if r == u32::MAX { -1.0 } else { r as f64 });
-    }
-    for count in run.cumulative {
-        out.push(count as f64);
-    }
-    for (u, v) in edges {
-        out.push(u as f64);
-        out.push(v as f64);
-    }
-    out
 }
 
 /// Interactive BitTorrent swarm simulator wrapper.

@@ -19,16 +19,13 @@ simd = ["kinematics/simd"]
 kinematics = { path = ".." }
 render = { path = "../../render" }
 mathlib = { path = "../../mathlib" }
-rand = "0.10"
 parse = { path = "../../parse", optional = true, features = ["bvh"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-getrandom = { version = "0.4", features = ["wasm_js"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "DomTokenList", "PointerEvent", "WheelEvent", "EventTarget", "Performance", "console", "KeyboardEvent", "Location"] }
 js-sys = "0.3"
-console_error_panic_hook = "0.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 winit = "0.30"

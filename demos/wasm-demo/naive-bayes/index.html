@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: Naive Bayes</title>
+  <meta name="description" content="A spam filter that only counts words: every word of a message pushes the verdict to one side, and you can see how much and why.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: Naive Bayes</h1>
+  <p class="subtitle">How can a mail program learn what spam looks like? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The verdict</div>
+    <h2><span class="badge">1</span> Every word pushes</h2>
+    <p>Is a message an advertisement, or is it from a friend? <dfn>Naive Bayes</dfn> counts how often each word is in both kinds of examples. A word that is more frequent in advertisements pushes to the right, and the others push to the left. All pushes together give the verdict.</p>
+    <p>Click a word to see its counts in the formula below. It has only read 16 short messages, so it is easy to fool. Can you write an advertisement that looks like a friend?</p>
+    <div class="demo" data-demo="naive-bayes"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Turn the question around</h2>
+    <p>It is hard to say which kind a message is. It is easy to say how likely each word is in one kind: just count. The rule of Bayes gets from one to the other. The method is called naive because it pretends that the words have nothing to do with each other. Then the probabilities of all words are simply multiplied, and with logarithms, a product becomes a sum:</p>
+    <div class="formulas">
+      <div class="formula">sum = ln <span class="fraction"><span>share of advertisements</span><span>share of messages from friends</span></span> + sum over the words of ln <span class="fraction"><span><var>p</var>(word | advertisement)</span><span><var>p</var>(word | friend)</span></span></div>
+      <div class="formula"><var>p</var>(word | kind) = <span class="fraction"><span>count of the word in this kind + 1</span><span>all words in this kind + <var>V</var></span></span></div>
+    </div>
+    <p>Each part of the sum is one push in the picture. Both kinds have eight examples, so the first part is ln 1 = 0. At the end, <var>p</var> = 1 / (1 + e<sup>−sum</sup>) turns the sum into a probability.</p>
+    <h3>Why + 1?</h3>
+    <p>This is <dfn>add-one smoothing</dfn>. Without it, a word that one kind has never seen would get the probability 0, and this one word would decide alone. <var>V</var> is the number of different words, so that all probabilities still add up to 1.</p>
+    <h3>What it cannot see</h3>
+    <p>It ignores the order: “not good, bad” and “not bad, good” are the same message. And words that always come together, like “New York”, push twice for one reason. So the probabilities are often much too sure. The verdict itself is still right surprisingly often, and learning takes only one pass over the examples.</p>
+    <p>The page about <a href="../n-grams/">n-grams</a> also counts words, but keeps their order. Another way to sort points into groups is on the page about <a href="../../mathlib/ml/">machine learning</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::bayes::NaiveBayes</code></p>
+    <ul class="sources">
+      <li>Jurafsky and Martin, <a href="https://web.stanford.edu/~jurafsky/slp3/">Speech and Language Processing</a>, the chapter about naive Bayes</li>
+      <li>Hand and Yu, <a href="https://doi.org/10.1111/j.1751-5823.2001.tb00465.x">Idiot's Bayes: not so stupid after all?</a>, 2001, why it works although the words do depend on each other</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

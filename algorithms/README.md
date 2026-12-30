@@ -68,7 +68,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | B-spline curves and surfaces with weights (Bézier, NURBS) | [`b_spline`](src/shapes/b_spline.rs) | [b-spline](https://antoinebou12.github.io/Dimension/demos/b-spline/) |
 | Subdivision surfaces of Catmull and Clark, with sharp edges | [`subdivision`](src/shapes/subdivision.rs) | [subdivision](https://antoinebou12.github.io/Dimension/demos/subdivision/) |
-| Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
+| Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs), points to try in [`scatter`](src/shapes/scatter.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
+| Slicers for 3D printers: layers of a mesh, then paths of a nozzle or pictures of light | [`slicing`](src/shapes/slicing/mod.rs), [`filament`](src/shapes/slicing/filament.rs), [`resin`](src/shapes/slicing/resin.rs) | [slicing](https://antoinebou12.github.io/Dimension/demos/slicing/), [resin-slicing](https://antoinebou12.github.io/Dimension/demos/resin-slicing/) |
 
 **Sound** (`sound`)
 
@@ -108,6 +109,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Springs and masses | [`springs`](src/simulation/springs.rs) | [springs](https://antoinebou12.github.io/Dimension/demos/springs/) |
 | Damping that stops a wobble but not the flight: drag, between neighbors (Laplacian), along springs | [`damping`](src/simulation/damping.rs) | [damping](https://antoinebou12.github.io/Dimension/demos/damping/) |
 | Cloth with self-collision, and Verlet cloth | [`cloth`](src/simulation/cloth.rs), [`hash_grid`](src/simulation/hash_grid.rs), [`verlet`](src/simulation/verlet.rs) | [cloth](https://antoinebou12.github.io/Dimension/demos/cloth/) |
+| A heavy ball on cloth that pushes back (two-way coupling) | [`trampoline`](src/simulation/trampoline.rs) | [trampoline](https://antoinebou12.github.io/Dimension/demos/trampoline/) |
 | Tearing and plastic threads | [`tearing`](src/simulation/tearing.rs) | [tearing](https://antoinebou12.github.io/Dimension/demos/tearing/) |
 | Water that soaks into cloth | [`wet_cloth`](src/simulation/wet_cloth.rs) | [wet-cloth](https://antoinebou12.github.io/Dimension/demos/wet-cloth/) |
 | Joints: ten kinds, gears, a machine and a puppet | [`joints`](src/simulation/joints.rs), [`gears`](src/simulation/joints/gears.rs), [`collision`](src/simulation/joints/collision.rs) | [joints](https://antoinebou12.github.io/Dimension/demos/joints/) |
@@ -126,6 +128,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Flow of thick liquids in layers, and balls that sink | [`viscosity`](src/simulation/viscosity.rs) | [viscosity](https://antoinebou12.github.io/Dimension/demos/viscosity/) |
 | Clothes sewn from flat pieces, with a constant matrix and conjugate gradients | [`garment`](src/simulation/garment.rs), [`pattern`](src/simulation/garment/pattern.rs), [`form`](src/simulation/garment/form.rs) | [sewn-clothes](https://antoinebou12.github.io/Dimension/demos/sewn-clothes/) |
 | Drops and thin tubes: lattice Boltzmann with surface tension | [`drops`](src/simulation/drops.rs) | [drops](https://antoinebou12.github.io/Dimension/demos/drops/) |
+| Worlds of cells: falling sand, and the Game of Life | [`cellular`](src/simulation/cellular.rs) | [falling-sand](https://antoinebou12.github.io/Dimension/demos/falling-sand/), [game-of-life](https://antoinebou12.github.io/Dimension/demos/game-of-life/) |
 
 **Fields and waves** (`fields`)
 
@@ -156,8 +159,13 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
-| Gradient descent, momentum and Adam | [`descent`](src/optimization/descent.rs), [`landscape`](src/optimization/landscape.rs) | [gradient-descent](https://antoinebou12.github.io/Dimension/demos/gradient-descent/) |
+| Gradient descent and momentum | [`descent`](src/optimization/descent.rs), [`landscape`](src/optimization/landscape.rs) | [gradient-descent](https://antoinebou12.github.io/Dimension/demos/gradient-descent/) |
+| Adam, and RMSprop as a part of it | [`adam`](src/optimization/adam.rs) | [adam](https://antoinebou12.github.io/Dimension/demos/adam/) |
 | Newton's method, a safe version, and BFGS | [`newton`](src/optimization/newton.rs) | [newton](https://antoinebou12.github.io/Dimension/demos/newton/) |
+| Trust region: Newton's method on a leash | [`trust_region`](src/optimization/trust_region.rs) | [trust-region](https://antoinebou12.github.io/Dimension/demos/trust-region/) |
+| Quasi-Newton: SR1, DFP, BFGS and L-BFGS | [`quasi_newton`](src/optimization/quasi_newton.rs) | [quasi-newton](https://antoinebou12.github.io/Dimension/demos/quasi-newton/) |
+| Nelder and Mead: downhill without slopes | [`nelder_mead`](src/optimization/nelder_mead.rs) | [nelder-mead](https://antoinebou12.github.io/Dimension/demos/nelder-mead/) |
+| Interior point for linear programs, next to the walk along the corners | [`interior_point`](src/optimization/interior_point.rs), [`corner_walk`](src/optimization/corner_walk.rs) | [interior-point](https://antoinebou12.github.io/Dimension/demos/interior-point/) |
 | Conjugate gradient | [`conjugate_gradient`](src/optimization/conjugate_gradient.rs) | [conjugate-gradient](https://antoinebou12.github.io/Dimension/demos/conjugate-gradient/) |
 | Proximal gradient and the lasso | [`proximal`](src/optimization/proximal.rs) | [proximal](https://antoinebou12.github.io/Dimension/demos/proximal/) |
 | Projected Gauss-Seidel, and forces in a stack of boxes | [`pgs`](src/optimization/pgs.rs) | [pgs](https://antoinebou12.github.io/Dimension/demos/pgs/) |
@@ -169,7 +177,9 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Particle swarm, a climber and guessing on six terrains | [`swarm`](src/optimization/swarm.rs), [`guessing`](src/optimization/guessing.rs), [`terrain`](src/optimization/terrain.rs) | [metaheuristics](https://antoinebou12.github.io/Dimension/demos/metaheuristics/) |
 | Kelly criterion: how much to stake | [`kelly`](src/optimization/kelly.rs) | [kelly](https://antoinebou12.github.io/Dimension/demos/kelly/) |
 | Arbitrage: loops in prices (Bellman and Ford) | [`arbitrage`](src/optimization/arbitrage.rs) | [arbitrage](https://antoinebou12.github.io/Dimension/demos/arbitrage/) |
-| Games of two players: minimax and learning from regret | [`minimax`](src/optimization/minimax.rs) | [minimax](https://antoinebou12.github.io/Dimension/demos/minimax/) |
+| Games in which both choose at once: minimax and learning from regret | [`minimax`](src/optimization/minimax.rs) | [minimax](https://antoinebou12.github.io/Dimension/demos/minimax/) |
+| Looking ahead with alpha-beta pruning, step by step and for a small chess | [`game_tree`](src/optimization/game_tree.rs), [`games`](src/optimization/games.rs) | [alpha-beta](https://antoinebou12.github.io/Dimension/demos/alpha-beta/) |
+| Sudoku by trying and taking back | [`sudoku`](src/optimization/sudoku.rs) | [sudoku](https://antoinebou12.github.io/Dimension/demos/sudoku/) |
 | Best motion with limits: iterative LQR and prices | [`trajectory`](src/optimization/trajectory.rs) | [trajectory](https://antoinebou12.github.io/Dimension/demos/trajectory/) |
 
 **Robots** (`robots`)
@@ -199,7 +209,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
-| k-means with a good start | [`kmeans`](src/clustering/kmeans.rs) | [kmeans](https://antoinebou12.github.io/Dimension/demos/kmeans/) |
+| k-means with a good start | [`kmeans`](src/clustering/kmeans.rs), points to try in [`samples`](src/clustering/samples.rs) | [kmeans](https://antoinebou12.github.io/Dimension/demos/kmeans/) |
 | Gaussian mixtures with EM | [`mixture`](src/clustering/mixture.rs) | [gaussian-mixture](https://antoinebou12.github.io/Dimension/demos/gaussian-mixture/) |
 
 **Language** (`language`)
@@ -211,7 +221,9 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Word vectors (skip-gram) | [`word_vectors`](src/language/word_vectors.rs) | [word-vectors](https://antoinebou12.github.io/Dimension/demos/word-vectors/) |
 | Attention with rotary positions | [`attention`](src/language/attention.rs) | [attention](https://antoinebou12.github.io/Dimension/demos/attention/) |
 | A small GPT with training and sampling | [`language_model`](src/language/language_model.rs), [`adam`](src/language/adam.rs), [`sampling`](src/language/sampling.rs) | [language-model](https://antoinebou12.github.io/Dimension/demos/language-model/) |
-| Edit distance, naive Bayes, n-grams | [`edit_distance`](src/language/edit_distance.rs), [`bayes`](src/language/bayes.rs), [`ngrams`](src/language/ngrams.rs) | [text-tools](https://antoinebou12.github.io/Dimension/demos/text-tools/) |
+| Edit distance and spelling suggestions | [`edit_distance`](src/language/edit_distance.rs) | [edit-distance](https://antoinebou12.github.io/Dimension/demos/edit-distance/) |
+| Naive Bayes for spam | [`bayes`](src/language/bayes.rs) | [naive-bayes](https://antoinebou12.github.io/Dimension/demos/naive-bayes/) |
+| N-grams: what usually comes next | [`ngrams`](src/language/ngrams.rs) | [n-grams](https://antoinebou12.github.io/Dimension/demos/n-grams/) |
 
 **Data structures** (`structures`)
 
@@ -221,7 +233,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Sorting: from insertion sort to radix sort | [`sorting`](src/structures/sorting.rs) | [sorting](https://antoinebou12.github.io/Dimension/demos/sorting/) |
 | Balanced search tree (AVL) | [`search_tree`](src/structures/search_tree.rs) | [balanced-tree](https://antoinebou12.github.io/Dimension/demos/balanced-tree/) |
 | B+ tree in pages, like a database index | [`b_plus_tree`](src/structures/b_plus_tree.rs) | [b-tree](https://antoinebou12.github.io/Dimension/demos/b-tree/) |
-| Robin Hood hash table, Bloom filter, hash functions | [`hash_table`](src/structures/hash_table.rs), [`bloom_filter`](src/structures/bloom_filter.rs), [`hashing`](src/structures/hashing.rs) | [hash-table](https://antoinebou12.github.io/Dimension/demos/hash-table/) |
+| Robin Hood hash table, hash functions | [`hash_table`](src/structures/hash_table.rs), [`hashing`](src/structures/hashing.rs) | [hash-table](https://antoinebou12.github.io/Dimension/demos/hash-table/) |
+| Bloom filter | [`bloom_filter`](src/structures/bloom_filter.rs) | [bloom-filter](https://antoinebou12.github.io/Dimension/demos/bloom-filter/) |
 | A simulated memory cache | [`cache`](src/structures/cache.rs) | [cache](https://antoinebou12.github.io/Dimension/demos/cache/) |
 | Run-length, Huffman and LZ77 compression | [`compression`](src/structures/compression) | [compression](https://antoinebou12.github.io/Dimension/demos/compression/) |
 | Text search: KMP, Boyer-Moore-Horspool, Rabin-Karp | [`string_search`](src/structures/string_search.rs) | [string-search](https://antoinebou12.github.io/Dimension/demos/string-search/) |
@@ -233,7 +246,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Shortest ways in any direction: Theta*, Zeta* and nested ellipses | [`any_angle`](src/graphs/any_angle.rs) | [any-angle](https://antoinebou12.github.io/Dimension/demos/any-angle/) |
 | Jump point search: A* that runs over open ground | [`jump_points`](src/graphs/jump_points.rs) | [jump-points](https://antoinebou12.github.io/Dimension/demos/jump-points/) |
-| Shortest ways in a road map: Dijkstra, both sides, contraction hierarchies | [`road_maps`](src/graphs/road_maps.rs) | [road-maps](https://antoinebou12.github.io/Dimension/demos/road-maps/) |
+| Shortest ways in a road map: Dijkstra, both sides, contraction hierarchies | [`road_maps`](src/graphs/road_maps.rs), a random map in [`country`](src/graphs/country.rs) | [road-maps](https://antoinebou12.github.io/Dimension/demos/road-maps/) |
 | RRT, RRT* and RRT* in an ellipse: ways without a grid | [`informed_trees`](src/graphs/informed_trees.rs) | [informed-trees](https://antoinebou12.github.io/Dimension/demos/informed-trees/) |
 | Minimum spanning trees (Kruskal, Prim), groups and mazes | [`spanning_tree`](src/graphs/spanning_tree.rs) | [spanning-tree](https://antoinebou12.github.io/Dimension/demos/spanning-tree/) |
 | Largest flow and smallest cut (Dinic), and cutting out of a picture | [`max_flow`](src/graphs/max_flow.rs) | [max-flow](https://antoinebou12.github.io/Dimension/demos/max-flow/) |
@@ -247,6 +260,10 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Ethernet, IPv4, UDP, TCP and DNS packets | [`packets`](src/networks/packets.rs), [`fields`](src/networks/fields.rs) | [packets](https://antoinebou12.github.io/Dimension/demos/packets/) |
 | Longest prefix match, link state, distance vector | [`routing`](src/networks/routing.rs), [`link_state`](src/networks/link_state.rs), [`distance_vector`](src/networks/distance_vector.rs) | [routing](https://antoinebou12.github.io/Dimension/demos/routing/) |
 | TCP Reno: windows, loss, congestion | [`tcp`](src/networks/tcp.rs) | [tcp](https://antoinebou12.github.io/Dimension/demos/tcp/) |
+| UDP: datagrams that may get lost, and what a call does about it | [`udp`](src/networks/udp.rs) | [udp](https://antoinebou12.github.io/Dimension/demos/udp/) |
+| NAT traversal: STUN, hole punching and relays | [`nat`](src/networks/nat.rs) | [nat-traversal](https://antoinebou12.github.io/Dimension/demos/nat-traversal/) |
+| Gossip: news without anybody in charge | [`gossip`](src/networks/gossip.rs) | [p2p](https://antoinebou12.github.io/Dimension/demos/p2p/) |
+| Distributed hash table (Kademlia) | [`kademlia`](src/networks/kademlia.rs) | [dht](https://antoinebou12.github.io/Dimension/demos/dht/) |
 | QR codes with Reed-Solomon repair | [`qr`](src/networks/qr.rs) | [qr-code](https://antoinebou12.github.io/Dimension/demos/qr-code/) |
 
 **Distributed systems** (`distributed`)
@@ -262,8 +279,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Circuit simulation (modified nodal analysis) | [`nodal`](src/circuits/nodal.rs) | [circuit](https://antoinebou12.github.io/Dimension/demos/circuit/) |
-| Ladder logic of programmable controllers | [`ladder`](src/circuits/ladder.rs) | [plc](https://antoinebou12.github.io/Dimension/demos/plc/) |
-| Technical drawings from a solid | [`drawing`](src/circuits/drawing.rs) | [drawing](https://antoinebou12.github.io/Dimension/demos/drawing/) |
+| Ladder logic of programmable controllers | [`ladder`](src/circuits/ladder.rs), with a motor, a conveyor and a tank to run in [`machines`](src/circuits/machines.rs) | [plc](https://antoinebou12.github.io/Dimension/demos/plc/) |
+| Technical drawings from a solid | [`drawing`](src/circuits/drawing.rs), parts to draw in [`solids`](src/circuits/solids.rs) | [drawing](https://antoinebou12.github.io/Dimension/demos/drawing/) |
 
 ## Rules of this crate
 

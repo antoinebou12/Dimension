@@ -1,8 +1,8 @@
 //! Tests for rigid body simulation.
 
 use physics::{
-    CollisionShape, Integrator, PhysicsState, PositionalConstraint, RigidBilateralSolver,
-    RigidBody, RigidContactConstraint, SolverKind, XpbdIntegrator,
+    CollisionShape, Integrator, PhysicsState, PhysicsWorld, PositionalConstraint,
+    RigidBilateralSolver, RigidBody, RigidContactConstraint, SolverKind, XpbdIntegrator,
 };
 
 #[test]
@@ -336,4 +336,29 @@ fn contact_max_correction_bounds_displacement() {
         "contact with max_correction should stay stable, y = {}",
         state.rigid_bodies[1].x[1]
     );
+}
+
+#[test]
+fn errors_are_measured_at_joints_and_contacts() {
+    let mut world = PhysicsWorld::new();
+    assert_eq!((world.joint_error(), world.deepest_overlap()), (0.0, 0.0));
+    let a = world.add_box([0.0; 3], [0.5; 3], 1.0);
+    let b = world.add_box([2.0, 0.0, 0.0], [0.5; 3], 1.0);
+    let c = world.add_box([4.0, 0.0, 0.0], [0.5; 3], 1.0);
+    world.add_ball_joint(a, b, [1.0, 0.0, 0.0]);
+    world.add_hinge(b, c, [3.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    assert!(world.joint_error() < 1e-6);
+    world.state.rigid_bodies[c].x[1] = 0.2;
+    assert!((world.joint_error() - 0.2).abs() < 1e-5);
+    world.state.rigid_bodies[a].x[1] = 0.3;
+    assert!((world.joint_error() - 0.3).abs() < 1e-5);
+
+    let mut world = PhysicsWorld::new();
+    world.state.config.gravity = [0.0; 3];
+    for x in [0.0, 0.8, 5.0] {
+        world.add_box([x, 0.0, 0.0], [0.5; 3], 1.0);
+    }
+    world.step(1e-4);
+    let depth = world.deepest_overlap();
+    assert!((depth - 0.2).abs() < 5e-3, "{depth}");
 }

@@ -59,3 +59,29 @@ test('gradient-descent-race: a click moves the start and a drag turns the pictur
   await expect(start).toHaveValue(before);
   expect(await snapshot(demo)).not.toBe(picture);
 });
+
+test('gradient-descent-valley: the map and the landscape show the same walk', async ({ page }) => {
+  const { demo } = await openDemo(page, PAGE, 'gradient-descent-valley');
+  await demo.getByRole('button', { name: 'Pause' }).click();
+  await drawn(page);
+  const box = (await demo.locator('canvas').boundingBox())!;
+  const drag = async () => {
+    await page.mouse.move(box.x + 60, box.y + 0.9 * box.height);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 160, box.y + 0.8 * box.height, { steps: 4 });
+    await page.mouse.up();
+    await drawn(page);
+  };
+  const landscape = await snapshot(demo);
+  await demo.getByRole('button', { name: '2D' }).click();
+  await page.waitForTimeout(1200);
+  const map = await snapshot(demo);
+  expect(map).not.toBe(landscape);
+  await drag();
+  expect(await snapshot(demo)).toBe(map);
+  await demo.getByRole('button', { name: '3D' }).click();
+  await page.waitForTimeout(1200);
+  expect(await snapshot(demo)).toBe(landscape);
+  await drag();
+  expect(await snapshot(demo)).not.toBe(landscape);
+});

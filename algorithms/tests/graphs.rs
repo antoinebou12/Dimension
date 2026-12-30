@@ -4,6 +4,7 @@ mod graphs {
     mod any_angle;
     mod communities;
     mod components;
+    mod country;
     mod dag;
     mod informed_trees;
     mod jump_points;

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Trust region</title>
+  <meta name="description" content="Newton's method inside of a circle: the ratio of real and promised gain, the path with one bend, and a map of all starts next to plain Newton.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Trust region</h1>
+  <p class="subtitle">How far can you trust a map that you drew yourself? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> A circle around the place where you stand</h2>
+    <p>You look for the lowest point of a landscape. From the slope and the curvature under your feet, you can make a bowl that fits the ground right here. <a href="../newton/">Newton's method</a> jumps to the lowest place of that bowl, however far away it is. But far away, the bowl can be very wrong.</p>
+    <p>So this method draws a circle, the <dfn>trust region</dfn>, and only looks for the lowest place of the bowl inside of it. Then it checks: how much lower is the ground really, compared to what the bowl promised? A good promise makes the circle grow. A bad one makes it shrink. If the ground is no lower at all, the step is not taken. In 3D, you can see the difference: where the orange bowl leaves the ground, its promise is wrong.</p>
+    <p>Drag the black dot to start somewhere else, and press play. Choose “A pass” to see the bowl open to the wrong side.</p>
+    <div class="demo" data-demo="trust-region"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">2</span> The path with one bend</h2>
+    <p>Where is the lowest place inside of the circle? In a tiny circle, it is straight downhill. In a huge circle, it is the lowest place of the bowl. For all sizes in between, the best places lie on a curve, the dashed blue line. To find a place on it, you have to solve several systems of equations.</p>
+    <p>The <dfn>dogleg</dfn> path replaces the curve by two straight pieces: downhill until the ground would go up again, and from there to the lowest place of the bowl. It needs only one system. Drag the circle, your place, and the shape of the bowl, and compare the gains in the chart.</p>
+    <div class="demo" data-demo="trust-region-dogleg"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Every start at once</div>
+    <h2><span class="badge">3</span> Where Newton's method fails</h2>
+    <p>Newton's method looks for flat ground, and that is not always a valley. On a pass the ground goes up in one direction and down in the other, and Newton's method happily stops there. Each point of these pictures is a start. Its color shows the valley where the search ends, and red means that it did not end in a valley.</p>
+    <div class="demo" data-demo="trust-region-starts"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Promise and check</h2>
+    <p>At the present place, the function has the slope <b>g</b> and the table of curvatures <b>H</b>. A step <b>s</b> changes the height of the bowl by <var>m</var>(<b>s</b>). Each step solves this small problem, with the radius <var>Δ</var> of the circle:</p>
+    <div class="formulas">
+      <div class="formula">lowest &nbsp;<var>m</var>(<b>s</b>) = <b>g</b><sup>T</sup><b>s</b> + ½ <b>s</b><sup>T</sup><b>H s</b> &nbsp; with &nbsp; |<b>s</b>| ≤ <var>Δ</var></div>
+      <div class="formula"><var>ρ</var> = <span class="fraction"><span><var>f</var>(<b>x</b>) − <var>f</var>(<b>x</b> + <b>s</b>)</span><span>− <var>m</var>(<b>s</b>)</span></span> = <span class="fraction"><span>real gain</span><span>promised gain</span></span></div>
+    </div>
+    <p>If <var>ρ</var> is below ¼, the radius becomes ¼ of the length of the step. If it is above ¾ and the step ended on the circle, the radius doubles. If it is above 0.1, the search moves on. These numbers are choices that work well, not laws.</p>
+
+    <h3>Straight downhill</h3>
+    <p>The lowest place straight downhill and inside of the circle is called the <dfn>Cauchy point</dfn>. The search arrives at flat ground if each step gets at least a fixed part of its gain. But a search that always takes just this step is as slow as <a href="../gradient-descent/">gradient descent</a>. The bend adds the speed.</p>
+
+    <h3>The best step</h3>
+    <p>If the jump of Newton's method is too long, the best step ends on the circle. It is the jump in a bowl that has the same extra curvature <var>λ</var> in all directions:</p>
+    <div class="formulas">
+      <div class="formula">(<b>H</b> + <var>λ</var> <b>I</b>) <b>s</b> = −<b>g</b> &nbsp; with &nbsp; <var>λ</var> ≥ 0 &nbsp; so that &nbsp; |<b>s</b>| = <var>Δ</var></div>
+    </div>
+    <p>The more curvature you add, the shorter the jump, so <var>λ</var> can be found by trying. This also works on a pass or a hilltop, where <b>H</b> alone does not open to the top. There, <var>λ</var> has to be large enough to make it open. The search uses the path with the bend in a real bowl, and this best step everywhere else. That is why it leaves a pass instead of ending there.</p>
+
+    <h3>Circle or line search?</h3>
+    <p>The other way to repair Newton's method is to choose a direction first and then a good length for it, as on the page about <a href="../quasi-newton/">quasi-Newton methods</a>. A trust region chooses the length first, and the direction follows from it: the smaller the circle, the more it turns downhill.</p>
+
+    <h3>Where it fails</h3>
+    <p>Like all methods that only look around themselves, it finds a valley, not the deepest one. It needs the slope and the curvature. For many unknowns, the table <b>H</b> gets large, and then the small problem is solved only roughly, with <a href="../conjugate-gradient/">conjugate gradients</a>. That is not built here. If the function is a sum of squares, there is a cheap replacement for <b>H</b>. This is the method of Levenberg and Marquardt, on the page about <a href="../../mathlib/optimization/#sec-lm">optimization</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::trust_region</code> with <code>trust_region</code> for the whole search, and <code>cauchy</code>, <code>dogleg</code> and <code>best_step</code> for one step. The tests compare each step with a fine search of the whole circle.</p>
+    <ul class="sources">
+      <li>J. Nocedal and S. Wright, <a href="https://doi.org/10.1007/978-0-387-40065-5">Numerical Optimization</a>, 2nd edition, 2006, chapter 4</li>
+      <li>J. Moré and D. Sorensen, <a href="https://doi.org/10.1137/0904038">Computing a Trust Region Step</a>, 1983, about the best step</li>
+      <li>A. Conn, N. Gould and P. Toint, <a href="https://doi.org/10.1137/1.9780898719857">Trust Region Methods</a>, 2000, a whole book about them</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

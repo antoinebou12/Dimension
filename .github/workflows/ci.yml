@@ -44,7 +44,7 @@ jobs:
         uses: ./.github/actions/rust-setup
 
       - name: Test parse (all formats)
-        run: cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,image,archive"
+        run: cargo test --features "json,bjson,toon,xml,obj,mtl,bvh,gltf,vrm,ply,stl,msh,image,archive"
 
   test-features:
     runs-on: ubuntu-latest

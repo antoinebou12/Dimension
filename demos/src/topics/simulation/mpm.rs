@@ -1,7 +1,7 @@
 //! Materials made of particles and a grid.
 
 use super::{check, check_index};
-use algorithms::simulation::mpm::{Disc, Law, Material, Mpm, Particle, weights};
+use algorithms::simulation::mpm::{self, Disc, Law, Material, Mpm, Particle, weights};
 use wasm_bindgen::prelude::*;
 
 /// Most particles that a page may add.
@@ -263,11 +263,7 @@ impl MpmLab {
 
 /// One piece of a material that gets pulled and pushed by its sides, with nothing around it.
 #[wasm_bindgen]
-pub struct StretchTest {
-    material: Material,
-    particle: Particle,
-    size: [f32; 2],
-}
+pub struct StretchTest(mpm::StretchTest);
 
 #[wasm_bindgen]
 impl StretchTest {
@@ -281,12 +277,7 @@ impl StretchTest {
             _ => 0.0,
         };
         let material = material(name, 1.0, limit, if name == "paste" { 20.0 } else { 0.001 })?;
-        let particle = Particle::new([0.0; 2], [0.0; 2], 0, material.law);
-        Ok(Self {
-            material,
-            particle,
-            size: [1.0; 2],
-        })
+        Ok(Self(mpm::StretchTest::new(material)))
     }
 
     /// Pulls or pushes the sides to a new width and height, compared to 1, in small steps. Returns
@@ -296,32 +287,13 @@ impl StretchTest {
         for (name, value) in [("the width", width), ("the height", height)] {
             check(name, f64::from(value), 0.2..=5.0)?;
         }
-        let far = (width / self.size[0])
-            .ln()
-            .abs()
-            .max((height / self.size[1]).ln().abs());
-        let steps = (far / 5e-4).ceil().max(1.0);
-        // One unit of stretch takes one second.
-        let time = (far / steps).max(1e-6);
-        let factor = [
-            (width / self.size[0]).powf(1.0 / steps),
-            (height / self.size[1]).powf(1.0 / steps),
-        ];
-        for _ in 0..steps as usize {
-            self.particle.change = [(factor[0] - 1.0) / time, 0.0, 0.0, (factor[1] - 1.0) / time];
-            self.material.deform(&mut self.particle, time);
-        }
-        self.size = [width, height];
-        // From the volume at rest to the volume now.
-        let volume = width * height;
-        let [xx, _, yy] = self.material.stress(&self.particle);
-        Ok(vec![xx / volume, yy / volume])
+        Ok(self.0.pull_to([width, height]).to_vec())
     }
 
     /// Width and height that the material remembers. At `[1, 1]`, it is content with its size.
     /// A liquid has no such memory.
     pub fn remembered(&self) -> Vec<f32> {
-        vec![self.particle.shape[0].sqrt(), self.particle.shape[2].sqrt()]
+        self.0.remembered().to_vec()
     }
 }
 

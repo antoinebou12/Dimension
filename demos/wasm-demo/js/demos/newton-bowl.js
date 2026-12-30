@@ -1,10 +1,11 @@
 // Newton's method and its relatives in a landscape, with the bowl that they use at each stop.
 
-import { View, colors, draggable, fade } from "../view.js";
+import { colors, draggable, fade } from "../view.js";
 import { groups, strokePath, strokePieces } from "../fields.js";
+import { Ground } from "../ground.js";
 import { Relief, landOptions } from "../relief.js";
 import { lineChart } from "../chart.js";
-import { caption, choice, controls, digits, player, readouts, stage } from "../ui.js";
+import { caption, choice, controls, digits, player, readouts } from "../ui.js";
 
 const METHODS = [["newton", "Newton", "s2"], ["safe", "Safe Newton", "s3"], ["bfgs", "BFGS", "s1"], ["steepest", "Only downhill", "muted"]];
 const STARTS = { banana: [-1.2, 1.3], hills: [-0.4, 0.9], four: [1, 0.6] };
@@ -15,11 +16,13 @@ const SHOWN = 40;
 const FLAT = 1e-6;
 /** Levels of the bowl as parts of the way down to its flat place. */
 const LEVELS = new Float64Array([-3, -1, 0, 0.5, 0.85]);
+/** Rows of the bowl in 3D. */
+const RINGS = 9;
 
-export function mount(root, { NewtonWalk, landscapePicture }) {
+export function mount(root, { NewtonWalk, landscapePicture, landscapeShades }) {
   const method = choice(root, "Method", METHODS.map(([id, name]) => [id, name]), "newton", () => pick());
-  const view = new View(stage(root, "A landscape from above, the way of the method, and the bowl that it uses at the current stop", "tall"), { flat: true });
-  const relief = new Relief(view, landscapePicture);
+  const view = new Ground(root, "A landscape, the way of the method, and the bowl that it uses at the current stop", { className: "tall" });
+  const relief = new Relief(view, landscapePicture, { landscapeShades });
   const say = caption(root);
   const steps = player(root, { label: "Jump", interval: 0.8, onChange: () => (view.dirty = true) });
   const row = controls(root);
@@ -75,9 +78,9 @@ export function mount(root, { NewtonWalk, landscapePicture }) {
     const text = `Jump ${now + 1} is ${digits(far, 3)} long.`;
     if (!opens) return `${text} The curvature here is that of a saddle or a hill. Its flat place is no lowest point, and Newton goes there anyway.`;
     if (method.value === "steepest") return `${text} It goes in the steepest direction, across the lines of equal height.`;
-    if (method.value === "bfgs") return now === 0 ? `${text} BFGS knows no curvature yet, so its first bowl is round.` : `${text} The orange lines are the bowl that BFGS has learned so far.`;
+    if (method.value === "bfgs") return now === 0 ? `${text} BFGS knows no curvature yet, so its first bowl is round.` : `${text} The orange bowl is what BFGS has learned so far.`;
     if (part < 1) return `${text} The whole jump would not lead down far enough, so it takes only ${digits(part, 3)} of it.`;
-    return `${text} The orange lines are the bowl, and the jump ends at its lowest place.`;
+    return `${text} The jump ends at the lowest place of the orange bowl.`;
   }
 
   function draw() {
@@ -86,8 +89,13 @@ export function mount(root, { NewtonWalk, landscapePicture }) {
     const now = steps.step;
     const visit = visits[now];
     const at = ({ x, y }) => [x, y, 0];
-    if (now < visits.length - 1 && method.value !== "steepest")
-      strokePieces(view, groups(walks.get(method.value).walk.bowlLines(now, relief.area, LEVELS, 160), 4), fade(colors.s2, 0.75), 1.6, { lift: 1 });
+    if (now < visits.length - 1 && method.value !== "steepest") {
+      const { walk } = walks.get(method.value);
+      if (view.solid) {
+        const wide = Math.min(1.25 * Math.hypot(...visit.jump), 0.6 * Math.min(...view.fit));
+        relief.sheet(walk.sheet(now, wide, RINGS, 41), RINGS, colors.s2, { lift: 5, alpha: 0.24 });
+      } else strokePieces(view, groups(walk.bowlLines(now, relief.area, LEVELS, 160), 4), fade(colors.s2, 0.75), 1.6, { lift: 1 });
+    }
     strokePath(view, visits.slice(now).map(at), fade(colors.ink, 0.22), 1.5, { lift: 2 });
     strokePath(view, visits.slice(0, now + 1).map(at), colors.ink, 2.5, { lift: 3 });
     visits.slice(0, now).forEach((v) => view.dot(at(v), 3.5, colors.ink, { lift: 4 }));

@@ -9,7 +9,7 @@ use std::fmt;
 
 use crate::vector::Vector;
 
-pub use tableau::simplex_solve;
+pub use tableau::{SimplexAction, SimplexStep, simplex_solve, simplex_steps};
 
 /// Status of the simplex solver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

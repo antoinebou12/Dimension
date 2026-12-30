@@ -6,11 +6,11 @@
 
 use super::chol::{CholError, Cholesky};
 use super::lu::{Lu, LuError};
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::debug;
 
 /// Error from solving a linear system.
 #[derive(Clone, Debug, PartialEq)]

@@ -1,324 +1,398 @@
-//! UDP datagrams, head-of-line blocking compared to TCP, and NAT hole punching.
+//! What UDP leaves out, and what it costs to have it: the same messages over the same line, once
+//! as UDP datagrams and once in order, as TCP hands them over.
 //!
-//! UDP sends each message as an independent datagram without ordering, retries, or handshakes.
-//! That makes it fast for games, voice, video, and peer-to-peer overlays, where a fresh packet is
-//! better than waiting for a lost old one.
+//! A datagram travels alone. UDP does not open a connection, does not number the datagrams and
+//! never sends one again. A reliable stream numbers its messages, repeats lost ones, and hands
+//! them over in order. So one lost message holds back all later ones, although they have already
+//! arrived. This is called head-of-line blocking.
+//!
+//! [`race`] gives both the same luck: if the first copy of a message gets lost in one lane, it gets
+//! lost in the other one too. The ordered lane opens its connection first, answers each message,
+//! and repeats one after three equal answers or after a timeout. It has no window, so that
+//! nothing but the order slows it down. [`tcp`](super::tcp) has the window.
+//!
+//! Postel, *User Datagram Protocol*, RFC 768, 1980.
 
+use super::tcp::{Receiver, SECOND};
 use crate::statistic::Pcg32;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
-/// Characteristics of a simulated network link.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct UdpLink {
-    /// Probability in `[0, 1]` that a single datagram is dropped.
-    pub loss_rate: f64,
-    /// Maximum random extra delay added per datagram, in milliseconds.
-    pub jitter_ms: f64,
-    /// Base one-way propagation delay, in milliseconds.
-    pub latency_ms: f64,
-    /// Probability in `[0, 1]` that a surviving datagram arrives twice.
-    pub duplicate_rate: f64,
+/// The shortest wait before the ordered lane sends a message again without a hint.
+const SHORTEST_TIMEOUT: u64 = SECOND / 5;
+/// The wait doubles after each miss, up to this.
+const LONGEST_TIMEOUT: u64 = 60 * SECOND;
+
+/// A program that makes one message after the other, and the line that carries them. All times are
+/// whole microseconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stream {
+    /// Time between two messages.
+    pub interval: u64,
+    /// The least time that anything needs from one end to the other.
+    pub delay: u64,
+    /// Each message needs up to this much longer.
+    pub jitter: u64,
+    /// The shortest time between two messages on the line.
+    pub service: u64,
+    /// Chance from 0 to 1 that a message that is sent again gets lost too.
+    pub loss: f64,
 }
 
-impl Default for UdpLink {
-    fn default() -> Self {
-        Self {
-            loss_rate: 0.12,
-            jitter_ms: 28.0,
-            latency_ms: 35.0,
-            duplicate_rate: 0.04,
-        }
+/// Which way of sending something belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lane {
+    /// Datagrams that travel alone.
+    Udp,
+    /// A connection that keeps the order.
+    Tcp,
+}
+
+/// What a [`Trip`] carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cargo {
+    /// The sender asks for a connection.
+    Hello,
+    /// The receiver agrees.
+    Welcome,
+    /// A message of the program.
+    Message,
+    /// The number that the receiver is waiting for.
+    Answer,
+}
+
+/// Something on its way from one end to the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Trip {
+    /// Where it travels.
+    pub lane: Lane,
+    /// What it is.
+    pub cargo: Cargo,
+    /// The number of the message, or the number in the answer.
+    pub number: usize,
+    /// Whether this message was sent before.
+    pub again: bool,
+    /// When it left.
+    pub start: u64,
+    /// When it arrived or would have arrived.
+    pub end: u64,
+    /// Whether it disappeared on the way.
+    pub lost: bool,
+}
+
+/// When one message reached the other side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Message {
+    /// When the program made it.
+    pub made: u64,
+    /// When the program at the other end got it as a datagram. `None` if it got lost.
+    pub udp: Option<u64>,
+    /// When a copy first arrived in the ordered lane.
+    pub arrived: Option<u64>,
+    /// When the ordered lane handed it over, because all before it were there.
+    pub in_order: Option<u64>,
+}
+
+/// Everything that happened in both lanes.
+#[derive(Debug, Clone, Default)]
+pub struct Race {
+    /// All trips, in the order in which they started within each lane.
+    pub trips: Vec<Trip>,
+    /// The messages by number.
+    pub messages: Vec<Message>,
+}
+
+impl Race {
+    /// Datagrams that arrived after one with a higher number.
+    #[must_use]
+    pub fn out_of_order(&self) -> usize {
+        let mut soonest = u64::MAX;
+        let from_the_end = self.messages.iter().rev().filter_map(|message| message.udp);
+        from_the_end
+            .filter(|&time| {
+                let late = time > soonest;
+                soonest = soonest.min(time);
+                late
+            })
+            .count()
     }
 }
 
-/// Delivery outcome for a single datagram in a stream comparison.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DatagramEvent {
-    /// Zero-based sequence number.
-    pub seq: u32,
-    /// Time the sender emitted the datagram, in milliseconds.
-    pub sent_ms: f64,
-    /// Arrival time under UDP, or `None` if dropped.
-    pub udp_arrived_ms: Option<f64>,
-    /// True if this datagram arrived earlier than an older one under UDP.
-    pub out_of_order: bool,
-    /// True if a duplicate copy arrived.
-    pub duplicated: bool,
-    /// Time the application received the data under TCP-style in-order delivery.
-    pub tcp_delivered_ms: f64,
-    /// Extra delay caused by waiting for earlier lost or slower segments.
-    pub hol_wait_ms: f64,
-}
-
-/// Summary comparing UDP and TCP-style ordered delivery over the same lossy link.
-#[derive(Clone, Debug, PartialEq)]
-pub struct UdpComparison {
-    /// Per-datagram timeline events.
-    pub events: Vec<DatagramEvent>,
-    /// Fraction of datagrams that arrived under UDP.
-    pub delivery_rate: f64,
-    /// Number of datagrams that arrived out of order under UDP.
-    pub out_of_order_count: u32,
-    /// Number of datagrams that received a duplicate copy.
-    pub duplicate_count: u32,
-    /// Median one-way latency for surviving UDP datagrams, in milliseconds.
-    pub udp_median_ms: f64,
-    /// 95th percentile one-way latency for surviving UDP datagrams, in milliseconds.
-    pub udp_p95_ms: f64,
-    /// Median application delivery latency under TCP-style ordered delivery, in milliseconds.
-    pub tcp_median_ms: f64,
-    /// 95th percentile application delivery latency under TCP-style ordered delivery.
-    pub tcp_p95_ms: f64,
-}
-
-fn percentile(sorted: &[f64], frac: f64) -> f64 {
-    if sorted.is_empty() {
-        return 0.0;
-    }
-    let idx = ((sorted.len() - 1) as f64 * frac.clamp(0.0, 1.0)).round() as usize;
-    sorted[idx]
-}
-
-/// Simulates `count` datagrams spaced by `interval_ms` and compares UDP against TCP-style
-/// ordered delivery with head-of-line blocking.
+/// Decides by chance which of the first copies get lost.
 #[must_use]
-pub fn simulate_udp_vs_tcp(
-    count: u32,
-    interval_ms: f64,
-    link: &UdpLink,
-    seed: u64,
-) -> UdpComparison {
-    let mut rng = Pcg32::new(seed);
-    let loss = link.loss_rate.clamp(0.0, 0.95);
-    let jitter = link.jitter_ms.max(0.0);
-    let base = link.latency_ms.max(1.0);
-    let dup = link.duplicate_rate.clamp(0.0, 0.5);
-    let step = interval_ms.max(1.0);
-    let retransmit_ms = (base * 2.4 + jitter * 1.5).max(40.0);
+pub fn random_losses(count: usize, loss: f64, seed: u64) -> Vec<bool> {
+    let mut random = Pcg32::new(seed);
+    (0..count).map(|_| random.unit() < loss).collect()
+}
 
-    let mut events = Vec::with_capacity(count as usize);
-    let mut max_arrived_udp = f64::NEG_INFINITY;
-    let mut last_tcp_delivered = 0.0_f64;
-    let mut delivered_udp = 0u32;
-    let mut out_of_order_count = 0u32;
-    let mut duplicate_count = 0u32;
-    let mut udp_latencies = Vec::with_capacity(count as usize);
-    let mut tcp_latencies = Vec::with_capacity(count as usize);
-
-    for seq in 0..count {
-        let sent_ms = seq as f64 * step;
-        let delay = base + rng.unit() * jitter;
-        let dropped = rng.unit() < loss;
-        let duplicated = !dropped && rng.unit() < dup;
-
-        let (udp_arrived_ms, out_of_order) = if dropped {
-            (None, false)
-        } else {
-            let arrived = sent_ms + delay;
-            delivered_udp += 1;
-            let ooo = arrived < max_arrived_udp;
-            if ooo {
-                out_of_order_count += 1;
-            }
-            if arrived > max_arrived_udp {
-                max_arrived_udp = arrived;
-            }
-            udp_latencies.push(delay);
-            (Some(arrived), ooo)
-        };
-        if duplicated {
-            duplicate_count += 1;
-        }
-
-        // TCP must deliver seq in order. A lost packet stalls seq and every packet behind it
-        // until retransmission succeeds (head-of-line blocking).
-        let raw_tcp = if dropped {
-            let extra = rng.unit() * jitter;
-            sent_ms + retransmit_ms + delay + extra
-        } else {
-            sent_ms + delay
-        };
-        let tcp_delivered_ms = raw_tcp.max(last_tcp_delivered);
-        let hol_wait_ms = (tcp_delivered_ms - (sent_ms + delay)).max(0.0);
-        last_tcp_delivered = tcp_delivered_ms;
-        tcp_latencies.push(tcp_delivered_ms - sent_ms);
-
-        events.push(DatagramEvent {
-            seq,
-            sent_ms,
-            udp_arrived_ms,
-            out_of_order,
-            duplicated,
-            tcp_delivered_ms,
-            hol_wait_ms,
-        });
-    }
-
-    udp_latencies.sort_by(f64::total_cmp);
-    tcp_latencies.sort_by(f64::total_cmp);
-    let delivery_rate = if count == 0 {
-        0.0
-    } else {
-        delivered_udp as f64 / count as f64
+/// Sends one message for each entry of `lost` through both lanes. The entry says whether the first
+/// copy of this message disappears.
+///
+/// # Examples
+///
+/// ```
+/// use algorithms::networks::udp::{Stream, race};
+///
+/// let ms = 1000;
+/// let stream = Stream { interval: 20 * ms, delay: 60 * ms, jitter: 0, service: ms, loss: 0.0 };
+/// let race = race(&stream, &[false, true, false], 1);
+/// assert_eq!(race.messages[0].udp, Some(60 * ms)); // no greeting, it just leaves
+/// assert_eq!(race.messages[1].udp, None); // and nobody notices when one is missing
+/// assert!(race.messages[2].in_order > race.messages[2].arrived); // held back by message 1
+/// ```
+#[must_use]
+pub fn race(stream: &Stream, lost: &[bool], seed: u64) -> Race {
+    let mut random = Pcg32::new(seed);
+    let luck: Vec<Luck> = lost
+        .iter()
+        .map(|&lost| Luck {
+            lost,
+            extra: jitter(stream, &mut random),
+        })
+        .collect();
+    let mut race = Race {
+        trips: Vec::new(),
+        messages: (0..lost.len() as u64)
+            .map(|i| Message {
+                made: i * stream.interval,
+                ..Message::default()
+            })
+            .collect(),
     };
-
-    UdpComparison {
-        events,
-        delivery_rate,
-        out_of_order_count,
-        duplicate_count,
-        udp_median_ms: percentile(&udp_latencies, 0.5),
-        udp_p95_ms: percentile(&udp_latencies, 0.95),
-        tcp_median_ms: percentile(&tcp_latencies, 0.5),
-        tcp_p95_ms: percentile(&tcp_latencies, 0.95),
-    }
+    send_datagrams(stream, &luck, &mut race);
+    Ordered::new(stream, &luck, random).run(&mut race);
+    race
 }
 
-/// Type of Network Address Translation router sitting in front of a peer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NatKind {
-    /// Any external host can reply to the mapped public port once opened.
-    FullCone,
-    /// Only the IP (or IP+port) that the peer already contacted can reply.
-    Restricted,
-    /// Every destination IP/port receives a brand-new random public port.
-    Symmetric,
-}
-
-impl NatKind {
-    /// Short lowercase identifier for UI and tests.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::FullCone => "full-cone",
-            Self::Restricted => "restricted",
-            Self::Symmetric => "symmetric",
-        }
-    }
-
-    /// Parses a lowercase NAT name.
-    #[must_use]
-    pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "full-cone" => Some(Self::FullCone),
-            "restricted" => Some(Self::Restricted),
-            "symmetric" => Some(Self::Symmetric),
-            _ => None,
-        }
-    }
-}
-
-/// One message exchanged during UDP hole punching.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PunchStep {
-    /// Sender label (`"Peer A"`, `"Peer B"`, `"STUN"`, `"TURN"`).
-    pub actor: &'static str,
-    /// Receiver label.
-    pub target: &'static str,
-    /// Short description of the packet.
-    pub label: &'static str,
-    /// Whether the packet reaches its destination / succeeds.
-    pub ok: bool,
-}
-
-/// Result of attempting direct peer-to-peer UDP hole punching between two NATs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PunchOutcome {
-    /// True if peers established a direct peer-to-peer UDP tunnel.
-    pub direct: bool,
-    /// True if traffic must fall back to a TURN relay server.
-    pub relayed: bool,
-    /// Ordered trace of STUN discovery, signaling, punches, and result.
-    pub steps: Vec<PunchStep>,
-}
-
-/// Models STUN discovery, signaling, simultaneous UDP hole punching, and TURN fallback.
+/// The share of messages that were there after at most `limit`, from 0 to 1. A message that never
+/// came is `None`.
 #[must_use]
-pub fn hole_punch(peer_a: NatKind, peer_b: NatKind) -> PunchOutcome {
-    let mut steps = vec![
-        PunchStep {
-            actor: "Peer A",
-            target: "STUN",
-            label: "Discover public endpoint A",
-            ok: true,
-        },
-        PunchStep {
-            actor: "Peer B",
-            target: "STUN",
-            label: "Discover public endpoint B",
-            ok: true,
-        },
-        PunchStep {
-            actor: "STUN",
-            target: "Peer A",
-            label: "Exchange peer addresses via rendezvous",
-            ok: true,
-        },
-    ];
+pub fn share_in_time(delays: impl IntoIterator<Item = Option<u64>>, limit: u64) -> f64 {
+    let (mut all, mut good) = (0_u32, 0_u32);
+    for delay in delays {
+        all += 1;
+        good += u32::from(delay.is_some_and(|delay| delay <= limit));
+    }
+    f64::from(good) / f64::from(all.max(1))
+}
 
-    let direct = !matches!(
-        (peer_a, peer_b),
-        (NatKind::Symmetric, NatKind::Symmetric)
-            | (NatKind::Symmetric, NatKind::Restricted)
-            | (NatKind::Restricted, NatKind::Symmetric)
-    );
+/// What happens to the first copy of a message, no matter in which lane.
+#[derive(Debug, Clone, Copy)]
+struct Luck {
+    lost: bool,
+    extra: u64,
+}
 
-    if direct {
-        let b_note = if matches!(peer_a, NatKind::Symmetric) {
-            "Punch hits random port (accepted by Full Cone)"
-        } else {
-            "Simultaneous UDP punch opens pinhole B"
-        };
-        let a_note = if matches!(peer_b, NatKind::Symmetric) {
-            "Punch hits random port (accepted by Full Cone)"
-        } else {
-            "Simultaneous UDP punch opens pinhole A"
-        };
-        steps.push(PunchStep {
-            actor: "Peer A",
-            target: "Peer B",
-            label: b_note,
-            ok: true,
+fn jitter(stream: &Stream, random: &mut Pcg32) -> u64 {
+    (random.unit() * stream.jitter as f64) as u64
+}
+
+/// The whole of UDP: each message leaves when it is ready, and arrives or not.
+fn send_datagrams(stream: &Stream, luck: &[Luck], race: &mut Race) {
+    for (number, (message, luck)) in race.messages.iter_mut().zip(luck).enumerate() {
+        let end = message.made + stream.delay + luck.extra;
+        message.udp = (!luck.lost).then_some(end);
+        race.trips.push(Trip {
+            lane: Lane::Udp,
+            cargo: Cargo::Message,
+            number,
+            again: false,
+            start: message.made,
+            end,
+            lost: luck.lost,
         });
-        steps.push(PunchStep {
-            actor: "Peer B",
-            target: "Peer A",
-            label: a_note,
-            ok: true,
-        });
-        steps.push(PunchStep {
-            actor: "Peer A",
-            target: "Peer B",
-            label: "Direct P2P UDP established!",
-            ok: true,
-        });
-        PunchOutcome {
-            direct: true,
-            relayed: false,
-            steps,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Event {
+    /// The program made a message, or the connection has just opened for it.
+    Send(usize),
+    Arrive(usize),
+    Answer(usize),
+    /// The clock of the sender ran out. Only the newest clock counts.
+    Timeout(u32),
+}
+
+/// Two round trips, so that a slow answer is not taken for a loss.
+fn first_timeout(stream: &Stream) -> u64 {
+    SHORTEST_TIMEOUT.max(2 * (2 * stream.delay + stream.jitter))
+}
+
+/// The lane that keeps the order.
+struct Ordered<'a> {
+    stream: &'a Stream,
+    luck: &'a [Luck],
+    random: Pcg32,
+    /// Time, order and event. The order makes events at the same time come out as they went in.
+    events: BinaryHeap<Reverse<(u64, u64, Event)>>,
+    order: u64,
+    now: u64,
+    /// When the line can take the next message.
+    free: u64,
+    receiver: Receiver,
+    /// The sender knows that all before this one have arrived.
+    oldest: usize,
+    /// One more than the last message that was sent.
+    sent: usize,
+    /// How often the receiver gave the same answer in a row.
+    duplicates: u32,
+    /// Losses before this message belong to one group. Each gap in it is filled as soon as the
+    /// answer names it.
+    recover: usize,
+    timeout: u64,
+    clock: u32,
+}
+
+impl<'a> Ordered<'a> {
+    fn new(stream: &'a Stream, luck: &'a [Luck], random: Pcg32) -> Self {
+        Self {
+            stream,
+            luck,
+            random,
+            events: BinaryHeap::new(),
+            order: 0,
+            now: 0,
+            free: 0,
+            receiver: Receiver::default(),
+            oldest: 0,
+            sent: 0,
+            duplicates: 0,
+            recover: 0,
+            timeout: first_timeout(stream),
+            clock: 0,
         }
-    } else {
-        steps.push(PunchStep {
-            actor: "Peer A",
-            target: "Peer B",
-            label: "UDP punch dropped (port changed)",
-            ok: false,
-        });
-        steps.push(PunchStep {
-            actor: "Peer B",
-            target: "Peer A",
-            label: "UDP punch dropped (unknown port)",
-            ok: false,
-        });
-        steps.push(PunchStep {
-            actor: "Peer A",
-            target: "TURN",
-            label: "Fallback: relay datagrams via TURN",
-            ok: true,
-        });
-        PunchOutcome {
-            direct: false,
-            relayed: true,
-            steps,
+    }
+
+    fn schedule(&mut self, time: u64, event: Event) {
+        self.events.push(Reverse((time, self.order, event)));
+        self.order += 1;
+    }
+
+    fn run(mut self, race: &mut Race) {
+        if self.luck.is_empty() {
+            return;
         }
+        let open = self.shake_hands(race);
+        for (number, message) in race.messages.iter().enumerate() {
+            self.schedule(message.made.max(open), Event::Send(number));
+        }
+        while let Some(Reverse((time, _, event))) = self.events.pop() {
+            self.now = time;
+            match event {
+                Event::Send(number) => {
+                    self.sent = number + 1;
+                    self.send(number, false, race);
+                    if self.oldest == number {
+                        self.start_clock();
+                    }
+                }
+                Event::Arrive(number) => self.arrive(number, race),
+                Event::Answer(expected) => self.on_answer(expected, race),
+                Event::Timeout(clock) => self.on_timeout(clock, race),
+            }
+        }
+    }
+
+    /// Both ends agree to talk before the first message leaves. Returns when that is done.
+    fn shake_hands(&self, race: &mut Race) -> u64 {
+        let delay = self.stream.delay;
+        for (cargo, start) in [(Cargo::Hello, 0), (Cargo::Welcome, delay)] {
+            race.trips.push(Trip {
+                lane: Lane::Tcp,
+                cargo,
+                number: 0,
+                again: false,
+                start,
+                end: start + delay,
+                lost: false,
+            });
+        }
+        2 * delay
+    }
+
+    fn send(&mut self, number: usize, again: bool, race: &mut Race) {
+        let start = self.now.max(self.free);
+        self.free = start + self.stream.service;
+        let luck = if again {
+            Luck {
+                extra: jitter(self.stream, &mut self.random),
+                lost: self.random.unit() < self.stream.loss,
+            }
+        } else {
+            self.luck[number]
+        };
+        let end = start + self.stream.delay + luck.extra;
+        if !luck.lost {
+            self.schedule(end, Event::Arrive(number));
+        }
+        race.trips.push(Trip {
+            lane: Lane::Tcp,
+            cargo: Cargo::Message,
+            number,
+            again,
+            start,
+            end,
+            lost: luck.lost,
+        });
+    }
+
+    /// The receiver keeps the message, hands over what is complete, and says what is missing.
+    fn arrive(&mut self, number: usize, race: &mut Race) {
+        race.messages[number].arrived.get_or_insert(self.now);
+        for ready in self.receiver.on_segment(number as u64) {
+            race.messages[ready as usize].in_order = Some(self.now);
+        }
+        let expected = self.receiver.expected() as usize;
+        let end = self.now + self.stream.delay;
+        self.schedule(end, Event::Answer(expected));
+        race.trips.push(Trip {
+            lane: Lane::Tcp,
+            cargo: Cargo::Answer,
+            number: expected,
+            again: false,
+            start: self.now,
+            end,
+            lost: false,
+        });
+    }
+
+    fn on_answer(&mut self, expected: usize, race: &mut Race) {
+        if expected > self.oldest {
+            self.oldest = expected;
+            self.duplicates = 0;
+            self.timeout = first_timeout(self.stream);
+            if self.oldest < self.recover {
+                self.repeat_oldest(race); // the next gap of the same group
+            } else if self.oldest < self.sent {
+                self.start_clock();
+            }
+        } else if expected == self.oldest && self.oldest < self.sent {
+            self.duplicates += 1;
+            if self.duplicates == 3 && self.oldest >= self.recover {
+                self.recover = self.sent;
+                self.repeat_oldest(race);
+            }
+        }
+    }
+
+    fn on_timeout(&mut self, clock: u32, race: &mut Race) {
+        if clock != self.clock || self.oldest == self.sent {
+            return;
+        }
+        self.timeout = self.timeout.max(LONGEST_TIMEOUT.min(2 * self.timeout));
+        self.duplicates = 0;
+        self.recover = self.sent;
+        self.repeat_oldest(race);
+    }
+
+    fn repeat_oldest(&mut self, race: &mut Race) {
+        self.send(self.oldest, true, race);
+        self.start_clock();
+    }
+
+    fn start_clock(&mut self) {
+        self.clock += 1;
+        self.schedule(self.now + self.timeout, Event::Timeout(self.clock));
     }
 }

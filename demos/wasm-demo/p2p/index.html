@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Networks: Peer-to-peer overlays and DHT</title>
-  <meta name="description" content="Route lookups across a Kademlia XOR Distributed Hash Table and spread messages through gossip broadcast without a central server.">
+  <title>Networks: Peer-to-peer gossip</title>
+  <meta name="description" content="How news reaches every computer of a peer-to-peer network without a server: each peer tells a few others, round by round, even if many peers have left.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -14,21 +14,63 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Networks: Peer-to-peer overlays and DHT</h1>
-  <p class="subtitle">How do peers find data and spread updates with zero central directory? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Networks: Peer-to-peer gossip</h1>
+  <p class="subtitle">How does everybody hear the news if nobody is in charge? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Decentralized routing</div>
-    <h2><span class="badge">1</span> Kademlia XOR DHT and gossip broadcast</h2>
-    <p>A <dfn>Distributed Hash Table (DHT)</dfn> assigns every peer a random ID and measures closeness with bitwise XOR:</p>
-    <div class="math-box"><math display="block"><mi>d</mi><mo>(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo>)</mo><mo>=</mo><mi>a</mi><mo>⊕</mo><mi>b</mi><mo>,</mo><mspace width="1.6em"/><mtext>hops</mtext><mo>≈</mo><msub><mo>log</mo><mn>2</mn></msub><mi>N</mi></math></div>
-    <p>Each hop selects a neighbor sharing one more leading bit with the target, halving remaining distance. Switch to <b>Gossip</b> to watch announcements ripple across random neighbors.</p>
-    <div class="demo" data-demo="p2p-dht"></div>
+    <div class="section-title">No server</div>
+    <h2><span class="badge">1</span> Tell a few, and they tell a few</h2>
+    <p>In a <dfn>peer-to-peer</dfn> network, all computers are equal. There is no server with a list of everybody. Each <dfn>peer</dfn> only knows some others, its <dfn>contacts</dfn>, and any of them can be gone in the next second.</p>
+    <p>News still reaches everybody, in the way that rumors do. In each <dfn>round</dfn>, every peer that knows the news tells it to a few contacts that it picks by chance. Their number is called the <dfn>fanout</dfn>. This way of sending is called <dfn>gossip</dfn>.</p>
+    <p>Watch the curve: at first, nearly every message finds somebody new. Then let a third of the peers leave. Messages to them are wasted, but the news takes other ways.</p>
+    <div class="demo" data-demo="gossip"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Large networks</div>
+    <h2><span class="badge">2</span> Twice the peers, a little more time</h2>
+    <p>From point to point, this network becomes twice as large. The number of rounds only grows by the same small step each time. A curve that turns into a straight line in this kind of chart is a <dfn>logarithm</dfn>. Every point is the average of several real runs.</p>
+    <div class="demo" data-demo="gossip-size"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Fast growth, and a slow end</h2>
+    <pre>each peer, in each round:
+  if I know the news:
+    pick f contacts by chance
+    send it to them
+when the news arrives:
+  keep it, tell it from
+  the next round on</pre>
+    <p>With a fanout of <var>f</var>, each peer that knows the news reaches <var>f</var> more. As long as few know it, their number grows by the factor 1 + <var>f</var> in each round. At the end, it is the other way round: a peer that does not know it yet is waiting for somebody to pick it. In each round, the number of these last peers shrinks by the factor e<sup><var>f</var></sup>. Both parts together make</p>
+    <div class="formulas">
+      <div class="formula">rounds ≈ log<sub>1 + <var>f</var> </sub>(<var>n</var>) + ln(<var>n</var>) / <var>f</var></div>
+    </div>
+    <p>for <var>n</var> peers. With 1000 peers and a fanout of 2, that is about 10 rounds.</p>
+    <h3>What it costs</h3>
+    <p>With a list of all peers, one computer could send the news with one message for each of them. Gossip sends many more, because at the end most messages go to peers that know it already. That is the price for having no list, no order, and no peer that everything depends on. Raise the fanout, and you get fewer rounds for more messages.</p>
+    <h3>When peers leave and join</h3>
+    <p>A peer that leaves does not say goodbye. The others notice that it does not answer and look for a new contact. If each peer knows only few others and too many leave at once, a part of the network can lose all its contacts to the rest. More contacts make this very unlikely. A new peer has to know at least one address. It asks there for more contacts, and is part of the network.</p>
+    <h3>What is simpler here</h3>
+    <p>All peers work in the same rhythm. In a real network, each one has its own clock. In the first picture, nobody replaces contacts that have left. And the peers here never stop telling. Real ones stop after some rounds, or when most contacts say that they know it already. Otherwise old news would travel forever. Many programs also ask their contacts for news, which is faster at the end, when most peers have it.</p>
+    <p>Databases that run on many computers use gossip to find out which of them still work. In Bitcoin, new <a href="../blockchain/">blocks</a> spread from neighbor to neighbor in a similar way.</p>
+  </section>
+
+  <section id="dht" class="section">
+    <div class="section-title">See also</div>
+    <h2><span class="badge">4</span> To find one thing instead</h2>
+    <p>Gossip brings the same news to everybody. To find the one peer that has a certain file, it would be a waste to ask everybody. For that, peers use a <a href="../dht/">distributed hash table</a>, which has its own page now. How peers behind home routers reach each other at all is on the page about <a href="../nat-traversal/">NAT traversal</a>, and how they share large files on the page about <a href="../torrent/">BitTorrent</a>.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::networks::p2p</code> with <code>xor_distance</code>, <code>DhtNetwork</code>, and <code>GossipNetwork</code>. Pair with <a href="../udp/">UDP &amp; NAT traversal</a> and <a href="../torrent/">BitTorrent swarms</a>.</p>
+    <p><code>algorithms::networks::gossip</code> with <code>Gossip::round</code>, <code>Gossip::set_here</code>, <code>average_rounds</code> and <code>expected_rounds</code></p>
+    <ul class="sources">
+      <li>Demers et al., <a href="https://doi.org/10.1145/41840.41841">Epidemic algorithms for replicated database maintenance</a>, 1987, the start of gossip in computers</li>
+      <li>Pittel, <a href="https://doi.org/10.1137/0147013">On Spreading a Rumor</a>, 1987, on the number of rounds</li>
+      <li>Eugster, Guerraoui, Kermarrec and Massoulié, <a href="https://doi.org/10.1109/MC.2004.1297243">Epidemic information dissemination in distributed systems</a>, 2004, an overview with the formula for any fanout</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>

@@ -106,6 +106,17 @@ pub struct BvhTree<T> {
     items: Vec<(T, Aabb)>,
 }
 
+/// What a query does at a node of a [`BvhTree`], see [`BvhTree::trace`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BvhVisit {
+    /// It misses the box, so everything below the node is skipped.
+    Skipped,
+    /// It hits the box of an inner node, so the children are next.
+    Entered,
+    /// It hits the box of a leaf, so the items in it are tested.
+    Leaf,
+}
+
 impl<T> Default for BvhTree<T> {
     fn default() -> Self {
         Self {
@@ -228,6 +239,44 @@ impl<T: Copy + Clone + Send + Sync> BvhTree<T> {
                 left.bounds.union(&self.nodes[left.skip as usize].bounds)
             };
         }
+    }
+
+    /// All nodes that a query tests, in order, and what happens there. `hit` tells whether the query
+    /// hits a box.
+    ///
+    /// This is for pictures and statistics. The queries themselves go the same way, but without the
+    /// list.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use collision::{Aabb, BvhTree, BvhVisit};
+    /// let row: Vec<_> = (0..64_u8).map(|i| 2.0 * f32::from(i)).collect();
+    /// let row = row.iter().map(|&x| (x, Aabb::new([x, 0.0, 0.0], [x + 1.0; 3])));
+    /// let tree = BvhTree::build(&row.collect::<Vec<_>>());
+    /// let query = Aabb::new([0.2; 3], [0.8; 3]);
+    /// let trace = tree.trace(|bounds| bounds.intersects(&query));
+    /// assert_eq!(trace[0], (0, BvhVisit::Entered));
+    /// // More than half of the tree is never looked at.
+    /// assert!(2 * trace.len() < tree.nodes().len());
+    /// ```
+    pub fn trace(&self, mut hit: impl FnMut(&Aabb) -> bool) -> Vec<(usize, BvhVisit)> {
+        let mut visits = Vec::new();
+        let mut i = 0;
+        while let Some(node) = self.nodes.get(i) {
+            let visit = match (hit(&node.bounds), node.is_leaf()) {
+                (false, _) => BvhVisit::Skipped,
+                (true, false) => BvhVisit::Entered,
+                (true, true) => BvhVisit::Leaf,
+            };
+            visits.push((i, visit));
+            i = if visit == BvhVisit::Skipped {
+                node.skip as usize
+            } else {
+                i + 1
+            };
+        }
+        visits
     }
 
     /// Calls `visit` for every item whose AABB overlaps `query`.
@@ -547,7 +596,8 @@ fn build_range<T: Copy + Send + Sync>(
             build_range(items, first, split, &mut nodes);
             nodes
         };
-        let (l, r) = par_core::join(|| build(left, first), || build(right, right_first));
+        let (l, r) =
+            mathlib::cpu::threads::join(|| build(left, first), || build(right, right_first));
         for part in [l, r] {
             let offset = out.len() as u32;
             out.extend(part.into_iter().map(|mut n| {
@@ -719,7 +769,7 @@ fn surface_area(a: &Aabb) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{morton_code, spread_bits, surface_area, BvhBuildStrategy, BvhTree};
+    use super::{morton_code, spread_bits, surface_area, BvhBuildStrategy, BvhTree, BvhVisit};
     use crate::{Aabb, Frustum};
     use mathlib::cg::matrix4f_identity;
 
@@ -754,6 +804,28 @@ mod tests {
         assert!(tree.bounds().is_none());
         assert!(tree.intersect_ray(&[0.0; 3], &[1.0, 0.0, 0.0]).is_empty());
         assert!(tree.overlapping_pairs().is_empty());
+    }
+
+    #[test]
+    fn a_trace_finds_the_same_items_as_the_query() {
+        let items = scatter(300);
+        let query = Aabb::new([4.0; 3], [9.0; 3]);
+        for strategy in STRATEGIES {
+            let tree = BvhTree::build_with_strategy(&items, strategy);
+            let trace = tree.trace(|bounds| bounds.intersects(&query));
+            let leaves = trace.iter().filter(|(_, visit)| *visit == BvhVisit::Leaf);
+            let mut found: Vec<u32> = leaves
+                .flat_map(|(node, _)| tree.leaf_items(&tree.nodes[*node]))
+                .filter(|(_, bounds)| bounds.intersects(&query))
+                .map(|(id, _)| *id)
+                .collect();
+            let mut want = tree.intersect_aabb(&query);
+            found.sort_unstable();
+            want.sort_unstable();
+            assert_eq!(found, want, "{strategy:?}");
+            assert_eq!(tree.trace(|_| false), [(0, BvhVisit::Skipped)]);
+            assert_eq!(tree.trace(|_| true).len(), tree.nodes.len());
+        }
     }
 
     #[test]

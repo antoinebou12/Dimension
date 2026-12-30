@@ -2,6 +2,7 @@
 
 import { View, colors, fade } from "../view.js";
 import { groups } from "../fields.js";
+import { Ground } from "../ground.js";
 import { TERRAINS, TerrainMap, terrainOptions } from "../terrains.js";
 import { caption, choice, controls, digits, h, readouts, stage } from "../ui.js";
 
@@ -12,12 +13,13 @@ export function mount(root, wasm) {
   const terrain = choice(root, "Terrain", terrainOptions("canyon", "banana", "bowl", "eggs", "decoy"), "canyon", () => restart());
   const split = h("div", { class: "pair" });
   root.append(split);
-  const [view, cloud] = [["The group", "A map with all members of the group", {}], ["All steps between two members", "Every difference between two members as a dot around the middle", { target: [0, 0, 0], fit: [1, 1] }]].map(([name, label, options]) => {
-    const side = h("div");
+  const [left, right] = ["The group", "All steps between two members"].map((name) => {
+    const side = h("div", {}, h("h3", {}, name));
     split.append(side);
-    side.append(h("h3", {}, name));
-    return new View(stage(side, label, "square"), { flat: true, ...options });
+    return side;
   });
+  const view = new Ground(left, "A terrain with all members of the group", { className: "square", tall: 0.5 });
+  const cloud = new View(stage(right, "Every difference between two members as a dot around the middle", "square"), { flat: true, fit: [1, 1] });
   const map = new TerrainMap(view, wasm);
   const say = caption(root);
   const row = controls(root);

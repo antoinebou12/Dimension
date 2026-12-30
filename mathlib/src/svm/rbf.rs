@@ -6,9 +6,9 @@
 use super::linear::{SvmError, SvmOptions};
 use super::smo::{self, Solution};
 use crate::distance::squared_euclidean_rows;
+use crate::events::debug;
 use crate::math::rbf::rbf_kernel;
 use crate::matrix::Matrix;
-use tracing::debug;
 
 /// Trained RBF-kernel SVM: support vectors, dual coefficients, bias, and γ.
 #[derive(Clone, Debug)]

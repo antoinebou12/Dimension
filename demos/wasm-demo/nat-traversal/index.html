@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: NAT traversal</title>
+  <meta name="description" content="What a home router does to addresses and ports, and how two computers behind such routers find a direct way with STUN and hole punching, or use a TURN relay.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    .router-pairs { width: 100%; max-width: 40rem; font-size: 0.85rem; table-layout: fixed; margin-bottom: 0.75rem; }
+    .router-pairs th { padding: 0.2rem 0.15rem; text-align: center; font-weight: 400; color: var(--muted); }
+    .router-pairs tbody th { text-align: left; }
+    .router-pairs td { padding: 0.12rem; }
+    .router-pairs button { font: inherit; width: 100%; min-height: 2.1rem; padding: 0; cursor: pointer; border-radius: 6px; color: var(--text); border: 1px solid var(--border); background: color-mix(in srgb, var(--s3) 22%, var(--card)); }
+    .router-pairs button[data-way="relay"] { background: color-mix(in srgb, var(--s2) 26%, var(--card)); }
+    .router-pairs button[aria-pressed="true"] { font-weight: 600; outline: 2px solid var(--text); outline-offset: -1px; }
+    .section .note { min-height: 1.4em; font-size: 0.88rem; }
+    .rows .mono { white-space: nowrap; }
+    @media (max-width: 40rem) {
+      .router-pairs { font-size: 0.72rem; }
+      .router-pairs th { font-size: 0.66rem; padding: 0.2rem 0; }
+      .rows .mono { font-size: 0.68rem; }
+      .rows td, .rows th { padding-right: 0.4rem; }
+    }
+  </style>
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: NAT traversal</h1>
+  <p class="subtitle">How do two computers at home call each other? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One router</div>
+    <h2><span class="badge">1</span> One public address for a whole home</h2>
+    <p>Your provider gives your home one public address. The laptop, the phone and the television share it. Inside, they have <dfn>private addresses</dfn> such as 192.168.1.10, which exist in millions of homes and mean nothing outside.</p>
+    <p>So the router changes every letter. On the way out, it replaces the private sender by its own address and a free <dfn>port</dfn>, and writes both into a table. When an answer comes to this port, the table tells who should get it. This is called <dfn>network address translation</dfn>, or NAT.</p>
+    <p>And who may use an open port? Routers do not agree on that. Follow the six letters, and then compare the four kinds of routers.</p>
+    <div class="demo" data-demo="nat-table"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Two routers</div>
+    <h2><span class="badge">2</span> Punch a hole from both sides</h2>
+    <p>Now two computers at home want to talk directly, for a call or a game. A cannot start, because the router of B throws away letters from strangers. B cannot start for the same reason. The trick is that both start at the same time.</p>
+    <p>First, each one asks a server for its own public address and port. This is called <dfn>STUN</dfn>. The server also tells each one where the other is. Then both send. The first letter gets thrown away, but it opens the own router for the answer. This is <dfn>hole punching</dfn>. If it fails, both send everything to a <dfn>relay</dfn> on the internet, which is called <dfn>TURN</dfn>.</p>
+    <p>The table shows which pairs of routers find a direct way. Pick a pair to see why.</p>
+    <div class="demo" data-demo="nat-punch"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two questions decide</h2>
+    <p>Each kind of router answers two questions in its own way: does a program keep its public port when it writes to somebody else, and who may answer?</p>
+    <div class="wide-scroll">
+      <table class="rows">
+        <thead><tr><th>Router</th><th>Public port</th><th>Who may come in</th></tr></thead>
+        <tbody>
+          <tr><td>Full cone</td><td>stays the same</td><td>everybody</td></tr>
+          <tr><td>Restricted</td><td>stays the same</td><td>addresses that the program wrote to</td></tr>
+          <tr><td>Port restricted</td><td>stays the same</td><td>addresses with the port that the program wrote to</td></tr>
+          <tr><td>Symmetric</td><td>new for each destination</td><td>only this destination, with its port</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>This is the whole plan:</p>
+    <pre>A and B, each:
+  ask the server: "Who am I?"
+  get the address of the other
+  repeat a few times:
+    say hello to this address
+    if something arrives:
+      answer to its sender
+  still nothing:
+    use the relay</pre>
+    <p>The server is only needed at the start. Once the direct way is open, no letter goes through it.</p>
+    <h3>Why symmetric routers make trouble</h3>
+    <p>The server sees a public port of A and tells it to B. If the router of A is symmetric, this port only works for the server. For letters to B, it takes another port, which nobody told B. So B writes to the wrong port, and its hello is thrown away.</p>
+    <p>That can still go well. When a hello of A arrives at B, then B sees the new port and answers there. But it only arrives if the router of B does not look at the port. If that one is port restricted or symmetric too, both wait for the right port of the other, and nobody ever gets it. This is why exactly three fields of the table need a relay.</p>
+    <h3>Why the relay always works</h3>
+    <p>Both computers only write to the relay, and get answers from where they wrote to. Every router allows this, or web pages would not work either. But all data takes a longer way, and somebody has to pay for the relay. So programs only use it when nothing else works. The method <dfn>ICE</dfn>, which video calls in browsers use, tries all ways and takes the best one.</p>
+    <h3>What is left out</h3>
+    <p>Real routers forget a line after some time without letters, often within a few minutes or less. So programs send a small letter now and then to keep the hole open. Many routers mix the rules of the four kinds. Some providers also put a second router in front of many homes, so there are two tables on the way. And with IPv6, there are enough addresses for every computer, but most home routers still keep strangers out, so the hole is still needed.</p>
+    <p>The letters here are <a href="../udp/">UDP datagrams</a>. Hole punching with TCP is possible too, but harder. Once the way is open, peers can <a href="../p2p/">spread news</a>, <a href="../dht/">find data</a> or <a href="../torrent/">share files</a> without a server.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::networks::nat</code> with <code>Nat::outgoing</code>, <code>Nat::incoming</code>, <code>NatKind</code> and <code>connect</code></p>
+    <ul class="sources">
+      <li>Ford, Srisuresh and Kegel, <a href="https://bford.info/pub/net/p2pnat/">Peer-to-Peer Communication Across Network Address Translators</a>, 2005, the paper about hole punching</li>
+      <li>Rosenberg, Weinberger, Huitema and Mahy, <a href="https://www.rfc-editor.org/rfc/rfc3489">STUN</a>, RFC 3489, 2003, which named the four kinds. The newer <a href="https://www.rfc-editor.org/rfc/rfc8489">RFC 8489</a> replaces it and dropped the names, because many routers do not fit into them</li>
+      <li>Audet and Jennings, <a href="https://www.rfc-editor.org/rfc/rfc4787">NAT Behavioral Requirements for Unicast UDP</a>, RFC 4787, 2007, with the two questions from above</li>
+      <li><a href="https://www.rfc-editor.org/rfc/rfc8656">TURN</a>, RFC 8656, 2020, and <a href="https://www.rfc-editor.org/rfc/rfc8445">ICE</a>, RFC 8445, 2018</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

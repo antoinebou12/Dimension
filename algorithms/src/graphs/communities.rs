@@ -13,6 +13,7 @@
 //! Communities in Large Networks*, 2008.
 
 use super::{Graph, Link};
+use crate::statistic::Pcg32;
 use std::collections::BTreeMap;
 
 /// How much better the groups are than chance. It is at most 1, and 0 for one large group.
@@ -154,6 +155,49 @@ fn fold(graph: &Graph, groups: &[usize], count: usize) -> Graph {
     Graph {
         links: links.collect(),
     }
+}
+
+/// A random network with groups that are known, to check what a method finds.
+///
+/// Each group has `size` members, who have the numbers from `size` · group on. Everybody has about
+/// `friends` friends, and `outside` is the share of them in other groups, from 0 to 1.
+///
+/// Source: A. Condon and R. M. Karp, *Algorithms for Graph Partitioning on the Planted Partition
+/// Model*, 2001.
+///
+/// ```
+/// use algorithms::graphs::communities::{louvain, planted_groups};
+/// use algorithms::statistic::Pcg32;
+///
+/// let network = planted_groups(4, 20, 8.0, 0.1, &mut Pcg32::new(1));
+/// let found = louvain(&network, 1.0);
+/// assert!((0..80).all(|member| found[member] == found[member / 20 * 20]));
+/// ```
+#[must_use]
+pub fn planted_groups(
+    groups: u32,
+    size: u32,
+    friends: f64,
+    outside: f64,
+    random: &mut Pcg32,
+) -> Graph {
+    let known = f64::from(size) - 1.0;
+    let strangers = f64::from(groups.saturating_sub(1) * size);
+    let chance = [
+        friends * (1.0 - outside) / known,
+        friends * outside / strangers,
+    ];
+    let people = (groups * size) as usize;
+    let mut graph = Graph::new(people);
+    for a in 0..people {
+        for b in a + 1..people {
+            let same = a / size as usize == b / size as usize;
+            if random.unit() < chance[usize::from(!same)] {
+                graph.add_both(a, b, 1.0);
+            }
+        }
+    }
+    graph
 }
 
 /// Who met whom outside of a karate club with 34 members. Later, the club broke into two.

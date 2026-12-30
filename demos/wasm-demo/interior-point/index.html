@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Interior point</title>
+  <meta name="description" content="The cheapest place of a region with walls: a barrier that fades, the central path, and a walk through the inside next to the simplex method on the corners.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Interior point</h1>
+  <p class="subtitle">How do you reach a wall without ever touching it? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The barrier</div>
+    <h2><span class="badge">1</span> Walls that push back</h2>
+    <p>You look for the cheapest place in a region. The cost falls evenly in one direction, so the best place is at a wall, marked with a star. A method that walks downhill would run into the wall and not know what to do there.</p>
+    <p>So let the walls push back. The <dfn>barrier</dfn> adds a height that is low in the middle of the region and grows without a limit close to a wall. Now the lowest place is somewhere inside. Make the barrier weaker, and the lowest place moves along a smooth line towards the star. This line is the <dfn>central path</dfn>. Drag the green dial to turn the direction where it gets cheaper.</p>
+    <div class="demo" data-demo="interior-point-barrier"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">2</span> Through the inside, or along the corners</h2>
+    <p>The <dfn>interior point method</dfn> does not follow the path exactly. Each step is one jump of <a href="../newton/">Newton's method</a> towards the path, and it stops a bit before the next wall. As soon as the place is close to the path, the barrier gets weaker. The <dfn>simplex method</dfn> does something very different. It starts at a corner and slides along the walls, from one corner to a better one.</p>
+    <p>Press play to see both. Drag the blue dot to start somewhere else. With round walls, there are too few corners, and only the way through the inside is left.</p>
+    <div class="demo" data-demo="interior-point"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">More walls</div>
+    <h2><span class="badge">3</span> Who feels a thousand walls?</h2>
+    <p>With more walls, the walk along the corners gets longer. The walk through the inside hardly changes. But compare with care: each step through the inside has to look at all walls and solve a new system of equations, while a good simplex method reuses most of its work. In practice, both are used, and which one is faster depends on the problem.</p>
+    <div class="demo" data-demo="interior-point-walls"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Prices for walls</h2>
+    <p>The cost is <b>c</b><sup>T</sup><b>x</b>. For each wall <var>i</var>, <var>r</var><sub><var>i</var></sub>(<b>x</b>) is the room that is left in front of it, and it has to be positive. The barrier has a weight <var>μ</var>:</p>
+    <div class="formulas">
+      <div class="formula">lowest &nbsp;<b>c</b><sup>T</sup><b>x</b> − <var>μ</var> ∑ ln <var>r</var><sub><var>i</var></sub>(<b>x</b>)</div>
+    </div>
+    <p>The logarithm of a small room is a large negative number, so the height grows at a wall. For each weight there is one lowest place, and all of them together are the central path.</p>
+    <p>At the lowest place, the ground is flat: the cost pulls, and each wall pushes back. The strength of the push is <var>μ</var> / <var>r</var><sub><var>i</var></sub>. Call it the <dfn>price</dfn> <var>z</var><sub><var>i</var></sub> of the wall. Then the central path has two rules:</p>
+    <div class="formulas">
+      <div class="formula"><b>c</b> = ∑ <var>z</var><sub><var>i</var></sub> ∇<var>r</var><sub><var>i</var></sub>(<b>x</b>)</div>
+      <div class="formula"><var>z</var><sub><var>i</var></sub> <var>r</var><sub><var>i</var></sub>(<b>x</b>) = <var>μ</var> &nbsp;for each wall</div>
+    </div>
+    <p>The price has a meaning: it tells how much cheaper the best place would get if the wall moved away a bit. A wall that is far from the best place has the price 0 in the end.</p>
+
+    <h3>One step</h3>
+    <p>The method takes place and prices as unknowns, and makes one jump of Newton's method for both rules together, for the present <var>μ</var>. This is better than a jump on the ground with the barrier, because that ground is a very steep and narrow bowl when <var>μ</var> is small. If the jump would end behind a wall, or if a price would get negative, only a part of it is taken. Room and prices always stay positive. When both rules hold well enough, <var>μ</var> gets smaller, here ten times with the usual setting.</p>
+
+    <h3>When is it done?</h3>
+    <p>The sum of price times room is called the <dfn>gap</dfn>. When the first rule holds, the cost is at most this much above the lowest one, although nobody knows the lowest cost yet. On the central path the gap is the weight times the number of walls. The search stops when the gap is tiny.</p>
+
+    <h3>The corners</h3>
+    <p>With straight walls, one of the corners is always a best place. At a corner, the first rule alone gives a price for each wall that meets there. A negative price means that the wall holds you back. The simplex method leaves this wall and slides to the next corner. If all prices are positive, it is done, and the answer is exact. George Dantzig found it in 1947, and it is still in use everywhere.</p>
+    <p>The number of corners can grow very fast with the number of unknowns, and there are regions where the simplex method visits all of them. In 1984, Narendra Karmarkar showed a way through the inside that never needs that many steps and is fast in practice as well.</p>
+
+    <h3>Where it fails</h3>
+    <p>The start has to be inside, with a distance to all walls. This page starts with such a place, but for a real problem it can be hard to find one. The answer is always a bit off the wall. And if the region is not <dfn>convex</dfn>, so if a straight line between two of its places can leave it, the method can end at a place that is only the best one nearby. The picture also hides the hard part: with many unknowns, almost all time goes into the systems of equations.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::interior_point</code> with <code>Program</code> for the cost and the walls, <code>center</code> for the central path and <code>InteriorPoint</code> for the walk. The walk along the corners is <code>algorithms::optimization::corner_walk</code>. For larger linear programs, <code>mathlib</code> has a <a href="../../mathlib/optimization/#sec-simplex">simplex method with a table</a>.</p>
+    <ul class="sources">
+      <li>J. Nocedal and S. Wright, <a href="https://doi.org/10.1007/978-0-387-40065-5">Numerical Optimization</a>, 2nd edition, 2006, chapters 13, 14 and 19</li>
+      <li>S. Boyd and L. Vandenberghe, <a href="https://web.stanford.edu/~boyd/cvxbook/">Convex Optimization</a>, 2004, free as a PDF, chapter 11</li>
+      <li>N. Karmarkar, <a href="https://doi.org/10.1007/BF02579150">A new polynomial-time algorithm for linear programming</a>, 1984</li>
+      <li>M. Wright, <a href="https://doi.org/10.1090/S0273-0979-04-01040-7">The interior-point revolution in optimization</a>, 2004, the history, free to read</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

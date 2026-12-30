@@ -6,12 +6,11 @@
 
 use crate::chol::{CholError, Cholesky};
 use crate::cpu;
+use crate::events::{debug, info};
 use crate::genetic::normal::sample_standard_normal;
 use crate::matrix::Matrix;
+use crate::monte_carlo::XorShift64;
 use crate::types::Storage;
-use rand::SeedableRng;
-use rand::rngs::StdRng;
-use tracing::{debug, info};
 
 /// Result of a CMA-ES run: best solution and its fitness.
 #[derive(Clone, Debug)]
@@ -96,7 +95,7 @@ pub struct CmaEs {
     /// E[||N(0,I)||] approximation for step-size update.
     chi_n: f64,
     max_generations: u32,
-    rng: rand::rngs::StdRng,
+    rng: XorShift64,
 }
 
 impl CmaEs {
@@ -146,11 +145,7 @@ impl CmaEs {
         let p_sigma = vec![0.0; n];
         let p_c = vec![0.0; n];
 
-        let rng = if let Some(seed) = b.seed {
-            StdRng::seed_from_u64(seed)
-        } else {
-            StdRng::from_rng(&mut rand::rng())
-        };
+        let rng = b.seed.map_or_else(XorShift64::unseeded, XorShift64::new);
 
         Self {
             n,
@@ -381,11 +376,7 @@ where
 {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        (0..candidates.len())
-            .into_par_iter()
-            .map(|i| (i, objective(&candidates[i])))
-            .collect()
+        crate::cpu::threads::map(candidates.iter().enumerate(), |(i, c)| (i, objective(c)))
     }
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
     {

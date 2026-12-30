@@ -1,178 +1,78 @@
-// Side-by-side comparison of Steepest Descent, CG, Jacobi PCG, and Conjugate Residual.
+// Four ways to solve the same equations. On a pass, three of them look for a bottom that is not there.
 
 import { View, colors } from "../view.js";
+import { Plot } from "../plot.js";
 import { caption, choice, controls, h, legend, readouts, stage } from "../ui.js";
 
-const SYSTEMS = [
-  ["spd-stretched", "SPD stretched (kappa=150)"],
-  ["saddle-indefinite", "Saddle-point (indefinite)"],
-  ["poisson-1d", "1D Poisson grid"],
+const SYSTEMS = [["saddle-indefinite", "A pass"], ["spd-stretched", "A stretched bowl"], ["poisson-1d", "A chain"]];
+/** In the order of the report. */
+const METHODS = [
+  ["sd", "Always straight downhill", "s2"],
+  ["cg", "Conjugate gradient", "s1"],
+  ["pcg", "The same, with each unknown scaled", "muted"],
+  ["cr", "Conjugate residual", "s3"],
 ];
+const STEPS = 60;
+/** The chart shows errors as powers of ten. */
+const [LEAST, MOST] = [-8, 2];
+const POWERS = { "-8": "10⁻⁸", "-6": "10⁻⁶", "-4": "10⁻⁴", "-2": "0.01", 0: "1", 2: "100" };
 
-const TRACE_COLORS = {
-  "Steepest Descent": "#94a3b8",
-  "Conjugate Gradient": "#ef4444",
-  "Jacobi PCG": "#0d9488",
-  "Conjugate Residual": "#2563eb",
+const TEXTS = {
+  "saddle-indefinite": "The ground goes up in some directions and down in others. Conjugate gradient soon meets a line without a lowest point and gives up. Straight downhill gets farther and farther away. Only the green one arrives.",
+  "spd-stretched": "Here each unknown has its own curvature and nothing else. Scaling makes this bowl round, and one step is enough.",
+  "poisson-1d": "Each unknown only pulls on its two neighbors. All curvatures are scaled in the same way, so scaling does not help.",
 };
 
 export function mount(root, { linearSolversCompareJson }) {
-  const kind = choice(root, "Matrix system", SYSTEMS, "saddle-indefinite", () => update());
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
-
-  const canvas = stage(
-    left,
-    "Log-scale residual curves comparing Steepest Descent, Conjugate Gradient, Jacobi PCG, and Conjugate Residual.",
-    "wide",
-  );
-  legend(left, [
-    ["muted", "Steepest Descent"],
-    ["bad", "Conjugate Gradient"],
-    ["s3", "Jacobi PCG"],
-    ["s1", "Conjugate Residual"],
-  ]);
-
-  const say = caption(right);
-  const stats = readouts(right, {
-    sd: "SD iters",
-    cg: "CG status",
-    pcg: "Jacobi PCG",
-    cr: "Conjugate Residual",
+  const kind = choice(root, "Equations", SYSTEMS, "saddle-indefinite", () => update());
+  const view = new View(stage(root, "How wrong the equations still are after each step, for four methods"), { flat: true });
+  legend(root, METHODS.map(([, name, color]) => [color, name]));
+  const say = caption(root);
+  const row = controls(root);
+  const size = row.slider("Unknowns", { min: 6, max: 40, step: 2, value: 16 }, () => update());
+  row.button("Download the numbers", () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+    h("a", { href: url, download: `linear-solvers-${kind.value}.json` }).click();
+    URL.revokeObjectURL(url);
   });
-  const bar = controls(right);
-  const size = bar.slider("Matrix size n", { min: 6, max: 40, step: 2, value: 16 }, () => update());
-  const maxIter = bar.slider("Max iterations", { min: 10, max: 60, step: 5, value: 35 }, () => update());
-  const exportBtn = bar.button("Export JSON", () => exportReport());
-  exportBtn.setAttribute("aria-label", "Export linear solver comparison JSON");
-
-  const view = new View(canvas, { flat: true });
+  const out = readouts(root, Object.fromEntries(METHODS.map(([id, name]) => [id, name])));
   let report = null;
 
-  function fmt(trace) {
-    const last = trace.residuals[trace.residuals.length - 1];
-    if (trace.diverged) return `diverged (${trace.iters})`;
-    return `${trace.iters} it (${last.toExponential(1)})`;
-  }
-
-  function exportReport() {
-    if (!report) return;
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = h("a", { href: url, download: `linear-solvers-${report.kind}.json` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+  function result({ diverged, iters, residuals }) {
+    if (diverged) return iters ? `gave up after ${iters}` : "gave up at once";
+    if (residuals.at(-1) > 1) return "runs away";
+    return residuals.at(-1) < 1e-8 ? `${iters} ${iters === 1 ? "step" : "steps"}` : `more than ${STEPS} steps`;
   }
 
   function update() {
-    report = JSON.parse(linearSolversCompareJson(kind.value, size.value, maxIter.value));
-    const [sd, cg, pcg, cr] = report.traces;
-    stats.set({ sd: fmt(sd), cg: fmt(cg), pcg: fmt(pcg), cr: fmt(cr) });
-    if (kind.value === "saddle-indefinite") {
-      say("On an indefinite saddle-point KKT system, CG hits negative curvature and aborts. Conjugate Residual minimizes ||b - Ax||_2 monotonically and solves it.");
-    } else if (kind.value === "spd-stretched") {
-      say("Jacobi scaling turns a stretched diagonal bowl into a sphere so PCG converges in 1 iteration.");
-    } else {
-      say("On the 1D Poisson operator, CG and CR track close together while Steepest Descent stalls on low-frequency modes.");
-    }
-    draw();
+    report = JSON.parse(linearSolversCompareJson(kind.value, size.value, STEPS));
+    out.set(Object.fromEntries(METHODS.map(([id], k) => [id, result(report.traces[k])])));
+    say(TEXTS[kind.value]);
+    view.dirty = true;
   }
 
   function draw() {
-    if (!report) return;
-    view.dirty = false;
-    const c = view.context;
-    const w = view.width;
-    const ht = view.height;
     view.clear();
-
-    const padL = 56, padR = 20, padT = 22, padB = 34;
-    const pw = w - padL - padR;
-    const ph = ht - padT - padB;
-    const minLog = -9;
-    const maxLog = 2;
-    const maxK = Math.max(1, maxIter.value);
-
-    const xOf = (k) => padL + (k / maxK) * pw;
-    const yOf = (r) => {
-      const lg = Math.max(minLog, Math.min(maxLog, Math.log10(Math.max(r, 1e-12))));
-      return padT + ((maxLog - lg) / (maxLog - minLog)) * ph;
-    };
-
-    // Grid lines.
-    c.strokeStyle = colors.line;
-    c.lineWidth = 0.8;
-    c.font = "11px system-ui, sans-serif";
-    c.fillStyle = colors["ink-2"];
-    c.textAlign = "right";
-    for (let e = -8; e <= 2; e += 2) {
-      const y = yOf(10 ** e);
-      c.beginPath();
-      c.moveTo(padL, y);
-      c.lineTo(w - padR, y);
-      c.stroke();
-      c.fillText(`1e${e}`, padL - 6, y + 4);
-    }
-
-    c.textAlign = "center";
-    const step = maxK <= 20 ? 5 : 10;
-    for (let k = 0; k <= maxK; k += step) {
-      const x = xOf(k);
-      c.beginPath();
-      c.moveTo(x, padT);
-      c.lineTo(x, ht - padB);
-      c.stroke();
-      c.fillText(String(k), x, ht - padB + 15);
-    }
-    c.fillText("Iteration k", padL + pw * 0.5, ht - 6);
-
-    // Axes frame.
-    c.strokeStyle = colors.ink;
-    c.lineWidth = 1.2;
-    c.strokeRect(padL, padT, pw, ph);
-
-    // Traces.
-    let abortIdx = 0;
-    report.traces.forEach((trace) => {
-      const col = TRACE_COLORS[trace.name] || colors.ink;
-      c.strokeStyle = col;
-      c.lineWidth = trace.name === "Conjugate Residual" ? 2.8 : 2.1;
-      if (trace.name === "Steepest Descent") c.setLineDash([5, 4]);
-      else c.setLineDash([]);
-      c.beginPath();
-      trace.residuals.forEach((r, k) => {
-        const x = xOf(k);
-        const y = yOf(r);
-        if (k === 0) c.moveTo(x, y);
-        else c.lineTo(x, y);
-      });
-      c.stroke();
-      c.setLineDash([]);
-
-      if (trace.diverged && trace.residuals.length > 0) {
-        const lk = trace.residuals.length - 1;
-        const x = xOf(lk);
-        const y = yOf(trace.residuals[lk]);
-        const shortName = trace.name === "Conjugate Gradient" ? "CG" : trace.name === "Jacobi PCG" ? "PCG" : "SD";
-        const labelY = Math.max(padT + 14, y - 10 - abortIdx * 14);
-        abortIdx += 1;
-        c.fillStyle = col;
-        c.beginPath();
-        c.arc(x, y, 4.5, 0, Math.PI * 2);
-        c.fill();
-        c.font = "600 10.5px system-ui, sans-serif";
-        c.textAlign = "left";
-        c.fillText(`${shortName} abort`, Math.min(x + 8, w - padR - 58), labelY);
-      }
+    const longest = Math.max(8, ...report.traces.map(({ residuals }) => residuals.length - 1));
+    const plot = new Plot(view, { x: [0, longest], y: [LEAST, MOST], box: [52, 30, -16, -42] });
+    plot.axes({ x: "Steps", y: "How wrong the equations are, compared to the start", ys: Object.keys(POWERS).map(Number), formatY: (v) => POWERS[v] });
+    report.traces.forEach(({ residuals, diverged }, k) => {
+      const color = colors[METHODS[k][2]];
+      const points = residuals.map((v, i) => [i, Math.max(LEAST, Math.log10(Math.max(v, 1e-30)))]);
+      plot.clip(() => plot.line(points, color, k === 3 ? 3.5 : 2.5));
+      if (points.at(-1)[1] > MOST) return;
+      if (!diverged) return plot.dot(points.at(-1), 4.5, color);
+      const [x, y] = [plot.px(points.at(-1)[0]), plot.py(points.at(-1)[1])];
+      for (const s of [-1, 1]) plot.stroke([[x - 6, y - 6 * s], [x + 6, y + 6 * s]], color, 3);
     });
-    c.textAlign = "left";
   }
 
   update();
-  return { redraw: draw, frame() { if (view.dirty) draw(); } };
+  return {
+    redraw: draw,
+    frame() {
+      if (view.dirty) draw();
+      view.dirty = false;
+    },
+  };
 }

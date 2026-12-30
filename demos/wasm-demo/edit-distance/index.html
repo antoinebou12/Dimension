@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: Edit distance</title>
+  <meta name="description" content="The smallest number of edits from one word to another: watch the table fill cell by cell, follow the way back, and get spelling suggestions.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: Edit distance</h1>
+  <p class="subtitle">How does a spelling checker know which word you meant? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The table</div>
+    <h2><span class="badge">1</span> From one word to another</h2>
+    <p>The <dfn>edit distance</dfn> is the smallest number of edits that turn one word into another. An edit inserts, deletes or replaces one letter. Each cell of the table answers a smaller question: how far is it from the first letters of one word to the first letters of the other? It only needs the three neighbors above and to the left.</p>
+    <p>When the table is full, the last cell has the answer. The way back through the best neighbors shows the edits themselves. Click a cell to see where its number comes from.</p>
+    <div class="demo" data-demo="edit-distance"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> The last edit has three possible kinds</h2>
+    <p>Let <var>D</var>(<var>i</var>, <var>j</var>) be the distance from the first <var>i</var> letters of one word to the first <var>j</var> letters of the other. Nobody knows the last edit yet, but there are only three kinds. So try all three, and the best one wins:</p>
+    <div class="formulas">
+      <div class="formula"><var>D</var>(<var>i</var>, 0) = <var>i</var> &emsp; <var>D</var>(0, <var>j</var>) = <var>j</var></div>
+      <div class="formula"><var>D</var>(<var>i</var>, <var>j</var>) = min( <var>D</var>(<var>i</var> − 1, <var>j</var>) + 1, &ensp; <var>D</var>(<var>i</var>, <var>j</var> − 1) + 1, &ensp; <var>D</var>(<var>i</var> − 1, <var>j</var> − 1) + <var>c</var> )</div>
+    </div>
+    <p>Here <var>c</var> is 0 if both letters are the same, and 1 if not. Each cell is needed up to three times, but it is computed only once. To solve small questions first and to keep their answers is called <dfn>dynamic programming</dfn>.</p>
+    <p>The work is one small step for each cell, so two words of 10 letters need 100 steps. If you only need the number and not the edits, the row above is enough, so the memory stays small.</p>
+    <h3>Spelling suggestions</h3>
+    <p>A spelling checker compares your word with the known words, and suggests those that are only one or two edits away. It can skip all words that are much longer or shorter without a table: each missing letter costs at least one edit.</p>
+    <p>All edits cost the same here. A real keyboard is different: “m” instead of “n” is a common slip, “m” instead of “q” is not. And two swapped letters, as in “brigde”, count as two edits. Better checkers give such mistakes their own price.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::edit_distance</code> with <code>distance</code>, <code>table</code>, <code>edits</code> and <code>suggestions</code></p>
+    <ul class="sources">
+      <li>Wagner and Fischer, <a href="https://doi.org/10.1145/321796.321811">The String-to-String Correction Problem</a>, 1974</li>
+      <li>Jurafsky and Martin, <a href="https://web.stanford.edu/~jurafsky/slp3/">Speech and Language Processing</a>, the part about minimum edit distance</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

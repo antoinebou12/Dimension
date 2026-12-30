@@ -39,7 +39,8 @@ export function lines(flat) {
 }
 
 /** Draws a line through many points at once, which is much faster than one piece after the other. */
-export function strokePath(view, points, color, width, { lift = 0, dash = [] } = {}) {
+export function strokePath(view, points, color, width, { lift = 0, dash = [], cut = false } = {}) {
+  if (view.solid) return view.trail(points.map(([x, y]) => [x, y, 0]), color, width, { lift, dash, cut });
   view.push(lift, (c) => {
     c.beginPath();
     points.forEach(([x, y], i) => {
@@ -56,7 +57,8 @@ export function strokePath(view, points, color, width, { lift = 0, dash = [] } =
 }
 
 /** Draws separate pieces of line, each as x and y of both ends. */
-export function strokePieces(view, pieces, color, width, { lift = 0 } = {}) {
+export function strokePieces(view, all, color, width, { lift = 0 } = {}) {
+  const pieces = view.solid ? all.filter(([x, y]) => view.shape?.covers(x, y) && !view.hides([x, y])) : all;
   view.push(lift, (c) => {
     c.beginPath();
     for (const [x0, y0, x1, y1] of pieces) {

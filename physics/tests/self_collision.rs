@@ -29,36 +29,12 @@ fn letter(self_collision: bool, solver: SoftSolverKind) -> PhysicsWorld {
     world
 }
 
-fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn volume(a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3]) -> f32 {
-    let (u, v, w) = (sub(b, a), sub(c, a), sub(d, a));
-    u[0] * (v[1] * w[2] - v[2] * w[1])
-        + u[1] * (v[2] * w[0] - v[0] * w[2])
-        + u[2] * (v[0] * w[1] - v[1] * w[0])
-}
-
-/// How many vertices of the body are deep inside of its own tetrahedra.
+/// How many vertices of the body are inside of its own tetrahedra.
 fn vertices_inside(world: &PhysicsWorld) -> usize {
     let body = &world.state.soft_bodies[0];
-    let at = |v: usize| world.state.particles[body.global_index(v)].x;
-    let inside = |v: &usize| {
-        let p = at(*v);
-        body.mesh.tets.iter().any(|tet| {
-            let [a, b, c, d] = tet.map(at);
-            let whole = volume(a, b, c, d);
-            let parts = [
-                volume(p, b, c, d),
-                volume(a, p, c, d),
-                volume(a, b, p, d),
-                volume(a, b, c, p),
-            ];
-            !tet.contains(v) && parts.iter().all(|part| part / whole > 0.05)
-        })
-    };
-    (0..body.num_vertices).filter(inside).count()
+    let places = (0..body.num_vertices).map(|v| world.state.particles[body.global_index(v)].x);
+    let places: Vec<_> = places.collect();
+    body.mesh.vertices_inside(&places).len()
 }
 
 #[test]
@@ -149,7 +125,7 @@ fn the_rest_shape_comes_back_from_the_edges() {
             break;
         };
         for i in (0..points.len()).filter(of_part) {
-            let expected = sub(points[i], points[first]);
+            let expected = [0, 1, 2].map(|k| points[i][k] - points[first][k]);
             for (a, b) in found[i].0.into_iter().zip(expected) {
                 assert!((a - b).abs() < 1e-5, "{:?} {expected:?}", found[i]);
             }

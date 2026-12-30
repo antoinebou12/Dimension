@@ -3,8 +3,8 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use crate::events::debug;
 use crate::graph::types::{Graph, Weight};
-use tracing::debug;
 
 /// Result of A*: path from start to goal (if found), and optionally distances/predecessors.
 #[derive(Clone, Debug)]
@@ -20,7 +20,7 @@ pub struct AStarResult {
 
 /// Runs A* from `start` to `goal` with heuristic `h(u, goal)` (must be admissible).
 /// Returns path and distance; if no path, `path` is empty and `dist` is infinity.
-/// With `parallel` feature, uses Rayon for neighbor iteration; otherwise sequential.
+/// With `parallel` feature, shares nodes with very many neighbors between threads; otherwise sequential.
 #[must_use]
 pub fn astar<F>(graph: &Graph, start: usize, goal: usize, h: F) -> AStarResult
 where
@@ -39,7 +39,6 @@ fn astar_parallel<F>(graph: &Graph, start: usize, goal: usize, h: &F) -> AStarRe
 where
     F: Fn(usize, usize) -> Weight,
 {
-    use par_iter::prelude::*;
     let n = graph.num_nodes();
     assert!(start < n && goal < n);
 
@@ -67,7 +66,7 @@ where
         }
         let neighbors: Vec<(usize, Weight)> = graph.neighbors(u).to_vec();
         let candidates: Vec<(usize, Weight)> =
-            neighbors.par_iter().map(|&(v, w)| (v, g_u + w)).collect();
+            crate::cpu::threads::map(&neighbors, |&(v, w)| (v, g_u + w));
         for (v, g_new) in candidates {
             if g_new < g[v] {
                 g[v] = g_new;

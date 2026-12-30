@@ -12,16 +12,12 @@ use crate::ik::{HalleyIk, HessianIk, JacobianIk};
 pub fn solve_batch_jacobian(batch: Vec<(Armature, usize, Vector3f)>) -> Vec<(Armature, f32)> {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        batch
-            .into_par_iter()
-            .map(|(mut arm, ee_idx, target)| {
-                let err = JacobianIk::new(&mut arm, ee_idx, target)
-                    .with_max_iters(30)
-                    .solve();
-                (arm, err)
-            })
-            .collect()
+        mathlib::cpu::threads::map(batch, |(mut arm, ee_idx, target)| {
+            let err = JacobianIk::new(&mut arm, ee_idx, target)
+                .with_max_iters(30)
+                .solve();
+            (arm, err)
+        })
     }
 
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
@@ -44,16 +40,12 @@ pub fn solve_batch_jacobian(batch: Vec<(Armature, usize, Vector3f)>) -> Vec<(Arm
 pub fn solve_batch_hessian(batch: Vec<(Armature, usize, Vector3f)>) -> Vec<(Armature, f32)> {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        batch
-            .into_par_iter()
-            .map(|(mut arm, ee_idx, target)| {
-                let err = HessianIk::new(&mut arm, ee_idx, target)
-                    .with_max_iters(32)
-                    .solve();
-                (arm, err)
-            })
-            .collect()
+        mathlib::cpu::threads::map(batch, |(mut arm, ee_idx, target)| {
+            let err = HessianIk::new(&mut arm, ee_idx, target)
+                .with_max_iters(32)
+                .solve();
+            (arm, err)
+        })
     }
 
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
@@ -76,16 +68,12 @@ pub fn solve_batch_hessian(batch: Vec<(Armature, usize, Vector3f)>) -> Vec<(Arma
 pub fn solve_batch_halley(batch: Vec<(Armature, usize, Matrix4f)>) -> Vec<(Armature, f32)> {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        batch
-            .into_par_iter()
-            .map(|(mut arm, ee_idx, target)| {
-                let err = HalleyIk::new(&mut arm, ee_idx, target)
-                    .with_max_iters(32)
-                    .solve();
-                (arm, err)
-            })
-            .collect()
+        mathlib::cpu::threads::map(batch, |(mut arm, ee_idx, target)| {
+            let err = HalleyIk::new(&mut arm, ee_idx, target)
+                .with_max_iters(32)
+                .solve();
+            (arm, err)
+        })
     }
 
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]

@@ -48,7 +48,7 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | `Svd` | Holds U, V, sigma (vector); `decompose()`, `u()`, `v()`, `sigma()`. Source: `decomposition`. |
 | `SvdEcon` | Economical SVD: U (m×k), V (n×k), sigma (k) with k = min(m, n); `svd_econ(a)`. |
 | `Cholesky` | Cholesky factor L (A = L L^T); `Cholesky::new(a)`, `solve(b)`, `chol(a)`. |
-| `Lu` | LU with pivoting; `Lu::new(a)`, `lu.solve(b)`. |
+| `Lu` | LU with pivoting; `Lu::new(a)`, `lu.solve(b)`. `linear::elimination` returns its steps, tells no answer from many, and has `condition_number`. `linear::chol_steps`, `linear::householder`, `linear::damped` and `decomposition::svd_steps` do the same for the other decompositions. |
 | `solve` | Solve Ax = b for general square A; `solve(a, b)`. |
 | Simplex | Linear programming (standard form): `simplex_solve(c, A, b)` → `SimplexResult` (solution vector, objective, status); `SimplexError`, `SimplexStatus`. |
 | `Schur` | Real Schur A = Q T Q^T; `schur(a)` (API; full impl planned). |
@@ -58,11 +58,11 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | `SparseCube`, `Quadruplet`, `SparseCubeBase` | Sparse 3rd-order tensor in COO format; `from_quadruplets`, `to_dense`, `nnz`. |
 | Clustering | `dbscan`, `kmeans`; `DbscanResult`, `KmeansResult`, `NOISE` (noise label). |
 | Distance | `euclidean`, `squared_euclidean`, `cosine_similarity`, `cosine_distance`, `manhattan`, `minkowski`, `chebyshev`; row variants `*_rows` (e.g. `euclidean_rows`). |
-| Graph (pathfinding) | `Graph`, `Weight`, `dijkstra`, `astar`, `dstar_lite`, `DStarLite`; `DijkstraResult`, `AStarResult`, `DStarLiteResult`. Sequential by default; with `parallel` feature, Dijkstra and A* use par-iter with chili backend for neighbor iteration. Dense adjacency matrix: `Graph::to_adjacency_matrix()` and `Graph::from_adjacency_matrix()` for bidirectional conversion with `Matrix<f64>`. |
+| Graph (pathfinding) | `Graph`, `Weight`, `dijkstra`, `astar`, `dstar_lite`, `DStarLite`; `DijkstraResult`, `AStarResult`, `DStarLiteResult`. Sequential by default; with `parallel` feature, Dijkstra and A* share the neighbors between threads. Dense adjacency matrix: `Graph::to_adjacency_matrix()` and `Graph::from_adjacency_matrix()` for bidirectional conversion with `Matrix<f64>`. |
 | Graph (coloring) | `greedy_vertex_coloring`, `dsatur_coloring`, `is_bipartite`; treats graph as undirected. |
 | Graph (tree) | `tree::bfs`, `tree::dfs_preorder`, `tree::dfs_postorder`, `tree::dfs_preorder_forest`, `tree::dfs_postorder_forest`, `BfsResult`; `Tree<T>`, `Node<T>`; BFS/DFS with undirected semantics. `Tree::from_bfs_spanning_tree` builds a tree from a graph. |
 | Graph (matrix) | `graph::matrix`: adjacency/Laplacian as sparse matrices. `adjacency_triplets`, `adjacency_crs`, `adjacency_ccs`, `laplacian_triplets`, `laplacian_crs` for [`Graph`]; `tree_adjacency_triplets`, `tree_adjacency_crs` for [`Tree`]. Built CRS/CCS work with existing wgpu SpMV and SIMD when features are enabled. Visualization (data only): use `edges_vec()`, `num_nodes()`, and adjacency triplets for edge list and matrix export. |
-| Camera/projection (cg) | `look_at_lh`, `look_at_rh`, `new_perspective`, `new_orthographic`, `model_view_projection`, `transform_point`, `Perspective3`, etc. |
+| Camera/projection (cg) | `look_at_lh`, `look_at_rh`, `new_perspective`, `new_orthographic`, `model_view_projection`, `transform_point`, `Perspective3`, etc. `frustum` clips polygons to the view, maps between the world and the cube of the projection, and turns a perspective smoothly into an orthographic view (`between_lenses`). |
 | `Quat4f` | Quaternion (4D); `from_euler_angles`, `to_euler_angles`, `from_rotation_matrix3`; see `mathlib::quaternion`. |
 | `DualQuat4f` | Dual quaternion for rigid transforms (rotation + translation). Eight f32 components (real + dual quaternion). Build with `from_rotation_and_translation`, `from_matrix4`; compose with `*`; `transform_point`, `to_matrix4`, `batch_transform_points` (parallel when feature enabled). WASM: `WasmDualQuat`. See `mathlib::dual_quaternion`. |
 | easing | `linear`, `lerp`, `ease_in_sine`, `ease_out_cubic`, `ease_in_out_cubic`, etc., `hermite`, `bspline`; `Quat4f::slerp` for spherical interpolation. Parameter `t` in [0, 1]. |
@@ -217,7 +217,7 @@ dl.update_edge(0, 1, 10.0);
 assert_eq!(dl.replan().path, [0, 2]);
 ```
 
-With the `parallel` feature, `dijkstra` and `astar` use Rayon for neighbor iteration.
+With the `parallel` feature, `dijkstra` and `astar` share the neighbors between threads.
 
 ### PSO (see `mathlib::pso`)
 
@@ -311,23 +311,23 @@ let spectrum = fft_forward_real(&windowed)?;
 # Ok::<(), mathlib::TransformsError>(())
 ```
 
+To compress or denoise, transform, drop the small numbers with `keep_largest` or `drop_small_details`, and transform back. `noise_limit` guesses the limit from the finest wavelet details. `fft_trace`, `fourier_arrows`, `winding` and `haar_steps` show the transforms step by step.
+
 All transforms are pure Rust with no external dependencies. Compatible with wasm32. Convolution uses parallel iteration when the `parallel` feature is enabled (native only).
 
 ## Logging
 
-The library uses the [`tracing`] facade: it emits events (`debug!`, `info!`, `warn!`) but **does not** initialize a global subscriber. Your application should set up a subscriber, for example:
+The library prints nothing by itself. A program that wants to follow along sets a listener:
 
 ```rust
-tracing_subscriber::fmt()
-    .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-    .init();
+mathlib::events::listen(|event| eprintln!("{event}"));
 ```
 
-Then set `RUST_LOG` (e.g. `RUST_LOG=info,mathlib=debug`) to control verbosity. For file rotation or non-blocking output, use `tracing-appender` on the application side. For WASM, use a wasm-compatible tracing layer if you want logs in the browser.
+See `mathlib::events` for the levels.
 
 ## Features and WASM
 
-- **Native:** Use `parallel`, `simd`, or `full` (parallel + simd) for faster CPU backends. The `parallel` feature uses par-iter with chili backend (heartbeat scheduling) and is not available on target `wasm32`.
+- **Native:** Use `parallel`, `simd`, or `full` (parallel + simd) for faster CPU backends. The `parallel` feature uses `mathlib::cpu::threads` and is not available on target `wasm32`.
 - **Wasm:** Build with `--features wasm` or `--features "wasm simd"` only. Combining `wasm` with `parallel` will fail at build time (build script error). The `wasm` module is split into submodules (`matrix`, `vector`, `decomposition`, `camera`, `clustering`, `distance`, `svm`, `simplex`, `graph`, `argmin`, `noise`, `transforms`); see `mathlib::wasm`. Exports include: matrices/vectors, SVD, PCA, Cholesky, LU, camera, K-means, DBSCAN, distance, SVM, simplex, graph (Dijkstra, A*, D* Lite, coloring, BFS/DFS), PSO (`psoMinimize` with JS cost callback), line search (`lineSearchBacktracking`), noise (`wave2d`, `wave2dParams`, `perlin2d`, `fbm2dPerlin`), and transforms (FFT, DCT, wavelets, convolution, windows). Optional **GPU** (`--features "wasm gpu"`): WebGPU init for f32 matmul, matvec, dot, norm, add, sub, scale, mul, axpy, abs, sqrt, div, sparse SpMV; exposes `initGpuAsync` and `gpuAvailable` in the demo. See `examples/gpu/gpu_large_matrix.rs`. From repo root: `just build-wasm`, `just check-wasm`, `just test-wasm`, `just build-wasm-simd`. See [docs/wasm.md](wasm.md) and [AGENTS.md](../AGENTS.md) for the full feature table.
 
 ### WASM and browser demo

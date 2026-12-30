@@ -275,6 +275,56 @@ impl TetMesh {
             .collect()
     }
 
+    /// The vertices that are inside of a tetrahedron that they do not belong to, sorted. `positions`
+    /// is where all vertices are now.
+    ///
+    /// A body without them does not go through itself. A vertex counts from a depth of 2 % of the
+    /// tetrahedron on, so that touching is not enough.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use physics::tet::TetMesh;
+    /// let corners = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    /// let shifted = |by: f32| corners.map(|p: [f32; 3]| p.map(|c| c + by));
+    /// // The first corner of the second one is in the middle of the first one.
+    /// let points = [corners, shifted(0.2)].concat();
+    /// let mesh = TetMesh::from_vertices_and_tets(&points, vec![[0, 1, 2, 3], [4, 5, 6, 7]]);
+    /// assert_eq!(mesh.vertices_inside(&points), [4]);
+    /// assert!(mesh.vertices_inside(&[corners, shifted(2.0)].concat()).is_empty());
+    /// ```
+    #[must_use]
+    pub fn vertices_inside(&self, positions: &[[f32; 3]]) -> Vec<usize> {
+        const DEPTH: f32 = 0.02;
+        let volume = |[a, b, c, d]: [[f32; 3]; 4]| mat3_det(&edges_to_mat3(&a, &b, &c, &d));
+        // The box around each tetrahedron sorts out most of them.
+        let solids = self.tets.iter().map(|tet| {
+            let c = tet.map(|v| positions[v]);
+            let edge = |k: usize, pick: fn(f32, f32) -> f32| c.iter().map(|p| p[k]).reduce(pick);
+            let low = [0, 1, 2].map(|k| edge(k, f32::min).unwrap_or(0.0));
+            let high = [0, 1, 2].map(|k| edge(k, f32::max).unwrap_or(0.0));
+            (tet, c, low, high, volume(c))
+        });
+        let solids: Vec<_> = solids.collect();
+        let mut vertices = self.tets.concat();
+        vertices.sort_unstable();
+        vertices.dedup();
+        vertices.retain(|v| {
+            let p = positions[*v];
+            solids.iter().any(|(tet, c, low, high, whole)| {
+                (0..3).all(|k| (low[k]..high[k]).contains(&p[k]))
+                    && !tet.contains(v)
+                    // The four parts that a point cuts a tetrahedron into all have the same sign.
+                    && (0..4).all(|k| {
+                        let mut part = *c;
+                        part[k] = p;
+                        volume(part) / whole > DEPTH
+                    })
+            })
+        });
+        vertices
+    }
+
     /// Number of tetrahedra.
     #[must_use]
     pub fn num_tets(&self) -> usize {

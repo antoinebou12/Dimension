@@ -38,7 +38,7 @@ impl Aabb {
     pub fn union(&self, other: &Aabb) -> Aabb {
         #[cfg(feature = "simd")]
         {
-            use wide::f32x4;
+            use mathlib::cpu::x4::f32x4;
             let min_a = f32x4::from([self.min[0], self.min[1], self.min[2], 0.0]);
             let min_b = f32x4::from([other.min[0], other.min[1], other.min[2], 0.0]);
             let max_a = f32x4::from([self.max[0], self.max[1], self.max[2], 0.0]);
@@ -177,7 +177,7 @@ pub fn ray_aabb(origin: &[f32; 3], dir: &[f32; 3], aabb: &Aabb) -> Option<f32> {
         if dir[0].abs() < EPS || dir[1].abs() < EPS || dir[2].abs() < EPS {
             return ray_aabb_scalar(origin, dir, aabb);
         }
-        use wide::f32x4;
+        use mathlib::cpu::x4::f32x4;
         let o = f32x4::from([origin[0], origin[1], origin[2], 0.0]);
         let bmin = f32x4::from([aabb.min[0], aabb.min[1], aabb.min[2], 0.0]);
         let bmax = f32x4::from([aabb.max[0], aabb.max[1], aabb.max[2], 0.0]);

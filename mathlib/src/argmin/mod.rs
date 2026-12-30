@@ -5,6 +5,7 @@
 pub mod conjugate_gradient;
 pub mod gauss_newton;
 pub mod gradient_descent;
+pub mod landscape;
 pub mod lbfgsb;
 pub mod levenberg_marquardt;
 pub mod linesearch;
@@ -18,10 +19,12 @@ pub use gauss_newton::{GaussNewtonOptions, GaussNewtonResult, gauss_newton};
 pub use gradient_descent::{
     GradientDescentOptions, GradientDescentResult, LineSearchVariant, gradient_descent,
 };
-pub use lbfgsb::{LbfgsbOptions, LbfgsbResult, lbfgsb};
+pub use landscape::Landscape;
+pub use lbfgsb::{LbfgsbOptions, LbfgsbResult, LbfgsbStep, lbfgsb, lbfgsb_steps};
 pub use levenberg_marquardt::{
-    LevenbergMarquardtOptions, LevenbergMarquardtResult, levenberg_marquardt,
+    LevenbergMarquardtOptions, LevenbergMarquardtResult, LevenbergMarquardtTry,
+    levenberg_marquardt, levenberg_marquardt_steps,
 };
 pub use linesearch::{LineSearchOptions, armijo, backtracking, wolfe};
 pub use muon::muon_step;
-pub use pso::{PsoOptions, PsoResult, pso, pso_sequential};
+pub use pso::{Particle, PsoOptions, PsoResult, Swarm, pso, pso_sequential};

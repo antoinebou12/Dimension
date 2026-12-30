@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Sudoku</title>
+  <meta name="description" content="A program solves Sudoku by trying a digit and taking it back: watch every step, tell forced digits from guesses, and see why the order of the cells matters so much.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Sudoku</h1>
+  <p class="subtitle">How does a computer solve a puzzle without any clever tricks? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try and take back</div>
+    <h2><span class="badge">1</span> Write a digit, go on, and regret it later</h2>
+    <p>Every row, column and block needs the digits from 1 to 9 once. The program takes an empty cell, writes a digit that fits, and goes on with the next one. When nothing fits into a cell, one of the earlier guesses was wrong. So it goes back to the last guess and tries another digit there. This is called <dfn>backtracking</dfn>.</p>
+    <p>Blue digits were the only ones that fit, so they are as good as the guesses before them. Orange digits are guesses. Compare the two ways to choose the next cell: “row by row” guesses all the time, and the other one hardly ever does.</p>
+    <div class="demo" data-demo="sudoku"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> The most difficult cell first</h2>
+    <pre>solve(grid):
+  if no cell is empty: done
+  choose an empty cell
+  for each digit that fits into it
+    write the digit
+    if solve(grid): done
+    take the digit back
+  return “no solution this way”</pre>
+    <p>This always finds the solution, if there is one. But how long does it take? Each guess with three possible digits makes three ways, and each of them splits again. The whole art is to have few guesses.</p>
+    <p>The best cell is the one with the <b>fewest digits that fit</b>. If only one fits, it is no guess at all. If two fit, the first guess is right in about half of the cases. And if none fits, the program knows at once that it has to go back. The same idea helps in many other problems: when you make a plan for a school, start with the teacher who has the least time.</p>
+    <p>Try the trap: its first row is empty, and in the solution it begins with 9, 8, 7. “Row by row” starts with 1 and has to go through nearly everything that is wrong before it gets there.</p>
+    <h3>Could it be smarter?</h3>
+    <p>Yes. A digit may fit into several places by the numbers, but into only one cell of its row. People look for this first, and this program does not. Better solvers use such rules after each digit and need even fewer guesses. The question also does not depend on squares and digits: a set of cells, what may be in them, and what is forbidden together. This is a <dfn>constraint satisfaction problem</dfn>, and time tables and map colors are others. The <a href="../wave-collapse/">wave function collapse</a> also takes the cell with the fewest choices first, to draw maps.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::sudoku</code> with <code>search</code>, <code>possible_digits</code> and <code>conflict</code>. <code>Order</code> chooses the next cell. The page gives up after 400,000 digits.</p>
+    <ul class="sources">
+      <li>P. Norvig, <a href="https://norvig.com/sudoku.html">Solving Every Sudoku Puzzle</a>, with the additional rule for rows, columns and blocks</li>
+      <li>S. Russell and P. Norvig, <a href="https://aima.cs.berkeley.edu/">Artificial Intelligence: A Modern Approach</a>, the chapter about constraint satisfaction problems</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

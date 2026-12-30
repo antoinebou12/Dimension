@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dimension: This page has moved</title>
-  <!-- The algorithm pages were in the folder learn/ until December 2026. The build puts a copy of
-       this file at each old address. What follows after a # or ? in the address stays as it is. -->
+  <!-- The algorithm pages were in the folder learn/ until December 2026, and one page became three.
+       The build puts a copy of this file at each old address. What follows after a # or ? in the
+       address stays as it is. -->
   <script>
-    if (window.location.pathname.includes('/learn/')) {
-      window.location.pathname = window.location.pathname.replace('/learn/', '/demos/');
-    }
+    const moved = window.location.pathname.replace('/learn/', '/demos/').replace('/demos/text-tools/', '/demos/edit-distance/');
+    if (moved !== window.location.pathname) window.location.pathname = moved;
   </script>
 </head>
 <body>

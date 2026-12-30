@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Resin slicer (MSLA)</title>
+  <meta name="description" content="How a 3D model becomes pictures of light for a resin printer: fill the outline row by row, smooth the edges, and find islands, sealed resin and the pull on each layer.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    .print > div { min-width: 0; }
+    @media (max-width: 52rem) { .slicer .stage, .print .stage:not(.tall) { height: 17rem; } }
+  </style>
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Resin slicer</h1>
+  <p class="subtitle">How does a 3D model turn into pictures of light? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One layer</div>
+    <h2><span class="badge">1</span> From triangles to a picture</h2>
+    <p>A resin printer has a shallow <dfn>vat</dfn> of liquid resin. Its bottom is a clear film, and below that is a screen. Where the screen is bright, the resin gets hard and sticks to the part, which hangs upside down from a plate. The slicer has to make one picture for each layer, and it has to find the places where the print would fail. Follow one layer through all the steps.</p>
+    <div class="demo" data-demo="resin-slicing"></div>
+    <p>A filament printer starts with the same cut, but then it draws each line with a nozzle, one after the other. See the <a href="../slicing/">filament slicer</a>.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">All layers</div>
+    <h2><span class="badge">2</span> Pull the part out of the vat</h2>
+    <p>Light, up, down, and again. The chart shows how much area holds on to the film in each layer. Peaks are risky: the layer can tear off. Turn the part over and look for an angle with a low peak and few islands.</p>
+    <div class="demo" data-demo="resin-print"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Time</div>
+    <h2><span class="badge">3</span> One part or ten</h2>
+    <p>A layer takes the same time whether it shows a dot or fills the screen. So the time depends only on the height of the part, as long as all parts fit on the plate.</p>
+    <div class="demo" data-demo="resin-time"></div>
+    <p>This compares common settings of small printers: filament layers of 0.2 mm with lines of 0.45 mm, 15 % infill and speeds of 40 to 150 mm/s, and resin layers of 0.05 mm with 2.5 s of light and 6 s to move. Washing the resin off and hardening the part under a lamp are not counted.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> The ideas behind the steps</h2>
+    <div class="formulas explained">
+      <div class="formula">gray = 255 · (area inside / area of the pixel)</div><div>measured with four thin rows per pixel, and the exact covered length in each</div>
+      <div class="formula">hard = gray ≥ 128</div><div>a simple limit: more than about half of the light</div>
+      <div class="formula">held = hard area + sealed area</div><div>what the film holds on to when the plate goes up; the pull grows with it</div>
+      <div class="formula">time = layers · (light + moving)</div><div>with longer light for the first layers, which have to stick to the plate</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Fill a row</h3>
+        <p>Nothing changes between two crossings of a row with the outline. So it is enough to sort the crossings and to decide for each gap once. The simple rule counts every other gap as inside. The winding number also gets bodies right that overlap.</p>
+      </div>
+      <div>
+        <h3>Islands</h3>
+        <p>Pixels that touch along a side belong to one piece. A piece that lies on no hard pixel of the layer before is an <dfn>island</dfn>. It would stay on the film, and so would everything that grows on it.</p>
+      </div>
+      <div>
+        <h3>Sealed resin</h3>
+        <p>Liquid pieces are put into groups, across all layers so far. Pieces that touch share a group, and the open vat is one group too. A new layer only joins groups, so a <dfn>union-find</dfn> keeps track of them. What is not in the group of the vat is sealed.</p>
+      </div>
+    </div>
+    <h3>What is left out</h3>
+    <p>Large overhangs that are no islands still bend, light goes a little deeper than one layer, and resin shrinks when it gets hard. The pull also depends on the film, on the speed and on how thick the resin is, so this page gives an area and no force. The pixels and layers here are large so that you can see them. Real screens have pixels of about 0.02 to 0.05 mm.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::shapes::slicing</code> cuts and joins, as for filament, and <code>slicing::resin</code> makes the pictures (<code>row</code>, <code>light</code>) and looks for trouble (<code>inspect</code>, <code>slice</code>).</p>
+    <ul class="sources">
+      <li>Y. Pan, H. He, J. Xu and A. Feinerman, <a href="https://doi.org/10.1108/RPJ-12-2015-0188">Study of separation force in constrained surface projection stereolithography</a>, Rapid Prototyping Journal 23, 2017: the pull, measured</li>
+      <li>Prusa Research, <a href="https://help.prusa3d.com/article/print-detached-from-supports-sl1-sl1s_1791">Print detached from supports</a>: what sealed resin does in a real printer</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../slicing/">← Filament slicer</a>
+    <a href="../marching-cubes/">Marching cubes →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

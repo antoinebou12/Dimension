@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Networks: Distributed hash table</title>
+  <meta name="description" content="How Kademlia finds one peer among thousands in a few steps without a server: ids, the XOR distance, buckets, and a search that halves the network in each step.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    mark.same { color: inherit; background: color-mix(in srgb, var(--s3) 30%, transparent); padding: 0; }
+    .rows .mono { white-space: nowrap; }
+    .rows .target td { border-bottom: 1px solid var(--border); }
+    .rows [aria-current] td:first-child { box-shadow: inset 3px 0 var(--s2); }
+    .rows td:first-child, .rows th:first-child { padding-left: 0.5rem; }
+  </style>
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Networks: Distributed hash table</h1>
+  <p class="subtitle">How do you find one of a million computers without a list? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Ids</div>
+    <h2><span class="badge">1</span> A distance that has nothing to do with places</h2>
+    <p>Who has the file? A server could keep a list, but then everything depends on this server. A <dfn>distributed hash table</dfn>, or DHT, cuts the list into pieces and gives every peer a few of them. The question is then how to find the right peer. This page shows <dfn>Kademlia</dfn>, the method that BitTorrent uses.</p>
+    <p>Every peer picks a random number, its <dfn>id</dfn>. The distance of two ids is their <dfn>exclusive or</dfn>, or XOR: write both in binary, and put a 1 where they differ. Read the result as a number. The first bit counts most, so two ids are close if they start with the same bits.</p>
+    <p>All ids together form a tree, where each bit says left or right. Click the leaves and watch the distance. Everything in the other half is farther away than anything in your own half.</p>
+    <div class="demo" data-demo="dht-distance"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Search</div>
+    <h2><span class="badge">2</span> Ask somebody who is closer</h2>
+    <p>No peer knows all others. But each one knows a few from every part of the tree: from the other half, from the other quarter, and so on. The peers that it knows from one such part are called a <dfn>bucket</dfn>. Here a bucket has room for 3 peers.</p>
+    <p>That is enough to find everybody. The searching peer asks the closest one that it knows. This one lives in the same part of the tree as the target, so it knows that part better, and names peers that are closer still. With each round, at least one more bit is right, and the shaded part has about half of the peers or fewer.</p>
+    <div class="demo" data-demo="dht-lookup"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Names and values</div>
+    <h2><span class="badge">3</span> Several copies, because peers leave</h2>
+    <p>Where does the information about “song.mp3” go? Everybody computes the same <a href="../sha256/">hash</a> of the name and takes it as an id, the <dfn>key</dfn>. The peers whose ids are closest to the key keep the value. To find it, compute the key and search for it, as above.</p>
+    <p>Peers leave without a word, so several of them keep a copy. Let some leave, search for a name, and see when it is lost. “Copy again” is what real peers do every hour.</p>
+    <div class="demo" data-demo="dht-store"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Large networks</div>
+    <h2><span class="badge">4</span> Why a few steps are enough</h2>
+    <p>Each step halves the part of the tree where the target can be. How often can you halve 1000 peers until one is left? Ten times. That number is the <dfn>logarithm</dfn> to the base 2. With a million peers, it is twenty. The curves come from real searches in networks that grew peer by peer.</p>
+    <div class="demo" data-demo="dht-size"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> The rules of Kademlia</h2>
+    <div class="formulas explained">
+      <div class="formula"><var>d</var>(<var>a</var>, <var>b</var>) = <var>a</var> ⊕ <var>b</var></div>
+      <div>Distance of two ids. It is the same in both directions, and for each distance there is exactly one id.</div>
+      <div class="formula">2<sup><var>i</var></sup> ≤ <var>d</var>(<var>a</var>, <var>b</var>) &lt; 2<sup><var>i</var>+1</sup></div>
+      <div>All <var>b</var> in bucket <var>i</var> of <var>a</var>. The first different bit is bit <var>i</var>, counted from the end.</div>
+      <div class="formula">steps ≤ about log<sub>2</sub>(<var>n</var>)</div>
+      <div>Each asked peer has at least one more bit in common with the target.</div>
+      <div class="formula"><var>p</var><sup><var>k</var></sup></div>
+      <div>Chance that a value is lost, if each of its <var>k</var> holders leaves with the chance <var>p</var> before the next copy.</div>
+    </div>
+    <pre>search for an id:
+  list = closest k peers I know
+  repeat:
+    ask the closest peers in the
+    list that I have not asked
+    each names the k closest
+    peers that it knows
+    add them to the list
+  until the closest k have answered</pre>
+    <p>The peer that searches does all the work. The others only answer from their own lists.</p>
+    <h3>Why it needs at most about log₂ steps</h3>
+    <p>Say the peer that is asked shares the first 5 bits with the target, but not the sixth. Then the target is in the part of the tree that has the sixth bit the other way round. The asked peer has a bucket for exactly this part. If anybody is there, it knows somebody, and that peer shares at least 6 bits. The ids are random, so each further bit halves the number of peers that are left. After about log₂(<var>n</var>) bits, only one is left, although the ids have many more bits.</p>
+    <p>Mostly it goes faster. Each further bit is right by luck half of the time, so even a single peer in the bucket would bring two bits per step on average. With several peers in it, one can choose the best.</p>
+    <h3>How a peer joins</h3>
+    <p>It needs the address of one peer. Then it searches for its own id. The peers on the way get to know it, and it gets to know its neighbors. A few more searches for random ids fill the other buckets. Peers repeat them every hour for buckets that were not used.</p>
+    <h3>Old friends are better</h3>
+    <p>When a bucket is full and a new peer shows up, the oldest one in it gets a question. If it answers, it stays, and the new one is not written down. That sounds unfair, but peers that have been there for long mostly stay for long. It also keeps somebody from filling all buckets with new peers of their own.</p>
+    <h3>Where it fails</h3>
+    <p>It only finds exact names. One wrong letter gives a completely different key, and nobody can search for a part of a name. A value is gone when all peers with a copy leave before somebody copies it. And nothing here stops a liar: a peer can choose its id on purpose, so that it sits next to a key, or give wrong answers.</p>
+    <h3>What is simpler here</h3>
+    <p>The ids here have 4 or 8 bits so that they fit into the pictures, and 32 in the measurements. Real ones have 160 or 256. Kademlia keeps 20 peers in a bucket and asks 3 at the same time. Real peers also throw values away after a day if nobody stores them again. The picture of the search stops when the closest peer is found, while a real search also asks the next ones, to be sure.</p>
+    <p>The value is mostly not the file itself, but the addresses of the peers that have it. How those share the pieces is on the page about <a href="../torrent/">BitTorrent</a>. To tell something to everybody instead of finding one thing, peers use <a href="../p2p/">gossip</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::networks::kademlia</code> with <code>distance</code>, <code>RoutingTable</code>, <code>Network::lookup</code>, <code>Network::store</code> and <code>Network::find</code></p>
+    <ul class="sources">
+      <li>Maymounkov and Mazières, <a href="https://doi.org/10.1007/3-540-45748-8_5">Kademlia: A Peer-to-Peer Information System Based on the XOR Metric</a>, 2002, also as a <a href="https://pdos.csail.mit.edu/~petar/papers/maymounkov-kademlia-lncs.pdf">free PDF</a></li>
+      <li>Cai and Devroye, <a href="https://doi.org/10.1007/978-3-642-45030-3_66">A Probabilistic Analysis of Kademlia Networks</a>, 2013, on the number of steps</li>
+      <li>Loewenstern and Norberg, <a href="https://www.bittorrent.org/beps/bep_0005.html">DHT Protocol</a>, the rules that BitTorrent follows</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

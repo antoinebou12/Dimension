@@ -5,5 +5,6 @@ pub mod decimation;
 pub mod delaunay;
 pub mod fast_voxels;
 pub mod predicates;
+pub mod scatter;
 pub mod slicing;
 pub mod subdivision;

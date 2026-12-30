@@ -1,301 +1,232 @@
-//! Bindings of `algorithms::shapes::slicing` for the FDM and resin slicer page.
+//! Bindings of `algorithms::shapes::slicing::filament` for the page about the slicer of a
+//! filament printer, and what the pages of both slicers share.
 
-use algorithms::shapes::slicing::{
-    Contour, FdmConfig, InfillKind, Mesh, PartKind, ResinConfig, build_part, rotate_and_ground,
-    slice_fdm, slice_resin_stack,
+use algorithms::shapes::slicing::filament::{
+    Kind, Layer, Move, Pattern, Program, Settings, program, slice,
 };
-use std::fmt::Write as _;
+use algorithms::shapes::slicing::parts::Part;
+use algorithms::shapes::slicing::regions::{area, crossings, winding};
+use algorithms::shapes::slicing::{Mesh, cut, join};
 use wasm_bindgen::prelude::*;
 
-fn parse_part(name: &str) -> Result<PartKind, String> {
-    match name {
-        "arch" => Ok(PartKind::Arch),
-        "cup" => Ok(PartKind::Cup),
-        "hollow-sphere" | "sphere" => Ok(PartKind::HollowSphere),
-        "bracket" => Ok(PartKind::Bracket),
-        _ => Err(format!("unknown part: {name}")),
-    }
+/// The mesh of a part.
+pub(super) fn part_named(name: &str) -> Result<Mesh, String> {
+    let part = Part::from_name(name).ok_or_else(|| format!("there is no part {name}"))?;
+    Ok(part.mesh())
 }
 
-fn parse_infill(name: &str) -> Result<InfillKind, String> {
-    match name {
-        "rectilinear" => Ok(InfillKind::Rectilinear),
-        "grid" => Ok(InfillKind::Grid),
-        "triangles" => Ok(InfillKind::Triangles),
-        "gyroid" => Ok(InfillKind::Gyroid),
-        _ => Err(format!("unknown infill: {name}")),
-    }
+/// Three corners for each triangle, as x, y and z.
+pub(super) fn corners(mesh: &Mesh) -> Vec<f32> {
+    let points = mesh.triangles.iter().flatten().map(|&i| mesh.points[i]);
+    points.flatten().map(|x| x as f32).collect()
 }
 
-fn write_contours(out: &mut String, contours: &[Contour]) {
-    out.push('[');
-    for (ci, c) in contours.iter().enumerate() {
-        if ci > 0 {
-            out.push(',');
-        }
-        let _ = write!(out, "{{\"hole\":{},\"pts\":[", c.is_hole);
-        for (pi, p) in c.points.iter().enumerate() {
-            if pi > 0 {
-                out.push(',');
-            }
-            let _ = write!(out, "[{:.3},{:.3}]", p[0], p[1]);
-        }
-        out.push_str("]}");
-    }
-    out.push(']');
-}
-
-fn write_segments(out: &mut String, segs: &[[[f64; 2]; 2]]) {
-    out.push('[');
-    for (i, s) in segs.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        let _ = write!(
-            out,
-            "[{:.3},{:.3},{:.3},{:.3}]",
-            s[0][0], s[0][1], s[1][0], s[1][1]
-        );
-    }
-    out.push(']');
-}
-
-fn write_mesh_triangles(out: &mut String, mesh: &Mesh) {
-    out.push('[');
-    for (i, &[a, b, c]) in mesh.triangles.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        let va = mesh.vertices[a];
-        let vb = mesh.vertices[b];
-        let vc = mesh.vertices[c];
-        let _ = write!(
-            out,
-            "[{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2}]",
-            va[0], va[1], va[2], vb[0], vb[1], vb[2], vc[0], vc[1], vc[2]
-        );
-    }
-    out.push(']');
-}
-
-fn json_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            _ => out.push(ch),
-        }
+/// Lines in one list: for each a tag, the number of its points, and then x and y of each point.
+pub(super) fn pack<'a>(lines: impl Iterator<Item = (usize, &'a [[f64; 2]])>) -> Vec<f64> {
+    let mut out = Vec::new();
+    for (tag, points) in lines {
+        out.extend([tag as f64, points.len() as f64]);
+        out.extend(points.iter().flatten());
     }
     out
 }
 
-/// Slices a built-in part for FDM printing and returns a JSON payload with 3D mesh, contours,
-/// walls, clipped infill, overhang warnings, travel moves, stats, and G-code preview.
-///
-/// # Errors
-///
-/// Returns an error if the part or infill pattern name is unknown.
-#[wasm_bindgen(js_name = sliceFdmPreview)]
-#[allow(clippy::too_many_arguments)]
-pub fn slice_fdm_preview(
-    part: &str,
-    tilt_x_deg: f64,
-    tilt_y_deg: f64,
-    layer_frac: f64,
-    wall_count: u32,
-    infill_kind: &str,
-    infill_density: f64,
-    overhang_deg: f64,
-) -> Result<String, String> {
-    let mesh = rotate_and_ground(&build_part(parse_part(part)?), tilt_x_deg, tilt_y_deg);
-    let (lo, hi) = mesh.bounds();
-    let max_z = hi[2].max(1.0);
-    let z = (layer_frac.clamp(0.02, 0.98) * max_z).clamp(0.2, max_z - 0.1);
-    let cfg = FdmConfig {
-        layer_height: 0.4,
-        nozzle_width: 0.65,
-        wall_count: wall_count.clamp(1, 5) as usize,
-        infill_density: infill_density.clamp(0.0, 0.8),
-        infill_kind: parse_infill(infill_kind)?,
-        overhang_angle_deg: overhang_deg.clamp(15.0, 80.0),
-    };
-    let layer = slice_fdm(&mesh, z, &cfg);
-
-    let mut out = String::with_capacity(4096);
-    let _ = write!(
-        out,
-        "{{\"z\":{:.3},\"max_z\":{:.3},\"bounds_min\":[{:.2},{:.2},{:.2}],\"bounds_max\":[{:.2},{:.2},{:.2}],",
-        layer.z, max_z, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]
-    );
-    let _ = write!(
-        out,
-        "\"area\":{:.2},\"extrusion\":{:.2},\"travel\":{:.2},\"overhang\":{:.2},\"wall_rings\":{},",
-        layer.area_mm2,
-        layer.extrusion_mm,
-        layer.travel_mm,
-        layer.overhang_mm,
-        layer.walls.len()
-    );
-    out.push_str("\"outer\":");
-    write_contours(&mut out, &layer.outer_contours);
-    out.push_str(",\"walls\":[");
-    for (wi, ring) in layer.walls.iter().enumerate() {
-        if wi > 0 {
-            out.push(',');
-        }
-        write_contours(&mut out, ring);
-    }
-    out.push_str("],\"infill\":");
-    write_segments(&mut out, &layer.infill_segments);
-    out.push_str(",\"overhangs\":");
-    write_segments(&mut out, &layer.overhang_segments);
-    out.push_str(",\"travels\":");
-    write_segments(&mut out, &layer.travel_segments);
-    out.push_str(",\"gcode\":[");
-    for (gi, line) in layer.gcode_preview.iter().enumerate() {
-        if gi > 0 {
-            out.push(',');
-        }
-        let _ = write!(out, "\"{}\"", json_escape(line));
-    }
-    out.push_str("],\"triangles\":");
-    write_mesh_triangles(&mut out, &mesh);
-    out.push('}');
-    Ok(out)
+/// A part with all of its layers, and the way of the nozzle.
+#[wasm_bindgen]
+pub struct FilamentSlicer {
+    mesh: Mesh,
+    settings: Settings,
+    layers: Vec<Layer>,
+    /// The moves in the order of the nearest line, and in the order in which lines are found.
+    programs: [Program; 2],
 }
 
-/// Result of slicing a part for MSLA/LCD resin printing, with raw pixel masks and JSON stats.
-#[wasm_bindgen]
-pub struct ResinPreview {
-    meta_json: String,
-    exposure: Vec<u8>,
-    prev_exposure: Vec<u8>,
-    island_mask: Vec<u8>,
-    suction_mask: Vec<u8>,
+impl FilamentSlicer {
+    fn layer(&self, number: usize) -> Result<&Layer, String> {
+        let layer = self.layers.get(number);
+        layer.ok_or_else(|| "there is no such layer".to_owned())
+    }
+
+    fn program(&self, nearest: bool) -> &Program {
+        &self.programs[usize::from(!nearest)]
+    }
 }
 
 #[wasm_bindgen]
-impl ResinPreview {
-    /// JSON metadata containing bounds, stats, support points, and per-layer profile.
-    #[wasm_bindgen(getter, js_name = metaJson)]
-    #[must_use]
-    pub fn meta_json(&self) -> String {
-        self.meta_json.clone()
+impl FilamentSlicer {
+    /// `tilt` and `steepest` are in degrees, `pattern` is `lines`, `grid`, `triangles` or `gyroid`.
+    #[wasm_bindgen(constructor)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        part: &str,
+        tilt: f64,
+        walls: usize,
+        pattern: &str,
+        density: f64,
+        steepest: f64,
+        supports: bool,
+    ) -> Result<Self, String> {
+        let pattern = match pattern {
+            "lines" => Pattern::Lines,
+            "grid" => Pattern::Grid,
+            "triangles" => Pattern::Triangles,
+            "gyroid" => Pattern::Gyroid,
+            _ => return Err(format!("there is no pattern {pattern}")),
+        };
+        let mesh = part_named(part)?.tilted(tilt);
+        let settings = Settings {
+            walls: walls.min(8),
+            pattern,
+            density: density.min(0.8),
+            steepest,
+            supports,
+            ..Settings::default()
+        };
+        let layers = slice(&mesh, &settings).map_err(|e| e.to_string())?;
+        let programs = [true, false].map(|nearest| {
+            let settings = Settings {
+                nearest,
+                ..settings
+            };
+            program(&layers, &settings)
+        });
+        Ok(Self {
+            mesh,
+            settings,
+            layers,
+            programs,
+        })
     }
 
-    /// Current layer LCD exposure mask (`grid_size * grid_size` bytes).
+    /// Number of layers.
     #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn exposure(&self) -> Vec<u8> {
-        self.exposure.clone()
+    pub fn count(&self) -> usize {
+        self.layers.len()
     }
 
-    /// Previous layer LCD exposure mask for overlap visualization.
-    #[wasm_bindgen(getter, js_name = prevExposure)]
-    #[must_use]
-    pub fn prev_exposure(&self) -> Vec<u8> {
-        self.prev_exposure.clone()
+    /// Thickness of a layer in millimeters.
+    #[wasm_bindgen(getter)]
+    pub fn thickness(&self) -> f64 {
+        self.settings.layer
     }
 
-    /// Non-zero for pixels belonging to floating islands.
-    #[wasm_bindgen(getter, js_name = islandMask)]
-    #[must_use]
-    pub fn island_mask(&self) -> Vec<u8> {
-        self.island_mask.clone()
+    /// Width of a line of plastic in millimeters.
+    #[wasm_bindgen(getter, js_name = lineWidth)]
+    pub fn line_width(&self) -> f64 {
+        self.settings.width
     }
 
-    /// Non-zero for empty pixels forming sealed suction cups.
-    #[wasm_bindgen(getter, js_name = suctionMask)]
-    #[must_use]
-    pub fn suction_mask(&self) -> Vec<u8> {
-        self.suction_mask.clone()
+    /// Height at which a layer is cut.
+    pub fn height(&self, layer: usize) -> f64 {
+        (layer as f64 + 0.5) * self.settings.layer
     }
-}
 
-/// Slices a built-in part across all resin layers and returns the selected layer plus full profile.
-///
-/// # Errors
-///
-/// Returns an error if the part name is unknown.
-#[wasm_bindgen(js_name = sliceResinPreview)]
-pub fn slice_resin_preview(
-    part: &str,
-    tilt_x_deg: f64,
-    tilt_y_deg: f64,
-    layer_frac: f64,
-    grid_size: u32,
-    anti_alias: bool,
-) -> Result<ResinPreview, String> {
-    let mesh = rotate_and_ground(&build_part(parse_part(part)?), tilt_x_deg, tilt_y_deg);
-    let cfg = ResinConfig {
-        layer_height: 1.0,
-        grid_size: grid_size.clamp(32, 128) as usize,
-        anti_alias,
-    };
-    let stack = slice_resin_stack(&mesh, &cfg);
-    let idx = ((layer_frac.clamp(0.0, 1.0) * (stack.len().saturating_sub(1)) as f64).round()
-        as usize)
-        .min(stack.len().saturating_sub(1));
-    let layer = &stack[idx];
-    let total_islands: usize = stack.iter().map(|l| l.island_count).sum();
-    let total_suction: usize = stack.iter().map(|l| l.suction_cup_count).sum();
-    let peak_area = stack
-        .iter()
-        .map(|l| l.cured_area_mm2)
-        .fold(0.0_f64, f64::max);
+    /// Three corners for each triangle, as x, y and z.
+    pub fn triangles(&self) -> Vec<f32> {
+        corners(&self.mesh)
+    }
 
-    let mut meta = String::with_capacity(2048);
-    let _ = write!(
-        meta,
-        "{{\"z\":{:.2},\"layer_index\":{},\"total_layers\":{},\"grid\":{},\"bounds_min\":[{:.2},{:.2}],\"bounds_max\":[{:.2},{:.2}],",
-        layer.z,
-        layer.layer_index,
-        layer.total_layers,
-        layer.grid_size,
-        layer.bounds_min[0],
-        layer.bounds_min[1],
-        layer.bounds_max[0],
-        layer.bounds_max[1],
-    );
-    let _ = write!(
-        meta,
-        "\"area\":{:.1},\"peel\":{:.1},\"peak_area\":{:.1},\"islands\":{},\"suction\":{},\"total_islands\":{},\"total_suction\":{},",
-        layer.cured_area_mm2,
-        layer.peel_force_proxy,
-        peak_area,
-        layer.island_count,
-        layer.suction_cup_count,
-        total_islands,
-        total_suction
-    );
-    meta.push_str("\"supports\":[");
-    for (si, sp) in layer.support_points.iter().enumerate() {
-        if si > 0 {
-            meta.push(',');
+    /// The cuts of a layer in the order of their loops: number of the triangle, number of the
+    /// loop, 1 if it is closed, and x and y of both ends. The triangle `missing` is left out.
+    pub fn cuts(&self, layer: usize, missing: Option<usize>) -> Vec<f64> {
+        let mut cuts = cut(&self.mesh, self.height(layer));
+        cuts.retain(|cut| Some(cut.triangle) != missing);
+        let mut out = Vec::with_capacity(7 * cuts.len());
+        for (number, chain) in join(&cuts).into_iter().enumerate() {
+            let closed = f64::from(u8::from(chain.closed));
+            for i in chain.lines {
+                out.extend([cuts[i].triangle as f64, number as f64, closed]);
+                out.extend(cuts[i].ends.iter().flatten());
+            }
         }
-        let _ = write!(meta, "[{:.2},{:.2}]", sp[0], sp[1]);
+        out
     }
-    meta.push_str("],\"profile\":[");
-    for (li, l) in stack.iter().enumerate() {
-        if li > 0 {
-            meta.push(',');
-        }
-        let _ = write!(
-            meta,
-            "{{\"z\":{:.1},\"area\":{:.1},\"islands\":{},\"suction\":{}}}",
-            l.z, l.cured_area_mm2, l.island_count, l.suction_cup_count
-        );
-    }
-    meta.push_str("]}");
 
-    Ok(ResinPreview {
-        meta_json: meta,
-        exposure: layer.exposure.clone(),
-        prev_exposure: layer.prev_exposure.clone(),
-        island_mask: layer.island_mask.clone(),
-        suction_mask: layer.suction_mask.clone(),
-    })
+    /// Lines of a layer. Each one is a tag, the number of its points, and then x and y of each.
+    ///
+    /// `what` is `outline`, `solid`, `walls` (the tag counts from outside), `inner`, `infill`,
+    /// `carried`, `overhangs` or `supports`.
+    pub fn lines(&self, layer: usize, what: &str) -> Result<Vec<f64>, String> {
+        let layer = self.layer(layer)?;
+        let loops = match what {
+            "outline" => &layer.outline,
+            "solid" => &layer.solid,
+            "inner" => &layer.inner,
+            "infill" => &layer.infill,
+            "carried" => &layer.carried,
+            "overhangs" => &layer.overhangs,
+            "walls" => {
+                let rings = layer.walls.iter().enumerate();
+                let loops = rings.flat_map(|(i, ring)| ring.iter().map(move |l| (i, &l[..])));
+                return Ok(pack(loops));
+            }
+            "supports" => return Ok(pack(layer.supports.iter().map(|l| (0, &l[..])))),
+            _ => return Err(format!("there are no lines {what}")),
+        };
+        Ok(pack(loops.iter().map(|points| (0, &points[..]))))
+    }
+
+    /// Area of the part in a layer and of its overhangs, in square millimeters.
+    pub fn areas(&self, layer: usize) -> Result<Vec<f64>, String> {
+        let layer = self.layer(layer)?;
+        Ok(vec![area(&layer.solid), area(&layer.overhangs)])
+    }
+
+    /// How many times the outline goes around a place.
+    pub fn winding(&self, layer: usize, x: f64, y: f64) -> Result<i32, String> {
+        Ok(winding(&self.layer(layer)?.outline, [x, y]))
+    }
+
+    /// Where a view from a place to the right meets the outline. For each meeting, x, and 1 if the
+    /// side goes up or −1 if it goes down.
+    pub fn view(&self, layer: usize, x: f64, y: f64) -> Result<Vec<f64>, String> {
+        let mut before = 0;
+        let mut out = Vec::new();
+        for crossing in crossings([x, y], [1.0, 0.0], &self.layer(layer)?.outline) {
+            if crossing.at > 0.0 {
+                out.extend([x + crossing.at, f64::from(before - crossing.winding)]);
+            }
+            before = crossing.winding;
+        }
+        Ok(out)
+    }
+
+    /// All moves of the nozzle: x, y, z, kind, filament in millimeters and seconds. The kind is
+    /// 0 for travel, 1 for supports, 2 for walls and 3 for infill. The nozzle goes on with the
+    /// nearest line, or else with the next one that was found.
+    pub fn moves(&self, nearest: bool) -> Vec<f64> {
+        let numbers = |m: &Move| {
+            let kind = match m.kind {
+                Kind::Travel => 0.0,
+                Kind::Support => 1.0,
+                Kind::Wall => 2.0,
+                Kind::Infill => 3.0,
+            };
+            [m.to[0], m.to[1], m.to[2], kind, m.filament, m.seconds]
+        };
+        self.program(nearest)
+            .moves
+            .iter()
+            .flat_map(numbers)
+            .collect()
+    }
+
+    /// Number of the first move of each layer.
+    pub fn starts(&self, nearest: bool) -> Vec<u32> {
+        self.program(nearest)
+            .starts
+            .iter()
+            .map(|&i| i as u32)
+            .collect()
+    }
+
+    /// A move as a line of G-code. Empty if there is no such move.
+    pub fn line(&self, nearest: bool, number: usize) -> String {
+        let program = self.program(nearest);
+        if number < program.moves.len() {
+            program.line(number)
+        } else {
+            String::new()
+        }
+    }
 }

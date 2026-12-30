@@ -2,97 +2,30 @@
 
 use algorithms::clustering::kmeans::{self, MAX_ROUNDS, Rounds};
 use algorithms::clustering::mixture::{Em, Mixture};
+use algorithms::clustering::samples::{AREA, Sample};
 use algorithms::images::picture::lighthouse;
 use algorithms::statistic::Pcg32;
-use algorithms::statistic::distributions::normal;
-use std::f64::consts::PI;
 use wasm_bindgen::prelude::*;
 
 fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// The corner opposite to (0, 0) of the area that all examples in 2D lie in.
-const AREA: [f64; 2] = [12.0, 8.0];
-
-/// Adds random points of one bell. The arrows `a` and `b` are its two half-axes.
-fn add_bell(
-    points: &mut Vec<f64>,
-    random: &mut Pcg32,
-    count: u32,
-    middle: [f64; 2],
-    [a, b]: [[f64; 2]; 2],
-) {
-    for _ in 0..count {
-        let (u, v) = (normal(random, 0.0, 1.0), normal(random, 0.0, 1.0));
-        for axis in 0..2 {
-            let value = middle[axis] + a[axis] * u + b[axis] * v;
-            points.push(value.clamp(0.1, AREA[axis] - 0.1));
-        }
-    }
-}
-
 /// Example points as x and y, one after the other.
 #[wasm_bindgen(js_name = clusterExample)]
 pub fn cluster_example(name: &str) -> Result<Vec<f64>, String> {
-    let mut random = Pcg32::new(11);
-    let mut points = Vec::new();
-    let mut add = |random: &mut Pcg32, count: u32, middle: [f64; 2], axes: [[f64; 2]; 2]| {
-        add_bell(&mut points, random, count, middle, axes);
-    };
-    let upright = |x: f64, y: f64| [[x, 0.0], [0.0, y]];
-    match name {
-        "groups" => {
-            for middle in [[3.0, 5.6], [8.6, 5.9], [6.4, 2.2]] {
-                add(&mut random, 60, middle, upright(0.85, 0.75));
-            }
-        }
-        "uneven" => {
-            add(&mut random, 150, [4.0, 4.0], upright(1.45, 1.35));
-            add(&mut random, 25, [9.3, 5.7], upright(0.28, 0.28));
-            add(&mut random, 25, [9.3, 2.3], upright(0.28, 0.28));
-        }
-        "moons" => {
-            for i in 0..180 {
-                let angle = PI * random.unit();
-                let place = match i % 2 {
-                    0 => [4.5 + 2.9 * angle.cos(), 3.4 + 2.9 * angle.sin()],
-                    _ => [7.4 - 2.9 * angle.cos(), 4.6 - 2.9 * angle.sin()],
-                };
-                add(&mut random, 1, place, upright(0.17, 0.17));
-            }
-        }
-        "none" => {
-            for _ in 0..200 {
-                let place = [0.4 + 11.2 * random.unit(), 0.4 + 7.2 * random.unit()];
-                add(&mut random, 1, place, upright(0.0, 0.0));
-            }
-        }
-        "many" => {
-            for i in 0..12 {
-                let shift = [0.7 * random.unit() - 0.35, 0.6 * random.unit() - 0.3];
-                let (x, y) = (1.6 + 2.9 * f64::from(i % 4), 1.4 + 2.6 * f64::from(i / 4));
-                let place = [x + shift[0], y + shift[1]];
-                add(&mut random, 40, place, upright(0.27, 0.27));
-            }
-        }
-        "tilted" => {
-            for middle in [[5.1, 4.7], [7.0, 3.0]] {
-                add(&mut random, 100, middle, [[1.9, 1.0], [-0.25, 0.45]]);
-            }
-        }
-        "nested" => {
-            add(&mut random, 110, [6.0, 4.0], upright(2.1, 1.75));
-            add(&mut random, 70, [6.0, 4.0], upright(0.42, 0.38));
-        }
-        "crossed" => {
-            add(&mut random, 90, [4.6, 4.2], [[1.6, 1.2], [-0.3, 0.38]]);
-            add(&mut random, 80, [8.2, 4.0], [[0.7, 1.4], [0.32, -0.18]]);
-            add(&mut random, 50, [6.5, 6.2], upright(0.45, 0.42));
-        }
+    let sample = match name {
+        "groups" => Sample::Groups,
+        "uneven" => Sample::Uneven,
+        "moons" => Sample::Moons,
+        "none" => Sample::None,
+        "many" => Sample::Many,
+        "tilted" => Sample::Tilted,
+        "nested" => Sample::Nested,
+        "crossed" => Sample::Crossed,
         _ => return Err(format!("no example {name}")),
-    }
-    Ok(points)
+    };
+    Ok(sample.draw(&mut Pcg32::new(11)).into_flattened())
 }
 
 /// Centers to start with: random points, or the choice of k-means++.

@@ -378,7 +378,10 @@ export class View {
   }
 }
 
-/** Lets the pointer move handles. `handles()` returns `{ at, move }` objects. */
+/**
+ * Lets the pointer move handles. `handles()` returns `{ at, move }` objects. A handle that is not part
+ * of the scene has its place on the canvas in `pixel`.
+ */
 export function draggable(view, handles) {
   const { canvas } = view;
   let active = null;
@@ -386,7 +389,7 @@ export function draggable(view, handles) {
     const box = canvas.getBoundingClientRect();
     let best = null;
     for (const handle of handles()) {
-      const [x, y] = view.project(handle.at);
+      const [x, y] = handle.pixel ?? view.project(handle.at);
       const d = Math.hypot(e.clientX - box.left - x, e.clientY - box.top - y);
       if (d < (handle.reach ?? 40) && (!best || d < best.d)) best = { handle, d };
     }

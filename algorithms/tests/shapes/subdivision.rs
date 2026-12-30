@@ -428,3 +428,43 @@ fn wrong_faces_are_an_error() {
     assert_eq!(lonely.round().points(), points);
     assert_eq!(lonely.limit_point(4), points[4]);
 }
+
+#[test]
+fn normals_have_the_size_of_the_faces_and_point_outward() {
+    let mut mesh = cube();
+    let center = [0, 1, 2].map(|k| {
+        let along = mesh.points().iter().map(|p| p[k]);
+        along.sum::<f64>() / mesh.points().len() as f64
+    });
+    let sides = mesh.face_normals();
+    for (face, normal) in mesh.faces().zip(&sides) {
+        let middle = [0, 1, 2].map(|k| {
+            let corners = face.iter().map(|&i| mesh.points()[i as usize][k]);
+            corners.sum::<f64>() / face.len() as f64 - center[k]
+        });
+        // Twice the area, and away from the center, which is half a side below each face.
+        let across: f64 = (0..3).map(|k| normal[k] * middle[k]).sum();
+        let length = normal.iter().map(|x| x * x).sum::<f64>().sqrt();
+        assert!((length - 2.0).abs() < 1e-12 && (across - 1.0).abs() < 1e-12);
+    }
+    // On a closed mesh, all of them together are zero, also after some rounds.
+    for _ in 0..3 {
+        mesh = mesh.round();
+        let normals = mesh.face_normals();
+        for k in 0..3 {
+            assert!(normals.iter().map(|n| n[k]).sum::<f64>().abs() < 1e-12);
+        }
+        let corners = mesh.corner_normals(0.9);
+        assert_eq!(corners.len(), mesh.faces().flatten().count());
+        for normal in corners {
+            assert!((normal.iter().map(|x| x * x).sum::<f64>() - 1.0).abs() < 1e-12);
+        }
+    }
+    // The whole cube became round, so faces at the same point now share their direction.
+    let smooth = mesh.corner_normals(0.5);
+    let mut at = vec![None; mesh.points().len()];
+    for (&point, normal) in mesh.faces().flatten().zip(smooth) {
+        let first = at[point as usize].get_or_insert(normal);
+        assert!((0..3).all(|k| (first[k] - normal[k]).abs() < 1e-12));
+    }
+}

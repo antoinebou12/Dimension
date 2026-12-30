@@ -72,8 +72,8 @@ impl GameOfLifeLab {
     /// Builds an empty Game of Life grid of `width` by `height` cells.
     #[wasm_bindgen(constructor)]
     pub fn new(width: usize, height: usize) -> Result<GameOfLifeLab, String> {
-        check("the width", width as f64, 12.0..=512.0)?;
-        check("the height", height as f64, 12.0..=512.0)?;
+        check("the width", width as f64, 5.0..=512.0)?;
+        check("the height", height as f64, 5.0..=512.0)?;
         Ok(Self {
             life: GameOfLife::new(width, height),
         })
@@ -113,6 +113,21 @@ impl GameOfLifeLab {
         for _ in 0..steps.min(16) {
             self.life.step();
         }
+    }
+
+    /// Age of each cell in generations, row by row, and 0 for a dead one.
+    pub fn cells(&self) -> Vec<u8> {
+        self.life.cells().to_vec()
+    }
+
+    /// Number of living neighbors of each cell.
+    pub fn neighbors(&self) -> Vec<u8> {
+        (0..self.life.width() * self.life.height())
+            .map(|i| {
+                self.life
+                    .neighbors(i % self.life.width(), i / self.life.width())
+            })
+            .collect()
     }
 
     /// Returns tightly packed RGBA pixels (4 bytes per cell).

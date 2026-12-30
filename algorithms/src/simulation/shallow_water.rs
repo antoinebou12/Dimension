@@ -254,6 +254,95 @@ impl Water {
         }
     }
 
+    /// The cells around a place with their weights, which are 1 in the middle and 0 at `radius`.
+    #[must_use]
+    pub fn cells_around(&self, [x, z]: [f64; 2], radius: f64) -> Vec<(usize, f64)> {
+        let [columns, rows] = self.size();
+        let range = |middle: f64, count: usize| {
+            let first = ((middle - radius) / self.spacing).floor().max(0.0) as usize;
+            let last = ((middle + radius) / self.spacing).ceil().max(0.0) as usize;
+            first.min(count)..last.min(count)
+        };
+        let mut cells = Vec::new();
+        for row in range(z, rows) {
+            for column in range(x, columns) {
+                let dx = (column as f64 + 0.5) * self.spacing - x;
+                let dz = (row as f64 + 0.5) * self.spacing - z;
+                let part = 1.0 - (dx * dx + dz * dz) / (radius * radius);
+                if part > 0.0 {
+                    cells.push((row * columns + column, part * part));
+                }
+            }
+        }
+        cells
+    }
+
+    /// Adds this many cubic meters of water around a place.
+    pub fn pour(&mut self, place: [f64; 2], radius: f64, volume: f64) {
+        let cells = self.cells_around(place, radius);
+        let all: f64 = cells.iter().map(|(_, part)| part).sum();
+        for (cell, part) in cells {
+            self.depth[cell] += volume * part / (all * self.spacing * self.spacing);
+        }
+    }
+
+    /// Raises the ground around a place, or digs a hole if the height is negative. Answers with the
+    /// cells that changed.
+    ///
+    /// # Errors
+    ///
+    /// [`Impossible`] if the height is not finite.
+    pub fn raise(
+        &mut self,
+        place: [f64; 2],
+        radius: f64,
+        height: f64,
+    ) -> Result<Vec<usize>, Impossible> {
+        let cells = self.cells_around(place, radius);
+        for (cell, part) in &cells {
+            self.set_ground(*cell, self.ground[*cell] + height * part)?;
+        }
+        Ok(cells.into_iter().map(|(cell, _)| cell).collect())
+    }
+
+    /// Height of the surface in each cell for a picture. Only a depth of more than `wet` counts as
+    /// water.
+    ///
+    /// A dry cell beside the water gets the level of its neighbors, so that the water ends where it
+    /// meets the ground. Other dry cells are a little below the ground.
+    #[must_use]
+    pub fn levels(&self, wet: f64) -> Vec<f64> {
+        let [columns, rows] = self.size();
+        let level = |i: usize| self.ground[i] + self.depth[i];
+        let mut levels = Vec::with_capacity(self.depth.len());
+        for row in 0..rows {
+            for column in 0..columns {
+                let i = row * columns + column;
+                if self.depth[i] > wet {
+                    levels.push(level(i));
+                    continue;
+                }
+                let (mut sum, mut count) = (0.0, 0.0);
+                for z in row.saturating_sub(1)..(row + 2).min(rows) {
+                    for x in column.saturating_sub(1)..(column + 2).min(columns) {
+                        let k = z * columns + x;
+                        if self.depth[k] > wet {
+                            sum += level(k);
+                            count += 1.0;
+                        }
+                    }
+                }
+                let below = self.ground[i] - wet;
+                levels.push(if count > 0.0 {
+                    below.min(sum / count)
+                } else {
+                    below
+                });
+            }
+        }
+        levels
+    }
+
     /// Cubic meters of water.
     #[must_use]
     pub fn volume(&self) -> f64 {

@@ -116,6 +116,31 @@ fn distances_on_a_ball_get_better_with_finer_triangles() {
 }
 
 #[test]
+fn the_distance_of_a_point_is_between_those_of_the_corners() {
+    let ball = rough_ball(3, 0.05);
+    let field = HeatMethod::new(&ball).unwrap();
+    let field = field.distances(&[at(&ball, 0)]).unwrap();
+    for vertex in [0, 5, 100] {
+        let found = field.at(&ball, &at(&ball, vertex)).unwrap();
+        assert!((found - field.distance[vertex]).abs() < 1e-12);
+    }
+    for i in 0..50 {
+        let point = somewhere(&ball, i);
+        let corners = ball.indices[point.triangle].map(|v| field.distance[v as usize]);
+        let (low, high) = corners
+            .iter()
+            .fold((f64::MAX, 0.0_f64), |(a, b), d| (a.min(*d), b.max(*d)));
+        let found = field.at(&ball, &point).unwrap();
+        assert!((low - 1e-12..=high + 1e-12).contains(&found), "{i}");
+    }
+    let nowhere = SurfacePoint {
+        triangle: ball.num_triangles(),
+        weights: [1.0, 0.0, 0.0],
+    };
+    assert_eq!(field.at(&ball, &nowhere), None);
+}
+
+#[test]
 fn distances_in_a_flat_sheet_are_straight_lines() {
     for (uneven, limit) in [(0.0, 0.035), (0.24, 0.035)] {
         let mut before = f64::INFINITY;

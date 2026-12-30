@@ -3,9 +3,9 @@
 //! Data layout: rows = samples, cols = features. Noise points have label `NOISE`.
 
 use crate::distance;
+use crate::events::{debug, info};
 use crate::matrix::Matrix;
 use std::fmt;
-use tracing::{debug, info};
 
 /// Label for noise points (not assigned to any cluster).
 pub const NOISE: usize = usize::MAX;
@@ -76,19 +76,15 @@ pub fn dbscan(data: &Matrix<f64>, eps: f64, min_pts: usize) -> DbscanResult {
 fn compute_neighbors(data: &Matrix<f64>, n_samples: usize, eps_sq: f64) -> Vec<Vec<usize>> {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        (0..n_samples)
-            .into_par_iter()
-            .map(|i| {
-                let mut nb = Vec::with_capacity(64);
-                for j in 0..n_samples {
-                    if distance::squared_euclidean_rows(data, i, j) <= eps_sq {
-                        nb.push(j);
-                    }
+        crate::cpu::threads::map(0..n_samples, |i| {
+            let mut nb = Vec::with_capacity(64);
+            for j in 0..n_samples {
+                if distance::squared_euclidean_rows(data, i, j) <= eps_sq {
+                    nb.push(j);
                 }
-                nb
-            })
-            .collect()
+            }
+            nb
+        })
     }
 
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]

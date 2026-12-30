@@ -1,10 +1,10 @@
-// A world of cells that the reader paints, and an agent that learns to walk through it.
+// A world of cells that the reader paints, and a robot that learns to walk through it.
 
 import { View, colors, fade } from "../view.js";
 import { Plot } from "../plot.js";
 import { pointer, stroke } from "../flat.js";
-import { WAYS, drawAgent, drawCells, layout, lettersOf, signed } from "../reward-map.js";
-import { caption, choice, controls, h, readouts, stage } from "../ui.js";
+import { WAYS, drawAgent, drawCells, groundOf, layout, signed } from "../reward-map.js";
+import { caption, choice, controls, h, legend, readouts, stage } from "../ui.js";
 
 const [COLUMNS, ROWS] = [10, 6];
 const WORLDS = {
@@ -19,8 +19,9 @@ const SHOWN = 200;
 
 export function mount(root, { RewardWalk }) {
   const show = choice(root, "Show", [["learned", "What it has learned"], ["exact", "What is true"]], "learned", () => (dirty = true));
-  const canvas = stage(root, "A map with a goal, pits and walls. An agent walks around and writes four numbers into each cell. Paint with the pointer, or move with the arrow keys and paint with the space bar", "tall paint");
+  const canvas = stage(root, "A map with a goal, pits and walls. The robot walks around and writes four numbers into each cell. Paint with the pointer, or move with the arrow keys and paint with the space bar", "tall paint q-own");
   canvas.tabIndex = 0;
+  legend(root, [["good", "Expects a reward in this direction"], ["bad", "Expects a pit"], ["s1", "The robot and its best way"]]);
   const say = caption(root);
   const bar = controls(root);
   const place = bar.select("Map", Object.entries(WORLDS).map(([id, [name]]) => [id, name]), "short", () => load());
@@ -28,14 +29,18 @@ export function mount(root, { RewardWalk }) {
   const speed = bar.slider("Speed", { min: 0, max: SPEEDS.length - 1, value: 6, format: (i) => (SPEEDS[i] ? `${SPEEDS[i].toLocaleString("en-US")} steps/s` : "stopped") });
   const percent = (v) => `${v}%`;
   const rate = bar.slider("Learning rate", { min: 1, max: 100, value: 50, format: percent }, () => (dirty = true));
-  const discount = bar.slider("Discount", { min: 50, max: 100, value: 90, format: (v) => (v / 100).toFixed(2) }, () => (stale = dirty = true));
+  const discount = bar.slider("Discount", { min: 50, max: 99, value: 90, format: (v) => (v / 100).toFixed(2) }, () => (stale = dirty = true));
   const random = bar.slider("Random steps", { min: 0, max: 100, value: 10, format: percent }, () => (dirty = true));
   const slip = bar.slider("Slippery ground", { min: 0, max: 60, step: 5, value: 0, format: percent }, () => (stale = dirty = true));
   bar.button("One step", () => {
     speed.value = 0;
     walk(1);
   });
-  bar.button("100 episodes", () => episodes(100));
+  bar.button("100 episodes", () => {
+    world.practice(100, ...settings());
+    trail = [];
+    collect();
+  });
   bar.button("Forget everything", () => load());
   const split = h("div", { class: "main-side" });
   const [left, side] = [h("div"), h("div")];
@@ -61,27 +66,28 @@ export function mount(root, { RewardWalk }) {
     world?.free();
     const picture = WORLDS[place.value][1].join("\n");
     world = new RewardWalk(picture, seed);
-    cells = lettersOf(picture).map((letter) => (letter === "S" ? "." : letter));
+    cells = groundOf(picture);
     history = [];
     trail = [];
     stale = dirty = true;
   }
 
+  const settings = () => [rate, discount, random, slip].map((slider) => slider.value / 100);
+
   function walk(count) {
-    for (const cell of world.walk(count, rate.value / 100, discount.value / 100, random.value / 100, slip.value / 100)) {
+    for (const cell of world.walk(count, ...settings())) {
       if (cell < 0) trail = [];
       else trail.push(cell);
     }
     trail = trail.slice(-12);
+    collect();
+  }
+
+  /** Takes over the episodes that have ended since the last time. */
+  function collect() {
     const fresh = world.episodes(history.length);
     for (let i = 0; i < fresh.length; i += 2) history.push([fresh[i], fresh[i + 1]]);
     dirty = true;
-  }
-
-  /** Runs whole episodes, but not forever if the goal is behind walls. */
-  function episodes(count) {
-    const goal = history.length + count;
-    for (let tries = 0; history.length < goal && tries < 400; tries++) walk(500);
   }
 
   function put(cell) {
@@ -139,8 +145,8 @@ export function mount(root, { RewardWalk }) {
     const at = area();
     const c = view.context;
     view.clear();
-    drawCells(c, at, cells, values, { start: world.start });
-    if (arrives) stroke(c, way.map(at.middle), fade(colors.s1, 0.35), Math.max(4, 0.16 * at.side));
+    const under = () => arrives && stroke(c, way.map(at.middle), fade(colors.s1, 0.4), Math.max(4, 0.16 * at.side));
+    drawCells(c, at, cells, values, { start: world.start, under });
     trail.forEach((cell, i) => {
       c.beginPath();
       c.arc(...at.middle(cell), 0.08 * at.side, 0, 7);
@@ -160,12 +166,12 @@ export function mount(root, { RewardWalk }) {
     const known = bestOf(learned, world.start);
     const truth = bestOf(exact, world.start);
     out.set({ episodes: history.length.toLocaleString("en-US"), worth: signed(known, 3), exact: signed(truth, 3), way: arrives ? `${way.length} steps` : "none yet" });
-    if (show.value === "exact") say(truth > 0 ? "These values come from the rules of the world, without a single step. The agent does not know the rules." : "The rules say that no reward can be reached from the start.");
-    else if (!history.length) say("The agent knows nothing. All numbers are zero, so it walks at random until it finds something.");
+    if (show.value === "exact") say(truth > 0 ? "These values come from the rules of the world, without a single step. The robot does not know the rules." : "The rules say that no reward can be reached from the start.");
+    else if (!history.length) say("The robot knows nothing. All numbers are zero, so it walks at random until it finds something.");
     else if (!learned.some((v) => v > 0)) say("It has only found pits so far. The red sides keep it away from them.");
-    else if (known <= 0) say("One cell next to a prize has a value now. The next visit nearby will take the news one cell further back.");
+    else if (known <= 0) say("Some cells near a prize have good numbers now. Each visit takes the news one cell further back.");
     else if (known < 0.98 * truth) say("The values reach the start. They still grow with every visit.");
-    else say(random.value ? "At the start, the agent expects almost exactly what is true. It still takes random steps, in case the world has changed." : "At the start, the agent expects what is true, and it never tries anything else.");
+    else say(random.value ? "At the start, the robot expects almost exactly what is true. It still takes random steps, in case the world has changed." : "At the start, the robot expects what is true, and it never tries anything else.");
   }
 
   function drawChart() {

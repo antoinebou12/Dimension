@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Nelder and Mead</title>
+  <meta name="description" content="A triangle that walks downhill without any slope: mirror, stretch, pull in and shrink, what decides between them, and a valley where the triangle gets stuck.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Nelder and Mead</h1>
+  <p class="subtitle">How do you find the lowest point if you can only ask for heights? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> A triangle that walks downhill</h2>
+    <p>Sometimes, a function has no formula that tells its slope. Its values may come from a measurement, or from a long simulation. Then you can only try a place and get a number back. The method of <dfn>Nelder and Mead</dfn> keeps three such places, the corners of a triangle, and only compares their heights.</p>
+    <p>Each step throws away the highest corner. It is mirrored to the other side, because the ground is probably lower there. How good the new corner is decides what comes next. So the triangle gets longer where it goes down for a long way, gets thin in a narrow valley, and shrinks around the lowest point. You can drag each corner of the first triangle.</p>
+    <div class="demo" data-demo="nelder-mead"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">2</span> One height decides</h2>
+    <p>The orange corner is the highest one, so it has to go. All places that can replace it lie on one line, through the middle of the other two. Drag the green dot up and down to change the height at the mirrored corner, and see which place comes next.</p>
+    <div class="demo" data-demo="nelder-mead-moves"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Where it fails</div>
+    <h2><span class="badge">3</span> A triangle gets stuck</h2>
+    <p>Ken McKinnon found this valley in 1998. It is smooth, it has just one lowest point, and a ball would simply roll there. But with this start, the triangle does the same step again and again. It gets flat and ends at a place where the ground still goes down.</p>
+    <p>Flat triangles are a problem in general: they cannot look to the side any more. The usual repair is to start again with a fresh triangle at the same place. The button does that.</p>
+    <div class="demo" data-demo="nelder-mead-trap"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Sort, mirror, compare</h2>
+    <p>With <var>n</var> unknowns, there are <var>n</var> + 1 corners, a shape that is called a <dfn>simplex</dfn>. Let <b>a</b> be the lowest corner, <b>b</b> the second highest, and <b>c</b> the highest one. With <b>m</b>, the middle of all corners but <b>c</b>, every place that the step tries is on one line:</p>
+    <div class="formulas">
+      <div class="formula"><b>x</b>(<var>t</var>) = <b>m</b> + <var>t</var> (<b>c</b> − <b>m</b>)</div>
+      <div class="formula">mirrored: <b>x</b>(−1) &nbsp;&nbsp; twice as far: <b>x</b>(−2) &nbsp;&nbsp; half of the way: <b>x</b>(−½) &nbsp;&nbsp; inside: <b>x</b>(½)</div>
+    </div>
+    <ul>
+      <li>If the mirrored corner is lower than <b>a</b>, also try twice as far, and take the lower one of both.</li>
+      <li>If it is lower than <b>b</b>, take it.</li>
+      <li>If it is only lower than <b>c</b>, try half of the way, and take this place if it is no higher than the mirrored one.</li>
+      <li>If it is no lower than <b>c</b>, try inside, and take this place if it is lower than <b>c</b>.</li>
+      <li>If nothing was taken, move all corners halfway to <b>a</b>.</li>
+    </ul>
+
+    <h3>What it costs</h3>
+    <p>Most steps ask for one or two heights. Only shrinking asks for <var>n</var> new ones, and it is rare. The search stops when the triangle is tiny.</p>
+
+    <h3>When to use it</h3>
+    <p>It is good for a few unknowns, and if a rough answer is enough. The chart above shows a price: the distance falls by about the same factor over and over, while methods with a slope get faster and faster. If a function is smooth and you can get its slope, take <a href="../quasi-newton/">a quasi-Newton method</a>. With many unknowns, the shape gets slow and often flat.</p>
+    <p>There is no proof that it always arrives. The trap shows why there cannot be one. Like all methods that only look around themselves, it finds a valley, and not always the deepest one. To search a whole landscape without slopes, see <a href="../differential-evolution/">differential evolution</a>.</p>
+
+    <h3>Two methods with one name</h3>
+    <p>Because of the shape, this is also called the downhill simplex method. The simplex method for linear programs is a different one. It walks along the corners of a region, as on the page about <a href="../interior-point/">interior points</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::nelder_mead</code> with <code>NelderMead</code> for the search, <code>plan</code> for the decision, and <code>restart</code> for a fresh triangle. It works for any number of unknowns.</p>
+    <ul class="sources">
+      <li>J. Nelder and R. Mead, <a href="https://doi.org/10.1093/comjnl/7.4.308">A Simplex Method for Function Minimization</a>, 1965</li>
+      <li>J. Nocedal and S. Wright, <a href="https://doi.org/10.1007/978-0-387-40065-5">Numerical Optimization</a>, 2nd edition, 2006, section 9.5</li>
+      <li>K. McKinnon, <a href="https://doi.org/10.1137/S1052623496303482">Convergence of the Nelder-Mead Simplex Method to a Nonstationary Point</a>, 1998, about the trap</li>
+      <li>J. Lagarias and others, <a href="https://doi.org/10.1137/S1052623496303470">Convergence Properties of the Nelder-Mead Simplex Method in Low Dimensions</a>, 1998, about what can be proved</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

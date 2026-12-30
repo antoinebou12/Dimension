@@ -6,9 +6,9 @@ use crate::body_constraint::{
 };
 use crate::fluid::Fluid;
 use crate::integration::{Integrator, XpbdIntegrator};
-use crate::math_util::{V3, mul_add, rotate_inv};
+use crate::math_util::{V3, len, mul_add, rotate_inv, sub};
 use crate::particle::Particle;
-use crate::pipeline::CollisionPipeline;
+use crate::pipeline::{CollisionPipeline, collide};
 use crate::rigid_solver::{RigidConstraints, capture_rest_poses};
 use crate::softbody::SoftBody;
 use crate::state::PhysicsState;
@@ -362,5 +362,36 @@ impl PhysicsWorld {
                 distance,
                 point: mul_add(origin, direction, distance),
             })
+    }
+
+    /// Largest gap between the two sides of a ball joint or a hinge, in meters. Without errors it is
+    /// 0, so it tells how well the solver holds the joints together.
+    #[must_use]
+    pub fn joint_error(&self) -> f32 {
+        let bodies = &self.state.rigid_bodies;
+        let gap = |a: usize, b: usize, r_a, r_b| {
+            len(sub(bodies[a].to_world(r_a), bodies[b].to_world(r_b)))
+        };
+        let balls = self.integrator.positional_constraints.iter();
+        let hinges = self.integrator.revolute_constraints.iter();
+        balls
+            .map(|j| gap(j.body_a, j.body_b, j.r_a, j.r_b))
+            .chain(hinges.map(|j| gap(j.body_a, j.body_b, j.r_a, j.r_b)))
+            .fold(0.0, f32::max)
+    }
+
+    /// Deepest overlap between two rigid bodies that may collide, in meters.
+    ///
+    /// Only pairs that the last step found close to each other count, so it is 0 before the first
+    /// step.
+    #[must_use]
+    pub fn deepest_overlap(&self) -> f32 {
+        let pairs = self.pipeline.candidate_pairs().iter();
+        pairs
+            .filter_map(|&(a, b)| {
+                let [a, b] = [a, b].map(|i| self.state.rigid_bodies[i].world_shape());
+                collide(&a, &b, 0.0).map(|m| m.depth())
+            })
+            .fold(0.0, f32::max)
     }
 }

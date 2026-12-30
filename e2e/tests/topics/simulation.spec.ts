@@ -13,6 +13,8 @@ demos({
   'cloth-hash': 'cloth',
   'cloth-verlet': 'cloth',
   'cloth-flat': 'cloth',
+  trampoline: 'trampoline',
+  'trampoline-contact': 'trampoline',
   joints: 'joints',
   'joints-machine': 'joints',
   'self-collision': 'self-collision',
@@ -51,7 +53,8 @@ demos({
   'wet-cloth-wick': 'wet-cloth',
   'wet-cloth-fall': 'wet-cloth',
   'falling-sand': 'falling-sand',
-  'game-of-life': 'falling-sand',
+  'game-of-life': 'game-of-life',
+  'game-of-life-rule': 'game-of-life',
 });
 
 const value = async (cell: Locator) => number(((await cell.textContent()) ?? '').replaceAll(',', ''));
@@ -551,6 +554,30 @@ test('tearing-split: splitting divides the particle mass between both sides', as
   expect(Math.abs((await value(read('old'))) + (await value(read('new'))) - sum)).toBeLessThan(1);
 });
 
+test('trampoline: the ball only bounces while the cloth pushes back', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'trampoline');
+  const time = demo.getByRole('slider', { name: 'Time' });
+  await set(time, '1.5');
+  const sag = await value(read('sag'));
+  expect(await value(read('rebound'))).toBeGreaterThan(5);
+  expect(await value(read('impulse'))).toBeGreaterThan(0.5);
+  await demo.getByLabel('The cloth pushes back').uncheck();
+  await set(time, '1.5');
+  await expect(read('rebound')).toHaveText('–');
+  await expect(read('impulse')).toHaveText('0.00 N·s');
+  expect(await value(read('sag'))).toBeGreaterThan(1.5 * sag);
+});
+
+test('trampoline-contact: mass times way is equal, unless the ball feels nothing', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'trampoline', 'trampoline-contact');
+  const result = async (name: string) => Number((await read(name).textContent())!.split('=')[1]);
+  await set(demo.getByRole('slider', { name: 'Mass of the ball' }), '10');
+  expect(await result('particle')).toBeGreaterThan(20);
+  expect(await result('ball')).toBeCloseTo(await result('particle'), 0);
+  await demo.getByLabel('The cloth pushes back').uncheck();
+  await expect(read('ball')).toHaveText('10 × 0.0 mm = 0.0');
+});
+
 test('wet-cloth: the cotton gets heavier by its water, and the raincoat stays dry', async ({ page }) => {
   const { read } = await openDemo(page, 'wet-cloth');
   await expect(read('all')).toHaveText('200 g of 200 g', { timeout: 30_000 });
@@ -587,8 +614,26 @@ test('falling-sand: presets populate sand, water, fire, and steam', async ({ pag
   await expect.poll(() => value(read('sand'))).toBeGreaterThan(100);
 });
 
+test('game-of-life-rule: the marks tell the next generation', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'game-of-life', 'game-of-life-rule');
+  // A blinker: both ends die, and two cells are born above and below the middle.
+  await expect(read('born')).toHaveText('2');
+  await expect(read('dies')).toHaveText('2');
+  await demo.getByRole('button', { name: 'Next generation' }).click();
+  await expect(read('alive')).toHaveText('3');
+  await demo.getByRole('button', { name: 'Block' }).click();
+  await expect(read('born')).toHaveText('0');
+  await expect(read('dies')).toHaveText('0');
+  // One more cell next to the block changes it.
+  const canvas = demo.locator('canvas');
+  await canvas.focus();
+  for (const key of ['ArrowRight', 'ArrowUp', 'Enter']) await canvas.press(key);
+  await expect(read('alive')).toHaveText('5');
+  await expect(demo.locator('.caption')).toContainText('This living cell');
+});
+
 test('game-of-life: glider gun advances generations and supports stepping', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'falling-sand', 'game-of-life');
+  const { demo, read } = await openDemo(page, 'game-of-life', 'game-of-life');
   await demo.getByRole('button', { name: 'Pause' }).click();
   const genBefore = await value(read('generation'));
   await demo.getByRole('button', { name: 'Step' }).click();

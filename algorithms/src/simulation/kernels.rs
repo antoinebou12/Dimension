@@ -175,3 +175,34 @@ impl Kernel {
         mass * particles.iter().map(weight).sum::<f64>()
     }
 }
+
+/// The particles in a box from (0, 0) to `size`, and after them the mirror images of those that are
+/// closer than `reach` to a wall.
+///
+/// Without them, the density next to a wall is too low, because half of the neighbors are missing.
+///
+/// # Examples
+///
+/// ```
+/// use algorithms::simulation::kernels::with_mirror_images;
+///
+/// let all = with_mirror_images(&[[1.0, 0.5], [5.0, 5.0]], [10.0, 10.0], 2.0);
+/// // The one in the corner is behind both walls, and behind the corner.
+/// assert_eq!(all[2..], [[-1.0, 0.5], [1.0, -0.5], [-1.0, -0.5]]);
+/// ```
+#[must_use]
+pub fn with_mirror_images(particles: &[[f64; 2]], size: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
+    let mut all = particles.to_vec();
+    for k in 0..2 {
+        for i in 0..all.len() {
+            for wall in [0.0, size[k]] {
+                let mut mirrored = all[i];
+                mirrored[k] = 2.0 * wall - mirrored[k];
+                if (mirrored[k] - wall).abs() < reach {
+                    all.push(mirrored);
+                }
+            }
+        }
+    }
+    all
+}

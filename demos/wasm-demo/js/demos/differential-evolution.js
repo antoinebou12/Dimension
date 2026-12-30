@@ -1,9 +1,10 @@
 // One trial after the other: two members give a step, a third one takes it, and a fourth one is tested.
 
-import { View, colors, fade } from "../view.js";
+import { colors, fade } from "../view.js";
+import { Ground } from "../ground.js";
 import { groups } from "../fields.js";
 import { TERRAINS, TerrainMap, terrainOptions } from "../terrains.js";
-import { caption, choice, controls, digits, h, legend, player, readouts, stage } from "../ui.js";
+import { caption, choice, controls, digits, h, legend, player, readouts } from "../ui.js";
 
 const MEMBERS = 14;
 const TRIALS = 60;
@@ -16,7 +17,7 @@ export function mount(root, wasm) {
   root.append(split);
   const [left, right] = [h("div"), h("div")];
   split.append(left, right);
-  const view = new View(stage(left, "A map with the members of the group, and how a new place is made", "square"), { flat: true });
+  const view = new Ground(left, "A terrain with the members of the group, and how a new place is made", { className: "square", tall: 0.5 });
   const map = new TerrainMap(view, wasm);
   legend(right, [["ink", "Members"], ["s2", "The member that is tested"], ["s1", "The step, and the new place"], ["s3", "Lowest point"]]);
   const say = caption(right);

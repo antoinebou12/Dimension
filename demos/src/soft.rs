@@ -1,6 +1,7 @@
 //! A soft beam in motion, and one of its implicit steps, one iteration at a time.
 
 use physics::nedo::{Nedo, WIDTH};
+use physics::tet::TetMesh;
 use physics::{PhysicsWorld, SoftSolverKind, SoftStep};
 use wasm_bindgen::prelude::*;
 
@@ -270,45 +271,14 @@ impl NeuralView {
 #[wasm_bindgen(js_name = verticesInside)]
 #[must_use]
 pub fn vertices_inside(points: &[f32], tetrahedra: &[u32]) -> Vec<u32> {
-    let points = points.as_chunks::<3>().0;
-    let tets = tetrahedra.as_chunks::<4>().0;
-    let sub = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    let volume = |[a, b, c, d]: [[f32; 3]; 4]| {
-        let (u, v, w) = (sub(b, a), sub(c, a), sub(d, a));
-        u[0] * (v[1] * w[2] - v[2] * w[1])
-            + u[1] * (v[2] * w[0] - v[0] * w[2])
-            + u[2] * (v[0] * w[1] - v[1] * w[0])
+    let tets = tetrahedra.as_chunks::<4>().0.iter();
+    let mesh = TetMesh {
+        tets: tets.map(|tet| tet.map(|v| v as usize)).collect(),
+        dm_inv: Vec::new(),
+        rest_volumes: Vec::new(),
     };
-    let corners = |tet: &[u32; 4]| tet.map(|v| points[v as usize]);
-    let mut vertices: Vec<u32> = tetrahedra.to_vec();
-    vertices.sort_unstable();
-    vertices.dedup();
-    // The box around each tetrahedron sorts out most of them.
-    let solids: Vec<_> = tets
-        .iter()
-        .map(|tet| {
-            let c = corners(tet);
-            let edge =
-                |k: usize, pick: fn(f32, f32) -> f32| c.map(|p| p[k]).into_iter().reduce(pick);
-            let low = [0, 1, 2].map(|k| edge(k, f32::min).unwrap_or(0.0));
-            let high = [0, 1, 2].map(|k| edge(k, f32::max).unwrap_or(0.0));
-            (tet, c, low, high, volume(c))
-        })
-        .collect();
-    vertices.retain(|v| {
-        let p = points[*v as usize];
-        solids.iter().any(|(tet, c, low, high, whole)| {
-            (0..3).all(|k| (low[k]..high[k]).contains(&p[k]))
-                && !tet.contains(v)
-                // The four parts that a point cuts a tetrahedron into all have the same sign.
-                && (0..4).all(|k| {
-                    let mut part = *c;
-                    part[k] = p;
-                    volume(part) / whole > 0.02
-                })
-        })
-    });
-    vertices
+    let inside = mesh.vertices_inside(points.as_chunks::<3>().0).into_iter();
+    inside.map(|v| v as u32).collect()
 }
 
 #[cfg(test)]

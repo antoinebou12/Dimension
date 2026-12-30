@@ -14,7 +14,7 @@
 //!
 //! - **Matrices / vectors**: [`WasmMatrix`], [`WasmMatrix32`], [`WasmVector`]
 //! - **Decompositions**: [`WasmSvd`], [`WasmPca`], [`WasmCholesky`], [`WasmLu`]
-//! - **Camera**: [`WasmCg`]
+//! - **Camera**: [`WasmCg`], `isInView`, `clipToView`, `squeezeMatrix`
 //! - **Clustering**: [`WasmKmeans`], [`WasmDbscan`]
 //! - **Distance**: [`WasmDistance`]
 //! - **SVM**: [`WasmSvm`], [`WasmSvmResult`]
@@ -31,19 +31,24 @@ mod camera;
 mod clustering;
 mod colormap;
 mod decomposition;
+mod decomposition_steps;
 mod distance;
 mod dual_quaternion;
+mod frustum;
 #[cfg(feature = "gpu")]
 mod gpu;
 mod graph;
 mod icp;
+mod linear_steps;
 mod math3d;
 mod matrix;
 mod monte_carlo;
 mod noise;
 mod numerical;
+mod optimization_steps;
 mod simplex;
 mod svm;
+mod transform_steps;
 mod transforms;
 mod vector;
 
@@ -61,12 +66,25 @@ pub use camera::WasmCg;
 pub use clustering::{WasmDbscan, WasmKmeans, dbscan_noise_label};
 pub use colormap::height_to_rgb_wasm;
 pub use decomposition::{WasmCholesky, WasmLu, WasmPca, WasmQr};
+pub use decomposition_steps::{
+    WasmCholeskySteps, WasmDampedSteps, WasmHouseholderSteps, WasmLayers, WasmSvdSteps,
+    bowl_axes_wasm, damped_gain_wasm, damped_trade_off, least_squares_errors_wasm,
+    normal_points_wasm, singular_directions, turn_stretch_turn_wasm, two_link_arm,
+};
 pub use distance::WasmDistance;
 pub use dual_quaternion::WasmDualQuat;
+pub use frustum::{
+    between_lenses_wasm, clip_to_view_wasm, cube_to_world_wasm, depth_step_wasm, distance_at_wasm,
+    is_in_view_wasm, project_points_wasm, squeeze_matrix_wasm,
+};
 pub use graph::{
     WasmAstarResult, WasmBfsResult, WasmDStarLiteResult, WasmDijkstraResult, WasmGraph,
 };
 pub use icp::{icp_run_wasm, icp_step_wasm};
+pub use linear_steps::{
+    column_steps_wasm, condition_number_wasm, determinant_wasm, dot_steps_wasm, lu_steps_wasm,
+    lu_work_wasm, shadow_wasm, solve_answer_wasm, solve_corners_wasm, solve_steps_wasm,
+};
 pub use math3d::{
     mat3_det_wasm, mat3_inverse_wasm, mat3_mul_vec_wasm, mat3_mul_wasm, quat_rotate_vec_wasm,
     quat_to_mat3_wasm, vec3_cross_wasm, vec3_dot_wasm,
@@ -79,8 +97,16 @@ pub use numerical::{
     diff_central_wasm, euler_wasm, gauss_legendre_wasm, newton_wasm, rk4_wasm, secant_wasm,
     simpson_wasm, trapezoidal_wasm,
 };
+pub use optimization_steps::{
+    WasmFit, WasmLandscape, WasmSwarm, particle_steps_wasm, simplex_steps_wasm, tight_net_wasm,
+};
 pub use simplex::WasmSimplexResult;
 pub use svm::{WasmSvm, WasmSvmRbf, WasmSvmRbfResult, WasmSvmResult};
+pub use transform_steps::{
+    arrow_chain_wasm, arrow_sum_wasm, dct2_products_wasm, drop_small_details_wasm,
+    dwt_db4_multilevel_forward_wasm, dwt_db4_multilevel_inverse_wasm, fft_trace_wasm,
+    fourier_arrows_wasm, haar_steps_wasm, keep_largest_wasm, noise_limit_wasm, winding_wasm,
+};
 pub use vector::{WasmVector, dot_f32};
 
 #[cfg(feature = "gpu")]

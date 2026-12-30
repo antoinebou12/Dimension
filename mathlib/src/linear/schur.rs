@@ -1,9 +1,9 @@
 //! Schur decomposition: A = Q T Q^T with T real upper quasi-triangular.
 //! API is defined; full implementation (Francis QR iteration) is left for a follow-up.
 
+use crate::events::debug;
 use crate::matrix::Matrix;
 use std::fmt;
-use tracing::debug;
 
 /// Error from Schur decomposition.
 #[derive(Clone, Debug, PartialEq)]

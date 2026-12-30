@@ -413,6 +413,27 @@ impl Fluid {
             sample(&self.up, grid, x - 0.5, y),
         ]
     }
+
+    /// Follows the flow from a place, as it is now. Each point is `time` seconds after the one before
+    /// it. The line ends after `points` points, or where it leaves the grid.
+    #[must_use]
+    pub fn streamline(&self, start: [f32; 2], points: usize, time: f32) -> Vec<[f32; 2]> {
+        let size = [self.columns, self.rows].map(|cells| cells as f32 * self.cell);
+        let mut place = start;
+        let mut line = Vec::new();
+        for _ in 0..points {
+            line.push(place);
+            let [vx, vy] = self.velocity(place);
+            // Half a step first, and then a full step with the velocity there (midpoint method).
+            let half = [place[0] + 0.5 * time * vx, place[1] + 0.5 * time * vy];
+            let [vx, vy] = self.velocity(half);
+            place = [place[0] + time * vx, place[1] + time * vy];
+            if !(0..2).all(|k| (0.0..size[k]).contains(&place[k])) {
+                break;
+            }
+        }
+        line
+    }
 }
 
 /// The value between four grid points, each weighted by how near it is. Outside of the grid, the

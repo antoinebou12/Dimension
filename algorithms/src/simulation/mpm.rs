@@ -317,6 +317,70 @@ impl Particle {
     }
 }
 
+/// One piece of a material that gets pulled and pushed by its sides, with nothing around it.
+///
+/// # Examples
+///
+/// ```
+/// use algorithms::simulation::mpm::{Material, StretchTest};
+///
+/// let [mut jelly, mut snow] = [Material::jelly(), Material::snow()].map(StretchTest::new);
+/// for test in [&mut jelly, &mut snow] {
+///     assert!(test.pull_to([0.9, 1.0])[0] < 0.0, "it pushes back");
+/// }
+/// // Jelly is as before when the sides come back. Snow stays flat, so it pulls at them.
+/// assert!(jelly.pull_to([1.0, 1.0])[0].abs() < 100.0);
+/// assert!(snow.pull_to([1.0, 1.0])[0] > 100.0);
+/// ```
+#[derive(Debug, Clone)]
+pub struct StretchTest {
+    /// The material and how it is stretched.
+    pub particle: Particle,
+    material: Material,
+    size: [f32; 2],
+}
+
+impl StretchTest {
+    /// A square at rest.
+    #[must_use]
+    pub fn new(material: Material) -> Self {
+        Self {
+            particle: Particle::new([0.0; 2], [0.0; 2], 0, material.law),
+            material,
+            size: [1.0; 2],
+        }
+    }
+
+    /// Pulls or pushes the sides to a new width and height, compared to 1, in small steps. Returns
+    /// the stress in x and y in pascals. Negative numbers push outward.
+    ///
+    /// Both sizes must be more than 0.
+    pub fn pull_to(&mut self, size: [f32; 2]) -> [f32; 2] {
+        let ratio = [0, 1].map(|k| size[k] / self.size[k]);
+        let far = ratio[0].ln().abs().max(ratio[1].ln().abs());
+        let steps = (far / 5e-4).ceil().max(1.0);
+        // One unit of stretch takes one second.
+        let time = (far / steps).max(1e-6);
+        let factor = ratio.map(|ratio| ratio.powf(1.0 / steps));
+        for _ in 0..steps as usize {
+            self.particle.change = [(factor[0] - 1.0) / time, 0.0, 0.0, (factor[1] - 1.0) / time];
+            self.material.deform(&mut self.particle, time);
+        }
+        self.size = size;
+        // From the volume at rest to the volume now.
+        let volume = size[0] * size[1];
+        let [xx, _, yy] = self.material.stress(&self.particle);
+        [xx / volume, yy / volume]
+    }
+
+    /// Width and height that the material remembers. At `[1, 1]`, it is content with its size.
+    /// A liquid has no such memory.
+    #[must_use]
+    pub fn remembered(&self) -> [f32; 2] {
+        [self.particle.shape[0].sqrt(), self.particle.shape[2].sqrt()]
+    }
+}
+
 /// A hard disc that pushes the material away.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Disc {

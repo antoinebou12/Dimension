@@ -179,3 +179,18 @@ fn far_starts_stay_numbers() {
         }
     }
 }
+
+/// The bowl of Newton's method has the height, the slope and the curvature of the function, so the
+/// error next to it grows with the third power of the distance.
+#[test]
+fn the_bowl_touches_the_function() {
+    let function = |place: [f64; 2]| Landscape::Hills.at(place);
+    for visit in newton(&function, [1.0, -0.5], 5) {
+        let error = |far: f64| {
+            let place = [visit.place[0] + 0.6 * far, visit.place[1] - 0.8 * far];
+            (visit.bowl_height(&place) - function(place).value).abs()
+        };
+        assert!(error(0.0) < 1e-15);
+        assert!(error(1e-2) < 1e-4 && error(1e-3) < 1e-7 + 2e-3 * error(1e-2));
+    }
+}

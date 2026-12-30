@@ -1,0 +1,34 @@
+/* The camera page: the outside view next to the picture of the camera, and the matrices. */
+.stage.outside { height: 32rem; touch-action: none; }
+.stage.squeeze { height: 29rem; }
+.camera-split { grid-template-columns: minmax(0, 1.65fr) minmax(16rem, 1fr); }
+/* outside.js sets the shape and the width, so that the picture has the shape of the near plane. */
+.stage.own { height: auto; aspect-ratio: 1.6; touch-action: none; }
+
+/* Top, front and side stand in line and have the same scale, see ROOM in views.js. */
+.three-views { display: grid; grid-template-columns: 8.8fr 8fr; gap: 0.6rem; max-width: 54rem; margin: 0 auto; }
+.stage.sheet { height: auto; margin: 0; touch-action: none; }
+
+.camera-matrix th[scope="row"] { min-width: 6.2rem; text-align: left; white-space: nowrap; }
+.camera-matrix td { min-width: 3.4rem; }
+.row-notes { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0.6rem 0; font-size: 0.85rem; color: var(--muted); }
+.row-notes dt { color: var(--text); }
+.row-notes dd { margin: 0; }
+.way-title { margin-top: 1rem; }
+.way { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.6rem; list-style: none; margin: 0.6rem 0 0; padding: 0; }
+.way li { display: grid; gap: 0.1rem; align-content: start; padding: 0.55rem 0.75rem; border: 1px solid var(--border); border-top: 3px solid var(--s1); border-radius: 6px; font-size: 0.85rem; color: var(--muted); }
+.way b { font-size: 0.92rem; color: var(--text); }
+.way output { margin-top: 0.25rem; font-size: 0.95rem; color: var(--text); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 52rem) {
+  .camera-split { grid-template-columns: minmax(0, 1fr); }
+  .stage.outside { height: 24rem; }
+}
+@media (max-width: 40rem) {
+  .stage.outside { height: 17rem; }
+  .stage.squeeze { height: 19rem; }
+  .camera-split .controls { gap: 0.4rem 0.9rem; }
+  .camera-split .controls input[type="range"] { width: 8.6rem; }
+  .camera-matrix th[scope="row"] { min-width: 0; white-space: normal; }
+  .camera-matrix td { min-width: 2.7rem; padding: 0.35rem 0.15rem; font-size: 0.82rem; }
+}
