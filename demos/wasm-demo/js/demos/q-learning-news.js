@@ -100,7 +100,8 @@ export function mount(root, { RewardWalk, qLearningUpdates }) {
     // One line for each episode.
     const row = (y, numbers, { strong = () => false, faint = false } = {}) => numbers.forEach((value, cell) => {
       box(c, x(cell) + 1.5, y + 1.5, wide - 3, line - 3, { fill: value ? worth(value) : fade(colors.ink, 0.04), stroke: strong(cell) ? colors.s2 : undefined, line: 2.5, radius: 3 });
-      letters(c, value ? short(value).replace(small ? /^0/ : /^$/, "") : "0", x(cell) + wide / 2, y + line / 2, { size: small ? 11 : 12.5, weight: strong(cell) ? 700 : 500, color: value && !faint ? colors.ink : colors.muted });
+      const text = value ? short(value) : "0";
+      letters(c, small ? text.replace(/^0\./, ".") : text, x(cell) + wide / 2, y + line / 2, { size: small ? 11 : 12.5, weight: strong(cell) ? 700 : 500, color: value && !faint ? colors.ink : colors.muted });
     });
     letters(c, small ? "" : "After episode", left - 10, first - 12, { size: 12, align: "right", weight: 400, color: colors.muted });
     letters(c, "Steps", x(GOAL + 1) + (small ? 4 : 14), first - 12, { size: 12, align: "left", weight: 400, color: colors.muted });
