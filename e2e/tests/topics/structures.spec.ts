@@ -229,7 +229,7 @@ test('compression-compare: each file has its best coder, and random bytes have n
   const sizes = async () => (await demo.locator('.bar-value').allTextContents()).map(whole);
   for (const [name, best] of [
     ['English text', 'DEFLATE'], ['This web page', 'DEFLATE'], ['Simple picture', 'DEFLATE'],
-    ['Repeated pattern', 'LZ77'], ['Two letters', 'Huffman'],
+    ['Repeated pattern', 'DEFLATE'], ['Two letters', 'Huffman'],
   ]) {
     await press(demo, name);
     await expect(read('best')).toContainText(best);

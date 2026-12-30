@@ -74,7 +74,7 @@ impl Shape {
         match *self {
             Self::Ball { radius } => {
                 let deep = (radius * radius - x * x - z * z).sqrt();
-                (deep > 0.0).then(|| (deep, [-x / deep, -z / deep]))
+                (deep > 0.0).then_some((deep, [-x / deep, -z / deep]))
             }
             Self::Wheel {
                 radius,
@@ -95,7 +95,7 @@ impl Shape {
                     0.94 * radius
                 };
                 let deep = (radius * radius - along * along).sqrt();
-                (deep > 0.0).then(|| (deep, [-along / deep * cosine, -along / deep * sine]))
+                (deep > 0.0).then_some((deep, [-along / deep * cosine, -along / deep * sine]))
             }
         }
     }
