@@ -7,6 +7,8 @@
 pub mod linear;
 pub mod rbf;
 mod smo;
+mod steps;
 
 pub use linear::{SvmError, SvmOptions, SvmResult, svm};
 pub use rbf::{SvmRbfResult, svm_rbf};
+pub use steps::{SvmKernel, SvmStep, svm_steps};

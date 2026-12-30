@@ -3,59 +3,179 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: ML (PCA, SVM, DBSCAN)</title>
+  <title>mathlib: Learning (DBSCAN, PCA, SVM)</title>
+  <meta name="description" content="Three ways to find patterns in points, step by step in 2D and 3D: DBSCAN finds groups of any shape, PCA the directions that matter, and an SVM the widest street between two groups.">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="ml.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib: ML</h1>
-  <p class="subtitle">PCA, SVM, DBSCAN. <a href="../../index.html#learning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib: Learning</h1>
+  <p class="subtitle">Three ways to find patterns in points <a href="../../index.html#learning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <nav class="part-choice" aria-label="Methods">
+    <a href="#sec-dbscan"><b>DBSCAN</b> Groups of any shape, and points that belong nowhere.</a>
+    <a href="#sec-pca"><b>PCA</b> Fewer numbers that say almost the same.</a>
+    <a href="#sec-svm"><b>SVM</b> The widest street between two groups.</a>
+  </nav>
 
-  <section class="section" id="sec-pca">
-    <div class="section-title">Decompositions</div>
-    <h2><span class="badge">1</span> PCA 2D</h2>
-    <p>PCA with 2 components; mean, explained variance, projected scatter.</p>
-    <div class="example-selector" id="pca-examples"></div>
-    <pre id="out-pca">—</pre>
-    <div class="plot-wrap">
-      <canvas id="canvas-pca" width="320" height="280" aria-label="PCA 2D projection"></canvas>
-      <div class="plot-caption">2D scatter: projected data</div>
+  <section class="section part" id="sec-dbscan" data-subtitle="Groups of any shape, and points that belong nowhere">
+    <h2>DBSCAN</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Enough neighbors make a group</h3>
+      <p>From a plane at night, you see the cities at once: many lights close together, and dark land in between. You do not have to know how many there are, and their shape does not matter. DBSCAN finds groups in the same way.</p>
+      <p>It draws a circle with the same radius around every point and counts who is inside. If there are enough, the point in the middle is a <dfn>core point</dfn>. A group starts at any core point, and everyone in its circle joins. If there are other core points among them, their circles bring in more, and so on, until nobody new turns up. A point that joins without being a core point is a <dfn>border point</dfn>. It brings nobody. Who is left at the end is <dfn>noise</dfn>. Drag a point, or click to add one.</p>
+      <div class="demo" data-demo="dbscan"></div>
+      <p>In 3D, the height of a place says how many points a circle has there. The water stands at the number that you ask for. So all core points are on dry land, and almost every island is one group. Move the second slider, and the water rises: small islands go under, and large ones break apart. Only the straits are special. Two islands are still one group if a step from a core point on one to a core point on the other is not longer than the radius.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Next to k-means</div>
+      <h3><span class="badge">2</span> Each one fails somewhere else</h3>
+      <p><a href="../../demos/kmeans/">K-means</a> looks for centers. It needs to know how many there are, it gives every point to one of them, and it likes round groups. DBSCAN looks for gaps. It needs to know how wide a gap is, and that is its weak side: the same radius has to fit everywhere. Try "Dense and thin" in both demos.</p>
+      <div class="demo" data-demo="dbscan-kmeans"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> Two loops</h3>
+      <div class="formulas explained">
+        <div class="formula">near(<var>p</var>) = all <var>q</var> with |<var>p</var> − <var>q</var>| ≤ <var>r</var></div>
+        <div>Everyone in the circle with the radius <var>r</var> around <var>p</var>, and <var>p</var> itself.</div>
+        <div class="formula"><var>p</var> is core if near(<var>p</var>) has at least <var>m</var> points</div>
+        <div>The two sliders are <var>r</var> and <var>m</var>. There is no other setting.</div>
+        <div class="formula">same group: <var>p</var> → <var>a</var> → <var>b</var> → … → <var>q</var></div>
+        <div>One can walk from <var>p</var> to <var>q</var> over core points, and no step is longer than <var>r</var>. Only the two ends may be border points.</div>
+      </div>
+      <p>The first loop counts the neighbors of all points. The second one starts such a walk at each core point that has no group yet, and goes everywhere it can.</p>
+      <p><b>Which radius?</b> The chart next to the first demo tries 48 of them. A wide flat piece is a good sign, because there the answer does not depend on the exact radius. The authors use another picture. For each point, measure the distance to its fourth nearest point, sort these distances, and look for a bend in the curve. The points after the bend are probably noise.</p>
+      <p><b>Does the order matter?</b> Core points and their groups are always the same. Only a border point that two groups can reach depends on the order: it stays with the group that comes first.</p>
+      <p><b>How long does it take?</b> This version compares each point with all points. For 1,000 points, that is a million distances, and for twice as many points it is four times as much. With a grid or a tree, a point only has to look at its surroundings, and large lists become possible.</p>
+      <p>HDBSCAN is a relative without a fixed radius. It lets the water rise from zero to the highest peak and keeps the islands that stay for a long time. So it can find dense and thin groups together.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::dbscan</code> takes a table with one row for each point, the radius, and how many points a circle needs. The point in the middle counts too. The steps come from <code>mathlib::clustering::dbscan_steps</code>, which runs the same code, and the heights from <code>neighbor_density</code>.</p>
+      <ul class="sources">
+        <li>M. Ester, H.-P. Kriegel, J. Sander and X. Xu, <a href="https://cdn.aaai.org/KDD/1996/KDD96-037.pdf">A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise</a>, 1996, free to read</li>
+        <li>E. Schubert and others, <a href="https://doi.org/10.1145/3068335">DBSCAN Revisited, Revisited</a>, 2017, about the settings and the speed</li>
+        <li>R. Campello, D. Moulavi and J. Sander, <a href="https://doi.org/10.1007/978-3-642-37456-2_14">Density-Based Clustering Based on Hierarchical Density Estimates</a>, 2013, HDBSCAN</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/kmeans/">k-means</a> with centers, and <a href="../../demos/gaussian-mixture/">Gaussian mixture</a> for groups with soft borders.</p>
     </div>
   </section>
 
-  <section class="section" id="sec-svm">
-    <div class="section-title">Classification</div>
-    <h2><span class="badge">2</span> SVM 2D (Linear / RBF)</h2>
-    <p>Binary classification with linear or RBF kernel.</p>
-    <div class="example-selector" id="svm-kernel"></div>
-    <div class="example-selector" id="svm-examples"></div>
-    <pre id="out-svm">—</pre>
-    <div class="plot-wrap">
-      <canvas id="canvas-svm" width="320" height="280" aria-label="SVM 2D decision boundary"></canvas>
-      <div class="plot-caption">2D scatter: points and decision line</div>
+  <section class="section part" id="sec-pca" data-subtitle="Fewer numbers that say almost the same">
+    <h2>PCA</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> The best side for a photo</h3>
+      <p>A photo is flat, so something is always lost. From the side, you recognize a bicycle at once. From the front, it is only a thin line. PCA, short for principal component analysis, looks for the side from which a photo of the data shows the most.</p>
+      <p>Start on a flat page, and squeeze the points onto a line. Each one throws a shadow at a right angle. If the shadows are far apart, a single number per point still says a lot. If they lie on top of each other, the points can no longer be told apart. The <dfn>spread</dfn> measures this: the mean of the squared distances from the shadows to their middle. Turn the line, or drag points, and look for the widest spread. In 3D, you tilt a plane instead, and the small picture is the photo.</p>
+      <div class="demo" data-demo="pca"></div>
+      <p>The best line is the <dfn>first component</dfn>. The second one is the best line at a right angle to it. Both spreads together are always the same number, no matter how the line is turned: what one gains, the other one loses. So the share that a line or a plane keeps is a fair measure of how good the photo is.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Step by step</div>
+      <h3><span class="badge">2</span> From a table to a shorter table</h3>
+      <p>Data for PCA is a table: one row for each thing, and one column for each measurement. Here the things are eight leaves, invented for this example. In 2D, each has a length and a width, and in 3D also a stem. A large leaf is long and wide, so the columns say partly the same. PCA finds new columns that do not. Then the last one is almost empty and can go.</p>
+      <div class="demo" data-demo="pca-steps"></div>
+      <p>The numbers in a new column have no name such as "length". Here, the first one means "how large", because all measurements grow with it. That is for people to find out. PCA only gives the recipe: how much of each old column is in the new one.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> One decomposition does it all</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>X</var> = table − mean of each column</div>
+        <div>The middle of the cloud moves to zero. Without this, the first direction would mostly point to where the cloud is.</div>
+        <div class="formula"><var>X</var> = <var>U Σ V</var><sup>T</sup></div>
+        <div>The <a href="../linear/#sec-svd">singular value decomposition</a>. The columns of <var>V</var> are the components, sorted from the widest to the narrowest. They are all at right angles.</div>
+        <div class="formula">spread of component <var>k</var> = <var>σ<sub>k</sub></var><sup>2</sup> / <var>n</var></div>
+        <div><var>σ<sub>k</sub></var> is number <var>k</var> on the diagonal of <var>Σ</var>, and <var>n</var> the count of points. Divided by the sum of all, it is the share.</div>
+        <div class="formula"><var>T</var> = <var>X V</var></div>
+        <div>The new table. Keep only the first columns, and it gets shorter.</div>
+      </div>
+      <p>Why does the widest shadow also mean the smallest loss? The way from a point to the middle, its shadow on the line, and its distance to the line form a triangle with a right angle. The first side does not change when the line turns. So by Pythagoras, a longer shadow always means a shorter distance. The line with the widest spread is also the line that is closest to all points, and this is how K. Pearson described it in 1901.</p>
+      <p>Many books take another way to the same result: they compute the table <var>X</var><sup>T</sup><var>X</var> / <var>n</var> and find its eigenvectors. That squares all numbers first, and small differences drown in rounding. mathlib works with <var>X</var> itself.</p>
+      <p><b>What it cannot do.</b> A component is a straight direction, so a cloud that is bent or rolled up lies on top of itself in the photo. Choose "Curved" above. PCA also cannot know which differences matter to you. In "Two groups", it keeps the wide direction, and the groups fall on top of each other. And it compares plain numbers: in millimeters, a stem has ten times the numbers that it has in centimeters, so it counts a hundred times as much for the spread. If the columns have different units, divide each one by its standard deviation first.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::pca</code> returns the mean, the components and their spreads. It uses <code>svd_econ</code>, and it divides by <var>n</var>. Some programs divide by <var>n</var> − 1 instead, which changes all spreads by the same factor, but not the directions. The spread along the line that you turn comes from <code>mathlib::decomposition::pca::spread_along</code>.</p>
+      <ul class="sources">
+        <li>K. Pearson, <a href="https://doi.org/10.1080/14786440109462720">On Lines and Planes of Closest Fit to Systems of Points in Space</a>, 1901</li>
+        <li>H. Hotelling, <a href="https://doi.org/10.1037/h0071325">Analysis of a Complex of Statistical Variables into Principal Components</a>, 1933, where the name comes from</li>
+        <li>I. Jolliffe and J. Cadima, <a href="https://doi.org/10.1098/rsta.2015.0202">Principal Component Analysis: a Review and Recent Developments</a>, 2016, free to read</li>
+      </ul>
+      <p class="see-also">See also: <a href="../linear/#sec-svd">SVD</a> shows the decomposition behind it, and <a href="../../demos/gaussian-mixture/">Gaussian mixture</a> gives each group its own directions.</p>
     </div>
   </section>
 
-  <section class="section" id="sec-dbscan">
-    <div class="section-title">Clustering</div>
-    <h2><span class="badge">3</span> DBSCAN</h2>
-    <p>Density-based clustering; noise shown as open circles.</p>
-    <div class="example-selector" id="dbscan-examples"></div>
-    <pre id="out-dbscan">—</pre>
-    <div class="plot-wrap">
-      <canvas id="canvas-dbscan" width="320" height="280" aria-label="DBSCAN 2D scatter"></canvas>
-      <div class="plot-caption">2D scatter: clusters and noise</div>
+  <section class="section part" id="sec-svm" data-subtitle="The widest street between two groups">
+    <h2>SVM</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> The widest street</h3>
+      <p>For each of these points we know whether it is blue or orange. Now a new point arrives. Which color does it get? Draw a border between the groups, and look at which side it is on. But many lines separate the groups. An SVM, short for support vector machine, takes the one with the most space on both sides. Think of the widest straight street that fits between the groups, with the border as its center line.</p>
+      <p>Only a few points hold the street in place. They are called <dfn>support vectors</dfn>, and the program finds a <dfn>weight</dfn> for each of them. All other points have the weight 0. Drag one that is far from the street, and nothing changes at all. Drag one at the edge, and the whole street turns.</p>
+      <div class="demo" data-demo="svm"></div>
+      <p>If the groups overlap, no street is free. Then points may stand in it or on the wrong side, but each one costs something. The slider sets this price. If it is low, the street gets wide and ignores a few points. If it is high, the street gets narrow, and a single odd point can turn it.</p>
+      <p>In 3D, the border is the place where a ramp crosses zero. The ramp has to be at least 1 high at all blue points, and at −1 or lower at all orange ones. The edges of the street are where it reaches 1 and −1. So the flattest ramp that does this has the widest street, and this is what the training looks for.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Curved borders</div>
+      <h3><span class="badge">2</span> A landscape of bumps</h3>
+      <p>No straight line can split a ring from the spot in its middle. But a ramp is not the only landscape. Put a round bump on each support vector, upwards for blue and downwards for orange, as high as its weight. The sum is a landscape with hills and valleys. All of it moves up or down by the same amount, until the border is its shoreline at zero. Each step of the training raises or lowers two bumps. In 2D, you see the same border from above, and it can have any shape.</p>
+      <div class="demo" data-demo="svm-rbf"></div>
+      <p>The first slider changes how wide the bumps are. Wide bumps give a smooth border. Narrow ones wrap around every single point. Then no known point is on the wrong side, but the border has only learned the points by heart, and a new one between two others may be judged wrongly. This is called <dfn>overfitting</dfn>.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> Two weights at a time</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>f</var>(<var>x</var>) = Σ <var>α<sub>i</sub> y<sub>i</sub> K</var>(<var>x<sub>i</sub></var>, <var>x</var>) + <var>b</var></div>
+        <div>The height of the landscape. <var>α<sub>i</sub></var> is the weight of point <var>i</var>, and <var>y<sub>i</sub></var> is 1 for blue and −1 for orange. The sign of <var>f</var> is the answer.</div>
+        <div class="formula"><var>K</var>(<var>a</var>, <var>b</var>) = <var>a</var> · <var>b</var></div>
+        <div>For the straight street. The sum is then <var>w</var> · <var>x</var> + <var>b</var> with one arrow <var>w</var>, and the street is 2 / |<var>w</var>| wide.</div>
+        <div class="formula"><var>K</var>(<var>a</var>, <var>b</var>) = exp(−<var>γ</var> |<var>a</var> − <var>b</var>|<sup>2</sup>)</div>
+        <div>For the bumps, called <dfn>RBF kernel</dfn>. A large <var>γ</var> makes them narrow.</div>
+        <div class="formula">0 ≤ <var>α<sub>i</sub></var> ≤ <var>C</var>, and Σ <var>α<sub>i</sub> y<sub>i</sub></var> = 0</div>
+        <div>The rules for the weights. <var>C</var> is the price for a point in the street. Blue and orange have the same weight in total.</div>
+      </div>
+      <p>The training is called <dfn>SMO</dfn>, sequential minimal optimization, by J. Platt. All weights start at 0. Because of the last rule, no weight can change alone, so each step changes two. Every point has its own opinion about where the border should be: exactly so that the point is at the edge of the street. The step takes the point that wants to move the border the most, and looks for the partner with which this step helps most. For two weights, the best change is a short formula. When no two points disagree by more than 0.001, it is done.</p>
+      <p>There is only one best border, so the start does not matter, and the training cannot get stuck in a bad place. That is different from <a href="../../demos/kmeans/">k-means</a>.</p>
+      <p>What this version leaves out: it keeps a table with a number for every pair of points. For 10,000 points, that is already 800 MB. Large programs only keep the parts that they need. It knows two groups, and more need several SVMs. The height of the landscape is not a probability. And as with PCA, a column with large numbers counts more than others.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::svm</code> gives the straight border and <code>mathlib::svm_rbf</code> the curved one. Both use the same training. <code>SvmOptions</code> holds the price <code>c</code> and the tolerance <code>tol</code>. The pictures come from <code>mathlib::svm::svm_steps</code>, which runs the same code and keeps the weights after each step, and from <code>decision_row</code> for the heights.</p>
+      <ul class="sources">
+        <li>B. Boser, I. Guyon and V. Vapnik, <a href="https://doi.org/10.1145/130385.130401">A Training Algorithm for Optimal Margin Classifiers</a>, 1992, with the curved borders</li>
+        <li>C. Cortes and V. Vapnik, <a href="https://doi.org/10.1007/BF00994018">Support-Vector Networks</a>, 1995, with the price for groups that overlap</li>
+        <li>J. Platt, <a href="https://doi.org/10.7551/mitpress/1130.003.0016">Fast Training of Support Vector Machines Using Sequential Minimal Optimization</a>, 1998</li>
+        <li>R.-E. Fan, P.-H. Chen and C.-J. Lin, <a href="https://www.jmlr.org/papers/v6/fan05a.html">Working Set Selection Using Second Order Information</a>, 2005, how the two points are chosen, free to read</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/naive-bayes/">naive Bayes</a> sorts texts into two groups by counting words, and <a href="../../demos/attention/">attention</a> also compares pairs with a product.</p>
     </div>
   </section>
 
   <script src="../single.js"></script>
-  <script type="module" src="ml.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

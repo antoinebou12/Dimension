@@ -1,12 +1,15 @@
-// A dish in which patterns grow, and a map of all patterns by feed and kill.
+// A dish in which patterns grow, and a map of all patterns by feed and kill. In 3D, V is the height.
 
 import { View, colors, draggable } from "../view.js";
 import { Plot } from "../plot.js";
+import { Ground, MovingBlock } from "../ground.js";
 import { Pixels } from "../pixels.js";
 import { DISH_COLORS, NAMED } from "../dish.js";
 import { caption, choice, controls, h, readouts, stage } from "../ui.js";
 
 const SIZE = 256;
+/** In 3D, every second cell is a corner of the ground. */
+const EVERY = 2;
 /** Radius of a drop in cells. Much larger ones starve in their middle before they can grow. */
 const BRUSH = 5;
 /** Units of time per frame, and milliseconds that they may take. */
@@ -34,7 +37,10 @@ export function mount(root, { PatternDish }) {
   const [left, side] = [h("div"), h("div")];
   split.append(left, side);
   root.append(split);
-  const canvas = stage(left, "A square dish from above. Dark places have a lot of U, light places a lot of V. Drag to paint, or use the arrow keys and the space bar", "square paint");
+  const view = new Ground(left, "A square dish. Dark places have a lot of U, light places a lot of V. Drag to paint, or use the arrow keys and the space bar on the map", { className: "square paint", fit: [SIZE / 2, SIZE / 2], tall: 0.2, yaw: 0.5, pitch: 0.75, keys: true });
+  const { canvas } = view;
+  const block = new MovingBlock([-SIZE / 2, -SIZE / 2, SIZE / 2, SIZE / 2], SIZE / EVERY, SIZE / EVERY);
+  view.setShape("dish", () => block);
   const map = stage(side, "A map of patterns. The kill rate grows to the right, the feed rate upwards. The dot shows the settings of the dish, and you can drag it", "paint pattern-map");
   const say = caption(side);
   const sliders = controls(side);
@@ -54,7 +60,6 @@ export function mount(root, { PatternDish }) {
   bar.button("New start", () => begin(seed + 1));
   const numbers = readouts(root, { v: "Mean of V", time: "Time" });
 
-  const view = new View(canvas, { flat: true, fit: [SIZE / 2, SIZE / 2] });
   const plane = new View(map, { flat: true });
   const dish = new PatternDish(SIZE, SIZE);
   const small = new PatternDish(MAP.width, MAP.height);
@@ -112,17 +117,23 @@ export function mount(root, { PatternDish }) {
     pointer = to;
   };
   canvas.addEventListener("pointerdown", (e) => {
+    // Beside the dish, the pointer turns the picture.
+    if (!view.meets(e)) return;
+    view.busy = true;
     canvas.setPointerCapture(e.pointerId);
     pointer = place(e);
     cursor.shown = false;
     line(e);
   });
   canvas.addEventListener("pointermove", (e) => pointer && line(e));
-  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => (pointer = null));
-  canvas.tabIndex = 0;
+  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => {
+    pointer = null;
+    view.busy = false;
+  });
   canvas.addEventListener("keydown", (e) => {
     const step = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, -6], ArrowDown: [0, 6], " ": [0, 0], Enter: [0, 0] }[e.key];
-    if (!step) return;
+    // In 3D, the arrow keys turn the picture.
+    if (!step || view.goal) return;
     e.preventDefault();
     cursor.x = (cursor.x + step[0] + SIZE) % SIZE;
     cursor.y = (cursor.y + step[1] + SIZE) % SIZE;
@@ -163,14 +174,18 @@ export function mount(root, { PatternDish }) {
   function draw() {
     view.clear();
     const c = view.context;
-    picture.rgba(dish.picture(DISH_COLORS)).draw(c, 0, 0, view.width, view.height, { smooth: true });
-    if (cursor.shown) {
+    if (view.solid) {
+      block.set(dish.heights(EVERY));
+      view.drawShape(DISH_COLORS);
+    } else picture.rgba(dish.picture(DISH_COLORS)).draw(c, 0, 0, view.width, view.height, { smooth: true });
+    if (cursor.shown && !view.solid) {
       c.beginPath();
       c.arc((cursor.x / SIZE) * view.width, (cursor.y / SIZE) * view.height, (BRUSH / SIZE) * view.width, 0, 7);
       c.strokeStyle = "#ffffff";
       c.lineWidth = 2;
       c.stroke();
     }
+    view.flush();
     const mean = dish.meanV();
     numbers.set({ v: mean.toFixed(3), time: Math.round(time).toLocaleString("en") });
     say(TEXTS[mean < 0.0005 && time > 200 ? "empty" : kind.value]);

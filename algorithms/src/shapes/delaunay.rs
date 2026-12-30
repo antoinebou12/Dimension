@@ -536,6 +536,18 @@ pub fn circle([a, b, c]: [[f64; 2]; 3]) -> ([f64; 2], f64) {
     ([a[0] + to[0], a[1] + to[1]], to[0].hypot(to[1]))
 }
 
+/// The volume between a triangle whose corners lie on the bowl z = x² + y², and the bowl below it.
+///
+/// The Delaunay triangles have the smallest sum of all ways to connect the points, because each flip
+/// pushes the sheet of triangles down.
+#[must_use]
+pub fn above_bowl([a, b, c]: [[f64; 2]; 3]) -> f64 {
+    let [[ux, uy], [vx, vy], [wx, wy]] =
+        [(a, b), (a, c), (b, c)].map(|(p, q)| [q[0] - p[0], q[1] - p[1]]);
+    let area = 0.5 * (ux * vy - uy * vx).abs();
+    area / 12.0 * (ux * ux + uy * uy + vx * vx + vy * vy + wx * wx + wy * wy)
+}
+
 /// The three angles of a triangle in radians.
 #[must_use]
 pub fn angles(corners: [[f64; 2]; 3]) -> [f64; 3] {

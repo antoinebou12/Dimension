@@ -23,8 +23,10 @@ mod config;
 mod context;
 mod pipelines;
 mod shaders;
+mod trip;
 
 pub use config::{GpuConfig, PowerPreference};
+pub use trip::{Trip, add_trip};
 
 use crate::matrix::Matrix;
 use crate::types::Storage;
@@ -56,10 +58,15 @@ use wgpu::util::DeviceExt;
 mod oneshot;
 
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 #[cfg(not(target_arch = "wasm32"))]
 static GPU_CONTEXT: OnceLock<GpuContext> = OnceLock::new();
+
+/// Held while a thread starts the card. Graphics drivers can hang if several threads create and
+/// drop devices at the same time.
+#[cfg(not(target_arch = "wasm32"))]
+static STARTING: Mutex<()> = Mutex::new(());
 
 #[cfg(target_arch = "wasm32")]
 std::thread_local! {
@@ -122,18 +129,18 @@ fn set_context(ctx: GpuContext) {
 }
 
 /// Initialize the GPU context (native). Blocks until the device is ready.
-/// Call once before using GPU-accelerated matmul. Returns `true` if initialization succeeded.
+/// Call once before using GPU-accelerated matmul. Returns `true` if the context is ready afterwards.
+/// If it was there before, or if another thread is just creating it, that one is used and `config`
+/// has no effect.
 /// Pass `Some(config)` to customize adapter selection and limits.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn init_blocking(config: Option<&GpuConfig>) -> bool {
     if GPU_CONTEXT.get().is_some() {
         return true;
     }
-    let ctx = match context::init_inner(config) {
-        Some(c) => c,
-        None => return false,
-    };
-    GPU_CONTEXT.set(ctx).is_ok()
+    let _one_at_a_time = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    GPU_CONTEXT.get().is_some()
+        || context::init_inner(config).is_some_and(|ctx| GPU_CONTEXT.set(ctx).is_ok())
 }
 
 /// Initialize the GPU context (native). Blocks until the device is ready.
@@ -145,7 +152,7 @@ pub fn init_blocking_default() -> bool {
 }
 
 /// Initialize the GPU context asynchronously. Returns a future that resolves when the device is ready.
-/// On wasm, call this before GPU ops; on native, prefer [`init_blocking`].
+/// On wasm, call this before GPU ops; on native, it does the same as [`init_blocking`].
 /// Pass `Some(config)` to customize adapter selection and limits.
 pub fn init_async(config: Option<&GpuConfig>) -> impl std::future::Future<Output = bool> {
     let config = config.cloned();
@@ -167,14 +174,7 @@ pub fn init_async(config: Option<&GpuConfig>) -> impl std::future::Future<Output
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            if GPU_CONTEXT.get().is_some() {
-                return true;
-            }
-            context::init_inner_async(config.as_ref())
-                .await
-                .map_or(false, |c| GPU_CONTEXT.set(c).is_ok())
-        }
+        init_blocking(config.as_ref())
     }
 }
 

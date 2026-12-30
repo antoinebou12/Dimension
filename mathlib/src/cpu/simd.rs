@@ -104,54 +104,56 @@ pub fn set_zero_f64(slice: &mut [f64]) {
     }
 }
 
+/// Sets `out[i]` to `lanes(a[i], b[i])`, and to `one(a[i], b[i])` for the last few numbers. Blocks of
+/// four need no check for each index, which would cost more than the work.
+macro_rules! map_pairs {
+    ($name:ident, $number:ty, $lanes:ty) => {
+        #[inline]
+        fn $name(
+            a: &[$number],
+            b: &[$number],
+            out: &mut [$number],
+            lanes: impl Fn($lanes, $lanes) -> $lanes,
+            one: impl Fn($number, $number) -> $number,
+        ) {
+            assert_eq!(a.len(), b.len());
+            assert_eq!(a.len(), out.len());
+            let mut i = 0;
+            while let (Some(a), Some(b), Some(out)) = (
+                a[i..].first_chunk::<4>(),
+                b[i..].first_chunk::<4>(),
+                out[i..].first_chunk_mut::<4>(),
+            ) {
+                *out = lanes(<$lanes>::new(*a), <$lanes>::new(*b)).to_array();
+                i += 4;
+            }
+            for i in i..out.len() {
+                out[i] = one(a[i], b[i]);
+            }
+        }
+    };
+}
+
+map_pairs!(map_pairs_f64, f64, f64x4);
+map_pairs!(map_pairs_f32, f32, f32x4);
+
 /// SIMD scalar multiply: out[i] = s * x[i].
 #[inline]
 pub fn scalar_mul_f64(s: f64, x: &[f64], out: &mut [f64]) {
-    assert_eq!(x.len(), out.len());
-    let n = x.len();
     let vs = f64x4::splat(s);
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let vx = load_f64x4(x, i * 4);
-        store_f64x4(out, i * 4, vs * vx);
-    }
-    for i in (chunks * 4)..n {
-        out[i] = s * x[i];
-    }
+    map_pairs_f64(x, x, out, |v, _| vs * v, |v, _| s * v);
 }
 
 /// SIMD element-wise add: out[i] = a[i] + b[i].
 #[inline]
 pub fn add_f64(a: &[f64], b: &[f64], out: &mut [f64]) {
-    assert_eq!(a.len(), b.len());
-    assert_eq!(a.len(), out.len());
-    let n = a.len();
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f64x4(a, i * 4);
-        let vb = load_f64x4(b, i * 4);
-        store_f64x4(out, i * 4, va + vb);
-    }
-    for i in (chunks * 4)..n {
-        out[i] = a[i] + b[i];
-    }
+    map_pairs_f64(a, b, out, |x, y| x + y, |x, y| x + y);
 }
 
 /// SIMD element-wise subtract: out[i] = a[i] - b[i].
 #[inline]
 pub fn sub_f64(a: &[f64], b: &[f64], out: &mut [f64]) {
-    assert_eq!(a.len(), b.len());
-    assert_eq!(a.len(), out.len());
-    let n = a.len();
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f64x4(a, i * 4);
-        let vb = load_f64x4(b, i * 4);
-        store_f64x4(out, i * 4, va - vb);
-    }
-    for i in (chunks * 4)..n {
-        out[i] = a[i] - b[i];
-    }
+    map_pairs_f64(a, b, out, |x, y| x - y, |x, y| x - y);
 }
 
 /// SIMD sum of squared differences: sum_i (a[i] - b[i])^2.
@@ -214,11 +216,6 @@ pub fn rbf_kernel_batch_f64(gamma: f64, dist_sq: &[f64], out: &mut [f64]) {
 // --- f32 SIMD ---
 
 #[inline]
-fn load_f32x4(slice: &[f32], i: usize) -> f32x4 {
-    f32x4::new([slice[i], slice[i + 1], slice[i + 2], slice[i + 3]])
-}
-
-#[inline]
 fn store_f32x4(slice: &mut [f32], i: usize, v: f32x4) {
     let arr = v.to_array();
     slice[i] = arr[0];
@@ -251,51 +248,20 @@ pub fn set_zero_f32(slice: &mut [f32]) {
 /// SIMD scalar multiply for f32: out[i] = s * x[i].
 #[inline]
 pub fn scalar_mul_f32(s: f32, x: &[f32], out: &mut [f32]) {
-    assert_eq!(x.len(), out.len());
-    let n = x.len();
     let vs = f32x4::splat(s);
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let vx = load_f32x4(x, i * 4);
-        store_f32x4(out, i * 4, vs * vx);
-    }
-    for i in (chunks * 4)..n {
-        out[i] = s * x[i];
-    }
+    map_pairs_f32(x, x, out, |v, _| vs * v, |v, _| s * v);
 }
 
 /// SIMD element-wise add for f32: out[i] = a[i] + b[i].
 #[inline]
 pub fn add_f32(a: &[f32], b: &[f32], out: &mut [f32]) {
-    assert_eq!(a.len(), b.len());
-    assert_eq!(a.len(), out.len());
-    let n = a.len();
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f32x4(a, i * 4);
-        let vb = load_f32x4(b, i * 4);
-        store_f32x4(out, i * 4, va + vb);
-    }
-    for i in (chunks * 4)..n {
-        out[i] = a[i] + b[i];
-    }
+    map_pairs_f32(a, b, out, |x, y| x + y, |x, y| x + y);
 }
 
 /// SIMD element-wise subtract for f32: out[i] = a[i] - b[i].
 #[inline]
 pub fn sub_f32(a: &[f32], b: &[f32], out: &mut [f32]) {
-    assert_eq!(a.len(), b.len());
-    assert_eq!(a.len(), out.len());
-    let n = a.len();
-    let chunks = n / 4;
-    for i in 0..chunks {
-        let va = load_f32x4(a, i * 4);
-        let vb = load_f32x4(b, i * 4);
-        store_f32x4(out, i * 4, va - vb);
-    }
-    for i in (chunks * 4)..n {
-        out[i] = a[i] - b[i];
-    }
+    map_pairs_f32(a, b, out, |x, y| x - y, |x, y| x - y);
 }
 
 /// SIMD sum of squared differences for f32: sum_i (a[i] - b[i])^2.

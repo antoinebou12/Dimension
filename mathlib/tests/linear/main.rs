@@ -14,3 +14,4 @@ mod simplex;
 mod solve;
 mod steps;
 mod svd;
+mod tiled;

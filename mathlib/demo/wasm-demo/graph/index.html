@@ -3,74 +3,230 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Graph (pathfinding, coloring, tree)</title>
+  <title>mathlib: Graph (shortest paths, repaired paths, coloring, BFS and DFS)</title>
+  <meta name="description" content="Four algorithms on graphs, step by step in 2D and 3D: Dijkstra with strings, D* Lite for a robot that finds new walls, coloring maps on a ball and a donut, and BFS next to DFS.">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="graph.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
   <h1>mathlib: Graph</h1>
-  <p class="subtitle">Dijkstra, A*, D* Lite, vertex coloring, BFS/DFS. <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Places, and what connects them <a href="../../index.html#graphs">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <nav class="part-choice" aria-label="Algorithms">
+    <a href="#sec-graph"><b>Shortest path</b> Dijkstra: take the nearest place, again and again.</a>
+    <a href="#sec-grid-pathfinding"><b>Repaired path</b> D* Lite: a robot finds a wall that is not on its map.</a>
+    <a href="#sec-graph-coloring"><b>Coloring</b> Neighbors never get the same color.</a>
+    <a href="#sec-graph-tree"><b>BFS and DFS</b> A queue goes wide, a stack goes deep.</a>
+  </nav>
 
-  <section class="section graph-section" id="sec-graph">
-    <div class="section-title">Pathfinding</div>
-    <h2><span class="badge">1</span> Dijkstra, A*, D* Lite</h2>
-    <p>Build graph from edges [u, v, w]; run Dijkstra, A*, or D* Lite from source; show distances and path to target.</p>
-    <div class="graph-examples" id="graph-examples" aria-label="Graph example"></div>
-    <div class="graph-algorithms" id="graph-algorithms" aria-label="Pathfinding algorithm"></div>
-    <div class="plot-wrap">
-      <canvas id="canvas-graph" width="360" height="300" aria-label="Graph with nodes and shortest path"></canvas>
-      <div class="plot-caption">Edge weights in gray; shortest path in blue.</div>
+  <section class="section part" id="sec-graph" data-subtitle="Dijkstra: take the nearest place, again and again">
+    <h2>Shortest path</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> The nearest place is done</h3>
+      <p>Each road has its minutes. What is the fastest way from A to all other places? <dfn>Dijkstra's algorithm</dfn> keeps a list of places that wait, each with the best time so far. It takes out the nearest one. Its time is final: every other way would first go to a place that is even farther away. Then it tries the roads from there, and some neighbors get a better time.</p>
+      <p>Drag the places, click on one to see the way there, or click on a road and change its minutes.</p>
+      <div class="demo" data-demo="dijkstra"></div>
+      <p>In 3D, the roads are strings on a table, as long as their minutes. Lift the start. The first place leaves the table when its string gets tight, and that is the nearest one. The places leave the table in exactly the order in which the algorithm takes them out of its list. At the end, the tight strings are the shortest ways, and the depth below the start is the time. (Real strings would hang straight down. The picture spreads them so that you can see each one.)</p>
     </div>
-    <pre id="out-graph">—</pre>
+
+    <div class="section">
+      <div class="section-title">Where it fails</div>
+      <h3><span class="badge">2</span> No road may be shorter than nothing</h3>
+      <p>"Every other way is longer" is only true if no road has a negative length. That sounds strange for roads, but it happens if the numbers are money: a trip can cost something or earn something. Here B is done early, and then a road with −4 makes a detour cheaper.</p>
+      <div class="demo" data-demo="dijkstra-negative"></div>
+      <p>The code in mathlib notices the better way and puts B back into the list, so the result is right here. A version that never looks at a finished place again would keep the wrong number. But coming back can happen very often. D. Johnson showed in 1973 that the work can double with each new place. And if a loop is shorter than nothing in total, one more round is always better, and there is no shortest way at all. For negative numbers, the algorithm of Bellman and Ford is the right one.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> One line does the work</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>d</var>(start) = 0, &nbsp;all others ∞</div>
+        <div>At first, only the start is known. It is the only place in the list.</div>
+        <div class="formula"><var>u</var> = nearest place in the list</div>
+        <div>Take it out. From now on, <var>d</var>(<var>u</var>) never changes.</div>
+        <div class="formula"><var>d</var>(<var>v</var>) ← min( <var>d</var>(<var>v</var>), <var>d</var>(<var>u</var>) + <var>w</var>(<var>u</var>, <var>v</var>) )</div>
+        <div>For each road from <var>u</var> to a neighbor <var>v</var> with the length <var>w</var>. If the number gets smaller, <var>v</var> remembers that its way comes from <var>u</var>, and goes into the list.</div>
+      </div>
+      <p>Repeat until the list is empty, or until the goal comes out of it. To read a way, go from the goal back to the start, always to the place that it remembers.</p>
+      <p>The list is a <dfn>heap</dfn>, which gives back its smallest entry quickly. With <var>n</var> places and <var>m</var> roads, the work grows like <var>m</var> · log <var>n</var>. The algorithm looks in all directions, also away from the goal. If there is a map, <a href="../../demos/astar/">A*</a> adds a guess for the rest of the way and searches toward the goal. <a href="../../demos/road-maps/">Road maps</a> prepare shortcuts once, so that each later question is very fast.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::dijkstra</code> returns the distances and the place before each place. The steps come from <code>mathlib::graph::dijkstra_steps</code>, which runs the same code. With the feature <code>parallel</code>, a place with very many roads shares them between the cores.</p>
+      <ul class="sources">
+        <li>E. W. Dijkstra, <a href="https://doi.org/10.1007/BF01386390">A Note on Two Problems in Connexion with Graphs</a>, 1959</li>
+        <li>G. J. Minty, <a href="https://doi.org/10.1287/opre.5.5.724">A Comment on the Shortest-Route Problem</a>, 1957, the strings</li>
+        <li>D. B. Johnson, <a href="https://doi.org/10.1145/321765.321768">A Note on Dijkstra's Shortest Path Algorithm</a>, 1973, about negative lengths</li>
+        <li>R. Bellman, <a href="https://doi.org/10.1090/qam/102435">On a Routing Problem</a>, 1958, for negative lengths</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/routing/">routing</a>, where computers in a network look for the best way to each other.</p>
+    </div>
   </section>
 
-  <section class="section graph-section" id="sec-graph-coloring">
-    <div class="section-title">Coloring</div>
-    <h2><span class="badge">2</span> Vertex coloring</h2>
-    <p>Greedy and DSatur coloring; bipartite check.</p>
-    <div class="example-selector" id="coloring-examples" aria-label="Coloring example"></div>
-    <div class="example-selector" id="coloring-algos" aria-label="Coloring algorithm"></div>
-    <div class="plot-wrap">
-      <canvas id="canvas-coloring" width="360" height="300" aria-label="Graph with vertex colors"></canvas>
-      <div class="plot-caption">Vertex colors from greedy, DSatur, or bipartite.</div>
+  <section class="section part" id="sec-grid-pathfinding" data-subtitle="D* Lite: a robot finds a wall that is not on its map">
+    <h2>Repaired path</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Repair the plan, do not make a new one</h3>
+      <p>A robot has a map, but the map is not complete. It plans the shortest way to the flag, walks, and suddenly there is a wall. It could plan everything again. But most of the old plan is still right. <dfn>D* Lite</dfn> remembers for each square how far it is to the goal, and changes only the squares where that number is wrong now.</p>
+      <p>Paint your own walls, and drag the robot or the flag. A striped wall is there, but not on the robot's map.</p>
+      <div class="demo" data-demo="robot"></div>
+      <p>In 3D, the height is the distance to the goal. The plan is a landscape that goes down to the flag, and the robot always takes a step down. When it finds a wall, only a part of the landscape rises, and then the way down leads around the wall. On the map "A trap", the robot rolls into a corner without a way down, and the repairs lead it back out. Gray squares have no number, because nobody looked at them or because it was forgotten. Their height is only the number of steps without walls.</p>
+      <p>To compare fairly, the gray line counts a new search with the same guess, and only when a new wall was found.</p>
     </div>
-    <pre id="out-coloring">—</pre>
+
+    <div class="section">
+      <div class="section-title">Step by step</div>
+      <h3><span class="badge">2</span> Two numbers for each square</h3>
+      <p>Each square has the number that it told its neighbors, and the number that its neighbors promise now. As long as both agree, there is nothing to do. A new wall breaks a promise, and only the squares where the two numbers differ go into a queue. Click on a square to build a wall or to take one away.</p>
+      <div class="demo" data-demo="repair"></div>
+      <p>A number that was too small is forgotten first (∞), so that nobody relies on it any more. Then the right one comes in from the squares that still know their way. That is why some squares are looked at twice. In 3D, a square without a number is as high as the highest one, so the search digs a way down to the flag.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> Search from the goal to the robot</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>g</var>(<var>s</var>)</div>
+        <div>The distance from the square <var>s</var> to the goal, as it was told to the neighbors.</div>
+        <div class="formula"><var>rhs</var>(<var>s</var>) = min<sub><var>n</var></sub> ( <var>c</var>(<var>s</var>, <var>n</var>) + <var>g</var>(<var>n</var>) )</div>
+        <div>What the neighbors <var>n</var> promise now. <var>c</var> is the length of the step, and ∞ into a wall.</div>
+        <div class="formula"><var>key</var>(<var>s</var>) = min(<var>g</var>, <var>rhs</var>) + <var>h</var>(<var>s</var>) + <var>k</var></div>
+        <div>The order in the queue. <var>h</var> is a guess for the way from the robot to <var>s</var>, as in A*. Here, it is the number of steps without walls.</div>
+      </div>
+      <p>The search goes backward, from the goal to the robot. That is the trick: when the robot moves, the distances to the goal stay right. And a robot finds new walls close to itself, at the far end of the search, where not much depends on them.</p>
+      <p>With each step of the robot, all guesses <var>h</var> change a little. Instead of sorting the queue again, <var>k</var> grows by the way that the robot has gone, and new entries get this extra.</p>
+      <p>The guess must never be longer than the real way, also after later changes, and a detour over a third square must never give a smaller guess. Without a guess (<var>h</var> = 0) the result is right too, but the search looks at all squares that are nearer to the goal than the robot.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Good to know</div>
+      <h3><span class="badge">4</span> When a repair does not help</h3>
+      <p>Take the map "A closed door". There is only one surprise, and almost every distance that the robot knows goes through this door. Here the repair looks at more squares than a new search, because many of them are looked at twice. A change next to the goal is just as bad. And the plan needs memory for each square. If the map never changes, <a href="../../demos/astar/">A*</a> is simpler and does the same.</p>
+      <p>The robot here goes only in four directions, and it sees through walls. A real robot also has a width, and its sensors make mistakes. For that there are <a href="../../demos/any-angle/">paths at any angle</a> and other planners.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::DStarLite</code> keeps the plan, <code>update_edge</code> and <code>move_start</code> tell it what changed, and <code>replan</code> repairs it. <code>looked_at</code> counts the places. This page uses <code>mathlib::graph::Replanner</code>, the part inside that also gives the steps.</p>
+      <ul class="sources">
+        <li>S. Koenig and M. Likhachev, <a href="https://aaai.org/papers/00476-AAAI02-072-d-lite/">D* Lite</a>, AAAI 2002</li>
+        <li>S. Koenig and M. Likhachev, <a href="https://doi.org/10.1109/TRO.2004.838026">Fast Replanning for Navigation in Unknown Terrain</a>, 2005</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/jump-points/">jump points</a>, a faster search on a map that does not change.</p>
+    </div>
   </section>
 
-  <section class="section graph-section" id="sec-graph-tree">
-    <div class="section-title">Tree traversals</div>
-    <h2><span class="badge">3</span> BFS / DFS</h2>
-    <p>Breadth-first and depth-first traversal from a source.</p>
-    <div class="example-selector" id="tree-examples" aria-label="Tree example"></div>
-    <div class="example-selector" id="tree-algos" aria-label="Tree algorithm"></div>
-    <div class="plot-wrap">
-      <canvas id="canvas-tree" width="360" height="300" aria-label="Graph with BFS/DFS order"></canvas>
-      <div class="plot-caption">Visit order and depth (BFS) or order (DFS).</div>
+  <section class="section part" id="sec-graph-coloring" data-subtitle="Neighbors never get the same color">
+    <h2>Coloring</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> The first free color</h3>
+      <p>Two countries with a common border must not have the same color. How many colors does a map need? The simple way is to go from country to country, and to give each one the first color that no neighbor has. This is a <dfn>greedy</dfn> algorithm: it never changes a color later. It always works, but the order decides how many colors it needs.</p>
+      <p>The diamond has eight faces, and two colors are enough. In the order A, B, C, the simple way needs four. Then take <dfn>DSatur</dfn>: it chooses the order itself. The next country is always the one whose neighbors already have the most different colors, because it has the least choice left.</p>
+      <div class="demo" data-demo="coloring"></div>
+      <p>The dots below a letter are the colors that this country can not have any more. Click on a gray country to color it next, and look for an order that needs few colors, or many.</p>
+      <p>In 3D, the map lies on a body. The flat map of a globe looks as if the outer country had an edge, but this edge is one single point at the back. For the number of colors, a globe is the same as a flat map, and four colors are always enough. A donut is different: its seven countries all touch each other, so it needs seven. Flat, you can see it only if you remember that the map goes on at the other side.</p>
     </div>
-    <pre id="out-tree">—</pre>
+
+    <div class="section">
+      <div class="section-title">What it is good for</div>
+      <h3><span class="badge">2</span> A timetable is a map too</h3>
+      <p>Forget the countries. What counts is only who is a neighbor of whom, and that is a <dfn>graph</dfn>. Here, the courses are the nodes. Two courses are neighbors if somebody takes both, and the colors are the hours of the day.</p>
+      <div class="demo" data-demo="timetable"></div>
+      <p>There is no 3D picture here, because courses have no place in space. In the same way, a compiler puts values into the few registers of a processor, and radio stations get frequencies that do not disturb each other.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> Who has the least choice?</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>N</var>(<var>v</var>)</div>
+        <div>The neighbors of <var>v</var>.</div>
+        <div class="formula"><var>c</var>(<var>v</var>) = first color not in <var>N</var>(<var>v</var>)</div>
+        <div>With <var>d</var> neighbors, it is at most color number <var>d</var> + 1.</div>
+        <div class="formula"><var>sat</var>(<var>v</var>) = colors in <var>N</var>(<var>v</var>)</div>
+        <div>The <dfn>saturation</dfn>, the number of different colors around <var>v</var>. DSatur takes the node with the highest one. If there are several, the one with the most neighbors is first.</div>
+      </div>
+      <p>If two colors are enough, DSatur always finds them. In general it is a good guess, but not always the best answer. On the globe above, it first needs five colors, although four are enough. Nobody knows a fast way to find the smallest number of colors for every graph, and most experts think that there is none. That four colors are enough for each flat map was a question for more than 100 years. In 1976, K. Appel and W. Haken proved it with the help of a computer.</p>
+      <p>What the page leaves out: a country in two parts, such as one with an island far away, needs one color for both. Then four colors are not always enough.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::greedy_vertex_coloring</code> takes the nodes in the order of their numbers, and <code>mathlib::dsatur_coloring</code> chooses the order. Both return one color for each node. The steps come from <code>mathlib::graph::greedy_coloring_steps</code> and <code>dsatur_coloring_steps</code>.</p>
+      <ul class="sources">
+        <li>D. Brélaz, <a href="https://doi.org/10.1145/359094.359101">New Methods to Color the Vertices of a Graph</a>, 1979, DSatur</li>
+        <li>D. J. A. Welsh and M. B. Powell, <a href="https://doi.org/10.1093/comjnl/10.1.85">An Upper Bound for the Chromatic Number of a Graph and Its Application to Timetabling Problems</a>, 1967</li>
+        <li>K. Appel and W. Haken, <a href="https://doi.org/10.1215/ijm/1256049011">Every Planar Map Is Four Colorable, Part I</a>, 1977</li>
+        <li>G. Ringel and J. W. T. Youngs, <a href="https://doi.org/10.1073/pnas.60.2.438">Solution of the Heawood Map-Coloring Problem</a>, 1968, donuts and other bodies with holes</li>
+        <li>G. J. Chaitin, <a href="https://doi.org/10.1145/872726.806984">Register Allocation and Spilling via Graph Coloring</a>, 1982</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/sudoku/">sudoku</a>, a coloring with nine colors where some are given.</p>
+    </div>
   </section>
 
-  <section class="section graph-section" id="sec-grid-pathfinding">
-    <div class="section-title">Grid pathfinding</div>
-    <h2><span class="badge">4</span> Grid pathfinding</h2>
-    <p>4-connected grid with edge weights. Source (green S) = top-left, target (red T) = bottom-right. Edges colored by weight: green = low cost, red = high cost (e.g. 1000). Shortest path in blue. A* runs in Rust/WASM.</p>
-    <div class="example-selector" id="grid-mode-buttons" aria-label="Grid size"></div>
-    <p><button type="button" id="grid-add-random">Random weights</button> gives each cell a new weight from 1 to 9, and some cells become barriers with 1000.</p>
-    <div class="plot-wrap">
-      <canvas id="canvas-grid-path" width="400" height="400" aria-label="Grid graph with shortest path and edge weights"></canvas>
-      <div class="plot-caption">Weights on edges; path in blue; legend shows weight range (low → high).</div>
+  <section class="section part" id="sec-graph-tree" data-subtitle="A queue goes wide, a stack goes deep">
+    <h2>BFS and DFS</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> The oldest or the newest</h3>
+      <p>Two searches look for the flag in the same maze. Both keep a list of squares that they saw but did not visit yet. Both take one out, visit it, and add its neighbors. Only one thing is different. <dfn>Breadth-first search</dfn> (BFS) takes the oldest entry, like people in a <dfn>queue</dfn>. <dfn>Depth-first search</dfn> (DFS) takes the newest entry, like the top plate of a <dfn>stack</dfn>.</p>
+      <p>Paint walls, and drag the start or the flag. Below each picture is its list. The numbers are the steps from the start.</p>
+      <div class="demo" data-demo="traversal"></div>
+      <p>In 3D, a square is as high as its way from the start is long. BFS makes a flat bowl that grows in rings, and there are never more than two different numbers in its queue. So when it reaches the flag, there is no shorter way. DFS follows one way as deep as it can, and goes back only at a dead end. Its squares wind up like a tower. On the map "Open field", it walks up and down the whole field.</p>
+      <p>Gray numbers in the stack are squares that DFS has visited in the meantime over another way. It skips them.</p>
     </div>
-    <pre id="out-grid-path">—</pre>
+
+    <div class="section">
+      <div class="section-title">Trees</div>
+      <h3><span class="badge">2</span> The folder before or after its files</h3>
+      <p>Folders and files are a <dfn>tree</dfn>: a graph where only one way leads to each node. DFS passes each folder twice, once on the way down and once on the way back up. Both moments are useful.</p>
+      <div class="demo" data-demo="folders"></div>
+      <p>There is no 3D picture here, because the tree is already sorted by its depth from top to bottom.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> One word is different</h3>
+      <div class="formulas explained">
+        <div class="formula">list = [ start ]</div>
+        <div>Nothing is visited yet.</div>
+        <div class="formula"><var>v</var> = first of the list</div>
+        <div>For BFS. Then <var>v</var> is one of the squares that are nearest to the start.</div>
+        <div class="formula"><var>v</var> = last of the list</div>
+        <div>For DFS. Then <var>v</var> is a neighbor of the last visited square, if one is left.</div>
+        <div class="formula">list += new neighbors of <var>v</var></div>
+        <div>Only the ones that were not visited before. Repeat until the list is empty.</div>
+      </div>
+      <p>Both look at each node and each edge once, so with <var>n</var> nodes and <var>m</var> edges the work grows like <var>n</var> + <var>m</var>. If the edges have different lengths, BFS does not find the shortest way any more. Take a list that is sorted by length instead, and it becomes <a href="#sec-graph">Dijkstra's algorithm</a>.</p>
+      <p>BFS is good for the fewest steps: moves in a puzzle, or friends of friends. DFS is good for questions about the structure: is there a loop, what must be done first, and which part falls off if one edge is cut? R. Tarjan showed in 1972 how much one single DFS can find out.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::tree::bfs</code> returns the order and the depth of each node, and <code>dfs_preorder</code> and <code>dfs_postorder</code> return the two orders of DFS. The steps come from <code>bfs_steps</code> and <code>dfs_steps</code>, which run the same code.</p>
+      <ul class="sources">
+        <li>R. Tarjan, <a href="https://doi.org/10.1137/0201010">Depth-First Search and Linear Graph Algorithms</a>, 1972</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/components/">connected parts</a>, <a href="../../demos/dag/">what must be done first</a> and <a href="../../demos/spanning-tree/">spanning trees</a>.</p>
+    </div>
   </section>
 
   <script src="../single.js"></script>
-  <script type="module" src="graph.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

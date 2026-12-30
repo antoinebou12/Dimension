@@ -104,6 +104,26 @@ impl PointCharges {
         colored(volts.map(|v| v / (v.abs() + middle)), table)
     }
 
+    /// The potential as heights from 0 to 1 at the corners of a grid that reaches the edge, row by row
+    /// from the top. No potential is 0.5, and a place with `middle` volts is halfway to the end.
+    pub fn heights(
+        &self,
+        half_width: f64,
+        half_height: f64,
+        columns: usize,
+        rows: usize,
+        middle: f64,
+    ) -> Vec<f32> {
+        // The middles of the outer pixels are on the edge.
+        let wider = |half: f64, count: usize| half * count as f64 / (count.max(2) - 1) as f64;
+        let half = [wider(half_width, columns), wider(half_height, rows)];
+        let height = |at| {
+            let volts = electric::potential(&self.charges, at);
+            (0.5 + 0.5 * volts / (volts.abs() + middle)) as f32
+        };
+        pixels(half, columns, rows).map(height).collect()
+    }
+
     /// Lines of equal potential, four numbers for each piece.
     #[wasm_bindgen(js_name = equalPotential)]
     pub fn equal_potential(
@@ -679,6 +699,25 @@ impl WaveTank {
         Ok(out)
     }
 
+    /// The water as heights from 0 to 1 at every `every`-th cell from `margin` to `size - margin`, row by
+    /// row from the top. Calm water is 0.5, and a crest of `strongest` is 1. Walls are 2.
+    pub fn surface(&self, margin: usize, every: usize, strongest: f64) -> Vec<f32> {
+        let every = every.max(1);
+        let cells = |size: usize| (margin..=(size - margin).min(size - 1)).step_by(every);
+        let heights = self.tank.heights();
+        let height = |x: usize, y: usize| {
+            if self.tank.is_wall(x, y) {
+                return 2.0;
+            }
+            let part = f64::from(heights[y * self.width + x]) / strongest;
+            (0.5 + 0.5 * part.clamp(-1.0, 1.0)) as f32
+        };
+        cells(self.height)
+            .flat_map(|y| cells(self.width).map(move |x| (x, y)))
+            .map(|(x, y)| height(x, y))
+            .collect()
+    }
+
     /// Mean of the square of the height along the measured column.
     pub fn brightness(&self) -> Vec<f32> {
         self.screen.clone()
@@ -867,6 +906,12 @@ impl CopperPlate {
         vec![low, mean, high]
     }
 
+    /// The temperatures as heights, where 0 °C is 0 and 100 °C is 1.
+    pub fn heights(&self) -> Vec<f32> {
+        let height = |t: &f64| (t / 100.0).clamp(0.0, 1.0) as f32;
+        self.heat.iter().map(height).collect()
+    }
+
     /// Picture of the temperatures from 0 to 100 °C.
     pub fn picture(&self, table: &[u8]) -> Result<Vec<u8>, String> {
         colored(self.heat.iter().map(|t| t / 50.0 - 1.0), table)
@@ -994,6 +1039,15 @@ impl PoissonRace {
         let wrong: f64 = pairs.map(|(u, exact)| (u - exact).powi(2)).sum();
         let size: f64 = self.exact.iter().map(|exact| exact * exact).sum();
         Ok((wrong / size).sqrt())
+    }
+
+    /// The error as heights from 0 to 1, where 0.5 is right and `strongest` too much is 1.
+    pub fn heights(&self, solver: &str, strongest: f64) -> Result<Vec<f32>, String> {
+        let pairs = self.guess(solver)?.iter().zip(&self.exact);
+        let height = |(u, exact): (&f64, &f64)| {
+            (0.5 + 0.5 * ((u - exact) / strongest).clamp(-1.0, 1.0)) as f32
+        };
+        Ok(pairs.map(height).collect())
     }
 
     /// Picture of the error, where an error of `strongest` gets the full color.

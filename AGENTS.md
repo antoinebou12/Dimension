@@ -35,11 +35,11 @@ Tests, benches, and examples follow the same domains. Full path table: [docs/dom
 | **graph** | pathfinding, coloring, structure, matrix | graph | Graph, dijkstra, astar, dstar_lite, greedy_vertex_coloring; Graph::to_adjacency_matrix, Graph::from_adjacency_matrix (dense); graph::matrix: adjacency_triplets, adjacency_crs, adjacency_ccs, laplacian_triplets, laplacian_crs, tree_adjacency_triplets, tree_adjacency_crs |
 | **tree** | traversal, structure | graph::tree | Tree, Node, bfs, dfs_preorder, dfs_postorder, dfs_preorder_forest, dfs_postorder_forest |
 | **cg** | camera, math3d (types + raw array API), quaternion, dual quaternion, trig, easing, rbf | cg, math3d, quaternion, dual_quaternion, trig, easing, math::rbf | look_at_rh, new_perspective, clip_to_view, Matrix4f, Quat4f, DualQuat4f, mat3_det, quat_rotate_vec, ease_in_out_cubic, rbf_kernel, RbfVariant |
-| **noise** | procedural | noise | perlin_2d, fbm_2d, wave_2d |
+| **noise** | procedural | noise | perlin_2d, fbm_2d, wave_2d, HeightMap |
 | **transforms** | spectral, wavelets, convolution, windows | transforms | fft_forward, dct2_forward, dwt_haar_forward, dwt_db4_forward, keep_largest, noise_limit, fft_trace, haar_steps, conv_1d, hann |
-| **colormap** | types, convert, palette | colormap | Rgb, Hsv, rgb_to_hex, height_to_rgb |
+| **colormap** | types, convert, palette | colormap | Rgb, Hsv, rgb_to_hex, height_to_rgb, height_to_land |
 | **stats** | descriptive | stats | covariance |
-| **monte_carlo** | π estimation, 1D integration | monte_carlo | estimate_pi, integrate_1d |
+| **monte_carlo** | π estimation, integration | monte_carlo | estimate_pi, integrate_1d, MonteCarlo, integrate_grid |
 | **tensor** | N-dimensional, sparse | cube, structure::sparse_cube | Cube, SparseCube, Quadruplet |
 | **runtime** | cpu, gpu, executor | cpu, gpu, executor | CpuExecutor, GpuExecutor, AutoExecutor, ExecutorThresholds; GPU fallback (log + CPU on op failure). Cube GPU add/sub/scale; CCS SpMV via try_spmv_ccs_f32. |
 | **wasm** | bindings | wasm | WasmMatrix, WasmSvd, WasmPca; svdEconAsync; with gpu: WasmPca.transformF32GpuAsync (SVD/PCA fit stay CPU-only). |

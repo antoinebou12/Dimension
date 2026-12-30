@@ -197,6 +197,24 @@ impl Graph {
         self.add_undirected_edge(u, v, w);
     }
 
+    /// Changes the weight of the edge from `u` to `v`, and adds the edge if there is none. If there are
+    /// several, the first one changes.
+    ///
+    /// # Panics
+    /// Panics if `u` or `v` is out of range.
+    pub fn set_weight(&mut self, u: usize, v: usize, w: Weight) {
+        assert!(u < self.n && v < self.n);
+        let out = self.out_edges[u].iter_mut().find(|(to, _)| *to == v);
+        // Both lists have the edges between two nodes in the same order.
+        let back = self.in_edges[v].iter_mut().find(|(from, _)| *from == u);
+        if let (Some(out), Some(back)) = (out, back) {
+            out.1 = w;
+            back.1 = w;
+        } else {
+            self.add_edge(u, v, w);
+        }
+    }
+
     /// Returns whether this graph is directed (always `true`).
     #[inline]
     #[must_use]

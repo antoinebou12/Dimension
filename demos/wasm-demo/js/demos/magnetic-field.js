@@ -1,7 +1,8 @@
-// A cut through coils and wires, with the strength of their magnetic field and compass needles.
+// Coils and wires in 3D with their magnetic field lines, or a cut through them with the strength of the
+// field and compass needles.
 
-import { View, colors, draggable, fade, mix } from "../view.js";
-import { caption, choice, controls, digits, legend, readouts, stage } from "../ui.js";
+import { View, colors, draggable, fade, mix, sequential } from "../view.js";
+import { caption, choice, controls, digits, h, legend, readouts, stage } from "../ui.js";
 import { lineChart } from "../chart.js";
 import { Pixels } from "../pixels.js";
 import { groups, headInTheMiddle, strength, strokePath } from "../fields.js";
@@ -13,8 +14,11 @@ const PIXELS = [150, 80];
 const RADIUS = 10;
 const LAYERS = 100;
 const COIL = { radius: 5, length: 20 };
-/** Distance of the two long wires from the middle. */
+/** Distance of the two long wires from the middle, and half of their length in 3D. */
 const WIRE = 6;
+const LONG = 13;
+/** Shortest piece of a field line in 3D. */
+const PIECE = 0.7;
 const NOTES = {
   pair: "Two coils with the same current. If their distance is equal to their radius of 10 cm, the field between them is very even. Look at the flat top of the curve.",
   against: "The currents run in opposite directions, so the coils work against each other. In the middle, there is no field if both are equally strong.",
@@ -28,8 +32,20 @@ const tesla = (mt) => (Math.abs(mt) < 1e-6 ? "0 mT" : Math.abs(mt) < 0.1 ? `${di
 
 export function mount(root, { Wires, loopAxisField, coilCenterField, longWireField }) {
   const scene = choice(root, "Wires", [["pair", "Helmholtz pair"], ["loop", "One loop"], ["coil", "Coil"], ["wires", "Two wires"]], "pair", () => arrange());
-  const canvas = stage(root, "A cut through wires. The color shows the strength of the magnetic field, and the needles show its direction", "wide");
-  legend(root, [["seq-0", "Weak field"], ["seq-1", "Strong field"], ["s1", "Current towards you"], ["s2", "Current away from you"], ["s3", "Place to measure"]]);
+  const box = h("div", { class: "ground" });
+  root.append(box);
+  const deep = stage(box, "Wires in 3D with their magnetic field lines. The arrows show the current. Drag to turn the picture", "wide grab");
+  const canvas = stage(box, "A cut through wires. The color shows the strength of the magnetic field, and the needles show its direction", "wide");
+  const look = choice(box, "How to look at it", [["2d", "2D"], ["3d", "3D"]], "3d", () => turnTo());
+  const keys = [
+    [["seq-0", "Weak field"], ["seq-1", "Strong field"], ["s1", "Current towards you"], ["s2", "Current away from you"], ["s3", "Place to measure"]],
+    [["seq-0", "Weak field"], ["seq-1", "Strong field"], ["s2", "Wire, with the direction of the current"], ["s3", "Place to measure, and the field there"]],
+  ].map((entries) => {
+    const key = h("div");
+    legend(key, entries);
+    root.append(key);
+    return key;
+  });
   const numbers = readouts(root, { here: "Field at the green dot", middle: "In the middle, from the pieces", formula: "In the middle, from the formula" });
   const say = caption(root);
   const bar = controls(root);
@@ -43,15 +59,26 @@ export function mount(root, { Wires, loopAxisField, coilCenterField, longWireFie
   const chart = lineChart(root, { title: "Strength along the dashed line", x: "Centimeters from the middle", y: "Millitesla", height: 210, format: (v) => digits(v) });
 
   const view = new View(canvas, { flat: true, fit: HALF });
+  const space = new View(deep, { fit: [21, 12.5], yaw: 0.65, pitch: 0.3 });
   const pixels = new Pixels(...PIXELS);
   const bytes = new Uint8Array(4 * PIXELS[0] * PIXELS[1]);
   let wires = new Wires(...HALF, ...PIXELS);
   let probe = [6, 4];
-  let picture = { needles: [], lines: [], cuts: [], strongest: 1 };
+  let picture = { needles: [], lines: [], ways: [], cuts: [], strongest: 1 };
   /** The next row to compute, and field lines that are still missing. */
   let row = 0;
   let starts = [];
   let dirty = true;
+
+  function turnTo() {
+    const solid = look.value === "3d";
+    [canvas.hidden, deep.hidden] = [solid, !solid];
+    [keys[0].hidden, keys[1].hidden] = [solid, !solid];
+    lines.parentElement.hidden = solid;
+    // In 3D, they are only in the plane of the cut and hide the lines.
+    needles.checked = !solid;
+    compute();
+  }
 
   function arrange() {
     for (const [control, scenes] of [[second, ["pair", "wires"]], [apart, ["pair"]], [turns, ["coil"]]])
@@ -116,9 +143,9 @@ export function mount(root, { Wires, loopAxisField, coilCenterField, longWireFie
 
     const arrows = [];
     for (let x = -23; x <= 23; x += 2) for (let y = -12; y <= 12; y += 2) arrows.push([x, y, ...wires.field(x, y)]);
-    picture = { needles: arrows, lines: [], cuts, strongest };
+    picture = { needles: arrows, lines: [], ways: [], cuts, strongest };
     row = 0;
-    starts = lines.checked ? inner : [];
+    starts = lines.checked || look.value === "3d" ? inner : [];
     const points = Array.from({ length: 121 }, (_, i) => {
       const x = -24 + 0.4 * i;
       return [Number(x.toFixed(1)), Math.hypot(...wires.field(x, level()))];
@@ -142,9 +169,85 @@ export function mount(root, { Wires, loopAxisField, coilCenterField, longWireFie
     }
     if (row >= PIXELS[1]) {
       pixels.rgba(bytes);
-      while (starts.length && performance.now() < end) picture.lines.push(groups(wires.line(...starts.shift(), 60), 2));
+      while (starts.length && performance.now() < end) {
+        const line = groups(wires.line(...starts.shift(), 60), 2);
+        picture.lines.push(line);
+        if (look.value === "3d") picture.ways.push(thin(line));
+      }
     }
     dirty = true;
+  }
+
+  /** Fewer places of a line for 3D, each with the strength of the field. */
+  function thin(line) {
+    const out = [];
+    for (const [x, y] of line) {
+      const last = out.at(-1);
+      if (last && Math.hypot(x - last[0], y - last[1]) < PIECE) continue;
+      if (Math.abs(x) < HALF[0] && Math.abs(y) < 1.15 * HALF[1]) out.push([x, y, Math.hypot(...wires.field(x, y))]);
+      else out.push(null);
+    }
+    // A line around a wire ends just before its start.
+    const [start, end] = [out[0], out.at(-1)];
+    if (start && end && out.length > 8 && Math.hypot(start[0] - end[0], start[1] - end[1]) < 3 * PIECE) out.push(start);
+    return out;
+  }
+
+  /** The middle of each wire in 3D, in the direction of a positive current. */
+  function windings() {
+    const around = (x, turn, radius) => [x, -radius * Math.cos(turn), radius * Math.sin(turn)];
+    const ring = (x, current) => ({ current, points: Array.from({ length: 73 }, (_, i) => around(x, (i * Math.PI) / 36, RADIUS)) });
+    if (scene.value === "pair") return [ring(-apart.value / 2, first.value), ring(apart.value / 2, second.value)];
+    if (scene.value === "loop") return [ring(0, first.value)];
+    if (scene.value === "wires") {
+      return [[-WIRE, first.value], [WIRE, second.value]].map(([x, current]) => ({ current, points: Array.from({ length: 27 }, (_, i) => [x, 0, i - LONG]) }));
+    }
+    const count = 40 * turns.value;
+    return [{
+      current: first.value,
+      points: Array.from({ length: count + 1 }, (_, i) => around(COIL.length * (i / count - 0.5), 2 * Math.PI * (i / 40 - 0.5), COIL.radius)),
+    }];
+  }
+
+  function drawDeep() {
+    space.clear();
+    // Coils look the same from all sides, and long wires at every depth.
+    const copies = scene.value === "wires"
+      ? [-8, 0, 8].map((z) => ([x, y]) => [x, y, z])
+      : [0, 1, 2, 3].map((k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]).map(([c, s]) => ([x, y]) => [x, c * y, s * y]);
+    for (const way of picture.ways) {
+      for (const copy of copies) {
+        for (let i = 1; i < way.length; i++) {
+          const [a, b] = [way[i - 1], way[i]];
+          if (!a || !b) continue;
+          space.line(copy(a), copy(b), sequential(0.3 + 0.7 * Math.min(1, b[2] / picture.strongest)), 1.6);
+          if (i % 14 === 7) space.arrow(copy(a), copy(b).map((v, k) => v - copy(a)[k]), sequential(0.45 + 0.55 * Math.min(1, b[2] / picture.strongest)), 3);
+        }
+      }
+    }
+    space.line([-HALF[0], level(), 0], [HALF[0], level(), 0], fade(colors.ink, 0.6), 1.2, { dash: [5, 5] });
+    if (needles.checked) {
+      // The cut of the 2D picture.
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [0.9 * x * HALF[0], 0.95 * y * HALF[1], 0]);
+      corners.forEach((p, i) => space.line(p, corners[(i + 1) % 4], fade(colors.ink, 0.35), 1, { dash: [4, 5] }));
+      drawNeedles(space, ([x, y]) => Math.abs(x) < 0.9 * HALF[0] && Math.abs(y) < 0.95 * HALF[1]);
+    }
+    const width = scene.value === "coil" ? 3 : 7;
+    for (const { points, current } of windings()) {
+      space.path(points, current ? colors.s2 : colors.shape, width, { lift: 0.2 });
+      const every = scene.value === "coil" ? 40 : scene.value === "wires" ? 8 : 12;
+      for (let i = Math.floor(every / 2); current && i + 1 < points.length; i += every) {
+        const [a, b] = current > 0 ? [points[i], points[i + 1]] : [points[i + 1], points[i]];
+        const way = b.map((v, k) => v - a[k]);
+        const long = (scene.value === "coil" ? 1.3 : 2.2) / Math.hypot(...way);
+        space.arrow(a, way.map((v) => v * long), colors.ink, scene.value === "coil" ? 2.5 : 4, 1.5);
+      }
+    }
+    const here = wires.field(...probe);
+    const size = Math.hypot(...here);
+    if (size > 1e-9) space.arrow([...probe, 0], [(4 * here[0]) / size, (4 * here[1]) / size, 0], colors.s3, 4, 3);
+    space.dot([...probe, 0], 7, colors.s3, { lift: 4 });
+    space.flush();
   }
 
   draggable(view, () => [{
@@ -154,24 +257,27 @@ export function mount(root, { Wires, loopAxisField, coilCenterField, longWireFie
     },
   }]);
 
+  function drawNeedles(to, shown) {
+    for (const [x, y, bx, by] of picture.needles) {
+      const size = Math.hypot(bx, by);
+      if (size < 1e-9 || !shown([x, y])) continue;
+      const [dx, dy] = [(0.72 * bx) / size, (0.72 * by) / size];
+      const [nx, ny] = [-0.22 * dy, 0.22 * dx];
+      // One half of a needle is colored, like on a compass. It points with the field.
+      to.polygon([[x + dx, y + dy, 0], [x + nx, y + ny, 0], [x - nx, y - ny, 0]], { fill: colors.low, lift: -2 });
+      to.polygon([[x - dx, y - dy, 0], [x + nx, y + ny, 0], [x - nx, y - ny, 0]], { fill: mix(colors.shape, colors.stage, 0.35), lift: -2 });
+    }
+  }
+
   function draw() {
+    if (look.value === "3d") return drawDeep();
     view.clear();
     pixels.draw(view.context, 0, 0, view.width, view.height, { smooth: true });
     for (const line of picture.lines) {
       strokePath(view, line, fade(colors.ink, 0.8), 1.5, { lift: -4 });
       headInTheMiddle(view, line, colors.ink, 9, { lift: -3 });
     }
-    if (needles.checked) {
-      for (const [x, y, bx, by] of picture.needles) {
-        const size = Math.hypot(bx, by);
-        if (size < 1e-9) continue;
-        const [dx, dy] = [(0.72 * bx) / size, (0.72 * by) / size];
-        const [nx, ny] = [-0.22 * dy, 0.22 * dx];
-        // One half of a needle is colored, like on a compass. It points with the field.
-        view.polygon([[x + dx, y + dy, 0], [x + nx, y + ny, 0], [x - nx, y - ny, 0]], { fill: colors.low, lift: -2 });
-        view.polygon([[x - dx, y - dy, 0], [x + nx, y + ny, 0], [x - nx, y - ny, 0]], { fill: mix(colors.shape, colors.stage, 0.35), lift: -2 });
-      }
-    }
+    if (needles.checked) drawNeedles(view, () => true);
     const r = scene.value === "coil" ? Math.min(0.55, 5.2 / turns.value) : 0.8;
     for (const [x, y, current] of picture.cuts) {
       const color = current > 0 ? colors.s1 : current < 0 ? colors.s2 : colors.shape;
@@ -187,6 +293,7 @@ export function mount(root, { Wires, loopAxisField, coilCenterField, longWireFie
   }
 
   arrange();
+  turnTo();
   return {
     redraw() {
       row = 0;
@@ -194,8 +301,8 @@ export function mount(root, { Wires, loopAxisField, coilCenterField, longWireFie
     },
     frame() {
       if (row < PIXELS[1] || starts.length) work();
-      if (dirty || view.dirty) draw();
-      dirty = view.dirty = false;
+      if (dirty || view.dirty || space.dirty) draw();
+      dirty = view.dirty = space.dirty = false;
     },
   };
 }

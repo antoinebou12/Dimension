@@ -7,6 +7,11 @@
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <script>
+    // These two demos have moved.
+    const moved = { "#sec-basic-f32": "sec-lanes", "#sec-vector-cpu-gpu": "sec-trip" }[location.hash];
+    if (moved && location.pathname.endsWith("/")) location.replace(`../speed/#${moved}`);
+  </script>
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
@@ -76,39 +81,9 @@
     <p>On the processor, <code>&amp;a * &amp;b</code> for <code>Matrix&lt;f64&gt;</code> and <code>Matrix&lt;f32&gt;</code>, on one core. On the graphics card, <code>mathlib::gpu</code> runs a WebGPU program.</p>
   </section>
 
-  <section class="section" id="sec-vector-cpu-gpu">
-    <div class="section-title">Vectors</div>
-    <h2><span class="badge">5</span> Long vectors: CPU against GPU</h2>
-    <p>Sending numbers to the graphics card and back takes time. How long must a vector be until that pays off?</p>
-    <div class="mc-controls">
-      <label for="vector-cpu-gpu-vec-size">Numbers per vector</label>
-      <input type="number" id="vector-cpu-gpu-vec-size" value="100000" min="1000" max="100000000" step="1000">
-      <button type="button" id="vector-cpu-gpu-run">Run</button>
-    </div>
-    <pre id="out-vector-cpu-gpu">—</pre>
-  </section>
-
-  <section class="section" id="sec-basic-f32">
-    <div class="section-title">Basic f32 ops</div>
-    <h2><span class="badge">6</span> Add, scale, dot, matvec (f32)</h2>
-    <p>Element-wise add, scale, dot product, and matrix×vector using f32. When WebGPU is initialized, these run on it.</p>
-    <div id="gpu-basic-f32-status" class="gpu-status" style="display: none;"><span id="gpu-basic-f32-backend">Backend: CPU</span></div>
-    <div id="out-basic-f32" class="solver-text">—</div>
-    <div class="gpu-large-matrix" style="margin-top: 1rem;">
-      <h3>Basic f32 CPU vs GPU</h3>
-      <div class="mc-controls">
-        <label for="basic-f32-vec-size">Numbers per vector</label>
-        <input type="number" id="basic-f32-vec-size" value="100000" min="1000" max="10000000" step="1000">
-        <button type="button" id="basic-f32-bench-run">Run</button>
-      </div>
-      <p class="solver-text">At small sizes CPU is often faster due to GPU upload/readback cost. Try vector size 1,000,000 or 2,000,000 to see GPU win.</p>
-      <pre id="out-basic-f32-bench">—</pre>
-    </div>
-  </section>
-
   <section class="section" id="sec-matrix-vector" data-subtitle="A matrix carries the whole plane along, and its columns say where to.">
     <div class="section-title">Matrices</div>
-    <h2><span class="badge">7</span> Matrix × vector</h2>
+    <h2><span class="badge">5</span> Matrix × vector</h2>
     <p>A matrix times a vector gives a new vector. Do that with every point, and the matrix turns, stretches, slants or flattens the whole plane. Its columns tell everything about it.</p>
     <div class="demo" data-demo="matrix-vector"></div>
     <div class="lab-text">
@@ -128,7 +103,7 @@
 
   <section class="section" id="sec-solve" data-topic="solving" data-subtitle="Every equation is a line or a plane. Elimination turns them until one can read off the answer.">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">8</span> Solve A x = b</h2>
+    <h2><span class="badge">6</span> Solve A x = b</h2>
     <p>Two equations with two unknowns, or three with three: which numbers make all of them true? <dfn>Gaussian elimination</dfn> removes one unknown after the other, until each row says what one of them is.</p>
     <div class="demo" data-demo="solve"></div>
     <div class="lab-text">
@@ -164,7 +139,7 @@
 
   <section class="section" id="sec-cholesky" data-topic="solving" data-subtitle="Half the work for matrices that are a bowl, and a test for being one.">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">9</span> Cholesky</h2>
+    <h2><span class="badge">7</span> Cholesky</h2>
     <p>Some matrices are the same when they are mirrored at their diagonal, and the height <b>x</b>ᵀ<b>A</b><b>x</b> goes up in every direction, like a bowl. They come from springs, heat, distances and random data. For them, one triangle <b>L</b> is enough.</p>
     <div class="demo" data-demo="cholesky"></div>
     <div class="lab-text">
@@ -194,7 +169,7 @@
 
   <section class="section" id="sec-svd" data-topic="solving" data-subtitle="Every matrix is a turn, a stretch and another turn.">
     <div class="section-title">Decompositions</div>
-    <h2><span class="badge">10</span> SVD</h2>
+    <h2><span class="badge">8</span> SVD</h2>
     <p>The <dfn>singular value decomposition</dfn> splits any matrix into three simple moves. The stretch in the middle tells how strong the matrix is in each direction, which directions it loses, and what can be left out.</p>
     <div class="demo" data-demo="svd"></div>
     <div class="lab-text">
@@ -232,7 +207,7 @@
 
   <section class="section" id="sec-lu" data-topic="solving" data-subtitle="Split a matrix into two triangles once, then solve for as many right sides as you like.">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">11</span> LU</h2>
+    <h2><span class="badge">9</span> LU</h2>
     <p>LU is <a href="#sec-solve">elimination</a> that remembers what it did. It splits A into a lower triangle L and an upper triangle U. After that, every new right side b is cheap.</p>
     <div class="demo" data-demo="lu"></div>
     <div class="lab-text">
@@ -270,7 +245,7 @@
 
   <section class="section" id="sec-damped" data-topic="solving" data-subtitle="A calm answer when the exact one explodes.">
     <div class="section-title">Solvers</div>
-    <h2><span class="badge">12</span> Damped least squares</h2>
+    <h2><span class="badge">10</span> Damped least squares</h2>
     <p>If the columns of a matrix are almost parallel, the exact answer of <b>A</b><b>x</b> = <b>b</b> can be huge and useless. Damping accepts a small error and gets an answer of a sensible size. Robot arms need this when they are almost stretched out.</p>
     <div class="demo" data-demo="damped"></div>
     <div class="lab-text">
@@ -296,7 +271,7 @@
 
   <section class="section" id="sec-qr" data-topic="solving" data-subtitle="Mirrors turn a matrix into a triangle without changing any length.">
     <div class="section-title">Decompositions</div>
-    <h2><span class="badge">13</span> QR</h2>
+    <h2><span class="badge">11</span> QR</h2>
     <p>Three equations and only two unknowns: usually no <b>x</b> fits them all, for example a line through three measured points. QR finds the best <b>x</b>, the one with the smallest error. It uses only mirrors, so lengths and angles stay as they are.</p>
     <div class="demo" data-demo="qr"></div>
     <div class="lab-text">
@@ -329,7 +304,7 @@
 
   <section class="section" id="sec-sparse">
     <div class="section-title">Sparse</div>
-    <h2><span class="badge">14</span> Sparse matrices: COO, CSR and CSC</h2>
+    <h2><span class="badge">12</span> Sparse matrices: COO, CSR and CSC</h2>
     <p>Most large matrices are nearly empty. In a model of heat, of a bridge or of a road network, each point only knows its neighbors, and all other numbers of its row are zero. A <dfn>sparse matrix</dfn> only stores the numbers that are not zero. That saves memory, and time, because nothing has to be multiplied by zero.</p>
     <div class="math-box"><math display="block"><msub><mi>y</mi><mrow><mi>i</mi></mrow></msub><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><msub><mtext>start</mtext><mrow><mi>i</mi></mrow></msub></mrow><mrow><msub><mtext>start</mtext><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><mn>1</mn></mrow></munderover><msub><mtext>value</mtext><mrow><mi>k</mi></mrow></msub><mo>·</mo><msub><mi>x</mi><msub><mtext>column</mtext><mi>k</mi></msub></msub></math></div>
     <p class="lab-note quiet">Matrix times vector in the CSR format: row <var>i</var> only visits its own entries.</p>
@@ -349,7 +324,7 @@
 
   <section class="section" id="sec-precision">
     <div class="section-title">Precision</div>
-    <h2><span class="badge">15</span> Float or double: memory, speed and accuracy</h2>
+    <h2><span class="badge">13</span> Float or double: memory, speed and accuracy</h2>
     <p>A computer has a fixed number of bits for each number. A <dfn>float</dfn> (<code>f32</code>) has 32 of them and keeps about 7 decimal digits, a <dfn>double</dfn> (<code>f64</code>) has 64 and keeps about 16. Which one is right for a job? Both are stored in the same way, with a sign <var>s</var>, a fraction <var>f</var> and an exponent <var>e</var>:</p>
     <div class="math-box"><math display="block"><mi>x</mi><mo>=</mo><msup><mrow><mo>(</mo><mo>−</mo><mn>1</mn><mo>)</mo></mrow><mi>s</mi></msup><mo>·</mo><mn>1</mn><mo>.</mo><mi>f</mi><mo>·</mo><msup><mn>2</mn><mi>e</mi></msup></math> <math display="block"><mtext>gap to the next number:</mtext><mspace width="0.5em"/><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>23</mn></mrow></msup><mspace width="0.4em"/><mtext>(f32)</mtext><mo>,</mo></math> <math display="block"><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>52</mn></mrow></msup><mspace width="0.4em"/><mtext>(f64)</mtext></math></div>
     <div id="precision-lab-host" class="lab"></div>

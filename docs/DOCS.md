@@ -58,7 +58,7 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | `SparseCube`, `Quadruplet`, `SparseCubeBase` | Sparse 3rd-order tensor in COO format; `from_quadruplets`, `to_dense`, `nnz`. |
 | Clustering | `dbscan`, `kmeans`; `DbscanResult`, `KmeansResult`, `NOISE` (noise label). |
 | Distance | `euclidean`, `squared_euclidean`, `cosine_similarity`, `cosine_distance`, `manhattan`, `minkowski`, `chebyshev`; row variants `*_rows` (e.g. `euclidean_rows`). |
-| Graph (pathfinding) | `Graph`, `Weight`, `dijkstra`, `astar`, `dstar_lite`, `DStarLite`; `DijkstraResult`, `AStarResult`, `DStarLiteResult`. Sequential by default; with `parallel` feature, Dijkstra and A* share the neighbors between threads. Dense adjacency matrix: `Graph::to_adjacency_matrix()` and `Graph::from_adjacency_matrix()` for bidirectional conversion with `Matrix<f64>`. |
+| Graph (pathfinding) | `Graph`, `Weight`, `dijkstra`, `astar`, `dstar_lite`, `DStarLite`; `DijkstraResult`, `AStarResult`, `DStarLiteResult`. D* Lite repairs its last search after `update_edge` and `move_start`; `with_heuristic` makes it look towards the start. Sequential by default; with `parallel` feature, Dijkstra and A* share the neighbors between threads. Dense adjacency matrix: `Graph::to_adjacency_matrix()` and `Graph::from_adjacency_matrix()` for bidirectional conversion with `Matrix<f64>`. |
 | Graph (coloring) | `greedy_vertex_coloring`, `dsatur_coloring`, `is_bipartite`; treats graph as undirected. |
 | Graph (tree) | `tree::bfs`, `tree::dfs_preorder`, `tree::dfs_postorder`, `tree::dfs_preorder_forest`, `tree::dfs_postorder_forest`, `BfsResult`; `Tree<T>`, `Node<T>`; BFS/DFS with undirected semantics. `Tree::from_bfs_spanning_tree` builds a tree from a graph. |
 | Graph (matrix) | `graph::matrix`: adjacency/Laplacian as sparse matrices. `adjacency_triplets`, `adjacency_crs`, `adjacency_ccs`, `laplacian_triplets`, `laplacian_crs` for [`Graph`]; `tree_adjacency_triplets`, `tree_adjacency_crs` for [`Tree`]. Built CRS/CCS work with existing wgpu SpMV and SIMD when features are enabled. Visualization (data only): use `edges_vec()`, `num_nodes()`, and adjacency triplets for edge list and matrix export. |
@@ -69,9 +69,9 @@ Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public
 | curve (3D) | `math::curve::linear_curve`, `bezier_curve`, `hermite_curve`, `bspline_curve`; parameter `t` in [0, 1], return `[f32; 3]`. Used by render for line/curve primitives. |
 | RBF interpolation | `rbf_kernel`, `rbf_kernel_eased`, `rbf_kernel_normalized`, `rbf_kernel_batch`; `RbfVariant`, `RbfEasing`. Gaussian kernel from squared distance, optional easing for falloff shape; used by `svm_rbf`. With `simd` feature, batch uses SIMD backend. |
 | trig | `sin`, `cos`, `sin_scalar`, `cos_scalar`, `tan`, `atan2`, `degrees`, `radians`, hyperbolic variants. |
-| noise | `wave_2d`, `wave_2d_params` (sinusoidal), `perlin_2d` (2D Perlin), `fbm_2d` (fractional Brownian motion over a 2D noise). |
-| Monte Carlo | `estimate_pi`, `integrate_1d`; π by unit circle in [-1,1]², 1D definite integral by uniform sampling. Deterministic RNG (no extra dependency). |
-| colormap | `Rgb`, `Rgba`, `Hsv`; conversions `rgba_to_rgb`, `rgb_to_rgba`, `rgb_to_hsv`, `hsv_to_rgb`, `rgb_to_hex`, `hex_to_rgb`, `rgba_to_hex`, `hex_to_rgba`; palettes `height_to_rgb`, `height_to_rgba` (elevation); presets `scalar_to_rgb_viridis`, `scalar_to_rgb_magma`, `scalar_to_rgb_inferno`, `scalar_to_rgb_plasma`, `scalar_to_rgb_preset` (t in [0,1]). |
+| noise | `wave_2d`, `wave_2d_params` (sinusoidal), `perlin_2d` (2D Perlin), `fbm_2d` (fractional Brownian motion over a 2D noise), `HeightMap` (heights as triangles with normals, light and lines of equal height). Steps: `perlin_2d_steps`, `fbm_2d_parts`, `octaves`. |
+| Monte Carlo | `estimate_pi`, `integrate_1d`; π by unit circle in [-1,1]², 1D definite integral by uniform sampling. `MonteCarlo` integrates over a box with any number of sides and knows its error, `integrate_grid` is the same with a grid. Deterministic RNG (no extra dependency). |
+| colormap | `Rgb`, `Rgba`, `Hsv`; conversions `rgba_to_rgb`, `rgb_to_rgba`, `rgb_to_hsv`, `hsv_to_rgb`, `rgb_to_hex`, `hex_to_rgb`, `rgba_to_hex`, `hex_to_rgba`; palettes `height_to_rgb`, `height_to_rgba` (elevation), `height_to_land` (water to snow); presets `scalar_to_rgb_viridis`, `scalar_to_rgb_magma`, `scalar_to_rgb_inferno`, `scalar_to_rgb_plasma`, `scalar_to_rgb_preset` (t in [0,1]). |
 | `Pca`, `pca` | Principal component analysis (source: `decomposition`); see `mathlib::pca`. |
 | ICP | Iterative Closest Point (source: `decomposition::icp`): `nearest_neighbor`, `best_fit_rigid`, `icp_run`, `icp_step`, `transform_points3`. Point sets as 3×N matrices (points as columns). |
 | `pso`, `PsoResult`, `PsoOptions` | Particle swarm optimization (source: `aargmin`); see `mathlib::pso`. |
@@ -221,7 +221,7 @@ assert_eq!(res.prev, [None, Some(0), Some(1)]);
 let res = astar(&g, 0, 2, |node, goal| 0.0);
 assert_eq!((res.path, res.dist), (vec![0, 1, 2], 3.0));
 
-// D* Lite style: plan again after an edge changes
+// D* Lite: repair the plan after an edge has changed, instead of searching again
 let mut dl = DStarLite::new(&mut g, 0, 2);
 assert_eq!(dl.replan().path, [0, 1, 2]);
 dl.update_edge(0, 1, 10.0);

@@ -1,7 +1,7 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { demos, drawn, number, openDemo, set } from '../pages';
 
-demos({ delaunay: 'delaunay', 'delaunay-voronoi': 'delaunay', 'delaunay-flips': 'delaunay' });
+demos({ delaunay: 'delaunay', 'delaunay-voronoi': 'delaunay', 'delaunay-flips': 'delaunay', 'delaunay-bowl': 'delaunay' });
 
 /** The numbers of a demo by their names. */
 async function numbers(read: (name: string) => Locator, ...names: string[]) {
@@ -65,6 +65,29 @@ test('delaunay: a point at the place of another one changes nothing', async ({ p
   await expect(demo).toContainText('exactly at the place of point 1');
   const [triangles, hull] = await numbers(read, 'triangles', 'hull');
   expect(triangles).toBe(2 * 8 - 2 - hull);
+});
+
+test('delaunay-bowl: each flip pushes the sheet down, until no point is below a plane', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'delaunay', 'delaunay-bowl');
+  const flip = demo.getByRole('slider', { name: /^Flip/ });
+  await flip.press('Home');
+  const last = Number(await flip.getAttribute('max'));
+  expect(last).toBeGreaterThan(3);
+  let above = Infinity;
+  for (let i = 0; i < last; i++) {
+    await drawn(page);
+    const [wrong, below, gap] = await numbers(read, 'wrong', 'below', 'gap');
+    expect(wrong).toBeGreaterThan(0);
+    expect(below).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(above);
+    above = gap;
+    await flip.press('ArrowRight');
+  }
+  for (let i = 0; i < 4; i++) {
+    await drawn(page);
+    expect(await numbers(read, 'wrong', 'below')).toEqual([0, 0]);
+    await demo.getByRole('button', { name: 'Next triangle' }).click();
+  }
 });
 
 test('delaunay-voronoi: Lloyd makes the cells even', async ({ page }) => {

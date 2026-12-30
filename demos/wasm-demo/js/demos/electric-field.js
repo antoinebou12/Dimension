@@ -1,9 +1,11 @@
 // Point charges that you can drag, with their field lines, their potential and a small test charge.
+// In 3D, the potential is the height of the ground.
 
-import { View, colors, draggable, fade } from "../view.js";
-import { caption, choice, controls, digits, legend, readouts, stage } from "../ui.js";
+import { colors, draggable, fade } from "../view.js";
+import { Ground, MovingBlock } from "../ground.js";
+import { caption, choice, controls, digits, legend, readouts } from "../ui.js";
 import { Pixels } from "../pixels.js";
-import { blueToRed, groups, headInTheMiddle, lines, strokePath, strokePieces } from "../fields.js";
+import { blueToRed, groups, headInTheMiddle, lines, strokePath, strokePieces, table } from "../fields.js";
 
 /** Half of the part in centimeters that is visible on every screen. */
 const HALF = [15, 9.5];
@@ -20,7 +22,7 @@ const TEST = { charge: 0.1, mass: 10 };
 
 export function mount(root, { PointCharges, TestCharge }) {
   const scene = choice(root, "Charges", [["dipole", "Plus and minus"], ["equal", "Two alike"], ["four", "Four"], ["plates", "Two plates"]], "dipole", () => reset());
-  const canvas = stage(root, "Charges in a plane, with field lines from plus to minus and the potential as a color", "tall");
+  const view = new Ground(root, "Charges in a plane, with field lines from plus to minus. The potential is a color, and in 3D also the height", { className: "tall", fit: HALF, tall: 0.85, yaw: 0.35, pitch: 0.75 });
   legend(root, [["low", "Positive, high potential"], ["high", "Negative, low potential"], ["s3", "Test charge"]]);
   const numbers = readouts(root, { volts: "Potential at the test charge", field: "Field there", push: "Force on it", speed: "Its speed", energy: "Its energy" });
   const say = caption(root);
@@ -53,8 +55,10 @@ export function mount(root, { PointCharges, TestCharge }) {
     arrows: bar.toggle("Arrows", false, () => (dirty = true)),
   };
 
-  const view = new View(canvas, { flat: true, fit: HALF });
   const pixels = new Pixels(180, 90);
+  /** The ground in 3D, with its corners. */
+  const GRID = [161, 101];
+  let block = null;
   let charges = [];
   let selected = 0;
   let test = [-1.5, 5];
@@ -65,6 +69,7 @@ export function mount(root, { PointCharges, TestCharge }) {
   /** Half of the picture, which fills the canvas at any size. */
   let half = HALF;
   let dirty = true;
+  let size = "";
 
   function reset() {
     charges = PLACES[scene.value].map((c) => [...c]);
@@ -81,6 +86,7 @@ export function mount(root, { PointCharges, TestCharge }) {
   }
 
   function compute() {
+    size = [view.width, view.height].join();
     half = [view.width / (2 * view.scale), view.height / (2 * view.scale)];
     field?.free();
     field = new PointCharges(new Float64Array(charges.flat()));
@@ -96,9 +102,15 @@ export function mount(root, { PointCharges, TestCharge }) {
 
   function paint() {
     if (!field) return;
+    if (!block || [...view.land].join() !== block.area) {
+      block = new MovingBlock(view.land, ...GRID);
+      block.area = [...view.land].join();
+      view.setShape(block.area, () => block);
+    }
     // Volts with half of the full color. Charges with the same sign have a high potential everywhere.
     const middle = 100 + 100 * Math.abs(charges.reduce((sum, c) => sum + c[2], 0)) + 15 * charges.length;
     pixels.rgba(field.picture(...half, pixels.width, pixels.height, middle, blueToRed()));
+    block.set(field.heights(block.right, block.top, ...GRID, middle));
     dirty = true;
   }
 
@@ -144,7 +156,10 @@ export function mount(root, { PointCharges, TestCharge }) {
     });
   }
 
-  const inside = (p) => [0, 1].map((k) => Math.max(1 - half[k], Math.min(half[k] - 1, p[k])));
+  const inside = (p) => [0, 1].map((k) => {
+    const end = (view.solid ? [block.right, block.top] : half)[k] - 1;
+    return Math.max(-end, Math.min(end, p[k]));
+  });
   draggable(view, () => [
     { at: [...test, 0], reach: 24, move: (p) => {
       if (flight) stop("Drag the test charge, and let it go again.");
@@ -159,22 +174,42 @@ export function mount(root, { PointCharges, TestCharge }) {
     } })),
   ]);
 
+  /** A plus or a minus that stays upright in 3D. */
+  function sign(place, size, plus) {
+    const [x, y, depth] = view.project(place);
+    view.dim(place, () => view.push(depth + 4, (c) => {
+      c.beginPath();
+      c.moveTo(x - size, y);
+      c.lineTo(x + size, y);
+      if (plus) {
+        c.moveTo(x, y - size);
+        c.lineTo(x, y + size);
+      }
+      c.strokeStyle = "#ffffff";
+      c.lineWidth = 2.5;
+      c.lineCap = "round";
+      c.stroke();
+    }));
+  }
+
   function draw() {
-    if (view.dirty) compute();
+    if (size !== [view.width, view.height].join()) compute();
     view.clear();
-    if (show.colors.checked) pixels.draw(view.context, 0, 0, view.width, view.height, { smooth: true });
+    if (view.solid) view.drawShape(show.colors.checked ? blueToRed() : table(colors.mid, colors.mid));
+    else if (show.colors.checked) pixels.draw(view.context, 0, 0, view.width, view.height, { smooth: true });
     if (show.equal.checked) strokePieces(view, picture.equal, fade(colors.ink, 0.28), 1, { lift: -5 });
     if (show.lines.checked) {
       for (const line of picture.lines) {
-        strokePath(view, line, fade(colors.ink, 0.75), 1.4, { lift: -4 });
+        strokePath(view, line, fade(colors.ink, 0.75), 1.4, { lift: -4, cut: true });
         // Lines that start at a negative charge run against the field.
         const start = charges.find((c) => Math.hypot(c[0] - line[0][0], c[1] - line[0][1]) < 1.02 * RADIUS);
-        const part = line.filter(([x, y]) => Math.abs(x) < half[0] && Math.abs(y) < half[1]);
+        const part = line.filter(([x, y]) => (view.solid ? block.covers(x, y) && !view.hides([x, y]) : Math.abs(x) < half[0] && Math.abs(y) < half[1]));
         headInTheMiddle(view, part, colors.ink, 9, { lift: -3, back: start?.[2] < 0 });
       }
     }
     if (show.arrows.checked) {
       for (const [x, y, ex, ey] of picture.arrows) {
+        if (view.solid && !block.covers(x, y)) continue;
         const size = Math.hypot(ex, ey);
         // The length grows slowly with the strength, or the arrows near a charge would be huge.
         const long = 1.7 * (size / (size + 1500)) + 0.25;
@@ -186,8 +221,7 @@ export function mount(root, { PointCharges, TestCharge }) {
       const color = q > 0 ? colors.low : q < 0 ? colors.high : colors.shape;
       if (i === selected) view.dot([x, y, 0], r + 4, colors.ink, { lift: 2 });
       view.dot([x, y, 0], r, color, { lift: 3, ring: i !== selected });
-      if (q) view.line([x - 0.4 * RADIUS, y, 0], [x + 0.4 * RADIUS, y, 0], "#ffffff", 2.5, { lift: 4 });
-      if (q > 0) view.line([x, y - 0.4 * RADIUS, 0], [x, y + 0.4 * RADIUS, 0], "#ffffff", 2.5, { lift: 4 });
+      if (q) sign([x, y, 0], 0.4 * r, q > 0);
     });
     if (trail.length > 1) strokePath(view, trail, colors.s3, 2.5, { lift: 5 });
     view.dot([...test, 0], 7, colors.s3, { lift: 6 });

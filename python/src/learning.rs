@@ -50,7 +50,7 @@ pub mod learning {
         ))
     }
 
-    /// Finds groups of any shape, where each sample has at least `neighbors` others (and itself)
+    /// Finds groups of any shape, where a sample has at least `neighbors` samples, itself included,
     /// within `distance`. Returns the group of each sample, and None for samples without a group.
     #[pyfunction]
     fn dbscan(

@@ -12,6 +12,8 @@ pub mod parallel;
 pub mod threads;
 
 #[cfg(feature = "simd")]
+pub mod rounds;
+#[cfg(feature = "simd")]
 pub mod simd;
 #[cfg(feature = "simd")]
 pub mod x4;

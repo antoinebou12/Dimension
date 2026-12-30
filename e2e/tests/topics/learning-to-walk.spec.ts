@@ -23,16 +23,16 @@ test('learning-to-walk-inside: the pieces change the memory and not the slope', 
   const { demo, read } = await openDemo(page, 'learning-to-walk', 'learning-to-walk-inside');
   const caption = demo.locator('.caption');
   const piece = demo.getByRole('slider', { name: /^Steps in one piece/ });
-  const seen: string[][] = [];
-  for (const steps of ['50', '10']) {
+  const slopes: string[] = [];
+  for (const [steps, unit] of [['50', /MB$/], ['10', /kB$/]] as const) {
     await set(piece, steps);
+    // The caption of the last run can still be there, but its memory has another unit.
+    await expect(read('tape')).toHaveText(unit, { timeout: 20_000 });
     await expect(caption).toContainText('The start is reached', { timeout: 20_000 });
-    seen.push(await Promise.all(['slope', 'tape'].map(async (name) => (await read(name).textContent())!)));
+    slopes.push((await read('slope').textContent())!);
   }
-  expect(seen[0][0]).toBe(seen[1][0]);
-  expect(number(seen[0][0])).toBeCloseTo(4, 0);
-  expect(seen[0][1]).toMatch(/MB$/);
-  expect(seen[1][1]).toMatch(/kB$/);
+  expect(slopes[0]).toBe(slopes[1]);
+  expect(number(slopes[0])).toBeCloseTo(4, 0);
 });
 
 test('learning-to-walk-cut: a long run has a wild hill', async ({ page }) => {

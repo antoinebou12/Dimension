@@ -1,0 +1,24 @@
+/* The pages about learning: more colors for groups of points, after --s1 to --s3, and the tables of PCA. */
+:root { --g4: #b5179e; --g5: #7a5c00; --g6: #5b4bd6; --g7: #c2255c; --g8: #4d7c0f; }
+[data-theme="dark"] { --g4: #c65bd0; --g5: #dcc46a; --g6: #9d92ff; --g7: #f2709c; --g8: #a3cf5a; }
+
+.stage.weights-stage { height: 8rem; }
+.weights-stage + .algorithm { margin-top: 1rem; }
+.stage.photo-stage { height: 17rem; }
+.stage.photo-stage.line-photo { height: 4.5rem; }
+.demo .pair h3 { margin-top: 0; }
+/* Sentences of different length must not move the controls below them. */
+.main-side .caption { min-height: 3lh; }
+
+.leaf-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.leaf-table th, .leaf-table td { padding: 0.28rem 0.5rem; text-align: right; border-bottom: 1px solid var(--border); }
+.leaf-table thead th { font-weight: 500; font-size: 0.8rem; line-height: 1.25; color: var(--muted); vertical-align: bottom; }
+.leaf-table tbody th { font-weight: 600; }
+.leaf-table th:first-child { text-align: left; }
+.leaf-table tfoot th, .leaf-table tfoot td { border-top: 2px solid var(--border); border-bottom: 0; font-weight: 600; }
+.leaf-table .gone { color: var(--muted); opacity: 0.45; text-decoration: line-through; }
+
+@media (max-width: 52rem) {
+  .stage.weights-stage { height: 7rem; }
+  .stage.photo-stage { height: 14rem; }
+}
