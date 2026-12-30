@@ -1,137 +1,81 @@
-// A picture with few colors next to the original, with sharp square pixels.
+// The same picture with a few colors, in eight ways side by side, with sharp square pixels.
 
-import { colors } from "../view.js";
-import { caption, choice, controls, h, readouts, stage } from "../ui.js";
+import { caption, choice, controls, h, stage } from "../ui.js";
 
-const SCENES = [
-  ["sphere-ramp", "Sphere & ramp"],
-  ["torus-shaded", "Shaded torus"],
-  ["color-gradient", "Sunset gradient"],
+const SCENES = [["ball", "Ball"], ["ring", "Ring"], ["sunset", "Evening sky"]];
+const PALETTES = [
+  ["gray", "Gray"],
+  ["rgb", "Levels of red, green and blue"],
+  ["greens", "4 greens of the first Game Boy"],
+  ["sixteen", "16 colors of PICO-8"],
 ];
-
 const METHODS = [
-  ["threshold", "Threshold (none)"],
-  ["bayer2", "Bayer 2x2"],
-  ["bayer4", "Bayer 4x4"],
-  ["bayer8", "Bayer 8x8"],
+  ["closest", "Closest color"],
+  ["bayer4", "Bayer 4 × 4"],
+  ["bayer8", "Bayer 8 × 8"],
+  ["blue", "Blue noise"],
+  ["gradient", "Gradient noise"],
   ["floyd", "Floyd-Steinberg"],
+  ["jarvis", "Jarvis"],
   ["atkinson", "Atkinson"],
-  ["blue-noise", "Blue noise"],
-  ["ign", "Fractional IGN"],
 ];
-
-/** The binding makes pictures of up to 320 × 240 pixels. */
-const MOST = 320;
-/** How many pixels the zoom shows. */
-const ZOOM = [32, 24];
+/** The binding makes pictures of up to 640 × 640 pixels, but more than this is slow. */
+const MOST = 480;
 
 export function mount(root, { DitherLab }) {
-  const scenePick = choice(root, "Scene", SCENES, "sphere-ramp", () => renderNow());
-  const methodPick = choice(root, "Method", METHODS, "ign", () => renderNow());
-  const pair = h("div", { class: "pair" });
-  const cells = ["Original", "Few colors"].map((title) => h("div", {}, h("h3", {}, title)));
-  pair.append(...cells);
-  root.append(pair);
-  const pictures = [
-    sharp(cells[0], "The original picture with smooth colors"),
-    sharp(cells[1], "The same picture with only a few levels of red, green and blue"),
-  ];
-  const title = cells[1].querySelector("h3");
-
-  const lower = h("div", { class: "pair" });
-  root.append(lower);
-  const [zoomCell, side] = [h("div", {}, h("h3", {}, "Under the pointer")), h("div")];
-  lower.append(zoomCell, side);
-  const zoom = sharp(zoomCell, "A small part of the picture with few colors, enlarged");
-  const stats = readouts(side, {
-    size: "Pixels",
-    levels: "Levels per color",
-    mse: "Error of single pixels",
-    lowpass: "Error of 4 × 4 pixels",
+  const scene = choice(root, "Scene", SCENES, "sunset", () => (dirty = true));
+  const grid = h("div", { style: "display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(max(8.5rem, 30%), 1fr))" });
+  root.append(grid);
+  const cards = [["original", "All colors"], ...METHODS].map(([key, title]) => {
+    const note = h("p", { class: "note", "data-value": key }, "–");
+    const card = h("div", {}, h("h3", {}, title));
+    grid.append(card);
+    const picture = sharp(card, key === "original" ? "The picture with all colors" : `The picture with few colors: ${title}`);
+    card.append(note);
+    return { key, card, picture, note };
   });
-  const bar = controls(side);
-  const levels = bar.slider("Quantization levels", { min: 2, max: 16, value: 3 }, () => renderNow());
-  const pixel = bar.slider("Size of a pixel", { min: 1, max: 8, value: 3 }, () => renderNow());
-  const strength = bar.slider("IGN amplitude", { min: 0, max: 200, value: 100, format: (v) => (v / 100).toFixed(2) }, () => renderNow());
-  const animate = bar.toggle("Animate IGN phase", false);
   const say = caption(root);
+  const bar = controls(root);
+  const palette = bar.select("Colors", PALETTES, "sixteen", () => (dirty = true));
+  const levels = bar.slider("Levels", { min: 2, max: 16, value: 2 }, () => (dirty = true));
+  const pixel = bar.slider("Size of a pixel", { min: 1, max: 6, value: 2 }, () => (dirty = true));
 
-  let lab = null;
-  let [width, height] = [0, 0];
-  let phase = 0;
-  let focus = [0.5, 0.35];
   let dirty = true;
 
-  /** Takes as many pixels as fit into the column, so the picture is never stretched. */
-  function resize() {
+  function draw() {
+    dirty = false;
+    // As many pixels as fit into the column, so that no picture is ever stretched.
     const ratio = window.devicePixelRatio || 1;
-    const room = Math.floor(cells[0].clientWidth * ratio);
+    const room = Math.floor(cards[0].card.clientWidth * ratio);
     const scale = Math.max(1, Math.round(pixel.value * ratio), Math.ceil(room / MOST));
-    const wide = 4 * Math.max(8, Math.floor(room / scale / 4));
-    if (wide !== width) {
-      lab?.free();
-      [width, height] = [wide, (3 * wide) / 4];
-      lab = new DitherLab(width, height);
+    const width = 4 * Math.max(8, Math.floor(room / scale / 4));
+    const height = (3 * width) / 4;
+    const list = palette.value === "greens" || palette.value === "sixteen";
+    levels.input.disabled = list;
+    const lab = new DitherLab(scene.value, palette.value, levels.value, width, height);
+    for (const { key, picture, note } of cards) {
+      picture.resize(width, height, scale);
+      if (key === "original") {
+        picture.put(lab.original());
+        note.textContent = `${width} × ${height} pixels`;
+        continue;
+      }
+      const few = lab.dither(key, 0);
+      picture.put(few.pixels());
+      note.textContent = `${(100 * few.error).toFixed(1)}% off, ${Math.round(100 * few.light)}% of the light`;
+      few.free();
     }
-    for (const picture of pictures) picture.resize(width, height, scale);
-    zoom.resize(...ZOOM, Math.max(1, Math.floor(room / ZOOM[0])));
+    lab.free();
+    say(list
+      ? "The first number tells how far the shades are off if you look from a distance. A small palette cannot show every color, so something always stays."
+      : `With ${levels.value} levels, each pixel has one of ${palette.value === "gray" ? levels.value : levels.value ** 3} colors. The first number tells how far the shades are off if you look from a distance.`);
   }
 
-  function renderNow() {
-    resize();
-    const errors = JSON.parse(lab.render(scenePick.value, methodPick.value, levels.value, strength.value / 100, phase));
-    [lab.originalPixels(), lab.ditheredPixels()].forEach((bytes, i) => pictures[i].put(bytes));
-    const name = METHODS.find(([key]) => key === methodPick.value)[1];
-    title.textContent = name;
-    stats.set({
-      size: `${width} × ${height}`,
-      levels: String(errors.levels),
-      mse: errors.mse.toFixed(4),
-      lowpass: errors.lowpass_error.toFixed(4),
-    });
-    say(methodPick.value === "threshold"
-      ? "Each pixel takes the closest level. Smooth surfaces turn into bands with hard edges."
-      : methodPick.value === "ign"
-        ? "This noise is one short formula, so a graphics card can compute it for each pixel. With another phase in each frame, the eye mixes the frames too."
-        : "Each pixel alone is wrong, but a group of them has nearly the right brightness. That is why the error of 4 × 4 pixels is small.");
-    enlarge();
-  }
-
-  /** Shows the pixels around the pointer. */
-  function enlarge() {
-    const at = [width, height].map((size, i) =>
-      Math.max(0, Math.min(size - ZOOM[i], Math.round(focus[i] * size - ZOOM[i] / 2))));
-    zoom.context.drawImage(pictures[1].canvas, ...at, ...ZOOM, 0, 0, ...ZOOM);
-    for (const { mark, canvas } of pictures) {
-      const css = parseFloat(canvas.style.width) / width;
-      Object.assign(mark.style, {
-        left: `${at[0] * css}px`, top: `${at[1] * css}px`,
-        width: `${ZOOM[0] * css}px`, height: `${ZOOM[1] * css}px`,
-        outlineColor: colors.s2,
-      });
-    }
-  }
-
-  for (const { canvas } of pictures) {
-    canvas.style.cursor = "crosshair";
-    canvas.addEventListener("pointermove", (event) => {
-      const box = canvas.getBoundingClientRect();
-      focus = [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height];
-      enlarge();
-    });
-  }
-  zoom.mark.hidden = true;
-  new ResizeObserver(() => (dirty = true)).observe(pair);
-
-  renderNow();
+  new ResizeObserver(() => (dirty = true)).observe(grid);
   return {
     redraw: () => (dirty = true),
-    frame(dt) {
-      const moving = animate.checked && methodPick.value === "ign";
-      if (moving) phase = (phase + dt * 18) % 64;
-      if (!moving && !dirty) return;
-      dirty = false;
-      renderNow();
+    frame() {
+      if (dirty) draw();
     },
   };
 }
@@ -143,17 +87,12 @@ export function mount(root, { DitherLab }) {
  * stripes that are not part of it.
  */
 function sharp(root, label) {
-  const frame = h("div", { style: "position: relative; line-height: 0" });
+  const frame = h("div", { style: "line-height: 0" });
   root.append(frame);
   const canvas = stage(frame, label);
-  const mark = h("div", { style: "position: absolute; pointer-events: none; outline: 2px solid" });
-  frame.append(mark);
   Object.assign(canvas.style, { imageRendering: "pixelated", border: "none", borderRadius: "0" });
   const context = canvas.getContext("2d");
   return {
-    canvas,
-    context,
-    mark,
     resize(width, height, scale) {
       // A new size clears the canvas, so only set it if it changes.
       if (canvas.width !== width) canvas.width = width;

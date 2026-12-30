@@ -160,14 +160,18 @@ export function mount(root, wasm) {
     }
     const { tops } = balls[chosen];
     if (!bounces.sideways.value) {
-      tops.slice(0, 7).forEach(([x, y, z], n) => {
+      let above = -Infinity;
+      tops.slice(0, 7).forEach(([x, y, z]) => {
         const low = y - radius;
         if (low < 0.05) return;
         circle(c, [x, low, z], 0.13);
         c.strokeStyle = colors.ink;
         c.lineWidth = 1.5;
         c.stroke();
-        if (n < 4) view.text([x, low, z], `${low.toFixed(2)} m`, { dx: 16, dy: 4 });
+        const line = view.project([x, low, z])[1];
+        if (line - above < 15) return;
+        above = line;
+        view.text([x, low, z], `${low.toFixed(2)} m`, { dx: 16, dy: 4 });
       });
     } else {
       balls.forEach(({ e }, i) => view.path(trails[i] ?? [], fade(bounciness(e), 0.6), 2));

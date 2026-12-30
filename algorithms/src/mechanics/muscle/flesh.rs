@@ -40,9 +40,11 @@ const TENDON: f64 = 12.0;
 /// The part of the muscle at each end that is a tendon.
 const TENDON_PART: f64 = 0.12;
 /// Length of a small step in seconds.
-const STEP: f64 = 1.0 / 120.0;
+const STEP: f64 = 1.0 / 60.0;
 /// How fast a swing dies out, for each second.
 const FRICTION: f64 = 5.0;
+/// The solver stops when the speeds are right up to about this many meters per second.
+const EXACT: f64 = 1e-4;
 /// How hard a bone pushes a point of the muscle away, in newtons for each meter.
 const PRESS: f64 = 4e3;
 
@@ -615,7 +617,7 @@ fn solve(
     };
     let mut eased = push.to_vec();
     ease(push, &mut eased);
-    let enough = 1e-6 * sum(push, &eased);
+    let enough = 1e-6 * sum(push, &eased) + EXACT.powi(2) * diagonal.iter().sum::<f64>();
 
     let mut out = vec![[0.0; 3]; push.len()];
     against(speeds, &mut out);

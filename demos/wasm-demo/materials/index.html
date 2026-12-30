@@ -41,24 +41,31 @@
     <div class="section-title">How it works</div>
     <h2><span class="badge">4</span> Four questions for every path</h2>
     <h3>How much is reflected?</h3>
-    <p>At the border of two clear materials, a part of the light is reflected, and the rest goes on in a new direction. <dfn>Fresnel’s equations</dfn> give the part <code>F</code>. The path takes one of the two ways by chance, with <code>F</code> as the chance for the reflection.</p>
+    <p>At the border of two clear materials, a part of the light is reflected, and the rest goes on in a new direction. <dfn>Fresnel’s equations</dfn> give the part <i>F</i>. The path takes one of the two ways by chance, with <i>F</i> as the chance for the reflection.</p>
     <div class="formulas explained">
-      <div><code>sin θ = n sin θ′</code></div><div>the new direction, where <code>n</code> is the index of refraction</div>
-      <div><code>F(0°) = ((n − 1) / (n + 1))²</code></div><div>the part for a look straight at the surface, which is 4% for glass and 17% for diamond</div>
-      <div><code>sin θ′ &gt; 1 / n → F = 1</code></div><div>from inside, at a flat angle, everything is reflected</div>
+      <div class="formula"><math display="block"><mo>sin</mo><mi>θ</mi><mo>=</mo><mi>n</mi><mo>sin</mo><msup><mi>θ</mi><mo>′</mo></msup></math></div>
+      <div>The new direction, where <i>n</i> is the index of refraction.</div>
+      <div class="formula"><math display="block"><mi>F</mi><mrow><mo>(</mo><mn>0°</mn><mo>)</mo></mrow><mo>=</mo><msup><mrow><mo>(</mo><mfrac><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></mfrac><mo>)</mo></mrow><mn>2</mn></msup></math></div>
+      <div>The part for a look straight at the surface, which is 4% for glass and 17% for diamond.</div>
+      <div class="formula"><math display="block"><mo>sin</mo><msup><mi>θ</mi><mo>′</mo></msup><mo>&gt;</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><mspace width="1.5em"></mspace><mo>⟹</mo><mspace width="1.5em"></mspace><mi>F</mi><mo>=</mo><mn>1</mn></math></div>
+      <div>From inside, at a flat angle, everything is reflected.</div>
     </div>
     <h3>In which direction?</h3>
     <p>A rough surface is a landscape of tiny mirrors, too small to see. The <a href="../microfacet/">GGX formula</a> tells how many of them point in which direction. Most programs look at the first mirror only, and rough balls get too dark, because light that hits a second mirror is lost. Here, the path walks from mirror to mirror until it gets away, so nothing gets lost.</p>
     <h3>What happens inside?</h3>
     <div class="formulas explained">
-      <div><code>T = e^(−σₐ d)</code></div><div>what is left of the light after the way <code>d</code> in colored glass. <code>σₐ</code> is the <dfn>absorption</dfn>: how often light is swallowed per millimeter.</div>
-      <div><code>s = −ln(1 − ξ) / σₛ</code></div><div>the way to the next particle in milk or skin, with a random number <code>ξ</code>. <code>σₛ</code> is the <dfn>scattering</dfn>. After this way, the light turns in a random direction, again and again. This is <dfn>subsurface scattering</dfn>.</div>
+      <div class="formula"><math display="block"><mi>T</mi><mo>=</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>σ</mi><mi>a</mi></msub><mi>d</mi></mrow></msup></math></div>
+      <div>What is left of the light after the way <i>d</i> in colored glass. σ<sub><i>a</i></sub> is the <dfn>absorption</dfn>: how often light is swallowed per millimeter.</div>
+      <div class="formula"><math display="block"><mi>s</mi><mo>=</mo><mfrac><mrow><mo>−</mo><mo>ln</mo><mrow><mo>(</mo><mn>1</mn><mo>−</mo><mi>ξ</mi><mo>)</mo></mrow></mrow><msub><mi>σ</mi><mi>s</mi></msub></mfrac></math></div>
+      <div>The way to the next particle in milk or skin, with a random number ξ. σ<sub><i>s</i></sub> is the <dfn>scattering</dfn>. After this way, the light turns in a random direction, again and again. This is <dfn>subsurface scattering</dfn>.</div>
     </div>
     <h3>Which color?</h3>
     <p>Light is a wave. In a film that is as thin as a soap bubble, the waves from its front and its back add up. For some colors, they meet hill on hill, and for others hill on valley. The sum of all bounces inside the film has a closed form, the <dfn>Airy formula</dfn>:</p>
     <div class="formulas explained">
-      <div><code>δ = 4π n d cos θ′ / λ</code></div><div>how far the second wave is behind the first one, for a film of thickness <code>d</code> and light of wavelength <code>λ</code></div>
-      <div><code>R = k / (1 + k),  k = 4F sin²(δ/2) / (1 − F)²</code></div><div>the part of the light that the film reflects</div>
+      <div class="formula"><math display="block"><mi>δ</mi><mo>=</mo><mfrac><mrow><mn>4</mn><mi>π</mi><mi>n</mi><mi>d</mi><mo>cos</mo><msup><mi>θ</mi><mo>′</mo></msup></mrow><mi>λ</mi></mfrac></math></div>
+      <div>How far the second wave is behind the first one, for a film of thickness <i>d</i> and light of wavelength λ.</div>
+      <div class="formula"><math display="block"><mi>R</mi><mo>=</mo><mfrac><mi>k</mi><mrow><mn>1</mn><mo>+</mo><mi>k</mi></mrow></mfrac><mspace width="1.5em"></mspace><mi>k</mi><mo>=</mo><mfrac><mrow><mn>4</mn><mi>F</mi><msup><mo>sin</mo><mn>2</mn></msup><mrow><mo>(</mo><mfrac><mi>δ</mi><mn>2</mn></mfrac><mo>)</mo></mrow></mrow><msup><mrow><mo>(</mo><mn>1</mn><mo>−</mo><mi>F</mi><mo>)</mo></mrow><mn>2</mn></msup></mfrac></math></div>
+      <div>The part of the light that the film reflects.</div>
     </div>
     <h3>What is left out</h3>
     <p>There are only three colors, red, green and blue, so glass does not split light into a rainbow. All directions are equally likely after a particle, while real milk sends most of the light almost straight on. The measured numbers take that into account: they are the ones that give the same picture with equal directions. The colors of the metals and of the paints are typical values, and the wax is a guess.</p>

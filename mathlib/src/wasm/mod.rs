@@ -88,9 +88,9 @@ pub use numerical::{
     diff_central_wasm, euler_wasm, gauss_legendre_wasm, newton_wasm, rk4_wasm, secant_wasm,
     simpson_wasm, trapezoidal_wasm,
 };
-pub use precision::{FrameClock, earth_drop, number_bits, stored_number, wheel_rim};
+pub use precision::{WasmFrameClock, earth_drop, number_bits, stored_number, wheel_rim};
 pub use simplex::WasmSimplexResult;
-pub use storage::{SparseLab, product_misses, product_steps, storage_walk};
+pub use storage::{SparseLab, product_misses_wasm, product_steps, storage_walk};
 pub use svm::{WasmSvm, WasmSvmRbf, WasmSvmRbfResult, WasmSvmResult};
 pub use vector::{WasmVector, dot_f32};
 

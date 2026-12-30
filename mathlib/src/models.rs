@@ -72,7 +72,9 @@ impl Shot {
     /// `angle` is in radians above the ground, below 90 degrees.
     ///
     /// The path is followed along x, so that every angle takes the same number of steps and the
-    /// result changes smoothly with the angle.
+    /// result changes smoothly with the angle. The air takes away the speed along x, so a steep
+    /// throw may come down before it is there: the path ends when the ball has fallen three times the
+    /// distance below the hand.
     #[must_use]
     pub fn path(&self, angle: f64, steps: usize) -> Vec<[f64; 2]> {
         // y is [height, speed along x, speed upwards].
@@ -87,15 +89,21 @@ impl Shot {
         let mut path = vec![[0.0, 0.0]];
         for i in 0..steps {
             rk4_step(fly, i as f64 * step, &mut state, step);
+            if state[0] < -3.0 * self.distance {
+                break;
+            }
             path.push([(i + 1) as f64 * step, state[0]]);
         }
         path
     }
 
-    /// How far above the target the ball passes, in m. Negative if it passes below.
+    /// How far above the target the ball passes, in m. Negative if it passes below, and not a number
+    /// if it comes down before.
     #[must_use]
     pub fn miss(&self, angle: f64) -> f64 {
-        self.path(angle, 100).last().map_or(0.0, |end| end[1]) - self.rise
+        self.path(angle, 100)
+            .get(100)
+            .map_or(f64::NAN, |end| end[1] - self.rise)
     }
 }
 
@@ -309,15 +317,6 @@ pub struct HaresAndLynxes {
     pub start: [f64; 2],
 }
 
-impl HaresAndLynxes {
-    /// A number that stays the same on the exact path. It is smallest at the resting point.
-    #[must_use]
-    pub fn constant(&self, y: &[f64]) -> f64 {
-        self.feeding * y[0] - self.deaths * y[0].ln() + self.hunting * y[1]
-            - self.births * y[1].ln()
-    }
-}
-
 impl Change for HaresAndLynxes {
     fn start(&self) -> Vec<f64> {
         self.start.to_vec()
@@ -339,14 +338,6 @@ pub struct Pendulum {
     pub length: f64,
     /// Angle at the start, in radians.
     pub angle: f64,
-}
-
-impl Pendulum {
-    /// Energy per mass, in J/kg. Zero at rest at the bottom. It stays the same on the exact path.
-    #[must_use]
-    pub fn energy(&self, y: &[f64]) -> f64 {
-        0.5 * (self.length * y[1]).powi(2) + GRAVITY * self.length * (1.0 - y[0].cos())
-    }
 }
 
 impl Change for Pendulum {

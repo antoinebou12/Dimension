@@ -55,8 +55,12 @@ function bits(host, lib) {
   }
   const keys = () => el("ul", { class: "lab-legend" }, ...[["sign", 4], ["exponent", 3], ["fraction", 1]].map(([name, color]) =>
     el("li", {}, el("i", { style: `--key: var(--c${color})` }), name)));
-  // Enough digits to see the difference, but no wall of digits.
-  const written = (x) => (Math.abs(x) >= 1e-6 && Math.abs(x) < 1e15 ? String(Number(x.toPrecision(17))) : x.toExponential(9).replace("e", " · 10^"));
+  // More digits than f64 keeps, so that its error shows as well.
+  const written = (x) => {
+    const [front, exponent] = x.toExponential(20).split("e");
+    if (x === 0 || (Math.abs(x) >= 1e-6 && Math.abs(x) < 1e15)) return x.toPrecision(21).replace(/\.?0+$/, "") || "0";
+    return `${front.replace(/\.?0+$/, "")} · 10^${Number(exponent)}`;
+  };
   show();
 }
 
@@ -85,7 +89,7 @@ function storageAndSpeed(host) {
   host.append(note, el("p", { class: "lab-note quiet" },
     "Time per number, or per multiplication in the matrix product (256 × 256). Median of up to 15 rounds after a warm-up; the small numbers show the middle half of the rounds."));
 
-  const bench = new Bench();
+  const bench = new Bench(note);
   async function run() {
     again.disabled = true;
     const n = lengths[length.value];
@@ -103,6 +107,7 @@ function storageAndSpeed(host) {
       { name: `${name}, f32`, color: SINGLE, value: NaN, empty: "…" },
     ]);
     plot(rows);
+    note.textContent = "Measuring …";
     try {
       const done = await bench.measure(work.flatMap(([, job]) => [job(true), job(false)]), (index, result) => {
         const kind = Math.floor(index / 2);
@@ -114,14 +119,14 @@ function storageAndSpeed(host) {
         note.textContent = `Measured ${index + 1} of ${rows.length} …`;
       });
       if (!done) return;
-      const gain = (kind) => digits(rows[2 * kind].value / rows[2 * kind + 1].value, 2);
-      note.textContent = `f32 is ${gain(0)} times as fast one by one, ${gain(1)} times for the sum with SIMD, ${gain(4)} times for the dot product with SIMD, and ${gain(6)} times for the matrix product with SIMD.`;
+      const gain = (kind) => (rows[2 * kind].value / rows[2 * kind + 1].value).toFixed(1);
+      note.textContent = `f64 takes ${gain(0)} times as long as f32 for a sum one by one. With SIMD, it takes ${gain(1)} times as long for the sum, ${gain(4)} times for the dot product and ${gain(6)} times for the matrix product.`;
     } catch (error) {
       note.textContent = `Could not measure: ${error.message}`;
     }
     again.disabled = false;
   }
-  whenSeen(note, run);
+  whenSeen(host.closest("section"), run);
 }
 
 /** A wheel far away from the origin of the world. */
@@ -217,10 +222,11 @@ function clock(host, lib) {
     id: "precision-clock",
     height: 260,
     x: { label: "hours since the start", range: [0, 160], format: (v) => digits(v, 4) },
-    y: { label: "error of the clock", format: (v) => (Math.abs(v) >= 3600 ? `${digits(v / 3600)} h` : `${digits(v)} s`), space: 52 },
+    y: { label: "error of the clock", ticks: [-20, -10, -5, 0, 5, 10, 20, 30].map((h) => h * 3600), format: (v) => `${digits(v / 3600)} h`, space: 52 },
   });
   const note = el("p", { class: "lab-note", id: "out-precision-err", "aria-live": "polite" });
   host.append(note);
+  const wrong = (s) => (s < 60 ? `${digits(s)} s` : s < 3600 ? `${digits(s / 60)} minutes` : `${digits(s / 3600)} hours`);
   const rate = 60;
   const chunk = 3600 * rate; // one hour
   function run() {
@@ -235,11 +241,11 @@ function clock(host, lib) {
       lines[0].points.push([hours, single - right]);
       lines[1].points.push([hours, kahan - right]);
       plot.update(lines);
-      note.textContent = `After ${digits(hours, 4)} hours: the f32 clock is wrong by ${digits(Math.abs(single - right))} s, with Kahan summation by ${digits(Math.abs(kahan - right))} s.`;
+      note.textContent = `After ${digits(hours, 4)} hours: the f32 clock is wrong by ${wrong(Math.abs(single - right))}, with Kahan summation by ${digits(Math.abs(kahan - right))} s.`;
       if (hours < 160) requestAnimationFrame(step);
       else {
         clocks.free();
-        note.textContent += " First the clock is slow or fast by a constant share. From 72.8 hours on, 1/60 s is rounded up to 1/32 s, and at 145.6 hours the clock stops: a frame is less than half of the gap.";
+        note.textContent += " Once the clock shows 72.8 hours, 1/60 s is rounded up to 1/32 s, so it runs almost twice as fast. Once it shows 145.6 hours it stops: a frame is less than half of the gap to the next number.";
       }
     };
     step();

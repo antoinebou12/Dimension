@@ -4,7 +4,7 @@
 import {
   initLib, byId, showError, needHttp, needBuild,
   bindExampleSelector, scaleToCanvas, renderMatrixHTML, renderMatrixHTMLWithColors, drawVectorBarsGeneric,
-  drawStorageGrid, drawSparseCSRDiagram, getCanvasThemeColors,
+  getCanvasThemeColors,
 } from "../shared.js";
 
 if (window.location.protocol === "file:") {

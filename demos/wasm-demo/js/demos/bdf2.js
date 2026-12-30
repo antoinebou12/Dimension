@@ -1,7 +1,7 @@
 // Implicit steps, one part after the other: old states, first guess, Newton's method, new state.
 
 import { View, colors, fade } from "../view.js";
-import { caption, choice, controls, h, legend, player, readouts, stage } from "../ui.js";
+import { caption, choice, controls, digits, h, legend, player, readouts, stage } from "../ui.js";
 import { Plot } from "../plot.js";
 
 /** Steps that the player shows, and the temperature at the start. */
@@ -72,7 +72,7 @@ export function mount(root, { FoilLab, foilPath }) {
     }
     if (kind === "done") return `The rest is zero, so ${kelvin(guesses[k])} is the new state. Its slope fits to the old states. Now the time moves on.`;
     if (k === 0) return i ? "First guess: go straight on through the last two states. If this were right, nothing would be left of the equation. But something is left." : "First guess: nothing changes. But then something is left of the equation.";
-    return `Newton's method goes along the straight line down to zero. The guess is ${kelvin(guesses[k])} now, and only ${(1000 * Math.abs(rests[k])).toFixed(1)} K are left.`;
+    return `Newton's method goes along the straight line down to zero. The guess is ${kelvin(guesses[k])} now, and the equation is off by ${digits(1000 * Math.abs(rests[k]))} K.`;
   }
 
   function drawPast(part) {

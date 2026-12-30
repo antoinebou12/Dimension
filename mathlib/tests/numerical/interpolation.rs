@@ -1,4 +1,4 @@
-use mathlib::interpolation::{InterpolationError, linear, solve_tridiagonal};
+use mathlib::interpolation::{InterpolationError, linear};
 use mathlib::{Polynomial, Spline};
 
 #[test]
@@ -11,7 +11,9 @@ fn a_spline_is_smooth_and_goes_through_its_points() {
         assert!((spline.slope(x - 1e-7) - spline.slope(x + 1e-7)).abs() < 1e-5);
     }
     // Straight at both ends, and the area agrees with a fine sum.
-    assert_eq!((spline.bends()[0], spline.bends()[4]), (0.0, 0.0));
+    for end in [0.0, 5.0] {
+        assert!((spline.slope(end - 1e-4) - spline.slope(end + 1e-4)).abs() < 1e-6);
+    }
     let sum: f64 = (0..5000)
         .map(|i| spline.value((f64::from(i) + 0.5) / 1000.0))
         .sum();
@@ -40,13 +42,7 @@ fn a_polynomial_swings_where_a_spline_stays_calm() {
 }
 
 #[test]
-fn a_rod_between_two_temperatures_is_a_straight_line() {
-    // Inner cells of a rod with 0 °C on the left and 100 °C on the right.
-    let mut heat = [0.0, 0.0, 0.0, 100.0];
-    solve_tridiagonal(&[-1.0; 4], &[2.0; 4], &[-1.0; 4], &mut heat);
-    for (i, t) in heat.iter().enumerate() {
-        assert!((t - 20.0 * (i + 1) as f64).abs() < 1e-12);
-    }
+fn unusable_points_are_refused() {
     assert_eq!(linear(&[0.0, 2.0], &[0.0, 1.0], 0.5), Ok(0.25));
     assert_eq!(
         linear(&[0.0, 0.0], &[0.0, 1.0], 0.5),

@@ -18,6 +18,7 @@ pub mod muscle;
 pub mod ogc;
 pub mod ogc_3d;
 pub mod orbits;
+pub mod pile;
 pub mod restitution;
 pub mod rigid_body;
 pub mod rolling;

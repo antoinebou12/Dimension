@@ -302,7 +302,9 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
   change();
   return {
     redraw: draw,
-    frame(dt) {
+    frame(passed) {
+      // On a slow device, the arm gets slower instead of computing more and more.
+      const dt = Math.min(passed, 1 / 30);
       if (playing) {
         clock += dt;
         angle.value = EXERCISE[Math.floor(clock / PAUSE) % EXERCISE.length];

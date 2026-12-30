@@ -45,7 +45,7 @@ export function ode(host, lib) {
     label: "Error at the end over the number of computed rates, for all methods",
     id: "ode-errors",
     height: 280,
-    x: { label: "computed rates", log: true, format: (v) => String(Math.round(v)), range: [10, 1e5], ticks: [10, 100, 1000, 10000, 100000] },
+    x: { label: "computed rates", log: true, range: [10, 1e5] },
     y: { label: "error at the end", log: true, range: [1e-13, 1e3], format: (v) => power(v, 1), space: 50 },
   });
   let series = [];
@@ -91,12 +91,12 @@ export function ode(host, lib) {
         dots: paths[key].t.length <= 80,
       })),
     ];
-    plot.update(series, { x: { label: task.x, range: [0, task.end] }, y: { label: task.y, range: task.range, space: 46 }, marker: at * task.end });
+    plot.update(series, { x: { label: task.x, range: [0, task.end], format: undefined, ticks: undefined, ...task.axis }, y: { label: task.y, range: task.range, space: 46 }, marker: at * task.end });
     const end = truth.y[task.part].at(-1);
     const list = Object.entries(paths).map(([key, path]) => {
       const off = Math.abs(path.y[task.part].at(-1) - end);
       const name = METHODS.find(([k]) => k === key)[1];
-      return `${name}: ${Number.isFinite(off) && off < 1e6 ? `off by ${digits(show(off), 2)} ${task.unit}` : "the numbers exploded"} (${path.calls} rates)`;
+      return `${name}: ${Number.isFinite(off) && off < 1e6 ? `off by ${digits(show(off), 2)}${task.unit && ` ${task.unit}`}` : "the numbers exploded"} (${path.calls} rates)`;
     });
     note.textContent = `At the end: ${list.join(", ") || "no method is switched on"}.` + (failed.length ? ` ${failed.join(" and ")} gave up.` : "");
     scene.redraw();
@@ -135,13 +135,13 @@ export function ode(host, lib) {
   const now = (c) => METHODS.filter(([key]) => paths[key]).map(([key, , color]) => ({ color: c.s[color - 1], y: state(paths[key], at * task.end), key }));
 
   function coffee(bar) {
-    about.textContent = "The hotter the coffee is compared with the room, the faster it cools. A thermometer in the cup follows it within seconds, while the coffee takes half an hour. Such a mix of quick and slow is called stiff. The quick part is over soon, but it still forces Euler, Heun and Runge-Kutta to take tiny steps, or their numbers explode. The implicit methods ask for the rate at the end of a step instead of its start, so they stay calm with any step.";
+    about.textContent = "The hotter the coffee is compared with the room, the faster it cools. A thermometer in the cup follows it within seconds, while the coffee cools for more than an hour. Such a mix of quick and slow is called stiff. The quick part is over soon, but it still forces Euler, Heun and Runge-Kutta to take tiny steps, or their numbers explode. The implicit methods ask for the rate at the end of a step instead of its start, so they stay calm with any step.";
     const slow = bar.slider("Thermometer needs", { min: 2, max: 60, step: 1, value: 15, format: (v) => `${Math.round(v)} s` }, change);
     switchOn(["rk4", "implicit"], 60);
     function change() {
       start({
         lab: lib.OdeLab.coffee(90, 20, 1500, slow.value),
-        end: 3600, part: 1, parts: 2, x: "time in s", y: "thermometer in °C", unit: "°C", range: [0, 110],
+        end: 3600, part: 1, parts: 2, x: "time in minutes", axis: { ticks: [0, 600, 1200, 1800, 2400, 3000, 3600], format: (t) => String(t / 60) }, y: "thermometer in °C", unit: "°C", range: [0, 110],
         scene(ctx, width, height, c) {
           const [warm, shown] = state(truth, at * task.end);
           const scale = Math.min(1, height / 320);

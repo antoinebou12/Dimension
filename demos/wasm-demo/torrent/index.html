@@ -19,13 +19,32 @@
   <section class="section graph-section">
     <div class="section-title">Swarm mechanics</div>
     <h2><span class="badge">1</span> Rarest-first, tit-for-tat, and hash checking</h2>
-    <p>Instead of every peer fetching piece 0 from the single seed, BitTorrent peers trade pieces using <strong>rarest-first</strong> selection, reward fast uploaders with <strong>tit-for-tat</strong> unchoking (plus one rotating optimistic slot), and verify every piece hash to reject corrupted data immediately.</p>
+    <p>One peer has a whole file, and five others want it. They do not only wait for the first one: as soon as a peer has a piece, it passes it on. Each row is a peer, and each column is a piece of the file. The bars count how many peers have a piece.</p>
     <div class="demo" data-demo="torrent"></div>
   </section>
 
   <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> The way of one piece</h2>
+    <p>The file is cut into pieces, and a small file that everybody has lists the <dfn>hash</dfn> of each piece. This is a short fingerprint of the bytes. Peers tell each other which pieces they have, and then they trade:</p>
+    <div class="demo" data-demo="torrent-round"></div>
+    <h3>Rare pieces first</h3>
+    <p>A peer asks for the piece that the fewest others have. If all asked for the first piece instead, they would all get the same one and would have nothing to trade. In this swarm, everybody has the whole file after 15 rounds, and after 34 rounds if the pieces go in order. Try both above.</p>
+    <h3>Tit for tat</h3>
+    <p>Sending costs time, so a peer <dfn>unchokes</dfn> only a few others, which means that it sends to them. Here these are the two that sent the most to it, and one more that changes in each round. This third place gives new peers a chance, because they have nothing to give yet.</p>
+    <h3>Trust nobody</h3>
+    <p>A piece from a stranger may be broken or false. The peer computes its SHA-256 hash and compares it with the list. If one bit differs, the hash is completely different, and the peer throws the piece away and asks again. The button above flips one bit.</p>
+    <h3>What is simpler here</h3>
+    <p>All peers know each other, one piece takes one round, and all are equally fast. Real peers ask a <dfn>tracker</dfn> or a <a href="../p2p/">hash table</a> for the addresses of others, and get many parts of a piece at the same time. The first version of BitTorrent used the older hash SHA-1.</p>
+  </section>
+
+  <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::networks::torrent</code> provides <code>TorrentSwarm</code> and <code>PiecePolicy</code> with zero external dependencies.</p>
+    <p><code>algorithms::networks::torrent</code> with <code>TorrentSwarm</code> and <code>PiecePolicy</code>, and <code>algorithms::distributed::sha256</code></p>
+    <ul class="sources">
+      <li>Cohen, <a href="https://www.bittorrent.org/bittorrentecon.pdf">Incentives Build Robustness in BitTorrent</a>, 2003</li>
+      <li>Cohen, <a href="https://www.bittorrent.org/beps/bep_0003.html">The BitTorrent Protocol Specification</a>, BEP 3, 2008, with the messages of the diagram</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>

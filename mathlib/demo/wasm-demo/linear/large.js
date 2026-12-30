@@ -55,7 +55,7 @@ function verdict({ cpu64, cpu32, gpu32 }, sizes, { gpuMessage, difference }) {
   if (!gpu32.length) return `${start}The graphics card was not measured: ${gpuMessage}`;
   const from = gpu32.findIndex(([, ms], i) => ms < cpu32[i][1]);
   return start + (from < 0
-    ? "The processor was faster at every size. Try larger matrices."
+    ? "The processor was faster at every size. Try larger matrices. "
     : `The graphics card takes ${time(gpu32.at(-1)[1])} and wins from ${gpu32[from][0]} rows on. `) +
-    ` Its result differs from f64 by at most ${digits(difference, 2)}.`;
+    `Its result differs from f64 by at most ${digits(difference, 2)}.`;
 }

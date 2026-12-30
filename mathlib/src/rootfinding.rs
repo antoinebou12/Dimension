@@ -120,7 +120,9 @@ where
 
 /// Newton's method in one variable: solve f(x) = 0 given derivative `df`.
 ///
-/// Returns `x` such that |f(x)| < tol, or `None` if the iteration does not converge (e.g. df = 0).
+/// Returns `x` as soon as |f(x)| < tol, or when a step is too small to change `x`: then no number
+/// next to it is better, but |f(x)| can still be above `tol`. Returns `None` if neither happens
+/// within `max_iters` steps, or if the tangent is flat.
 #[must_use]
 pub fn newton_1d<F, D>(f: F, df: D, x0: f64, tol: f64, max_iters: usize) -> Option<f64>
 where
@@ -172,6 +174,9 @@ where
 }
 
 /// Secant method: find root of f using two initial guesses x0, x1 (no derivative).
+///
+/// It has converged when |f(x)| <= tol, or when a step is too small to change `x`. In the second
+/// case |f(x)| can still be above `tol`, see `fx` of the result.
 #[must_use]
 pub fn secant<F>(f: F, x0: f64, x1: f64, tol: f64, max_iter: usize) -> RootResult
 where
@@ -303,8 +308,9 @@ where
 
 /// Pieces of `[a, b]` in which f changes its sign, found by looking at `n` + 1 places.
 ///
-/// Each piece is a valid start for [`bisection`] and [`brent`]. Two roots in the same piece stay
-/// unseen, and a pole also changes the sign.
+/// Each piece is a valid start for [`bisection`] and [`brent`]. A root right between two pieces
+/// belongs to the left one, and a root at `a` to the first. Two roots in the same piece stay unseen,
+/// and a pole also changes the sign.
 ///
 /// # Examples
 ///
@@ -323,8 +329,12 @@ where
     let mut before = f(a);
     for i in 1..=n {
         let value = f(place(i));
-        let change = value == 0.0 || !same_side(before, value);
-        if before.is_finite() && value.is_finite() && before != 0.0 && change {
+        let root = if before == 0.0 {
+            i == 1
+        } else {
+            value == 0.0 || !same_side(before, value)
+        };
+        if before.is_finite() && value.is_finite() && root {
             out.push([place(i - 1), place(i)]);
         }
         before = value;

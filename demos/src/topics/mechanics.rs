@@ -1,6 +1,6 @@
 //! Bindings of `algorithms::mechanics` for its pages.
 
-use algorithms::mechanics::integrators::{DormandPrince, Method, compare_stiff_integrators};
+use algorithms::mechanics::integrators::{DormandPrince, Method};
 use algorithms::mechanics::truss::{
     Bridge, Cause, Forces, Support, Truss, TrussError, bridge, weight_on_deck,
 };
@@ -347,46 +347,4 @@ impl CometOrbit {
         };
         vec![miss(&self.adaptive), miss(&self.equal)]
     }
-}
-
-/// Compares explicit (Euler, RK4) vs implicit (BDF1, Trapezoidal, BDF2) on a stiff test ODE (JSON).
-#[wasm_bindgen(js_name = stiffCompareJson)]
-#[must_use]
-pub fn stiff_compare_json(lambda: f64, dt: f64, steps: usize) -> String {
-    use std::fmt::Write as _;
-    let cmp = compare_stiff_integrators(lambda, dt, steps);
-    let mut out = String::with_capacity(8192);
-    let write_arr = |buf: &mut String, xs: &[f64]| {
-        buf.push('[');
-        for (i, &v) in xs.iter().enumerate() {
-            if i > 0 {
-                buf.push(',');
-            }
-            let _ = write!(buf, "{v:.5}");
-        }
-        buf.push(']');
-    };
-    let write_trace =
-        |buf: &mut String, name: &str, tr: &algorithms::mechanics::integrators::StiffTrace| {
-            let _ = write!(buf, ",\"{name}\":{{\"max_err\":");
-            if tr.max_error.is_finite() {
-                let _ = write!(buf, "{:.6}", tr.max_error);
-            } else {
-                buf.push_str("null");
-            }
-            let _ = write!(buf, ",\"exploded\":{},\"values\":", tr.exploded);
-            write_arr(buf, &tr.values);
-            buf.push('}');
-        };
-    out.push_str("{\"times\":");
-    write_arr(&mut out, &cmp.times);
-    out.push_str(",\"exact\":");
-    write_arr(&mut out, &cmp.exact);
-    write_trace(&mut out, "euler", &cmp.euler);
-    write_trace(&mut out, "rk4", &cmp.rk4);
-    write_trace(&mut out, "bdf1", &cmp.bdf1);
-    write_trace(&mut out, "trap", &cmp.trapezoidal);
-    write_trace(&mut out, "bdf2", &cmp.bdf2);
-    out.push('}');
-    out
 }

@@ -173,6 +173,15 @@ pub fn finite_filter(factors: &[f64], sound: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// A [`finite_filter`] that mixes each sample with both of its sides, so that nothing gets delayed.
+#[must_use]
+pub fn centered_filter(factors: &[f64], sound: &[f64]) -> Vec<f64> {
+    let half = factors.len() / 2;
+    let mut longer = sound.to_vec();
+    longer.resize(sound.len() + half, 0.0);
+    finite_filter(factors, &longer).split_off(half)
+}
+
 /// By which factor a finite filter changes the height of a sine wave.
 #[must_use]
 pub fn finite_gain(factors: &[f64], frequency: f64, rate: f64) -> f64 {

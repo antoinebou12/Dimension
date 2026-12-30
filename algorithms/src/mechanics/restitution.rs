@@ -22,7 +22,7 @@
 ///
 /// let mut map = BounceMap::new([4.0, 2.0], [8, 4], |x, _| if x < 2.0 { 0.9 } else { 0.3 });
 /// assert_eq!(map.at(1.0, 1.0), 0.9);
-/// map.paint([1.0, 1.0], 0.3, 0.5);
+/// map.paint([1.0, 1.0], 0.4, 0.5);
 /// assert_eq!((map.at(1.0, 1.0), map.at(3.0, 1.0)), (0.5, 0.3));
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -169,7 +169,11 @@ impl Ball {
 /// hundredth of a millimeter high.
 const SLOWEST: f64 = 0.01;
 
-/// A room with walls and without a ceiling, a floor with a [`BounceMap`], and balls.
+/// Meters that a ball needs between two walls. With less, it would hit them without end in one step.
+const ROOM: f64 = 1e-6;
+
+/// A room with walls and without a ceiling, a floor with a [`BounceMap`], and balls. A ball that has
+/// no room between two walls does not move from one to the other.
 ///
 /// ```
 /// use algorithms::mechanics::restitution::{Ball, BounceMap, Room};
@@ -229,6 +233,11 @@ impl Room {
             time: start,
         } = self;
         let ball = &mut balls[index];
+        for k in [0, 2] {
+            if floor.size[k / 2] - 2.0 * ball.radius < ROOM {
+                ball.velocity[k] = 0.0;
+            }
+        }
         let mut left = time;
         loop {
             // The next event: the floor, a wall, or the end of the step.

@@ -232,7 +232,7 @@ pub use schur::{Schur, SchurError, schur};
 pub use simplex::{SimplexError, SimplexResult, SimplexStatus, simplex_solve};
 pub use solve::{SolveError, damped_least_squares, solve};
 pub use stats::covariance;
-pub use summation::{KahanSum, kahan_sum, naive_sum, pairwise_sum};
+pub use summation::{KahanSum, kahan_sum, naive_sum};
 pub use svm::{SvmError, SvmOptions, SvmRbfResult, SvmResult, svm, svm_rbf};
 pub use transforms::{
     Complex64, TransformsError, apply_window, apply_window_in_place, blackman, conv_1d,

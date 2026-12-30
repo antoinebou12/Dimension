@@ -2,7 +2,8 @@
 
 import init, { MaterialStudio } from "../pkg/demos.js";
 
-const ready = init();
+let loaded;
+const ready = new Promise((done) => (loaded = done));
 let studio = null;
 let job = 0;
 let until = 0;
@@ -10,6 +11,11 @@ let working = false;
 
 onmessage = async ({ data }) => {
   try {
+    if ("program" in data) {
+      await init(data.program && { module_or_path: data.program });
+      loaded();
+      return;
+    }
     await ready;
     if (data.start) {
       studio?.free();

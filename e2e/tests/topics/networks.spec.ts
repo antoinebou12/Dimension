@@ -143,6 +143,6 @@ test('udp and p2p: NAT rules, Kademlia DHT, and BitTorrent swarm work', async ({
   await expect(dht.read('metric2')).toContainText('peers');
 
   const tor = await openDemo(page, 'torrent', 'torrent');
-  await tor.demo.getByRole('button', { name: 'Inject corrupt piece' }).click();
+  await tor.demo.getByRole('button', { name: 'Flip a bit' }).click();
   await expect.poll(async () => number(await tor.read('dropped').textContent())).toBeGreaterThanOrEqual(1);
 });

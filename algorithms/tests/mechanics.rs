@@ -20,6 +20,7 @@ mod mechanics {
     mod ogc;
     mod ogc_3d;
     mod orbits;
+    mod pile;
     mod restitution;
     mod rigid_body;
     mod rolling;

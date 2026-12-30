@@ -119,6 +119,7 @@ export function power(x, n = 2) {
   const [front, exponent] = x.toExponential(n - 1).split("e");
   const e = Number(exponent);
   if (!e) return front.replace("-", "−");
+  if (front === "1") return `10${raised(e)}`;
   return `${front.replace("-", "−")}·10${raised(e)}`;
 }
 
@@ -149,7 +150,7 @@ function linearTicks(lo, hi, count) {
   const base = 10 ** Math.floor(Math.log10(raw || 1));
   const step = [1, 2, 5, 10].map((m) => m * base).find((v) => v >= raw * 0.999) ?? base;
   const out = [];
-  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9 * step; v += step) out.push(Number(v.toPrecision(12)));
+  for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + 1e-9 * step; k++) out.push(Number((k * step).toPrecision(12)));
   return out;
 }
 
@@ -184,7 +185,7 @@ export function axes(ctx, c, { left, top, width, height }, x, y) {
   const [mx, my] = [map(x), map(y)];
   const px = (v) => left + mx.to(v) * width;
   const py = (v) => top + (1 - my.to(v)) * height;
-  const ticks = (axis, count) => axis.ticks ?? (axis.log ? logTicks : linearTicks)(...axis.range, count);
+  const ticks = (axis, count) => axis.ticks?.filter((v) => v >= axis.range[0] && v <= axis.range[1]) ?? (axis.log ? logTicks : linearTicks)(...axis.range, count);
   const text = (axis, v) => (axis.format ? axis.format(v) : tickText(v, axis.log));
 
   ctx.save();
@@ -208,7 +209,9 @@ export function axes(ctx, c, { left, top, width, height }, x, y) {
     ctx.moveTo(at, top + height);
     ctx.lineTo(at, top + height + 4);
     ctx.stroke();
-    ctx.fillText(text(x, v), at, top + height + 14);
+    // The last number stays inside of the picture.
+    const words = text(x, v);
+    ctx.fillText(words, Math.min(at, left + width + 12 - ctx.measureText(words).width / 2), top + height + 14);
   }
   if (x.label) ctx.fillText(x.label, left + width / 2, top + height + 32);
   if (y.label) {
@@ -337,6 +340,8 @@ export function chart(host, { label: title, id, height = 280, x, y, caption }) {
   }
 
   function draw(ctx, width, tall, c) {
+    frame = null;
+    if (state.wait && !allX().length) return label(ctx, state.wait, width / 2, tall / 2, c, { align: "center", size: 14 });
     const area = { left: 62, top: 12, width: width - 62 - 14, height: tall - 12 - 44 };
     const [ax, ay] = [state.x, state.y];
     frame = axes(ctx, c, area, { ...ax, range: range(ax, 0) }, { ...ay, range: range(ay, 1) });
@@ -382,7 +387,7 @@ export function chart(host, { label: title, id, height = 280, x, y, caption }) {
   return {
     ...fig,
     update(series, next = {}) {
-      state = { series, marker: "marker" in next ? next.marker : state.marker, x: { ...state.x, ...next.x }, y: { ...state.y, ...next.y } };
+      state = { series, wait: next.wait, marker: "marker" in next ? next.marker : state.marker, x: { ...state.x, ...next.x }, y: { ...state.y, ...next.y } };
       names(series.length > 1 ? series : []);
       numbers([state.x.label ?? "x", ...series.map((s) => s.name)], allX().map((v) =>
         [text(state.x, v), ...series.map((s) => text(state.y, s.points.find((p) => p[0] === v)?.[1]))]));

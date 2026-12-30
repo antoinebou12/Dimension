@@ -40,9 +40,12 @@ function roots() {
 const ROOTS = roots();
 /** Old addresses of the algorithm pages. The website has a copy of website/moved.html at each one. */
 const MOVED = folder === "site" ? /^\/learn(?=\/)/ : null;
+/** A page that is gone. The same file leads to the one that took its place. */
+const GONE = folder === "site" ? /^\/(demos|learn)\/wind-suction(\/(index\.html)?)?$/ : null;
 
 /** Path of the file to send, or null. Folders send their index.html, or website/<name>-index.html. */
 function find(path) {
+  if (GONE?.test(path)) return join(ROOTS.at(-1)[1], "moved.html");
   if (MOVED?.test(path)) {
     const page = find(path.replace(MOVED, "/demos"));
     return page?.endsWith(`${sep}index.html`) ? join(ROOTS.at(-1)[1], "moved.html") : null;

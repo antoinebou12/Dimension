@@ -244,12 +244,12 @@ export function mount(root, { RagTool, lettersOf, wordsAndGaps }) {
     const all = explain(chosen);
     const row = ({ word, count: copies, rarity, weight: worth, share }, w) => h("tr", {},
       h("th", {}, h("i", { class: "key", style: `background: var(--${colorOf(w)})` }), word),
-      h("td", {}, copies), h("td", {}, `${fixed(rarity)} × ${fixed(worth)} = ${fixed(rarity * worth)}`), h("td", {}, fixed(share)));
+      h("td", {}, copies), h("td", { style: "white-space: normal" }, `${fixed(rarity)} × ${fixed(worth)} = ${fixed(rarity * worth)}`), h("td", {}, fixed(share)));
     const sum = (value) => fixed(all.reduce((total, part) => total + value(part), 0));
     return h("div", {},
       h("div", { class: "opened" }, h("b", {}, `Chunk ${chosen + 1}: `), ...passage(document, start, end, wordColor)),
       h("div", { class: "scroll-x" }, h("table", { class: "compare" },
-        h("thead", {}, h("tr", {}, ...["Word", "In the chunk", "Rarity × weight (BM25)", "Part of the cosine"].map((name) => h("th", {}, name)))),
+        h("thead", {}, h("tr", {}, ...["Word", "Count", "BM25: rarity × weight", "Cosine"].map((name) => h("th", { style: "white-space: normal" }, name)))),
         h("tbody", {}, ...all.map(row),
           h("tr", { "aria-current": "true" }, h("th", {}, "Sum"), h("td", {}, ""), h("td", {}, sum((p) => p.rarity * p.weight)), h("td", {}, sum((p) => p.share)))))));
   }
@@ -264,12 +264,12 @@ export function mount(root, { RagTool, lettersOf, wordsAndGaps }) {
       return byPlace ? `1/(${RRF} + ${at})` : `${fixed(part)} · ${fixed(hits[at - 1].score / hits[0].score)}`;
     };
     const rows = found.merged.slice(0, 7).map(({ chunk, score }, i) => h("tr", { "aria-current": i < sources.length ? "true" : null },
-      h("th", {}, `Chunk ${chunk + 1}, ${titleOf(chunk)}`),
+      h("th", { style: "white-space: normal" }, `Chunk ${chunk + 1}, ${titleOf(chunk)}`),
       h("td", {}, place(found.words, chunk) || "–"), h("td", {}, place(found.letters, chunk) || "–"),
-      h("td", {}, `${term(found.words, chunk, share)} + ${term(found.letters, chunk, 1 - share)} = ${fixed(score, byPlace ? 4 : 2)}`)));
+      h("td", { style: "white-space: normal" }, `${term(found.words, chunk, share)} + ${term(found.letters, chunk, 1 - share)} = ${fixed(score, byPlace ? 4 : 2)}`)));
     return h("div", {},
       h("div", { class: "scroll-x" }, h("table", { class: "compare" },
-        h("thead", {}, h("tr", {}, ...["Chunk", "Place by words", "Place by letters", "Points"].map((name) => h("th", {}, name)))),
+        h("thead", {}, h("tr", {}, ...["Chunk", "Place by words", "Place by letters", "Points"].map((name) => h("th", { style: "white-space: normal" }, name)))),
         h("tbody", {}, ...rows))),
       note(byPlace
         ? "Reciprocal rank fusion only looks at the places. The marked rows go into the prompt."

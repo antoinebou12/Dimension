@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Images: Dithering and fractional IGN</title>
-  <meta name="description" content="Compare threshold quantization, ordered Bayer matrices, Floyd-Steinberg and Atkinson error diffusion, blue noise, and fractional Interleaved Gradient Noise.">
+  <title>Dithering: Few colors that look like many</title>
+  <meta name="description" content="Dithering step by step: error diffusion hands the lost fraction of each pixel to its neighbors. With Floyd-Steinberg, Jarvis, Atkinson, Bayer, blue noise, and live on a 3D scene.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -13,32 +13,80 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Images: Dithering and fractional IGN</h1>
-  <p class="subtitle">How do you turn smooth gradients into a few colors without ugly bands? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Dithering: Few colors that look like many</h1>
+  <p class="subtitle">How can a printer with one ink show gray, and a sky with 8 blues look smooth? <a href="../../index.html#images">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Interactive comparison</div>
-    <h2><span class="badge">1</span> Ordered Bayer, error diffusion, blue noise and shader IGN</h2>
-    <p>When an image or screen buffer drops from 8-bit to 1-bit or 2-bit per channel, plain rounding creates harsh flat contours called <strong>banding</strong>. Dithering adds structured or diffused sub-step variation so your eye averages adjacent pixels back to the true tone. Move the pointer over a picture to see its pixels enlarged.</p>
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> Hand the lost fraction to the neighbors</h2>
+    <p>A pixel wants 43% light, but there are only two colors, with 0% and with 100%. It takes the closest one, 0%. So a fraction of 43% is lost. <dfn>Error diffusion</dfn> does not throw it away. The pixel hands it to the neighbors that come later: 7/16 to the next one, and 3/16, 5/16 and 1/16 to the three below. They want more light now, so one of them will soon be bright. Watch the last two numbers: the light of the whole picture stays nearly the same.</p>
+    <div class="demo" data-demo="dithering-steps"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Side by side</div>
+    <h2><span class="badge">2</span> Eight ways to do it</h2>
+    <p>If every pixel takes the closest color, smooth shades fall into flat areas with hard edges. This is called <dfn>banding</dfn>. All other ways mix the colors in small dots, and your eye takes the average. Try other colors, and look from a distance or with half-closed eyes.</p>
     <div class="demo" data-demo="dithering"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Live</div>
+    <h2><span class="badge">3</span> In a game, many times per second</h2>
+    <p>Error diffusion has to go from pixel to pixel, but a graphics card draws many of them at the same time. So here each pixel gets a <dfn>threshold</dfn> that only depends on its place. If its fraction is larger, it takes the brighter level. This is <dfn>ordered dithering</dfn>. Even with 256 levels, it hides the bands in dark rooms, fog and skies.</p>
+    <div class="demo" data-demo="dithering-live"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">2</span> Fractional Interleaved Gradient Noise (IGN)</h2>
+    <h2><span class="badge">4</span> Keep the average</h2>
     <div class="formulas explained">
-      <div><code>ign(x, y) = fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y))</code></div><div>three ALU instructions, zero texture lookups, high-frequency spectrum</div>
-      <div><code>q = round((c + (ign - 0.5) * s / (L - 1)) * (L - 1)) / (L - 1)</code></div><div>fractional dither shifts values by less than one quantization step</div>
-      <div><code>E_4x4 = sqrt(mean((avg_orig - avg_dither)^2))</code></div><div>low-pass 4x4 block error measures perceived tone fidelity</div>
+      <div class="formula"><math display="block"><mi>c</mi><mo>=</mo><mi>closest</mi><mrow><mo>(</mo><mi>v</mi><mo>)</mo></mrow></math></div>
+      <div>A pixel wants the light <i>v</i> and gets the closest color <i>c</i> of the palette.</div>
+      <div class="formula"><math display="block"><mi>e</mi><mo>=</mo><mi>v</mi><mo>−</mo><mi>c</mi></math></div>
+      <div>The fraction that this pixel cannot show. It is negative if the pixel got too bright.</div>
+      <div class="formula"><math display="block"><msub><mi>v</mi><mi>k</mi></msub><mo>←</mo><msub><mi>v</mi><mi>k</mi></msub><mo>+</mo><msub><mi>w</mi><mi>k</mi></msub><mi>e</mi></math></div>
+      <div>Each neighbor <i>k</i> that comes later gets its part. All weights <i>w<sub>k</sub></i> add up to 1 (6/8 for Atkinson), so no light is lost, except at the border of the picture.</div>
+      <div class="formula"><math display="block"><mi>p</mi><mo>=</mo><mfrac><mrow><mi>v</mi><mo>−</mo><mi>low</mi></mrow><mrow><mi>high</mi><mo>−</mo><mi>low</mi></mrow></mfrac></math></div>
+      <div>For ordered dithering: how far the light is on its way from one level to the next one.</div>
+      <div class="formula"><math display="block"><mi>c</mi><mo>=</mo><mrow><mo>{</mo><mtable columnalign="left left"><mtr><mtd><mi>high</mi></mtd><mtd><mrow><mtext>if</mtext><mspace width="0.35em"></mspace><mi>p</mi><mo>&gt;</mo><mi>t</mi></mrow></mtd></mtr><mtr><mtd><mi>low</mi></mtd><mtd><mtext>otherwise</mtext></mtd></mtr></mtable></mrow></math></div>
+      <div>If the thresholds <i>t</i> are spread evenly from 0 to 1, a part of 30% turns on 30% of the pixels.</div>
+      <div class="formula"><math display="block"><mi>u</mi><mo>=</mo><mi>fract</mi><mrow><mo>(</mo><mn>0.0671</mn><mi>x</mi><mo>+</mo><mn>0.0058</mn><mi>y</mi><mo>)</mo></mrow></math></div>
+      <div>Gradient noise starts with a slow slope over the picture. Here, <i>fract</i> is the part after the point.</div>
+      <div class="formula"><math display="block"><mi>t</mi><mo>=</mo><mi>fract</mi><mrow><mo>(</mo><mn>52.98</mn><mi>u</mi><mo>)</mo></mrow></math></div>
+      <div>This makes a threshold from it that differs a lot between neighbors. The real numbers have more digits.</div>
     </div>
+    <h3>Why light and not the numbers in the file</h3>
+    <p>The number 128 of 255 in a file is not half of the light of 255. It is only 22%, because files spend more numbers on dark shades. Your eye adds up light, so the program converts the numbers first. Otherwise, the pictures would get too bright.</p>
+    <h3>Which one to take</h3>
+    <div class="explained">
+      <span>Floyd-Steinberg</span><span>is sharp and exact. In flat areas, the dots can line up like worms.</span>
+      <span>Jarvis, Judice, Ninke</span><span>uses 12 neighbors. This is smoother, but takes three times as many additions.</span>
+      <span>Atkinson</span><span>hands on only 6/8 of the error. Shadows get dark and highlights bright, which looks crisp but is not exact. It was made for the first Macintosh.</span>
+      <span>Bayer</span><span>needs only a small table. You can see its cross pattern.</span>
+      <span>Blue noise</span><span>also needs a table, but has no pattern. The page about <a href="../blue-noise/">blue noise</a> shows how to make it.</span>
+      <span>Gradient noise</span><span>needs no table at all.</span>
+    </div>
+    <h3>What is left out</h3>
+    <p>The closest color is the one with the closest red, green and blue. The eye sees some differences better than others, and good programs take that into account. To choose the best colors for a picture is also a problem of its own.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::images::dithering</code> (reusing the void-and-cluster mask from <code>algorithms::images::blue_noise</code>). Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::images::dithering</code> with <code>Diffusion</code>, <code>Palette</code>, <code>bayer</code>, <code>gradient_noise</code> and <code>dither</code>. The third demo has the same thresholds in the shader language of the graphics card. This is the heart of error diffusion:</p>
+    <pre>let chosen = self.palette.closest(wanted);
+for &amp;(right, down, weight) in self.kernel.parts {
+    let part = f32::from(weight) / f32::from(self.kernel.of);
+    let neighbor = &amp;mut self.image[(y + down) * self.width + x + right];
+    for i in 0..3 {
+        neighbor[i] += part * (wanted[i] - chosen[i]);
+    }
+}</pre>
     <ul class="sources">
-      <li>J. Jimenez, <a href="https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/">Next Generation Post Processing in Call of Duty: Advanced Warfare</a>, SIGGRAPH 2014</li>
-      <li>R. Ulichney, <cite>The void-and-cluster method for dither array generation</cite>, 1993</li>
+      <li>Floyd and Steinberg, <cite>An adaptive algorithm for spatial greyscale</cite>, Proceedings of the Society for Information Display 17, 1976</li>
+      <li>Jarvis, Judice and Ninke, <a href="https://doi.org/10.1016/S0146-664X(76)80003-2">A survey of techniques for the display of continuous tone pictures on bilevel displays</a>, 1976</li>
+      <li>Ulichney, <a href="https://doi.org/10.1117/12.152707">Void-and-cluster method for dither array generation</a>, 1993, for the blue noise</li>
+      <li>Jimenez, <a href="https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/">Next generation post processing in Call of Duty: Advanced Warfare</a>, 2014, with the gradient noise</li>
     </ul>
   </section>
 

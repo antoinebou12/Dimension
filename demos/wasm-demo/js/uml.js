@@ -89,7 +89,9 @@ function head(kind, at, from) {
 // neighbors. `along` is the direction from layer to layer, and `across` runs through one layer.
 
 const NEARLY = 5;
-const GAP = { layer: 30, label: 15, item: 22, track: 9, lane: 16 };
+const ROOMY = { layer: 30, label: 15, item: 22, track: 9, lane: 16, inside: 24, margin: MARGIN };
+const TIGHT = { layer: 28, label: 13, item: 9, track: 8, lane: 9, inside: 14, margin: 5 };
+let gap = ROOMY;
 
 function layering(names, arrows) {
   const state = new Map();
@@ -149,7 +151,7 @@ function settle(row) {
   const groups = [];
   let shift = 0;
   row.forEach((item, i) => {
-    if (i) shift += (row[i - 1].size[1] + item.size[1]) / 2 + GAP.item;
+    if (i) shift += (row[i - 1].size[1] + item.size[1]) / 2 + gap.item;
     const near = [...item.before, ...item.after];
     const weight = near.length || 1;
     const wish = near.length ? mean(near.map((o) => o.across)) : item.across;
@@ -235,7 +237,7 @@ function arrange(boxes, arrows) {
     const jogs = row.flatMap((a) => a.after.map((b) => ({ a, b, from: port(a, b), to: port(b, a) }))).filter(({ from, to }) => Math.abs(from - to) > NEARLY);
     const count = tracks(jogs);
     const real = rows[r + 1].some((item) => item.real);
-    const wide = (real && row.some((item) => item.real) ? GAP.layer : GAP.label + (real ? 8 : 0)) + GAP.track * Math.max(0, count - 1);
+    const wide = (real && row.some((item) => item.real) ? gap.layer : gap.label + (real ? 8 : 0)) + gap.track * Math.max(0, count - 1);
     const end = wide - (real ? HEAD + 3 : 3);
     for (const { a, b, track } of jogs) (a.jogs ??= new Map()).set(b, along + 3 + ((end - 3) * (track + 1)) / (count + 1));
     along += wide;
@@ -255,7 +257,12 @@ function arrange(boxes, arrows) {
     arrow.points.push([goal.along - goal.size[0] / 2, port(goal, items.at(-2))]);
     // A line that is nearly straight ends next to the middle of its box and gets straight.
     arrow.points.forEach((p, i, list) => {
-      if (i && Math.abs(p[1] - list[i - 1][1]) <= NEARLY) p[1] = list[i - 1][1];
+      const free = i === list.length - 1 ? Math.max(NEARLY, goal.size[1] / 2 - 6) : NEARLY;
+      if (i && Math.abs(p[1] - list[i - 1][1]) <= free) p[1] = list[i - 1][1];
+    });
+    arrow.points = arrow.points.flatMap((p, i, list) => {
+      const bend = p[0] - HEAD - 6;
+      return i && p[0] !== list[i - 1][0] && p[1] !== list[i - 1][1] ? [[bend, list[i - 1][1]], [bend, p[1]], p] : [p];
     });
   }
   leadBack(rows, byName, arrows.filter((arrow) => arrow.back));
@@ -288,7 +295,7 @@ function leadBack(rows, byName, arrows) {
     const covered = edges.slice(first, final + 1).map((edge) => sign * edge[side]);
     const itself = a === b;
     const half = size && !itself ? size[1] / 2 : 0;
-    const across = Math.max(...covered) + GAP.lane + half;
+    const across = Math.max(...covered) + gap.lane + half;
     arrow.lane = sign * across;
     const outside = across + half + (itself && size ? size[1] + 6 : 0);
     for (let r = first; r <= final; r++) edges[r][side] = sign * outside;
@@ -332,8 +339,8 @@ function drawLayers(boxes, arrows, flip) {
       return [[x - arrow.wide / 2, y - arrow.high / 2], [x + arrow.wide / 2, y + arrow.high / 2]];
     }),
   ];
-  const [left, top] = [0, 1].map((i) => Math.min(...corners.map((c) => c[i])) - MARGIN);
-  const [right, bottom] = [0, 1].map((i) => Math.max(...corners.map((c) => c[i])) + MARGIN);
+  const [left, top] = [0, 1].map((i) => Math.min(...corners.map((c) => c[i])) - gap.margin);
+  const [right, bottom] = [0, 1].map((i) => Math.max(...corners.map((c) => c[i])) + gap.margin);
   const move = ([x, y]) => [x - left, y - top];
   const parts = [];
   for (const arrow of arrows) {
@@ -447,7 +454,7 @@ function shape([name, text = "", { kind = "action", tone, note } = {}], most) {
   const more = note ? wrap(note, "plain", most) : { width: 0, height: 0 };
   const choice = kind === "choice";
   const slope = choice ? 14 : 0;
-  const wide = Math.max(words.width, more.width) + 24 + 1.2 * slope;
+  const wide = Math.max(words.width, more.width) + gap.inside + 1.2 * slope;
   const high = words.height + more.height + (choice ? 14 : 18);
   const draw = (x, y) => {
     const [left, right, top, bottom] = [x - wide / 2, x + wide / 2, y - high / 2, y + high / 2];
@@ -462,15 +469,15 @@ function shape([name, text = "", { kind = "action", tone, note } = {}], most) {
 
 function layered(root, options, boxOf, arrowOf) {
   const { boxes, arrows, title, about = inWords(title, boxes, arrows), direction = "auto" } = options;
-  const way = (flip, most) => () => drawLayers(
+  const way = (flip, most, spaces = ROOMY) => () => (gap = spaces, drawLayers(
     boxes.map((box) => boxOf(box, most)),
     arrows.map((arrow) => {
       const [from, to, text] = arrow;
-      const words = text ? wrap(text, "plain", Math.min(most, 120)) : null;
+      const words = text ? wrap(text, "plain", Math.min(0.8 * most, 120)) : null;
       return { from, to, name: `${from}>${to}`, end: "open", ...(words && { text: words, wide: words.width + 8, high: words.height + 2 }), ...arrowOf?.(arrow) };
-    }), flip);
+    }), flip));
   const across = direction === "down" ? [] : [way(true, 150), way(true, 105)];
-  const down = [way(false, 210), way(false, 150), way(false, 105), way(false, 80)];
+  const down = [way(false, 210), way(false, 150), way(false, 105), way(false, 80), way(false, 62, TIGHT), way(true, 62, TIGHT)];
   return frame(root, { ...options, about }, (room) => firstFit(room, [...across, ...down]));
 }
 
@@ -541,7 +548,7 @@ function drawSequence(who, steps, room, most) {
   const deepest = Math.max(0, ...rows.map((row) => (row.opens ? row.depth + 1 : 0)));
 
   // Each text asks for a distance between two lifelines. Going from left to right satisfies them all.
-  const wishes = who.slice(1).map((_, i) => [i, i + 1, (wide[i] + wide[i + 1]) / 2 + 14]);
+  const wishes = who.slice(1).map((_, i) => [i, i + 1, (wide[i] + wide[i + 1]) / 2 + 10]);
   let [before, behind] = [wide[0] / 2, 0];
   for (const { a, b, at, text } of rows) {
     if (at != null) {
@@ -588,6 +595,7 @@ function drawSequence(who, steps, room, most) {
       parts.push(s("g", { class: "uml-group-name", "data-name": row.name },
         s("path", { class: "uml-tab", d: `M${inset} ${y}h${kind.width + 22}v${LINE - 4}l-8 8H${inset}Z` }),
         ...write(kind, inset + 7, y + 2, "start"),
+        s("rect", { class: "uml-label", x: inset + kind.width + 26, y: y + 2, width: text.width + 8, height: text.height + 2, rx: 4 }),
         ...write(text, inset + kind.width + 30, y + 3, "start")));
       y += Math.max(LINE + 4, text.height + 4);
       continue;
@@ -608,11 +616,12 @@ function drawSequence(who, steps, room, most) {
       y += drop;
     } else {
       const [from, goal] = [x[row.a], x[row.b]];
-      const to = row.lost ? from + 0.62 * (goal - from) : goal;
+      const to = row.lost ? from + 0.7 * (goal - from) : goal;
+      const middle = (from + (row.lost ? to : goal)) / 2;
       y += text.height + 5;
       group.append(
-        s("rect", { class: "uml-label", x: (from + goal) / 2 - text.width / 2 - 4, y: y - text.height - 5, width: text.width + 8, height: text.height + 2, rx: 4 }),
-        ...write(text, (from + goal) / 2, y - text.height - 4),
+        s("rect", { class: "uml-label", x: middle - text.width / 2 - 4, y: y - text.height - 5, width: text.width + 8, height: text.height + 2, rx: 4 }),
+        ...write(text, middle, y - text.height - 4),
         s("path", { class: "uml-line", d: `M${round(from)} ${y}H${round(to)}` }),
         row.lost
           ? s("path", { class: "uml-cross", d: `M${to - 5} ${y - 5}l10 10m0 -10l-10 10` })

@@ -1,60 +1,81 @@
-// A picture of the path tracer that several threads work on, so the page stays fast.
+// The box of the material point method on a canvas: particles, hard discs and the grid.
 
-import { Pixels } from "./pixels.js";
+import { colors, fade, mix } from "./view.js";
 
-const ENOUGH = 4000;
-const threads = Math.max(1, Math.min(4, (navigator.hardwareConcurrency ?? 2) - 1));
+/** A color for each material, as a name of a CSS custom property. */
+export const INKS = { jelly: "s3", snow: "shape", sand: "s2", paste: "low", water: "s1" };
 
-export class TracedPicture {
-  constructor({ MaterialPicture }, width, height) {
-    Object.assign(this, { MaterialPicture, width, height, job: 0, paths: 0, noise: Infinity, range: [0, 0], fresh: false });
-    this.pixels = new Pixels(width, height);
-    this.workers = Array.from({ length: threads }, (_, thread) => {
-      const worker = new Worker(new URL("./materials-worker.js", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }) => this.take(thread, data);
-      worker.onerror = (event) => (this.problem = event.message || "a thread could not start");
-      return worker;
-    });
+/** Nodes of the grid beyond each wall, as in Rust. */
+export const BORDER = 2;
+
+/** Two shades that show in which square of the block a particle started. */
+export function squares(places, size) {
+  const parts = new Uint8Array(places.length / 2);
+  for (let i = 0; i < parts.length; i++) {
+    parts[i] = (Math.floor(places[2 * i] / size + 1e-3) + Math.floor(places[2 * i + 1] / size + 1e-3)) & 1;
   }
-
-  /** Starts again with other settings: what to show, roughness, index of refraction, and size in mm. */
-  start(what, roughness = 0, index = 1.5, millimeters = 15) {
-    this.job++;
-    this.sum?.free();
-    this.sum = new this.MaterialPicture(this.width, this.height, threads);
-    this.paths = 0;
-    this.noise = Infinity;
-    this.waiting = new Map();
-    this.workers.forEach((worker, thread) => {
-      worker.postMessage({ job: this.job, start: [what, roughness, index, millimeters, this.width, this.height, thread + 1] });
-    });
-    this.asked = performance.now();
-  }
-
-  take(thread, { job, light, error }) {
-    if (error) this.problem = error;
-    else if (job === this.job) this.waiting.set(thread, light);
-  }
-
-  /** Call this once per frame. Returns true if there is a new picture. */
-  tick() {
-    if (this.problem) throw new Error(this.problem);
-    const now = performance.now();
-    if (now - this.asked > 300 && this.paths < ENOUGH) {
-      this.asked = now;
-      for (const worker of this.workers) worker.postMessage({ job: this.job });
-    }
-    // The first pictures come quickly. Later, the difference is too small to see at once.
-    if (!this.waiting.size || now - (this.shown ?? 0) < (this.paths < 8 ? 150 : 500)) return false;
-    this.shown = now;
-    for (const [thread, light] of this.waiting) this.sum.update(thread, light);
-    this.waiting.clear();
-    this.pixels.rgb(this.sum.pixels());
-    this.paths = this.sum.paths();
-    this.noise = this.sum.noise();
-    this.range = this.sum.range();
-    return true;
-  }
+  return parts;
 }
 
-export const percent = (v) => (Number.isFinite(v) ? `${(100 * v).toFixed(v < 0.1 ? 1 : 0)}%` : "–");
+/**
+ * Draws all particles as small squares. `names` has the name of each material, and `shade` a 0 or
+ * a 1 for each particle.
+ */
+export function drawParticles(view, lab, names, shade, size, [dx, dy] = [0, 0]) {
+  const { context: c } = view;
+  const [left, floor, , k] = view.project([dx, dy, 0]);
+  const [places, kinds] = [lab.places(), lab.kinds()];
+  const paths = names.map(() => [new Path2D(), new Path2D()]);
+  const wide = Math.max(1.5, size * k);
+  for (let i = 0; i < kinds.length; i++) {
+    paths[kinds[i]][shade[i] ?? 0].rect(left + places[2 * i] * k - wide / 2, floor - places[2 * i + 1] * k - wide / 2, wide, wide);
+  }
+  names.forEach((name, i) => {
+    const color = colors[INKS[name]];
+    c.fillStyle = color;
+    c.fill(paths[i][0]);
+    c.fillStyle = mix(color, colors.ink, 0.28);
+    c.fill(paths[i][1]);
+  });
+}
+
+/** A hard disc. */
+export function drawDisc(view, x, y, radius) {
+  const { context: c } = view;
+  const [px, py, , k] = view.project([x, y, 0]);
+  c.beginPath();
+  c.arc(px, py, radius * k, 0, 7);
+  c.fillStyle = mix(colors.shape, colors.ink, 0.35);
+  c.fill();
+}
+
+/** Floor and side walls around a box that begins at (0, 0). */
+export function drawWalls(view, width, height, [dx, dy] = [0, 0], thick = 0.02) {
+  const { context: c } = view;
+  const [left, floor, , k] = view.project([dx, dy, 0]);
+  c.fillStyle = mix(colors.shape, colors.stage, 0.35);
+  const t = thick * k;
+  c.fillRect(left - t, floor, width * k + 2 * t, t);
+  c.fillRect(left - t, floor - height * k, t, height * k);
+  c.fillRect(left + width * k, floor - height * k, t, height * k);
+}
+
+/** A dot for each node that carries mass, with its speed. */
+export function drawNodes(view, lab, cell, seconds) {
+  const { context: c } = view;
+  const [nodes, stride] = [lab.nodes(), lab.stride];
+  const [left, floor, , k] = view.project([0, 0, 0]);
+  c.strokeStyle = colors.ink;
+  c.fillStyle = fade(colors.ink, 0.8);
+  c.lineWidth = 1;
+  c.beginPath();
+  for (let i = 0; i < nodes.length / 4; i++) {
+    if (nodes[4 * i + 2] <= 0) continue;
+    const x = left + ((i % stride) - BORDER) * cell * k;
+    const y = floor - (Math.floor(i / stride) - BORDER) * cell * k;
+    c.moveTo(x, y);
+    c.lineTo(x + nodes[4 * i] * seconds * k, y - nodes[4 * i + 1] * seconds * k);
+    c.fillRect(x - 1, y - 1, 2, 2);
+  }
+  c.stroke();
+}

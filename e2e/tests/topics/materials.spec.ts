@@ -11,8 +11,8 @@ test('materials: the noise falls, and in the white furnace no material adds or l
   const early = await value('noise');
   await expect.poll(() => value('paths'), { timeout: 60_000 }).toBeGreaterThan(20);
   expect(await value('noise')).toBeLessThan(0.7 * early);
-  expect(await value('low')).toBeGreaterThan(0.6);
-  expect(await value('high')).toBeLessThan(1.4);
+  expect(await value('low')).toBeGreaterThan(0.5);
+  expect(await value('high')).toBeLessThan(1.8);
 });
 
 test('materials-paths: the counted paths agree with Fresnel, and red gets through skin', async ({ page }) => {

@@ -10,7 +10,7 @@ test('recommender: the formula gives the guess, which never sees the rating of i
     await demo.getByRole('button', { name: method }).click();
     await set(demo.getByRole('slider', { name: 'Stars in this cell' }), '5');
     const guess = await read('guess').textContent();
-    const shown = (await demo.locator('.formula').first().textContent())!.split('=').at(-1)!;
+    const shown = (await read('formula').textContent())!.split('=').at(-1)!;
     expect(Math.abs(number(shown) - number(guess))).toBeLessThanOrEqual(0.051);
     await set(demo.getByRole('slider', { name: 'Stars in this cell' }), '1');
     await expect(read('real')).toHaveText('1');

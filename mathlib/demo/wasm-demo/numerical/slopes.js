@@ -42,7 +42,7 @@ function sprint(host, lib) {
       ctx.fillRect(left, middle + 10, right - left, 3);
       ctx.fillStyle = c.muted;
       ctx.textAlign = "center";
-      for (let way = 0; way <= 100; way += 20) ctx.fillText(`${way} m`, Math.max(left + 8, Math.min(right - 14, px(way))), middle + 24);
+      for (let way = 0; way <= 100; way += width > 460 ? 20 : 50) ctx.fillText(`${way} m`, Math.max(left + 8, Math.min(right - 14, px(way))), middle + 24);
       if (!t) return;
       const now = (at / 100) * RUN.end;
       const last = Math.min(t.length - 1, Math.floor(now * Math.round(rate.value)));

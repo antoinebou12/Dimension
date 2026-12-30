@@ -64,7 +64,7 @@ fn ball(radius: f64, rings: usize, sectors: usize) -> (Vec<Vec3>, Vec<[usize; 3]
 
 /// Two sheets above a ball.
 fn scene() -> (Sheets, usize) {
-    let mut scene = Sheets::new(0.016);
+    let mut scene = Sheets::new(0.0155);
     let (points, triangles) = ball(0.12, 9, 16);
     scene.add(&points, &triangles, true);
     let first = points.len();
@@ -188,29 +188,22 @@ fn the_counter_sees_a_line_that_goes_through_a_triangle() {
 }
 
 #[test]
-fn temporary_times() {
-    let (mut scene, _) = scene();
-    for part in 0..5 {
-        let (mut checks, mut count, mut cross) = (0, 0, 0.0);
-        let clock = std::time::Instant::now();
-        for _ in 0..30 {
-            scene.step(FRAME, SAFE);
-            checks += scene.checks();
-            let c = std::time::Instant::now();
-            count += scene.crossings().len();
-            cross += c.elapsed().as_secs_f64();
+fn the_layers_of_a_wrung_towel_stay_apart() {
+    const COUNT: usize = 17;
+    let (points, triangles) = sheet(COUNT, 0.04, 0.0);
+    let mut scene = Sheets::new(0.014);
+    scene.add(&points, &triangles, false);
+    for step in 0..240 {
+        let wound = (step as f64 / 200.0).min(1.0);
+        for row in 0..COUNT {
+            for (point, side) in [(row * COUNT, -1.0), ((row + 1) * COUNT - 1, 1.0)] {
+                let ([x, _, z], (sin, cos)) = (points[point], (side * 1.5 * PI * wound).sin_cos());
+                let place = [x * (1.0 - 0.3 * wound), 0.5 * z * sin, 0.5 * z * cos];
+                scene.hold(point, Some(place));
+            }
         }
-        let all = clock.elapsed().as_secs_f64();
-        let c = std::time::Instant::now();
-        (0..10).for_each(|_| scene.check());
-        let check = c.elapsed().as_secs_f64() / 10.0;
-        println!(
-            "part {part}: step {:.2} ms, checks {:.1}, one check {:.2} ms, crossings {:.2} ms, {count}, pairs {}",
-            1e3 * (all - cross) / 30.0,
-            checks as f64 / 30.0,
-            1e3 * check,
-            1e3 * cross / 30.0,
-            scene.pairs()
-        );
+        scene.step(FRAME, SAFE);
+        assert_eq!(scene.crossings().len(), 0, "step {step}");
     }
+    assert!(scene.smallest_gap() > 1e-3, "{}", scene.smallest_gap());
 }

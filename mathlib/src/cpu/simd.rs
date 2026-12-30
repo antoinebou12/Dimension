@@ -17,10 +17,11 @@ fn store_f64x4(slice: &mut [f64], i: usize, v: f64x4) {
     slice[i + 3] = arr[3];
 }
 
-/// Adds up `lanes(a[i], b[i])` for all i, and `one(a[i], b[i])` for the last few numbers. Four
-/// registers collect four lanes each: an addition takes several clock cycles, but a new one can start
-/// in each cycle, so a single register would have to wait. The wide part is a function of its own, so
-/// that lists of two or three numbers stay as cheap as a plain loop.
+/// Adds up `lanes(a[i], b[i])` for all i, and `one(a[i], b[i])` for the last few numbers.
+///
+/// From 16 numbers on, four registers collect four lanes each: an addition takes several clock cycles,
+/// but a new one can start in each cycle, so a single register would have to wait. That part is a
+/// function of its own, because short lists should not pay for saving so many registers.
 macro_rules! reduce_pairs {
     ($name:ident, $wide:ident, $number:ty, $lanes:ty) => {
         #[inline]
@@ -30,12 +31,18 @@ macro_rules! reduce_pairs {
             lanes: impl Fn($lanes, $lanes) -> $lanes,
             one: impl Fn($number, $number) -> $number,
         ) -> $number {
-            let whole = a.len() / 4 * 4;
-            let mut sum = 0.0;
-            if whole > 0 {
-                sum = $wide(&a[..whole], &b[..whole], lanes);
+            let load =
+                |x: &[$number], i: usize| <$lanes>::new([x[i], x[i + 1], x[i + 2], x[i + 3]]);
+            let (mut sum, mut done) = (0.0, 0);
+            if a.len() >= 16 {
+                done = a.len() / 16 * 16;
+                sum = $wide(&a[..done], &b[..done], &lanes);
             }
-            for i in whole..a.len() {
+            while done + 4 <= a.len() {
+                sum += lanes(load(a, done), load(b, done)).reduce_add();
+                done += 4;
+            }
+            for i in done..a.len() {
                 sum += one(a[i], b[i]);
             }
             sum
@@ -47,20 +54,15 @@ macro_rules! reduce_pairs {
             b: &[$number],
             lanes: impl Fn($lanes, $lanes) -> $lanes,
         ) -> $number {
-            let (wide_a, last_a) = a.as_chunks::<4>().0.as_chunks::<4>();
-            let (wide_b, last_b) = b.as_chunks::<4>().0.as_chunks::<4>();
             let mut sums = [<$lanes>::ZERO; 4];
-            for (x, y) in wide_a.iter().zip(wide_b) {
+            for (x, y) in a.as_chunks::<16>().0.iter().zip(b.as_chunks::<16>().0) {
+                let (x, y) = (x.as_chunks::<4>().0, y.as_chunks::<4>().0);
                 for (sum, (&x, &y)) in sums.iter_mut().zip(x.iter().zip(y)) {
                     *sum += lanes(<$lanes>::new(x), <$lanes>::new(y));
                 }
             }
             let [p, q, r, s] = sums;
-            let mut total = (p + q) + (r + s);
-            for (&x, &y) in last_a.iter().zip(last_b) {
-                total += lanes(<$lanes>::new(x), <$lanes>::new(y));
-            }
-            total.reduce_add()
+            ((p + q) + (r + s)).reduce_add()
         }
     };
 }

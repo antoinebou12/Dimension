@@ -131,7 +131,8 @@ impl Curve {
     /// the two places that it came from, and how often the function was computed until then.
     ///
     /// Newton's method starts at `guess`. Without a formula for the slope, it takes a central
-    /// difference, which costs two more values.
+    /// difference, which costs two more values. Near the root, rounding errors can send Newton's
+    /// method and the secant method around in circles; the list ends where that starts.
     #[wasm_bindgen(js_name = rootSteps)]
     pub fn root_steps(
         &self,
@@ -154,7 +155,16 @@ impl Curve {
             None => differentiation::diff_central(f, x, differentiation::default_step(x)),
         };
         let mut out = Vec::new();
+        let rounding = 1e-13 * (self.value)(a).abs().max((self.value)(b).abs());
+        let circles = matches!(method, "newton" | "secant");
+        let (mut last, mut done) = (f64::INFINITY, false);
         let seen = |step: RootStep| {
+            let size = step.fx.abs();
+            done = done || (circles && size <= rounding && size >= last);
+            last = size;
+            if done {
+                return;
+            }
             let [from, to] = step.from;
             let kind = f64::from(step.kind as u8);
             out.extend([step.x, step.fx, kind, from, to, f64::from(calls.get())]);
@@ -362,6 +372,14 @@ impl OdeLab {
         Ok(OdeLab {
             problem: Box::new(Typed { formula, start }),
         })
+    }
+
+    /// How fast each number of the state changes at a time.
+    pub fn rate(&self, t: f64, y: &[f64]) -> Result<Vec<f64>, JsError> {
+        if y.len() != self.problem.start().len() {
+            return Err(JsError::new("the state has another number of parts"));
+        }
+        Ok(self.problem.rate(t, y))
     }
 
     /// Follows the problem from time 0 with n steps up to `end`. The method is euler, heun, rk4,

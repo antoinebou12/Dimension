@@ -21,6 +21,7 @@ pub mod particle_fluid;
 pub mod pbd;
 pub mod rod;
 pub mod rope;
+pub mod sand_map;
 pub mod shallow_water;
 pub mod shell;
 pub mod skinning;

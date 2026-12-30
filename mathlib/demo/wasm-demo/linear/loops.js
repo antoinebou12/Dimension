@@ -131,13 +131,15 @@ function measured(host) {
   const note = el("p", { class: "lab-note", id: "loops-result", "aria-live": "polite" });
   host.append(note);
 
-  const bench = new Bench();
+  const bench = new Bench(plot.wrap);
   async function run() {
     again.disabled = true;
     const sizes = [32, 64, 128, 256, 400];
     const jobs = sizes.flatMap((size) => ORDERS.map(([key]) => ["product", size, key, true]));
     const lines = ORDERS.map(([key, name]) => ({ name, color: COLOR[key], points: [], dots: true }));
     const last = [];
+    plot.update(lines, { wait: "Measuring …" });
+    note.textContent = "Measuring …";
     try {
       await bench.measure(jobs, (index, result) => {
         const each = 2e6 / result.operations;
@@ -153,5 +155,5 @@ function measured(host) {
     }
     again.disabled = false;
   }
-  whenSeen(plot.wrap, run);
+  whenSeen(host.closest("section"), run);
 }

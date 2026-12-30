@@ -83,8 +83,8 @@ fn quantities_that_must_stay_the_same_do() {
         start: [34.0, 6.0],
     };
     let path = rk4(|t, y| animals.rate(t, y), &animals.start(), 0.0, 0.02, 1000);
-    let before = animals.constant(&animals.start());
-    assert!((animals.constant(end(&path)) - before).abs() < 1e-6);
+    let constant = |y: &[f64]| 0.024 * y[0] - 0.8 * y[0].ln() + 0.028 * y[1] - 0.55 * y[1].ln();
+    assert!((constant(end(&path)) - constant(&animals.start())).abs() < 1e-6);
 
     // Small swings take 2π√(l/g), and Euler's method adds energy from nowhere.
     let pendulum = Pendulum {
@@ -96,7 +96,8 @@ fn quantities_that_must_stay_the_same_do() {
     let swing = rk4(rate, &pendulum.start(), 0.0, period / 200.0, 200);
     assert!((end(&swing)[0] - 0.01).abs() < 1e-7);
     let wrong = euler(rate, &pendulum.start(), 0.0, period / 200.0, 200);
-    assert!(pendulum.energy(end(&wrong)) > 1.1 * pendulum.energy(&pendulum.start()));
+    let energy = |y: &[f64]| 0.5 * y[1] * y[1] + 9.81 * (1.0 - y[0].cos());
+    assert!(energy(end(&wrong)) > 1.1 * energy(&pendulum.start()));
 }
 
 #[test]

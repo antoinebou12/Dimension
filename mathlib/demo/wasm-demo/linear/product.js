@@ -73,13 +73,14 @@ export function product(host, lib) {
   /** Places of the three tables: B stands above C, so that each row and column meets its number. */
   function layout(width) {
     const [m, inner, n] = size();
-    const names = width > 560 ? 86 : 52;
-    const cell = Math.min(64, (width - 2 * names - 56) / (inner + n));
+    const names = width > 560 ? 86 : 46;
+    const gap = width > 560 ? 56 : 16;
+    const cell = Math.min(64, (width - names - gap - (width > 560 ? names : 6)) / (inner + n));
     const tall = Math.min(38, cell * 0.8);
-    const wide = names + (inner + n) * cell + 56 + names * 0.4;
+    const wide = names + (inner + n) * cell + gap + names * 0.4;
     const left = Math.max(names, (width - wide) / 2 + names);
     const top = 62;
-    return { names, cell, tall, a: [left, top + inner * tall + 56], b: [left + inner * cell + 56, top], c: [left + inner * cell + 56, top + inner * tall + 56], bottom: top + (inner + m) * tall + 56 };
+    return { names, cell, tall, a: [left, top + inner * tall + 56], b: [left + inner * cell + gap, top], c: [left + inner * cell + gap, top + inner * tall + 56], bottom: top + (inner + m) * tall + 56 };
   }
 
   function draw(ctx, width, height, c) {
@@ -109,7 +110,8 @@ export function product(host, lib) {
     table(out, shown, (r, col) => col === j && (isRow ? r === i : true) ? [c.s[2], 1, "#fff"] : done(r, col) ? [c.s[2], 0.28] : quiet);
 
     const side = { size: width > 560 ? 12 : 11, color: c.muted };
-    const title = (text, x, y) => label(ctx, text, x, y, c, { bold: true, size: 13 });
+    ctx.font = "600 13px DM Sans, sans-serif";
+    const title = (text, x, y) => label(ctx, text, Math.min(x, width - ctx.measureText(text).width - 10), y, c, { bold: true, size: 13 });
     title(`A: ${example.names[0]}`, a[0], a[1] - 30);
     title(`B: ${example.names[1]}`, b[0], b[1] - 32);
     example.rows.forEach((text, r) => label(ctx, names < 60 ? text.replace(/ \(.*/, "") : text, a[0] - 8, a[1] + (r + 0.5) * tall, c, { ...side, align: "right" }));
@@ -118,7 +120,7 @@ export function product(host, lib) {
       label(ctx, text, b[0] - 8, b[1] + (q + 0.5) * tall, c, { ...side, align: "right" });
     });
     example.columns.forEach((text, q) => {
-      label(ctx, cell < 50 ? text.slice(0, 3) : text, b[0] + (q + 0.5) * cell, b[1] - 12, c, { ...side, align: "center" });
+      label(ctx, cell < 56 ? text.slice(0, 3) : text, b[0] + (q + 0.5) * cell, b[1] - 12, c, { ...side, align: "center" });
     });
     title(`A · B: ${example.names[2]}`, out[0], out[1] + m * tall + 16);
 
@@ -129,9 +131,9 @@ export function product(host, lib) {
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.moveTo(a[0] + inner * cell + 3, a[1] + (i + 0.5) * tall);
-      ctx.lineTo(out[0] + j * cell, a[1] + (i + 0.5) * tall);
+      ctx.lineTo(out[0] - 2, a[1] + (i + 0.5) * tall);
       ctx.moveTo(b[0] + (j + 0.5) * cell, b[1] + inner * tall + 3);
-      ctx.lineTo(b[0] + (j + 0.5) * cell, out[1] + i * tall);
+      ctx.lineTo(b[0] + (j + 0.5) * cell, out[1] - 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }

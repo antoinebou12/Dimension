@@ -67,20 +67,36 @@ export function mount(root, { WindLab }) {
     };
     const color = paints()[i];
     view.polygon([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], { fill: color, stroke: mix(color, colors.ink, 0.4), width: 1.5 });
-    view.text([x, y + Math.hypot(hx, hy), 0], NAMES[i], { dx: 0, dy: -10, align: "center" });
     const size = Math.hypot(fx, fy);
     const long = Math.min(1.1, BLOCK * size);
     if (long > 0.02) view.arrow([x, y, 0], [(long * fx) / size, (long * fy) / size, 0], colors.s2, 3.5, 4);
   }
 
+  /** Writes the names above the blocks. A name that would touch another one goes up by a line. */
+  function drawNames(blocks) {
+    const placed = [];
+    blocks.map(([x, y, , , , , , hx, hy], i) => ({ at: [x, y + Math.hypot(hx, hy), 0], name: NAMES[i] }))
+      .sort((a, b) => a.at[0] - b.at[0])
+      .forEach(({ at, name }) => {
+        const [x, top] = view.project(at);
+        const half = 4 * name.length + 4;
+        let y = top - 10;
+        while (placed.some((other) => Math.abs(other.x - x) < other.half + half && Math.abs(other.y - y) < 16)) y -= 4;
+        placed.push({ x, y, half });
+        view.text(at, name, { dx: 0, dy: y - top, align: "center" });
+      });
+  }
+
   function draw(blocks) {
     view.clear();
-    view.polygon([[-3, 0, 0], [3, 0, 0], [3, -0.3, 0], [-3, -0.3, 0]], { fill: mix(colors.stage, colors.muted, 0.18), lift: -50 });
-    view.line([-3, 0, 0], [3, 0, 0], colors.muted, 2, { lift: -40 });
+    view.polygon([[-3, 0, 0], [3, 0, 0], [3, -0.3, 0], [-3, -0.3, 0]], { fill: mix(colors.stage, colors.muted, 0.18), lift: -25 });
+    view.line([-3, 0, 0], [3, 0, 0], colors.muted, 2, { lift: -20 });
     streaks.draw(view, { lift: -30, strength: 0.7 });
     view.line([-1.9, 0, 0], [-1.9, 2.33, 0], mix(colors.shape, colors.muted, 0.55), 7, { lift: -5 });
     drawRibbon();
-    blocks.forEach(drawBlock);
+    // The small foam last, so that no other block hides it.
+    blocks.map((block, i) => [block, i]).reverse().forEach(([block, i]) => drawBlock(block, i));
+    drawNames(blocks);
     view.flush();
   }
 
@@ -98,7 +114,7 @@ export function mount(root, { WindLab }) {
         axes.line(curve, color[i], 3);
       });
     });
-    const places = [[14, -14, "left"], [10, 34, "left"], [-10, -12, "right"]];
+    const places = [[22, -52, "left"], [10, 34, "left"], [-10, -12, "right"]];
     limits.forEach(([, , long, high, , slides, tips], i) => {
       const falls = tips < slides;
       const limit = Math.min(slides, tips);

@@ -440,6 +440,8 @@ where
         + Mul<Output = T>
         + 'static,
 {
+    /// Triplets at the same place stay separate entries: products add them up, but `get` returns only
+    /// the first one, and `nnz` counts all.
     fn from_triplets(rows: usize, cols: usize, triplets: &[Triplet<T>]) -> Self {
         let mut mat = SparseMatrixCRS::with_dimensions(rows, cols);
         mat.set_from_triplets(triplets);

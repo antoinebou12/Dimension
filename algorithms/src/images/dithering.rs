@@ -1,426 +1,371 @@
-//! Ordered dithering, error diffusion, blue noise, and fractional Interleaved Gradient Noise (IGN).
+//! Dithering: a few colors, mixed in small dots, look like many from afar.
 //!
-//! Reduces bit depth cleanly while avoiding flat quantization banding. Reuses the void-and-cluster
-//! tile from [`super::blue_noise::mask`] rather than duplicating blue-noise generation.
+//! There are two ways. **Error diffusion** goes from pixel to pixel, takes the closest color, and
+//! hands the fraction that it has lost to the neighbors that come later. **Ordered dithering**
+//! gives each pixel a threshold and compares the fraction with it. All pixels can do that at the
+//! same time, so it is made for graphics cards.
 //!
-//! Zero external dependencies.
+//! All colors are amounts of light from 0 to 1, because this is what the eye adds up from afar.
+//! [`from_screen`] and [`to_screen`] convert the numbers that a screen or a file uses.
 
 use super::blue_noise::mask;
 
-/// Dithering strategy used when quantizing a continuous RGB image to `levels` per channel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DitherMethod {
-    /// Nearest-level rounding with no dithering (shows harsh banding).
-    Threshold,
-    /// Ordered 2x2 Bayer matrix.
-    Bayer2,
-    /// Ordered 4x4 Bayer matrix.
-    Bayer4,
-    /// Ordered 8x8 Bayer matrix.
-    Bayer8,
-    /// Serpentine Floyd-Steinberg error diffusion (`7/16, 3/16, 5/16, 1/16`).
-    FloydSteinberg,
-    /// Bill Atkinson's classic Macintosh diffusion (`1/8` to 6 neighbors = `6/8` total).
-    Atkinson,
-    /// Real-time shader Fractional Interleaved Gradient Noise (Jorge Jimenez, 2014).
-    FractionalIgn,
-    /// Void-and-cluster blue-noise threshold mask from `images::blue_noise`.
-    BlueNoise,
-}
+mod scenes;
+pub use scenes::{Scene, draw};
 
-/// Built-in continuous test scenes highlighting smooth gradients and specular banding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DitherScene {
-    /// Shaded 3D sphere over a smooth luminance ramp.
-    SphereRamp,
-    /// Softly lit torus silhouette with studio falloff.
-    TorusShaded,
-    /// Multi-hue sunset sky gradient over water.
-    ColorGradient,
-}
+/// Red, green and blue as amounts of light.
+pub type Color = [f32; 3];
 
-/// Result of running a dithering pass on a generated test scene.
-#[derive(Debug, Clone)]
-pub struct DitherOutput {
-    /// Image width in pixels.
-    pub width: usize,
-    /// Image height in pixels.
-    pub height: usize,
-    /// Original unquantized RGBA8 image.
-    pub original_rgba: Vec<u8>,
-    /// Dithered and quantized RGBA8 image.
-    pub dithered_rgba: Vec<u8>,
-    /// Per-pixel mean squared error across RGB (`0..=1`).
-    pub mse: f64,
-    /// Low-pass 4x4 block average error (`0..=1`), capturing perceived tone fidelity.
-    pub lowpass_error: f64,
-    /// Quantization levels per channel used.
-    pub unique_levels: usize,
-}
-
-/// Jorge Jimenez's Interleaved Gradient Noise in `[0, 1)`.
-///
-/// Widely used in real-time shaders because it breaks banding cleanly with three ALU instructions
-/// and zero texture lookups, and can be shifted per frame via `phase`.
+/// The amount of light for a number of a screen (sRGB), both from 0 to 1.
 #[must_use]
-pub fn ign(x: usize, y: usize, phase: f32) -> f32 {
-    let t = (0.067_110_56_f32 * (x as f32 + phase) + 0.005_837_15_f32 * (y as f32 + phase)).fract();
-    (52.982_92_f32 * t).fract().clamp(0.0, 0.999_999)
-}
-
-fn bayer_value(x: usize, y: usize, order_bits: usize) -> f32 {
-    let size = 1usize << order_bits;
-    let rank = (0..order_bits).fold(0usize, |acc, bit| {
-        let a = (x >> bit) & 1;
-        let b = (y >> bit) & 1;
-        (acc << 2) | ((a ^ b) << 1) | b
-    });
-    (rank as f32 + 0.5) / (size * size) as f32
-}
-
-fn quantize_channel(val: f32, levels: u8) -> f32 {
-    let max_step = f32::from(levels.saturating_sub(1).max(1));
-    (val.clamp(0.0, 1.0) * max_step).round() / max_step
-}
-
-/// Renders a continuous test scene (`[0, 1]` per channel, row-major), as sRGB values.
-///
-/// One unit of a scene has as many pixels across as down, so round things stay round in a picture
-/// of any shape. The edges of objects are blended with what is behind them.
-#[must_use]
-pub fn render_dither_scene(scene: DitherScene, width: usize, height: usize) -> Vec<[f32; 3]> {
-    let (w, h) = (width.max(1), height.max(1));
-    let size = [w as f32, h as f32];
-    let mut img = Vec::with_capacity(w * h);
-    for row in 0..h {
-        for col in 0..w {
-            let at = [col as f32 + 0.5, row as f32 + 0.5];
-            img.push(match scene {
-                DitherScene::SphereRamp => sphere_ramp(at, size),
-                DitherScene::TorusShaded => torus(at, size),
-                DitherScene::ColorGradient => sunset(at, size),
-            });
-        }
-    }
-    img
-}
-
-/// A color between two others: `a` for 0 and `b` for 1.
-fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
-}
-
-/// The radius of the sphere, if the shorter side of the picture has the length 2.2.
-const SPHERE: f32 = 0.56;
-
-/// A shiny ball in front of a smooth background, and a ramp from black to white below.
-fn sphere_ramp([x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 3] {
-    let (u, v) = (x / w, y / h);
-    if v > 0.80 {
-        return [u; 3];
-    }
-    let bg = 0.08 + 0.36 * u + 0.16 * (1.0 - v);
-    let bg = [bg * 0.90, bg * 0.96, bg * 1.06];
-    // The same factor for both directions, or the sphere would be an ellipse.
-    let unit = 2.2 / w.min(h);
-    let (px, py) = ((x - 0.5 * w) * unit, (0.40 * h - y) * unit);
-    let distance = px.hypot(py);
-    // The part of the pixel that the sphere covers. The edge goes through the outermost pixels.
-    let covered = ((SPHERE - distance) / unit + 0.5).clamp(0.0, 1.0);
-    if covered == 0.0 {
-        return bg;
-    }
-    // The pixels at the edge get the light of the edge itself.
-    let inward = (SPHERE / distance.max(1e-6)).min(1.0) / SPHERE;
-    let (nx, ny) = (px * inward, py * inward);
-    let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
-    let light = [0.48_f32, 0.56, 0.67];
-    let ndotl = (nx * light[0] + ny * light[1] + nz * light[2]).max(0.0);
-    let half = [light[0], light[1], light[2] + 1.0];
-    let length = (half[0] * half[0] + half[1] * half[1] + half[2] * half[2]).sqrt();
-    let shine = ((nx * half[0] + ny * half[1] + nz * half[2]) / length)
-        .max(0.0)
-        .powf(28.0);
-    let shade = 0.08 + 0.78 * ndotl + 0.38 * shine;
-    let ball = [shade * 0.92, shade * 0.95, shade * 1.02].map(|c| c.min(1.0));
-    blend(bg, ball, covered)
-}
-
-/// A tilted ring. Four rays per pixel blend its edges.
-fn torus([x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 3] {
-    let bg = 0.12 + 0.52 * (1.0 - y / h);
-    let bg = [bg * 0.85, bg * 0.92, bg * 1.05];
-    let unit = 2.1 / w.min(h);
-    let mut sum = [0.0; 3];
-    for (dx, dy) in [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] {
-        let (px, py) = ((x + dx - 0.5 * w) * unit, (0.5 * h - y - dy) * unit);
-        let color = torus_ray(px, py).unwrap_or(bg);
-        sum = std::array::from_fn(|i| sum[i] + 0.25 * color[i]);
-    }
-    sum
-}
-
-/// The distance from a point to the surface of the ring.
-fn torus_distance(p: [f32; 3]) -> f32 {
-    let (sin, cos) = 0.45_f32.sin_cos();
-    let y = p[1] * cos - p[2] * sin;
-    let z = p[1] * sin + p[2] * cos;
-    ((p[0].hypot(z) - 0.62).powi(2) + y * y).sqrt() - 0.27
-}
-
-/// The light of the ring along one ray, or nothing if the ray misses it.
-fn torus_ray(px: f32, py: f32) -> Option<[f32; 3]> {
-    let length = (px * px + (py - 0.16).powi(2) + 2.6 * 2.6).sqrt();
-    let ray = [px / length, (py - 0.16) / length, -2.6 / length];
-    let mut way = 0.0;
-    for _ in 0..38 {
-        let p = [ray[0] * way, 0.45 + ray[1] * way, 2.75 + ray[2] * way];
-        let d = torus_distance(p);
-        if d < 0.004 {
-            let slope: [f32; 3] = std::array::from_fn(|i| {
-                let (mut a, mut b) = (p, p);
-                a[i] += 0.005;
-                b[i] -= 0.005;
-                torus_distance(a) - torus_distance(b)
-            });
-            let steepness = (slope.iter().map(|s| s * s).sum::<f32>()).sqrt().max(1e-6);
-            let [nx, ny, nz] = slope.map(|s| s / steepness);
-            let ndotl = (nx * 0.5 + ny * 0.65 + nz * 0.57).max(0.0);
-            let facing = -(nx * ray[0] + ny * ray[1] + nz * ray[2]);
-            let rim = (1.0 - facing.max(0.0)).powf(2.5);
-            let base = 0.14 + 0.72 * ndotl + 0.22 * rim;
-            let color = [
-                base * 0.96,
-                base * 0.72 + 0.12 * rim,
-                base * 0.52 + 0.28 * rim,
-            ];
-            return Some(color.map(|c| c.min(1.0)));
-        }
-        way += d;
-        if way > 6.5 {
-            break;
-        }
-    }
-    None
-}
-
-/// An evening sky above water.
-fn sunset([x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 3] {
-    let (u, v) = (x / w, y / h);
-    let horizon = 0.62;
-    let color = if v < horizon {
-        let t = v / horizon;
-        // Both ways as a part of the height, so the glow of the sun is round.
-        let glow = (-4.8 * ((u - 0.52) * w / h).hypot(v - 0.44)).exp();
-        [
-            0.14 + 0.80 * t.powf(0.85) + 0.45 * glow,
-            0.22 + 0.46 * t.powf(1.3) + 0.35 * glow,
-            0.58 + 0.22 * (1.0 - t) - 0.28 * t + 0.18 * glow,
-        ]
+pub fn from_screen(value: f32) -> f32 {
+    if value <= 0.040_45 {
+        value / 12.92
     } else {
-        let t = (v - horizon) / (1.0 - horizon);
-        let ripple = ((u * 26.0 + (t * 14.0).sin()) * 0.04) * (1.0 - t);
-        [
-            0.38 * (1.0 - t) + 0.08 * t + ripple,
-            0.28 * (1.0 - t) + 0.18 * t + ripple * 0.6,
-            0.48 * (1.0 - t) + 0.32 * t,
-        ]
-    };
-    color.map(|c| c.clamp(0.0, 1.0))
-}
-
-fn to_rgba(img: &[[f32; 3]]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(img.len() * 4);
-    for c in img {
-        out.push((c[0].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-        out.push((c[1].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-        out.push((c[2].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-        out.push(255);
+        ((value + 0.055) / 1.055).powf(2.4)
     }
-    out
 }
 
-/// Applies the requested dithering algorithm and returns original + dithered RGBA8 images and error stats.
+/// The number of a screen (sRGB) for an amount of light, both from 0 to 1.
 #[must_use]
-pub fn apply_dither(
-    scene: DitherScene,
-    method: DitherMethod,
+pub fn to_screen(light: f32) -> f32 {
+    if light <= 0.003_130_8 {
+        light * 12.92
+    } else {
+        1.055 * light.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// How bright a color looks.
+#[must_use]
+pub fn brightness([r, g, b]: Color) -> f32 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// The color with the same brightness on a ramp of colors, for a palette with only one tint.
+///
+/// `ramp` goes from dark to bright. Its darkest color stands for black, and its brightest one for
+/// white. Without such a step, a palette of greens could not show a blue sky, not even as an average.
+///
+/// # Panics
+///
+/// If the ramp has fewer than two colors.
+#[must_use]
+pub fn on_ramp(color: Color, ramp: &[Color]) -> Color {
+    let [first, .., last] = ramp else {
+        panic!("a ramp needs two colors");
+    };
+    let (dark, bright) = (brightness(*first), brightness(*last));
+    let wanted = dark + brightness(color).clamp(0.0, 1.0) * (bright - dark);
+    let next = ramp[1..ramp.len() - 1]
+        .iter()
+        .position(|c| brightness(*c) > wanted);
+    let i = next.unwrap_or(ramp.len() - 2);
+    let (a, b) = (ramp[i], ramp[i + 1]);
+    let part = (wanted - brightness(a)) / (brightness(b) - brightness(a)).max(1e-9);
+    std::array::from_fn(|k| a[k] + part * (b[k] - a[k]))
+}
+
+/// The colors that a picture may use.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Palette {
+    /// So many levels of red, green and blue each, evenly spread for the numbers of a screen.
+    Levels(u8),
+    /// Any colors. There must be at least one.
+    List(Vec<Color>),
+}
+
+/// So many dots share the work of one color in ordered dithering with a list.
+const DOTS: usize = 16;
+
+impl Palette {
+    /// The closest color.
+    ///
+    /// # Panics
+    ///
+    /// If the list of colors is empty.
+    #[must_use]
+    pub fn closest(&self, color: Color) -> Color {
+        match self {
+            Self::Levels(levels) => color.map(|light| {
+                let (low, high, part) = between(light, *levels);
+                if part < 0.5 { low } else { high }
+            }),
+            Self::List(colors) => {
+                let far = |c: &Color| -> f32 { (0..3).map(|i| (c[i] - color[i]).powi(2)).sum() };
+                *colors
+                    .iter()
+                    .min_by(|a, b| far(a).total_cmp(&far(b)))
+                    .expect("a palette needs a color")
+            }
+        }
+    }
+
+    /// The color of one dot, for a threshold from 0 to 1. All thresholds together give the color.
+    ///
+    /// Between two levels, the brighter one wins if the fraction is above the threshold. For a list,
+    /// 16 dots share the error among themselves (the pattern dithering of Thomas Knoll).
+    ///
+    /// # Panics
+    ///
+    /// If the list of colors is empty.
+    #[must_use]
+    pub fn dot(&self, color: Color, threshold: f32) -> Color {
+        if let Self::Levels(levels) = self {
+            return color.map(|light| {
+                let (low, high, part) = between(light, *levels);
+                if part > threshold { high } else { low }
+            });
+        }
+        let mut wanted = color;
+        let mut dots = [color; DOTS];
+        for dot in &mut dots {
+            *dot = self.closest(wanted.map(|v| v.clamp(0.0, 1.0)));
+            wanted = std::array::from_fn(|i| wanted[i] + color[i] - dot[i]);
+        }
+        dots.sort_by(|a, b| brightness(*a).total_cmp(&brightness(*b)));
+        dots[((threshold * DOTS as f32) as usize).min(DOTS - 1)]
+    }
+}
+
+/// The levels below and above some light, and which part of the way it is from one to the other.
+fn between(light: f32, levels: u8) -> (f32, f32, f32) {
+    let steps = f32::from(levels.max(2) - 1);
+    let below = (to_screen(light.clamp(0.0, 1.0)) * steps)
+        .floor()
+        .min(steps - 1.0);
+    let [low, high] = [below, below + 1.0].map(|k| from_screen(k / steps));
+    (low, high, (light - low) / (high - low))
+}
+
+/// Which neighbors get the error of a pixel: columns to the right, rows down, and the weight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kernel {
+    /// The neighbors. All of them come later.
+    pub parts: &'static [(isize, usize, u8)],
+    /// The weights count as parts of this.
+    pub of: u8,
+}
+
+/// Four neighbors, by Robert Floyd and Louis Steinberg, 1976.
+pub const FLOYD_STEINBERG: Kernel = Kernel {
+    parts: &[(1, 0, 7), (-1, 1, 3), (0, 1, 5), (1, 1, 1)],
+    of: 16,
+};
+
+/// Twelve neighbors, by Jarvis, Judice and Ninke, 1976. Smoother, but less sharp.
+pub const JARVIS: Kernel = Kernel {
+    parts: &[
+        (1, 0, 7),
+        (2, 0, 5),
+        (-2, 1, 3),
+        (-1, 1, 5),
+        (0, 1, 7),
+        (1, 1, 5),
+        (2, 1, 3),
+        (-2, 2, 1),
+        (-1, 2, 3),
+        (0, 2, 5),
+        (1, 2, 3),
+        (2, 2, 1),
+    ],
+    of: 48,
+};
+
+/// Six neighbors, by Bill Atkinson for the first Macintosh. It drops a quarter of the error, so dark
+/// parts get black and bright parts get white.
+pub const ATKINSON: Kernel = Kernel {
+    parts: &[
+        (1, 0, 1),
+        (2, 0, 1),
+        (-1, 1, 1),
+        (0, 1, 1),
+        (1, 1, 1),
+        (0, 2, 1),
+    ],
+    of: 8,
+};
+
+/// What happened to one pixel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Step {
+    /// Its column and row.
+    pub at: [usize; 2],
+    /// Its color plus all that its neighbors have handed on.
+    pub wanted: Color,
+    /// The closest color of the palette.
+    pub chosen: Color,
+    /// 1 if this row goes to the right and −1 if it goes to the left.
+    pub forward: isize,
+}
+
+/// Error diffusion, one pixel after the other.
+#[derive(Debug, Clone)]
+pub struct Diffusion<'a> {
+    /// The finished pixels, and what the others want by now.
+    pub image: Vec<Color>,
     width: usize,
-    height: usize,
-    levels: u8,
-    ign_strength: f32,
-    phase: f32,
-) -> DitherOutput {
-    let w = width.max(8);
-    let h = height.max(8);
-    let lvl = levels.clamp(2, 16);
-    let max_step = f32::from(lvl - 1);
-    let orig = render_dither_scene(scene, w, h);
-    let mut out = orig.clone();
+    palette: &'a Palette,
+    kernel: Kernel,
+    zigzag: bool,
+    next: usize,
+}
 
-    match method {
-        DitherMethod::Threshold => {
-            for p in &mut out {
-                for ch in p {
-                    *ch = quantize_channel(*ch, lvl);
-                }
-            }
+impl<'a> Diffusion<'a> {
+    /// Starts at the top left. With `zigzag`, every second row goes from right to left, so that the
+    /// error does not always run in the same direction.
+    ///
+    /// # Panics
+    ///
+    /// If the rows are not complete.
+    #[must_use]
+    pub fn new(
+        image: &[Color],
+        width: usize,
+        palette: &'a Palette,
+        kernel: Kernel,
+        zigzag: bool,
+    ) -> Self {
+        assert!(width > 0 && image.len().is_multiple_of(width));
+        Self {
+            image: image.to_vec(),
+            width,
+            palette,
+            kernel,
+            zigzag,
+            next: 0,
         }
-        DitherMethod::Bayer2 | DitherMethod::Bayer4 | DitherMethod::Bayer8 => {
-            let bits = match method {
-                DitherMethod::Bayer2 => 1,
-                DitherMethod::Bayer4 => 2,
-                _ => 3,
+    }
+}
+
+impl Iterator for Diffusion<'_> {
+    type Item = Step;
+
+    /// Finishes one pixel and hands its error on. What would leave the picture is lost.
+    fn next(&mut self) -> Option<Step> {
+        if self.next == self.image.len() {
+            return None;
+        }
+        let (mut x, y) = (self.next % self.width, self.next / self.width);
+        let backward = self.zigzag && y % 2 == 1;
+        if backward {
+            x = self.width - 1 - x;
+        }
+        self.next += 1;
+        let forward = if backward { -1 } else { 1 };
+        // A palette without the right colors would pile up more and more error.
+        let wanted = self.image[y * self.width + x].map(|v| v.clamp(-0.5, 1.5));
+        let chosen = self.palette.closest(wanted);
+        self.image[y * self.width + x] = chosen;
+        for &(right, down, weight) in self.kernel.parts {
+            let Some(column) = x.checked_add_signed(right * forward) else {
+                continue;
             };
-            let spread = 1.0 / max_step;
-            for row in 0..h {
-                for col in 0..w {
-                    let threshold = bayer_value(col, row, bits) - 0.5;
-                    let p = &mut out[row * w + col];
-                    for ch in p {
-                        *ch = quantize_channel(*ch + threshold * spread, lvl);
-                    }
-                }
+            let index = (y + down) * self.width + column;
+            if column >= self.width || index >= self.image.len() {
+                continue;
+            }
+            let part = f32::from(weight) / f32::from(self.kernel.of);
+            for (i, value) in self.image[index].iter_mut().enumerate() {
+                *value += part * (wanted[i] - chosen[i]);
             }
         }
-        DitherMethod::BlueNoise => {
-            let side = 32usize;
-            let tile = mask(side, 1);
-            let inv_len = 1.0 / (side * side) as f32;
-            let spread = 1.0 / max_step;
-            for row in 0..h {
-                for col in 0..w {
-                    let bn = (f32::from(tile[(row % side) * side + (col % side)]) + 0.5) * inv_len;
-                    let p = &mut out[row * w + col];
-                    for ch in p {
-                        *ch = quantize_channel(*ch + (bn - 0.5) * spread, lvl);
-                    }
-                }
-            }
-        }
-        DitherMethod::FractionalIgn => {
-            let spread = ign_strength.clamp(0.0, 2.0) / max_step;
-            for row in 0..h {
-                for col in 0..w {
-                    let n = ign(col, row, phase) - 0.5;
-                    let p = &mut out[row * w + col];
-                    for ch in p {
-                        *ch = quantize_channel(*ch + n * spread, lvl);
-                    }
-                }
-            }
-        }
-        DitherMethod::FloydSteinberg => {
-            let mut buf = orig.clone();
-            for row in 0..h {
-                let left_to_right = row % 2 == 0;
-                for step in 0..w {
-                    let col = if left_to_right { step } else { w - 1 - step };
-                    let dir: isize = if left_to_right { 1 } else { -1 };
-                    let idx = row * w + col;
-                    let old = buf[idx];
-                    let q = [
-                        quantize_channel(old[0], lvl),
-                        quantize_channel(old[1], lvl),
-                        quantize_channel(old[2], lvl),
-                    ];
-                    out[idx] = q;
-                    let err = [old[0] - q[0], old[1] - q[1], old[2] - q[2]];
-                    let mut push = |nx: isize, ny: usize, wt: f32| {
-                        if nx >= 0 && (nx as usize) < w && ny < h {
-                            let target = &mut buf[ny * w + nx as usize];
-                            target[0] += err[0] * wt;
-                            target[1] += err[1] * wt;
-                            target[2] += err[2] * wt;
-                        }
-                    };
-                    let cx = col as isize;
-                    push(cx + dir, row, 7.0 / 16.0);
-                    push(cx - dir, row + 1, 3.0 / 16.0);
-                    push(cx, row + 1, 5.0 / 16.0);
-                    push(cx + dir, row + 1, 1.0 / 16.0);
-                }
-            }
-        }
-        DitherMethod::Atkinson => {
-            let mut buf = orig.clone();
-            for row in 0..h {
-                for col in 0..w {
-                    let idx = row * w + col;
-                    let old = buf[idx];
-                    let q = [
-                        quantize_channel(old[0], lvl),
-                        quantize_channel(old[1], lvl),
-                        quantize_channel(old[2], lvl),
-                    ];
-                    out[idx] = q;
-                    let err = [
-                        (old[0] - q[0]) / 8.0,
-                        (old[1] - q[1]) / 8.0,
-                        (old[2] - q[2]) / 8.0,
-                    ];
-                    for (dx, dy) in [(1isize, 0usize), (2, 0), (-1, 1), (0, 1), (1, 1), (0, 2)] {
-                        let nx = col as isize + dx;
-                        let ny = row + dy;
-                        if nx >= 0 && (nx as usize) < w && ny < h {
-                            let target = &mut buf[ny * w + nx as usize];
-                            target[0] += err[0];
-                            target[1] += err[1];
-                            target[2] += err[2];
-                        }
-                    }
-                }
-            }
-        }
+        Some(Step {
+            at: [x, y],
+            wanted,
+            chosen,
+            forward,
+        })
     }
+}
 
-    // Per-pixel MSE across RGB.
-    let mut sq_sum = 0.0_f64;
-    for (a, b) in orig.iter().zip(&out) {
-        for ch in 0..3 {
-            let d = f64::from(a[ch] - b[ch]);
-            sq_sum += d * d;
+/// How to choose the color of each pixel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Method {
+    /// The closest color. Smooth surfaces get bands.
+    Closest,
+    /// The thresholds of a Bayer matrix with 2, 4, 8 … pixels per side, for 1, 2, 3 …
+    Bayer(u32),
+    /// The thresholds of a tile of [`super::blue_noise`].
+    BlueNoise,
+    /// The thresholds of [`gradient_noise`], for a frame of an animation.
+    GradientNoise(u32),
+    /// Hand the error on.
+    Diffusion(Kernel),
+}
+
+/// Noise from one short formula, by Jorge Jimenez, 2014. From 0 to 1, for a pixel of a `frame`.
+///
+/// Neighbor pixels get very different numbers, and any 3 × 3 of them are spread evenly.
+#[must_use]
+pub fn gradient_noise(x: usize, y: usize, frame: u32) -> f32 {
+    let shift = 5.588_238 * (frame % 64) as f32;
+    let along = 0.067_110_56 * (x as f32 + shift) + 0.005_837_15 * (y as f32 + shift);
+    (52.982_918 * along.fract()).fract()
+}
+
+/// The threshold of a pixel in a Bayer matrix with 2^`order` pixels per side.
+#[must_use]
+pub fn bayer(x: usize, y: usize, order: u32) -> f32 {
+    let rank = (0..order).fold(0, |rank, bit| {
+        let (a, b) = (x >> bit & 1, y >> bit & 1);
+        rank << 2 | (a ^ b) << 1 | b
+    });
+    (rank as f32 + 0.5) / (1_u32 << (2 * order)) as f32
+}
+
+/// The side of the tile for [`Method::BlueNoise`].
+const TILE: usize = 32;
+
+/// Draws an image with the colors of a palette only.
+///
+/// # Panics
+///
+/// If the rows are not complete, or if the list of colors is empty.
+#[must_use]
+pub fn dither(image: &[Color], width: usize, palette: &Palette, method: Method) -> Vec<Color> {
+    let ordered = |threshold: &dyn Fn(usize, usize) -> f32| {
+        let dot =
+            |(i, color): (usize, &Color)| palette.dot(*color, threshold(i % width, i / width));
+        image.iter().enumerate().map(dot).collect()
+    };
+    match method {
+        Method::Closest => image.iter().map(|c| palette.closest(*c)).collect(),
+        Method::Bayer(order) => ordered(&|x, y| bayer(x, y, order.clamp(1, 6))),
+        Method::GradientNoise(frame) => ordered(&|x, y| gradient_noise(x, y, frame)),
+        Method::BlueNoise => {
+            let tile = mask(TILE, 1);
+            let rank = |x: usize, y: usize| f32::from(tile[y % TILE * TILE + x % TILE]);
+            ordered(&|x, y| (rank(x, y) + 0.5) / (TILE * TILE) as f32)
+        }
+        Method::Diffusion(kernel) => {
+            let mut diffusion = Diffusion::new(image, width, palette, kernel, true);
+            diffusion.by_ref().for_each(drop);
+            diffusion.image
         }
     }
-    let mse = sq_sum / (orig.len() * 3) as f64;
+}
 
-    // 4x4 low-pass block error matching the perceptual metric used in blue_noise.
-    let block = 4usize;
-    let bx = (w / block).max(1);
-    let by = (h / block).max(1);
-    let mut lp_sum = 0.0_f64;
-    for gy in 0..by {
-        for gx in 0..bx {
-            let mut diff = [0.0_f64; 3];
-            let mut cnt = 0.0_f64;
-            for dy in 0..block {
-                for dx in 0..block {
-                    let row = gy * block + dy;
-                    let col = gx * block + dx;
-                    if row < h && col < w {
-                        let k = row * w + col;
-                        for ch in 0..3 {
-                            diff[ch] += f64::from(orig[k][ch] - out[k][ch]);
-                        }
-                        cnt += 1.0;
-                    }
-                }
-            }
-            if cnt > 0.0 {
-                let b_err = diff.iter().map(|d| (d / cnt).powi(2)).sum::<f64>() / 3.0;
-                lp_sum += b_err;
+/// How different two images look from afar, from 0 to 1.
+///
+/// This is the average over squares of 4 × 4 pixels, each with the mean of its light.
+#[must_use]
+pub fn error_from_afar(a: &[Color], b: &[Color], width: usize) -> f32 {
+    const SIDE: usize = 4;
+    let (columns, rows) = (width / SIDE, a.len() / width / SIDE);
+    let mean = |image: &[Color], column: usize, row: usize, channel: usize| {
+        let pixels = (0..SIDE * SIDE)
+            .map(|i| (row * SIDE + i / SIDE) * width + column * SIDE + i % SIDE)
+            .map(|i| image[i][channel]);
+        to_screen(pixels.sum::<f32>() / (SIDE * SIDE) as f32)
+    };
+    let mut sum = 0.0;
+    for row in 0..rows {
+        for column in 0..columns {
+            for channel in 0..3 {
+                sum += (mean(a, column, row, channel) - mean(b, column, row, channel)).powi(2);
             }
         }
     }
-    let lowpass_error = (lp_sum / (bx * by) as f64).sqrt();
-
-    DitherOutput {
-        width: w,
-        height: h,
-        original_rgba: to_rgba(&orig),
-        dithered_rgba: to_rgba(&out),
-        mse,
-        lowpass_error,
-        unique_levels: usize::from(lvl),
-    }
+    (sum / (3 * columns * rows).max(1) as f32).sqrt()
 }

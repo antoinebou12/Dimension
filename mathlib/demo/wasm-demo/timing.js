@@ -35,9 +35,10 @@ export function summary(times) {
  * Times `run(times)`, which repeats the work `times` times. For work on the graphics card it returns
  * a promise. The result holds milliseconds for one repetition:
  * `{ median, low, high, rounds, repeats }`. `rounds` is the number of measured rounds, less if they
- * take longer than `budget` milliseconds together, but at least 3.
+ * take longer than `budget` milliseconds together, but at least 3. On a slow computer one round has to
+ * do, if warm-up and rounds take longer than `limit` milliseconds.
  */
-export async function measure(run, { rounds = 15, budget = 600, step = clockStep() } = {}) {
+export async function measure(run, { rounds = 15, budget = 600, limit = 1500, step = clockStep() } = {}) {
   const once = async (times) => {
     const start = performance.now();
     await run(times);
@@ -59,8 +60,10 @@ export async function measure(run, { rounds = 15, budget = 600, step = clockStep
     if (took < wanted) repeats = Math.min(repeats * 8, Math.max(repeats, Math.ceil((1.2 * wanted) / Math.max(each, step / repeats / 4))));
   }
   const times = [];
+  const warmUp = spent;
   spent = 0;
-  while (times.length < rounds && (times.length < 3 || spent < budget)) {
+  const enough = () => times.length >= 3 ? spent >= budget : times.length > 0 && warmUp + spent >= limit;
+  while (times.length < rounds && !enough()) {
     const took = await once(repeats);
     spent += took;
     times.push(took / repeats);
@@ -68,40 +71,77 @@ export async function measure(run, { rounds = 15, budget = 600, step = clockStep
   return { ...summary(times), repeats };
 }
 
+/** How far an element is from the visible part of the page. */
+const away = (node) => {
+  if (!node?.getClientRects().length) return Infinity;
+  const { top, bottom } = node.getBoundingClientRect();
+  return Math.max(0, top - innerHeight, -bottom);
+};
+
 /**
  * Runs jobs of the library in a worker, one after the other, so that the page stays usable and two
- * measurements never disturb each other.
+ * measurements never disturb each other. The section that is in view goes first.
  */
 export class Bench {
   static #worker = null;
-  static #queue = Promise.resolve();
-  #run = 0;
+  static #waiting = [];
+  static #busy = false;
+  #node;
+  #request = null;
+
+  /** `node` is the element that shows the results. */
+  constructor(node) {
+    this.#node = node;
+  }
 
   /**
    * Measures a list of jobs `[name of the constructor, ...arguments]` of `BenchJob`. `onResult(i,
    * result)` gets `{ median, low, high, rounds, repeats, bytes, operations }` for each. A second call
-   * replaces the first one.
+   * replaces the first one, which then returns false.
    */
   measure(jobs, onResult) {
-    const run = ++this.#run;
-    const mine = () => run === this.#run;
-    const work = async () => {
-      for (const [index, job] of jobs.entries()) {
-        if (!mine()) return false;
-        const result = await Bench.#ask(job);
-        if (!mine()) return false;
-        onResult(index, result);
-      }
-      return true;
-    };
-    const done = Bench.#queue.then(work);
-    Bench.#queue = done.catch(() => {});
-    return done;
+    this.cancel();
+    return new Promise((resolve, reject) => {
+      this.#request = { node: this.#node, jobs, next: 0, onResult, resolve, reject };
+      Bench.#waiting.push(this.#request);
+      Bench.#work();
+    });
   }
 
   /** Forgets the jobs that did not start yet. */
   cancel() {
-    this.#run += 1;
+    if (this.#request) Bench.#end(this.#request).resolve(false);
+    this.#request = null;
+  }
+
+  static async #work() {
+    if (Bench.#busy) return;
+    Bench.#busy = true;
+    while (Bench.#waiting.length) {
+      const request = Bench.#nearest();
+      const index = request.next++;
+      try {
+        const result = await Bench.#ask(request.jobs[index]);
+        if (!Bench.#waiting.includes(request)) continue;
+        request.onResult(index, result);
+        if (request.next === request.jobs.length) Bench.#end(request).resolve(true);
+      } catch (error) {
+        Bench.#end(request).reject(error);
+      }
+    }
+    Bench.#busy = false;
+  }
+
+  /** The request whose section is nearest to the visible part of the page, then the one whose picture is. */
+  static #nearest() {
+    return Bench.#waiting
+      .map((request) => [request, away(request.node.closest("section")), away(request.node)])
+      .reduce((a, b) => (b[1] < a[1] || (b[1] === a[1] && b[2] < a[2]) ? b : a))[0];
+  }
+
+  static #end(request) {
+    Bench.#waiting = Bench.#waiting.filter((r) => r !== request);
+    return request;
   }
 
   static #ask(job) {

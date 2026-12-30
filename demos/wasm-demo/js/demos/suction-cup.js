@@ -124,7 +124,7 @@ export function mount(root, wasm) {
     });
     axes.label(axes.right - 6, axes.py(cup.best) - 7, `pressure of the air × area, ${digits(cup.best, 3)} N`, { align: "right", color: colors.muted });
     const name = (k, i, dy, text, color) => axes.label(axes.px(i * step), Math.max(axes.top + 14, axes.py(limits[i][k]) + dy), text, { color, align: "center" });
-    name(0, Math.round(limits.length * 0.3), 24, "one side opens", colors.s2);
+    name(0, Math.round(limits.length * 0.62), -14, "one side opens", colors.s2);
     name(1, limits.length - 5, limits.at(-1)[1] < limits.at(-1)[0] ? 24 : -12, "it slides", colors.s1);
     axes.dot([cup.angle.value, cup.force.value], 7, cup.hold === "holds" ? colors.good : colors.bad);
   }

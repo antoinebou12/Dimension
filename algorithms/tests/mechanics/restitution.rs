@@ -109,4 +109,14 @@ fn walls_and_an_elastic_floor_keep_all_energy() {
     }
     assert!(met, "no two balls met");
     close(room.energy(), before, 1e-6 * before);
+
+    // A ball that fills the way between two walls only moves in the other directions.
+    for radius in [0.5, 0.8] {
+        let mut narrow = Room::new(BounceMap::new([1.0, 4.0], [1, 1], |_, _| 1.0));
+        let ball = Ball::new([0.5, 2.0, 2.0], [1.0, 0.0, 1.0], radius);
+        narrow.balls.push(ball);
+        narrow.step(0.5);
+        assert_eq!(narrow.balls[0].place[0], 0.5);
+        close(narrow.balls[0].place[2], 2.5, 1e-12);
+    }
 }

@@ -14,7 +14,6 @@ use super::ogc::{Method, SHARE, push};
 use super::rigid_body::{length, sub};
 use crate::robots::pose::{add, cross, dot, scaled as scale};
 use crate::simulation::capsules;
-use crate::simulation::hash_grid::HashGrid;
 
 /// A place or an arrow in space.
 pub type Vec3 = [f64; 3];
@@ -150,8 +149,21 @@ struct Pair {
     face: bool,
 }
 
+/// The box around a corner, an edge or a triangle.
+struct Part {
+    number: usize,
+    low: Vec3,
+    high: Vec3,
+    still: bool,
+}
+
 /// Where the two parts of a pair are closest. The gap is the sum of the four points times `shares`.
+///
+/// It stays the same until the next measuring. The balls are so small that the distance along `normal`
+/// keeps a tenth of its size until then.
+#[derive(Debug, Clone, Copy)]
 struct Meeting {
+    ends: [usize; 4],
     shares: [f64; 4],
     distance: f64,
     normal: Vec3,
@@ -194,13 +206,18 @@ pub struct Sheets {
     around: Vec<Vec<usize>>,
     neighbors: Vec<Vec<usize>>,
     first: Vec<usize>,
-    pairs: Vec<Pair>,
+    /// Pairs that were not far apart when the points were at these `places`.
+    near: Vec<Pair>,
+    places: Vec<Vec3>,
+    meetings: Vec<Meeting>,
     by_point: Vec<Vec<u32>>,
     centers: Vec<Vec3>,
     balls: Vec<f64>,
     gap: f64,
     reach: f64,
     checks: usize,
+    /// Height of a flat ground, if there is one.
+    pub floor: Option<f64>,
     /// Kilograms of each point.
     pub mass: f64,
     /// Newtons that make a thread one meter longer.
@@ -235,13 +252,16 @@ impl Sheets {
             around: Vec::new(),
             neighbors: Vec::new(),
             first: Vec::new(),
-            pairs: Vec::new(),
+            near: Vec::new(),
+            places: Vec::new(),
+            meetings: Vec::new(),
             by_point: Vec::new(),
             centers: Vec::new(),
             balls: Vec::new(),
             gap: f64::INFINITY,
             reach,
             checks: 0,
+            floor: None,
             mass: 2.5e-4,
             stiffness: 60.0,
             bending: 0.15,
@@ -326,6 +346,12 @@ impl Sheets {
         &self.triangles
     }
 
+    /// The distance at which surfaces start to push.
+    #[must_use]
+    pub const fn reach(&self) -> f64 {
+        self.reach
+    }
+
     /// Radius of the ball that each point must not leave before the next measuring.
     #[must_use]
     pub fn balls(&self) -> &[f64] {
@@ -336,14 +362,6 @@ impl Sheets {
     #[must_use]
     pub const fn smallest_gap(&self) -> f64 {
         self.gap
-    }
-
-    pub fn pairs(&self) -> String {
-        format!(
-            "{} close, {} faces",
-            self.pairs.len(),
-            self.pairs.iter().filter(|p| p.face).count()
-        )
     }
 
     /// How often the last step measured all distances.
@@ -364,8 +382,8 @@ impl Sheets {
         self.held[point] = place;
     }
 
-    fn meet(&self, pair: &Pair, at: impl Fn(usize) -> Vec3) -> Meeting {
-        let [a, b, c, d] = pair.ends.map(at);
+    fn meet(&self, pair: &Pair) -> Meeting {
+        let [a, b, c, d] = pair.ends.map(|i| self.points[i]);
         let shares = if pair.face {
             let [u, v, w] = closest_on_triangle(a, [b, c, d]);
             [1.0, -u, -v, -w]
@@ -377,6 +395,7 @@ impl Sheets {
             .map(|k| shares[0] * a[k] + shares[1] * b[k] + shares[2] * c[k] + shares[3] * d[k]);
         let distance = length(gap);
         Meeting {
+            ends: pair.ends,
             shares,
             distance,
             normal: scale(gap, 1.0 / distance.max(1e-300)),
@@ -387,13 +406,13 @@ impl Sheets {
     ///
     /// The closest place can be on an edge or a corner that several triangles share. Then the push has
     /// to point away from all of them, and only the first triangle gives it.
-    fn pushes(&self, pair: &Pair, meeting: &Meeting, at: impl Fn(usize) -> Vec3) -> bool {
+    fn pushes(&self, pair: &Pair, meeting: &Meeting) -> bool {
         let Meeting { shares, normal, .. } = meeting;
-        let ends = pair.ends.map(&at);
+        let ends = pair.ends.map(|i| self.points[i]);
         let away = |from: Vec3, others: &[usize], sign: f64| {
-            others
-                .iter()
-                .all(|&other| sign * dot(*normal, sub(at(other), from)) <= 0.0)
+            // Corners of the pair itself do not count, or a fold would never push itself open.
+            let mut others = others.iter().filter(|other| !pair.ends.contains(other));
+            others.all(|&other| sign * dot(*normal, sub(self.points[other], from)) <= 0.0)
         };
         if !pair.face {
             if shares.contains(&0.0) {
@@ -436,85 +455,67 @@ impl Sheets {
         self.first[corner] == triangle && away(place, &self.neighbors[corner], 1.0)
     }
 
-    /// Calls `visit` for all pairs whose boxes are closer than `far`.
-    fn visit_near(&self, far: f64, mut visit: impl FnMut(Pair)) {
-        let small = |p: Vec3| p.map(|x| x as f32);
-        let middle = |ends: &[usize]| {
-            let sum = ends.iter().fold([0.0; 3], |s, &i| add(s, self.points[i]));
-            scale(sum, 1.0 / ends.len() as f64)
-        };
-        let radius = |center: Vec3, ends: &[usize]| {
-            let far = ends.iter().map(|&i| length(sub(self.points[i], center)));
-            far.fold(0.0, f64::max)
-        };
-        let still = |ends: &[usize]| ends.iter().all(|&i| self.fixed[i]);
-        let mut grid = HashGrid::default();
-
-        let faces: Vec<(Vec3, f64)> = self
-            .triangles
-            .iter()
-            .map(|t| {
-                let center = middle(t);
-                (center, radius(center, t))
+    /// The boxes of some corners, edges or triangles, sorted along the first axis.
+    fn boxes<const N: usize>(&self, all: impl Iterator<Item = [usize; N]>) -> Vec<Part> {
+        let mut parts: Vec<Part> = all
+            .enumerate()
+            .map(|(number, ends)| {
+                let pick = |of: fn(f64, f64) -> f64| {
+                    let places = ends.iter().map(|&i| self.points[i]);
+                    places
+                        .reduce(|a, b| [0, 1, 2].map(|k| of(a[k], b[k])))
+                        .unwrap_or_default()
+                };
+                Part {
+                    number,
+                    low: pick(f64::min),
+                    high: pick(f64::max),
+                    still: ends.iter().all(|&i| self.fixed[i]),
+                }
             })
             .collect();
-        let largest = faces.iter().fold(0.0, |most: f64, f| most.max(f.1));
-        let places: Vec<[f32; 3]> = self.points.iter().map(|&p| small(p)).collect();
-        grid.rebuild(&places, (1.001 * (largest + far)) as f32);
-        for (t, (corners, &(center, radius))) in self.triangles.iter().zip(&faces).enumerate() {
-            let wall = still(corners);
-            grid.visit_near(small(center), |point| {
-                let point = point as usize;
-                let away = sub(self.points[point], center);
-                if dot(away, away) < (radius + far).powi(2)
-                    && !(wall && self.fixed[point])
-                    && !corners.contains(&point)
-                {
-                    let [a, b, c] = *corners;
+        parts.sort_unstable_by(|a, b| a.low[0].total_cmp(&b.low[0]));
+        parts
+    }
+
+    /// Calls `visit` for all pairs whose boxes are closer than `far`.
+    fn visit_near(&self, far: f64, mut visit: impl FnMut(Pair)) {
+        let near = |a: &Part, b: &Part| {
+            !(a.still && b.still)
+                && (1..3).all(|k| a.low[k] - far < b.high[k] && b.low[k] - far < a.high[k])
+        };
+        let faces = self.boxes(self.triangles.iter().copied());
+        let widest = faces
+            .iter()
+            .fold(0.0, |most: f64, f| most.max(f.high[0] - f.low[0]));
+        for corner in self.boxes((0..self.points.len()).map(|i| [i])) {
+            let x = corner.low[0];
+            let first = faces.partition_point(|f| f.low[0] < x - far - widest);
+            for face in faces[first..].iter().take_while(|f| f.low[0] < x + far) {
+                let [a, b, c] = self.triangles[face.number];
+                let point = corner.number;
+                if near(&corner, face) && ![a, b, c].contains(&point) {
                     visit(Pair {
                         ends: [point, a, b, c],
-                        which: [point, t],
+                        which: [point, face.number],
                         face: true,
                     });
                 }
-            });
+            }
         }
-
-        let halves: Vec<(Vec3, f64)> = self
-            .edges
-            .iter()
-            .map(|e| {
-                let center = middle(e);
-                (center, radius(center, e))
-            })
-            .collect();
-        let largest = halves.iter().fold(0.0, |most: f64, e| most.max(e.1));
-        let places: Vec<[f32; 3]> = halves.iter().map(|e| small(e.0)).collect();
-        grid.rebuild(&places, (1.001 * (2.0 * largest + far)) as f32);
-        for (i, (ends, &(center, radius))) in self.edges.iter().zip(&halves).enumerate() {
-            let wall = still(ends);
-            grid.visit_near(small(center), |j| {
-                let j = j as usize;
-                if j <= i {
-                    return;
-                }
-                let (there, other) = halves[j];
-                let away = sub(there, center);
-                let [[a, b], [c, d]] = [*ends, self.edges[j]];
-                if dot(away, away) < (radius + other + far).powi(2)
-                    && !(wall && still(&[c, d]))
-                    && a != c
-                    && a != d
-                    && b != c
-                    && b != d
-                {
+        let edges = self.boxes(self.edges.iter().copied());
+        for (i, one) in edges.iter().enumerate() {
+            let rest = edges[i + 1..].iter();
+            for other in rest.take_while(|e| e.low[0] < one.high[0] + far) {
+                let ([a, b], [c, d]) = (self.edges[one.number], self.edges[other.number]);
+                if near(one, other) && ![c, d].contains(&a) && ![c, d].contains(&b) {
                     visit(Pair {
                         ends: [a, b, c, d],
-                        which: [i, j],
+                        which: [one.number, other.number],
                         face: false,
                     });
                 }
-            });
+            }
         }
     }
 
@@ -522,31 +523,59 @@ impl Sheets {
     pub fn check(&mut self) {
         // Nobody goes farther than `most`, so pairs that are more than `far` apart now are still
         // `reach` apart at the next measuring.
-        let far = 2.5 * self.reach;
+        let far = 2.0 * self.reach;
         let most = 0.5 * (far - self.reach);
         let mut nearest = vec![f64::INFINITY; self.points.len()];
-        let mut pairs = std::mem::take(&mut self.pairs);
-        pairs.clear();
-        self.visit_near(far, |pair| {
-            let distance = self.meet(&pair, |i| self.points[i]).distance;
-            if distance < far {
+        let mut balls = nearest.clone();
+        let mut meetings = std::mem::take(&mut self.meetings);
+        meetings.clear();
+        let mut near = std::mem::take(&mut self.near);
+        let mut keep = |pair: &Pair, meeting: Meeting| {
+            if meeting.distance < far {
                 for end in pair.ends {
-                    nearest[end] = nearest[end].min(distance);
+                    nearest[end] = nearest[end].min(meeting.distance);
                 }
-                pairs.push(pair);
+                if self.pushes(pair, &meeting) {
+                    meetings.push(meeting);
+                }
             }
-        });
+        };
+        // The search costs more than the distances, so its result also serves the next measurings.
+        let margin = 0.4 * self.reach;
+        let gone = |(now, then): (&Vec3, &Vec3)| length(sub(*now, *then)) > margin;
+        if self.places.len() != self.points.len() || self.points.iter().zip(&self.places).any(gone)
+        {
+            let wide = far + 2.0 * margin;
+            near.clear();
+            self.visit_near(wide, |pair| {
+                let meeting = self.meet(&pair);
+                if meeting.distance < wide {
+                    near.push(pair);
+                    keep(&pair, meeting);
+                }
+            });
+            self.places.clone_from(&self.points);
+        } else {
+            near.iter().for_each(|pair| keep(pair, self.meet(pair)));
+        }
+        self.near = near;
+        for ((ball, near), place) in balls.iter_mut().zip(&nearest).zip(&self.points) {
+            *ball = (SHARE * near).min(most);
+            if let Some(floor) = self.floor {
+                *ball = ball.min(2.0 * SHARE * (place[1] - floor).max(0.0));
+            }
+        }
         self.by_point.iter_mut().for_each(Vec::clear);
-        for (i, pair) in pairs.iter().enumerate() {
-            for end in pair.ends {
-                if !self.fixed[end] {
+        for (i, meeting) in meetings.iter().enumerate() {
+            for (end, share) in meeting.ends.into_iter().zip(meeting.shares) {
+                if share != 0.0 && !self.fixed[end] {
                     self.by_point[end].push(i as u32);
                 }
             }
         }
-        self.pairs = pairs;
+        self.meetings = meetings;
         self.gap = nearest.iter().copied().fold(f64::INFINITY, f64::min);
-        self.balls = nearest.iter().map(|d| (SHARE * d).min(most)).collect();
+        self.balls = balls;
         self.centers.clone_from(&self.points);
         self.checks += 1;
     }
@@ -566,37 +595,52 @@ impl Sheets {
             block.spring(at, other, rest, stiffness);
         }
         for &i in &self.by_point[point] {
-            let pair = &self.pairs[i as usize];
-            let meeting = self.meet(pair, |i| self.points[i]);
-            let share = (0..4)
-                .find(|&k| pair.ends[k] == point)
-                .map_or(0.0, |k| meeting.shares[k]);
-            if share == 0.0
-                || meeting.distance >= self.reach
-                || !self.pushes(pair, &meeting, |i| self.points[i])
-            {
+            let Meeting {
+                ends,
+                shares,
+                normal,
+                ..
+            } = self.meetings[i as usize];
+            let sum = |of: &[Vec3]| {
+                (0..4).fold([0.0; 3], |sum, k| add(sum, scale(of[ends[k]], shares[k])))
+            };
+            let gap = sum(&self.points);
+            let height = dot(normal, gap);
+            if height.abs() >= self.reach {
                 continue;
             }
-            let [_, slope, curvature] = push(meeting.distance, self.reach, self.contact);
-            let normal = meeting.normal;
+            // Without the balls, a point may have jumped over. Then it is pushed out on the wrong side.
+            let normal = scale(normal, height.signum());
+            let share = (0..4)
+                .find(|&k| ends[k] == point)
+                .map_or(0.0, |k| shares[k]);
+            let [_, slope, curvature] = push(height.abs().max(1e-12), self.reach, self.contact);
             block.slope = add(block.slope, scale(normal, share * slope));
             block.along(normal, share * share * curvature);
-
-            // Friction works against the way that both sides have moved along each other in this step.
-            let moved = (0..4).fold([0.0; 3], |sum, k| {
-                let end = pair.ends[k];
-                add(
-                    sum,
-                    scale(sub(self.points[end], start[end]), meeting.shares[k]),
-                )
-            });
-            let slide = sub(moved, scale(normal, dot(moved, normal)));
-            let rub = -slope * self.friction / length(slide).max(0.01 * time);
-            block.slope = add(block.slope, scale(slide, share * rub));
-            block.round(share * share * rub);
-            block.along(normal, -share * share * rub);
+            let moved = sub(gap, sum(start));
+            self.rub(&mut block, share, normal, moved, -slope, time);
+        }
+        if let Some(height) = self.floor.map(|floor| at[1] - floor)
+            && height < self.reach
+        {
+            let up = [0.0, 1.0, 0.0];
+            // What is below the ground also has to come up again.
+            let [_, slope, curvature] =
+                push(height.max(0.02 * self.reach), self.reach, self.contact);
+            block.slope[1] += slope;
+            block.along(up, curvature);
+            self.rub(&mut block, 1.0, up, sub(at, start[point]), -slope, time);
         }
         block
+    }
+
+    /// Friction against the way that both sides have `moved` along each other in this step.
+    fn rub(&self, block: &mut Block, share: f64, normal: Vec3, moved: Vec3, press: f64, time: f64) {
+        let slide = sub(moved, scale(normal, dot(moved, normal)));
+        let strength = press * self.friction / length(slide).max(0.01 * time);
+        block.slope = add(block.slope, scale(slide, share * strength));
+        block.round(share * share * strength);
+        block.along(normal, -share * share * strength);
     }
 
     /// Moves everything by `time` seconds. The circles of [`Method`] are balls here.
@@ -632,13 +676,11 @@ impl Sheets {
                         self.block(point, goals[point], &start, time).downhill(),
                     )
                 };
-                if method.circles {
-                    let way = sub(to, self.centers[point]);
-                    let long = length(way);
-                    if long > self.balls[point] {
-                        to = add(self.centers[point], scale(way, self.balls[point] / long));
-                        outside += 1;
-                    }
+                let way = sub(to, self.centers[point]);
+                let long = length(way);
+                if method.circles && long > self.balls[point] {
+                    to = add(self.centers[point], scale(way, self.balls[point] / long));
+                    outside += 1;
                 }
                 self.points[point] = to;
             }

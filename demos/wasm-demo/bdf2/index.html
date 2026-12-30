@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Implicit steps and BDF2</title>
+  <meta name="description" content="BDF1 and BDF2 step by step: which old states count, what Newton's method does inside of one step, the measured order of the error, and a stiff spring in 3D that does not explode.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Implicit steps and BDF2</h1>
+  <p class="subtitle">How to take long steps when something reacts very fast. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Stiff</div>
+    <h2><span class="badge">1</span> A foil that heats up faster than your steps</h2>
+    <p>A thin steel foil hangs in the light of a lamp. The lamp gets brighter and darker every 4 seconds, and the foil follows it at once, because it stores nearly no heat. You would think that a step of a quarter second is short enough for such a slow lamp. But an <dfn>explicit</dfn> method goes in the direction of the slope that it knows. It shoots over the goal, comes back even farther on the other side, and explodes.</p>
+    <p>Equations like this are called <dfn>stiff</dfn>: something in them reacts much faster than the thing that you want to see. Hard springs, cloth, electric circuits and chemical reactions are stiff, too. An <dfn>implicit</dfn> method stays calm.</p>
+    <div class="demo" data-demo="bdf2-stiff"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">2</span> Look into a single step</h2>
+    <p>An implicit method asks backward: from which new state would the slope lead back to the old ones? The new state is on both sides of this equation, so it has to be searched. Go through the steps one part at a time.</p>
+    <div class="demo" data-demo="bdf2"></div>
+    <p>On the left, orange dots are the old states that count. The right side shows what is left of the equation for each temperature. The right one is where nothing is left. <dfn>Newton's method</dfn> finds it by going down along straight lines.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">3</span> One step of BDF2</h2>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>r = this step / last step</code><span>1 if all steps are equally long</span></li>
+      <li style="--in: 0"><code>known = (1 + r)² / (1 + 2r) · y<sub>now</sub> − r² / (1 + 2r) · y<sub>before</sub></code><span>4/3 and −1/3 for equal steps</span></li>
+      <li style="--in: 0"><code>reach = h · (1 + r) / (1 + 2r)</code><span>2/3 · h for equal steps</span></li>
+      <li style="--in: 0"><code><b>if</b> there is no y<sub>before</sub>: known = y<sub>now</sub>, reach = h</code><span>start with BDF1</span></li>
+      <li style="--in: 0"><code>y = y<sub>now</sub> + r · (y<sub>now</sub> − y<sub>before</sub>)</code><span>first guess: go straight on</span></li>
+      <li style="--in: 0"><code><b>repeat</b></code><span>Newton's method</span></li>
+      <li style="--in: 1"><code>rest = y − known − reach · slope(t + h, y)</code><span>zero for the right state</span></li>
+      <li style="--in: 1"><code>solve (I − reach · J) · Δ = −rest</code><span>J says how the slope changes with y</span></li>
+      <li style="--in: 1"><code>y = y + Δ</code><span></span></li>
+      <li style="--in: 0"><code><b>until</b> Δ is tiny</code><span></span></li>
+      <li style="--in: 0"><code>y<sub>before</sub> = y<sub>now</sub>, y<sub>now</sub> = y</code><span>the time moves on</span></li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A parabola through three states</h2>
+    <p>BDF is short for <dfn>backward differentiation formula</dfn>. Draw a curve through the old states and the new one. Its slope at the end has to be the slope that the law of nature wants there. BDF1 draws a straight line through two states. BDF2 draws a parabola through three.</p>
+    <div class="formulas explained">
+      <div class="formula">y<sub>new</sub> = y<sub>now</sub> + h · f(y<sub>new</sub>)</div><div>BDF1, also called implicit Euler. It needs one old state</div>
+      <div class="formula">y<sub>new</sub> = 4/3 · y<sub>now</sub> − 1/3 · y<sub>before</sub> + 2/3 · h · f(y<sub>new</sub>)</div><div>BDF2 with equal steps. It needs two old states</div>
+      <div class="formula">y<sub>new</sub> = y<sub>now</sub> + h/2 · (f(y<sub>now</sub>) + f(y<sub>new</sub>))</div><div>the trapezoid rule, for comparison. It uses the slope at both ends</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Why it does not explode</h3>
+        <p>Take the law y' = −k · y, which goes to zero. BDF1 divides y by 1 + k · h in each step. So y gets smaller for every h, however long the step is. Explicit Euler multiplies by 1 − k · h, and for k · h &gt; 2 that is below −1, so it grows and flips its sign.</p>
+      </div>
+      <div>
+        <h3>Why the trapezoid rule rings</h3>
+        <p>It multiplies by (1 − k·h/2) / (1 + k·h/2). For a large k · h, that is nearly −1. So a jump does not explode, but it does not die out either. It goes up and down for a long time. BDF1 and BDF2 make it vanish.</p>
+      </div>
+      <div>
+        <h3>Steps of changing length</h3>
+        <p>The shares depend on the ratio r of both steps. A step may be at most 1 + √2 ≈ 2.4 times as long as the one before. With longer jumps again and again, even BDF2 can explode.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="order" class="section graph-section">
+    <div class="section-title">The error</div>
+    <h2><span class="badge">5</span> Half the step, a quarter of the error</h2>
+    <p>How much better do shorter steps get? Each dot is a whole simulation, compared to a very exact one. On these scales, each method gives a straight line. Its slope is the <dfn>order</dfn> of the method. The numbers below are measured from the dots.</p>
+    <div class="demo" data-demo="bdf2-order"></div>
+  </section>
+
+  <section id="swing" class="section graph-section">
+    <div class="section-title">In space</div>
+    <h2><span class="badge">6</span> Balls on springs that swing too fast</h2>
+    <p>These balls hang on very stiff springs, like the threads of a cloth. The slow swing is what you want to see. The spring itself swings back and forth many times faster, and nobody can see that. All balls start at the same place. The gray one moves in tiny steps, so it shows what is right.</p>
+    <div class="demo" data-demo="bdf2-swing"></div>
+    <p>BDF1 takes energy out of the swing, although there is no friction. Many cloth programs use it, and their cloth moves as if it hung in oil. BDF2 only loses a small part of it, for the same number of steps.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">When to use it</div>
+    <h2><span class="badge">7</span> Which method for what?</h2>
+    <div class="columns">
+      <div>
+        <h3>Take BDF2</h3>
+        <p>For cloth, heat, circuits and chemistry: whenever something is stiff, and you want to see the slow part of it with few steps.</p>
+      </div>
+      <div>
+        <h3>Take something else</h3>
+        <p>For planets, choose a method that keeps the energy, see <a href="../integrators/">steps of time</a>. If nothing is stiff, Runge-Kutta 4 is more exact and does not need to solve anything. If something hits the floor, the past says nothing about the future, so start again with BDF1.</p>
+      </div>
+      <div>
+        <h3>What is left out</h3>
+        <p>Our solver keeps to the steps that you give it. Real programs measure the error and choose the step on their own, and go up to order 5 (BDF5). For large systems, solving the equation takes most of the time. They use a sparse matrix there, and we use a small full one.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::mechanics::bdf2</code> with <code>Law</code>, <code>Rule</code>, <code>Solver</code> and <code>order</code>. The tests measure an order between 1.8 and 2.2 for BDF2, also with steps of changing length, and check that only the explicit method explodes on a foil of one micrometer. Explicit methods are in <code>algorithms::mechanics::integrators</code>.</p>
+    <ul class="sources">
+      <li>Curtiss, Hirschfelder, <a href="https://doi.org/10.1073/pnas.38.3.235">Integration of stiff equations</a>, 1952</li>
+      <li>Hairer, Wanner, <a href="https://doi.org/10.1007/978-3-642-05221-7">Solving ordinary differential equations II: stiff and differential-algebraic problems</a>, 1996</li>
+      <li>Choi, Ko, <a href="https://doi.org/10.1145/566654.566624">Stable but responsive cloth</a>, 2002, for cloth with BDF2</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

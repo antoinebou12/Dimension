@@ -54,6 +54,7 @@ impl SuctionLab {
             force: within(force, 0.0, 1e5, "the pull")?,
             angle: within(degrees, 0.0, 90.0, "the angle")?.to_radians(),
         };
+        self.off |= self.held.hold() == Hold::Off;
         Ok(())
     }
 

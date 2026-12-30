@@ -1,5 +1,5 @@
 use mathlib::precision::{EarthDrop, FrameClock, gap_f32, gap_f64, rim};
-use mathlib::{kahan_sum, naive_sum, pairwise_sum};
+use mathlib::{kahan_sum, naive_sum};
 
 #[test]
 fn gaps_grow_with_the_number() {
@@ -20,7 +20,6 @@ fn careful_sums_keep_the_small_numbers() {
     let values = vec![0.1_f32; 1_000_000];
     let error = |sum: f32| (f64::from(sum) - 1e5).abs();
     assert!(error(naive_sum(&values)) > 900.0);
-    assert!(error(pairwise_sum(&values)) < 0.1);
     assert!(error(kahan_sum(&values)) < 0.01);
 }
 
@@ -34,7 +33,7 @@ fn a_clock_in_f32_runs_wrong_after_days() {
     let (right, single, corrected) = hours(73);
     assert!((f64::from(single) - right).abs() > 100.0);
     assert!((f64::from(corrected) - right).abs() < 0.1);
-    // A frame is rounded up to 1/32 s, and from 2¹⁹ s on it is too short to change the clock.
+    // From 2¹⁸ s on a frame is rounded up to 1/32 s, and at 2¹⁹ s it is too short to count.
     let (_, single, _) = hours(80);
     assert_eq!(single, 524_288.0);
 }

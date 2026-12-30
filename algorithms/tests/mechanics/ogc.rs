@@ -68,7 +68,7 @@ fn threads_never_cross_however_wild_they_fly() {
                 }
             }
             scene.step(FRAME, SAFE);
-            assert_eq!(scene.crossings(), 0, "speed {speed}, picture {frame}");
+            assert_eq!(scene.crossings().len(), 0, "speed {speed}, picture {frame}");
             assert!(scene.smallest_gap() > 0.0);
             assert!(scene.points().iter().flatten().all(|x| x.is_finite()));
         }
@@ -79,7 +79,7 @@ fn threads_never_cross_however_wild_they_fly() {
         let (sin, cos) = (0.4 * f64::from(frame)).sin_cos();
         scene.pull(Some((30, [3.0 * cos, 3.0 * sin])));
         scene.step(FRAME, SAFE);
-        assert_eq!(scene.crossings(), 0, "picture {frame}");
+        assert_eq!(scene.crossings().len(), 0, "picture {frame}");
     }
 }
 
@@ -98,7 +98,7 @@ fn without_circles_fast_threads_cross() {
             },
         );
     }
-    assert!(scene.crossings() > 0);
+    assert!(!scene.crossings().is_empty());
 }
 
 #[test]

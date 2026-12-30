@@ -64,7 +64,7 @@ export function mount(root, { decalSection }) {
     out.set({
       angle: `${Math.round(angle)}°`,
       stretch: most > 200 ? "no end" : `× ${digits(most, 3)}`,
-      left: side.length ? `${Math.round(100 * left)} %` : "not in the box",
+      left: side.length ? `${Math.round(100 * left)}%` : "not in the box",
     });
     if (!side.length) say("The side is not in the box. Drag the orange dot to move the decal along the ground.");
     else if (angle > 90) say("The side faces away from the decal. It gets nothing, or the picture would show up on the back of things.");

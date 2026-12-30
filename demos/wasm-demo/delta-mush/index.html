@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Delta mush</title>
+  <meta name="description" content="Delta mush and direct delta mush step by step in 3D: blend a skin with rough shares, smooth it until the dents are gone, and put its details back.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Delta mush</h1>
+  <p class="subtitle">Smooth the broken skin until all dents are gone, and then put the details back. <a href="../../index.html#skinning">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Repair</div>
+    <h2><span class="badge">1</span> An arm that nobody painted</h2>
+    <p>For most ways of <a href="../skinning/">skinning</a>, somebody has to choose for each point how much it listens to each bone. For a film, that is days of careful painting. <dfn>Delta mush</dfn> starts with something rough instead. Here each point listens to a single bone. Of course the skin breaks at the elbow. The next steps repair it.</p>
+    <div class="demo" data-demo="delta-mush"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">The algorithm</div>
+    <h2><span class="badge">2</span> Blend, smooth, add the delta</h2>
+    <div class="columns">
+      <div>
+        <h3>Once, with the arm at rest</h3>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>smooth = the skin after n rounds</code><span>each point moves to its neighbors</span></li>
+      <li style="--in: 0"><code><b>for each</b> point</code><span></span></li>
+      <li style="--in: 1"><code>frame = three directions on the smooth skin</code><span>out, to a neighbor, and across</span></li>
+      <li style="--in: 1"><code>delta = (point − smooth) in this frame</code><span>the detail that got lost</span></li>
+    </ol>
+      </div>
+      <div>
+        <h3>For each picture</h3>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>skin = linear blending with rough shares</code><span></span></li>
+      <li style="--in: 0"><code>smooth = the skin after n rounds</code><span>the same n as before</span></li>
+      <li style="--in: 0"><code><b>for each</b> point</code><span></span></li>
+      <li style="--in: 1"><code>frame = three directions on the smooth skin</code><span>they turned with the arm</span></li>
+      <li style="--in: 1"><code>place = smooth + frame · delta</code><span>the detail is back</span></li>
+    </ol>
+      </div>
+    </div>
+    <p>One round of smoothing moves each point a part of the way to the mean of its neighbors:</p>
+    <div class="formulas explained">
+      <div class="formula">p ← (1 − λ) · p + λ · mean of the neighbors</div><div>with λ = 0.8 here. Try few rounds and many rounds with the slider</div>
+    </div>
+  </section>
+
+  <section id="direct" class="section">
+    <div class="section-title">Faster</div>
+    <h2><span class="badge">3</span> All rounds in advance</h2>
+    <p>The slow part is the smoothing. It has to be repeated for each picture, and each round needs the one before. <dfn>Direct delta mush</dfn> gets rid of it with a trick. The mean of neighbors is a sum with fixed weights, so many rounds are also just one sum with fixed weights. The program can compute these weights once, before the arm moves.</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>for each</b> point, <b>for each</b> bone: ten numbers</code><span>once, smoothed n times</span></li>
+      <li style="--in: 0"><code><b>for each</b> picture, <b>for each</b> point</code><span></span></li>
+      <li style="--in: 1"><code>M = Σ over the bones: turn · ten numbers</code><span>how its neighborhood moved</span></li>
+      <li style="--in: 1"><code>R = the turn that fits best to M</code><span>see below</span></li>
+      <li style="--in: 1"><code>place = middle now + R · (start − middle at rest)</code><span></span></li>
+    </ol>
+    <p>Now each point only needs the bones, as in linear blending. No point has to know its neighbors, so a graphics card can do all of them at once. The price is memory: ten numbers for each point and each bone, instead of one.</p>
+    <div class="columns">
+      <div>
+        <h3>The turn that fits best</h3>
+        <p>M says where the neighborhood of a point was, and where it is now. The best turn between both is the <dfn>eigenvector</dfn> with the largest eigenvalue of a 4 × 4 matrix. Its four numbers are a quaternion. Newton's method finds the eigenvalue in a few steps, and the vector follows from it.</p>
+      </div>
+      <div>
+        <h3>What it can not repair</h3>
+        <p>Smoothing pulls the skin inwards at a sharp bend. And if the forearm twists by half a circle, all rings at the elbow collapse to a point, so there is nothing left that could tell the direction. In that case, start with <a href="../dual-quaternions/">dual quaternions</a> instead.</p>
+      </div>
+      <div>
+        <h3>What is left out</h3>
+        <p>The authors smooth by solving a system of equations, which does not depend so much on the size of the triangles. We do it in rounds, as in the first paper. For tiny triangles, you need more rounds.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::skinning::mush</code> with <code>smooth</code>, <code>Mush</code> and <code>DirectMush</code>. The tests check that both give back the skin at rest exactly, and that they only turn it if the whole body turns. The page <a href="../skinning/">Skin on a skeleton</a> compares all methods on the same arm.</p>
+    <ul class="sources">
+      <li>Mancewicz, Derksen, Rijpkema, Wilson, <a href="https://doi.org/10.1145/2614106.2614144">Delta Mush: smoothing deformations while preserving detail</a>, 2014</li>
+      <li>Le, Lewis, <a href="https://doi.org/10.1145/3306346.3322982">Direct delta mush skinning and variants</a>, 2019</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

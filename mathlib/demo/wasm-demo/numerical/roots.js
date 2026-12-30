@@ -2,7 +2,7 @@
  * Roots of f(x) = 0 for a planet, a basketball throw and a formula of one's own. The four methods and
  * the functions run in the library (`mathlib/src/rootfinding.rs`, `models.rs`, `formula.rs`).
  */
-import { axes, chart, controls, digits, dot, el, figure, inside, label, line, player, power, table, whenSeen } from "../figure.js";
+import { axes, chart, controls, digits, dot, el, figure, inside, label, line, player, table, whenSeen } from "../figure.js";
 
 const METHODS = [["bisection", "Bisection", 5], ["secant", "Secant", 4], ["newton", "Newton", 2], ["brent", "Brent", 1]];
 const FIELDS = 6; // numbers per step of rootSteps
@@ -118,8 +118,9 @@ export function roots(host, lib) {
     }
     const s = step(method.value, at - 1);
     const how = ["the middle of the bracket", "the line through two points", "the tangent", "a sideways parabola through three points"][s.kind];
-    note.textContent = `Step ${at}: ${how} leads to ${s.x.toPrecision(12)}. f is ${power(s.fx)} there, and ${Math.floor(right(s.x))} digits are right.`;
+    note.textContent = `Step ${at}: ${how} leads to ${s.x.toPrecision(12)}. f is ${digits(s.fx, 2)} there, and ${words(Math.floor(right(s.x)))} right.`;
   }
+  const words = (count) => (count === 1 ? "1 digit is" : `${count} digits are`);
   const name = () => METHODS.find(([key]) => key === method.value)[1];
 
   /** Runs all methods on the current task. */
@@ -213,7 +214,7 @@ export function roots(host, lib) {
 
   function basket(bar) {
     about.textContent = "At which angle does a free throw go through the middle of the ring? The air slows the ball down, so its path has no formula. For one angle, the path is computed in small steps. f is how far above the ring the ball passes, and the methods look for the angle where f is 0.";
-    const speed = bar.slider("Speed", { min: 6, max: 10, step: 0.05, value: 7.4, format: (v) => `${v.toFixed(2)} m/s` }, change);
+    const speed = bar.slider("Speed", { min: 7, max: 9, step: 0.05, value: 7.8, format: (v) => `${v.toFixed(2)} m/s` }, change);
     const kind = bar.choice("Throw", [["low", "flat"], ["high", "high"]], "high", change);
     const air = bar.choice("Air", [["on", "with drag"], ["off", "none"]], "on", change);
     const drag = () => (air.value === "on" ? THROW.drag : 0);
@@ -249,14 +250,15 @@ export function roots(host, lib) {
     function change() {
       curve?.free();
       curve = lib.Curve.shot(speed.value, THROW.distance, THROW.rise, drag());
-      const found = curve.brackets(10, 85, 50);
+      const [from, to] = [20, 75];
+      const found = curve.brackets(from, to, to - from);
       const pair = kind.value === "low" ? found.slice(0, 2) : found.slice(-2);
       // The two throws are far apart; a wide bracket shows more of the methods.
-      const top = 10 + 1.5 * [...curve.samples(10, 85, 50)].reduce((best, y, i, all) => (y > all[best] ? i : best), 0);
-      const wide = found.length === 4 ? (kind.value === "low" ? [10, top] : [top, 85]) : pair;
+      const top = from + [...curve.samples(from, to, to - from)].reduce((best, y, i, all) => (y > all[best] ? i : best), 0);
+      const wide = found.length === 4 ? (kind.value === "low" ? [from, top] : [top, found[3] + 5]) : pair;
       task = found.length
-        ? { from: 10, to: 85, a: wide[0], b: wide[1], x: "angle in degrees", y: "above the ring in m" }
-        : { from: 10, to: 85, a: NaN, x: "angle in degrees", y: "above the ring in m", problem: "This throw is too slow. At no angle does it reach the ring, so f has no root." };
+        ? { from, to, a: wide[0], b: wide[1], x: "angle in degrees", y: "above the ring in m" }
+        : { from, to, a: NaN, x: "angle in degrees", y: "above the ring in m", problem: "This throw is too slow. At no angle does it reach the ring, so f has no root." };
       solve(false);
     }
     start.set(0.35);

@@ -106,7 +106,6 @@ pub struct CacheModel {
     capacity: usize,
     /// Lines in the cache, the one that was used last at the end.
     lines: Vec<usize>,
-    hits: usize,
     misses: usize,
 }
 
@@ -123,7 +122,6 @@ impl CacheModel {
             per_line,
             capacity,
             lines: Vec::new(),
-            hits: 0,
             misses: 0,
         }
     }
@@ -134,7 +132,6 @@ impl CacheModel {
         if let Some(at) = self.lines.iter().rposition(|&l| l == line) {
             self.lines.remove(at);
             self.lines.push(line);
-            self.hits += 1;
             return Access::Hit;
         }
         self.misses += 1;
@@ -148,12 +145,6 @@ impl CacheModel {
     #[must_use]
     pub fn lines(&self) -> &[usize] {
         &self.lines
-    }
-
-    /// How often the number was already there.
-    #[must_use]
-    pub fn hits(&self) -> usize {
-        self.hits
     }
 
     /// How often a line had to be fetched.

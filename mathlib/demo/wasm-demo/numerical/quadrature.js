@@ -130,7 +130,8 @@ export function quadrature(host, lib) {
     const { value, count, reached } = apply(rule.value, Math.round(places.value));
     const off = Math.abs(value - task.exact);
     const name = RULES.find(([key]) => key === rule.value)[1];
-    note.textContent = `${name} with ${count} places: ${digits(value, 7)} ${task.unit}. The right answer is ${digits(task.exact, 7)} ${task.unit}, so the error is ${off ? power(off) : "0"} ${task.unit}.` +
+    const unit = task.unit && ` ${task.unit}`;
+    note.textContent = `${name} with ${count} places: ${digits(value, 7)}${unit}. The right answer is ${digits(task.exact, 7)}${unit}, so the error is ${digits(off, 2)}${unit}.` +
       (reached === 0 ? " It stopped at 5000 places before it was sure." : "");
     graph.redraw();
   }

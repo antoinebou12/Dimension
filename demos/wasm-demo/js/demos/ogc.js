@@ -1,45 +1,62 @@
 // Threads and rings that fall into a box and never cross. Without their circles, they do.
 
-import { View, colors, draggable, fade } from "../view.js";
+import { View, colors, draggable, fade, mix } from "../view.js";
 import { Stopwatch, choice, controls, digits, legend, readouts, stage } from "../ui.js";
+import { groups } from "../fields.js";
+import { iconButton } from "../icons.js";
+import { sides } from "../sides.js";
 
 const FRAME = 1 / 60;
+/** Seconds between two throws, as long as nobody touches the box. */
+const AGAIN = 4;
 
 export function mount(root, { OgcScene }) {
-  const method = choice(root, "Method", [["circles", "With circles"], ["push", "Only the push"]], "circles");
-  const canvas = stage(root, "Threads and rings in a box with two pegs. Pull on them with the pointer.", "tall grab");
-  const bar = controls(root);
-  bar.button("Shake the box", () => shake());
+  const [left, right] = sides(root);
+  const method = choice(left, "Method", [["circles", "With circles"], ["push", "Only the push"]], "circles", () => start());
+  const canvas = stage(left, "Threads and rings in a box with two pegs. Pull on them with the pointer.", "tall grab");
+  legend(left, [["s2", "Small circle: something is close"], ["s1", "Large circle: free to go"], ["shape", "Zone that pushes"], ["bad", "Crossing"]]);
+  const bar = controls(right);
   const strength = bar.slider("How hard", { min: 2, max: 60, value: 12, format: (v) => `${v} m/s` });
-  const zones = bar.toggle("Show the zones", true);
-  const circles = bar.toggle("Show the circles", true);
-  bar.button("Start again", () => start());
-  const numbers = readouts(root, { crossings: "Crossings", gap: "Smallest gap", checks: "Times it measured in a step", time: "Computing time" });
-  legend(root, [["s2", "Circle: this far the point may go before the next measuring"], ["shape", "Zone that pushes"]]);
-  const view = new View(canvas, { flat: true, target: [0, 0.74, 0], fit: [1.32, 0.84] });
+  const pace = bar.slider("Speed of time", { min: 5, max: 100, step: 5, value: 100, format: (v) => `${v} %` });
+  iconButton(bar, "shake", "Shake the box", () => {
+    waited = -Infinity;
+    scene.shake(strength.value);
+  });
+  iconButton(bar, "again", "Start again", () => start());
+  const zones = bar.toggle("Zones", true);
+  const circles = bar.toggle("Circles", true);
+  const numbers = readouts(right, { crossings: "Crossings", gap: "Smallest gap", checks: "Measured in a step", time: "Computing time" });
+  const view = new View(canvas, { flat: true, target: [0, 0.78, 0], fit: [1.27, 0.87] });
   const watch = new Stopwatch();
   let scene = null;
-  let edges = [];
   let fixed = [];
+  let threads = [];
   let hand = null;
+  let checks = 0;
+  let waited = matchMedia("(prefers-reduced-motion: reduce)").matches ? -Infinity : AGAIN - 1.2;
 
   function start() {
     scene?.free();
     scene = new OgcScene("box");
-    edges = scene.edges();
     fixed = scene.fixed();
+    // Each piece belongs to the same thread as the one before if they share a point.
+    threads = [];
+    for (const [a, b] of groups(Float64Array.from(scene.edges()), 2)) {
+      if (threads.at(-1)?.at(-1) !== a) threads.push([a]);
+      threads.at(-1).push(b);
+    }
     hand = null;
     watch.value = 0;
   }
-  const shake = () => scene.shake(strength.value);
 
   const point = (flat, i) => [flat[2 * i], flat[2 * i + 1], 0];
   draggable(view, () => {
     const flat = scene.points();
-    return Array.from(fixed, (f, i) => i).filter((i) => !fixed[i]).map((i) => ({
+    return Array.from(fixed, (_, i) => i).filter((i) => !fixed[i]).map((i) => ({
       at: point(flat, i),
       reach: 34,
       move: ([x, y]) => {
+        waited = -Infinity;
         hand = { i, target: [x, y] };
         scene.pull(i, x, y);
       },
@@ -55,37 +72,48 @@ export function mount(root, { OgcScene }) {
   function draw() {
     const flat = scene.points();
     const all = Array.from(fixed, (_, i) => view.project(point(flat, i)));
+    const crossings = groups(scene.crossings(), 2);
     const k = view.scale;
+    const { radius } = scene;
+    const paths = threads.map((ends) => {
+      const path = new Path2D();
+      ends.forEach((i) => path.lineTo(all[i][0], all[i][1]));
+      return path;
+    });
     view.clear();
-    // Each piece belongs to the same thread as the one before if they share a point.
-    const lines = [new Path2D(), new Path2D()];
-    for (let i = 0; i < edges.length; i += 2) {
-      const path = lines[fixed[edges[i]] ? 0 : 1];
-      path.moveTo(all[edges[i]][0], all[edges[i]][1]);
-      path.lineTo(all[edges[i + 1]][0], all[edges[i + 1]][1]);
-    }
     view.push(0, (c) => {
       c.lineCap = c.lineJoin = "round";
-      if (zones.checked) {
-        c.strokeStyle = fade(colors.shape, 0.45);
-        c.lineWidth = 2 * scene.radius * k;
-        lines.forEach((path) => c.stroke(path));
-      }
-      c.lineWidth = 4;
-      c.strokeStyle = colors.ink;
-      c.stroke(lines[0]);
-      c.lineWidth = 3;
-      c.strokeStyle = colors.s1;
-      c.stroke(lines[1]);
+      // Every thread on its own, so that two zones look darker where they push each other.
+      c.lineWidth = 2 * radius * k;
+      c.strokeStyle = fade(colors.shape, 0.4);
+      if (zones.checked) paths.forEach((path) => c.stroke(path));
       if (circles.checked && method.value === "circles") {
-        c.strokeStyle = fade(colors.s2, 0.8);
-        c.lineWidth = 1;
         scene.circles().forEach((r, i) => {
           if (fixed[i]) return;
+          const color = mix(colors.s2, colors.s1, Math.max(0, Math.min(1, 2 * r / radius - 0.7)));
           c.beginPath();
-          c.arc(all[i][0], all[i][1], Math.min(r, 0.3) * k, 0, 7);
+          c.arc(all[i][0], all[i][1], Math.max(1.5, r * k), 0, 7);
+          c.fillStyle = fade(color, 0.22);
+          c.fill();
+          c.strokeStyle = color;
+          c.lineWidth = 1.2;
           c.stroke();
         });
+      }
+      const shades = [mix(colors.s1, colors.ink, 0.1), mix(colors.s1, colors.ink, 0.5), mix(colors.s1, colors.stage, 0.4)];
+      paths.forEach((path, t) => {
+        const wall = fixed[threads[t][0]];
+        c.lineWidth = wall ? 5 : 3.5;
+        c.strokeStyle = wall ? colors.ink : threads[t].length > 20 ? shades[t % 3] : mix(colors.s3, colors.ink, 0.15);
+        c.stroke(path);
+      });
+      for (const [x, y] of crossings) {
+        const [px, py] = view.project([x, y, 0]);
+        c.beginPath();
+        c.arc(px, py, 8, 0, 7);
+        c.strokeStyle = colors.bad;
+        c.lineWidth = 3;
+        c.stroke();
       }
     });
     if (hand) {
@@ -93,17 +121,28 @@ export function mount(root, { OgcScene }) {
       view.dot(point(flat, hand.i), 7, colors.s2, { lift: 2 });
     }
     view.flush();
-    numbers.set({ crossings: scene.crossings, gap: scene.crossings ? "none" : `${digits(1000 * scene.smallestGap, 2)} mm`, checks: scene.checks, time: `${digits(watch.value, 2)} ms` });
+    numbers.set({
+      crossings: crossings.length,
+      gap: crossings.length ? "none" : `${digits(1000 * scene.smallestGap, 2)} mm`,
+      checks: `${checks} ×`,
+      time: `${digits(watch.value, 2)} ms`,
+    });
   }
 
   start();
   return {
-    redraw: () => draw(),
-    frame() {
-      watch.run(() => scene.step(FRAME, method.value === "circles"));
+    redraw: draw,
+    frame(dt) {
+      waited += dt;
+      if (waited > AGAIN) {
+        waited = 0;
+        scene.shake(strength.value);
+      }
+      watch.run(() => scene.step((FRAME * pace.value) / 100, method.value === "circles"));
+      checks = scene.checks;
+      // New circles around the places that are drawn.
       scene.measure();
       draw();
-      view.dirty = false;
     },
   };
 }

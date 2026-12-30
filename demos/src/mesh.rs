@@ -37,11 +37,8 @@ fn ellipsoid(center: [f32; 3], radii: [f32; 3]) -> impl Fn([f32; 3]) -> f32 {
     }
 }
 
-/// A duck that looks along x and is about 2.6 long, as triangles from marching cubes. `cells` is
-/// the number of cells along its length.
-#[wasm_bindgen]
-#[must_use]
-pub fn duck(cells: usize) -> WasmTriMesh {
+/// The distance to the surface of the [`duck`].
+pub(crate) fn duck_distance() -> impl Fn([f32; 3]) -> f32 {
     let body = ellipsoid([-0.1, -0.05, 0.0], [1.0, 0.58, 0.68]);
     let tail = Capsule::new([-0.85, 0.15, 0.0], [-1.2, 0.5, 0.0], 0.13);
     let neck = Capsule::new([0.45, 0.2, 0.0], [0.62, 0.65, 0.0], 0.24);
@@ -51,13 +48,20 @@ pub fn duck(cells: usize) -> WasmTriMesh {
     let trunk = smooth_union(smooth_union(body, tail, 0.35), neck, 0.3);
     let bird = smooth_union(smooth_union(trunk, head, 0.12), beak, 0.08);
     let bird = smooth_union(smooth_union(bird, wing(1.0), 0.05), wing(-1.0), 0.05);
+    move |p| collision::Sdf::distance(&bird, p)
+}
+
+/// A duck that looks along x and is about 2.6 long, as triangles from marching cubes. `cells` is
+/// the number of cells along its length.
+#[wasm_bindgen]
+#[must_use]
+pub fn duck(cells: usize) -> WasmTriMesh {
     let cells = cells.clamp(4, 96);
     let step = 3.0 / cells as f32;
     let count = [3.0_f32, 2.2, 1.8].map(|size| (size / step).ceil() as usize);
     let min = [-1.5, -0.75, -0.5 * count[2] as f32 * step];
     let max = std::array::from_fn(|k| min[k] + count[k] as f32 * step);
-    let field = |p: [f32; 3]| collision::Sdf::distance(&bird, p);
-    isosurface(&Aabb::new(min, max), count, field).into()
+    isosurface(&Aabb::new(min, max), count, duck_distance()).into()
 }
 
 /// Marching cubes in a single cell with sides from 0 to 1. Bit `i` of `solid` fills corner `i`,

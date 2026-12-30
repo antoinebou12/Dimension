@@ -5,7 +5,7 @@ import { controls, h, readouts } from "../ui.js";
 import { HUT, KNOWN } from "../rag-texts.js";
 
 const RRF = 60;
-const KINDS = [["words", "Equal words (BM25)", "s1"], ["letters", "Similar letters (cosine)", "s2"], ["ranks", "Both, merged by place", "s3"]];
+const KINDS = [["words", "Words", "s1"], ["letters", "Letters", "s2"], ["ranks", "Both", "s3"]];
 const SIZES = Array.from({ length: 15 }, (_, i) => 10 + 5 * i);
 
 export function mount(root, { RagTool }) {
@@ -37,8 +37,8 @@ export function mount(root, { RagTool }) {
     const counts = KINDS.map((_, k) => now.filter((row) => good(row[k])).length);
     numbers.set(Object.fromEntries(KINDS.map(([kind], k) => [kind, `${counts[k]} of ${KNOWN.length}`])));
     table.replaceChildren(
-      h("thead", {}, h("tr", {}, h("th", {}, "Place of the answer"), ...["Words", "Letters", "Both"].map((name) => h("th", {}, name)))),
-      h("tbody", {}, ...KNOWN.map(([question], i) => h("tr", {}, h("th", {}, question),
+      h("thead", {}, h("tr", {}, h("th", { style: "white-space: normal" }, "Place of the answer"), ...["Words", "Letters", "Both"].map((name) => h("th", {}, name)))),
+      h("tbody", {}, ...KNOWN.map(([question], i) => h("tr", {}, h("th", { style: "white-space: normal" }, question),
         ...now[i].map((place) => h("td", { style: `color: var(--${good(place) ? "good" : "bad"}); font-weight: 600` }, place || "–"))))));
     const lines = SIZES.map((words) => [words, places(words)]);
     chart.update({

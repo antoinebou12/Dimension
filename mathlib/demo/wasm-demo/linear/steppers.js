@@ -89,41 +89,6 @@ function matrixTable(rows, label, highlightFn) {
   return el("div", { class: "step-mat-wrap" }, el("span", { class: "step-mat-label", text: label }), table);
 }
 
-// 1. Matrix Multiply step-by-step (#sec-matrix)
-function mountMatrixMultiplyStepper() {
-  const section = document.getElementById("sec-matrix");
-  if (!section) return;
-  const A = [[1, 2], [3, 1], [0, 4]];
-  const B = [[2, -1], [1, 3]];
-  const C = A.map((row) => [0, 1].map((j) => row[0] * B[0][j] + row[1] * B[1][j]));
-  const steps = [];
-  for (let i = 0; i < A.length; i++) {
-    for (let j = 0; j < B[0].length; j++) {
-      steps.push({
-        i,
-        j,
-        title: `Compute output entry C[${i},${j}]`,
-        caption: `Row ${i} of A dot column ${j} of B: (${A[i][0]} * ${B[0][j]}) + (${A[i][1]} * ${B[1][j]}) = ${C[i][j]}.`,
-      });
-    }
-  }
-  const card = createStepperCard("Step-by-step: A * B", steps, (body, st) => {
-    const row = el("div", { class: "step-mat-row" },
-      matrixTable(A, "A (3x2)", (r) => (r === st.i ? "hl-blue" : "")),
-      el("span", { class: "step-op", text: "x" }),
-      matrixTable(B, "B (2x2)", (_, c) => (c === st.j ? "hl-orange" : "")),
-      el("span", { class: "step-op", text: "=" }),
-      matrixTable(
-        C.map((line, r) => line.map((val, c) => (r < st.i || (r === st.i && c <= st.j) ? val : 0))),
-        "C (3x2)",
-        (r, c) => (r === st.i && c === st.j ? "hl-green" : (r < st.i || (r === st.i && c < st.j) ? "hl-done" : "hl-dim")),
-      ),
-    );
-    body.append(row);
-  }, { id: "matmul" });
-  section.append(card);
-}
-
 // 2. Matrix x Vector step-by-step (#sec-matrix-vector)
 function mountMatVecStepper() {
   const section = document.getElementById("sec-matrix-vector");
@@ -414,7 +379,6 @@ function mountSvdStepper() {
   section.append(card);
 }
 
-mountMatrixMultiplyStepper();
 mountMatVecStepper();
 mountLuStepper();
 mountCholeskyStepper();

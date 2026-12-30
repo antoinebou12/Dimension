@@ -111,7 +111,7 @@ function plate(host, lib) {
   };
   function show() {
     const zeros = cells * cells - entries.length / 3;
-    note.textContent = `Row ${picked + 1}: ${digits(BORDER + warm[picked])} °C in this cell. ` +
+    note.textContent = `Row ${picked}, counted from 0: ${digits(BORDER + warm[picked])} °C in this cell. ` +
       `${entries.length / 3} of the ${cells * cells} numbers are not zero, ${digits((100 * zeros) / (cells * cells))} % are zeros.`;
     fig.redraw();
   }
@@ -314,12 +314,14 @@ function density(host) {
 
   const counts = [1, 3, 10, 30, 80, 160, 300, 600];
   const kinds = [["csr", "CSR", 1], ["csc", "CSC", 4], ["coo", "COO", 5]];
-  const bench = new Bench();
+  const bench = new Bench(plot.wrap);
   async function run() {
     again.disabled = true;
     const jobs = [["matrixVector", n, n, "dense"], ...counts.flatMap((count) => kinds.map(([kind]) => ["matrixVector", n, count, kind]))];
     const dense = { name: "dense", color: 2, points: [] };
     const lines = kinds.map(([, name, color]) => ({ name, color, points: [], dots: true }));
+    plot.update([dense, ...lines], { wait: "Measuring …" });
+    note.textContent = "Measuring …";
     try {
       await bench.measure(jobs, (index, { median, low, high }) => {
         if (!index) dense.points = counts.map((count) => [count / n, median]);
@@ -340,7 +342,7 @@ function density(host) {
     return `CSR wins up to ${digits(100 * csr[slower - 1][0])} % of numbers that are not zero, the dense matrix from ${digits(100 * csr[slower][0])} % on. ` +
       `With one entry per row, CSR is ${digits(dense / csr[0][1], 2)} times as fast.`;
   }
-  whenSeen(plot.wrap, run);
+  whenSeen(host.closest("section"), run);
 }
 
 try {

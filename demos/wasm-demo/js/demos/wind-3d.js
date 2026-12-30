@@ -32,7 +32,7 @@ export function mount(root, { WindLab }) {
   const cloth = bar.select("Flag", CLOTHS, "0.15", () => change());
   const arrows = bar.toggle("Show the push", true);
   iconButton(bar, "again", "Put the blocks back", () => lab.putBack());
-  const numbers = readouts(right, { pressure: "Pressure, ½ ρ u²", flag: "Push on the flag", peak: "Strongest push on the cloth", time: "Computing time" });
+  const numbers = readouts(right, { pressure: "Pressure, ½ ρ u²", flag: "Push on the flag, mean", peak: "Strongest place, mean", time: "Computing time" });
 
   const view = new View(canvas, { target: [0.05, 1.12, 0], fit: [2.45, 1.62], yaw: -0.42, pitch: 0.2 });
   const solids = new Solids(view);
@@ -45,26 +45,30 @@ export function mount(root, { WindLab }) {
   const streaks = new Streaks(150, [-LONG, 0.05, -1.9], [LONG, 2.75, 1.9]);
   const watch = new Stopwatch();
   let blocks = [];
+  // The pushes jump many times in a second, so the numbers follow them slowly.
+  let mean = null;
 
   function change() {
     lab.set(speed.value, (way.value * Math.PI) / 180, gusts.value, Number(cloth.value));
   }
 
-  function read() {
+  function read(time = 0) {
     const pressures = lab.pressures();
     const pushes = lab.pushes();
     const total = [0, 0, 0];
     let peak = 0;
     for (const p of pressures) peak = Math.max(peak, p);
     for (let i = 0; i < pushes.length; i += 6) for (let k = 0; k < 3; k++) total[k] += pushes[i + 3 + k];
-    // The full color is a bit more than half of the push on a piece that faces the wind.
-    const full = 0.6 * 1.225 * Math.max(5, speed.value) ** 2;
+    const now = [Math.hypot(...total), peak];
+    mean = mean ? mean.map((m, k) => m + Math.min(1, time) * (now[k] - m)) : now;
+    // The full color is a third of the push on a piece that faces the wind.
+    const full = 0.35 * 1.225 * Math.max(5, speed.value) ** 2;
     skin.move(lab.cloth(), pressures.map((p) => Math.min(1, p / full)));
     blocks = groups(lab.blocks(), 13);
     numbers.set({
       pressure: `${digits(0.5 * 1.225 * speed.value ** 2, 2)} N/m²`,
-      flag: `${digits(Math.hypot(...total), 2)} N`,
-      peak: `${digits(peak, 2)} N/m²`,
+      flag: `${digits(mean[0], 2)} N`,
+      peak: `${digits(mean[1], 2)} N/m²`,
       time: `${digits(watch.value, 2)} ms`,
     });
     const moving = Object.keys(MOVES).filter((kind) => limits.some(([, , , , , slides, tips], i) => KINDS[i] === kind && speed.value > Math.min(slides, tips)));
@@ -101,9 +105,9 @@ export function mount(root, { WindLab }) {
     if (speed.value > 0) {
       const angle = (way.value * Math.PI) / 180;
       const along = [Math.cos(angle), 0, Math.sin(angle)];
-      const start = along.map((a, k) => [-0.2, 0.01, 1.75][k] - 0.35 * a);
+      const start = along.map((a, k) => [-0.75, 0.01, 1.1][k] - 0.35 * a);
       view.arrow(start, along.map((a) => 0.7 * a), colors.ink, 3, -500);
-      view.text([-0.2, 0.01, 1.75], "wind", { dx: 0, dy: 20, align: "center" });
+      view.text([-0.75, 0.01, 1.1], "Wind", { dx: 0, dy: 20, align: "center" });
     }
     view.flush();
   }
@@ -119,7 +123,7 @@ export function mount(root, { WindLab }) {
       const time = Math.min(dt, 1 / 30);
       watch.run(() => lab.step(time));
       streaks.move(time, (places) => lab.air(places));
-      read();
+      read(time);
       draw();
     },
   };

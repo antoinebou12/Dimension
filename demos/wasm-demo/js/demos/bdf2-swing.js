@@ -48,8 +48,8 @@ export function mount(root, { SwingLab }) {
 
   function draw() {
     view.clear();
-    view.floor(1.2, -1.35);
-    view.box?.([0, 0.03, 0], [0.12, 0.03, 0.12], colors.shape);
+    view.floor(1.2, 0.4, -1.35);
+    view.box([0, 0.03, 0], [0.12, 0.03, 0.12], [1, 0, 0, 0], colors.shape);
     WAYS.forEach(([key, , color], i) => {
       const trail = trails[i];
       if (trail.gone || !trail.length) return;

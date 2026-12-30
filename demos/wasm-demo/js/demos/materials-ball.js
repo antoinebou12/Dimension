@@ -2,7 +2,7 @@
 
 import { View } from "../view.js";
 import { caption, controls, digits, h, readouts, stage } from "../ui.js";
-import { TracedPicture, percent } from "../materials.js";
+import { TracedPicture, percent } from "../traced-picture.js";
 
 const [WIDTH, HEIGHT] = [320, 220];
 const MADE = [
@@ -29,14 +29,14 @@ const WORDS = {
 export function mount(root, wasm) {
   const split = h("div", { class: "main-side" });
   root.append(split);
-  const canvas = stage(split, "A ball and a block from the chosen material, with a lamp behind them");
+  const canvas = stage(split, "A ball and a block with a lamp behind them");
   Object.assign(canvas.style, { height: "auto", aspectRatio: `${WIDTH} / ${HEIGHT}`, touchAction: "pan-y" });
   const side = h("div");
   split.append(side);
   const measured = wasm.measuredMaterials();
   const bar = controls(side);
   const options = [...measured.map((name) => [name, `${name} (measured)`]), ...MADE];
-  const what = bar.select("Material", options, "Marble", () => start());
+  const what = bar.select("Material", options, "Skin", () => start());
   const roughness = bar.slider("Roughness", { min: 0, max: 1, step: 0.05, value: 0.1, format: (v) => v.toFixed(2) }, () => start());
   const index = bar.slider("Index of refraction", { min: 1, max: 2.5, step: 0.05, value: 1.5, format: (v) => v.toFixed(2) }, () => start());
   const size = bar.slider("Radius of the ball", { min: 0, max: 3, step: 0.05, value: 1, format: (v) => `${digits(10 ** v, 2)} mm` }, () => start());
@@ -52,14 +52,15 @@ export function mount(root, wasm) {
     const name = what.value;
     const known = wasm.measuredIndex(name);
     const free = wasm.freePaths(name, 1);
+    if (known) index.value = known;
     roughness.input.disabled = !measured.includes(name) && !ROUGH.includes(name);
     index.input.disabled = !BENDS.includes(name);
     size.input.disabled = !free.some(Number.isFinite);
-    picture.start(name, roughness.value, known ?? index.value, 10 ** size.value);
-    const bends = known ?? (BENDS.includes(name) ? index.value : null);
+    picture.start(name, roughness.value, index.value, 10 ** size.value);
+    const bends = known || BENDS.includes(name);
     const length = (mm) => (mm === undefined ? "does not get in" : Number.isFinite(mm) ? `${digits(mm, 2)} mm` : "never");
     numbers.set({
-      front: bends ? `${(100 * wasm.smoothSurface(0, bends)[0]).toFixed(1)}%` : "–",
+      front: bends ? `${(100 * wasm.smoothSurface(0, index.value)[0]).toFixed(1)}%` : "–",
       scatter: length(free[0]),
       absorb: length(free[1]),
     });

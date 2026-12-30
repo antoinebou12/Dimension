@@ -7,7 +7,7 @@ Every demo has its own address:
 | Address | Demos |
 |---|---|
 | `/demos/<name>/` | All algorithms with a page of their own, such as `/demos/bvh/` or `/demos/jpeg/` ([demos/README.md](../demos/README.md)) |
-| `/learn/<name>/` | The old addresses of the same pages. The build puts a copy of `website/moved.html` at each one, which leads to the new address |
+| `/learn/<name>/` | The old addresses of the same pages. The build puts a copy of `website/moved.html` at each one, which leads to the new address. `/demos/wind-suction/` leads to `/demos/wind/` in the same way |
 | `/mathlib/<page>/#sec-<name>` | Math. A page like `/mathlib/ml/` holds several demos; with a section in the address (`#sec-pca`) it shows only that one (`single.js`) |
 | `/render/`, `/render/#allshapes`, `#curves`, `#aabb2d` | 3D scenes |
 | `/physics/`, `/kinematics/`, `/geometry/`, `/pointsetregistration/` | One 3D demo each |

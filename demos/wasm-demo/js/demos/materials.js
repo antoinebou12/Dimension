@@ -3,9 +3,9 @@
 import { View, colors } from "../view.js";
 import { caption, choice, controls, readouts, stage } from "../ui.js";
 import { iconButton } from "../icons.js";
-import { TracedPicture, percent } from "../materials.js";
+import { TracedPicture, percent } from "../traced-picture.js";
 
-const [WIDTH, HEIGHT] = [432, 288];
+const [WIDTH, HEIGHT] = [540, 360];
 const ROWS = [
   "Gold reflects at the surface only. The tiny mirrors of a rough surface point in many directions, so the picture in it gets blurred.",
   "Glass lets most of the light through. If it is rough, light gets another direction on the way in and once more on the way out.",
@@ -35,8 +35,12 @@ export function mount(root, wasm) {
 
   function show() {
     const { paths, noise, range } = picture;
-    numbers.set({ paths, noise: percent(noise), low: `× ${range[0].toFixed(2)}`, high: `× ${range[1].toFixed(2)}` });
-    say(light.value === "furnace"
+    const furnace = light.value === "furnace";
+    const [low, high] = [...range].map((v) => `× ${v.toFixed(2)}`);
+    // The darkest and the brightest pixel only mean something if all should be equal.
+    for (const cell of root.querySelectorAll('[data-value="low"], [data-value="high"]')) cell.parentElement.style.display = furnace ? "" : "none";
+    numbers.set({ paths, noise: percent(noise), low, high });
+    say(furnace
       ? "The same light comes from everywhere, and no material swallows any of it now. So each ball sends on exactly what it gets, and you must not see it. What is left is noise, and it fades."
       : `${names[chosen]}. ${ROWS[Math.floor(chosen / 5)]}`);
     view.dirty = true;

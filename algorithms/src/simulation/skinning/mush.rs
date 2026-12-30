@@ -11,8 +11,8 @@
 //! numbers for each point and bone that never change. Each point then looks for the turn that fits
 //! best to how its neighborhood moved.
 //!
-//! J. Mancewicz, M. L. Derksen and C. A. Wilson, *Delta Mush: smoothing deformations while preserving
-//! detail*, 2014. B. H. Le and J. P. Lewis, *Direct delta mush skinning and variants*, 2019. They
+//! J. Mancewicz, M. L. Derksen, H. Rijpkema and C. A. Wilson, *Delta Mush: smoothing deformations
+//! while preserving detail*, 2014. B. H. Le and J. P. Lewis, *Direct delta mush skinning and variants*, 2019. They
 //! smooth with a system of equations, and we do it in rounds.
 
 use super::Movement;
@@ -106,8 +106,7 @@ impl Mush {
     /// The smooth skin, and three directions at each of its points: out of the skin, to the first
     /// neighbor, and across both.
     fn soften(&self, points: &[[f64; 3]]) -> (Vec<[f64; 3]>, Vec<[[f64; 3]; 3]>) {
-        let mut soft = points.to_vec();
-        smooth(&mut soft, &self.neighbors, self.rounds, self.strength);
+        let soft = self.smoothed(points);
         let mut normals = vec![[0.0; 3]; soft.len()];
         for triangle in &self.triangles {
             let [a, b, c] = triangle.map(|p| soft[p]);
@@ -126,6 +125,14 @@ impl Mush {
         };
         let frames = normals.iter().enumerate().map(frame).collect();
         (soft, frames)
+    }
+
+    /// The skin after the smoothing alone, without its details.
+    #[must_use]
+    pub fn smoothed(&self, points: &[[f64; 3]]) -> Vec<[f64; 3]> {
+        let mut soft = points.to_vec();
+        smooth(&mut soft, &self.neighbors, self.rounds, self.strength);
+        soft
     }
 
     /// The skin for points that come from another method, such as [`linear`](super::linear).
@@ -258,46 +265,48 @@ pub fn best_turn(b: [[f64; 3]; 3]) -> [f64; 4] {
     ])
 }
 
-/// The eigenvector of the largest eigenvalue of a symmetric table, by the method of Jacobi: turn two
-/// axes at a time until everything beside the diagonal is gone.
+/// The eigenvector of the largest eigenvalue of a symmetric table whose diagonal adds up to zero.
+/// Newton's method finds the eigenvalue from above, and the cofactors have the eigenvector in each
+/// row (D. L. Theobald, 2005).
 fn largest(mut table: [[f64; 4]; 4]) -> [f64; 4] {
-    let mut axes = [[0.0; 4]; 4];
-    for (k, axis) in axes.iter_mut().enumerate() {
-        axis[k] = 1.0;
-    }
-    let size: f64 = table.iter().flatten().map(|x| x * x).sum();
-    for _ in 0..12 {
-        let mut rest = 0.0;
-        for p in 0..3 {
-            for q in p + 1..4 {
-                let off = table[p][q];
-                rest += off * off;
-                if off * off <= 1e-32 * size {
-                    continue;
-                }
-                let half = 0.5 * (table[q][q] - table[p][p]) / off;
-                let tan = half.signum() / (half.abs() + half.hypot(1.0));
-                let cos = 1.0 / tan.hypot(1.0);
-                let sin = tan * cos;
-                for row in &mut table {
-                    let [a, b] = [row[p], row[q]];
-                    row[p] = cos * a - sin * b;
-                    row[q] = sin * a + cos * b;
-                }
-                for k in 0..4 {
-                    let [a, b] = [table[p][k], table[q][k]];
-                    table[p][k] = cos * a - sin * b;
-                    table[q][k] = sin * a + cos * b;
-                    let [a, b] = [axes[p][k], axes[q][k]];
-                    axes[p][k] = cos * a - sin * b;
-                    axes[q][k] = sin * a + cos * b;
-                }
-            }
-        }
-        if rest <= 1e-30 * size {
+    let squares: f64 = table.iter().flatten().map(|x| x * x).sum();
+    let three: f64 = (0..4).map(|k| cofactor(&table, k, k)).sum();
+    let four: f64 = (0..4).map(|k| table[0][k] * cofactor(&table, 0, k)).sum();
+    let mut x = squares.sqrt();
+    for _ in 0..40 {
+        // x⁴ − squares / 2 · x² − three · x + four
+        let value = ((x * x - 0.5 * squares) * x - three) * x + four;
+        let slope = (4.0 * x * x - squares) * x - three;
+        let step = value / slope;
+        if step.is_nan() || step <= 1e-15 * x {
             break;
         }
+        x -= step;
     }
-    let best = (0..4).max_by(|a, b| table[*a][*a].total_cmp(&table[*b][*b]));
-    axes[best.unwrap_or(0)]
+    for (k, row) in table.iter_mut().enumerate() {
+        row[k] -= x;
+    }
+    let own = [0, 1, 2, 3].map(|k| cofactor(&table, k, k).abs());
+    let best = (0..4).max_by(|a, b| own[*a].total_cmp(&own[*b]));
+    let row = [0, 1, 2, 3].map(|k| cofactor(&table, best.unwrap_or(0), k));
+    let size = row.iter().map(|x| x * x).sum::<f64>().sqrt();
+    if size > 0.0 {
+        row.map(|x| x / size)
+    } else {
+        [1.0, 0.0, 0.0, 0.0]
+    }
+}
+
+/// The determinant without a row and a column, with its sign.
+fn cofactor(table: &[[f64; 4]; 4], row: usize, column: usize) -> f64 {
+    let [a, b, c] = [1, 2, 3].map(|k| table[(row + k) % 4]);
+    let [x, y, z] = [1, 2, 3].map(|k| (column + k) % 4);
+    let sum = a[x] * (b[y] * c[z] - b[z] * c[y])
+        + a[y] * (b[z] * c[x] - b[x] * c[z])
+        + a[z] * (b[x] * c[y] - b[y] * c[x]);
+    if (row + column).is_multiple_of(2) {
+        sum
+    } else {
+        -sum
+    }
 }

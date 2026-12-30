@@ -2,10 +2,258 @@
 /* eslint-disable */
 
 /**
+ * Something to time.
+ */
+export class BenchJob {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Dot product of two lists of n numbers, one by one or with several at a time.
+     */
+    static dot(n: number, lanes: boolean, double: boolean): BenchJob;
+    /**
+     * Adds all entries of an n × n matrix that is stored column by column.
+     */
+    static matrixSum(n: number, by_row: boolean): BenchJob;
+    /**
+     * Matrix times vector for an n × n matrix with `per_row` entries in each row at random places.
+     * `format` is dense, coo, csr or csc.
+     */
+    static matrixVector(n: number, per_row: number, format: string): BenchJob;
+    /**
+     * Product of two n × n matrices with one of the loop orders ijk, ikj, jki and blocked.
+     */
+    static product(n: number, order: string, double: boolean): BenchJob;
+    /**
+     * Repeats the work.
+     */
+    run(times: number): number;
+    /**
+     * Adds n numbers. `method` is naive (one by one), lanes (several at a time) or kahan.
+     */
+    static sum(n: number, method: string, double: boolean): BenchJob;
+    /**
+     * Memory of the numbers that the work reads, in bytes.
+     */
+    readonly bytes: number;
+    /**
+     * Additions and multiplications in one repetition.
+     */
+    readonly operations: number;
+}
+
+/**
+ * A function to look at: a formula that somebody typed in, or one from a real problem.
+ */
+export class Curve {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Integral with Simpson's rule on pieces that adapt to the curve: the value, the estimated
+     * error, the number of places, 1 if the tolerance was reached, and then the start and end of
+     * each piece.
+     */
+    adaptive(a: number, b: number, tol: number, max_places: number): Float64Array;
+    /**
+     * Pieces of a to b in which the function changes its sign, two numbers for each.
+     */
+    brackets(a: number, b: number, n: number): Float64Array;
+    /**
+     * Length of a hanging cable per meter of ground, over the distance from the middle.
+     */
+    static cable(span: number, tightness: number): Curve;
+    /**
+     * Slope at x from nearby values: forward, central or richardson with the step h.
+     */
+    difference(kind: string, x: number, h: number): number;
+    /**
+     * Way on an ellipse per radian.
+     */
+    static ellipse(a: number, b: number): Curve;
+    /**
+     * A formula in x.
+     */
+    static formula(text: string): Curve;
+    /**
+     * Integral from a to b with n places. The rule is trapezoid, simpson (n is odd) or gauss.
+     */
+    integral(rule: string, a: number, b: number, n: number): number;
+    /**
+     * Kepler's equation for a moment `mean` of the orbit, from 0 to 2π. Zero at the angle of the
+     * planet.
+     */
+    static kepler(eccentricity: number, mean: number): Curve;
+    /**
+     * Force on the handle of an air pump in N, over the way in m.
+     */
+    static pump(area: number, length: number): Curve;
+    /**
+     * Steps of a root finder: bisection, secant, newton or brent. Six numbers for each step: the
+     * new place, the value there, the kind of the step (0 middle, 1 secant, 2 tangent, 3 parabola),
+     * the two places that it came from, and how often the function was computed until then.
+     *
+     * Newton's method starts at `guess`. Without a formula for the slope, it takes a central
+     * difference, which costs two more values. Near the root, rounding errors can send Newton's
+     * method and the secant method around in circles; the list ends where that starts.
+     */
+    rootSteps(method: string, a: number, b: number, guess: number, max_steps: number): Float64Array;
+    /**
+     * The root between a and b, as exactly as `f64` allows. Not a number if the function has the
+     * same sign at both ends.
+     */
+    root(a: number, b: number): number;
+    /**
+     * Values at n + 1 places from a to b.
+     */
+    samples(a: number, b: number, n: number): Float64Array;
+    /**
+     * Height above the target at which a ball passes, in m, over the angle in degrees.
+     */
+    static shot(speed: number, distance: number, rise: number, drag: number): Curve;
+    /**
+     * The exact slope, or not a number if there is no formula for it.
+     */
+    slope(x: number): number;
+    /**
+     * Way of a sprinter in m, over the time in s. Its slope is the speed.
+     */
+    static sprint(top_speed: number, rise_time: number): Curve;
+    value(x: number): number;
+}
+
+/**
+ * Clocks that add the length of a frame again and again.
+ */
+export class FrameClock {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Draws some frames and returns three times in seconds: the right one, the sum in `f32`, and
+     * the sum in `f32` with Kahan summation.
+     */
+    advance(frames: number): Float64Array;
+    /**
+     * Clocks at zero for a number of frames per second.
+     */
+    constructor(rate: number);
+}
+
+/**
  * Label for DBSCAN noise points (not assigned to any cluster).
  * In JS this is the maximum 32-bit unsigned value when cast from u32.
  */
 export function NOISE_LABEL(): number;
+
+/**
+ * Something that changes with time, with all methods to follow it.
+ */
+export class OdeLab {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * A cup of coffee and a thermometer in it. Temperatures in °C, time constants in s.
+     */
+    static coffee(hot: number, room: number, cup: number, thermometer: number): OdeLab;
+    /**
+     * An illness that makes immune.
+     */
+    static epidemic(infected_by_one: number, ill_days: number, first: number): OdeLab;
+    /**
+     * y' = f(t, y) from a formula in t and y.
+     */
+    static formula(text: string, start: number): OdeLab;
+    /**
+     * Hares and lynxes, with the four rates of the Lotka-Volterra model.
+     */
+    static hares(births: number, hunting: number, deaths: number, feeding: number, hares: number, lynxes: number): OdeLab;
+    /**
+     * A pendulum. The length is in m, the angle at the start in degrees.
+     */
+    static pendulum(length: number, degrees: number): OdeLab;
+    /**
+     * How fast each number of the state changes at a time.
+     */
+    rate(t: number, y: Float64Array | number[]): Float64Array;
+    /**
+     * Follows the problem from time 0 with n steps up to `end`. The method is euler, heun, rk4,
+     * adaptive, implicit or bdf2. For adaptive, `tol` replaces the number of steps.
+     */
+    run(method: string, end: number, n: number, tol: number): OdePath;
+    /**
+     * The path at n + 1 times up to `end`, from the formula if there is one, or else with a tiny
+     * tolerance.
+     */
+    truth(end: number, n: number): OdePath;
+}
+
+/**
+ * The path of a differential equation.
+ */
+export class OdePath {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * One number of the state at all times.
+     */
+    y(index: number): Float64Array;
+    /**
+     * How often f was computed.
+     */
+    readonly calls: number;
+    /**
+     * The times.
+     */
+    readonly t: Float64Array;
+}
+
+/**
+ * A sparse matrix with everything that the page shows of it.
+ */
+export class SparseLab {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Memory in bytes as dense, COO, CSR and CSC matrix of `f64`.
+     */
+    bytes(): Float64Array;
+    /**
+     * The entries in the order in which they arrive, three numbers for each: row, column, value.
+     */
+    entries(): Float64Array;
+    /**
+     * Matrix from a list of entries, three numbers for each: row, column, value.
+     */
+    static fromEntries(rows: number, cols: number, entries: Float64Array | number[]): SparseLab;
+    /**
+     * Matrix of the heat in a plate of `width` × `height` cells.
+     */
+    static plate(width: number, height: number): SparseLab;
+    /**
+     * Place of each entry in the arrays of CSR or CSC: the next free one of its row or column.
+     */
+    slots(by_column: boolean): Uint32Array;
+    /**
+     * Solves matrix · x = `right` with conjugate gradients. The matrix must be symmetric and
+     * positive definite, as the one of the plate is.
+     */
+    solve(right: Float64Array | number[]): Float64Array;
+    /**
+     * Where each row starts in the arrays of CSR, or each column in those of CSC, and at the end
+     * the count of all entries.
+     */
+    starts(by_column: boolean): Uint32Array;
+    /**
+     * The product with a vector, step by step. Four numbers for each entry, in the order in which
+     * the loop reaches it: its place in the arrays, its row, its column, and the sum of its row
+     * after the step. `format` is coo, csr or csc.
+     */
+    timesSteps(x: Float64Array | number[], format: string): Float64Array;
+}
 
 /**
  * Result of A*: path from start to goal, total distance, and predecessors.
@@ -205,11 +453,11 @@ export class WasmDualQuat {
     /**
      * Create from 8 components: [real_w, real_x, real_y, real_z, dual_w, dual_x, dual_y, dual_z].
      */
-    static fromArray(data: Float32Array): WasmDualQuat;
+    static fromArray(data: Float32Array | number[]): WasmDualQuat;
     /**
      * Build from rotation quaternion (4 components w,x,y,z) and translation (3 components x,y,z).
      */
-    static fromRotationAndTranslation(quat: Float32Array, t: Float32Array): WasmDualQuat;
+    static fromRotationAndTranslation(quat: Float32Array | number[], t: Float32Array | number[]): WasmDualQuat;
     /**
      * Identity rigid transform.
      */
@@ -239,17 +487,13 @@ export class WasmGraph {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Add a directed edge from `u` to `v` with weight `w`.
-     */
-    addEdge(u: number, v: number, w: number): void;
-    /**
      * Add an undirected edge between `u` and `v` with weight `w`.
      */
     addEdgeUndirected(u: number, v: number, w: number): void;
     /**
-     * Run A* from `start` to `goal` with zero heuristic (equivalent to Dijkstra).
+     * Add a directed edge from `u` to `v` with weight `w`.
      */
-    astar(start: number, goal: number): WasmAstarResult;
+    addEdge(u: number, v: number, w: number): void;
     /**
      * Run A* from `start` to `goal` with Manhattan heuristic for a grid (node index = row*cols + col).
      * Use on a graph built with [`fromGrid2d`](Self::fromGrid2d). Much faster than Dijkstra when only one path is needed.
@@ -260,6 +504,10 @@ export class WasmGraph {
      * `coords` must have rows = `num_nodes` and cols = 2 or 3 (x,y or x,y,z).
      */
     astarWithCoords(start: number, goal: number, coords: WasmMatrix): WasmAstarResult;
+    /**
+     * Run A* from `start` to `goal` with zero heuristic (equivalent to Dijkstra).
+     */
+    astar(start: number, goal: number): WasmAstarResult;
     /**
      * BFS from source. Treats graph as undirected.
      */
@@ -287,19 +535,19 @@ export class WasmGraph {
     /**
      * Build a graph from a flat edge list: `[u0, v0, w0, u1, v1, w1, ...]` (u→v with weight w).
      */
-    static fromEdges(n: number, edges: Float64Array): WasmGraph;
-    /**
-     * Build an undirected 4-connected grid graph with `rows * cols` nodes (unit weight).
-     * Node index = `r * cols + c`. Use with [`astarGrid`](Self::astarGrid) for fast pathfinding.
-     */
-    static fromGrid2d(rows: number, cols: number): WasmGraph;
+    static fromEdges(n: number, edges: Float64Array | number[]): WasmGraph;
     /**
      * Build an undirected 4-connected grid graph with per-edge weights.
      * `weights` order: horizontal edges row-by-row (`rows * (cols - 1)`), then vertical
      * edges column-by-column (`(rows - 1) * cols`). Length must equal
      * `2 * rows * cols - rows - cols`. Use with [`astarGrid`](Self::astarGrid) for pathfinding.
      */
-    static fromGrid2dEdgeWeights(rows: number, cols: number, weights: Float64Array): WasmGraph;
+    static fromGrid2dEdgeWeights(rows: number, cols: number, weights: Float64Array | number[]): WasmGraph;
+    /**
+     * Build an undirected 4-connected grid graph with `rows * cols` nodes (unit weight).
+     * Node index = `r * cols + c`. Use with [`astarGrid`](Self::astarGrid) for fast pathfinding.
+     */
+    static fromGrid2d(rows: number, cols: number): WasmGraph;
     /**
      * Greedy vertex coloring. Returns array of color indices (one per node).
      */
@@ -422,7 +670,7 @@ export class WasmMatrix {
     /**
      * Create a matrix from a flat array (column-major order).
      */
-    static fromArray(rows: number, cols: number, data: Float64Array): WasmMatrix;
+    static fromArray(rows: number, cols: number, data: Float64Array | number[]): WasmMatrix;
     /**
      * Get element at (i, j).
      */
@@ -432,13 +680,13 @@ export class WasmMatrix {
      */
     static identity(n: number): WasmMatrix;
     /**
-     * Matrix multiplication.
-     */
-    mul(other: WasmMatrix): WasmMatrix;
-    /**
      * Matrix-vector multiplication.
      */
     mulVector(v: WasmVector): WasmVector;
+    /**
+     * Matrix multiplication.
+     */
+    mul(other: WasmMatrix): WasmMatrix;
     /**
      * Create a new zero matrix with given dimensions (column-major).
      */
@@ -460,14 +708,14 @@ export class WasmMatrix {
      */
     sub(other: WasmMatrix): WasmMatrix;
     /**
-     * Economical SVD: returns U, V, and singular values sigma (min(m,n) components).
-     */
-    svdEcon(): WasmSvd;
-    /**
      * Async economical SVD. Returns a Promise that resolves to U, V, and sigma. Runs the same
      * CPU SVD; use for loading states. For very large matrices, run sync svdEcon() in a Web Worker.
      */
     svdEconAsync(): Promise<any>;
+    /**
+     * Economical SVD: returns U, V, and singular values sigma (min(m,n) components).
+     */
+    svdEcon(): WasmSvd;
     /**
      * Return data as a flat Float64Array (column-major).
      */
@@ -499,7 +747,7 @@ export class WasmMatrix32 {
     /**
      * Create a matrix from a flat array (column-major order).
      */
-    static fromArray(rows: number, cols: number, data: Float32Array): WasmMatrix32;
+    static fromArray(rows: number, cols: number, data: Float32Array | number[]): WasmMatrix32;
     /**
      * Get element at (i, j).
      */
@@ -513,23 +761,21 @@ export class WasmMatrix32 {
      */
     inverse(): WasmMatrix32;
     /**
-     * Matrix multiplication on CPU only (for fair CPU vs GPU comparison in demos).
-     * Computes C = A × B using a triple loop; does not use the GPU backend.
+     * Like `matmulF32Cpu`. Calls `progressCallback` with the share that is done, from 0 to 1.
+     */
+    matmulF32CpuWithProgress(other: WasmMatrix32, progress_callback: Function): WasmMatrix32;
+    /**
+     * Matrix multiplication that never uses the GPU, for a fair comparison of both.
      */
     matmulF32Cpu(other: WasmMatrix32): WasmMatrix32;
     /**
-     * CPU matmul with optional progress callback. Calls `progressCallback(progress)` with
-     * progress in [0, 1] during the loop. Use from JS to report progress (e.g. in a worker).
+     * Matrix-vector product y = A × x. x must have length cols(); returns vector of length rows().
      */
-    matmulF32CpuWithProgress(other: WasmMatrix32, progress_callback: Function): WasmMatrix32;
+    mulVectorF32(x: Float32Array | number[]): Float32Array;
     /**
      * Matrix multiplication.
      */
     mul(other: WasmMatrix32): WasmMatrix32;
-    /**
-     * Matrix-vector product y = A × x. x must have length cols(); returns vector of length rows().
-     */
-    mulVectorF32(x: Float32Array): Float32Array;
     /**
      * Create a new zero matrix with given dimensions.
      */
@@ -580,8 +826,8 @@ export class WasmOdeResult {
     free(): void;
     [Symbol.dispose](): void;
     getT(): Float64Array;
-    getY(): Float64Array;
     getYAt(i: number): Float64Array | undefined;
+    getY(): Float64Array;
 }
 
 /**
@@ -613,15 +859,15 @@ export class WasmPca {
      */
     constructor(data: WasmMatrix, n_components: number);
     /**
-     * Project data onto principal components. Returns projected matrix (samples × components).
-     */
-    transform(data: WasmMatrix): WasmMatrix;
-    /**
      * Project f32 data onto principal components using GPU matmul. Returns a Promise that resolves
      * to the projected matrix (samples × components) or null if GPU is not available or fails.
      * Call after initGpuAsync(). Falls back to sync transform() with f64 data if result is null.
      */
     transformF32GpuAsync(data: WasmMatrix32): Promise<any>;
+    /**
+     * Project data onto principal components. Returns projected matrix (samples × components).
+     */
+    transform(data: WasmMatrix): WasmMatrix;
 }
 
 /**
@@ -759,7 +1005,7 @@ export class WasmSvm {
     /**
      * Train linear SVM. Labels must be ±1 (or positive → 1, else -1). Uses default options.
      */
-    static train(x: WasmMatrix, labels: Float64Array): WasmSvmResult;
+    static train(x: WasmMatrix, labels: Float64Array | number[]): WasmSvmResult;
 }
 
 /**
@@ -772,7 +1018,7 @@ export class WasmSvmRbf {
     /**
      * Train RBF SVM. Labels ±1. Gamma controls kernel width (e.g. 0.5).
      */
-    static train(x: WasmMatrix, labels: Float64Array, gamma: number): WasmSvmRbfResult;
+    static train(x: WasmMatrix, labels: Float64Array | number[], gamma: number): WasmSvmRbfResult;
 }
 
 /**
@@ -795,13 +1041,13 @@ export class WasmSvmRbfResult {
      */
     getSupportVectors(): WasmMatrix;
     /**
-     * Predict label for one sample: +1 or -1.
-     */
-    predict(sample: Float64Array): number;
-    /**
      * Predict labels for all rows of X. Returns array of +1 or -1.
      */
     predictAll(x: WasmMatrix): Float64Array;
+    /**
+     * Predict label for one sample: +1 or -1.
+     */
+    predict(sample: Float64Array | number[]): number;
 }
 
 /**
@@ -820,13 +1066,13 @@ export class WasmSvmResult {
      */
     getWeights(): WasmVector;
     /**
-     * Predict label for one sample: +1 or -1. `sample` is a row of features (length = n_features).
-     */
-    predict(sample: Float64Array): number;
-    /**
      * Predict labels for all rows of X. Returns array of +1 or -1.
      */
     predictAll(x: WasmMatrix): Float64Array;
+    /**
+     * Predict label for one sample: +1 or -1. `sample` is a row of features (length = n_features).
+     */
+    predict(sample: Float64Array | number[]): number;
 }
 
 /**
@@ -850,7 +1096,7 @@ export class WasmVector {
     /**
      * Create a vector from a Float64Array.
      */
-    static fromArray(data: Float64Array): WasmVector;
+    static fromArray(data: Float64Array | number[]): WasmVector;
     /**
      * Get element at index.
      */
@@ -897,12 +1143,12 @@ export class WasmVector {
  * Element-wise add of two f32 buffers (vectors or flat matrices) on the GPU (async).
  * Returns a Promise that resolves to Float32Array or null if GPU is not initialized or lengths differ.
  */
-export function addF32GpuAsync(a: Float32Array, b: Float32Array): Promise<any>;
+export function addF32GpuAsync(a: Float32Array | number[], b: Float32Array | number[]): Promise<any>;
 
 /**
  * Apply window to signal. Returns windowed signal (signal[i] * window[i]).
  */
-export function applyWindow(signal: Float64Array, window: Float64Array): Float64Array;
+export function applyWindow(signal: Float64Array | number[], window: Float64Array | number[]): Float64Array;
 
 /**
  * Bisection: f(a)*f(b) < 0. Returns RootResult; converged=false if invalid bracket.
@@ -910,7 +1156,7 @@ export function applyWindow(signal: Float64Array, window: Float64Array): Float64
 export function bisectionRoot(f: Function, a: number, b: number, tol: number): WasmRootResult;
 
 /**
- * Bisection with iteration tracking. Uses internal loop.
+ * Bisection with at most `max_iter` steps.
  */
 export function bisectionRootResult(f: Function, a: number, b: number, tol: number, max_iter: number): WasmRootResult;
 
@@ -925,24 +1171,45 @@ export function blackman(len: number): Float64Array;
 export function brentRoot(f: Function, a: number, b: number, tol: number, max_iter: number): WasmRootResult;
 
 /**
+ * Height of a hanging cable above its lowest point.
+ */
+export function cableHeight(span: number, tightness: number, x: number): number;
+
+/**
+ * Length of a hanging cable, from the formula.
+ */
+export function cableLength(span: number, tightness: number): number;
+
+/**
+ * Tightness of a cable whose lowest point is `sag` below the masts.
+ */
+export function cableTightness(span: number, sag: number): number;
+
+/**
  * 1D convolution (full).
  */
-export function conv1d(signal: Float64Array, kernel: Float64Array): Float64Array;
+export function conv1d(signal: Float64Array | number[], kernel: Float64Array | number[]): Float64Array;
 
 /**
  * 1D convolution same-length.
  */
-export function conv1dSame(signal: Float64Array, kernel: Float64Array): Float64Array;
+export function conv1dSame(signal: Float64Array | number[], kernel: Float64Array | number[]): Float64Array;
+
+/**
+ * Heights of the curve through the points (x, y), at the places `at`. The kind is lines, spline or
+ * polynomial.
+ */
+export function curveThrough(kind: string, x: Float64Array | number[], y: Float64Array | number[], at: Float64Array | number[]): Float64Array;
 
 /**
  * DCT-II forward.
  */
-export function dct2Forward(signal: Float64Array): Float64Array;
+export function dct2Forward(signal: Float64Array | number[]): Float64Array;
 
 /**
  * DCT-III inverse.
  */
-export function dct2Inverse(coeffs: Float64Array): Float64Array;
+export function dct2Inverse(coeffs: Float64Array | number[]): Float64Array;
 
 /**
  * Central difference derivative at x with step h.
@@ -952,43 +1219,49 @@ export function diffCentral(f: Function, x: number, h: number): number;
 /**
  * Dot product of two f32 vectors (uses GPU when available and above threshold).
  */
-export function dotF32(a: Float32Array, b: Float32Array): number;
+export function dotF32(a: Float32Array | number[], b: Float32Array | number[]): number;
 
 /**
  * Dot product of two f32 vectors on the GPU (async). Returns a Promise that resolves to
  * the scalar result or null if GPU is not initialized or the operation fails.
  */
-export function dotF32GpuAsync(a: Float32Array, b: Float32Array): Promise<any>;
+export function dotF32GpuAsync(a: Float32Array | number[], b: Float32Array | number[]): Promise<any>;
 
 /**
  * Daubechies-4 (db4) forward wavelet transform.
  */
-export function dwtDb4Forward(signal: Float64Array): Float64Array;
+export function dwtDb4Forward(signal: Float64Array | number[]): Float64Array;
 
 /**
  * Daubechies-4 (db4) inverse wavelet transform.
  */
-export function dwtDb4Inverse(coeffs: Float64Array): Float64Array;
+export function dwtDb4Inverse(coeffs: Float64Array | number[]): Float64Array;
 
 /**
  * Haar DWT forward (even length).
  */
-export function dwtHaarForward(signal: Float64Array): Float64Array;
+export function dwtHaarForward(signal: Float64Array | number[]): Float64Array;
 
 /**
  * Haar DWT inverse.
  */
-export function dwtHaarInverse(coeffs: Float64Array): Float64Array;
+export function dwtHaarInverse(coeffs: Float64Array | number[]): Float64Array;
 
 /**
  * Multi-level Haar DWT forward.
  */
-export function dwtHaarMultilevelForward(signal: Float64Array, levels: number): Float64Array;
+export function dwtHaarMultilevelForward(signal: Float64Array | number[], levels: number): Float64Array;
 
 /**
  * Multi-level Haar DWT inverse.
  */
-export function dwtHaarMultilevelInverse(coeffs: Float64Array, levels: number): Float64Array;
+export function dwtHaarMultilevelInverse(coeffs: Float64Array | number[], levels: number): Float64Array;
+
+/**
+ * How far the ground falls below a flat line of some meters, in meters: as a difference in `f32`,
+ * as a difference in `f64`, and in `f32` without a difference.
+ */
+export function earthDrop(way: number): Float64Array;
 
 /**
  * Estimates π by Monte Carlo. With `simd` feature, uses vectorized path.
@@ -1009,17 +1282,27 @@ export function fbm2dPerlin(x: number, y: number, octaves: number, lacunarity: n
  * Forward real FFT. Input length must be power of 2.
  * Returns spectrum as [re0, im0, re1, im1, ...] (interleaved).
  */
-export function fftForwardReal(signal: Float64Array): Float64Array;
+export function fftForwardReal(signal: Float64Array | number[]): Float64Array;
 
 /**
  * Inverse FFT. Input as interleaved [re0, im0, re1, im1, ...]. Returns real part.
  */
-export function fftInverse(spectrum: Float64Array): Float64Array;
+export function fftInverse(spectrum: Float64Array | number[]): Float64Array;
+
+/**
+ * Slope at each measured point, from a line through `reach` neighbors on each side.
+ */
+export function fittedSlopes(t: Float64Array | number[], y: Float64Array | number[], reach: number): Float64Array;
 
 /**
  * Gauss-Legendre quadrature.
  */
 export function gaussLegendreQuad(f: Function, a: number, b: number, n: number): number;
+
+/**
+ * Places and weights of the Gauss-Legendre rule on -1 to 1: first all places, then all weights.
+ */
+export function gaussRule(n: number): Float64Array;
 
 /**
  * Returns whether the GPU backend is initialized and available for f32 ops.
@@ -1062,7 +1345,7 @@ export function icpRun(source: WasmMatrix, target: WasmMatrix, epsilon: number, 
  * One ICP step: current transform applied to source, nearest-neighbor, best-fit rigid.
  * Returns the delta 4×4 (column-major, 16 elements) to apply as T = delta * T, and current error.
  */
-export function icpStep(source: WasmMatrix, target: WasmMatrix, transform_array: Float64Array): any;
+export function icpStep(source: WasmMatrix, target: WasmMatrix, transform_array: Float64Array | number[]): any;
 
 /**
  * Initializes the GPU backend asynchronously (WebGPU). Resolve with `true` if initialization
@@ -1083,7 +1366,7 @@ export function integrateXSquared(a: number, b: number, n_samples: bigint, seed:
  * `gradient_fn`: JS function `(position: Float64Array) => Float64Array` (returns gradient at position).
  * Optional `max_iters` (default 1000), `tol` (default 1e-8), `m` (L-BFGS history size, default 10).
  */
-export function lbfgsbMinimize(x0: Float64Array, lower: Float64Array, upper: Float64Array, cost_fn: Function, gradient_fn: Function, max_iters?: number | null, tol?: number | null, m?: number | null): WasmLbfgsbResult;
+export function lbfgsbMinimize(x0: Float64Array | number[], lower: Float64Array | number[], upper: Float64Array | number[], cost_fn: Function, gradient_fn: Function, max_iters?: number | null, tol?: number | null, m?: number | null): WasmLbfgsbResult;
 
 /**
  * Backtracking line search: find step length α so that Armijo holds.
@@ -1092,14 +1375,14 @@ export function lbfgsbMinimize(x0: Float64Array, lower: Float64Array, upper: Flo
  * `g_dot_d` is the gradient at `x` dotted with `d`. `cost_fn` is a JS function
  * `(point: Float64Array) => number` that evaluates the cost at a point.
  */
-export function lineSearchBacktracking(x: Float64Array, d: Float64Array, f: number, g_dot_d: number, cost_fn: Function): number;
+export function lineSearchBacktracking(x: Float64Array | number[], d: Float64Array | number[], f: number, g_dot_d: number, cost_fn: Function): number;
 
 /**
  * Levenberg-Marquardt for nonlinear least squares.
  * residual: (x: Float64Array) => Float64Array (length m)
  * jacobian: (x: Float64Array) => Float64Array (length m*n, column-major, m rows × n cols)
  */
-export function lmMinimize(x0: Float64Array, m: number, n: number, residual_fn: Function, jacobian_fn: Function, max_iters?: number | null, tol?: number | null): WasmLmResult;
+export function lmMinimize(x0: Float64Array | number[], m: number, n: number, residual_fn: Function, jacobian_fn: Function, max_iters?: number | null, tol?: number | null): WasmLmResult;
 
 /**
  * Determinant of 3×3 row-major matrix (9 elements).
@@ -1132,7 +1415,12 @@ export function matmulF32GpuAsync(a: WasmMatrix32, b: WasmMatrix32): Promise<any
  * Matrix-vector product A×v on the GPU (async). Returns a Promise that resolves to
  * the result vector as Float32Array or null if GPU is not initialized or the operation fails.
  */
-export function matvecF32GpuAsync(a: WasmMatrix32, v: Float32Array): Promise<any>;
+export function matvecF32GpuAsync(a: WasmMatrix32, v: Float32Array | number[]): Promise<any>;
+
+/**
+ * Area under measured points: with straight lines, and with a spline.
+ */
+export function measuredArea(x: Float64Array | number[], y: Float64Array | number[]): Float64Array;
 
 /**
  * Newton's method. f: x => f(x), df: x => f'(x).
@@ -1143,12 +1431,39 @@ export function newtonRoot(f: Function, df: Function, x0: number, tol: number, m
  * Euclidean norm of an f32 vector on the GPU (async). Returns a Promise that resolves to
  * the scalar result or null if GPU is not initialized or the operation fails.
  */
-export function normF32GpuAsync(v: Float32Array): Promise<any>;
+export function normF32GpuAsync(v: Float32Array | number[]): Promise<any>;
+
+/**
+ * Random errors with a normal distribution.
+ */
+export function normalErrors(n: number, spread: number, seed: number): Float64Array;
+
+/**
+ * The bits of a number as text of 0 and 1, the sign first.
+ */
+export function numberBits(x: number, double: boolean): string;
+
+/**
+ * Angle of a planet for a moment of its orbit, from 0 to 2π, and its place seen from the Sun:
+ * `[angle, x, y]`. Lengths are in units of the long half axis.
+ */
+export function orbitPlace(eccentricity: number, mean: number): Float64Array;
 
 /**
  * 2D Perlin noise at (x, y). Output is approximately in [-1, 1].
  */
 export function perlin2d(x: number, y: number): number;
+
+/**
+ * How many cache lines an n × n matrix product fetches, in a model of a cache.
+ */
+export function productMisses(n: number, order: string, block: number, per_line: number, capacity: number): number;
+
+/**
+ * The multiplications of an n × n matrix product in the order in which the loops reach them, three
+ * numbers for each: i, j and k. Blocks of `block` × `block` for the order "blocked".
+ */
+export function productSteps(n: number, order: string, block: number): Uint32Array;
 
 /**
  * Run PSO to minimize a cost function over a box.
@@ -1157,7 +1472,7 @@ export function perlin2d(x: number, y: number): number;
  * `lower` and `upper` define the search bounds per dimension.
  * Optional `seed` (number or undefined in JS): when provided, used for the RNG for reproducible or fresh runs; when omitted, the seed is derived from the bounds.
  */
-export function psoMinimize(lower: Float64Array, upper: Float64Array, num_particles: number, max_iters: number, cost_fn: Function, seed?: number | null): WasmPsoResult;
+export function psoMinimize(lower: Float64Array | number[], upper: Float64Array | number[], num_particles: number, max_iters: number, cost_fn: Function, seed?: number | null): WasmPsoResult;
 
 /**
  * Run PSO and return per-iteration global best (for trajectory viz).
@@ -1165,7 +1480,12 @@ export function psoMinimize(lower: Float64Array, upper: Float64Array, num_partic
  * Same as `psoMinimize` but also returns `getHistoryPositions()` and `getHistoryCosts()`.
  * Optional `seed` (number or undefined in JS): when provided, used for the RNG; when omitted, the seed is derived from the bounds.
  */
-export function psoMinimizeWithHistory(lower: Float64Array, upper: Float64Array, num_particles: number, max_iters: number, cost_fn: Function, seed?: number | null): WasmPsoResultWithHistory;
+export function psoMinimizeWithHistory(lower: Float64Array | number[], upper: Float64Array | number[], num_particles: number, max_iters: number, cost_fn: Function, seed?: number | null): WasmPsoResultWithHistory;
+
+/**
+ * Work on an air pump up to `x`, from the formula, in J.
+ */
+export function pumpWork(area: number, length: number, x: number): number;
 
 /**
  * Rotate vector (vx, vy, vz) by unit quaternion (qw, qx, qy, qz). Returns [x, y, z].
@@ -1186,7 +1506,7 @@ export function rk4Ode(dydt: Function, y0: Float64Array, t0: number, dt: number,
  * Scalar multiply (scale) of an f32 buffer on the GPU (async).
  * Returns a Promise that resolves to Float32Array or null if GPU is not initialized.
  */
-export function scaleF32GpuAsync(alpha: number, a: Float32Array): Promise<any>;
+export function scaleF32GpuAsync(alpha: number, a: Float32Array | number[]): Promise<any>;
 
 /**
  * Secant method. f: x => f(x).
@@ -1194,9 +1514,26 @@ export function scaleF32GpuAsync(alpha: number, a: Float32Array): Promise<any>;
 export function secantRoot(f: Function, x0: number, x1: number, tol: number, max_iter: number): WasmRootResult;
 
 /**
+ * Path of a ball for an angle in degrees, x and height of each point.
+ */
+export function shotPath(speed: number, distance: number, rise: number, drag: number, degrees: number): Float64Array;
+
+/**
  * Simpson quadrature. n must be even.
  */
 export function simpsonQuad(f: Function, a: number, b: number, n: number): number;
+
+/**
+ * How a loop over a matrix touches memory. Six numbers for each step: row, column, position in
+ * memory, 1 if the number was in the cache and 0 if its line had to be fetched, the number of the
+ * line, and the line that left the cache (-1 if none did).
+ */
+export function storageWalk(rows: number, cols: number, row_major: boolean, by_row: boolean, per_line: number, capacity: number): Int32Array;
+
+/**
+ * The number that is stored for `x`, and the distance to the next greater one.
+ */
+export function storedNumber(x: number, double: boolean): Float64Array;
 
 /**
  * Trapezoidal quadrature. f: x => f(x).
@@ -1228,86 +1565,170 @@ export function wave2d(u: number, v: number): number;
  */
 export function wave2dParams(u: number, v: number, k1: number, k2: number): number;
 
+/**
+ * Rim of a wheel that is `distance` away from the origin: x and y of each point, as seen from its
+ * center.
+ */
+export function wheelRim(distance: number, radius: number, turn: number, points: number, double: boolean): Float64Array;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly NOISE_LABEL: () => number;
+    readonly __wbg_benchjob_free: (a: number, b: number) => void;
+    readonly __wbg_curve_free: (a: number, b: number) => void;
+    readonly __wbg_frameclock_free: (a: number, b: number) => void;
+    readonly __wbg_odelab_free: (a: number, b: number) => void;
+    readonly __wbg_odepath_free: (a: number, b: number) => void;
+    readonly __wbg_sparselab_free: (a: number, b: number) => void;
     readonly __wbg_wasmastarresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmbfsresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmcg_free: (a: number, b: number) => void;
     readonly __wbg_wasmcholesky_free: (a: number, b: number) => void;
     readonly __wbg_wasmdbscan_free: (a: number, b: number) => void;
     readonly __wbg_wasmdijkstraresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdistance_free: (a: number, b: number) => void;
     readonly __wbg_wasmdstarliteresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmdualquat_free: (a: number, b: number) => void;
     readonly __wbg_wasmgraph_free: (a: number, b: number) => void;
     readonly __wbg_wasmkmeans_free: (a: number, b: number) => void;
     readonly __wbg_wasmlbfgsbresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlmresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmlu_free: (a: number, b: number) => void;
     readonly __wbg_wasmmatrix32_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmatrix_free: (a: number, b: number) => void;
     readonly __wbg_wasmoderesult_free: (a: number, b: number) => void;
     readonly __wbg_wasmpca_free: (a: number, b: number) => void;
+    readonly __wbg_wasmpsoresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmpsoresultwithhistory_free: (a: number, b: number) => void;
     readonly __wbg_wasmqr_free: (a: number, b: number) => void;
     readonly __wbg_wasmrootresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsvd_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsvm_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsvmrbf_free: (a: number, b: number) => void;
     readonly __wbg_wasmsvmrbfresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsvmresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvector_free: (a: number, b: number) => void;
-    readonly addF32GpuAsync: (a: number, b: number, c: number, d: number) => number;
+    readonly addF32GpuAsync: (a: number, b: number, c: number, d: number) => any;
     readonly applyWindow: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly bisectionRoot: (a: number, b: number, c: number, d: number) => number;
-    readonly bisectionRootResult: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly benchjob_bytes: (a: number) => number;
+    readonly benchjob_dot: (a: number, b: number, c: number, d: number) => void;
+    readonly benchjob_matrixSum: (a: number, b: number) => number;
+    readonly benchjob_matrixVector: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly benchjob_operations: (a: number) => number;
+    readonly benchjob_product: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly benchjob_run: (a: number, b: number) => number;
+    readonly benchjob_sum: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly bisectionRoot: (a: any, b: number, c: number, d: number) => number;
+    readonly bisectionRootResult: (a: any, b: number, c: number, d: number, e: number) => number;
     readonly blackman: (a: number, b: number) => void;
-    readonly brentRoot: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly brentRoot: (a: any, b: number, c: number, d: number, e: number) => number;
+    readonly cableHeight: (a: number, b: number, c: number) => number;
+    readonly cableLength: (a: number, b: number) => number;
+    readonly cableTightness: (a: number, b: number, c: number) => void;
     readonly conv1d: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly conv1dSame: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly curveThrough: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly curve_adaptive: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly curve_brackets: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly curve_cable: (a: number, b: number) => number;
+    readonly curve_difference: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly curve_ellipse: (a: number, b: number) => number;
+    readonly curve_formula: (a: number, b: number, c: number) => void;
+    readonly curve_integral: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly curve_kepler: (a: number, b: number) => number;
+    readonly curve_pump: (a: number, b: number) => number;
+    readonly curve_root: (a: number, b: number, c: number) => number;
+    readonly curve_rootSteps: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly curve_samples: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly curve_shot: (a: number, b: number, c: number, d: number) => number;
+    readonly curve_slope: (a: number, b: number) => number;
+    readonly curve_sprint: (a: number, b: number) => number;
+    readonly curve_value: (a: number, b: number) => number;
     readonly dct2Forward: (a: number, b: number, c: number) => void;
     readonly dct2Inverse: (a: number, b: number, c: number) => void;
-    readonly diffCentral: (a: number, b: number, c: number) => number;
+    readonly diffCentral: (a: any, b: number, c: number) => number;
     readonly dotF32: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly dotF32GpuAsync: (a: number, b: number, c: number, d: number) => number;
+    readonly dotF32GpuAsync: (a: number, b: number, c: number, d: number) => any;
     readonly dwtDb4Forward: (a: number, b: number, c: number) => void;
     readonly dwtDb4Inverse: (a: number, b: number, c: number) => void;
     readonly dwtHaarForward: (a: number, b: number, c: number) => void;
     readonly dwtHaarInverse: (a: number, b: number, c: number) => void;
     readonly dwtHaarMultilevelForward: (a: number, b: number, c: number, d: number) => void;
     readonly dwtHaarMultilevelInverse: (a: number, b: number, c: number, d: number) => void;
-    readonly eulerOde: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly earthDrop: (a: number, b: number) => void;
+    readonly estimatePi: (a: bigint, b: bigint) => number;
+    readonly eulerOde: (a: any, b: any, c: number, d: number, e: number) => number;
     readonly fbm2dPerlin: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly fftForwardReal: (a: number, b: number, c: number) => void;
     readonly fftInverse: (a: number, b: number, c: number) => void;
-    readonly gaussLegendreQuad: (a: number, b: number, c: number, d: number) => number;
+    readonly fittedSlopes: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly frameclock_advance: (a: number, b: number, c: number) => void;
+    readonly frameclock_new: (a: number) => number;
+    readonly gaussLegendreQuad: (a: any, b: number, c: number, d: number) => number;
+    readonly gaussRule: (a: number, b: number) => void;
     readonly gpuAvailable: () => number;
     readonly gpuLastError: (a: number) => void;
+    readonly gpuMatmulAvailable: () => number;
     readonly hamming: (a: number, b: number) => void;
     readonly hann: (a: number, b: number) => void;
     readonly heightToRgb: (a: number, b: number) => void;
     readonly icpRun: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly icpStep: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly initGpuAsync: () => any;
     readonly integrateXSquared: (a: number, b: number, c: bigint, d: bigint) => number;
-    readonly lbfgsbMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
-    readonly lineSearchBacktracking: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
-    readonly lmMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly lbfgsbMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: any, j: number, k: number, l: number, m: number) => void;
+    readonly lineSearchBacktracking: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any) => void;
+    readonly lmMinimize: (a: number, b: number, c: number, d: number, e: number, f: any, g: any, h: number, i: number, j: number) => void;
     readonly mat3Det: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
     readonly mat3Inverse: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly mat3Mul: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => void;
     readonly mat3MulVec: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
-    readonly matmulF32GpuAsync: (a: number, b: number) => number;
-    readonly matvecF32GpuAsync: (a: number, b: number, c: number) => number;
-    readonly newtonRoot: (a: number, b: number, c: number, d: number, e: number) => number;
-    readonly normF32GpuAsync: (a: number, b: number) => number;
-    readonly psoMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
-    readonly psoMinimizeWithHistory: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly matmulF32GpuAsync: (a: number, b: number) => any;
+    readonly matvecF32GpuAsync: (a: number, b: number, c: number) => any;
+    readonly measuredArea: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly newtonRoot: (a: any, b: any, c: number, d: number, e: number) => number;
+    readonly normF32GpuAsync: (a: number, b: number) => any;
+    readonly normalErrors: (a: number, b: number, c: number, d: number) => void;
+    readonly numberBits: (a: number, b: number, c: number) => void;
+    readonly odelab_coffee: (a: number, b: number, c: number, d: number) => number;
+    readonly odelab_epidemic: (a: number, b: number, c: number) => number;
+    readonly odelab_formula: (a: number, b: number, c: number, d: number) => void;
+    readonly odelab_hares: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly odelab_pendulum: (a: number, b: number) => number;
+    readonly odelab_rate: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly odelab_run: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly odelab_truth: (a: number, b: number, c: number, d: number) => void;
+    readonly odepath_calls: (a: number) => number;
+    readonly odepath_t: (a: number, b: number) => void;
+    readonly odepath_y: (a: number, b: number, c: number) => void;
+    readonly orbitPlace: (a: number, b: number, c: number) => void;
+    readonly perlin2d: (a: number, b: number) => number;
+    readonly productMisses: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly productSteps: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly psoMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: number) => void;
+    readonly psoMinimizeWithHistory: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: number) => void;
+    readonly pumpWork: (a: number, b: number, c: number) => number;
     readonly quatRotateVec: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly quatToMat3: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly rk4Ode: (a: number, b: number, c: number, d: number, e: number) => number;
-    readonly scaleF32GpuAsync: (a: number, b: number, c: number) => number;
-    readonly secantRoot: (a: number, b: number, c: number, d: number, e: number) => number;
-    readonly simpsonQuad: (a: number, b: number, c: number, d: number) => number;
-    readonly trapezoidalQuad: (a: number, b: number, c: number, d: number) => number;
+    readonly rk4Ode: (a: any, b: any, c: number, d: number, e: number) => number;
+    readonly scaleF32GpuAsync: (a: number, b: number, c: number) => any;
+    readonly secantRoot: (a: any, b: number, c: number, d: number, e: number) => number;
+    readonly shotPath: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly simpsonQuad: (a: any, b: number, c: number, d: number) => number;
+    readonly sparselab_bytes: (a: number, b: number) => void;
+    readonly sparselab_entries: (a: number, b: number) => void;
+    readonly sparselab_fromEntries: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly sparselab_plate: (a: number, b: number) => number;
+    readonly sparselab_slots: (a: number, b: number, c: number) => void;
+    readonly sparselab_solve: (a: number, b: number, c: number, d: number) => void;
+    readonly sparselab_starts: (a: number, b: number, c: number) => void;
+    readonly sparselab_timesSteps: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly storageWalk: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly storedNumber: (a: number, b: number, c: number) => void;
+    readonly trapezoidalQuad: (a: any, b: number, c: number, d: number) => number;
     readonly tukey: (a: number, b: number, c: number) => void;
     readonly vec3Cross: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly vec3Dot: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -1338,6 +1759,7 @@ export interface InitOutput {
     readonly wasmdistance_cosineSimilarity: (a: number, b: number, c: number) => void;
     readonly wasmdistance_manhattan: (a: number, b: number, c: number) => void;
     readonly wasmdistance_minkowski: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmdstarliteresult_getDist: (a: number) => number;
     readonly wasmdstarliteresult_getPath: (a: number, b: number) => void;
     readonly wasmdualquat_fromArray: (a: number, b: number, c: number) => void;
     readonly wasmdualquat_fromRotationAndTranslation: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -1367,8 +1789,14 @@ export interface InitOutput {
     readonly wasmgraph_numNodes: (a: number) => number;
     readonly wasmkmeans_getCentroids: (a: number) => number;
     readonly wasmkmeans_getLabels: (a: number, b: number) => void;
+    readonly wasmkmeans_nClusters: (a: number) => number;
     readonly wasmkmeans_new: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmlbfgsbresult_getBestCost: (a: number) => number;
     readonly wasmlbfgsbresult_getBestPosition: (a: number, b: number) => void;
+    readonly wasmlbfgsbresult_getIterations: (a: number) => number;
+    readonly wasmlmresult_getBestPosition: (a: number, b: number) => void;
+    readonly wasmlmresult_getIterations: (a: number) => number;
+    readonly wasmlmresult_getResidualNormSq: (a: number) => number;
     readonly wasmlu_determinant: (a: number) => number;
     readonly wasmlu_getLU: (a: number) => number;
     readonly wasmlu_new: (a: number, b: number) => void;
@@ -1380,7 +1808,7 @@ export interface InitOutput {
     readonly wasmmatrix32_identity4: () => number;
     readonly wasmmatrix32_inverse: (a: number, b: number) => void;
     readonly wasmmatrix32_matmulF32Cpu: (a: number, b: number, c: number) => void;
-    readonly wasmmatrix32_matmulF32CpuWithProgress: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmmatrix32_matmulF32CpuWithProgress: (a: number, b: number, c: number, d: any) => void;
     readonly wasmmatrix32_mul: (a: number, b: number, c: number) => void;
     readonly wasmmatrix32_mulVectorF32: (a: number, b: number, c: number, d: number) => void;
     readonly wasmmatrix32_new: (a: number, b: number) => number;
@@ -1393,6 +1821,7 @@ export interface InitOutput {
     readonly wasmmatrix32_transformVector: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmatrix32_transpose: (a: number) => number;
     readonly wasmmatrix_add: (a: number, b: number, c: number) => void;
+    readonly wasmmatrix_cols: (a: number) => number;
     readonly wasmmatrix_dampedLeastSquares: (a: number, b: number, c: number, d: number) => void;
     readonly wasmmatrix_fromArray: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmatrix_get: (a: number, b: number, c: number) => number;
@@ -1400,12 +1829,13 @@ export interface InitOutput {
     readonly wasmmatrix_mul: (a: number, b: number, c: number) => void;
     readonly wasmmatrix_mulVector: (a: number, b: number, c: number) => void;
     readonly wasmmatrix_new: (a: number, b: number) => number;
+    readonly wasmmatrix_rows: (a: number) => number;
     readonly wasmmatrix_scale: (a: number, b: number) => number;
     readonly wasmmatrix_set: (a: number, b: number, c: number, d: number) => void;
     readonly wasmmatrix_solve: (a: number, b: number, c: number) => void;
     readonly wasmmatrix_sub: (a: number, b: number, c: number) => void;
     readonly wasmmatrix_svdEcon: (a: number) => number;
-    readonly wasmmatrix_svdEconAsync: (a: number) => number;
+    readonly wasmmatrix_svdEconAsync: (a: number) => any;
     readonly wasmmatrix_toArray: (a: number, b: number) => void;
     readonly wasmmatrix_transpose: (a: number) => number;
     readonly wasmoderesult_getT: (a: number, b: number) => void;
@@ -1417,7 +1847,11 @@ export interface InitOutput {
     readonly wasmpca_nComponents: (a: number) => number;
     readonly wasmpca_new: (a: number, b: number) => number;
     readonly wasmpca_transform: (a: number, b: number, c: number) => void;
-    readonly wasmpca_transformF32GpuAsync: (a: number, b: number) => number;
+    readonly wasmpca_transformF32GpuAsync: (a: number, b: number) => any;
+    readonly wasmpsoresult_getBestCost: (a: number) => number;
+    readonly wasmpsoresult_getBestPosition: (a: number, b: number) => void;
+    readonly wasmpsoresult_getIterations: (a: number) => number;
+    readonly wasmpsoresultwithhistory_getBestCost: (a: number) => number;
     readonly wasmpsoresultwithhistory_getBestPosition: (a: number, b: number) => void;
     readonly wasmpsoresultwithhistory_getHistoryCosts: (a: number, b: number) => void;
     readonly wasmpsoresultwithhistory_getHistoryPositions: (a: number, b: number) => void;
@@ -1429,6 +1863,8 @@ export interface InitOutput {
     readonly wasmrootresult_getConverged: (a: number) => number;
     readonly wasmrootresult_getFx: (a: number) => number;
     readonly wasmrootresult_getIterations: (a: number) => number;
+    readonly wasmrootresult_getX: (a: number) => number;
+    readonly wasmsimplexresult_getObjective: (a: number) => number;
     readonly wasmsimplexresult_getStatus: (a: number, b: number) => void;
     readonly wasmsimplexresult_getX: (a: number) => number;
     readonly wasmsimplexresult_new: (a: number, b: number, c: number, d: number) => void;
@@ -1442,6 +1878,7 @@ export interface InitOutput {
     readonly wasmsvmrbfresult_getSupportVectors: (a: number) => number;
     readonly wasmsvmrbfresult_predict: (a: number, b: number, c: number) => number;
     readonly wasmsvmrbfresult_predictAll: (a: number, b: number, c: number) => void;
+    readonly wasmsvmresult_getBias: (a: number) => number;
     readonly wasmsvmresult_getWeights: (a: number) => number;
     readonly wasmsvmresult_predict: (a: number, b: number, c: number) => number;
     readonly wasmsvmresult_predictAll: (a: number, b: number, c: number) => void;
@@ -1451,6 +1888,7 @@ export interface InitOutput {
     readonly wasmvector_fromArray: (a: number, b: number) => number;
     readonly wasmvector_get: (a: number, b: number) => number;
     readonly wasmvector_isEmpty: (a: number) => number;
+    readonly wasmvector_len: (a: number) => number;
     readonly wasmvector_lerp: (a: number, b: number, c: number, d: number) => void;
     readonly wasmvector_new: (a: number) => number;
     readonly wasmvector_norm: (a: number) => number;
@@ -1460,41 +1898,22 @@ export interface InitOutput {
     readonly wasmvector_toArray: (a: number, b: number) => void;
     readonly wave2d: (a: number, b: number) => number;
     readonly wave2dParams: (a: number, b: number, c: number, d: number) => number;
-    readonly gpuMatmulAvailable: () => number;
-    readonly wasmdstarliteresult_getDist: (a: number) => number;
-    readonly wasmkmeans_nClusters: (a: number) => number;
-    readonly wasmlbfgsbresult_getBestCost: (a: number) => number;
-    readonly wasmlbfgsbresult_getIterations: (a: number) => number;
-    readonly wasmlmresult_getIterations: (a: number) => number;
-    readonly wasmlmresult_getResidualNormSq: (a: number) => number;
-    readonly wasmmatrix_cols: (a: number) => number;
-    readonly wasmmatrix_rows: (a: number) => number;
-    readonly wasmpsoresult_getBestCost: (a: number) => number;
-    readonly wasmpsoresult_getIterations: (a: number) => number;
-    readonly wasmpsoresultwithhistory_getBestCost: (a: number) => number;
-    readonly wasmrootresult_getX: (a: number) => number;
-    readonly wasmsimplexresult_getObjective: (a: number) => number;
-    readonly wasmsvmresult_getBias: (a: number) => number;
-    readonly wasmvector_len: (a: number) => number;
-    readonly estimatePi: (a: bigint, b: bigint) => number;
-    readonly perlin2d: (a: number, b: number) => number;
-    readonly __wbg_wasmlmresult_free: (a: number, b: number) => void;
-    readonly __wbg_wasmmatrix_free: (a: number, b: number) => void;
-    readonly __wbg_wasmpsoresult_free: (a: number, b: number) => void;
-    readonly initGpuAsync: () => number;
-    readonly wasmlmresult_getBestPosition: (a: number, b: number) => void;
-    readonly wasmpsoresult_getBestPosition: (a: number, b: number) => void;
-    readonly __wbg_wasmdistance_free: (a: number, b: number) => void;
-    readonly __wbg_wasmsvm_free: (a: number, b: number) => void;
-    readonly __wbg_wasmsvmrbf_free: (a: number, b: number) => void;
-    readonly __wasm_bindgen_func_elem_1749: (a: number, b: number) => void;
-    readonly __wasm_bindgen_func_elem_1794: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_1756: (a: number, b: number, c: number) => void;
+    readonly wheelRim: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly __wasm_bindgen_func_elem_1222: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1222_292: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1222_293: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2246: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2263: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_export3: (a: number) => void;
+    readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_export4: (a: number) => void;
+    readonly __wbindgen_export5: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_export6: (a: number, b: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
-    readonly __wbindgen_export4: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_export7: (a: number) => void;
+    readonly __wbindgen_start: () => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

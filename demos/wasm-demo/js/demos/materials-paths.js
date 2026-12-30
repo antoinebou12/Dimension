@@ -53,8 +53,10 @@ export function mount(root, wasm) {
   function compute() {
     const { from, to } = beam();
     const name = what.value;
-    const bends = measuredIndex(name) ?? index.value;
-    index.input.disabled = measured.includes(name) || ["mirror", "gold", "paper"].includes(name);
+    const known = measuredIndex(name);
+    if (known) index.value = known;
+    const bends = index.value;
+    index.input.disabled = Boolean(known) || ["mirror", "gold", "paper"].includes(name);
     roughness.input.disabled = ["mirror", "paper"].includes(name);
     const result = new MaterialPaths(name, roughness.value, bends, Number(color.value), new Float64Array([...from, ...to]), COUNT, SHOWN);
     paths = read(result.lines());
@@ -181,7 +183,7 @@ export function mount(root, wasm) {
     view.dot([...from, 0], 10, colors[["bad", "good", "low"][Number(color.value)]]);
     view.dot([...to, 0], 5, colors.ink);
     view.flush();
-    letters(c, `${2 * high} mm`, ...on(wide + 0.7, 0), { align: "left", color: colors["ink-2"], size: 12, weight: 500 });
+    letters(c, `${2 * high} mm`, ...on(wide - 0.7, 0), { align: "right", color: colors["ink-2"], size: 12, weight: 500 });
   }
 
   const clamp = (v, low, most) => Math.max(low, Math.min(most, v));

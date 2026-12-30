@@ -47,6 +47,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/demos/gaussian-splatting/) |
 | Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/demos/compute-shaders/) |
 | Decals: pictures on any surface, projected or as clipped triangles | [`decals`](src/rendering/decals.rs) | [decals](https://antoinebou12.github.io/Dimension/demos/decals/) |
+| Ink lines from color, distance and normals (Sobel, Roberts cross) | [`edge_shader`](src/rendering/edge_shader.rs) | [edge-shader](https://antoinebou12.github.io/Dimension/demos/edge-shader/) |
 | A shader language: words, tree, and 128 pixels at a time | [`shader`](src/rendering/shader) | [shaders](https://antoinebou12.github.io/Dimension/demos/shaders/) |
 | Tiles, mirrors, twists and warped clouds in a shader | [`shader`](src/rendering/shader) | [shader-patterns](https://antoinebou12.github.io/Dimension/demos/shader-patterns/) |
 
@@ -76,6 +77,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Sampling, aliasing, quantization, digital filters | [`sampling`](src/sound/sampling.rs), [`filters`](src/sound/filters.rs) | [filters](https://antoinebou12.github.io/Dimension/demos/filters/) |
+| Wavelets of Haar and Daubechies, scalogram, and removing hiss | [`wavelet`](src/sound/wavelet.rs) | [sound-wavelet](https://antoinebou12.github.io/Dimension/demos/sound-wavelet/) |
 | White, pink, brown, blue and violet noise, and their spectrum | [`noise_colors`](src/sound/noise_colors.rs) | [noise-colors](https://antoinebou12.github.io/Dimension/demos/noise-colors/) |
 
 **Mechanics** (`mechanics`)
@@ -84,6 +86,9 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Forces in the bars of a truss | [`truss`](src/mechanics/truss.rs) | [truss](https://antoinebou12.github.io/Dimension/demos/truss/) |
 | Euler, leapfrog and Runge-Kutta | [`integrators`](src/mechanics/integrators.rs) | [integrators](https://antoinebou12.github.io/Dimension/demos/integrators/) |
+| Four contacts that hold a body like all of them, and patches of contacts that push the same way | [`manifolds`](src/mechanics/manifolds.rs) | [contact-reduction](https://antoinebou12.github.io/Dimension/demos/contact-reduction/), [contact-clustering](https://antoinebou12.github.io/Dimension/demos/contact-clustering/) |
+| Bodies that fall, stack and sleep in islands | [`pile`](src/mechanics/pile.rs), [`manifolds`](src/mechanics/manifolds.rs) | [islands](https://antoinebou12.github.io/Dimension/demos/islands/) |
+| Implicit steps for stiff equations: BDF1, trapezoid rule and BDF2 | [`bdf2`](src/mechanics/bdf2.rs) | [bdf2](https://antoinebou12.github.io/Dimension/demos/bdf2/) |
 | Friction: static, kinetic, with a direction, stick-slip, pucks that turn in place, and the heat they leave | [`friction`](src/mechanics/friction.rs), [`friction_heat`](src/mechanics/friction_heat.rs) | [friction](https://antoinebou12.github.io/Dimension/demos/friction/) |
 | Which time steps are stable | [`stability`](src/mechanics/stability.rs) | [stability](https://antoinebou12.github.io/Dimension/demos/stability/) |
 | Adhesion: tape that peels, a soft block, glue that slides | [`adhesion`](src/mechanics/adhesion.rs), [`sticky_block`](src/mechanics/sticky_block.rs) | [adhesion](https://antoinebou12.github.io/Dimension/demos/adhesion/) |
@@ -93,7 +98,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Contact of rough surfaces (Hertz, Greenwood and Williamson) | [`rough_contact`](src/mechanics/rough_contact.rs) | [rough-contact](https://antoinebou12.github.io/Dimension/demos/rough-contact/) |
 | Orbits, a flight to Mars, and three bodies | [`orbits`](src/mechanics/orbits.rs) | [orbits](https://antoinebou12.github.io/Dimension/demos/orbits/) |
 | Vertex block descent (VBD) | [`vbd`](src/mechanics/vbd.rs) | [vbd](https://antoinebou12.github.io/Dimension/demos/vbd/) |
-| Threads that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs) | [ogc](https://antoinebou12.github.io/Dimension/demos/ogc/) |
+| Threads and cloth that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs), [`ogc_3d`](src/mechanics/ogc_3d.rs) | [ogc](https://antoinebou12.github.io/Dimension/demos/ogc/) |
 | A pad on a film of oil, in 2D and in 3D (Reynolds, Stribeck) | [`lubrication`](src/mechanics/lubrication.rs) | [lubrication](https://antoinebou12.github.io/Dimension/demos/lubrication/) |
 | Balls on a floor with a map of its bounciness | [`restitution`](src/mechanics/restitution.rs) | [restitution](https://antoinebou12.github.io/Dimension/demos/restitution/) |
 | Wind that pushes a flag and tips over boxes | [`wind`](src/mechanics/wind.rs) | [wind](https://antoinebou12.github.io/Dimension/demos/wind/) |
@@ -119,15 +124,23 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Ropes and capsules that feel themselves | [`rope`](src/simulation/rope.rs), [`capsules`](src/simulation/capsules.rs) | [self-collision](https://antoinebou12.github.io/Dimension/demos/self-collision/) |
 | Rods that bend and twist (Cosserat) | [`rod`](src/simulation/rod.rs) | [rods](https://antoinebou12.github.io/Dimension/demos/rods/) |
 | Thin shells: sheets that resist bending | [`shell`](src/simulation/shell.rs) | [shells](https://antoinebou12.github.io/Dimension/demos/shells/) |
-| Metal that stays bent (von Mises), and a tube under a press | [`shell`](src/simulation/shell.rs) | [metal](https://antoinebou12.github.io/Dimension/demos/metal/) |
-| Skin on a skeleton: linear blending, dual quaternions, and soft flesh | [`skinning`](src/simulation/skinning.rs), [`flesh`](src/simulation/flesh.rs) | [skinning](https://antoinebou12.github.io/Dimension/demos/skinning/) |
+| Metal that stays bent (von Mises): a tube under a press, and balls that hit cans | [`shell`](src/simulation/shell.rs), [`impact`](src/simulation/impact.rs), [`rigid_body`](src/mechanics/rigid_body.rs) | [metal](https://antoinebou12.github.io/Dimension/demos/metal/) |
+| Things that break: glued pieces with a price for each crack, a testing machine and Mohr's circle | [`fracture`](src/mechanics/fracture.rs), [`pieces`](src/mechanics/fracture/pieces.rs), [`crash`](src/mechanics/fracture/crash.rs), [`testing`](src/mechanics/fracture/testing.rs) | [fracture](https://antoinebou12.github.io/Dimension/demos/fracture/) |
+| Skin on a skeleton: linear blending, and eight ways on the same arm | [`skinning`](src/simulation/skinning.rs), [`skinning/arm`](src/simulation/skinning/arm.rs) | [skinning](https://antoinebou12.github.io/Dimension/demos/skinning/) |
+| Skin that moves on circles, with and without a bulge | [`DualQuaternion`](src/simulation/skinning.rs) | [dual-quaternions](https://antoinebou12.github.io/Dimension/demos/dual-quaternions/) |
+| Skin with a center of rotation for each point | [`centers`](src/simulation/skinning/centers.rs) | [rotation-centers](https://antoinebou12.github.io/Dimension/demos/rotation-centers/) |
+| Skin that is smoothed and gets its details back, also prepared in advance | [`mush`](src/simulation/skinning/mush.rs) | [delta-mush](https://antoinebou12.github.io/Dimension/demos/delta-mush/) |
+| Skin with one rule for the twist and one for the bend, and a helper bone | [`twist`](src/simulation/skinning/twist.rs), [`rig`](src/simulation/skinning/rig.rs) | [twist-bend](https://antoinebou12.github.io/Dimension/demos/twist-bend/) |
+| Soft flesh between bone and skin | [`flesh`](src/simulation/flesh.rs) | [soft-skin](https://antoinebou12.github.io/Dimension/demos/soft-skin/) |
 | One beam with points, a grid, energies and constraints | [`methods`](src/simulation/methods.rs), [`points`](src/simulation/methods/points.rs), [`hybrid`](src/simulation/methods/hybrid.rs), [`energy`](src/simulation/methods/energy.rs), [`constraints`](src/simulation/methods/constraints.rs) | [simulation-methods](https://antoinebou12.github.io/Dimension/demos/simulation-methods/) |
+| Sand as a map of heights, with heaps, tracks and a rake | [`sand_map`](src/simulation/sand_map.rs) | [sand-height-map](https://antoinebou12.github.io/Dimension/demos/sand-height-map/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/demos/height-field/) |
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |
 | Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/demos/kernels/) |
 | FLIP: water from particles and a grid | [`flip`](src/simulation/flip.rs) | [flip](https://antoinebou12.github.io/Dimension/demos/flip/) |
 | Jelly, snow, sand, paste and water with the material point method (MPM) | [`mpm`](src/simulation/mpm.rs) | [mpm](https://antoinebou12.github.io/Dimension/demos/mpm/) |
+| The same in 3D, with hard balls that sink, float or bounce | [`mpm3`](src/simulation/mpm3.rs) | [mpm](https://antoinebou12.github.io/Dimension/demos/mpm/) |
 | Flow of thick liquids in layers, and balls that sink | [`viscosity`](src/simulation/viscosity.rs) | [viscosity](https://antoinebou12.github.io/Dimension/demos/viscosity/) |
 | Clothes sewn from flat pieces, with a constant matrix and conjugate gradients | [`garment`](src/simulation/garment.rs), [`pattern`](src/simulation/garment/pattern.rs), [`form`](src/simulation/garment/form.rs) | [sewn-clothes](https://antoinebou12.github.io/Dimension/demos/sewn-clothes/) |
 | Drops and thin tubes: lattice Boltzmann with surface tension | [`drops`](src/simulation/drops.rs) | [drops](https://antoinebou12.github.io/Dimension/demos/drops/) |

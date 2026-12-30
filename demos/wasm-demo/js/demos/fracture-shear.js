@@ -1,95 +1,82 @@
-// Interactive Mohr's circle mixed-mode tensile + sideways shear crack-angle visualizer.
+// Mohr's circle for a pull and a shear at the same time, and the direction in which a block cracks.
 
-import { View, colors } from "../view.js";
-import { caption, controls, digits, h, readouts, stage } from "../ui.js";
+import { View, colors, fade, mix } from "../view.js";
+import { caption, controls, digits, readouts, stage } from "../ui.js";
 
-export function mount(root, { fractureCriterionJson }) {
-  const grid = h("div", { class: "main-side" });
-  const left = h("div");
-  const right = h("div");
-  grid.append(left, right);
-  root.append(grid);
+/** Half of the width of the picture for the circle, in MPa, and the middle and half size of the block in the same unit. */
+const [WIDE, BLOCK, HALF] = [250, 158, 46];
 
-  const canvas = stage(left, "Mohr's circle and oriented crack plane under tension and sideways shear.", "wide");
-  const say = caption(right);
-  const stats = readouts(right, {
-    vm: "von Mises stress",
-    angle: "Crack angle",
-    s1: "Principal s1 / s2",
-    status: "State",
-  });
-  const bar = controls(right);
-  const sigma = bar.slider("Tension (sigma)", { min: -80, max: 120, value: 0, format: (v) => `${v} MPa` }, () => draw());
-  const tau = bar.slider("Sideways shear (tau)", { min: 0, max: 90, value: 55, format: (v) => `${v} MPa` }, () => draw());
-  const tough = bar.slider("Toughness limit", { min: 40, max: 140, value: 85, format: (v) => `${v} MPa` }, () => draw());
-  bar.button("Pure tension", () => { sigma.value = "95"; tau.value = "0"; draw(); });
-  bar.button("Pure sideways shear", () => { sigma.value = "0"; tau.value = "55"; draw(); });
+export function mount(root, { fractureCriterion }) {
+  const canvas = stage(root, "Mohr's circle on the left, and a block with its crack on the right", "wide");
+  const bar = controls(root);
+  const format = (v) => `${v} MPa`;
+  const sigma = bar.slider("Pull σ", { min: -80, max: 120, value: 40, format }, () => draw());
+  const tau = bar.slider("Shear τ", { min: 0, max: 90, value: 45, format }, () => draw());
+  const limit = bar.slider("Limit", { min: 40, max: 140, value: 85, format }, () => draw());
+  bar.button("Only pull", () => put(95, 0));
+  bar.button("Only shear", () => put(0, 60));
+  const numbers = readouts(root, { s1: "Strongest pull", s2: "Weakest pull", vm: "Stress of von Mises", angle: "Angle of the crack", status: "The block" });
+  const say = caption(root);
+  const view = new View(canvas, { flat: true, target: [10, 0, 0], fit: [WIDE, 112] });
 
-  const view = new View(canvas, { flat: true });
+  function put(pull, shear) {
+    [sigma.value, tau.value] = [pull, shear];
+    draw();
+  }
 
   function draw() {
     view.dirty = false;
-    const res = JSON.parse(fractureCriterionJson(sigma.value, tau.value, tough.value));
-    stats.set({
-      vm: `${digits(res.vm, 3)} MPa`,
-      angle: `${digits(res.angle, 3)} deg`,
-      s1: `${Math.round(res.s1)} / ${Math.round(res.s2)} MPa`,
-      status: res.breaks ? "FRACTURES" : "Intact",
+    const [s1, s2, vm, radius, angle, breaks] = fractureCriterion(sigma.value, tau.value, limit.value);
+    const tilt = Math.abs(angle);
+    numbers.set({
+      s1: `${digits(s1)} MPa`,
+      s2: `${digits(s2)} MPa`,
+      vm: `${digits(vm)} MPa`,
+      angle: `${digits(tilt)}°`,
+      status: breaks ? "breaks" : "holds",
     });
-    say(res.breaks
-      ? `von Mises (${res.vm.toFixed(1)} MPa) exceeds toughness (${tough.value} MPa). Crack opens along ${res.angle.toFixed(1)} deg.`
-      : "Below fracture limit. Increase tension or sideways shear until the circle crosses the failure threshold.");
+    say(breaks
+      ? `The block breaks: ${digits(vm)} MPa are above the limit of ${limit.value} MPa. The crack runs at a right angle to the strongest pull.`
+      : `The block holds: ${digits(vm)} MPa are below the limit of ${limit.value} MPa. The dashed line shows where it would crack.`);
+    const line = breaks ? colors.s2 : colors.s1;
 
-    const c = view.context;
-    const w = view.width, ht = view.height;
     view.clear();
+    // The circle, with σ to the right and τ upwards. Its middle is at half of the pull.
+    const left = -105;
+    const at = (x, y) => [left + 0.8 * x, 0.8 * y, 0];
+    view.arrow(at(-125, 0), [0.8 * 270, 0, 0], colors.muted, 1.5, -5);
+    view.arrow(at(0, -115), [0, 0.8 * 235, 0], colors.muted, 1.5, -5);
+    view.text(at(145, 0), "σ", { dx: 2, dy: 18, color: colors["ink-2"] });
+    view.text(at(0, 120), "τ", { dx: 10, dy: 10, color: colors["ink-2"] });
+    const ring = Array.from({ length: 73 }, (_, i) => {
+      const a = (i * Math.PI) / 36;
+      return at(sigma.value / 2 + radius * Math.cos(a), radius * Math.sin(a));
+    });
+    view.polygon(ring, { fill: fade(line, 0.12), stroke: line, width: 2.5 });
+    view.line(at(sigma.value / 2, 0), at(sigma.value, tau.value), line, 1.5, { lift: 1 });
+    view.dot(at(s1, 0), 5, line, { lift: 2 });
+    view.text(at(s1, 0), "σ₁", { dx: 7, dy: -8 });
+    view.dot(at(sigma.value, tau.value), 6, colors.s3, { lift: 2 });
+    view.text(at(sigma.value, tau.value), "σ, τ", { dx: 8, dy: -8 });
 
-    // Left half: Mohr's circle.
-    const cx = w * 0.30, cy = ht * 0.52;
-    const scale = Math.min(w * 0.22, ht * 0.36) / 140;
-    c.strokeStyle = colors.line;
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(w * 0.04, cy); c.lineTo(w * 0.56, cy);
-    c.moveTo(cx, ht * 0.08); c.lineTo(cx, ht * 0.92);
-    c.stroke();
-
-    const avg = 0.5 * sigma.value;
-    c.beginPath();
-    c.arc(cx + avg * scale, cy, Math.max(4, res.r * scale), 0, Math.PI * 2);
-    c.strokeStyle = res.breaks ? "#ef4444" : "#2563eb";
-    c.lineWidth = 2.4;
-    c.stroke();
-
-    // Stress point (sigma, tau).
-    c.beginPath();
-    c.arc(cx + sigma.value * scale, cy - tau.value * scale, 5.5, 0, Math.PI * 2);
-    c.fillStyle = "#f97316";
-    c.fill();
-
-    // Right half: block with crack plane line.
-    const bx = w * 0.77, by = ht * 0.52;
-    const bs = Math.min(w, ht) * 0.26;
-    c.fillStyle = res.breaks ? "rgba(239, 68, 68, 0.14)" : "rgba(37, 99, 235, 0.14)";
-    c.strokeStyle = colors.ink;
-    c.lineWidth = 2;
-    c.fillRect(bx - bs, by - bs, bs * 2, bs * 2);
-    c.strokeRect(bx - bs, by - bs, bs * 2, bs * 2);
-
-    const rad = (res.angle * Math.PI) / 180;
-    c.strokeStyle = res.breaks ? "#ef4444" : "#0d9488";
-    c.lineWidth = 3;
-    c.beginPath();
-    c.moveTo(bx - Math.cos(rad) * bs * 1.12, by + Math.sin(rad) * bs * 1.12);
-    c.lineTo(bx + Math.cos(rad) * bs * 1.12, by - Math.sin(rad) * bs * 1.12);
-    c.stroke();
-
-    c.fillStyle = colors.ink;
-    c.font = "600 11px system-ui, sans-serif";
-    c.fillText("Mohr's circle (sigma vs tau)", w * 0.08, 18);
-    c.fillText(`Crack plane (${res.angle.toFixed(0)} deg)`, bx - bs * 0.85, 18);
+    // The block, with the pull at its sides and the shear along them.
+    const corner = (x, y) => [BLOCK + x * HALF, y * HALF, 0];
+    view.polygon([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], { fill: mix(colors.shape, colors.stage, 0.25), stroke: colors.muted, width: 1.5, lift: -3 });
+    const pull = 0.32 * sigma.value;
+    const shear = 0.4 * tau.value;
+    for (const side of [-1, 1]) {
+      if (Math.abs(pull) > 1) view.arrow(corner(side * (pull > 0 ? 1.08 : 1.12) - (pull < 0 ? (side * pull) / HALF : 0), 0), [side * pull, 0, 0], colors.s3, 3);
+      if (shear > 1) {
+        view.arrow([BLOCK + side * (HALF - 7), (-side * shear) / 2, 0], [0, side * shear, 0], colors.s3, 3);
+        view.arrow([BLOCK - (side * shear) / 2, side * (HALF - 7), 0], [side * shear, 0, 0], colors.s3, 3);
+      }
+    }
+    const [x, y] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+    const long = 1 / Math.max(Math.abs(x), Math.abs(y));
+    view.line(corner(-long * x, -long * y), corner(long * x, long * y), breaks ? colors.ink : colors["ink-2"], breaks ? 4 : 2, { lift: 3, dash: breaks ? undefined : [6, 5] });
+    view.flush();
   }
 
   draw();
-  return { redraw: draw, frame() { if (view.dirty) draw(); } };
+  return { redraw: draw, frame: () => view.dirty && draw() };
 }

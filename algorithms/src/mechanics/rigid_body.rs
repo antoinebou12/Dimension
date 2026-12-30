@@ -292,7 +292,7 @@ impl RigidBody {
 
     /// The speed that a push of 1 N·s along `direction` gives to the point where it acts.
     #[inline]
-    fn give(&self, place: [f64; 3], direction: [f64; 3]) -> f64 {
+    pub(super) fn give(&self, place: [f64; 3], direction: [f64; 3]) -> f64 {
         if self.mass <= 0.0 {
             return 0.0;
         }

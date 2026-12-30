@@ -7,9 +7,10 @@
   <!-- The algorithm pages were in the folder learn/ until December 2026. The build puts a copy of
        this file at each old address. What follows after a # or ? in the address stays as it is. -->
   <script>
-    if (window.location.pathname.includes('/learn/')) {
-      window.location.pathname = window.location.pathname.replace('/learn/', '/demos/');
-    }
+    const old = window.location.pathname;
+    // Wind and suction cups were one page before they became two.
+    const now = old.replace('/learn/', '/demos/').replace(/\/demos\/wind-suction(?=\/|$)/, '/demos/wind');
+    if (now !== old) window.location.pathname = now;
   </script>
 </head>
 <body>

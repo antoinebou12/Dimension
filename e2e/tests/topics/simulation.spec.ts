@@ -24,13 +24,20 @@ demos({
   shells: 'shells',
   'shells-hinge': 'shells',
   'shells-strip': 'shells',
+  'metal-cans': 'metal',
+  'metal-finger': 'metal',
   metal: 'metal',
   'metal-curve': 'metal',
   skinning: 'skinning',
   'skinning-point': 'skinning',
-  'skinning-flesh': 'skinning',
   'skinning-methods': 'skinning',
-  'skinning-skeleton': 'skinning',
+  'skinning-section': 'skinning',
+  'dual-quaternions': 'dual-quaternions',
+  'rotation-centers': 'rotation-centers',
+  'delta-mush': 'delta-mush',
+  'twist-bend': 'twist-bend',
+  'twist-bend-helper': 'twist-bend',
+  'soft-skin': 'soft-skin',
   methods: 'simulation-methods',
   'methods-energy': 'simulation-methods',
   'methods-meet': 'simulation-methods',
@@ -329,6 +336,37 @@ test('shells-strip: a fold makes the strip many times stiffer', async ({ page })
   expect(await value(read('folded'))).toBeLessThan((await value(read('flat'))) / 3);
 });
 
+test('metal-cans: a can keeps its dent, and hard rubber springs back', async ({ page }) => {
+  test.setTimeout(240_000);
+  const { demo, read } = await openDemo(page, 'metal', 'metal-cans');
+  const shoot = async (end: string) => {
+    await demo.getByRole('button', { name: 'Shoot at the next can' }).click();
+    await expect(demo).toContainText(end, { timeout: 100_000 });
+    const [before, after] = ((await read('ball').textContent()) ?? '').split('→').map(number);
+    const [deepest, left] = ((await read('dent').textContent()) ?? '').split('→').map(number);
+    const [plastic, elastic, motion] = await Promise.all(['plastic', 'elastic', 'motion'].map((name) => value(read(name))));
+    expect(after + plastic + elastic + motion).toBeLessThan(1.02 * before);
+    return { deepest, left, plastic };
+  };
+  const metal = await shoot('The dent stays');
+  expect(metal.left).toBeGreaterThan(8);
+  expect(metal.plastic).toBeGreaterThan(0.1);
+  await demo.getByRole('button', { name: 'Hard rubber' }).click();
+  const rubber = await shoot('as good as new');
+  expect(rubber.deepest).toBeGreaterThan(8);
+  expect(rubber.left).toBeLessThan(0.5 * rubber.deepest);
+  expect(rubber.plastic).toBe(0);
+});
+
+test('metal-finger: the dent stays, unless the metal can not flow', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'metal', 'metal-finger');
+  await expect(demo).toContainText('the dent stays', { timeout: 40_000 });
+  expect(await value(read('left'))).toBeGreaterThan(2);
+  await demo.getByLabel('The metal can flow').uncheck();
+  await expect(demo).toContainText('the wall is round again', { timeout: 40_000 });
+  await expect.poll(() => value(read('left')), { timeout: 20_000 }).toBeLessThan(1);
+});
+
 test('metal: a crushed tube stays short, and a rubber tube does not', async ({ page }) => {
   test.slow();
   const { demo, read } = await openDemo(page, 'metal');
@@ -367,31 +405,93 @@ test('skinning-point: the mean of movements keeps the distance to the bone', asy
   }
 });
 
-test('skinning-flesh: the flesh swings and keeps its volume', async ({ page }) => {
-  const { read } = await openDemo(page, 'skinning', 'skinning-flesh');
+test('soft-skin: the flesh swings and keeps its volume', async ({ page }) => {
+  const { read } = await openDemo(page, 'soft-skin');
   await expect.poll(() => value(read('far')), { timeout: 20_000 }).toBeGreaterThan(5);
   expect(Math.abs((await value(read('volume'))) - 100)).toBeLessThan(5);
 });
 
-test('skinning-methods: SBS preserves twist and bulge-free DQS reduces outer elbow bulge', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'skinning', 'skinning-methods');
-  await set(demo.getByLabel('Elbow bend'), '0');
-  await set(demo.getByLabel('Forearm twist'), '180');
-  await expect(read('sbs')).toContainText('100%');
-  expect(number(await read('lbs').textContent())).toBeLessThan(10);
+/** The numbers of a bar chart, from top to bottom. */
+const bars = async (demo: Locator) => (await demo.locator('.bar-value').allTextContents()).map(number);
 
-  await set(demo.getByLabel('Elbow bend'), '110');
-  await set(demo.getByLabel('Forearm twist'), '0');
-  const dqsBulge = number(await read('dqs').textContent());
-  const bfBulge = number(await read('bf').textContent());
-  expect(bfBulge).toBeLessThanOrEqual(dqsBulge);
+test('skinning-methods: a twist makes linear blending thin, and a bend makes quaternions thick', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo } = await openDemo(page, 'skinning', 'skinning-methods');
+  await demo.getByRole('button', { name: 'Candy paper' }).click();
+  await expect.poll(async () => (await bars(demo))[0], { timeout: 20_000 }).toBeLessThan(60);
+  const twisted = await bars(demo);
+  expect(twisted).toHaveLength(8);
+  // Spherical blend, dual quaternions, twist and bend, bulge-free, and centers of rotation stay round.
+  for (const i of [1, 2, 3, 4, 6]) expect(twisted[i]).toBeGreaterThan(90);
+  await demo.getByRole('button', { name: 'Sharp elbow' }).click();
+  await expect.poll(async () => (await bars(demo))[0], { timeout: 20_000 }).toBeGreaterThan(65);
+  await page.waitForTimeout(3000);
+  const bent = await bars(demo);
+  expect(bent[2]).toBeGreaterThan(bent[0] + 5);
+  expect(bent[4]).toBeLessThan(bent[2]);
 });
 
-test('skinning-skeleton: twist driver bone cuts elbow twist jump in half', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'skinning', 'skinning-skeleton');
-  await expect(read('twistStep')).toContainText('60.0 deg');
-  await set(demo.getByLabel('Twist driver share'), '0');
-  await expect(read('twistStep')).toContainText('120.0 deg');
+test('skinning-section: the ring of linear blending shrinks with the cosine of half of the twist', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'skinning', 'skinning-section');
+  await set(demo.getByLabel('Twist the forearm'), '120');
+  // cos(60°) is one half.
+  expect(Math.abs((await value(read('ring'))) - 50)).toBeLessThanOrEqual(1);
+  await demo.getByLabel('Method').selectOption({ label: 'Dual quaternions' });
+  expect(await value(read('ring'))).toBeGreaterThan(99);
+  expect(Math.abs((await value(read('outside'))) - 100)).toBeLessThanOrEqual(1);
+});
+
+test('dual-quaternions: half of both bones turns the ring by half of the twist', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'dual-quaternions');
+  await set(demo.getByLabel('Bend the elbow'), '0');
+  await set(demo.getByLabel('Twist the forearm'), '120');
+  await expect(read('angle')).toHaveText('60°');
+  // The mean of two unit quaternions with 60° between them has the length cos(30°).
+  await expect(read('length')).toHaveText('0.866');
+  const round = await value(read('volume'));
+  await demo.getByRole('button', { name: 'Mean of places' }).click();
+  expect(await value(read('volume'))).toBeLessThan(round - 15);
+});
+
+test('rotation-centers: the center goes along the arm with its point', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'rotation-centers');
+  const place = demo.getByRole('slider', { name: 'Look at the skin' });
+  await set(place, '0');
+  const middle = await value(read('shift'));
+  await set(place, '4');
+  expect(await value(read('shift'))).toBeGreaterThan(middle + 8);
+  await demo.getByRole('button', { name: 'The joint for all points' }).click();
+  expect(await value(read('shift'))).toBe(0);
+});
+
+test('delta-mush: the direct version gives nearly the same skin', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'delta-mush');
+  await set(demo.getByRole('slider', { name: 'Step' }), '3');
+  await expect(demo.getByText('The ribs are back.')).toBeVisible();
+  expect(await value(read('apart'))).toBeLessThan(12);
+  await set(demo.getByLabel('Bend the elbow'), '0');
+  await set(demo.getByLabel('Twist the forearm'), '0');
+  // Without a pose, both give the skin at rest.
+  await expect(read('apart')).toHaveText('0.0 mm');
+});
+
+test('twist-bend: the two parts of the turn are the two sliders', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'twist-bend', 'twist-bend');
+  await set(demo.getByRole('slider', { name: 'Part' }), '2');
+  await expect(read('twist')).toHaveText('140°', { timeout: 20_000 });
+  await expect(read('bend')).toHaveText('110°', { timeout: 20_000 });
+  expect(await value(read('linear'))).toBeLessThan((await value(read('both'))) - 10);
+});
+
+test('twist-bend-helper: a helper bone takes a part of the twist', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'twist-bend', 'twist-bend-helper');
+  const share = demo.getByRole('slider', { name: 'The helper bone takes' });
+  await set(share, '0');
+  const thin = await value(read('thin'));
+  await set(share, '50');
+  expect(await value(read('thin'))).toBeGreaterThan(thin + 15);
 });
 
 test('methods: only the two methods with the force of now explode', async ({ page }) => {

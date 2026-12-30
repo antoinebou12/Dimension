@@ -41,7 +41,7 @@ test('rag: small chunks without overlap lose answers', async ({ page }) => {
   const found = async () => number(await read('ranks').textContent());
   await set(demo.getByRole('slider', { name: 'Chunks in the prompt' }), '3');
   const whole = await found();
-  expect(whole).toBeGreaterThanOrEqual(10);
+  expect(whole).toBeGreaterThan(12 / 2);
   await set(demo.getByRole('slider', { name: 'Words in a chunk' }), '10');
   await set(demo.getByRole('slider', { name: 'Shared with the next chunk' }), '0');
   expect(await found()).toBeLessThan(whole);

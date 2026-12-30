@@ -17,6 +17,8 @@ export function duration(seconds) {
   return `${digits(seconds / (size || 1e-6), 2)} ${unit}`;
 }
 
+const flow = (leak) => (leak > 1e-5 ? `${digits(1000 * leak, 2)} l/s` : `${digits(leak * 6e7, 2)} cm³/min`);
+
 export class HeldCup {
   constructor(root, { SuctionLab }, { force, angle, plate, radius = 4 }) {
     this.Lab = SuctionLab;
@@ -87,7 +89,7 @@ export class HeldCup {
       inside: `${digits(inside / 1000, 2)} kPa of 101 kPa`,
       suction: `${digits(suction, 2)} N of ${digits(best, 2)} N`,
       limit: off ? "–" : `${digits(this.limit, 2)} N`,
-      leak: off ? "–" : `${digits(leak * 6e7, 2)} cm³/min`,
+      leak: off ? "–" : flow(leak),
       time: duration(time),
       rest: off || hold === "opens" ? "–" : duration(this.left),
     });

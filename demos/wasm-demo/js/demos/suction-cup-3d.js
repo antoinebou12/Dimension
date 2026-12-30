@@ -12,12 +12,12 @@ import { HeldCup, duration } from "../suction.js";
 import { sides } from "../sides.js";
 
 const SECTORS = 48;
-const RINGS = 8;
+const RINGS = 10;
 /** Lengths of the picture in cm: an arrow for 1 N of the pull, and one for the full pressure of the air. */
 const [NEWTON, OUTSIDE] = [0.0062, 1.7];
 const FULL = 101325;
-/** The rim lifts by less than a millimeter, so the picture shows it larger. */
-const LARGER = 5;
+/** The dome is less than a centimeter high and the rim lifts even less, so the picture shows both larger. */
+const [TALLER, LARGER] = [2.5, 5];
 const DOTS = 170;
 const UPRIGHT = [Math.SQRT1_2, -Math.SQRT1_2, 0, 0];
 
@@ -27,7 +27,7 @@ export function mount(root, wasm) {
   legend(left, [["s2", "Push of the air, and the pull"], ["seq-1", "The rim presses hard"], ["bad", "The rim has lifted"], ["s1", "Air below the cup"]]);
   const cup = new HeldCup(right, wasm, { force: 190, angle: 50, plate: "1" });
   const chart = stage(right, "The strongest pull that the cup can take, over time", "low");
-  const view = new View(canvas, { target: [0.5, 1.5, 0], fit: [7.2, 4.3], yaw: 0.45, pitch: 0.42 });
+  const view = new View(canvas, { target: [0.4, 1.9, 0], fit: [6.3, 3.7], yaw: 0.45, pitch: 0.3 });
   const plot = new View(chart, { flat: true });
   const solids = new Solids(view);
   const plate = boxShape([8.5, 0.35, 6]);
@@ -50,7 +50,7 @@ export function mount(root, wasm) {
     view.clear();
     const off = cup.hold === "off";
     const radius = cup.radius.value;
-    const dome = 100 * cup.dome;
+    const dome = 100 * TALLER * cup.dome;
     const [ax, ay] = away();
     const rim = groups(cup.lab.rim(SECTORS), 2);
     const lift = (j) => Math.min(1.2, 100 * LARGER * rim[j % SECTORS][1]);
@@ -62,7 +62,7 @@ export function mount(root, wasm) {
       s * (radius + out) * Math.sin(turn(j)),
     ];
     const top = [ax, ay + dome + 0.12, 0];
-    const hand = [ax, ay + Math.max(cup.handle.value, dome + 0.6), 0];
+    const hand = [ax, ay + dome + Math.max(cup.handle.value - 100 * cup.dome, 0.6), 0];
 
     const steel = mix(colors.shape, colors.muted, 0.35);
     const long = (hand[1] - top[1]) / 2;
@@ -73,12 +73,12 @@ export function mount(root, wasm) {
     ], { shadows: true });
     // A soft shadow of the cup on the plate.
     const ring = (r, height = 0) => Array.from({ length: SECTORS }, (_, j) => [ax + r * Math.cos(turn(j)), height, r * Math.sin(turn(j))]);
-    view.polygon(ring(radius * 1.05).map(([x, y, z]) => [x - 0.4 * ay - 0.12, y, z - 0.5 * ay - 0.15]), { fill: `rgba(0, 0, 0, ${0.16 / (1 + 0.5 * ay)})`, lift: -900 });
+    view.polygon(ring(radius * 1.2).map(([x, y, z]) => [x - 0.4 * ay - 0.12, y, z - 0.5 * ay - 0.15]), { fill: `rgba(0, 0, 0, ${0.16 / (1 + 0.5 * ay)})`, lift: -900 });
 
     // The rim on the plate: the color is the push, and where it has lifted, the plate is red.
     const most = (cup.best / (2 * Math.PI * (radius / 100))) * 1.3;
     if (!off) {
-      const [inner, outer] = [ring(radius * 0.9, 0.01), ring(radius * 1.03, 0.01)];
+      const [inner, outer] = [ring(radius * 0.97, 0.01), ring(radius * 1.17, 0.01)];
       for (let j = 0; j < SECTORS; j++) {
         const k = (j + 1) % SECTORS;
         const [push, up] = rim[j];
@@ -98,17 +98,17 @@ export function mount(root, wasm) {
     }
 
     // Rubber that one can look through, with light on it.
-    const rubber = mix(colors.s3, colors.shape, 0.25);
+    const rubber = mix(colors.s3, colors.shape, 0.1);
     for (let i = 0; i < RINGS; i++) {
       for (let j = 0; j < SECTORS; j++) {
         const [s, t] = [i / RINGS, (i + 1) / RINGS];
         const corners = i === 0 ? [skin(0, j), skin(t, j + 1), skin(t, j)] : [skin(s, j), skin(s, j + 1), skin(t, j + 1), skin(t, j)];
         const normal = normalize(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])));
         const color = view.shade(rubber, normal);
-        view.polygon(corners, { fill: fade(color, 0.42), stroke: fade(mix(color, colors.ink, 0.2), 0.18), width: 0.5 });
+        view.polygon(corners, { fill: fade(color, 0.56), stroke: fade(color, 0.3), width: 0.5 });
       }
     }
-    view.path(Array.from({ length: SECTORS + 1 }, (_, j) => skin(1, j, 0.05)), mix(rubber, colors.ink, 0.35), 3);
+    view.path(Array.from({ length: SECTORS + 1 }, (_, j) => skin(1, j, 0.05)), mix(rubber, colors.ink, 0.3), 5);
 
     // The air outside pushes harder than the one inside. The arrows show the difference.
     const difference = (OUTSIDE * (FULL - cup.inside)) / FULL;
@@ -118,7 +118,7 @@ export function mount(root, wasm) {
           const j = (SECTORS / count) * (n + 0.5);
           const foot = skin(s, Math.floor(j), 0.08);
           // The slope of the dome gives the direction.
-          const slope = (2 * dome * s) / radius;
+          const slope = (2 * dome * s) / radius; // of the picture, so that each arrow stands on it
           const normal = normalize([slope * Math.cos(turn(Math.floor(j))), 1, slope * Math.sin(turn(Math.floor(j)))]);
           view.arrow(foot.map((v, k) => v + difference * normal[k]), normal.map((v) => -difference * v), colors.s2, 2, 2);
         }

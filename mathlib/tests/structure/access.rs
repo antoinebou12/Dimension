@@ -15,7 +15,6 @@ fn a_walk_along_memory_fetches_each_line_once() {
         walk(n, n, Storage::Column, order).for_each(|[_, _, position]| {
             cache.read(position);
         });
-        assert_eq!(cache.hits() + cache.misses(), n * n);
         cache.misses()
     };
     assert_eq!(misses(Walk::ByColumn), n * n / 8);

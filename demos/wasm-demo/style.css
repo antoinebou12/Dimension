@@ -44,6 +44,7 @@ p code { overflow-wrap: anywhere; }
 dfn { font-style: normal; font-weight: 600; color: var(--text); }
 .section p b { color: var(--text); }
 .section h3 { font-size: 0.98rem; font-weight: 600; margin: 0 0 0.35rem; }
+.section .methods + h3 { margin-top: 1rem; }
 .section > :last-child { margin-bottom: 0; }
 
 /* A demo: what you look at, then what you can change. */

@@ -281,10 +281,8 @@ pub fn decal_section(
     gone: f64,
     count: usize,
 ) -> Vec<f64> {
-    let corners: Vec<Vec3> = ground
-        .chunks_exact(2)
-        .map(|p| vec3(p[0], p[1], 0.0))
-        .collect();
+    let (corners, _) = ground.as_chunks();
+    let corners: Vec<Vec3> = corners.iter().map(|&[x, y]| vec3(x, y, 0.0)).collect();
     let (Some(line), [width, depth, ..]) = (Ground::new(&corners), size) else {
         return Vec::new();
     };

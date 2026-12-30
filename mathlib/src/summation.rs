@@ -6,7 +6,6 @@
 //! | Method | Extra work | Error grows with |
 //! |---|---|---|
 //! | [`naive_sum`] | none | the count n |
-//! | [`pairwise_sum`] | almost none | log n |
 //! | [`kahan_sum`] | four additions instead of one | nothing, up to about 1/ε numbers |
 //!
 //! Reference: N. J. Higham, "The Accuracy of Floating Point Summation", SIAM Journal on Scientific
@@ -18,16 +17,6 @@ use std::ops::{Add, Sub};
 #[must_use]
 pub fn naive_sum<T: Copy + Default + Add<Output = T>>(values: &[T]) -> T {
     values.iter().fold(T::default(), |sum, &x| sum + x)
-}
-
-/// Adds the two halves on their own, and each of them in the same way.
-#[must_use]
-pub fn pairwise_sum<T: Copy + Default + Add<Output = T>>(values: &[T]) -> T {
-    if values.len() <= 64 {
-        return naive_sum(values);
-    }
-    let (left, right) = values.split_at(values.len() / 2);
-    pairwise_sum(left) + pairwise_sum(right)
 }
 
 /// Kahan summation of a whole slice, see [`KahanSum`].

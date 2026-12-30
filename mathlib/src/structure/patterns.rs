@@ -1,28 +1,9 @@
 //! Sparse matrices of typical problems, as triplets.
 //!
-//! - [`rod`]: heat in a rod (three diagonals).
 //! - [`plate`]: heat in a plate, the five-point Laplace operator (five diagonals).
 //! - [`scattered`]: a given number of entries per row at random places.
 
 use super::types::Triplet;
-
-/// Matrix of a rod of `n` cells whose ends are held at a fixed temperature: 2 on the diagonal and
-/// -1 for each neighbor. Row `i` says: twice the temperature of cell `i` is the sum of the two
-/// temperatures next to it, plus the heat that is put in.
-#[must_use]
-pub fn rod(n: usize) -> Vec<Triplet<f64>> {
-    let mut out = Vec::with_capacity(3 * n);
-    for i in 0..n {
-        if i > 0 {
-            out.push(entry(-1.0, i, i - 1));
-        }
-        out.push(entry(2.0, i, i));
-        if i + 1 < n {
-            out.push(entry(-1.0, i, i + 1));
-        }
-    }
-    out
-}
 
 /// Matrix of a plate of `width` × `height` cells whose border is held at a fixed temperature: 4 on
 /// the diagonal and -1 for each neighbor inside of the plate.

@@ -9,7 +9,7 @@ use algorithms::networks::packets::{
     PROTOCOL_UDP, Packet, TcpHeader, Transport, UdpHeader,
 };
 use algorithms::networks::routing::{Prefix, RoutingTable, format_address, parse_address};
-use algorithms::networks::tcp::{self, Cause, Fate, Flow, Link, SECOND, Simulation};
+use algorithms::networks::tcp::{self, Cause, Fate, Flow, Link, Phase, SECOND, Simulation};
 use algorithms::networks::torrent::{PiecePolicy, TorrentSwarm};
 use algorithms::networks::udp::{self, NatKind, UdpLink};
 use std::fmt::Write as _;
@@ -416,9 +416,9 @@ impl TcpSimulation {
         flights.flat_map(numbers).collect()
     }
 
-    /// Six numbers for each change of a sender: time, sender, cause (0 progress, 1 same answer
+    /// Seven numbers for each change of a sender: time, sender, cause (0 progress, 1 same answer
     /// again, 2 fast retransmit, 3 timeout), oldest segment without an answer, next new segment,
-    /// and window.
+    /// window, and phase (0 slow start, 1 congestion avoidance, 2 fast recovery).
     pub fn states(&self) -> Vec<f64> {
         let states = self.simulation.record.states.iter();
         let numbers = |s: &tcp::State| {
@@ -434,6 +434,11 @@ impl TcpSimulation {
                 s.oldest as f64,
                 s.next as f64,
                 s.window,
+                match s.phase {
+                    Phase::SlowStart => 0.0,
+                    Phase::CongestionAvoidance => 1.0,
+                    Phase::FastRecovery => 2.0,
+                },
             ]
         };
         states.flat_map(numbers).collect()

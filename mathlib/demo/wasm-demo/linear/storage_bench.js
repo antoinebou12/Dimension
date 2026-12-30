@@ -158,7 +158,7 @@ function timing(host) {
   const plot = chart(host, {
     label: "Time per number over the size of the matrix, for both loops",
     id: "storage-time",
-    x: { label: "size of the matrix", log: true, format: memory, ticks: [4096, 65536, 1048576, 33554432] },
+    x: { label: "size of the matrix", log: true, format: memory, ticks: [4096, 65536, 1048576, 16777216] },
     y: { label: "ns per number", format: (v) => `${digits(v)} ns` , space: 50 },
   });
   const note = el("p", { class: "lab-note", id: "storage-result", "aria-live": "polite" });
@@ -167,11 +167,13 @@ function timing(host) {
   host.append(note, el("p", { class: "lab-note quiet" },
     "Median of up to 15 rounds, after a warm-up. The thin bars show the middle half of the rounds. Other programs on your computer disturb the measurement."));
 
-  const bench = new Bench();
+  const bench = new Bench(plot.wrap);
   async function run() {
     again.disabled = true;
     const lines = [{ name: "down the columns", color: 1, points: [], dots: true }, { name: "along the rows", color: 2, points: [], dots: true }];
     const jobs = TIMED.flatMap((n) => [["matrixSum", n, false], ["matrixSum", n, true]]);
+    plot.update(lines, { wait: "Measuring …" });
+    note.textContent = "Measuring …";
     try {
       await bench.measure(jobs, (index, result) => {
         const each = 1e6 / result.operations;
@@ -181,14 +183,14 @@ function timing(host) {
       });
       const [down, along] = lines.map((l) => l.points.at(-1)[1]);
       const [smallDown, smallAlong] = lines.map((l) => l.points[1][1]);
-      note.textContent = `For ${TIMED.at(-1)} × ${TIMED.at(-1)} numbers, the loop along the rows takes ${digits(along / down, 2)} times as long. ` +
-        `For ${TIMED[1]} × ${TIMED[1]} numbers it is ${digits(smallAlong / smallDown, 2)} times: the whole matrix fits into the cache.`;
+      note.textContent = `For ${TIMED.at(-1)} × ${TIMED.at(-1)} numbers, the loop along the rows takes ${(along / down).toFixed(1)} times as long. ` +
+        `For ${TIMED[1]} × ${TIMED[1]} numbers it is ${(smallAlong / smallDown).toFixed(1)} times: the whole matrix fits into the cache.`;
     } catch (error) {
       note.textContent = `Could not measure: ${error.message}`;
     }
     again.disabled = false;
   }
-  whenSeen(plot.wrap, run);
+  whenSeen(host.closest("section"), run);
 }
 
 try {

@@ -135,7 +135,7 @@ impl MaterialStudio {
             film: Film::new(width, height, u64::from(seed)),
             size,
             // Each thread starts at another place, so the first picture appears sooner.
-            next: (seed as usize).wrapping_mul(size / 4) % size,
+            next: ((f64::from(seed) * 0.618_034).fract() * size as f64) as usize,
         })
     }
 
@@ -198,6 +198,11 @@ impl MaterialPicture {
         }
         let part = self.parts.get_mut(thread as usize);
         *part.ok_or_else(|| format!("no thread {thread}"))? = collected;
+        Ok(())
+    }
+
+    /// Adds up what all threads have collected. Call this after the last [`Self::update`].
+    pub fn combine(&mut self) {
         self.film = Film::new(self.width, self.height, 0);
         for part in &self.parts {
             for (index, &[r, g, b, squares, paths]) in part.as_chunks().0.iter().enumerate() {
@@ -209,7 +214,6 @@ impl MaterialPicture {
                 self.film.add(index, more);
             }
         }
-        Ok(())
     }
 
     /// Red, green and blue of each pixel, row by row from the top.

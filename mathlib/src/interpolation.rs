@@ -122,12 +122,6 @@ impl Spline {
         (self.y[i + 1] - self.y[i]) / h + bends * h / 6.0
     }
 
-    /// Second derivative at each point.
-    #[must_use]
-    pub fn bends(&self) -> &[f64] {
-        &self.bend
-    }
-
     /// Area under the curve from the first to the last point.
     #[must_use]
     pub fn integral(&self) -> f64 {
@@ -204,27 +198,9 @@ impl Polynomial {
 ///
 /// It takes time proportional to the number of rows, where a full matrix needs the cube of it.
 /// There is no pivoting, so each `middle` should be at least as large as its two neighbors
-/// together, as in splines and heat problems.
-///
-/// # Panics
-///
-/// Panics if the slices differ in length.
-///
-/// # Examples
-///
-/// ```
-/// use mathlib::interpolation::solve_tridiagonal;
-///
-/// let mut x = [1.0, 0.0, 1.0];
-/// solve_tridiagonal(&[-1.0; 3], &[2.0; 3], &[-1.0; 3], &mut x);
-/// assert!(x.iter().all(|x| (x - 1.0).abs() < 1e-15));
-/// ```
-pub fn solve_tridiagonal(below: &[f64], middle: &[f64], above: &[f64], right: &mut [f64]) {
+/// together, as in splines.
+fn solve_tridiagonal(below: &[f64], middle: &[f64], above: &[f64], right: &mut [f64]) {
     let n = right.len();
-    assert!(
-        below.len() == n && middle.len() == n && above.len() == n,
-        "all diagonals need one entry per row"
-    );
     if n == 0 {
         return;
     }

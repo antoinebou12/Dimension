@@ -2,10 +2,8 @@
 
 use algorithms::sound::filters::{Biquad, finite_filter, finite_gain, windowed_sinc};
 use algorithms::sound::sampling::{alias, quantize, signal_to_noise, sine};
-use algorithms::sound::wavelet::{demo_signal, haar_denoise, morlet_scalogram, snr_db};
 use algorithms::statistic::Pcg32;
 use std::f64::consts::TAU;
-use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
 
 /// The tone that you hear if a tone is sampled at this rate. Negative ones run backward.
@@ -172,38 +170,4 @@ impl FiltersTool {
             Kind::Finite(factors) => finite_filter(factors, &sound),
         }
     }
-}
-
-/// Computes a Morlet wavelet scalogram and Haar wavelet denoising on a rock riff or audio preset.
-#[wasm_bindgen(js_name = soundWaveletJson)]
-#[must_use]
-pub fn sound_wavelet_json(preset: &str, noise_level: f64, threshold: f64) -> String {
-    let (clean, noisy) = demo_signal(preset, 256, noise_level);
-    let (denoised, _) = haar_denoise(&noisy, 3, threshold);
-    let scalogram = morlet_scalogram(&denoised, 16, 48);
-    let snr_in = snr_db(&clean, &noisy);
-    let snr_out = snr_db(&clean, &denoised);
-
-    let mut out = String::with_capacity(8192);
-    let _ = write!(
-        out,
-        "{{\"snr_in\":{snr_in:.2},\"snr_out\":{snr_out:.2},\"scales\":16,\"bins\":48,\"clean\":["
-    );
-    let write_vec = |out: &mut String, data: &[f64]| {
-        for (i, &v) in data.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(out, "{v:.3}");
-        }
-    };
-    write_vec(&mut out, &clean);
-    out.push_str("],\"noisy\":[");
-    write_vec(&mut out, &noisy);
-    out.push_str("],\"denoised\":[");
-    write_vec(&mut out, &denoised);
-    out.push_str("],\"scalo\":[");
-    write_vec(&mut out, &scalogram);
-    out.push_str("]}");
-    out
 }

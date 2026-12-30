@@ -63,6 +63,10 @@ fn wrong_brackets_are_refused_and_good_ones_found() {
     assert!(!brent(|x| x * x + 1.0, -1.0, 1.0, 1e-9, 99).converged);
     let found = brackets(f64::sin, 1.0, 10.0, 90);
     assert_eq!(found.len(), 3); // π, 2π and 3π
+    // Roots right at the ends of a piece are found once.
+    let ends = brackets(|x| x * (x - 1.0), 0.0, 3.0, 3);
+    assert_eq!(ends, [[0.0, 1.0]]);
+    assert_eq!(brackets(|x| x * (x - 2.0), 0.0, 3.0, 3).len(), 2);
 }
 
 #[test]
@@ -91,6 +95,27 @@ fn planets_and_basketballs() {
         .miss(45_f64.to_radians())
             < -0.3
     );
+    // A free throw has a flat and a high solution, but with drag none at 7.4 m/s. If it is too
+    // steep, the ball never gets as far as the ring.
+    let solutions = |speed| {
+        let shot = Shot {
+            speed,
+            distance: 4.19,
+            rise: 0.95,
+            drag: 0.022,
+        };
+        assert!(shot.miss(82_f64.to_radians()).is_nan());
+        brackets(
+            |degrees: f64| shot.miss(degrees.to_radians()),
+            20.0,
+            75.0,
+            55,
+        )
+    };
+    assert_eq!(solutions(7.4).len(), 0);
+    let both = solutions(7.8);
+    assert_eq!(both.len(), 2);
+    assert!((both[0][0] - 40.0).abs() < 1.5 && (both[1][0] - 60.0).abs() < 1.5);
 }
 
 #[test]

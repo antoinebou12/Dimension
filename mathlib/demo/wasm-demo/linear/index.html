@@ -22,7 +22,7 @@
     <div class="section-title">Storage</div>
     <h2><span class="badge">1</span> Storage order: by column or by row</h2>
     <p>Memory is one long line of numbers, but a matrix has rows and columns. So it is cut into pieces that are lined up: column by column (<dfn>column-major</dfn>, as in this library, Fortran and MATLAB) or row by row (<dfn>row-major</dfn>, as in C and NumPy). For a matrix with <var>m</var> rows and <var>n</var> columns, the number in row <var>i</var> and column <var>j</var> is at this place:</p>
-    <div class="math-box"><math display="block"><mtext>by column:</mtext><mspace width="0.5em"/><mi>i</mi><mo>+</mo><mi>j</mi><mo>·</mo><mi>m</mi><mspace width="1.6em"/><mtext>by row:</mtext><mspace width="0.5em"/><mi>i</mi><mo>·</mo><mi>n</mi><mo>+</mo><mi>j</mi></math></div>
+    <div class="math-box"><math display="block"><mtext>by column:</mtext><mspace width="0.5em"/><mi>i</mi><mo>+</mo><mi>j</mi><mo>·</mo><mi>m</mi></math> <math display="block"><mtext>by row:</mtext><mspace width="0.5em"/><mi>i</mi><mo>·</mo><mi>n</mi><mo>+</mo><mi>j</mi></math></div>
     <p>The numbers are the same either way. But a loop that follows the line is faster than one that jumps, because the processor never fetches a single number. It fetches a <dfn>cache line</dfn> of 64 bytes, which holds eight numbers of 64 bits, and keeps the last lines in a small and fast memory, the <dfn>cache</dfn>.</p>
     <div id="storage-lab" class="lab"></div>
     <h3>In the code</h3>
@@ -239,7 +239,7 @@
     <h2><span class="badge">14</span> Sparse matrices: COO, CSR and CSC</h2>
     <p>Most large matrices are nearly empty. In a model of heat, of a bridge or of a road network, each point only knows its neighbors, and all other numbers of its row are zero. A <dfn>sparse matrix</dfn> only stores the numbers that are not zero. That saves memory, and time, because nothing has to be multiplied by zero.</p>
     <div class="math-box"><math display="block"><msub><mi>y</mi><mrow><mi>i</mi></mrow></msub><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><msub><mtext>start</mtext><mrow><mi>i</mi></mrow></msub></mrow><mrow><msub><mtext>start</mtext><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><mn>1</mn></mrow></munderover><msub><mtext>value</mtext><mrow><mi>k</mi></mrow></msub><mo>·</mo><msub><mi>x</mi><msub><mtext>column</mtext><mi>k</mi></msub></msub></math></div>
-    <p class="lab-caption">Matrix times vector in the CSR format: row <var>i</var> only visits its own entries.</p>
+    <p class="lab-note quiet">Matrix times vector in the CSR format: row <var>i</var> only visits its own entries.</p>
     <div id="sparse-lab" class="lab"></div>
     <h3>In the code</h3>
     <p><code>SparseMatrixCRS::from_triplets</code> (another name for CSR), <code>SparseMatrixCCS</code> (CSC) and <code>structure::sparse::mul_triplets</code> (COO) multiply with <code>*</code> or <code>mul_vector</code>. The matrix of the plate comes from <code>structure::patterns::plate</code>, and <a href="../optimization/">conjugate gradients</a> (<code>solve_cg_sparse</code>) find the temperatures.</p>
@@ -253,10 +253,10 @@
     <div class="section-title">Precision</div>
     <h2><span class="badge">15</span> Float or double: memory, speed and accuracy</h2>
     <p>A computer has a fixed number of bits for each number. A <dfn>float</dfn> (<code>f32</code>) has 32 of them and keeps about 7 decimal digits, a <dfn>double</dfn> (<code>f64</code>) has 64 and keeps about 16. Which one is right for a job? Both are stored in the same way, with a sign <var>s</var>, a fraction <var>f</var> and an exponent <var>e</var>:</p>
-    <div class="math-box"><math display="block"><mi>x</mi><mo>=</mo><msup><mrow><mo>(</mo><mo>−</mo><mn>1</mn><mo>)</mo></mrow><mi>s</mi></msup><mo>·</mo><mn>1</mn><mo>.</mo><mi>f</mi><mo>·</mo><msup><mn>2</mn><mi>e</mi></msup><mspace width="1.6em"/><mtext>gap to the next number:</mtext><mspace width="0.5em"/><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>23</mn></mrow></msup><mspace width="0.4em"/><mtext>(f32)</mtext><mo>,</mo><mspace width="0.5em"/><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>52</mn></mrow></msup><mspace width="0.4em"/><mtext>(f64)</mtext></math></div>
+    <div class="math-box"><math display="block"><mi>x</mi><mo>=</mo><msup><mrow><mo>(</mo><mo>−</mo><mn>1</mn><mo>)</mo></mrow><mi>s</mi></msup><mo>·</mo><mn>1</mn><mo>.</mo><mi>f</mi><mo>·</mo><msup><mn>2</mn><mi>e</mi></msup></math> <math display="block"><mtext>gap to the next number:</mtext><mspace width="0.5em"/><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>23</mn></mrow></msup><mspace width="0.4em"/><mtext>(f32)</mtext><mo>,</mo></math> <math display="block"><msup><mn>2</mn><mrow><mi>e</mi><mo>−</mo><mn>52</mn></mrow></msup><mspace width="0.4em"/><mtext>(f64)</mtext></math></div>
     <div id="precision-lab-host" class="lab"></div>
     <h3>In the code</h3>
-    <p><code>naive_sum</code>, <code>kahan_sum</code>, <code>pairwise_sum</code> and the running <code>KahanSum</code> are in <code>mathlib::summation</code>. The wheel, the clock and the round Earth are in <code>mathlib::precision</code>.</p>
+    <p><code>naive_sum</code>, <code>kahan_sum</code> and the running <code>KahanSum</code> are in <code>mathlib::summation</code>. The wheel, the clock and the round Earth are in <code>mathlib::precision</code>.</p>
     <ul class="lab-sources">
       <li>D. Goldberg, <a href="https://doi.org/10.1145/103162.103163">What Every Computer Scientist Should Know About Floating-Point Arithmetic</a>, 1991</li>
       <li>W. Kahan, <a href="https://doi.org/10.1145/363707.363723">Further remarks on reducing truncation errors</a>, 1965, the sum with a correction</li>

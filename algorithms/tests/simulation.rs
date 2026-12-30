@@ -25,6 +25,7 @@ mod simulation {
     mod pbd;
     mod rod;
     mod rope;
+    mod sand_map;
     mod shallow_water;
     mod shell;
     mod skinning;
