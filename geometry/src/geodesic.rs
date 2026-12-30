@@ -522,6 +522,17 @@ pub struct DistanceField {
     pub distance: Vec<f64>,
 }
 
+impl DistanceField {
+    /// Distance of any point on the mesh, from the distances of the corners of its triangle.
+    /// `None` if there is no such triangle.
+    #[must_use]
+    pub fn at(&self, mesh: &TriMesh, point: &SurfacePoint) -> Option<f64> {
+        let corners = mesh.indices.get(point.triangle)?.iter();
+        let parts = corners.zip(point.weights);
+        Some(parts.map(|(v, w)| w * self.distance[*v as usize]).sum())
+    }
+}
+
 /// Distances along a surface from any source, with the heat method.
 ///
 /// # Examples

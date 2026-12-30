@@ -11,7 +11,6 @@ const WET: f64 = 0.02;
 #[wasm_bindgen]
 pub struct ShallowLab {
     water: Water,
-    spacing: f64,
 }
 
 #[wasm_bindgen]
@@ -21,7 +20,7 @@ impl ShallowLab {
     pub fn new(ground: Vec<f64>, columns: usize, spacing: f64) -> Result<ShallowLab, String> {
         check("the number of cells", ground.len() as f64, 1.0..=2e5)?;
         let water = Water::new(ground, columns, spacing).map_err(|e| e.to_string())?;
-        Ok(Self { water, spacing })
+        Ok(Self { water })
     }
 
     /// How rough the ground is, and which method the program uses.
@@ -84,36 +83,10 @@ impl ShallowLab {
         }
     }
 
-    /// The cells around a place with their weights, which are 1 in the middle and 0 at `radius`.
-    fn around(&self, x: f64, z: f64, radius: f64) -> Vec<(usize, f64)> {
-        let [columns, rows] = self.water.size();
-        let range = |middle: f64, count: usize| {
-            let first = ((middle - radius) / self.spacing).floor().max(0.0) as usize;
-            let last = ((middle + radius) / self.spacing).ceil().max(0.0) as usize;
-            first.min(count)..last.min(count)
-        };
-        let mut cells = Vec::new();
-        for row in range(z, rows) {
-            for column in range(x, columns) {
-                let dx = (column as f64 + 0.5) * self.spacing - x;
-                let dz = (row as f64 + 0.5) * self.spacing - z;
-                let part = 1.0 - (dx * dx + dz * dz) / (radius * radius);
-                if part > 0.0 {
-                    cells.push((row * columns + column, part * part));
-                }
-            }
-        }
-        cells
-    }
-
     /// Adds this many m³ of water around a place.
     pub fn pour(&mut self, x: f64, z: f64, radius: f64, volume: f64) -> Result<(), String> {
         check("the volume", volume, 0.0..=1e9)?;
-        let cells = self.around(x, z, radius);
-        let all: f64 = cells.iter().map(|(_, part)| part).sum();
-        for (cell, part) in cells {
-            self.water.depth[cell] += volume * part / (all * self.spacing * self.spacing);
-        }
+        self.water.pour([x, z], radius, volume);
         Ok(())
     }
 
@@ -121,13 +94,9 @@ impl ShallowLab {
     /// cells that changed.
     pub fn raise(&mut self, x: f64, z: f64, radius: f64, height: f64) -> Result<Vec<u32>, String> {
         check("the height", height, -100.0..=100.0)?;
-        let cells = self.around(x, z, radius);
-        for (cell, part) in &cells {
-            let ground = self.water.ground()[*cell] + height * part;
-            let result = self.water.set_ground(*cell, ground);
-            result.map_err(|e| e.to_string())?;
-        }
-        Ok(cells.into_iter().map(|(cell, _)| cell as u32).collect())
+        let cells = self.water.raise([x, z], radius, height);
+        let cells = cells.map_err(|e| e.to_string())?;
+        Ok(cells.into_iter().map(|cell| cell as u32).collect())
     }
 
     /// Moves the water, with at most `most` steps. Answers with the time that it really moved.
@@ -171,37 +140,8 @@ impl ShallowLab {
     /// of its neighbors, so that the water ends where it meets the ground. Other dry cells are a
     /// little below the ground.
     pub fn levels(&self) -> Vec<f32> {
-        let [columns, rows] = self.water.size();
-        let (ground, depth) = (self.water.ground(), &self.water.depth);
-        let wet = |i: usize| depth[i] > WET;
-        let level = |i: usize| ground[i] + depth[i];
-        let mut levels = Vec::with_capacity(depth.len());
-        for row in 0..rows {
-            for column in 0..columns {
-                let i = row * columns + column;
-                if wet(i) {
-                    levels.push(level(i) as f32);
-                    continue;
-                }
-                let (mut sum, mut count) = (0.0, 0.0);
-                for z in row.saturating_sub(1)..(row + 2).min(rows) {
-                    for x in column.saturating_sub(1)..(column + 2).min(columns) {
-                        let k = z * columns + x;
-                        if wet(k) {
-                            sum += level(k);
-                            count += 1.0;
-                        }
-                    }
-                }
-                let below = ground[i] - WET;
-                levels.push(if count > 0.0 {
-                    below.min(sum / count)
-                } else {
-                    below
-                } as f32);
-            }
-        }
-        levels
+        let levels = self.water.levels(WET).into_iter();
+        levels.map(|level| level as f32).collect()
     }
 
     /// Cubic meters of water.

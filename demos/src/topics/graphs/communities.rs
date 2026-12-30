@@ -1,7 +1,7 @@
 //! Bindings of `algorithms::graphs::communities` and `layout`.
 
 use algorithms::graphs::Graph;
-use algorithms::graphs::communities::{karate_club, louvain_watched, modularity};
+use algorithms::graphs::communities::{karate_club, louvain_watched, modularity, planted_groups};
 use algorithms::graphs::layout::Layout;
 use algorithms::statistic::random::Pcg32;
 use wasm_bindgen::prelude::*;
@@ -45,22 +45,8 @@ impl FriendNet {
         if !(0.0..=known).contains(&friends) || !(0.0..=1.0).contains(&outside) {
             return Err("this many friends are not possible".to_string());
         }
-        let people = (groups * size) as usize;
-        let strangers = f64::from((groups - 1) * size);
-        let chance = [
-            friends * (1.0 - outside) / known,
-            friends * outside / strangers,
-        ];
         let mut random = Pcg32::new(seed.into());
-        let mut graph = Graph::new(people);
-        for a in 0..people {
-            for b in a + 1..people {
-                let same = a / size as usize == b / size as usize;
-                if random.unit() < chance[usize::from(!same)] {
-                    graph.add_both(a, b, 1.0);
-                }
-            }
-        }
+        let graph = planted_groups(groups, size, friends, outside, &mut random);
         Ok(Self::from(graph, seed))
     }
 

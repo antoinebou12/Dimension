@@ -56,7 +56,9 @@ pub mod wasm;
 pub use aabb::Aabb;
 pub use aabb2::{ray_aabb_2d, Aabb2};
 pub use bsp::{BspNode, BspTree};
-pub use bvh::{morton_code, BvhBuildStrategy, BvhFrustumIter, BvhNode, BvhRayIter, BvhTree};
+pub use bvh::{
+    morton_code, BvhBuildStrategy, BvhFrustumIter, BvhNode, BvhRayIter, BvhTree, BvhVisit,
+};
 pub use capsule::ray_capsule;
 pub use capsule::Capsule;
 pub use circle::{ray_circle_2d, Circle};

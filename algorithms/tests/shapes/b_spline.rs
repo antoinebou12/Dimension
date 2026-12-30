@@ -350,3 +350,31 @@ fn wrong_input_is_an_error() {
     assert_eq!(good.insert(0.0), Err(SplineError::Knots));
     assert_eq!(good.points().len(), 3);
 }
+
+#[test]
+fn a_corner_in_the_middle_only_where_there_is_room() {
+    let random = &mut Pcg32::new(8);
+    for degree in 1..=4 {
+        for points in degree + 1..12 {
+            let basis = Basis::with_corner(points, degree).unwrap();
+            let middle = points / 2 + 1;
+            let room = (degree + 1..points).contains(&middle) && middle + degree <= points;
+            if !room {
+                assert_eq!(basis, Basis::clamped(points, degree).unwrap());
+                continue;
+            }
+            let net: Vec<Point> = (0..points)
+                .map(|_| [random.unit(), random.unit(), random.unit(), 1.0])
+                .collect();
+            let corner = basis.knots()[middle];
+            assert_eq!(
+                basis.knots().iter().filter(|&&k| k == corner).count(),
+                degree
+            );
+            let curve = Curve::new(basis, net.clone()).unwrap();
+            let there = curve.at(corner);
+            assert!((0..3).all(|k| (there[k] - net[points / 2][k]).abs() < 1e-12));
+        }
+    }
+    assert!(Basis::with_corner(3, 3).is_err());
+}

@@ -13,6 +13,15 @@ pub struct Crossing {
     pub turn: i32,
 }
 
+/// A piece of a line along X in which the winding number stays the same.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    /// Where it starts and ends on the X axis.
+    pub range: [f64; 2],
+    /// The winding number between them.
+    pub winding: i32,
+}
+
 /// Answers many "is this point inside the mesh?" questions.
 ///
 /// It sends a ray along +X and adds up the faces it leaves through, minus those it enters through.
@@ -138,6 +147,45 @@ impl InsideTest {
                 turn,
             })
         })
+    }
+
+    /// The [`crossings`](Self::crossings) of a ray from near to far.
+    #[must_use]
+    pub fn ordered_crossings(&self, point: [f64; 3]) -> Vec<Crossing> {
+        let mut all: Vec<_> = self.crossings(point).collect();
+        all.sort_by(|a, b| a.x.total_cmp(&b.x));
+        all
+    }
+
+    /// The pieces of a line along X at the height (`y`, `z`) that are inside of a closed mesh, from
+    /// left to right.
+    ///
+    /// Between two crossings, the winding number stays the same. So one ray answers for all points
+    /// of the line, and a few hundred rays are enough for a picture of a slice.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use geometry::{InsideTest, TriMesh};
+    /// let test = InsideTest::new(&TriMesh::cuboid([1.0, 0.5, 0.5]));
+    /// let inside = test.stretches([0.1, 0.2]);
+    /// assert_eq!((inside.len(), inside[0].range, inside[0].winding), (1, [-1.0, 1.0], 1));
+    /// ```
+    #[must_use]
+    pub fn stretches(&self, [y, z]: [f64; 2]) -> Vec<Stretch> {
+        let crossings = self.ordered_crossings([f64::NEG_INFINITY, y, z]);
+        // Passing a crossing takes its turn away from what is still ahead.
+        let mut winding: i32 = crossings.iter().map(|c| c.turn).sum();
+        let pairs = crossings.windows(2).map(|pair| {
+            winding -= pair[0].turn;
+            Stretch {
+                range: [pair[0].x, pair[1].x],
+                winding,
+            }
+        });
+        pairs
+            .filter(|s| s.winding != 0 && s.range[1] > s.range[0])
+            .collect()
     }
 
     /// The winding number as the average over rays in all directions, which also works for a mesh

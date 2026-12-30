@@ -17,6 +17,7 @@
 //! A. Felner, *Theta\*: Any-Angle Path Planning on Grids*, 2010.
 
 use super::Soon;
+use crate::statistic::Pcg32;
 use std::collections::BinaryHeap;
 use std::f64::consts::SQRT_2;
 
@@ -246,6 +247,54 @@ impl Walls {
             .map_or(0, |line| line.chars().count());
         let cells = picture.lines().flat_map(str::chars);
         Self::new(width, cells.map(|letter| letter == '#').collect())
+    }
+
+    /// A square map with walls at random, on about `percent` of 100 cells.
+    ///
+    /// # Panics
+    ///
+    /// If the size is 0.
+    #[must_use]
+    pub fn scattered(size: usize, percent: u32, random: &mut Pcg32) -> Self {
+        let cells = (0..size * size).map(|_| random.below(100) < percent);
+        Self::new(size, cells.collect())
+    }
+
+    /// Builds walls through a square map, so that it has rooms that are `room` − 1 wide. Each wall
+    /// between two rooms gets a door that is two cells wide, somewhere at random.
+    ///
+    /// # Panics
+    ///
+    /// If the map is not a square, or if the rooms are smaller than 7.
+    pub fn add_rooms(&mut self, room: usize, random: &mut Pcg32) {
+        let size = self.width();
+        assert_eq!(size, self.height(), "the map must be a square");
+        assert!(room >= 7, "a wall of a room needs space for a door");
+        let walls = || (room - 1..size.saturating_sub(1)).step_by(room);
+        for wall in walls() {
+            for i in 0..size {
+                self.set(wall, i, true);
+                self.set(i, wall, true);
+            }
+        }
+        for wall in walls() {
+            for first in (0..size).step_by(room) {
+                let left = size - first;
+                let mut door = || {
+                    if left < room {
+                        // The rest at the end of the map is too narrow for a choice.
+                        first
+                    } else {
+                        first + 2 + random.below(room as u32 - 6) as usize
+                    }
+                };
+                let doors = [door(), door()];
+                for i in 0..left.min(2) {
+                    self.set(wall, doors[0] + i, false);
+                    self.set(doors[1] + i, wall, false);
+                }
+            }
+        }
     }
 
     /// Cells in a row.

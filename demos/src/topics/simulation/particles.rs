@@ -1,7 +1,7 @@
 //! Smoothing kernels, and water made of particles in 2D.
 
 use super::{check, check_index};
-use algorithms::simulation::kernels::{Kernel, Shape};
+use algorithms::simulation::kernels::{Kernel, Shape, with_mirror_images};
 use algorithms::simulation::particle_fluid::ParticleFluid;
 use algorithms::statistic::Pcg32;
 use wasm_bindgen::prelude::*;
@@ -235,24 +235,10 @@ impl ParticleLab {
         check("the number of columns", columns as f64, 1.0..=1000.0)?;
         let cell = width / columns as f64;
         let rows = (height / cell).round().clamp(1.0, 1000.0) as usize;
-        let mut particles: Vec<_> = self
-            .water
-            .positions
-            .iter()
-            .map(|p| p.map(f64::from))
-            .collect();
-        // Behind a wall, the water goes on like in a mirror.
-        for (k, size) in [width, height].into_iter().enumerate() {
-            for i in 0..particles.len() {
-                for wall in [0.0, size] {
-                    let mut mirrored = particles[i];
-                    mirrored[k] = 2.0 * wall - mirrored[k];
-                    if (mirrored[k] - wall).abs() < f64::from(self.water.radius()) {
-                        particles.push(mirrored);
-                    }
-                }
-            }
-        }
+        let particles = self.water.positions.iter().map(|p| p.map(f64::from));
+        let particles: Vec<_> = particles.collect();
+        let reach = f64::from(self.water.radius());
+        let particles = with_mirror_images(&particles, [width, height], reach);
         let place = |i: usize| [i % columns, i / columns].map(|k| (k as f64 + 0.5) * cell);
         let mass = spacing * spacing;
         let density = |i| kernel.density(&particles, mass, place(i)) as f32;

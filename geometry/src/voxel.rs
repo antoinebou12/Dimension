@@ -179,35 +179,90 @@ fn triangle_touches_cube(center: V3, half: f32, triangle: [V3; 3]) -> bool {
 /// Makes a hollow shape solid: every empty voxel that cannot be reached from the outside is set.
 ///
 /// The search starts at all empty voxels on the border of the grid and spreads to empty neighbors.
-/// Call this after [`voxelize_mesh`].
+/// Call this after [`voxelize_mesh`]. [`flood_steps`] tells how the search spreads.
 pub fn flood_fill(grid: &mut VoxelGrid) {
-    let size = [grid.nx, grid.ny, grid.nz];
-    let stride = [1, grid.nx, grid.nx * grid.ny];
     let mut outside = vec![false; grid.len()];
-    let mut open = Vec::new();
-    for (index, cell) in grid.cells.iter().enumerate() {
-        let at = [0, 1, 2].map(|k| index / stride[k] % size[k]);
-        if !cell && (0..3).any(|k| at[k] == 0 || at[k] + 1 == size[k]) {
-            outside[index] = true;
-            open.push(index);
-        }
-    }
+    let mut open = empty_border(grid);
+    open.iter().for_each(|&index| outside[index] = true);
     while let Some(index) = open.pop() {
-        for k in 0..3 {
-            let at = index / stride[k] % size[k];
-            let back = (at > 0).then(|| index - stride[k]);
-            let ahead = (at + 1 < size[k]).then(|| index + stride[k]);
-            for next in back.into_iter().chain(ahead) {
-                if !grid.cells[next] && !outside[next] {
-                    outside[next] = true;
-                    open.push(next);
-                }
+        for next in neighbors(grid, index) {
+            if !grid.cells[next] && !outside[next] {
+                outside[next] = true;
+                open.push(next);
             }
         }
     }
     for (cell, outside) in grid.cells.iter_mut().zip(outside) {
         *cell = !outside;
     }
+}
+
+/// When a flood from the border of the grid gets to each voxel: 1 for the empty ones on the border,
+/// and one more for each step from there.
+///
+/// `None` is for all voxels that stay dry. These are the solid ones, and the empty ones that
+/// [`flood_fill`] makes solid.
+///
+/// # Examples
+///
+/// ```
+/// use geometry::{flood_steps, VoxelGrid};
+/// let mut grid = VoxelGrid::new(5, 5, 5, [0.0; 3], 1.0)?;
+/// let steps = flood_steps(&grid);
+/// assert_eq!(steps[grid.index(0, 2, 2)], Some(1));
+/// assert_eq!(steps[grid.index(2, 2, 2)], Some(3));
+///
+/// // With six walls around it, no water gets to the voxel in the middle.
+/// for [i, j, k] in [[1, 2, 2], [3, 2, 2], [2, 1, 2], [2, 3, 2], [2, 2, 1], [2, 2, 3]] {
+///     grid.set(i, j, k, true);
+/// }
+/// assert_eq!(flood_steps(&grid)[grid.index(2, 2, 2)], None);
+/// # Ok::<(), geometry::GeometryError>(())
+/// ```
+#[must_use]
+pub fn flood_steps(grid: &VoxelGrid) -> Vec<Option<u32>> {
+    let mut steps = vec![None; grid.len()];
+    let mut front = empty_border(grid);
+    let mut step = 1;
+    front.iter().for_each(|&index| steps[index] = Some(step));
+    while !front.is_empty() {
+        step += 1;
+        let mut ahead = Vec::new();
+        for next in front.iter().flat_map(|&index| neighbors(grid, index)) {
+            if !grid.cells[next] && steps[next].is_none() {
+                steps[next] = Some(step);
+                ahead.push(next);
+            }
+        }
+        front = ahead;
+    }
+    steps
+}
+
+/// All empty voxels on the border of a grid.
+fn empty_border(grid: &VoxelGrid) -> Vec<usize> {
+    let size = [grid.nx, grid.ny, grid.nz];
+    let stride = [1, grid.nx, grid.nx * grid.ny];
+    let on_border = |index: usize| {
+        let at = [0, 1, 2].map(|k| index / stride[k] % size[k]);
+        (0..3).any(|k| at[k] == 0 || at[k] + 1 == size[k])
+    };
+    let all = grid.cells.iter().enumerate();
+    all.filter(|(index, cell)| !**cell && on_border(*index))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// The voxels that share a side with one voxel.
+fn neighbors(grid: &VoxelGrid, index: usize) -> impl Iterator<Item = usize> {
+    let size = [grid.nx, grid.ny, grid.nz];
+    let stride = [1, grid.nx, grid.nx * grid.ny];
+    (0..3).flat_map(move |k| {
+        let at = index / stride[k] % size[k];
+        let back = (at > 0).then(|| index - stride[k]);
+        let ahead = (at + 1 < size[k]).then(|| index + stride[k]);
+        back.into_iter().chain(ahead)
+    })
 }
 
 /// Marching cubes for voxels: a closed triangle mesh around all solid ones.

@@ -21,12 +21,6 @@ impl Winding {
         let [x, y, z] = [x, y, z].map(f64::from);
         [self.cos * x + self.sin * y, self.cos * y - self.sin * x, z]
     }
-
-    fn ordered(&self, point: [f64; 3]) -> Vec<Crossing> {
-        let mut all: Vec<_> = self.test.crossings(point).collect();
-        all.sort_by(|a, b| a.x.total_cmp(&b.x));
-        all
-    }
 }
 
 #[wasm_bindgen]
@@ -63,7 +57,8 @@ impl Winding {
     pub fn crossings(&self, point: &[f32]) -> Result<Vec<f32>, JsError> {
         let point = self.turned(vector("point", point)?);
         let numbers = |c: Crossing| [(c.x - point[0]) as f32, c.turn as f32, c.triangle as f32];
-        Ok(self.ordered(point).into_iter().flat_map(numbers).collect())
+        let crossings = self.test.ordered_crossings(point).into_iter();
+        Ok(crossings.flat_map(numbers).collect())
     }
 
     /// The slice z = 0 of a closed mesh as thin rows from `low` to `high`, for rays along +X.
@@ -75,15 +70,9 @@ impl Winding {
         let mut out = Vec::new();
         for row in 0..count {
             let y = low + (high - low) * (row as f32 + 0.5) / count as f32;
-            let crossings = self.ordered([-1e6, f64::from(y), 0.0]);
-            // Passing a crossing takes its turn away from what is still ahead.
-            let mut number: i32 = crossings.iter().map(|c| c.turn).sum();
-            for pair in crossings.windows(2) {
-                number -= pair[0].turn;
-                if number != 0 && pair[1].x > pair[0].x {
-                    let [from, to] = [pair[0].x, pair[1].x].map(|x| x as f32);
-                    out.extend([row as f32, from, to, number as f32]);
-                }
+            for stretch in self.test.stretches([f64::from(y), 0.0]) {
+                let [from, to] = stretch.range.map(|x| x as f32);
+                out.extend([row as f32, from, to, stretch.winding as f32]);
             }
         }
         out

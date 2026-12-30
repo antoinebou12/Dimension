@@ -225,3 +225,36 @@ fn work() {
         }
     }
 }
+
+#[test]
+fn walls_at_random_have_the_right_share() {
+    let random = &mut Pcg32::new(3);
+    for percent in [0, 10, 60, 100] {
+        let walls = Walls::scattered(100, percent, random);
+        let cells = (0..10_000).filter(|i| walls.is_wall(i % 100, i / 100));
+        let share = cells.count() as f64 / 100.0;
+        assert!((share - f64::from(percent)).abs() < 2.0, "{share}");
+    }
+}
+
+#[test]
+fn all_rooms_have_doors() {
+    for (size, room) in [(40, 20), (100, 20), (50, 7), (64, 9)] {
+        let random = &mut Pcg32::new(size as u64);
+        let mut walls = Walls::new(size, vec![false; size * size]);
+        walls.add_rooms(room, random);
+        // Fills the map from one corner. All cells that are no wall must get wet.
+        let mut wet = vec![false; size * size];
+        let mut front = vec![[0, 0]];
+        while let Some([x, y]) = front.pop() {
+            if walls.is_wall(x, y) || wet[y as usize * size + x as usize] {
+                continue;
+            }
+            wet[y as usize * size + x as usize] = true;
+            front.extend([[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]);
+        }
+        let dry = |i: usize| !wet[i] && !walls.is_wall((i % size) as i32, (i / size) as i32);
+        assert!(!(0..size * size).any(dry), "{size} {room}");
+        assert!(wet.contains(&false));
+    }
+}

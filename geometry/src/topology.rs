@@ -378,15 +378,9 @@ impl TreeCotree {
     #[must_use]
     pub fn length(&self, mesh: &TriMesh) -> f64 {
         let places = mesh.welded().positions;
-        let place = |v: u32| places[v as usize].map(f64::from);
-        let length = |line: &Vec<u32>| {
-            let next = line.iter().cycle().skip(1);
-            let steps = line.iter().zip(next);
-            steps
-                .map(|(a, b)| distance(place(*a), place(*b)))
-                .sum::<f64>()
-        };
-        self.loops.iter().map(length).sum()
+        let place = |v: &u32| places[*v as usize].map(f64::from);
+        let line = |line: &Vec<u32>| line.iter().map(place).collect::<Vec<_>>();
+        self.loops.iter().map(|l| loop_length(&line(l))).sum()
     }
 }
 
@@ -488,6 +482,13 @@ pub fn angle_defects(mesh: &TriMesh) -> Result<Vec<f64>, GeometryError> {
     Ok(all)
 }
 
+/// Length of a closed line, with the way from its last point back to the first.
+#[must_use]
+pub fn loop_length(points: &[[f64; 3]]) -> f64 {
+    let next = points.iter().cycle().skip(1);
+    points.iter().zip(next).map(|(a, b)| distance(*a, *b)).sum()
+}
+
 /// Pulls a closed line tight on the surface where `field` is zero, like a rubber band.
 ///
 /// In every step, each point moves toward the middle of its two neighbors, and then back onto the
@@ -495,6 +496,7 @@ pub fn angle_defects(mesh: &TriMesh) -> Result<Vec<f64>, GeometryError> {
 /// hole. If it can shrink to a point, it does.
 ///
 /// `field` should be smooth near the surface and have a slope there, like a signed distance.
+/// [`loop_length`] tells how much shorter the line got.
 ///
 /// # Examples
 ///

@@ -35,7 +35,7 @@ impl SplineLine {
         let basis = match knots {
             "ends" => Basis::clamped(points.len(), degree),
             "even" => Basis::even(points.len(), degree),
-            "corner" => with_corner(points.len(), degree),
+            "corner" => Basis::with_corner(points.len(), degree),
             _ => return Err(format!("unknown knots {knots}")),
         };
         let curve = Curve::new(basis.map_err(text)?, points).map_err(text)?;
@@ -99,33 +99,6 @@ impl SplineLine {
         all[used].iter_mut().zip(values).for_each(|(a, b)| *a = b);
         all
     }
-}
-
-/// Knots like those of a curve through both ends, but the middle one counts `degree` times. There
-/// the curve goes through a control point and may have a corner.
-fn with_corner(
-    points: usize,
-    degree: usize,
-) -> Result<Basis, algorithms::shapes::b_spline::SplineError> {
-    let ends = Basis::clamped(points, degree)?;
-    let mut knots = ends.knots().to_vec();
-    // The control point in the middle has the hat that starts `degree` knots before the corner.
-    let first = points / 2 + 1;
-    if (degree + 1..points).contains(&first) && first + degree <= points {
-        for (i, knot) in knots.iter_mut().enumerate() {
-            let place = if i < first {
-                i.max(degree) - degree
-            } else if i < first + degree {
-                first - degree
-            } else {
-                i.min(points) + 1 - 2 * degree
-            };
-            *knot = place as f64;
-        }
-        let end = knots[points];
-        knots.iter_mut().for_each(|knot| *knot /= end);
-    }
-    Basis::new(degree, knots)
 }
 
 /// Triangles between a net of `side` × `side` places.

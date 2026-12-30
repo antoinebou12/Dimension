@@ -1,6 +1,6 @@
 //! Bindings of [`algorithms::rendering::edge_shader`], and the things that its page draws.
 
-use crate::mesh::{duck, duck_distance};
+use crate::mesh::duck;
 use algorithms::rendering::edge_shader::{Buffers, Filter, Operator};
 use geometry::TriMesh;
 use wasm_bindgen::prelude::*;
@@ -172,7 +172,7 @@ fn smooth(mut mesh: TriMesh) -> Vec<([f32; 3], [f32; 3])> {
 #[must_use]
 pub fn edge_scene(cells: usize) -> Vec<f32> {
     // The direction in which the distance grows is smoother than the normals of the triangles.
-    let distance = duck_distance();
+    let distance = geometry::models::duck_field();
     let normal = |p: [f32; 3]| {
         let slope = std::array::from_fn::<f32, 3, _>(|k| {
             let at = |step: f32| {

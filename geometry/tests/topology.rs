@@ -1,7 +1,7 @@
 //! Topology must not change with the mesh or with bending, and loops must really go around holes.
 
 use collision::Aabb;
-use geometry::topology::{angle_defects, tighten, Topology, TreeCotree};
+use geometry::topology::{angle_defects, loop_length, tighten, Topology, TreeCotree};
 use geometry::{csg_difference, isosurface, split_by_plane, GeometryError, TriMesh};
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
@@ -12,32 +12,7 @@ fn of(mesh: &TriMesh) -> Topology {
 
 /// A band around the origin with some half turns in it.
 fn strip(along: u32, half_turns: u32) -> TriMesh {
-    let across = 4;
-    let place = |i: u32, j: u32| {
-        let t = std::f32::consts::TAU * i as f32 / along as f32;
-        let s = 0.3 * (2.0 * j as f32 / across as f32 - 1.0);
-        let (sin, cos) = (0.5 * half_turns as f32 * t).sin_cos();
-        let far = 1.0 + s * cos;
-        [far * t.cos(), s * sin, far * t.sin()]
-    };
-    let at = |i: u32, j: u32| {
-        // After a full round, an odd number of half turns has swapped both borders.
-        let (i, j) = match i == along {
-            true if half_turns % 2 == 1 => (0, across - j),
-            true => (0, j),
-            false => (i, j),
-        };
-        i * (across + 1) + j
-    };
-    let mut mesh = TriMesh::new();
-    for i in 0..along {
-        mesh.positions.extend((0..=across).map(|j| place(i, j)));
-        for j in 0..across {
-            let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-            mesh.indices.extend([[a, b, c], [a, c, d]]);
-        }
-    }
-    mesh
+    TriMesh::twisted_band(1.0, 0.3, half_turns, along, 4)
 }
 
 /// A flat plate with round holes, as the surface of a solid.
@@ -261,27 +236,19 @@ fn band(tube: f64, hole: f64) -> Vec<[f64; 3]> {
         .collect()
 }
 
-fn length(band: &[[f64; 3]]) -> f64 {
-    let next = band.iter().cycle().skip(1);
-    band.iter()
-        .zip(next)
-        .map(|(a, b)| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt())
-        .sum()
-}
-
 #[test]
 fn a_band_only_shrinks_if_no_hole_is_in_the_way() {
     // Neither around the tube nor around the hole: nothing holds it.
     let mut free = band(0.0, 0.0);
     tighten(&mut free, ring_field, 6000);
-    assert!(length(&free) < 1e-3, "{}", length(&free));
+    assert!(loop_length(&free) < 1e-3, "{}", loop_length(&free));
     // Around the tube, and around the inside of the hole.
     let mut tube = band(1.0, 0.0);
     tighten(&mut tube, ring_field, 6000);
-    assert!((length(&tube) - TAU * 0.4).abs() < 0.01);
+    assert!((loop_length(&tube) - TAU * 0.4).abs() < 0.01);
     let mut hole = band(0.0, 1.0);
     tighten(&mut hole, ring_field, 6000);
-    assert!((length(&hole) - TAU * 0.6).abs() < 0.01);
+    assert!((loop_length(&hole) - TAU * 0.6).abs() < 0.01);
     for p in tube.iter().chain(&hole) {
         assert!(ring_field(*p).abs() < 1e-6, "the band stays on the ring");
     }

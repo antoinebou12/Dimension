@@ -84,15 +84,6 @@ impl<const N: usize> Search<N> {
         }
         out
     }
-
-    /// The worst error along the path, at 400 places.
-    fn worst_error(&self) -> f64 {
-        let errors = (0..=400).map(|i| {
-            let pose = self.world.along(&self.path, f64::from(i) / 400.0);
-            self.world.error(&pose).0.abs()
-        });
-        errors.fold(0.0, f64::max)
-    }
 }
 
 /// Makes the methods of a search visible in JavaScript, for one number of bones.
@@ -158,7 +149,7 @@ macro_rules! search {
                 if self.0.path.is_empty() {
                     return 0.0;
                 }
-                self.0.worst_error()
+                self.0.world.worst_error(&self.0.path, 400)
             }
         }
     };

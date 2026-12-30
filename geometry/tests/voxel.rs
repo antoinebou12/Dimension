@@ -4,7 +4,8 @@ mod common;
 
 use common::{assert_near, moved};
 use geometry::{
-    flood_fill, isosurface, marching_cubes, voxelize_mesh, GeometryError, TriMesh, VoxelGrid,
+    flood_fill, flood_steps, isosurface, marching_cubes, voxelize_mesh, GeometryError, TriMesh,
+    VoxelGrid,
 };
 use std::f32::consts::PI;
 
@@ -87,6 +88,38 @@ fn filling_works_without_free_space_around_the_shape() {
     grid.set(0, 0, 0, true);
     flood_fill(&mut grid);
     assert_eq!(count(&grid), 1);
+}
+
+#[test]
+fn the_flood_leaves_dry_what_filling_makes_solid() {
+    let ring = TriMesh::torus(1.0, 0.35, 48, 24);
+    for mesh in [ring, TriMesh::icosphere(1.0, 3)] {
+        let mut grid = voxelize_mesh(&mesh, [24, 14, 24], 0.1).unwrap();
+        let steps = flood_steps(&grid);
+        for i in 1..23 {
+            for j in 1..13 {
+                for k in 1..23 {
+                    let around = [
+                        [i - 1, j, k],
+                        [i + 1, j, k],
+                        [i, j - 1, k],
+                        [i, j + 1, k],
+                        [i, j, k - 1],
+                        [i, j, k + 1],
+                    ];
+                    let first = around
+                        .iter()
+                        .filter_map(|[i, j, k]| steps[grid.index(*i, *j, *k)]);
+                    // Water comes from the neighbor that it reached first.
+                    let want = first.min().filter(|_| !grid.get(i, j, k)).map(|s| s + 1);
+                    assert_eq!(steps[grid.index(i, j, k)], want, "{i} {j} {k}");
+                }
+            }
+        }
+        flood_fill(&mut grid);
+        let dry: Vec<_> = steps.iter().map(Option::is_none).collect();
+        assert_eq!(dry, grid.cells);
+    }
 }
 
 #[test]

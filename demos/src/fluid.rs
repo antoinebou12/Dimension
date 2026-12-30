@@ -39,18 +39,8 @@ pub fn fluid_neighbors(
         .get(fluid)
         .filter(|f| f.range().contains(&index))
         .ok_or_else(|| JsError::new("no such fluid particle"))?;
-    let center = state.particles[index].x;
-    let radius = fluid.kernel_radius();
-    let mut out = Vec::new();
-    for i in fluid.range() {
-        let x = state.particles[i].x;
-        let r = (0..3)
-            .map(|k| (x[k] - center[k]).powi(2))
-            .sum::<f32>()
-            .sqrt();
-        if r < radius {
-            out.extend([i as f32, r, fluid.kernel(r).0]);
-        }
-    }
-    Ok(out)
+    let near = fluid.neighbors(&state.particles, index).into_iter();
+    Ok(near
+        .flat_map(|(i, distance, weight)| [i as f32, distance, weight])
+        .collect())
 }

@@ -1,6 +1,7 @@
 //! Bindings of `algorithms::mechanics` for its pages.
 
 use algorithms::mechanics::integrators::{DormandPrince, Method};
+use algorithms::mechanics::orbits::{Orbit, SUN};
 use algorithms::mechanics::truss::{
     Bridge, Cause, Forces, Support, Truss, TrussError, bridge, weight_on_deck,
 };
@@ -168,14 +169,13 @@ fn orbit_energy(s: &[f64]) -> f64 {
 
 /// The two ends of an orbit whose longer half axis is `size`: next to the sun, and far away.
 fn ends(eccentricity: f64, size: f64) -> Result<[[f64; 4]; 2], String> {
-    let e = eccentricity;
-    if !(0.0..1.0).contains(&e) {
-        return Err(format!("the eccentricity must be from 0 to 1, got {e}"));
+    if !(0.0..1.0).contains(&eccentricity) {
+        return Err(format!(
+            "the eccentricity must be from 0 to 1, got {eccentricity}"
+        ));
     }
-    let speed = TAU * ((1.0 + e) / (1.0 - e) / size).sqrt();
-    let near = [size * (1.0 - e), 0.0, 0.0, speed];
-    let far = [-size * (1.0 + e), 0.0, 0.0, -speed * (1.0 - e) / (1.0 + e)];
-    Ok([near, far])
+    let ends = Orbit::on_ellipse(SUN, eccentricity, size);
+    Ok(ends.map(|end| [end.place[0], end.place[1], end.velocity[0], end.velocity[1]]))
 }
 
 fn check_steps(steps: usize) -> Result<usize, String> {

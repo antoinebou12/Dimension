@@ -93,6 +93,19 @@ impl Fluid {
         }
         densities
     }
+
+    /// The particles inside the kernel of the particle `index`, with their distance and how much
+    /// each one adds to the density there. The particle itself is one of them.
+    ///
+    /// This looks at every particle of the fluid. The solver uses a grid instead.
+    #[must_use]
+    pub fn neighbors(&self, particles: &[Particle], index: usize) -> Vec<(usize, f32, f32)> {
+        let center = particles[index].x;
+        let all = self.range().map(|i| (i, len(sub(particles[i].x, center))));
+        all.filter(|(_, r)| *r < self.kernel_radius())
+            .map(|(i, r)| (i, r, self.kernel(r).0))
+            .collect()
+    }
 }
 
 /// Smoothing kernels, scaled so that a cubic lattice at rest spacing has density 1.

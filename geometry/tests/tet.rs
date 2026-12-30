@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::assert_near;
+use common::{assert_near, noise};
 use geometry::{TetMesh, TriMesh};
 use std::collections::HashMap;
 
@@ -98,6 +98,46 @@ fn quality_of_known_tetrahedra() {
             5e-3,
         );
     }
+}
+
+#[test]
+fn balls_touch_the_sides_and_corners() {
+    let mut i = 0;
+    let mut random = || {
+        i += 1;
+        noise(i)
+    };
+    let mut seen = 0;
+    while seen < 200 {
+        let p: [[f32; 3]; 4] = std::array::from_fn(|_| std::array::from_fn(|_| random()));
+        if det(p).abs() < 0.1 {
+            continue; // Too flat for exact numbers.
+        }
+        seen += 1;
+        let mesh = TetMesh::from_vertices_and_tets(&p, vec![[0, 1, 2, 3]], false);
+        let (inner, outer) = (mesh.inner_ball(&p, 0), mesh.outer_ball(&p, 0));
+        let (inner, outer) = (inner.unwrap(), outer.unwrap());
+        for corner in 0..4 {
+            let to: [f32; 3] = std::array::from_fn(|k| p[corner][k] - outer.center[k]);
+            let far = to.iter().map(|v| v * v).sum::<f32>().sqrt();
+            assert_near("outer ball", far / outer.radius, 1.0, 1e-2);
+            // The height above a side is its volume by its area, for the ball as for the corner.
+            let mut lower = p;
+            lower[corner] = inner.center;
+            let part = det(lower) / det(p);
+            let sides = [1, 2, 3].map(|k| p[(corner + k) % 4]);
+            let area = TriMesh::from_positions_and_indices(sides.to_vec(), vec![[0, 1, 2]]);
+            let height = part * det(p).abs() / (2.0 * area.unwrap().area());
+            assert_near("inner ball", height / inner.radius, 1.0, 1e-2);
+        }
+        let ratio = 3.0 * inner.radius / outer.radius;
+        assert_near("ratio", mesh.radius_ratio(&p, 0), ratio, 1e-3);
+    }
+    let flat = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]];
+    let mesh = TetMesh::from_vertices_and_tets(&flat, vec![[0, 1, 2, 3], [0; 4]], false);
+    assert!(mesh.outer_ball(&flat, 0).is_none());
+    assert_eq!(mesh.inner_ball(&flat, 0).unwrap().radius, 0.0);
+    assert!(mesh.inner_ball(&flat, 1).is_none() && mesh.outer_ball(&flat, 1).is_none());
 }
 
 #[test]

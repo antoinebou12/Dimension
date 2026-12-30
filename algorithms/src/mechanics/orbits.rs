@@ -52,6 +52,37 @@ pub struct Orbit {
 }
 
 impl Orbit {
+    /// The two ends of an ellipse that lies along the first axis: the body where it is closest to the
+    /// heavy one and fast, and where it is farthest and slow.
+    ///
+    /// `half_length` is half of the length of the ellipse, and the eccentricity must be from 0 for a
+    /// circle to less than 1.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use algorithms::mechanics::orbits::{Orbit, SUN};
+    ///
+    /// // Halley's comet.
+    /// let [near, far] = Orbit::on_ellipse(SUN, 0.967, 17.8);
+    /// assert!((near.place[0] - 0.59).abs() < 0.01 && (far.place[0] + 35.0).abs() < 0.1);
+    /// assert!((near.period() - 75.0).abs() < 0.2 && (near.period() - far.period()).abs() < 1e-9);
+    /// ```
+    #[must_use]
+    pub fn on_ellipse(pull: f64, eccentricity: f64, half_length: f64) -> [Self; 2] {
+        let (less, more) = (1.0 - eccentricity, 1.0 + eccentricity);
+        let speed = (pull * (more / less / half_length)).sqrt();
+        let end = |x: f64, speed: f64| Self {
+            pull,
+            place: [x, 0.0],
+            velocity: [0.0, speed],
+        };
+        [
+            end(half_length * less, speed),
+            end(-half_length * more, -speed * less / more),
+        ]
+    }
+
     /// Energy for a mass of 1. Below 0, the body comes back again and again. From 0 on, it leaves
     /// forever.
     #[must_use]

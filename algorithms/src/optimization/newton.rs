@@ -33,6 +33,22 @@ pub struct Visit<const N: usize> {
     pub part: f64,
 }
 
+impl<const N: usize> Visit<N> {
+    /// Height of the bowl at any place, to draw it next to the function.
+    #[must_use]
+    pub fn bowl_height(&self, place: &[f64; N]) -> f64 {
+        let away: [f64; N] = std::array::from_fn(|i| place[i] - self.place[i]);
+        let mut height = self.at.value;
+        for i in 0..N {
+            height += self.at.slope[i] * away[i];
+            for j in 0..N {
+                height += 0.5 * self.bowl[i][j] * away[i] * away[j];
+            }
+        }
+        height
+    }
+}
+
 fn dot<const N: usize>(a: &[f64; N], b: &[f64; N]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }

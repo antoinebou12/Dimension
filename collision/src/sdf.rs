@@ -69,6 +69,53 @@ pub trait Sdf {
     }
 }
 
+/// One step of a ray that marches to a surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarchStep {
+    /// Where the ray is.
+    pub place: [f32; 3],
+    /// Distance from there to the surface, which is also how far the next step goes.
+    pub distance: f32,
+}
+
+/// Every step of [`Sdf::sphere_trace`], to draw or count them.
+///
+/// `dir` must be a unit vector. The last step is on the surface, or the first one farther away than
+/// `t_max`, or number `limit`.
+///
+/// # Examples
+///
+/// ```
+/// use collision::{sdf::march, Sphere};
+/// let ball = Sphere::new([0.0; 3], 1.0);
+/// // The first jump leads right to the ball if the ray points at its center.
+/// let steps = march(&ball, [0.0, 0.0, 5.0], [0.0, 0.0, -1.0], 100.0, 64);
+/// assert_eq!((steps.len(), steps[0].distance), (2, 4.0));
+/// // Next to the edge of the ball, all jumps are small.
+/// assert!(march(&ball, [0.0, 0.99, 5.0], [0.0, 0.0, -1.0], 100.0, 64).len() > 8);
+/// ```
+#[must_use]
+pub fn march(
+    field: &impl Sdf,
+    origin: [f32; 3],
+    dir: [f32; 3],
+    t_max: f32,
+    limit: usize,
+) -> Vec<MarchStep> {
+    let mut steps = Vec::new();
+    let mut t = 0.0;
+    for _ in 0..limit {
+        let place = mul_add(origin, dir, t);
+        let distance = field.distance(place);
+        steps.push(MarchStep { place, distance });
+        if distance < 1e-3 || t > t_max {
+            break;
+        }
+        t += distance;
+    }
+    steps
+}
+
 impl<F: Fn([f32; 3]) -> f32> Sdf for F {
     fn distance(&self, p: V3) -> f32 {
         self(p)
@@ -128,6 +175,54 @@ impl Sdf for Torus {
         let q = sub(p, self.center);
         let ring = (q[0] * q[0] + q[2] * q[2]).sqrt() - self.major;
         (ring * ring + q[1] * q[1]).sqrt() - self.minor
+    }
+}
+
+/// Ellipsoid with its axes along X, Y and Z.
+///
+/// The distance is exact on the surface and close to it. Farther away, it is only an estimate that
+/// has the right sign.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ellipsoid {
+    /// Center (x, y, z).
+    pub center: [f32; 3],
+    /// Radius along each axis.
+    pub radii: [f32; 3],
+}
+
+impl Sdf for Ellipsoid {
+    fn distance(&self, p: V3) -> f32 {
+        let q = sub(p, self.center);
+        let once: V3 = std::array::from_fn(|k| q[k] / self.radii[k]);
+        let twice: V3 = std::array::from_fn(|k| once[k] / self.radii[k]);
+        let (once, twice) = (len(once), len(twice));
+        if twice > 0.0 {
+            once * (once - 1.0) / twice
+        } else {
+            -self.radii[0].min(self.radii[1]).min(self.radii[2])
+        }
+    }
+}
+
+/// Cylinder along the Y axis with round edges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoundCylinder {
+    /// Center (x, y, z).
+    pub center: [f32; 3],
+    /// Radius of the cylinder.
+    pub radius: f32,
+    /// Half of its height.
+    pub half_height: f32,
+    /// Radius of its edges, at most as large as the other two numbers.
+    pub round: f32,
+}
+
+impl Sdf for RoundCylinder {
+    fn distance(&self, p: V3) -> f32 {
+        let q = sub(p, self.center);
+        let out = q[0].hypot(q[2]) - self.radius + self.round;
+        let up = q[1].abs() - self.half_height + self.round;
+        out.max(up).min(0.0) + out.max(0.0).hypot(up.max(0.0)) - self.round
     }
 }
 
@@ -316,6 +411,69 @@ mod tests {
         let g = t.gradient([1.6, 0.2, 0.1]);
         assert!((len(g) - 1.0).abs() < 1e-2, "{g:?}");
         assert!(g[0] > 0.0 && g[1] > 0.0);
+    }
+
+    #[test]
+    fn an_ellipsoid_is_exact_at_its_surface() {
+        let egg = Ellipsoid {
+            center: [1.0, 0.0, 0.0],
+            radii: [2.0, 1.0, 0.5],
+        };
+        for i in 0..100 {
+            let (a, b) = (0.1 * i as f32, 0.7 * i as f32);
+            let unit = [a.cos() * b.cos(), a.sin(), a.cos() * b.sin()];
+            let on: V3 = std::array::from_fn(|k| egg.center[k] + egg.radii[k] * unit[k]);
+            assert!(egg.distance(on).abs() < 1e-5, "{on:?}");
+            // A little step along the normal changes the distance by its length.
+            let out = mul_add(on, egg.normal(on), 0.01);
+            assert!((egg.distance(out) - 0.01).abs() < 1e-3, "{on:?}");
+        }
+        let ball = Ellipsoid {
+            center: [0.0; 3],
+            radii: [2.0; 3],
+        };
+        assert!((ball.distance([3.0, 4.0, 0.0]) - 3.0).abs() < 1e-5);
+        assert_eq!(ball.distance([0.0; 3]), -2.0);
+    }
+
+    #[test]
+    fn a_round_cylinder_has_the_right_size() {
+        let can = RoundCylinder {
+            center: [0.0, 1.0, 0.0],
+            radius: 1.0,
+            half_height: 0.5,
+            round: 0.2,
+        };
+        for (p, want) in [
+            ([3.0, 1.0, 0.0], 2.0),
+            ([0.0, 3.0, 0.0], 1.5),
+            ([0.0, 1.2, 0.0], -0.3),
+            // Along the diagonal of an edge, from the middle of its round part.
+            ([0.8 + 3.0, 1.3 + 4.0, 0.0], 4.8),
+        ] {
+            assert!((can.distance(p) - want).abs() < 1e-5, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn every_step_of_a_march_is_known() {
+        let ring = Torus {
+            center: [0.0; 3],
+            major: 1.0,
+            minor: 0.25,
+        };
+        let dir = normalize_or([1.0, 0.1, 0.0], [0.0; 3]);
+        let steps = march(&ring, [-3.0, 0.0, 0.0], dir, 10.0, 100);
+        let t = ring.sphere_trace([-3.0, 0.0, 0.0], dir, 10.0).unwrap();
+        let last = steps.last().unwrap();
+        assert!(last.distance < 1e-3 && len(sub(last.place, [-3.0, 0.0, 0.0])) - t < 1e-2);
+        for pair in steps.windows(2) {
+            let moved = len(sub(pair[1].place, pair[0].place));
+            assert!((moved - pair[0].distance).abs() < 1e-5);
+        }
+        assert_eq!(march(&ring, [-3.0, 0.0, 0.0], dir, 10.0, 2).len(), 2);
+        let away = march(&ring, [-3.0, 0.0, 0.0], scale(dir, -1.0), 10.0, 100);
+        assert!(away.len() < 10 && away.last().unwrap().distance > 10.0);
     }
 
     #[test]

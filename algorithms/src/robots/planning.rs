@@ -375,6 +375,17 @@ impl<const N: usize> World<N> {
         let (_, pose) = place_on(path, part.clamp(0.0, 1.0) * length(path));
         self.project(pose).unwrap_or(pose)
     }
+
+    /// The largest [error](Self::error) of the rule at `count` + 1 places along a path, without its
+    /// sign.
+    #[must_use]
+    pub fn worst_error(&self, path: &[[f64; N]], count: u32) -> f64 {
+        let errors = (0..=count).map(|i| {
+            let pose = self.along(path, f64::from(i) / f64::from(count));
+            self.error(&pose).0.abs()
+        });
+        errors.fold(0.0, f64::max)
+    }
 }
 
 /// Distance in the space of angles, in radians.

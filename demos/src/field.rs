@@ -1,7 +1,7 @@
 //! Signed distance fields: slices, ray marches and a small renderer.
 
 use crate::vector;
-use collision::sdf::{Torus, difference, rounded, smooth_union, union};
+use collision::sdf::{MarchStep, Torus, difference, march, rounded, smooth_union, union};
 use collision::{Aabb, Obb, Sdf, SdfGrid, Sphere, sdf_sphere_contact};
 use wasm_bindgen::prelude::*;
 
@@ -91,19 +91,10 @@ impl Field {
         if length <= 0.0 {
             return Err(JsError::new("direction must not be zero"));
         }
-        let mut out = Vec::new();
-        let mut t = 0.0;
-        for _ in 0..limit {
-            let p: [f32; 3] = std::array::from_fn(|i| o[i] + t * dir[i] / length);
-            let d = (self.field)(p);
-            out.extend(p);
-            out.push(d);
-            if d < 1e-3 || t > 8.0 {
-                break;
-            }
-            t += d;
-        }
-        Ok(out)
+        let steps = march(&self.field, o, dir.map(|c| c / length), 8.0, limit).into_iter();
+        let numbers =
+            |step: MarchStep| [step.place[0], step.place[1], step.place[2], step.distance];
+        Ok(steps.flat_map(numbers).collect())
     }
 
     /// Contact of a ball with the field: normal (ball toward field), point on the ball, point on

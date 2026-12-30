@@ -238,6 +238,77 @@ impl Mesh {
         count
     }
 
+    /// For each face, an arrow that stands on it and is twice as long as the area of the face.
+    ///
+    /// It points to the side from which the corners run counterclockwise.
+    #[must_use]
+    pub fn face_normals(&self) -> Vec<[f64; 3]> {
+        let normal = |face: &[u32]| {
+            let first = self.points[face[0] as usize];
+            let away = |i: u32| [0, 1, 2].map(|k| self.points[i as usize][k] - first[k]);
+            let pairs = face[1..].windows(2);
+            pairs.fold([0.0; 3], |all, pair| {
+                sum(all, cross(away(pair[0]), away(pair[1])))
+            })
+        };
+        self.faces().map(normal).collect()
+    }
+
+    /// The direction of the surface at each corner of each face, one face after the other, to draw
+    /// the mesh with smooth light.
+    ///
+    /// It is the mean over the faces at the same point, where larger faces count more. A face only
+    /// counts if the cosine of the angle between both is more than `almost_flat`, so that sharp
+    /// edges stay sharp. With [`f64::INFINITY`], each face keeps its own direction.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use algorithms::shapes::subdivision::Mesh;
+    ///
+    /// let cube = Mesh::around_cubes(&[[0; 3]])?;
+    /// // The edges of a cube have 90°, so nothing gets smooth below that.
+    /// assert_eq!(cube.corner_normals(0.5), cube.corner_normals(f64::INFINITY));
+    /// // With all faces around it, the direction at a corner is the diagonal.
+    /// let smooth = cube.corner_normals(-0.5);
+    /// assert!(smooth.iter().flatten().all(|x| (x.abs() - 1.0 / 3f64.sqrt()).abs() < 1e-12));
+    /// # Ok::<(), algorithms::shapes::subdivision::MeshError>(())
+    /// ```
+    #[must_use]
+    pub fn corner_normals(&self, almost_flat: f64) -> Vec<[f64; 3]> {
+        let normals = self.face_normals();
+        let units: Vec<_> = normals.iter().map(|&n| unit(n)).collect();
+        // The faces at each point, one point after the other. `starts` first counts them, then says
+        // where the ones of a point end, and at last where they start.
+        let mut starts = vec![0; self.points.len() + 1];
+        for &i in &self.corners {
+            starts[i as usize] += 1;
+        }
+        let mut total = 0;
+        for start in &mut starts {
+            total += *start;
+            *start = total;
+        }
+        let mut around = vec![0; total];
+        for (number, face) in self.faces().enumerate() {
+            for &i in face {
+                starts[i as usize] -= 1;
+                around[starts[i as usize]] = number;
+            }
+        }
+        let mut out = Vec::with_capacity(self.corners.len());
+        for (own, face) in self.faces().enumerate() {
+            for &i in face {
+                let near = &around[starts[i as usize]..starts[i as usize + 1]];
+                let near = near
+                    .iter()
+                    .filter(|&&other| other == own || dot(units[other], units[own]) > almost_flat);
+                out.push(unit(near.fold([0.0; 3], |mean, &n| sum(mean, normals[n]))));
+            }
+        }
+        out
+    }
+
     /// Number and corners of each face.
     fn ranges(&self) -> impl Iterator<Item = (usize, std::ops::Range<usize>)> {
         let starts = std::iter::once(&0).chain(&self.ends);
@@ -520,6 +591,24 @@ fn place<T: PartialEq>(list: &mut Vec<T>, item: T) -> u32 {
         list.push(item);
         list.len() - 1
     }) as u32
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// The same direction with the length 1, or zero.
+fn unit(a: [f64; 3]) -> [f64; 3] {
+    let length = dot(a, a).sqrt();
+    a.map(|x| if length > 0.0 { x / length } else { 0.0 })
 }
 
 fn sum(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
