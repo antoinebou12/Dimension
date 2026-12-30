@@ -106,6 +106,27 @@ pub fn pca(data: &Matrix<f64>, n_components: Option<usize>) -> Pca {
     result
 }
 
+/// The variance of the shadows that the samples of `data` throw on a line in this direction. No
+/// direction has more than the first component of [`pca`]. The direction can have any length but 0.
+///
+/// # Panics
+///
+/// If the direction does not have one number for each feature.
+#[allow(clippy::cast_precision_loss)]
+#[must_use]
+pub fn spread_along(data: &Matrix<f64>, direction: &[f64]) -> f64 {
+    assert_eq!(data.cols(), direction.len(), "one number for each feature");
+    let shadow = |i: usize| -> f64 {
+        let part = |(j, d): (usize, &f64)| data.get(i, j) * d;
+        direction.iter().enumerate().map(part).sum()
+    };
+    let shadows: Vec<f64> = (0..data.rows()).map(shadow).collect();
+    let mean = shadows.iter().sum::<f64>() / shadows.len() as f64;
+    let sum: f64 = shadows.iter().map(|s| (s - mean).powi(2)).sum();
+    let length: f64 = direction.iter().map(|d| d * d).sum();
+    sum / shadows.len() as f64 / length
+}
+
 impl fmt::Display for Pca {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(

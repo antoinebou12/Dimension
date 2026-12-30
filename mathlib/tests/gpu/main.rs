@@ -4,10 +4,24 @@
 
 #![cfg(feature = "gpu")]
 
+use std::io::Write;
+
 use mathlib::{
     AutoExecutor, CpuExecutor, Executor, ExecutorThresholds, Matrix, SparseMatrixCRS,
     SparseStorage, Storage, Triplet, Vector, pca,
 };
+
+/// Whether the graphics card is ready. If not, the test says that it checked nothing there. This goes
+/// around the macros, because the output of `eprintln!` is hidden if a test passes.
+fn has_card() -> bool {
+    let ready = mathlib::gpu::init_blocking(None);
+    if !ready {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("a test");
+        let _ = writeln!(std::io::stderr(), "NOT CHECKED, no graphics card: {name}");
+    }
+    ready
+}
 
 #[test]
 fn gpu_dot_correctness() {
@@ -96,8 +110,7 @@ fn gpu_add_sub_correctness() {
 
 #[test]
 fn gpu_large_matmul() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let n = 512;
@@ -110,6 +123,59 @@ fn gpu_large_matmul() {
     let c = &a * &b;
     assert_eq!(c.rows(), n);
     assert_eq!(c.cols(), n);
+}
+
+#[test]
+fn a_trip_to_the_card_adds_the_step_in_every_round() {
+    use std::cell::Cell;
+
+    if !has_card() {
+        return;
+    }
+    let start: Vec<f32> = (0..3000).map(|i| i as f32).collect();
+    let step: Vec<f32> = (0..3000).map(|i| (i % 5) as f32).collect();
+    for (rounds, stops) in [(0, true), (1, false), (6, true), (7, false)] {
+        let time = Cell::new(0.0);
+        let clock = || {
+            time.set(time.get() + 1.0);
+            time.get()
+        };
+        let trip = mathlib::gpu::add_trip(&start, &step, rounds, stops, clock);
+        let trip = mathlib::executor::block_on(trip).expect("the graphics card is ready");
+        let expected: Vec<f32> = start
+            .iter()
+            .zip(&step)
+            .map(|(x, v)| x + rounds as f32 * v)
+            .collect();
+        assert_eq!(trip.numbers, expected, "{rounds} rounds");
+        assert_eq!(trip.there + trip.work + trip.back, 3.0);
+        assert_eq!(trip.there > 0.0, stops);
+    }
+}
+
+/// Groups of workers for the rows and for the columns must not be mixed up.
+#[test]
+fn a_product_that_is_not_square_agrees_with_the_processor() {
+    if !has_card() {
+        return;
+    }
+    for (m, k, n) in [(40, 7, 20), (20, 33, 40), (16, 16, 48)] {
+        let mut a = Matrix::<f32>::with_storage(m, k, Storage::Column);
+        let mut b = Matrix::<f32>::with_storage(k, n, Storage::Column);
+        for (i, x) in a.data_mut().iter_mut().enumerate() {
+            *x = (i % 7) as f32;
+        }
+        for (i, x) in b.data_mut().iter_mut().enumerate() {
+            *x = (i % 5) as f32;
+        }
+        let c = mathlib::gpu::try_matmul_f32(&a, &b).expect("the graphics card is ready");
+        for i in 0..m {
+            for j in 0..n {
+                let expected: f32 = (0..k).map(|l| a.get(i, l) * b.get(l, j)).sum();
+                assert_eq!(c.get(i, j), expected, "{m}x{k}x{n}, row {i}, column {j}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -128,71 +194,58 @@ fn gpu_scale_correctness() {
 
 #[test]
 fn gpu_mul_elementwise_correctness() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let a = vec![1.0_f32, 2.0, 3.0, 4.0];
     let b = vec![2.0_f32, 3.0, 4.0, 5.0];
-    let out = mathlib::gpu::try_mul_f32(&a, &b)
-        .unwrap_or_else(|| a.iter().zip(b.iter()).map(|(x, y)| x * y).collect());
+    let out = mathlib::gpu::try_mul_f32(&a, &b).expect("the graphics card is ready");
     assert!((out[0] - 2.0).abs() < 1e-5);
     assert!((out[3] - 20.0).abs() < 1e-5);
 }
 
 #[test]
 fn gpu_axpy_correctness() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let x = vec![1.0_f32, 2.0, 3.0];
     let y = vec![4.0_f32, 5.0, 6.0];
-    let z = mathlib::gpu::try_axpy_f32(0.5, &x, &y)
-        .unwrap_or_else(|| x.iter().zip(y.iter()).map(|(a, b)| 0.5 * a + b).collect());
+    let z = mathlib::gpu::try_axpy_f32(0.5, &x, &y).expect("the graphics card is ready");
     assert!((z[0] - 4.5).abs() < 1e-5);
     assert!((z[2] - 7.5).abs() < 1e-5);
 }
 
 #[test]
 fn gpu_abs_correctness() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let a = vec![-1.0_f32, 2.0, -3.0];
-    let out = mathlib::gpu::try_abs_f32(&a).unwrap_or_else(|| a.iter().map(|x| x.abs()).collect());
+    let out = mathlib::gpu::try_abs_f32(&a).expect("the graphics card is ready");
     assert!((out[0] - 1.0).abs() < 1e-5);
     assert!((out[2] - 3.0).abs() < 1e-5);
 }
 
 #[test]
 fn gpu_sqrt_correctness() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let a = vec![4.0_f32, 9.0, 16.0];
-    let out =
-        mathlib::gpu::try_sqrt_f32(&a).unwrap_or_else(|| a.iter().map(|x| x.sqrt()).collect());
+    let out = mathlib::gpu::try_sqrt_f32(&a).expect("the graphics card is ready");
     assert!((out[0] - 2.0).abs() < 1e-5);
     assert!((out[2] - 4.0).abs() < 1e-5);
 }
 
 #[test]
 fn gpu_div_correctness() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let a = vec![6.0_f32, 8.0, 10.0];
     let b = vec![2.0_f32, 4.0, 5.0];
-    let out = mathlib::gpu::try_div_f32(&a, &b).unwrap_or_else(|| {
-        a.iter()
-            .zip(b.iter())
-            .map(|(x, y)| if *y == 0.0 { 0.0 } else { x / y })
-            .collect()
-    });
+    let out = mathlib::gpu::try_div_f32(&a, &b).expect("the graphics card is ready");
     assert!((out[0] - 3.0).abs() < 1e-5);
     assert!((out[1] - 2.0).abs() < 1e-5);
 }
@@ -226,8 +279,7 @@ fn gpu_spmv_correctness() {
 
 #[test]
 fn gpu_spmv_large() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let n = 128;
@@ -250,8 +302,7 @@ fn gpu_spmv_large() {
 
 #[test]
 fn gpu_dot_norm_with_init() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let mut a = Vector::<f32>::with_capacity(64);
@@ -322,7 +373,7 @@ fn gpu_unavailable_dot_and_add_fallback() {
 
 #[test]
 fn executor_cpu_vs_gpu_consistency_matmul() {
-    let _ = mathlib::gpu::init_blocking(None);
+    has_card();
     let mut a = Matrix::<f32>::with_storage(8, 8, Storage::Column);
     let mut b = Matrix::<f32>::with_storage(8, 8, Storage::Column);
     for i in 0..64 {
@@ -347,7 +398,7 @@ fn executor_cpu_vs_gpu_consistency_matmul() {
 
 #[test]
 fn executor_cpu_vs_gpu_consistency_dot_matvec_add() {
-    let _ = mathlib::gpu::init_blocking(None);
+    has_card();
     let mut a = Matrix::<f32>::with_storage(8, 8, Storage::Column);
     let mut x = Vector::<f32>::with_capacity(8);
     let mut y = Vector::<f32>::with_capacity(8);
@@ -425,8 +476,7 @@ fn executor_threshold_small_matmul_uses_cpu() {
 
 #[test]
 fn executor_threshold_large_matmul_still_correct() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let exec = AutoExecutor::default();
@@ -457,8 +507,7 @@ fn executor_threshold_large_matmul_still_correct() {
 
 #[test]
 fn pca_transform_gpu_vs_cpu() {
-    let ok = mathlib::gpu::init_blocking(None);
-    if !ok {
+    if !has_card() {
         return;
     }
     let n_samples = 10_usize;
@@ -495,10 +544,8 @@ fn pca_transform_gpu_vs_cpu() {
     }
 
     let cpu_transform = CpuExecutor.matmul(&centered_f32, &components_f32);
-    let gpu_transform = match mathlib::gpu::try_matmul_f32(&centered_f32, &components_f32) {
-        Some(m) => m,
-        None => return,
-    };
+    let gpu_transform = mathlib::gpu::try_matmul_f32(&centered_f32, &components_f32)
+        .expect("the graphics card is ready");
     assert_eq!(cpu_transform.rows(), gpu_transform.rows());
     assert_eq!(cpu_transform.cols(), gpu_transform.cols());
     for i in 0..cpu_transform.rows() {

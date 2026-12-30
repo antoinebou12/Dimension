@@ -3,32 +3,74 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Noise</title>
+  <title>mathlib: Perlin noise</title>
+  <meta name="description" content="Perlin noise from the inside, in 2D and 3D: random arrows at the corners of a grid, four tilted planes, a soft blend, and layers that add up to a mountain.">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="noise.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib: Noise</h1>
-  <p class="subtitle">Wave 2D, Perlin 2D, FBM Perlin heightmap. <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib: Perlin noise</h1>
+  <p class="subtitle">Smooth hills from random arrows <a href="../../index.html#signals">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <section class="section part" id="sec-noise">
+    <div class="section">
+      <div class="section-title">One value</div>
+      <h3><span class="badge">1</span> Every corner has its own opinion</h3>
+      <p>Clouds, hills and flames look random, but not like the snow of an old TV: places next to each other are alike. <dfn>Perlin noise</dfn> is a function that gives such numbers. You ask for a place, and it answers with a height. Ken Perlin made it in the 1980s for pictures in films.</p>
+      <p>It needs only a grid with a random arrow at each corner. An arrow says how the ground is tilted at its corner. So each corner knows a <b>plane</b>, and between the corners the planes are blended. Go through the steps, in 3D and from above.</p>
+      <div class="demo" data-demo="corners"></div>
+    </div>
 
-  <section class="section" id="sec-noise">
-    <h2><span class="badge">1</span> Noise</h2>
-    <p>Wave 2D, Perlin 2D, and FBM Perlin at sample points; 32×32 heightmap.</p>
-    <div class="example-selector" id="noise-examples"></div>
-    <pre id="out-noise">—</pre>
-    <div class="plot-wrap">
-      <canvas id="canvas-noise" width="320" height="280" aria-label="Noise heightmap"></canvas>
-      <div class="plot-caption">FBM Perlin 32×32</div>
+    <div class="section">
+      <div class="section-title">Many layers</div>
+      <h3><span class="badge">2</span> From round hills to a mountain</h3>
+      <p>One noise has hills of one size only. Real land has mountains, rocks on the mountains and stones on the rocks. So add more noise that is finer and weaker. Each layer is called an <dfn>octave</dfn>. The <dfn>lacunarity</dfn> says how much finer the next one is, and the <dfn>gain</dfn>, also called persistence, how strong it is. The sum has the name <dfn>fractional Brownian motion</dfn>, or fBm.</p>
+      <div class="demo" data-demo="octaves"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>h</var><sub>corner</sub> = <var>g</var> · (<var>p</var> − corner)</div>
+        <div>The tilted plane of one corner at the point <var>p</var>. <var>g</var> is the arrow. The <a href="../linear/#sec-vector">dot product</a> is large if the point lies where the arrow points, and negative if it lies behind it.</div>
+        <div class="formula"><var>s</var>(<var>t</var>) = 6<var>t</var><sup>5</sup> − 15<var>t</var><sup>4</sup> + 10<var>t</var><sup>3</sup></div>
+        <div>The share of the far side, for the part <var>t</var> of the way through the square.</div>
+        <div class="formula">blend(<var>a</var>, <var>b</var>) = (1 − <var>s</var>) <var>a</var> + <var>s b</var></div>
+        <div>Used three times: for the two lower corners, for the two upper ones, and then for both results.</div>
+        <div class="formula">fBm(<var>p</var>) = <span class="fraction"><span>Σ gain<sup><var>k</var></sup> · noise(lacunarity<sup><var>k</var></sup> · <var>p</var>)</span><span>Σ gain<sup><var>k</var></sup></span></span></div>
+        <div>The layers <var>k</var> = 0, 1, 2 … The division keeps the sum from growing with each layer.</div>
+      </div>
+      <h4>Why it is 0 at every corner</h4>
+      <p>At a corner, the way from this corner has the length 0, so its own plane is at 0 there. The other three planes do not count at all, because their share is 0%. Only the tilt is left, and that is the arrow. So the hills never stand on the corners, but between them.</p>
+      <h4>Why the blend is curved</h4>
+      <p>With a straight blend, the dashed line, the squares would still fit together, but with a crease along each edge of the grid. The curve starts and ends flat. So each square leaves its edge exactly as the next one begins. The curve of 1985 was 3<var>t</var><sup>2</sup> − 2<var>t</var><sup>3</sup>. It still had a jump in its bend, which shows up in the light on a shiny surface. In 2002, Perlin replaced it with the one above.</p>
+      <h4>Where do the arrows come from?</h4>
+      <p>Nobody stores them. A fixed table with the numbers from 0 to 255 in a mixed order turns the column and the row of a corner into a number, and this number picks the arrow. The same corner always gets the same one. So the land is as large as you like and needs no memory. After 256 squares it repeats.</p>
+      <h4>What this version leaves out</h4>
+      <p>mathlib knows only four arrows: right, left, up and down. That is fast, but the hills line up with the grid a little. Turn some arrows by hand in the first demo to see other shapes. With these four, the values stay between about −0.54 and 0.54, and not between −1 and 1. And if the lacunarity is exactly 2, all grids share the corners of the first one, so the whole sum is 0 there. A value such as 2.03 avoids it.</p>
+      <p>Noise looks at one place at a time. It knows no rivers, because water depends on everything uphill, see <a href="../../demos/erosion/">erosion</a>.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::perlin_2d</code> and <code>mathlib::fbm_2d</code>. The numbers of the table come from <code>mathlib::noise::perlin_2d_steps</code>, which is the same code and also takes your own arrows. The single layers come from <code>fbm_2d_parts</code>.</p>
+      <ul class="sources">
+        <li>K. Perlin, <a href="https://doi.org/10.1145/325334.325247">An Image Synthesizer</a>, 1985, the first version</li>
+        <li>K. Perlin, <a href="https://doi.org/10.1145/566654.566636">Improving Noise</a>, 2002, with the new curve and fewer directions</li>
+        <li>B. Mandelbrot and J. Van Ness, <a href="https://doi.org/10.1137/1010093">Fractional Brownian Motions, Fractional Noises and Applications</a>, 1968, where the name comes from</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/noise-kinds/">kinds of noise</a> for ridges, marble, cells and noise along a line, <a href="../viz/">heightmap</a> for the way from heights to a picture, and <a href="../../demos/curl-noise/">curl noise</a> for smoke.</p>
     </div>
   </section>
 
-  <script type="module" src="noise.js"></script>
+  <script src="../single.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

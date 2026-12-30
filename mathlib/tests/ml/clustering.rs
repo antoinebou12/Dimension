@@ -1,3 +1,4 @@
+use mathlib::clustering::{DbscanStep, dbscan_steps, neighbor_density};
 use mathlib::{Matrix, NOISE, Storage, dbscan, kmeans};
 
 #[test]
@@ -75,4 +76,33 @@ fn dbscan_noise_constant() {
     data.set(2, 1, 200.0);
     let result = dbscan(&data, 1.0, 2);
     assert!(result.is_noise(0) || result.is_noise(1) || result.is_noise(2));
+}
+
+/// Six points in a row, each 1 away from the next, and one far away. Three points in a circle make a core
+/// point, so the two ends of the row are not core. They still belong to the group.
+#[test]
+fn dbscan_steps_walk_from_core_point_to_core_point() {
+    let mut data = Matrix::with_storage(7, 2, Storage::Column);
+    data.set_zero();
+    for (i, x) in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 10.0].into_iter().enumerate() {
+        data.set(i, 0, x);
+    }
+    let trace = dbscan_steps(&data, 1.0, 3);
+    let step = |point, reached: &[usize]| DbscanStep {
+        point,
+        cluster: 0,
+        reached: reached.to_vec(),
+    };
+    let walk = [
+        step(1, &[0, 2]),
+        step(2, &[3]),
+        step(3, &[4]),
+        step(4, &[5]),
+    ];
+    assert_eq!(trace.steps, walk);
+    assert_eq!(trace.result.labels(), [0, 0, 0, 0, 0, 0, NOISE]);
+    assert_eq!(trace.result.labels(), dbscan(&data, 1.0, 3).labels());
+    assert_eq!(trace.neighbors[5], [4, 5]);
+    assert_eq!(neighbor_density(&data, &[2.0, 0.0], 1.0, 0.0), 3.0);
+    assert_eq!(neighbor_density(&data, &[2.0, 0.9], 1.0, 0.0), 1.0);
 }

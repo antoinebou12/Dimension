@@ -3,28 +3,76 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: GPU (WebGPU)</title>
+  <title>mathlib: Matrix product on the graphics card</title>
+  <meta name="description" content="How a graphics card multiplies two matrices: one worker for each number of the result, in groups that share what they fetched. Step by step in 2D and 3D, and with a real clock.">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
-  <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '')); }</script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="../speed/speed.css">
+  <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib: GPU (WebGPU)</h1>
-  <p class="subtitle">The same products, computed by the graphics card. <a href="../../index.html#matrices">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib: On the GPU</h1>
+  <p class="subtitle">Two matrices, and one worker for each number of the result <a href="../../index.html#matrices">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
-
+  <div class="part">
   <section class="section">
-    <h2>Products on the GPU</h2>
-    <p id="gpu-status">Starting…</p>
-    <div class="example-selector" id="gpu-examples"></div>
-    <div id="out-gpu"></div>
+    <div class="section-title">The idea</div>
+    <h3><span class="badge">1</span> A cube of multiplications</h3>
+    <p>To multiply two matrices, every number of the result takes a row of A and a column of B, multiplies them pair by pair, and adds up the products. No number of the result needs another one. So a graphics card, the <dfn>GPU</dfn>, gives each of them to a <dfn>worker</dfn> of its own.</p>
+    <p>The 3D picture shows all multiplications at once. A is the left wall, B is the back wall, and C is the floor, where each worker stands on its number. Above each worker there is one place for each of its multiplications. That makes <var>n</var> × <var>n</var> × <var>n</var> places, a cube. One layer of it is done at the same time. In 2D, the walls lie flat: A to the left of C, and B above it.</p>
+    <div class="demo" data-demo="cube"></div>
+    <p>Follow one worker: its row of A and its column of B have a frame. In each layer it uses one number of both, and they always meet right above it.</p>
   </section>
 
-  <script type="module" src="gpu.js"></script>
+  <section class="section">
+    <div class="section-title">Groups</div>
+    <h3><span class="badge">2</span> Fetching is slower than multiplying</h3>
+    <p>A multiplication takes a worker almost no time. But A and B lie in the large memory of the card, and that is far away. Alone, each worker would have to fetch a whole row and a whole column, although its neighbors need the same numbers. Set the workers in a group to "1, no groups" to see this.</p>
+    <p>So the library uses <dfn>groups</dfn> of 16 × 16 workers with a small and fast memory that they share. Each worker carries just one number of A and one of B there. Together, the group then has 16 columns of its rows and 16 rows of its columns. That is enough for 16 layers. At a <dfn>barrier</dfn>, everybody waits until all numbers are there. After the 16 layers, they fetch the next part. This way, all workers together read 16 times fewer numbers from the large memory. The page about <a href="../../demos/compute-shaders/">compute shaders</a> shows the same trick for a blur, and what a barrier is good for.</p>
+    <p>If the size is not a multiple of the group, some workers stand outside of C and have nothing to do. Try 6 × 6 with groups of 4 × 4.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">With a real clock</div>
+    <h3><span class="badge">3</span> When is the card faster?</h3>
+    <p>Here is the library on both sides, with the same kind of numbers, f32. The processor multiplies on one core with <code>&amp;a * &amp;b</code> in WebAssembly. The time of the card includes the way there and back, as on the page about <a href="../speed/#sec-trip">long vectors</a>.</p>
+    <div class="demo" data-demo="product-time"></div>
+    <p>For a sum of two vectors, the trip hardly ever pays off. For a product of matrices it does, and soon. The reason is the cube: if the matrices get twice as large, there are 4 times as many numbers to copy, but 8 times as many multiplications. The work grows faster than the way.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h3><span class="badge">4</span> The steps of the shader</h3>
+    <div class="formulas explained">
+      <div class="formula"><var>C<sub>ij</sub></var> = ∑<sub><var>k</var></sub> <var>A<sub>ik</sub></var> <var>B<sub>kj</sub></var></div>
+      <div>The job of one worker. <var>k</var> counts the layers, from the top of the cube to its floor.</div>
+      <div class="formula"><var>i</var> = 16 <var>g<sub>x</sub></var> + <var>l<sub>x</sub></var>, &nbsp;<var>j</var> = 16 <var>g<sub>y</sub></var> + <var>l<sub>y</sub></var></div>
+      <div>How a worker finds its number of C. It knows the place <var>g</var> of its group and its own place <var>l</var> inside of the group. Nobody hands out the jobs.</div>
+      <div class="formula">2 <var>n</var><sup>3</sup> → 2 <var>n</var><sup>3</sup> / 16</div>
+      <div>Numbers read from the large memory for a product of size <var>n</var>, without and with groups.</div>
+      <div class="formula">3 <var>n</var><sup>2</sup> : <var>n</var><sup>3</sup></div>
+      <div>Numbers that travel to the card and back, against multiplications. The larger <var>n</var> is, the less the trip counts.</div>
+    </div>
+    <p>One pass of the shader, for each part with 16 layers: every worker copies its two numbers, all wait, every worker does 16 multiplications and adds them to its sum, all wait. At the end, every worker writes its sum into C, once.</p>
+    <p>What the picture leaves out: a real card does not start all groups at the same time. It has room for some of them, and the others follow when there is a free place, in any order. And the workers of a group do not really march in step. They only have to meet at the barriers.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>mathlib::gpu::try_matmul_f32</code> runs the shader <code>WGSL_MATMUL_TILED_16</code>, or a simple one without copies if the card only allows small groups. In a browser, it is <code>matmulF32GpuAsync</code>. The picture comes from <code>mathlib::linear::tiled</code>, which takes the same steps on the processor for groups of any size and keeps the sum of each worker.</p>
+    <ul class="sources">
+      <li>K. Fatahalian, J. Sugerman and P. Hanrahan, <a href="https://doi.org/10.1145/1058129.1058148">Understanding the Efficiency of GPU Algorithms for Matrix-Matrix Multiplication</a>, 2004, why fetching is the slow part</li>
+      <li>K. Goto and R. van de Geijn, <a href="https://doi.org/10.1145/1356052.1356053">Anatomy of High-Performance Matrix Multiplication</a>, 2008, the same idea for a processor and its caches</li>
+      <li><a href="https://www.w3.org/TR/WGSL/">WebGPU Shading Language</a>, about groups, shared memory and barriers</li>
+    </ul>
+    <p class="see-also">See also: <a href="../speed/#sec-lanes">fast 32-bit math</a> does four multiplications at once on the processor.</p>
+  </section>
+  </div>
+
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

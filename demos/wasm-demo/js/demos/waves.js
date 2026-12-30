@@ -1,14 +1,18 @@
-// A flat tank of water. Every pixel of the visible part is one cell of the grid, one millimeter wide.
+// A flat tank of water, from above or in 3D. Every pixel of the visible part is one cell of the grid, one
+// millimeter wide.
 
-import { View, colors, draggable, fade, rgb } from "../view.js";
-import { caption, choice, controls, digits, h, legend, readouts, stage } from "../ui.js";
+import { colors, draggable, fade, rgb } from "../view.js";
+import { Ground, MovingBlock } from "../ground.js";
+import { caption, choice, controls, digits, h, legend, readouts } from "../ui.js";
 import { Pixels } from "../pixels.js";
-import { blueToRed, strokePath } from "../fields.js";
+import { blueToRed } from "../fields.js";
 
 /** Cells of the grid. The outer 50 on each side are beaches, and they are not visible. */
 const [W, H] = [400, 260];
 const BEACH = 50;
 const HALF = [W / 2 - BEACH, H / 2 - BEACH];
+/** In 3D, every second cell is a corner of the water. */
+const EVERY = 2;
 /** Speed of the waves in mm/s, and steps of the simulation per second on the screen. */
 const SPEED = 250;
 const PACE = 170;
@@ -35,7 +39,8 @@ const LENS = [130, 70, 40];
 
 export function mount(root, { WaveTank, brightPlaces, snellAngle, dopplerWavelength }) {
   const scene = choice(root, "Scene", Object.entries(SCENES).map(([id, s]) => [id, s.name]), "sources", () => arrange());
-  const canvas = stage(root, "Waves in a tank of water, seen from above", "wide");
+  const view = new Ground(root, "Waves in a tank of water", { className: "wide", fit: HALF, tall: 0.42, yaw: 0.4, pitch: 0.7 });
+  const { canvas } = view;
   legend(root, [["low", "Crest"], ["high", "Trough"], ["ink", "Mean strength on the dashed line"], ["s2", "Places from the formula"]]);
   const blocks = Object.fromEntries(Object.entries(LABELS).map(([id, labels]) => {
     const block = h("div");
@@ -60,7 +65,8 @@ export function mount(root, { WaveTank, brightPlaces, snellAngle, dopplerWavelen
   const drawing = bar.toggle("Draw walls", false, (on) => canvas.classList.toggle("paint", on));
   bar.button("Calm water", () => build());
 
-  const view = new View(canvas, { flat: true, fit: HALF });
+  const water = new MovingBlock([-HALF[0], -HALF[1], HALF[0], HALF[1]], (2 * HALF[0]) / EVERY + 1, (2 * HALF[1]) / EVERY + 1);
+  view.setShape("water", () => water);
   const pixels = new Pixels(W, H);
   const tank = new WaveTank(W, H);
   /** A place of the grid in the coordinates of the view, where y goes up. */
@@ -170,19 +176,29 @@ export function mount(root, { WaveTank, brightPlaces, snellAngle, dopplerWavelen
   };
   canvas.addEventListener("pointerdown", (e) => {
     if (!drawing.checked) return;
+    view.busy = true;
     canvas.setPointerCapture(e.pointerId);
     paint(e);
   });
   canvas.addEventListener("pointermove", (e) => last && paint(e));
-  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => (last = null));
+  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => {
+    if (last) view.busy = false;
+    last = null;
+  });
 
   function draw() {
     view.clear();
-    const [left, top] = view.project(at(0, 0));
-    pixels.rgba(tank.picture(1.3, table, new Uint8Array(rgb(colors.ink).map(Math.round))));
-    pixels.draw(view.context, left, top, W * view.scale, H * view.scale, { smooth: true });
-    if (scene.value === "slab") drawSlab();
-    if (scene.value === "lens") drawLens();
+    if (view.solid) {
+      water.set(tank.surface(BEACH, EVERY, 1.3));
+      view.drawShape(table);
+    } else {
+      const [left, top] = view.project(at(0, 0));
+      pixels.rgba(tank.picture(1.3, table, new Uint8Array(rgb(colors.ink).map(Math.round))));
+      pixels.draw(view.context, left, top, W * view.scale, H * view.scale, { smooth: true });
+    }
+    // In 3D, these drawings float above the highest waves.
+    if (scene.value === "slab") view.afloat(1, drawSlab);
+    if (scene.value === "lens") view.afloat(1, drawLens);
     if (column()) drawStrength();
     if (["sources", "moving"].includes(scene.value)) {
       const places = tank.sources();
@@ -191,26 +207,39 @@ export function mount(root, { WaveTank, brightPlaces, snellAngle, dopplerWavelen
     view.flush();
   }
 
-  /** The mean strength of the waves on the dashed line, as a curve to its right. */
+  /** The mean strength of the waves on the dashed line, as a curve to its right. In 3D, it stands on the line. */
   function drawStrength() {
     const x = column();
     const strong = tank.brightness();
     const most = Math.max(0.12, ...strong);
-    const curve = Array.from({ length: 2 * HALF[1] + 1 }, (_, i) => at(x + (26 * strong[BEACH + i]) / most, BEACH + i));
-    view.line(at(x, 0), at(x, H), colors.ink, 1.5, { dash: [4, 4], lift: 2 });
-    view.polygon([at(x, BEACH), ...curve, at(x, H - BEACH)], { fill: fade(colors.ink, 0.18), lift: 2 });
-    strokePath(view, curve, colors.ink, 2, { lift: 3 });
+    const rows = Array.from({ length: 2 * HALF[1] + 1 }, (_, i) => BEACH + i);
+    // Calm water is halfway up, and the curve does not move with the waves.
+    const stand = (y, part) => view.above(...at(x, y).slice(0, 2), 0.5 + 0.45 * part);
+    const place = (y) => (view.solid ? stand(y, strong[Math.round(y)] / most) : at(x + (26 * strong[Math.round(y)]) / most, y));
+    const base = rows.map((y) => (view.solid ? stand(y, 0) : at(x, y)));
+    const curve = rows.map(place);
+    view.trail(base, colors.ink, 1.5, { dash: [4, 4], lift: 2 });
+    view.polygon([...curve, ...base.reverse()], { fill: fade(colors.ink, 0.18), lift: 2 });
+    view.trail(curve, colors.ink, 2, { lift: 3 });
     if (scene.value === "lens") return;
-    for (const d of formula()) for (const side of [1, -1]) if (d < HALF[1]) view.dot(at(x, H / 2 + side * d), 5, colors.s2, { lift: 4 });
+    for (const d of formula()) {
+      for (const y of [H / 2 + d, H / 2 - d]) if (d < HALF[1]) view.dot(view.solid ? place(y) : at(x, y), 5, colors.s2, { lift: 4 });
+    }
   }
 
   function drawSlab() {
     const angle = (sliders.angle.value * Math.PI) / 180;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-    const along = (s) => at(EDGE - s * sin, H / 2 + s * cos);
-    const [a, b] = [along(-400), along(400)];
-    const far = (p) => [p[0] + 800, p[1], 0];
-    view.polygon([a, far(a), far(b), b], { fill: fade(colors.s3, 0.12), stroke: colors.ink, width: 1.5, lift: 1 });
+    // The part of the tank behind the edge.
+    const behindEdge = ([x, y]) => (x - EDGE) * cos + (y - H / 2) * sin;
+    const corners = [[BEACH, BEACH], [W - BEACH, BEACH], [W - BEACH, H - BEACH], [BEACH, H - BEACH]];
+    const part = corners.flatMap((p, i) => {
+      const q = corners[(i + 1) % 4];
+      const [s, t] = [behindEdge(p), behindEdge(q)];
+      const cut = s * t < 0 ? [[0, 1].map((k) => p[k] + (s / (s - t)) * (q[k] - p[k]))] : [];
+      return [...(s > 0 ? [p] : []), ...cut];
+    });
+    view.polygon(part.map((p) => at(...p)), { fill: fade(colors.s3, 0.12), stroke: colors.ink, width: 1.5, lift: 1 });
     // The dashed line stands on the edge. Both angles are measured from it.
     view.line(at(EDGE - 70 * cos, H / 2 - 70 * sin), at(EDGE + 100 * cos, H / 2 + 100 * sin), colors.ink, 1.5, { dash: [4, 4], lift: 2 });
     view.arrow(at(EDGE - 70, H / 2), [70, 0, 0], colors.s3, 4, 3);

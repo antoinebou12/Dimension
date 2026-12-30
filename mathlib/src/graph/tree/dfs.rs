@@ -6,11 +6,35 @@
 //! [`dfs_preorder_forest`] and [`dfs_postorder_forest`] run DFS per connected component in
 //! parallel when the `parallel` feature is enabled (not on wasm32).
 
+use super::steps::{Recorder, TraversalStep};
 use crate::graph::types::Graph;
 
 /// Runs DFS from `source` in preorder (visit node before its descendants).
 #[must_use]
 pub fn dfs_preorder(graph: &Graph, source: usize) -> Vec<usize> {
+    preorder(graph, source, |_, _, _| {})
+}
+
+/// Runs the same search as [`dfs_preorder`] and keeps the stack after each node.
+///
+/// A node can be in the stack several times, once for each neighbor that saw it. Only the first one that
+/// is taken out counts, and the others are thrown away later without a step.
+#[must_use]
+pub fn dfs_steps(graph: &Graph, source: usize) -> Vec<TraversalStep> {
+    let mut recorder = Recorder::new(graph.num_nodes());
+    let _ = preorder(graph, source, |u, old, stack| {
+        recorder.record(u, old, stack.iter().copied());
+    });
+    recorder.steps
+}
+
+/// `after` sees each node once its neighbors are on the stack, how many entries are older than them,
+/// and the stack.
+fn preorder(
+    graph: &Graph,
+    source: usize,
+    mut after: impl FnMut(usize, usize, &[usize]),
+) -> Vec<usize> {
     let n = graph.num_nodes();
     if source >= n {
         return Vec::new();
@@ -24,6 +48,7 @@ pub fn dfs_preorder(graph: &Graph, source: usize) -> Vec<usize> {
         }
         visited[u] = true;
         order.push(u);
+        let old = stack.len();
         for &(v, _) in graph.neighbors(u) {
             if !visited[v] {
                 stack.push(v);
@@ -34,6 +59,7 @@ pub fn dfs_preorder(graph: &Graph, source: usize) -> Vec<usize> {
                 stack.push(v);
             }
         }
+        after(u, old, &stack);
     }
     order
 }

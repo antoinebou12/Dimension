@@ -48,10 +48,56 @@ test('magnetic-field: the pieces of wire give the numbers of the formulas', asyn
   }
 });
 
+test('magnetic-field: the green dot moves in the cut, and 3D shows the field there', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'magnetic-field');
+  const [wires, cut] = [0, 1].map((i) => demo.locator('canvas').nth(i));
+  await expect(cut).toBeHidden();
+  const seen = await wires.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  const before = await read('here').textContent();
+  await demo.getByRole('button', { name: '2D' }).click();
+  await expect(wires).toBeHidden();
+  const box = (await cut.boundingBox())!;
+  await page.mouse.click(box.x + 0.62 * box.width, box.y + 0.3 * box.height);
+  await expect(read('here')).not.toHaveText(before!);
+  await demo.getByRole('button', { name: '3D' }).click();
+  await expect.poll(() => wires.evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe(seen);
+});
+
 test('magnetic-field-particle: Boris keeps the energy and Euler does not', async ({ page }) => {
   const { read } = await openDemo(page, 'magnetic-field', 'magnetic-field-particle');
   await expect.poll(async () => number(await read('euler').textContent()), { timeout: 15_000 }).toBeGreaterThan(200);
   await expect(read('boris')).toHaveText('100.000%');
+});
+
+test('electric-field: in 3D, a drag moves a charge over the hill', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'electric-field');
+  const stop = demo.getByRole('button', { name: 'Stop' });
+  if (await stop.isVisible()) await stop.click();
+  const volts = async () => number(await read('volts').textContent());
+  const canvas = demo.locator('canvas').first();
+  // On the map, the plus charge is at (−6, 0) of a picture that is at least 30 × 19 centimeters.
+  await demo.getByRole('button', { name: '2D' }).click();
+  const box = (await canvas.boundingBox())!;
+  const scale = Math.min(box.width / 30, box.height / 19);
+  const place = (x: number, y: number) => [box.x + box.width / 2 + x * scale, box.y + box.height / 2 - y * scale] as const;
+  await page.waitForTimeout(1000);
+  const before = await volts();
+  await page.mouse.move(...place(-6, 0));
+  await page.mouse.down();
+  await page.mouse.move(...place(-4, 4), { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(volts).toBeGreaterThan(before + 100);
+  // The hill is the same function, so the numbers do not change with the view. A drag beside it turns the picture.
+  const near = await volts();
+  await demo.getByRole('button', { name: '3D' }).click();
+  await page.waitForTimeout(1000);
+  const seen = await snapshot(demo);
+  await page.mouse.move(box.x + 12, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => snapshot(demo)).not.toBe(seen);
+  expect(await volts()).toBe(near);
 });
 
 test('waves: bright bands and bent waves are where the formulas say', async ({ page }) => {
@@ -76,6 +122,29 @@ test('waves-string: a string plucked at one third has no tone 3', async ({ page 
   await expect(demo.locator('.caption')).toContainText('Tones 3, 6 and 9 are not in the string');
   await demo.getByRole('button', { name: 'Tone 3' }).click();
   await expect(read('tone')).toHaveText('330 Hz');
+});
+
+test('diffusion: on the plate the pointer heats, and beside it the picture turns', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'diffusion');
+  await demo.getByLabel('A flame moves around by itself').uncheck();
+  await demo.getByRole('button', { name: 'Start again' }).click();
+  await expect(read('high')).toHaveText('20.0 °C');
+  const canvas = demo.locator('canvas').first();
+  await canvas.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = (await canvas.boundingBox())!;
+  const drag = async (x: number, y: number) => {
+    await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
+    await page.mouse.down();
+    await page.mouse.move(box.x + (x + 0.05) * box.width, box.y + y * box.height, { steps: 5 });
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+  };
+  const seen = await snapshot(demo);
+  await drag(0.02, 0.92);
+  await expect.poll(() => snapshot(demo)).not.toBe(seen);
+  await expect(read('high')).toHaveText('20.0 °C');
+  await drag(0.5, 0.55);
+  await expect.poll(async () => number(await read('mean').textContent())).toBeGreaterThan(20.5);
 });
 
 test('diffusion: heat stays in the plate, until the steps are too long', async ({ page }) => {

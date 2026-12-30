@@ -346,7 +346,7 @@ _require_wasm_pack:
 
 wasm-build: _require_wasm_pack
     cd mathlib && rm -rf pkg
-    {{_set_cargo}} wasm-pack build --target web --features wasm
+    {{_set_cargo}} wasm-pack build --target web --features "wasm simd"
     {{_set_cargo}} cp -r pkg demo/wasm-demo/
 
 # WASM pkg/ with SIMD+GPU (initGpuAsync, gpuAvailable in demo). Always build simd and gpu together.
@@ -357,7 +357,7 @@ wasm-build-gpu: _require_wasm_pack
 
 # WASM pkg/ without wasm-pack (cargo + wasm-bindgen), then copy into demo/wasm-demo
 wasm-build-manual:
-    {{_set_cargo}} cargo build --release --target wasm32-unknown-unknown --features wasm
+    {{_set_cargo}} cargo build --release --target wasm32-unknown-unknown --features "wasm simd"
     {{_set_cargo}} wasm-bindgen target/wasm32-unknown-unknown/release/mathlib.wasm --out-dir pkg --target web --out-name mathlib
     {{_set_cargo}} cp -r pkg demo/wasm-demo/
 

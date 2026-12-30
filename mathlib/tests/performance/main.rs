@@ -1,4 +1,6 @@
 mod backends;
+#[cfg(feature = "simd")]
+mod rounds;
 
 use mathlib::{Matrix, Storage, Vector};
 

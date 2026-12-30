@@ -10,7 +10,11 @@
 use std::collections::VecDeque;
 
 use crate::events::debug;
-use crate::graph::types::Graph;
+use crate::graph::types::{Graph, Weight};
+
+fn both_ways(graph: &Graph, u: usize) -> impl Iterator<Item = &(usize, Weight)> {
+    graph.neighbors(u).iter().chain(graph.in_neighbors(u))
+}
 
 /// Returns a 2-coloring if the graph is bipartite, or `None` if it contains an odd cycle.
 /// Colors are 0 and 1. Uses BFS: alternating colors along edges; conflict implies not bipartite.
@@ -28,7 +32,7 @@ pub fn is_bipartite(graph: &Graph) -> Option<Vec<usize>> {
         queue.push_back(start);
         while let Some(u) = queue.pop_front() {
             let c = color[u].unwrap();
-            for &(v, _) in graph.neighbors(u) {
+            for &(v, _) in both_ways(graph, u) {
                 match color[v] {
                     None => {
                         color[v] = Some(1 - c);
@@ -47,12 +51,59 @@ pub fn is_bipartite(graph: &Graph) -> Option<Vec<usize>> {
 /// Greedy: process nodes 0..n, assign each the smallest color not used by already-colored neighbors.
 #[must_use]
 pub fn greedy_vertex_coloring(graph: &Graph) -> Vec<usize> {
+    greedy(graph, |_, _, _| {})
+}
+
+/// One step of [`greedy_coloring_steps`] or [`dsatur_coloring_steps`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ColoringStep {
+    /// The node that got its color.
+    pub node: usize,
+    /// Its color, the smallest one that is not forbidden.
+    pub color: usize,
+    /// The colors that its neighbors have, from the smallest on.
+    pub forbidden: Vec<usize>,
+    /// How many different colors the neighbors of each node had before this step. Empty for the greedy
+    /// coloring, which does not look at it.
+    pub saturation: Vec<usize>,
+}
+
+fn step(node: usize, color: usize, used: &[bool], saturation: &[usize]) -> ColoringStep {
+    let forbidden = (0..used.len()).filter(|&c| used[c]).collect();
+    ColoringStep {
+        node,
+        color,
+        forbidden,
+        saturation: saturation.to_vec(),
+    }
+}
+
+/// Runs the same code as [`greedy_vertex_coloring`] and keeps each step.
+#[must_use]
+pub fn greedy_coloring_steps(graph: &Graph) -> Vec<ColoringStep> {
+    let mut steps = Vec::new();
+    let _ = greedy(graph, |u, c, used| steps.push(step(u, c, used, &[])));
+    steps
+}
+
+/// Runs the same code as [`dsatur_coloring`] and keeps each step.
+#[must_use]
+pub fn dsatur_coloring_steps(graph: &Graph) -> Vec<ColoringStep> {
+    let mut steps = Vec::new();
+    let _ = dsatur(graph, |u, c, used, saturation| {
+        steps.push(step(u, c, used, saturation));
+    });
+    steps
+}
+
+/// `after` sees each node with its color and which colors its neighbors use.
+fn greedy(graph: &Graph, mut after: impl FnMut(usize, usize, &[bool])) -> Vec<usize> {
     let n = graph.num_nodes();
     debug!(num_nodes = n, "greedy_vertex_coloring");
     let mut colors = vec![0; n];
     for u in 0..n {
         let mut used = vec![false; n];
-        for &(v, _) in graph.neighbors(u) {
+        for &(v, _) in both_ways(graph, u) {
             if v < u {
                 used[colors[v]] = true;
             }
@@ -62,6 +113,7 @@ pub fn greedy_vertex_coloring(graph: &Graph) -> Vec<usize> {
             c += 1;
         }
         colors[u] = c;
+        after(u, c, &used);
     }
     colors
 }
@@ -91,10 +143,17 @@ pub fn greedy_vertex_coloring(graph: &Graph) -> Vec<usize> {
 /// ```
 #[must_use]
 pub fn dsatur_coloring(graph: &Graph) -> Vec<usize> {
+    dsatur(graph, |_, _, _, _| {})
+}
+
+/// `after` sees each node with its color, which colors its neighbors use, and the saturation that all
+/// nodes had when it was chosen.
+fn dsatur(graph: &Graph, mut after: impl FnMut(usize, usize, &[bool], &[usize])) -> Vec<usize> {
     use std::collections::HashSet;
     let n = graph.num_nodes();
     debug!(num_nodes = n, "dsatur_coloring");
     let mut colors = vec![None; n];
+    let mut saturations = vec![0; n];
     let mut colored_count = 0;
     while colored_count < n {
         let mut best = None; // (saturation, degree, node)
@@ -114,6 +173,7 @@ pub fn dsatur_coloring(graph: &Graph) -> Vec<usize> {
                 }
             }
             let saturation = used.len();
+            saturations[u] = saturation;
             let degree = graph.neighbors(u).len() + graph.in_neighbors(u).len();
             let candidate = (saturation, degree, u);
             if best.is_none_or(|b| candidate > b) {
@@ -138,6 +198,7 @@ pub fn dsatur_coloring(graph: &Graph) -> Vec<usize> {
         }
         colors[u] = Some(c);
         colored_count += 1;
+        after(u, c, &used, &saturations);
     }
     colors.into_iter().map(|c| c.unwrap()).collect()
 }

@@ -22,15 +22,15 @@ export class Ground extends View {
   /**
    * `tall` is the height of the hills compared to the smaller half of `fit`, and `yaw` and `pitch`
    * are the first look in 3D. `wide` is the most that the ground is wide, compared to its depth. With a `leader`, it has no own buttons and does what the leader does.
-   * The other options are the ones of a flat `View`.
+   * With `keys`, the page uses the keyboard on the map. The other options are the ones of a flat `View`.
    */
-  constructor(root, label, { className = "", tall = 0.8, yaw = 0.5, pitch = 0.9, wide = 1.6, solid = true, leader = null, ...options } = {}) {
+  constructor(root, label, { className = "", tall = 0.8, yaw = 0.5, pitch = 0.9, wide = 1.6, solid = true, leader = null, keys = false, ...options } = {}) {
     const box = h("div", { class: "ground" });
     root.append(box);
     super(stage(box, label, className), { ...options, flat: true });
-    Object.assign(this, { tall, wide, look: { yaw, pitch }, first: { yaw, pitch }, part: 0, shape: null, shapeKey: "", followers: [] });
+    Object.assign(this, { tall, wide, keys, look: { yaw, pitch }, first: { yaw, pitch }, part: 0, shape: null, shapeKey: "", followers: [] });
     this.enableOrbit();
-    this.canvas.tabIndex = -1;
+    this.canvas.tabIndex = keys ? 0 : -1;
     leader?.followers.push(this);
     if (!leader) choice(box, "How to look at it", [["2d", "2D"], ["3d", "3D"]], solid ? "3d" : "2d", (id) => this.tilt(id === "3d"));
     if (solid) this.tilt(true, false);
@@ -58,7 +58,7 @@ export class Ground extends View {
     this.followers.forEach((view) => view.tilt(solid, slowly));
     this.goal = solid ? 1 : 0;
     this.canvas.classList.toggle("grab", solid);
-    this.canvas.tabIndex = solid ? 0 : -1;
+    this.canvas.tabIndex = solid || this.keys ? 0 : -1;
     cancelAnimationFrame(this.motion);
     let last = performance.now();
     const step = (now) => {
@@ -148,8 +148,16 @@ export class Ground extends View {
     return [this.width / 2 + a * k, this.height / 2 - b * k, FLATTEN * c, k];
   }
 
+  /** Draws on a flat sheet of glass at a height from 0 to 1 instead of the ground. */
+  afloat(height, draw) {
+    this.glass = height;
+    draw();
+    this.glass = null;
+  }
+
   /** Height of the ground in the picture. */
   level(x, y) {
+    if (this.glass != null) return this.rise * this.glass;
     return this.shape ? this.rise * clamp(this.shape.height(x, y), 0, 1.05) : 0;
   }
 
@@ -192,11 +200,24 @@ export class Ground extends View {
   /** The place under a pointer event. */
   unproject(event, anchor = this.target) {
     if (this.flat) return super.unproject(event, anchor);
+    const { at, height } = this.strike(event);
+    if (!at) return [...anchor.slice(0, 2), 0];
+    // Next to the ground, the height of the thing that is moved decides.
+    return [...at(height ?? this.level(...anchor)).slice(0, 2), 0];
+  }
+
+  /** Whether a pointer event is on the ground, and not beside it. Always true on the map. */
+  meets(event) {
+    return this.flat || this.strike(event).height !== undefined;
+  }
+
+  /** Where the ray under a pointer event is at a height, and the height at which it meets the ground. */
+  strike(event) {
     const box = this.canvas.getBoundingClientRect();
     const k = this.scale * this.zoom;
     const [a, b] = [(event.clientX - box.left - this.width / 2) / k, (this.height / 2 - (event.clientY - box.top)) / k];
     const [eye, way] = [this.eye, this.fromView([a, b, -this.far])];
-    if (way[2] >= -1e-6) return [...anchor.slice(0, 2), 0];
+    if (way[2] >= -1e-6) return {};
     const at = (height) => eye.map((v, i) => v + (way[i] * (height - eye[2])) / way[2]);
     const under = (height) => {
       const [x, y] = at(height);
@@ -205,15 +226,14 @@ export class Ground extends View {
     const steps = 160;
     let k0 = 0;
     while (k0 < steps && !under(this.rise * (1 - k0 / steps))) k0++;
-    // Next to the ground, the height of the thing that is moved decides.
-    if (k0 === steps) return [...at(this.level(...anchor)).slice(0, 2), 0];
+    if (k0 === steps) return { at };
     let [high, low] = [this.rise * (1 - (k0 - 1) / steps), this.rise * (1 - k0 / steps)];
     for (let i = 0; i < 12; i++) {
       const middle = 0.5 * (high + low);
       if (under(middle)) low = middle;
       else high = middle;
     }
-    return [...at(low).slice(0, 2), 0];
+    return { at, height: low };
   }
 
   /**
@@ -237,7 +257,10 @@ export class Ground extends View {
     const palette = colorTable.slice();
     palette.set(rgb(mix(colors.stage, colors.ink, 0.28)), 3 * 255);
     this.surface ??= new Surface(this.lens());
-    if (this.mesh !== this.rise) {
+    if (this.shape.skin) {
+      this.surface.setSkin(this.shape.skin(this.rise));
+      this.surface.setValues(this.shape.values);
+    } else if (this.mesh !== this.rise) {
       this.mesh = this.rise;
       const count = places.length / 3;
       const positions = new Float32Array(places.length);
@@ -502,6 +525,93 @@ export function blockShape([left, bottom, right, top], columns, rows, heights, f
   };
   const ends = [[left, bottom], [right, bottom], [right, top], [left, top]].flatMap(([x, y]) => [[x, y, floor], [x, y, height(x, y)]]);
   return { places: new Float32Array(places), triangles: new Uint32Array(triangles), tops: columns * rows, covers, height, ends };
+}
+
+/**
+ * A block like `blockShape`, but for ground that moves: `set` changes the heights at the corners of the
+ * grid without building anything again. A height above 1 is a wall that stands up to `wall`, in the
+ * color of the sides.
+ */
+export class MovingBlock {
+  constructor([left, bottom, right, top], columns, rows, { floor = -0.08, wall = 0.8 } = {}) {
+    Object.assign(this, { left, bottom, right, top, columns, rows, floor, wall });
+    const [n, m] = [columns, rows];
+    const across = Array.from({ length: n }, (_, i) => i);
+    const down = Array.from({ length: m }, (_, j) => j * n);
+    this.sides = [
+      [across.map((i) => (m - 1) * n + i), [0, 0, 1]], [down.map((k) => k + n - 1).reverse(), [1, 0, 0]],
+      [across.slice().reverse(), [0, 0, -1]], [down, [-1, 0, 0]],
+    ];
+    this.count = n * m + 4 * (n + m);
+    this.heights = new Float32Array(n * m).fill(0.5);
+    this.values = new Float32Array(this.count).fill(1);
+    const triangles = [];
+    for (let k = 0; k < n * (m - 1); k++) if (k % n < n - 1) triangles.push(k, k + n, k + 1, k + 1, k + n, k + n + 1);
+    let k = n * m;
+    for (const [side] of this.sides) {
+      for (let i = 0; i + 1 < side.length; i++) triangles.push(k + 2 * i, k + 2 * i + 1, k + 2 * i + 2, k + 2 * i + 2, k + 2 * i + 1, k + 2 * i + 3);
+      k += 2 * side.length;
+    }
+    this.mesh = { positions: new Float32Array(3 * this.count), normals: new Float32Array(3 * this.count), triangles: new Uint32Array(triangles), count: this.count };
+    // Room for the highest hills, so that the picture does not jump when the ground moves.
+    this.ends = [[left, bottom], [right, bottom], [right, top], [left, top]].flatMap(([x, y]) => [[x, y, floor], [x, y, 0.8]]);
+  }
+
+  set(heights) {
+    if (heights.length !== this.heights.length) throw new Error(`${this.heights.length} heights, not ${heights.length}`);
+    for (let k = 0; k < heights.length; k++) {
+      const solid = heights[k] > 1;
+      this.heights[k] = solid ? this.wall : heights[k];
+      // Far above 1, so that the colors between the ground and a wall change in a hundredth of a cell.
+      this.values[k] = solid ? 50 : 0.985 * heights[k];
+    }
+  }
+
+  covers(x, y) {
+    return x >= this.left && x <= this.right && y >= this.bottom && y <= this.top;
+  }
+
+  height(x, y) {
+    const { heights, columns } = this;
+    const u = clamp(((x - this.left) / (this.right - this.left)) * (columns - 1), 0, columns - 1.001);
+    const v = clamp(((this.top - y) / (this.top - this.bottom)) * (this.rows - 1), 0, this.rows - 1.001);
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const k = j * columns + i;
+    return between(between(heights[k], heights[k + 1], u - i), between(heights[k + columns], heights[k + columns + 1], u - i), v - j);
+  }
+
+  /** What `Surface` draws, with y up, for hills that are `rise` high. */
+  skin(rise) {
+    const { columns: n, rows: m, heights, mesh: { positions, normals } } = this;
+    const [dx, dz] = [(this.right - this.left) / (n - 1), (this.top - this.bottom) / (m - 1)];
+    for (let j = 0, k = 0; j < m; j++) {
+      for (let i = 0; i < n; i++, k++) {
+        const [l, r, u, d] = [i ? k - 1 : k, i + 1 < n ? k + 1 : k, j ? k - n : k, j + 1 < m ? k + n : k];
+        const slopeX = (rise * (heights[r] - heights[l])) / (dx * (r - l));
+        const slopeZ = (rise * (heights[d] - heights[u])) / (dz * ((d - u) / n));
+        const size = 1 / Math.sqrt(slopeX * slopeX + slopeZ * slopeZ + 1);
+        positions[3 * k] = this.left + i * dx;
+        positions[3 * k + 1] = rise * heights[k];
+        positions[3 * k + 2] = j * dz - this.top;
+        normals[3 * k] = -slopeX * size;
+        normals[3 * k + 1] = size;
+        normals[3 * k + 2] = -slopeZ * size;
+      }
+    }
+    let at = 3 * n * m;
+    for (const [side, normal] of this.sides) {
+      for (const k of side) {
+        for (const up of [heights[k], this.floor]) {
+          positions[at] = positions[3 * k];
+          positions[at + 1] = rise * up;
+          positions[at + 2] = positions[3 * k + 2];
+          normals.set(normal, at);
+          at += 3;
+        }
+      }
+    }
+    return this.mesh;
+  }
 }
 
 /**

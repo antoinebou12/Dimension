@@ -8,6 +8,65 @@
 export function NOISE_LABEL(): number;
 
 /**
+ * Something to time. It prepares its numbers once, and `run` repeats the work.
+ */
+export class SpeedJob {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The product of two n × n matrices with 32-bit numbers, on the processor.
+     */
+    static product(n: number): SpeedJob;
+    /**
+     * Repeats the work.
+     */
+    run(times: number): number;
+    /**
+     * A loop over vectors with `n` numbers: add, scale or dot. `way` is "one" for one number at a
+     * time, "plain" for the plain loop of the library, which the compiler may turn into lanes, or
+     * "lanes" for the loop of the library with lanes.
+     */
+    static vector(name: string, n: number, double: boolean, way: string): SpeedJob;
+    /**
+     * Memory of the numbers that the work reads and writes, in bytes.
+     */
+    readonly bytes: number;
+}
+
+/**
+ * The steps of a matrix product with groups of workers.
+ */
+export class TiledSteps {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Multiplies A (m × k) and B (k × n), both column by column, with groups of `size` × `size`.
+     */
+    constructor(m: number, k: number, n: number, a: Float32Array | number[], b: Float32Array | number[], size: number);
+    /**
+     * Two numbers: 0 for fetching, 1 for multiplying or 2 for writing, and the index in k.
+     */
+    phase(step: number): Uint32Array;
+    /**
+     * The products of a step, column by column.
+     */
+    products(step: number): Float32Array;
+    /**
+     * The sums after a step, column by column.
+     */
+    sums(step: number): Float32Array;
+    /**
+     * Steps of each group.
+     */
+    readonly count: number;
+    /**
+     * Numbers that all workers together read from A and B.
+     */
+    readonly reads: number;
+}
+
+/**
  * Result of A*: path from start to goal, total distance, and predecessors.
  */
 export class WasmAstarResult {
@@ -139,6 +198,63 @@ export class WasmCholeskySteps {
 }
 
 /**
+ * A cloud of points with its principal components.
+ */
+export class WasmCloud {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * One component after the other, each with length 1.
+     */
+    components(): Float64Array;
+    /**
+     * The middle of the cloud.
+     */
+    mean(): Float64Array;
+    /**
+     * `size` is the count of numbers for each point.
+     */
+    constructor(points: Float64Array | number[], size: number);
+    /**
+     * The variance along any direction.
+     */
+    spreadAlong(direction: Float64Array | number[]): number;
+    /**
+     * The variance along each component.
+     */
+    spreads(): Float64Array;
+}
+
+/**
+ * A graph coloring, node by node.
+ */
+export class WasmColoringSteps {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The color that it gets.
+     */
+    colors(): Uint32Array;
+    /**
+     * The colors of its neighbors.
+     */
+    forbidden(i: number): Uint32Array;
+    /**
+     * `pairs` has two nodes for each edge, and `order` has all nodes in the order in which the greedy
+     * coloring takes them. With `dsatur`, the algorithm chooses the order.
+     */
+    constructor(pairs: Uint32Array | number[], order: Uint32Array | number[], dsatur: boolean);
+    /**
+     * The node that each step colors.
+     */
+    nodes(): Uint32Array;
+    /**
+     * How many different colors each node saw around it before a step. Only for `DSatur`.
+     */
+    saturation(i: number): Uint32Array;
+}
+
+/**
  * Result of D* Lite: path from start to goal and total distance.
  */
 export class WasmDStarLiteResult {
@@ -217,6 +333,39 @@ export class WasmDbscan {
 }
 
 /**
+ * DBSCAN for points in the plane, with its steps.
+ */
+export class WasmDbscanSteps {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * How many points are in each circle.
+     */
+    counts(): Uint32Array;
+    /**
+     * How many points a circle around each corner of a grid has. `edge` is the size of a cell.
+     */
+    density(area: Float64Array | number[], columns: number, rows: number, edge: number): Float32Array;
+    /**
+     * The group of each point, or -1 for noise.
+     */
+    labels(): Int32Array;
+    /**
+     * The points in the circle around point `i`, with itself.
+     */
+    neighbors(i: number): Uint32Array;
+    constructor(points: Float64Array | number[], eps: number, min_pts: number);
+    /**
+     * The core point of a step, its group, and the points that it reaches first.
+     */
+    step(k: number): Uint32Array;
+    /**
+     * Number of steps in which a group grows.
+     */
+    readonly length: number;
+}
+
+/**
  * Result of Dijkstra: distances and predecessors.
  */
 export class WasmDijkstraResult {
@@ -240,6 +389,35 @@ export class WasmDijkstraResult {
      * Reconstruct path from source to `target`. Returns array of node indices, or empty if unreachable.
      */
     pathTo(target: number): Uint32Array;
+}
+
+/**
+ * A search with Dijkstra's algorithm, node by node.
+ */
+export class WasmDijkstraSteps {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The node before each node on its way, or −1.
+     */
+    before(i: number): Int32Array;
+    /**
+     * The distances after a step.
+     */
+    distances(i: number): Float64Array;
+    /**
+     * `roads` has two nodes and a length for each road, and `lanes` is 2 for roads in both directions.
+     * Lengths below 0 are allowed, and the search stops after many steps if it would never end.
+     */
+    constructor(nodes: number, roads: Float64Array | number[], lanes: number, start: number);
+    /**
+     * The node that each step takes out of the list.
+     */
+    nodes(): Uint32Array;
+    /**
+     * The nodes in the list after a step, nearest first.
+     */
+    waiting(i: number): Uint32Array;
 }
 
 /**
@@ -430,6 +608,51 @@ export class WasmGraph {
      * Number of nodes.
      */
     numNodes(): number;
+}
+
+/**
+ * A height map that a page draws and paints on.
+ */
+export class WasmHeightMap {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Red, green and blue for each corner: `land`, `viridis`, or `height` for `heightToRgb`.
+     */
+    colors(palette: string): Uint8Array;
+    /**
+     * Lines of equal height at `count` heights between 0 and 1, in pieces with x and y of both ends.
+     */
+    contours(count: number): Float32Array;
+    /**
+     * A small map from its heights, row by row.
+     */
+    static from(columns: number, spacing: number, heights: Float64Array | number[]): WasmHeightMap;
+    /**
+     * All heights, row by row.
+     */
+    heights(): Float32Array;
+    /**
+     * The light at each corner, from 0 to 1.
+     */
+    light(x: number, y: number, z: number): Float32Array;
+    /**
+     * Heights from 0 to 1 over a rectangle: `hills`, `waves`, `cliff` or `flat`. The grid has at most
+     * 200 × 200 corners.
+     */
+    constructor(kind: string, columns: number, rows: number, width: number);
+    /**
+     * The direction that points away from the ground, for each corner.
+     */
+    normals(): Float32Array;
+    /**
+     * Paints with a soft brush.
+     */
+    raise(x: number, y: number, radius: number, amount: number): void;
+    /**
+     * Three corners for each triangle.
+     */
+    triangles(): Uint32Array;
 }
 
 /**
@@ -791,6 +1014,31 @@ export class WasmMatrix32 {
 }
 
 /**
+ * A Monte Carlo run that goes on whenever the page asks for it.
+ */
+export class WasmMonteCarlo {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * `ball` counts points in a disk (2 dimensions) or a ball (3). `hill`, `waves` and `peak` are
+     * functions of one or two numbers.
+     */
+    constructor(kind: string, dimensions: number, seed: number);
+    /**
+     * The number of points, the average value, the estimate and its standard error.
+     */
+    numbers(): Float64Array;
+    /**
+     * Adds `count` points. Returns the last `keep` of them, each with its coordinates and its value.
+     */
+    throw(count: number, keep: number): Float64Array;
+    /**
+     * What the estimate should be.
+     */
+    readonly truth: number;
+}
+
+/**
  * ODE result: t and y arrays.
  */
 export class WasmOdeResult {
@@ -840,6 +1088,34 @@ export class WasmPca {
      * Project data onto principal components. Returns projected matrix (samples × components).
      */
     transform(data: WasmMatrix): WasmMatrix;
+}
+
+/**
+ * Perlin noise whose arrows can be turned.
+ */
+export class WasmPerlin {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The arrow at a corner of the grid.
+     */
+    arrow(column: number, row: number): Float64Array;
+    /**
+     * Starts with the arrows of `perlin2d`.
+     */
+    constructor();
+    /**
+     * The noise in the middle of each cell of a picture, row by row from the top.
+     */
+    picture(area: Float64Array | number[], columns: number, rows: number): Float32Array;
+    /**
+     * The numbers of `PerlinSteps` without the arrows: cell, place, products, blend, sides and value.
+     */
+    steps(x: number, y: number): Float64Array;
+    /**
+     * Gives a corner another arrow.
+     */
+    turn(column: number, row: number, x: number, y: number): void;
 }
 
 /**
@@ -905,6 +1181,71 @@ export class WasmQr {
      * Solve min ||Ax - b|| for least squares. Returns x.
      */
     solve(b: WasmVector): WasmVector;
+}
+
+/**
+ * The steps of one repair.
+ */
+export class WasmRepairSteps {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The distance of each square after a step.
+     */
+    distances(i: number): Float64Array;
+    /**
+     * What happens to it: 0 for a shorter distance, 1 for one that was too short, 2 for later.
+     */
+    kinds(): Uint8Array;
+    /**
+     * The square that each step takes out of the queue.
+     */
+    nodes(): Uint32Array;
+    /**
+     * The distance that the neighbors of each square promise.
+     */
+    promises(i: number): Float64Array;
+    /**
+     * The squares in the queue after a step, the next one first.
+     */
+    waiting(i: number): Uint32Array;
+}
+
+/**
+ * A map of squares with a robot, and its plan from D* Lite. Each square is a node, row by row.
+ */
+export class WasmRobotPlan {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The steps from each square to the goal, as far as the robot knows them.
+     */
+    distances(): Float64Array;
+    /**
+     * How many squares a new search on the same map would look at.
+     */
+    newSearch(): number;
+    /**
+     * A map without walls.
+     */
+    constructor(width: number, height: number, start: number, goal: number);
+    /**
+     * The squares from the robot to the goal, or nothing if there is no way.
+     */
+    path(): Uint32Array;
+    /**
+     * Repairs the plan and returns the steps.
+     */
+    repair(): WasmRepairSteps;
+    /**
+     * Moves the robot to another square.
+     */
+    walk(square: number): void;
+    /**
+     * Closes a square, or opens it. The robot knows this at once, but repairs its plan later.
+     */
+    wall(square: number, closed: boolean): void;
 }
 
 /**
@@ -1093,6 +1434,46 @@ export class WasmSvmResult {
 }
 
 /**
+ * The training of an SVM for points in the plane.
+ */
+export class WasmSvmSteps {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * How much two points disagree about the place of the border.
+     */
+    gap(k: number): number;
+    /**
+     * The two numbers of w and the bias of a straight border, or nothing for a curved one.
+     */
+    line(k: number): Float64Array;
+    /**
+     * `sides` has 1 or -1 for each point. With a `gamma` of 0, the border is straight.
+     */
+    constructor(points: Float64Array | number[], sides: Float64Array | number[], gamma: number, strictness: number);
+    /**
+     * The two points that the next step changes, or nothing at the end.
+     */
+    pair(k: number): Uint32Array;
+    /**
+     * The decision value at each corner of a grid.
+     */
+    picture(k: number, area: Float64Array | number[], columns: number, rows: number): Float32Array;
+    /**
+     * The decision value at each point.
+     */
+    values(k: number): Float64Array;
+    /**
+     * The weight of each point.
+     */
+    weights(k: number): Float64Array;
+    /**
+     * Number of steps. State 0 is the start, and the state with this number is the solution.
+     */
+    readonly length: number;
+}
+
+/**
  * A particle swarm that moves one step at a time.
  */
 export class WasmSwarm {
@@ -1116,6 +1497,30 @@ export class WasmSwarm {
      * Moves every particle once.
      */
     step(): void;
+}
+
+/**
+ * BFS or DFS, node by node.
+ */
+export class WasmTraversalSteps {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * `pairs` has two nodes for each edge. `deep` is DFS, otherwise it is BFS.
+     */
+    constructor(nodes: number, pairs: Uint32Array | number[], start: number, deep: boolean);
+    /**
+     * The nodes in the order of their visits.
+     */
+    nodes(): Uint32Array;
+    /**
+     * The node from which each step found its node, or −1.
+     */
+    parents(): Int32Array;
+    /**
+     * The list after a step, with the newest entries at the end.
+     */
+    waiting(i: number): Uint32Array;
 }
 
 /**
@@ -1275,6 +1680,11 @@ export function dampedGain(sigma: number, lambda: number): number;
 export function dampedTradeOff(rows: number, cols: number, a: Float64Array | number[], b: Float64Array | number[], lambdas: Float64Array | number[]): Float64Array;
 
 /**
+ * For each radius, the number of groups that DBSCAN finds, and the number of points without a group.
+ */
+export function dbscanForRadii(points: Float64Array | number[], min_pts: number, radii: Float64Array | number[]): Uint32Array;
+
+/**
  * DCT-II forward.
  */
 export function dct2Forward(signal: Float64Array | number[]): Float64Array;
@@ -1387,6 +1797,12 @@ export function eulerOde(dydt: Function, y0: Float64Array, t0: number, dt: numbe
 export function fbm2dPerlin(x: number, y: number, octaves: number, lacunarity: number, persistence: number): number;
 
 /**
+ * The layers of `fbm2dPerlin` from number `first` to `last` as a picture, row by row from the top. A
+ * layer can count in part: from 0 to 2.5, the third one has half its strength.
+ */
+export function fbmPicture(area: Float64Array | number[], columns: number, rows: number, first: number, last: number, octaves: number, lacunarity: number, persistence: number): Float32Array;
+
+/**
  * Forward real FFT. Input length must be power of 2.
  * Returns spectrum as [re0, im0, re1, im1, ...] (interleaved).
  */
@@ -1430,6 +1846,20 @@ export function gpuLastError(): string | undefined;
 export function gpuMatmulAvailable(): boolean;
 
 /**
+ * Adds one vector to another one on the graphics card `rounds` times, both with `n` numbers. The
+ * promise gives the milliseconds for copying there, for computing and for copying back, or null if
+ * the card is not ready or computed something wrong. See [`add_trip`](crate::gpu::add_trip) for `stops`.
+ */
+export function gpuTrip(n: number, rounds: number, stops: boolean): Promise<any>;
+
+/**
+ * The same integral with a grid and with random points, both with at most `points` looks at the function.
+ * Returns the points of the grid on each side, the error of the grid, and the standard error of the
+ * random points. The function is a round hill in 1 to 10 dimensions, and its integral is 1.
+ */
+export function gridAndChance(dimensions: number, points: number, seed: number): Float64Array;
+
+/**
  * The pairs of the Haar transform, as (level, index, left, right, average, half the difference).
  */
 export function haarSteps(signal: Float64Array | number[], levels: number): Float64Array;
@@ -1445,7 +1875,7 @@ export function hamming(len: number): Float64Array;
 export function hann(len: number): Float64Array;
 
 /**
- * Elevation-style colormap: blue (h=0) → green (h=0.5) → yellow/red (h=1).
+ * Elevation-style colormap: blue (h=0) → cyan (h=0.5) → yellow (h=1).
  * `h` is clamped to [0, 1]. Returns [r, g, b] in 0..255.
  */
 export function heightToRgb(h: number): Uint8Array;
@@ -1482,6 +1912,12 @@ export function isInView(view_projection: WasmMatrix32, x: number, y: number, z:
  * Keeps the largest coefficients and sets the others to zero.
  */
 export function keepLargest(coefficients: Float64Array | number[], count: number): Float64Array;
+
+/**
+ * The rounds of a loop over two lists of the same length, with 8 numbers for each round: the first
+ * index, the count of lanes, their four results, the sum so far, and the count of instructions.
+ */
+export function laneRounds(name: string, factor: number, a: Float64Array | number[], b: Float64Array | number[], double: boolean, lanes: boolean): Float64Array;
 
 /**
  * Run L-BFGS-B to minimize a cost function over a box.
@@ -1561,6 +1997,11 @@ export function matmulF32GpuAsync(a: WasmMatrix32, b: WasmMatrix32): Promise<any
 export function matvecF32GpuAsync(a: WasmMatrix32, v: Float32Array | number[]): Promise<any>;
 
 /**
+ * The value of `hill`, `waves` or `peak` at a place. With one number, y is 1.
+ */
+export function monteCarloFunction(kind: string, x: number, y: number): number;
+
+/**
  * Newton's method. f: x => f(x), df: x => f'(x).
  */
 export function newtonRoot(f: Function, df: Function, x0: number, tol: number, max_iter: number): WasmRootResult;
@@ -1590,9 +2031,14 @@ export function normalPoints(dimension: number, count: number, seed: number): Fl
 export function particleSteps(particle: Float64Array | number[], weights_: Float64Array | number[], random: Float64Array | number[]): Float64Array;
 
 /**
- * 2D Perlin noise at (x, y). Output is approximately in [-1, 1].
+ * 2D Perlin noise at (x, y), between about −0.54 and 0.54.
  */
 export function perlin2d(x: number, y: number): number;
+
+/**
+ * The curve that blends the corners.
+ */
+export function perlinFade(t: number): number;
 
 /**
  * Where a camera sees points, given as x, y, z in a row. The result has four numbers for each: x, y
@@ -1751,19 +2197,26 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly NOISE_LABEL: () => number;
+    readonly __wbg_speedjob_free: (a: number, b: number) => void;
+    readonly __wbg_tiledsteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmastarresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmbfsresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmcg_free: (a: number, b: number) => void;
     readonly __wbg_wasmcholesky_free: (a: number, b: number) => void;
     readonly __wbg_wasmcholeskysteps_free: (a: number, b: number) => void;
+    readonly __wbg_wasmcloud_free: (a: number, b: number) => void;
+    readonly __wbg_wasmcoloringsteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmdampedsteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmdbscan_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdbscansteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmdijkstraresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdijkstrasteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmdistance_free: (a: number, b: number) => void;
     readonly __wbg_wasmdstarliteresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmdualquat_free: (a: number, b: number) => void;
     readonly __wbg_wasmfit_free: (a: number, b: number) => void;
     readonly __wbg_wasmgraph_free: (a: number, b: number) => void;
+    readonly __wbg_wasmheightmap_free: (a: number, b: number) => void;
     readonly __wbg_wasmhouseholdersteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmkmeans_free: (a: number, b: number) => void;
     readonly __wbg_wasmlandscape_free: (a: number, b: number) => void;
@@ -1773,11 +2226,15 @@ export interface InitOutput {
     readonly __wbg_wasmlu_free: (a: number, b: number) => void;
     readonly __wbg_wasmmatrix32_free: (a: number, b: number) => void;
     readonly __wbg_wasmmatrix_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmontecarlo_free: (a: number, b: number) => void;
     readonly __wbg_wasmoderesult_free: (a: number, b: number) => void;
     readonly __wbg_wasmpca_free: (a: number, b: number) => void;
+    readonly __wbg_wasmperlin_free: (a: number, b: number) => void;
     readonly __wbg_wasmpsoresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmpsoresultwithhistory_free: (a: number, b: number) => void;
     readonly __wbg_wasmqr_free: (a: number, b: number) => void;
+    readonly __wbg_wasmrepairsteps_free: (a: number, b: number) => void;
+    readonly __wbg_wasmrobotplan_free: (a: number, b: number) => void;
     readonly __wbg_wasmrootresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsvd_free: (a: number, b: number) => void;
@@ -1786,7 +2243,9 @@ export interface InitOutput {
     readonly __wbg_wasmsvmrbf_free: (a: number, b: number) => void;
     readonly __wbg_wasmsvmrbfresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsvmresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsvmsteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmswarm_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtraversalsteps_free: (a: number, b: number) => void;
     readonly __wbg_wasmvector_free: (a: number, b: number) => void;
     readonly addF32GpuAsync: (a: number, b: number, c: number, d: number) => any;
     readonly applyWindow: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -1806,6 +2265,7 @@ export interface InitOutput {
     readonly cubeToWorld: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly dampedGain: (a: number, b: number) => number;
     readonly dampedTradeOff: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly dbscanForRadii: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly dct2Forward: (a: number, b: number, c: number) => void;
     readonly dct2Inverse: (a: number, b: number, c: number) => void;
     readonly dct2Products: (a: number, b: number, c: number, d: number) => void;
@@ -1828,6 +2288,7 @@ export interface InitOutput {
     readonly estimatePi: (a: bigint, b: bigint) => number;
     readonly eulerOde: (a: any, b: any, c: number, d: number, e: number) => number;
     readonly fbm2dPerlin: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly fbmPicture: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly fftForwardReal: (a: number, b: number, c: number) => void;
     readonly fftInverse: (a: number, b: number, c: number) => void;
     readonly fftTrace: (a: number, b: number, c: number) => void;
@@ -1836,6 +2297,8 @@ export interface InitOutput {
     readonly gpuAvailable: () => number;
     readonly gpuLastError: (a: number) => void;
     readonly gpuMatmulAvailable: () => number;
+    readonly gpuTrip: (a: number, b: number, c: number) => any;
+    readonly gridAndChance: (a: number, b: number, c: number, d: number) => void;
     readonly haarSteps: (a: number, b: number, c: number, d: number) => void;
     readonly hamming: (a: number, b: number) => void;
     readonly hann: (a: number, b: number) => void;
@@ -1846,6 +2309,7 @@ export interface InitOutput {
     readonly integrateXSquared: (a: number, b: number, c: bigint, d: bigint) => number;
     readonly isInView: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly keepLargest: (a: number, b: number, c: number, d: number) => void;
+    readonly laneRounds: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly lbfgsbMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: any, j: number, k: number, l: number, m: number) => void;
     readonly leastSquaresErrors: (a: number, b: number) => void;
     readonly lineSearchBacktracking: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any) => void;
@@ -1858,12 +2322,14 @@ export interface InitOutput {
     readonly mat3MulVec: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly matmulF32GpuAsync: (a: number, b: number) => any;
     readonly matvecF32GpuAsync: (a: number, b: number, c: number) => any;
+    readonly monteCarloFunction: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly newtonRoot: (a: any, b: any, c: number, d: number, e: number) => number;
     readonly noiseLimit: (a: number, b: number, c: number) => number;
     readonly normF32GpuAsync: (a: number, b: number) => any;
     readonly normalPoints: (a: number, b: number, c: number, d: number) => void;
     readonly particleSteps: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly perlin2d: (a: number, b: number) => number;
+    readonly perlinFade: (a: number) => number;
     readonly projectPoints: (a: number, b: number, c: number, d: number) => void;
     readonly psoMinimize: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: number) => void;
     readonly psoMinimizeWithHistory: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: number) => void;
@@ -1879,8 +2345,18 @@ export interface InitOutput {
     readonly solveAnswer: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly solveCorners: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly solveSteps: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly speedjob_bytes: (a: number) => number;
+    readonly speedjob_product: (a: number) => number;
+    readonly speedjob_run: (a: number, b: number) => number;
+    readonly speedjob_vector: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly squeezeMatrix: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly tightNet: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly tiledsteps_count: (a: number) => number;
+    readonly tiledsteps_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly tiledsteps_phase: (a: number, b: number, c: number) => void;
+    readonly tiledsteps_products: (a: number, b: number, c: number) => void;
+    readonly tiledsteps_reads: (a: number) => number;
+    readonly tiledsteps_sums: (a: number, b: number, c: number) => void;
     readonly trapezoidalQuad: (a: any, b: number, c: number, d: number) => number;
     readonly tukey: (a: number, b: number, c: number) => void;
     readonly turnStretchTurn: (a: number, b: number, c: number) => void;
@@ -1909,6 +2385,16 @@ export interface InitOutput {
     readonly wasmcholeskysteps_new: (a: number, b: number, c: number, d: number) => void;
     readonly wasmcholeskysteps_rest: (a: number, b: number, c: number) => void;
     readonly wasmcholeskysteps_solve: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmcloud_components: (a: number, b: number) => void;
+    readonly wasmcloud_mean: (a: number, b: number) => void;
+    readonly wasmcloud_new: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmcloud_spreadAlong: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmcloud_spreads: (a: number, b: number) => void;
+    readonly wasmcoloringsteps_colors: (a: number, b: number) => void;
+    readonly wasmcoloringsteps_forbidden: (a: number, b: number, c: number) => void;
+    readonly wasmcoloringsteps_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmcoloringsteps_nodes: (a: number, b: number) => void;
+    readonly wasmcoloringsteps_saturation: (a: number, b: number, c: number) => void;
     readonly wasmdampedsteps_damped: (a: number, b: number) => void;
     readonly wasmdampedsteps_error: (a: number) => number;
     readonly wasmdampedsteps_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
@@ -1920,10 +2406,22 @@ export interface InitOutput {
     readonly wasmdbscan_isNoise: (a: number, b: number) => number;
     readonly wasmdbscan_nClusters: (a: number) => number;
     readonly wasmdbscan_new: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmdbscansteps_counts: (a: number, b: number) => void;
+    readonly wasmdbscansteps_density: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmdbscansteps_labels: (a: number, b: number) => void;
+    readonly wasmdbscansteps_length: (a: number) => number;
+    readonly wasmdbscansteps_neighbors: (a: number, b: number, c: number) => void;
+    readonly wasmdbscansteps_new: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmdbscansteps_step: (a: number, b: number, c: number) => void;
     readonly wasmdijkstraresult_distanceTo: (a: number, b: number) => number;
     readonly wasmdijkstraresult_getDistances: (a: number, b: number) => void;
     readonly wasmdijkstraresult_getPredecessors: (a: number, b: number) => void;
     readonly wasmdijkstraresult_pathTo: (a: number, b: number, c: number) => void;
+    readonly wasmdijkstrasteps_before: (a: number, b: number, c: number) => void;
+    readonly wasmdijkstrasteps_distances: (a: number, b: number, c: number) => void;
+    readonly wasmdijkstrasteps_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmdijkstrasteps_nodes: (a: number, b: number) => void;
+    readonly wasmdijkstrasteps_waiting: (a: number, b: number, c: number) => void;
     readonly wasmdistance_chebyshev: (a: number, b: number, c: number) => void;
     readonly wasmdistance_cosineDistance: (a: number, b: number, c: number) => void;
     readonly wasmdistance_cosineSimilarity: (a: number, b: number, c: number) => void;
@@ -1963,6 +2461,15 @@ export interface InitOutput {
     readonly wasmgraph_new: (a: number) => number;
     readonly wasmgraph_numEdges: (a: number) => number;
     readonly wasmgraph_numNodes: (a: number) => number;
+    readonly wasmheightmap_colors: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmheightmap_contours: (a: number, b: number, c: number) => void;
+    readonly wasmheightmap_from: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmheightmap_heights: (a: number, b: number) => void;
+    readonly wasmheightmap_light: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmheightmap_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmheightmap_normals: (a: number, b: number) => void;
+    readonly wasmheightmap_raise: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmheightmap_triangles: (a: number, b: number) => void;
     readonly wasmhouseholdersteps_c: (a: number, b: number, c: number) => void;
     readonly wasmhouseholdersteps_distance: (a: number) => number;
     readonly wasmhouseholdersteps_length: (a: number) => number;
@@ -2034,6 +2541,10 @@ export interface InitOutput {
     readonly wasmmatrix_svdEconAsync: (a: number) => any;
     readonly wasmmatrix_toArray: (a: number, b: number) => void;
     readonly wasmmatrix_transpose: (a: number) => number;
+    readonly wasmmontecarlo_new: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmontecarlo_numbers: (a: number, b: number) => void;
+    readonly wasmmontecarlo_throw: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmmontecarlo_truth: (a: number) => number;
     readonly wasmoderesult_getT: (a: number, b: number) => void;
     readonly wasmoderesult_getY: (a: number, b: number) => void;
     readonly wasmoderesult_getYAt: (a: number, b: number, c: number) => void;
@@ -2044,6 +2555,11 @@ export interface InitOutput {
     readonly wasmpca_new: (a: number, b: number) => number;
     readonly wasmpca_transform: (a: number, b: number, c: number) => void;
     readonly wasmpca_transformF32GpuAsync: (a: number, b: number) => any;
+    readonly wasmperlin_arrow: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmperlin_new: () => number;
+    readonly wasmperlin_picture: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmperlin_steps: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmperlin_turn: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmpsoresult_getBestCost: (a: number) => number;
     readonly wasmpsoresult_getBestPosition: (a: number, b: number) => void;
     readonly wasmpsoresult_getIterations: (a: number) => number;
@@ -2056,6 +2572,18 @@ export interface InitOutput {
     readonly wasmqr_getR: (a: number) => number;
     readonly wasmqr_new: (a: number, b: number) => void;
     readonly wasmqr_solve: (a: number, b: number, c: number) => void;
+    readonly wasmrepairsteps_distances: (a: number, b: number, c: number) => void;
+    readonly wasmrepairsteps_kinds: (a: number, b: number) => void;
+    readonly wasmrepairsteps_nodes: (a: number, b: number) => void;
+    readonly wasmrepairsteps_promises: (a: number, b: number, c: number) => void;
+    readonly wasmrepairsteps_waiting: (a: number, b: number, c: number) => void;
+    readonly wasmrobotplan_distances: (a: number, b: number) => void;
+    readonly wasmrobotplan_new: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmrobotplan_newSearch: (a: number) => number;
+    readonly wasmrobotplan_path: (a: number, b: number) => void;
+    readonly wasmrobotplan_repair: (a: number) => number;
+    readonly wasmrobotplan_walk: (a: number, b: number, c: number) => void;
+    readonly wasmrobotplan_wall: (a: number, b: number, c: number, d: number) => void;
     readonly wasmrootresult_getConverged: (a: number) => number;
     readonly wasmrootresult_getFx: (a: number) => number;
     readonly wasmrootresult_getIterations: (a: number) => number;
@@ -2087,10 +2615,22 @@ export interface InitOutput {
     readonly wasmsvmresult_getWeights: (a: number) => number;
     readonly wasmsvmresult_predict: (a: number, b: number, c: number) => number;
     readonly wasmsvmresult_predictAll: (a: number, b: number, c: number) => void;
+    readonly wasmsvmsteps_gap: (a: number, b: number) => number;
+    readonly wasmsvmsteps_length: (a: number) => number;
+    readonly wasmsvmsteps_line: (a: number, b: number, c: number) => void;
+    readonly wasmsvmsteps_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmsvmsteps_pair: (a: number, b: number, c: number) => void;
+    readonly wasmsvmsteps_picture: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmsvmsteps_values: (a: number, b: number, c: number) => void;
+    readonly wasmsvmsteps_weights: (a: number, b: number, c: number) => void;
     readonly wasmswarm_best: (a: number, b: number) => void;
     readonly wasmswarm_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmswarm_particles: (a: number, b: number) => void;
     readonly wasmswarm_step: (a: number) => void;
+    readonly wasmtraversalsteps_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmtraversalsteps_nodes: (a: number, b: number) => void;
+    readonly wasmtraversalsteps_parents: (a: number, b: number) => void;
+    readonly wasmtraversalsteps_waiting: (a: number, b: number, c: number) => void;
     readonly wasmvector_add: (a: number, b: number, c: number) => void;
     readonly wasmvector_dot: (a: number, b: number, c: number) => void;
     readonly wasmvector_euclideanDistance: (a: number, b: number, c: number) => void;
@@ -2108,11 +2648,11 @@ export interface InitOutput {
     readonly wave2d: (a: number, b: number) => number;
     readonly wave2dParams: (a: number, b: number, c: number, d: number) => number;
     readonly winding: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_1276: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1276_324: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1276_325: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2300: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2317: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1622: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1622_405: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1622_406: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2639: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2656: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

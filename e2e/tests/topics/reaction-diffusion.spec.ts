@@ -16,6 +16,9 @@ test('reaction-diffusion: drops grow, and at equal speed they die out', async ({
 test('reaction-diffusion: the pointer and the space bar add V to a paused dish', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'reaction-diffusion');
   await demo.getByRole('button', { name: 'Pause' }).click();
+  // In 3D, the keys turn the picture, and so does the pointer beside the dish.
+  await demo.getByRole('button', { name: '2D' }).click();
+  await page.waitForTimeout(1000);
   const canvas = demo.locator('canvas').first();
   const mean = async () => number(await read('v').textContent());
   const start = await mean();

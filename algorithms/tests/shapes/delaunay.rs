@@ -1,5 +1,7 @@
 use algorithms::clustering::kmeans::cell_2d;
-use algorithms::shapes::delaunay::{Triangulation, area_and_middle, circle, even_out, good_order};
+use algorithms::shapes::delaunay::{
+    Triangulation, above_bowl, area_and_middle, circle, even_out, good_order,
+};
 use algorithms::shapes::predicates::{in_circle, turn};
 use algorithms::statistic::random::Pcg32;
 use std::collections::{BTreeSet, HashMap};
@@ -263,6 +265,41 @@ fn a_point_costs_the_same_however_many_there_are() {
     assert!(gone > 50.0, "{gone}");
 }
 
+/// The volume between the bowl z = x² + y² and the triangles between the points on it.
+fn volume(triangulation: &Triangulation) -> f64 {
+    let corners = |t: [usize; 3]| t.map(|i| triangulation.points()[i]);
+    triangulation
+        .triangles()
+        .map(|t| above_bowl(corners(t)))
+        .sum()
+}
+
+#[test]
+fn the_volume_above_the_bowl_is_the_integral() {
+    let far = |[x, y]: [f64; 2]| x * x + y * y;
+    let corners = [[-0.3, 0.2], [1.1, 0.4], [0.5, 1.7]];
+    let [a, b, c] = corners;
+    let area = 0.5 * turn(a, b, c);
+    // Middles of small triangles. Half of them stand on their tip.
+    let n = 400;
+    let mut mean = 0.0;
+    for i in 0..n {
+        for j in 0..n - i {
+            for third in [1.0, 2.0] {
+                let [u, v] = [i, j].map(|k| (f64::from(k) + third / 3.0) / f64::from(n));
+                if u + v < 1.0 {
+                    let weights = [1.0 - u - v, u, v];
+                    let mix = |k: usize| (0..3).map(|i| weights[i] * corners[i][k]).sum();
+                    let sheet: f64 = (0..3).map(|i| weights[i] * far(corners[i])).sum();
+                    mean += (sheet - far([mix(0), mix(1)])) / f64::from(n * n);
+                }
+            }
+        }
+    }
+    let found = above_bowl(corners);
+    assert!((found - area * mean).abs() < 1e-4 * found, "{found}");
+}
+
 #[test]
 fn flips_lead_to_the_same_triangles_and_never_make_the_smallest_angle_smaller() {
     let mut sets = nasty();
@@ -271,6 +308,10 @@ fn flips_lead_to_the_same_triangles_and_never_make_the_smallest_angle_smaller() 
         let mut triangulation = Triangulation::from_left_to_right(&points).unwrap();
         check(name, &triangulation, false);
         let mut angle = triangulation.smallest_angle().unwrap_or(0.0);
+        let mut above = volume(&triangulation);
+        // The areas of triangles that are almost a line are only rounding.
+        let far = |p: &[f64; 2]| (p[0] - points[0][0]).hypot(p[1] - points[0][1]);
+        let rounding = 1e-14 * points.iter().map(far).fold(0.0, f64::max).powi(4);
         let mut flips = 0;
         while let Some([a, _, c, _]) = triangulation.flip_next() {
             let new = triangulation
@@ -280,6 +321,10 @@ fn flips_lead_to_the_same_triangles_and_never_make_the_smallest_angle_smaller() 
             let next = triangulation.smallest_angle().unwrap();
             assert!(next >= angle * (1.0 - 1e-12), "{name}: {angle} {next}");
             angle = next;
+            let less = volume(&triangulation);
+            let most = above * (1.0 + 1e-12) + rounding;
+            assert!(less <= most, "{name}: {above} {less}");
+            above = less;
             flips += 1;
         }
         // At most one flip for each pair of points.

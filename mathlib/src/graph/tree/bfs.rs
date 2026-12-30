@@ -6,9 +6,9 @@
 //! With the `parallel` feature (not on wasm32), uses level-synchronous parallel BFS
 //! for large graphs; otherwise sequential.
 
-#[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
 use std::collections::VecDeque;
 
+use super::steps::{Recorder, TraversalStep};
 use crate::graph::types::Graph;
 
 /// Result of BFS: visit order and depth (hop count from source) per node.
@@ -27,11 +27,26 @@ pub fn bfs(graph: &Graph, source: usize) -> BfsResult {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     return bfs_parallel(graph, source);
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
-    bfs_sequential(graph, source)
+    bfs_sequential(graph, source, |_, _, _| {})
 }
 
-#[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
-fn bfs_sequential(graph: &Graph, source: usize) -> BfsResult {
+/// Runs the same search as [`bfs`], one node after the other, and keeps the queue after each node.
+#[must_use]
+pub fn bfs_steps(graph: &Graph, source: usize) -> Vec<TraversalStep> {
+    let mut recorder = Recorder::new(graph.num_nodes());
+    let _ = bfs_sequential(graph, source, |u, old, queue| {
+        recorder.record(u, old, queue.iter().copied());
+    });
+    recorder.steps
+}
+
+/// `after` sees each node once its neighbors are in the queue, how many entries are older than them,
+/// and the queue.
+fn bfs_sequential(
+    graph: &Graph,
+    source: usize,
+    mut after: impl FnMut(usize, usize, &VecDeque<usize>),
+) -> BfsResult {
     let n = graph.num_nodes();
     if source >= n {
         return BfsResult {
@@ -46,6 +61,7 @@ fn bfs_sequential(graph: &Graph, source: usize) -> BfsResult {
     order.push(source);
     queue.push_back(source);
     while let Some(u) = queue.pop_front() {
+        let old = queue.len();
         let d = depth[u];
         for &(v, _) in graph.neighbors(u) {
             if depth[v] == usize::MAX {
@@ -61,6 +77,7 @@ fn bfs_sequential(graph: &Graph, source: usize) -> BfsResult {
                 queue.push_back(v);
             }
         }
+        after(u, old, &queue);
     }
     BfsResult { order, depth }
 }

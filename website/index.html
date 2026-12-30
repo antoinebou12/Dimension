@@ -75,6 +75,7 @@
       /* The search gets a line of its own below the title. */
       .page-header .menu-search { order: 1; flex: 1 0 100%; }
       .page-header-actions { margin-left: auto; }
+      .topic { scroll-margin-top: 0.75rem; }
     }
     @media (max-width: 30rem) {
       .topic { padding: 1rem; }
@@ -313,8 +314,8 @@
     <h2 id="graphs-title"><span data-icon="graphs"></span>Graphs</h2>
     <p>What is the best way through?</p>
     <ul class="boxes" role="list">
-      <li><a href="mathlib/graph/#sec-graph" class="box"><img src="pictures/graph-path.webp" alt="" width="320" height="180" loading="lazy"><strong>Shortest path</strong><span>Dijkstra, A* and D* Lite</span></a></li>
-      <li><a href="mathlib/graph/#sec-grid-pathfinding" class="box"><img src="pictures/graph.webp" alt="" width="320" height="180" loading="lazy"><strong>Path on a grid</strong><span>A* around walls</span></a></li>
+      <li><a href="mathlib/graph/#sec-graph" class="box"><img src="pictures/graph-path.webp" alt="" width="320" height="180" loading="lazy"><strong>Shortest path</strong><span>Take the nearest place, again</span></a></li>
+      <li><a href="mathlib/graph/#sec-grid-pathfinding" class="box"><img src="pictures/graph.webp" alt="" width="320" height="180" loading="lazy"><strong>Repaired path</strong><span>A robot finds a new wall</span></a></li>
       <li><a href="mathlib/graph/#sec-graph-coloring" class="box"><img src="pictures/graph-coloring.webp" alt="" width="320" height="180" loading="lazy"><strong>Coloring</strong><span>Neighbors never match</span></a></li>
       <li><a href="mathlib/graph/#sec-graph-tree" class="box"><img src="pictures/graph-tree.webp" alt="" width="320" height="180" loading="lazy"><strong>BFS and DFS</strong><span>Wide first or deep first</span></a></li>
       <li><a href="demos/pagerank/" class="box"><img src="pictures/pagerank.webp" alt="" width="320" height="180" loading="lazy"><strong>PageRank</strong><span>Rank web pages by their links</span></a></li>
@@ -372,9 +373,9 @@
     <ul class="boxes" role="list">
       <li><a href="demos/kmeans/" class="box"><img src="pictures/kmeans.webp" alt="" width="320" height="180" loading="lazy"><strong>K-means</strong><span>Find groups that nobody named</span></a></li>
       <li><a href="demos/gaussian-mixture/" class="box"><img src="pictures/gaussian-mixture.webp" alt="" width="320" height="180" loading="lazy"><strong>Gaussian mixture</strong><span>Groups with soft borders</span></a></li>
-      <li><a href="mathlib/ml/#sec-dbscan" class="box"><img src="pictures/ml-dbscan.webp" alt="" width="320" height="180" loading="lazy"><strong>DBSCAN</strong><span>Groups by density</span></a></li>
-      <li><a href="mathlib/ml/#sec-pca" class="box"><img src="pictures/ml-pca.webp" alt="" width="320" height="180" loading="lazy"><strong>PCA</strong><span>The directions that matter</span></a></li>
-      <li><a href="mathlib/ml/#sec-svm" class="box"><img src="pictures/ml-svm.webp" alt="" width="320" height="180" loading="lazy"><strong>SVM</strong><span>The widest gap between two groups</span></a></li>
+      <li><a href="mathlib/ml/#sec-dbscan" class="box"><img src="pictures/ml-dbscan.webp" alt="" width="320" height="180" loading="lazy"><strong>DBSCAN</strong><span>Groups of any shape</span></a></li>
+      <li><a href="mathlib/ml/#sec-pca" class="box"><img src="pictures/ml-pca.webp" alt="" width="320" height="180" loading="lazy"><strong>PCA</strong><span>Fewer numbers, almost the same</span></a></li>
+      <li><a href="mathlib/ml/#sec-svm" class="box"><img src="pictures/ml-svm.webp" alt="" width="320" height="180" loading="lazy"><strong>SVM</strong><span>The widest street between two groups</span></a></li>
       <li><a href="mathlib/recommendation/" class="box"><img src="pictures/recommendation.webp" alt="" width="320" height="180" loading="lazy"><strong>Similar texts</strong><span>Text as points in 3D</span></a></li>
       <li><a href="demos/rag/" class="box"><img src="pictures/rag.webp" alt="" width="320" height="180" loading="lazy"><strong>RAG &amp; recommenders</strong><span>Zero-dep BM25 + cosine and CF</span></a></li>
       <li><a href="demos/q-learning/" class="box"><img src="pictures/q-learning.webp" alt="" width="320" height="180" loading="lazy"><strong>Q-learning</strong><span>Learn from nothing but reward</span></a></li>
@@ -440,10 +441,10 @@
       <li><a href="mathlib/linear/#sec-storage" class="box"><img src="pictures/storage.webp" alt="" width="320" height="180" loading="lazy"><strong>Storage order</strong><span>By column or by row</span></a></li>
       <li><a href="mathlib/linear/#sec-sparse" class="box"><img src="pictures/linear.webp" alt="" width="320" height="180" loading="lazy"><strong>Sparse matrices</strong><span>CSR, CCS and COO</span></a></li>
       <li><a href="mathlib/linear/#sec-precision" class="box"><img src="pictures/precision.webp" alt="" width="320" height="180" loading="lazy"><strong>Float vs Double</strong><span>f32 vs f64 speed, storage and error</span></a></li>
-      <li><a href="mathlib/linear/#sec-basic-f32" class="box"><img src="pictures/basic-f32.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast 32-bit math</strong><span>Add, scale and dot</span></a></li>
-      <li><a href="mathlib/gpu/" class="box"><img src="pictures/gpu.webp" alt="" width="320" height="180" loading="lazy"><strong>On the GPU</strong><span>The same with WebGPU</span></a></li>
+      <li><a href="mathlib/speed/#sec-lanes" class="box"><img src="pictures/basic-f32.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast 32-bit math</strong><span>Four numbers at once</span></a></li>
+      <li><a href="mathlib/gpu/" class="box"><img src="pictures/gpu.webp" alt="" width="320" height="180" loading="lazy"><strong>On the GPU</strong><span>One worker for each number</span></a></li>
       <li><a href="mathlib/linear/#sec-matrix-large" class="box"><img src="pictures/speed-matrix.webp" alt="" width="320" height="180" loading="lazy"><strong>Large matrices</strong><span>CPU against GPU</span></a></li>
-      <li><a href="mathlib/linear/#sec-vector-cpu-gpu" class="box"><img src="pictures/speed-vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Long vectors</strong><span>CPU against GPU</span></a></li>
+      <li><a href="mathlib/speed/#sec-trip" class="box"><img src="pictures/speed-vector.webp" alt="" width="320" height="180" loading="lazy"><strong>Long vectors</strong><span>Is the trip to the GPU worth it?</span></a></li>
     </ul>
   </section>
 
@@ -470,7 +471,7 @@
       <li><a href="mathlib/numerical/#sec-quadrature" class="box"><img src="pictures/quadrature.webp" alt="" width="320" height="180" loading="lazy"><strong>Integration</strong><span>Area under a curve</span></a></li>
       <li><a href="mathlib/numerical/#sec-diff" class="box"><img src="pictures/derivative.webp" alt="" width="320" height="180" loading="lazy"><strong>Derivative</strong><span>Slope from nearby values</span></a></li>
       <li><a href="mathlib/numerical/#sec-ode" class="box"><img src="pictures/numerical.webp" alt="" width="320" height="180" loading="lazy"><strong>Differential equations</strong><span>Euler and RK4</span></a></li>
-      <li><a href="mathlib/monte_carlo/" class="box"><img src="pictures/monte_carlo.webp" alt="" width="320" height="180" loading="lazy"><strong>Monte Carlo</strong><span>π by chance</span></a></li>
+      <li><a href="mathlib/monte_carlo/" class="box"><img src="pictures/monte_carlo.webp" alt="" width="320" height="180" loading="lazy"><strong>Monte Carlo</strong><span>Random points measure things</span></a></li>
     </ul>
   </section>
 
@@ -495,7 +496,7 @@
       <li><a href="mathlib/transforms/#sec-fft" class="box"><img src="pictures/fft.webp" alt="" width="320" height="180" loading="lazy"><strong>Fourier transform</strong><span>Which waves are in a signal?</span></a></li>
       <li><a href="mathlib/transforms/#sec-dct" class="box"><img src="pictures/dct.webp" alt="" width="320" height="180" loading="lazy"><strong>Cosine transform</strong><span>Why photos become small files</span></a></li>
       <li><a href="mathlib/transforms/#sec-wavelet" class="box"><img src="pictures/wavelet.webp" alt="" width="320" height="180" loading="lazy"><strong>Wavelets</strong><span>What happens, and when</span></a></li>
-      <li><a href="mathlib/noise/" class="box"><img src="pictures/noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Noise</strong><span>Waves, Perlin and FBM</span></a></li>
+      <li><a href="mathlib/noise/" class="box"><img src="pictures/noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Perlin noise</strong><span>Smooth hills from random arrows</span></a></li>
       <li><a href="demos/filters/" class="box"><img src="pictures/filters.webp" alt="" width="320" height="180" loading="lazy"><strong>Digital sound</strong><span>Sample a wave, then filter it</span></a></li>
       <li><a href="demos/noise-kinds/" class="box"><img src="pictures/noise-kinds.webp" alt="" width="320" height="180" loading="lazy"><strong>Kinds of noise</strong><span>Clouds, cells and cracks</span></a></li>
       <li><a href="demos/curl-noise/" class="box"><img src="pictures/curl-noise.webp" alt="" width="320" height="180" loading="lazy"><strong>Curl noise</strong><span>Smoke that never piles up</span></a></li>
@@ -511,7 +512,7 @@
       <li><a href="demos/jpeg/" class="box"><img src="pictures/jpeg.webp" alt="" width="320" height="180" loading="lazy"><strong>JPEG</strong><span>Throw away what nobody sees</span></a></li>
       <li><a href="demos/edges/" class="box"><img src="pictures/edges.webp" alt="" width="320" height="180" loading="lazy"><strong>Filters and edges</strong><span>Blur, median, Sobel and Canny</span></a></li>
       <li><a href="demos/erosion/" class="box"><img src="pictures/erosion.webp" alt="" width="320" height="180" loading="lazy"><strong>Erosion</strong><span>Rain carves valleys into a mountain</span></a></li>
-      <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>Terrain from noise</span></a></li>
+      <li><a href="mathlib/viz/" class="box"><img src="pictures/viz.webp" alt="" width="320" height="180" loading="lazy"><strong>Heightmap</strong><span>A table of heights becomes land</span></a></li>
       <li><a href="demos/wave-collapse/" class="box"><img src="pictures/wave-collapse.webp" alt="" width="320" height="180" loading="lazy"><strong>Wave function collapse</strong><span>Tiles that fit fill a map</span></a></li>
       <li><a href="demos/dithering/" class="box"><img src="pictures/dithering.webp" alt="" width="320" height="180" loading="lazy"><strong>Dithering &amp; IGN</strong><span>Bayer, error diffusion, blue noise and IGN</span></a></li>
       <li><a href="demos/fft-image/" class="box"><img src="pictures/fft-image.webp" alt="" width="320" height="180" loading="lazy"><strong>2D FFT on images</strong><span>Spectrum masking and notch denoising</span></a></li>
@@ -595,7 +596,9 @@
       function choose() {
         field.value = "";
         show();
-        scrollTo(0, 0);
+        // On a phone, the menu fills the screen, so go to the boxes below it.
+        const one = sections.find((section) => "#" + section.id === location.hash);
+        one && matchMedia("(max-width: 40rem)").matches ? one.scrollIntoView() : scrollTo(0, 0);
       }
       field.addEventListener("input", show);
       field.addEventListener("keydown", (e) => {

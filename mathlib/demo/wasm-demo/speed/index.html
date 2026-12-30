@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mathlib: Speed (lanes of a register, trips to the graphics card)</title>
+  <meta name="description" content="Two ways to compute with long lists faster, step by step and with a real clock: four numbers for each instruction, and a trip to the graphics card.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../demo.css">
+  <script src="../theme.js"></script>
+  <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="speed.css">
+  <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
+</head>
+<body>
+  <h1>mathlib: Speed</h1>
+  <p class="subtitle">Two ways to get through long lists faster <a href="../../index.html#matrices">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <nav class="part-choice" aria-label="Topics">
+    <a href="#sec-lanes"><b>Fast 32-bit math</b> One instruction, four numbers.</a>
+    <a href="#sec-trip"><b>Long vectors</b> A trip to the graphics card and back.</a>
+  </nav>
+
+  <section class="section part" id="sec-lanes" data-subtitle="One instruction works on four numbers at once">
+    <h2>Fast 32-bit math</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Four numbers in one go</h3>
+      <p>A processor cannot compute in the large memory. It first loads numbers into a <dfn>register</dfn>, a tiny and very fast place inside of the processor. A normal addition uses one number of each register, although there is room for more. It is like a bus with one passenger.</p>
+      <p>The bus can be full. With the same time for one instruction, the processor adds four pairs of numbers side by side, each one in its own <dfn>lane</dfn>. This is called <dfn>SIMD</dfn>: single instruction, multiple data. Follow the numbers, change the length, and tap a number to change it.</p>
+      <div class="demo" data-demo="lanes"></div>
+      <p>Two things keep the lanes from being four times better. The <dfn>rest</dfn>: with 10 numbers, two registers are full, and 2 numbers are left that go one by one. And work across the lanes: the dot product wants one single sum in the end. The lanes multiply together, but then their four results have to be added to each other.</p>
+      <p>Switch to f64 to see why small numbers are fast. A register here has 16 bytes. An f32 number takes 4 bytes, so four fit. An f64 number takes 8 bytes, so only two fit, and the same loop needs twice as many registers. The price of f32 is precision: about 7 digits instead of 16.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">With a real clock</div>
+      <h3><span class="badge">2</span> How much faster is it?</h3>
+      <p>Counting instructions is only half of the truth. A processor starts several instructions in one clock cycle, and it often waits for the memory. So here is the library with a real clock, on your computer. Higher is faster.</p>
+      <div class="demo" data-demo="lanes-time"></div>
+      <p>There are three loops. "One at a time" is forced to take single numbers. "Written with lanes" is the loop of the library that asks for lanes itself. And the "plain loop" does not know anything about lanes, but the <dfn>compiler</dfn>, the program that turned it into instructions, was allowed to use them. For add and scale it does, and with long lists it comes close to the lanes written by hand. For the dot product it does not dare: a sum in another order has other rounding errors, so the compiler keeps the order of the plain loop. Somebody has to write such lanes by hand.</p>
+      <p>Look at the right end too. Close to the processor there is a small and fast memory, the <dfn>cache</dfn>. Longer lists no longer fit, and the numbers come from farther away. If the loop has to wait for them, it does not help to compute faster, and the curves come together. Where this happens depends on the computer. The page about <a href="../../demos/cache/">caches</a> shows how this memory works.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> Counting instructions</h3>
+      <div class="formulas explained">
+        <div class="formula">⌊<var>n</var> / 4⌋ + (<var>n</var> mod 4)</div>
+        <div>Instructions to add <var>n</var> pairs of f32: one for each full register, and one for each number of the rest. For 10 pairs that is 2 + 2 = 4. For a long list, it is close to a quarter of <var>n</var>.</div>
+        <div class="formula">5 ⌊<var>n</var> / 4⌋ + 2 (<var>n</var> mod 4)</div>
+        <div>The dot product in the picture: a full register needs one multiplication, three additions across the lanes, and one for the sum. That is only a bit better than the 2 <var>n</var> instructions without lanes.</div>
+        <div class="formula"><var>s</var><sub>1</sub> + <var>s</var><sub>2</sub> + <var>s</var><sub>3</sub> + <var>s</var><sub>4</sub></div>
+        <div>The way out for long lists: every lane keeps a sum of its own, and the loop adds across only once, at the very end. Then a full register needs two instructions instead of five.</div>
+      </div>
+      <p>What the picture leaves out: loading and storing are instructions too, and so is counting the loop. They also get fewer with lanes. Registers can be wider than 16 bytes, for example 32 bytes with AVX2. WebAssembly only has registers with 16 bytes, so this page never uses more.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::cpu::simd</code> has the loops with lanes and <code>mathlib::cpu::sequential</code> the plain ones. Vectors use the first ones if the feature <code>simd</code> is on. The lanes come from <code>mathlib::cpu::x4</code>, and the pictures from <code>mathlib::cpu::rounds</code>, which keeps what each round computed.</p>
+      <ul class="sources">
+        <li>M. Flynn, <a href="https://doi.org/10.1109/PROC.1966.5273">Very High-Speed Computing Systems</a>, 1966, where the name SIMD comes from</li>
+        <li><a href="https://github.com/WebAssembly/simd/blob/main/proposals/simd/SIMD.md">WebAssembly SIMD</a>, all instructions with registers of 16 bytes</li>
+        <li>U. Drepper, <a href="https://people.freebsd.org/~lstewart/articles/cpumemory.pdf">What Every Programmer Should Know About Memory</a>, 2007, about caches, free to read</li>
+      </ul>
+      <p class="see-also">See also: <a href="#sec-trip">long vectors</a> for many more lanes, at the price of a trip.</p>
+    </div>
+  </section>
+
+  <section class="section part" id="sec-trip" data-subtitle="Where the time goes on a trip to the graphics card">
+    <h2>Long vectors</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> A fast place far away</h3>
+      <p>A graphics card has thousands of small workers that add numbers at the same time. So it should win every race. But it has a memory of its own, and the numbers are not there yet. They have to travel: first there, and the results back again.</p>
+      <p>The processor starts at once. It moves many points by one step: it adds the list of speeds to the list of places, <var>x</var> ← <var>x</var> + <var>v</var>. If this happens only once, the card has no chance. It spends almost all of its time on copying. Now let the points take many steps before they come home. The way stays as long as before, but there is more to do at the other end.</p>
+      <div class="demo" data-demo="trip"></div>
+      <p>So two things decide: how long the lists are, and how much work there is for each number. The table shows the border between them. For a single addition, longer lists do not help, because the way grows with them.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">With a real clock</div>
+      <h3><span class="badge">2</span> And on your computer?</h3>
+      <p>The border is in another place on each computer, and it moves with the browser and the driver. Both sides run the code of the library: the processor uses the faster one of its two loops on one core, and the card runs its shader for adding. Every point is the median of several trips.</p>
+      <div class="demo" data-demo="trip-time"></div>
+      <p>Look at the left end. The curve of the card is nearly flat there: a trip with a thousand numbers takes about as long as one with ten thousand. That is the price of a trip with an empty bag. The browser has to pass the order on, start the card, and hear that it is done.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> When does it pay off?</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>r n p</var></div>
+        <div>Time of the processor for <var>r</var> additions of two lists with <var>n</var> numbers. <var>p</var> is its time for a single number.</div>
+        <div class="formula"><var>s</var> + <var>n w</var> + <var>r n g</var></div>
+        <div>Time of the trip: a start <var>s</var> that does not depend on the length, the way <var>w</var> of each number there and back, and the time <var>g</var> of the card for one addition.</div>
+        <div class="formula"><var>r</var> (<var>p</var> − <var>g</var>) &gt; <var>w</var></div>
+        <div>Only then a list can be long enough. The work for each number has to save more time than its way costs. If not, the card loses for every length.</div>
+      </div>
+      <p>This is a simple model. Real times bend where a cache is full, and the card needs a while until it runs at full speed. The parts of the bar were measured on trips with a stop after each part. A normal trip has no stops and is a bit shorter, so the picture divides its time in the same proportion.</p>
+      <p>There is a better plan than long lists: leave the numbers on the card. Games and neural networks copy their data once and then compute for a long time. And there is work that grows faster than its data, such as the <a href="../gpu/">product of two matrices</a>.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::gpu::add_trip</code> copies both lists, adds as often as you like, and returns the numbers with the three times. It uses the same shader as <code>mathlib::gpu::try_add_f32</code>: 256 workers in a group, and each one adds four numbers. The page about <a href="../../demos/compute-shaders/">compute shaders</a> explains workers and groups.</p>
+      <ul class="sources">
+        <li>S. Williams, A. Waterman and D. Patterson, <a href="https://doi.org/10.1145/1498765.1498785">Roofline: An Insightful Visual Performance Model for Multicore Architectures</a>, 2009, about work for each byte that travels</li>
+        <li><a href="https://www.w3.org/TR/webgpu/">WebGPU</a>, how a browser talks to the graphics card</li>
+      </ul>
+      <p class="see-also">See also: <a href="#sec-lanes">fast 32-bit math</a> speeds up the processor itself, without a trip.</p>
+    </div>
+  </section>
+
+  <script src="../single.js"></script>
+  <script type="module" src="../mount.js"></script>
+</body>
+</html>

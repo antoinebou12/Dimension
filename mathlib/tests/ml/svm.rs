@@ -1,3 +1,4 @@
+use mathlib::svm::{SvmKernel, svm_steps};
 use mathlib::{Matrix, Storage, SvmError, SvmOptions, svm, svm_rbf};
 
 #[test]
@@ -166,4 +167,53 @@ fn groups_with_a_gap_are_split_without_mistakes() {
         let rbf = svm_rbf(&x, &y, 0.5, Some(options.clone())).unwrap();
         assert_eq!(rbf.predict(&x), y, "rbf, turn {turn}");
     }
+}
+
+fn matrix(points: &[[f64; 2]]) -> Matrix<f64> {
+    let mut x = Matrix::with_storage(points.len(), 2, Storage::Column);
+    for (i, p) in points.iter().enumerate() {
+        x.set(i, 0, p[0]);
+        x.set(i, 1, p[1]);
+    }
+    x
+}
+
+/// The widest street between x = 0 and x = 2 has its middle at x = 1, whatever is behind its edges.
+#[test]
+fn only_the_points_at_the_edge_hold_the_street() {
+    let y = [-1.0, 1.0, -1.0, 1.0];
+    for far in [[[-3.0, 1.0], [4.0, -2.0]], [[-0.5, 7.0], [9.0, 3.0]]] {
+        let x = matrix(&[[0.0, 0.0], [2.0, 0.0], far[0], far[1]]);
+        let steps = svm_steps(&x, &y, SvmKernel::Linear, None).unwrap();
+        let end = steps.last().unwrap();
+        for (alpha, wanted) in end.alpha.iter().zip([0.5, 0.5, 0.0, 0.0]) {
+            assert!((alpha - wanted).abs() < 1e-3, "{:?}", end.alpha);
+        }
+        let line = svm(&x, &y, None).unwrap();
+        assert_eq!(line.bias(), end.bias);
+        for (place, value) in [([1.0, 5.0], 0.0), ([0.0, 5.0], -1.0), ([2.0, 5.0], 1.0)] {
+            assert!((line.decision_row(&place) - value).abs() < 1e-2);
+        }
+    }
+}
+
+#[test]
+fn a_ring_needs_a_curved_border() {
+    let turn = |i: usize, r: f64| {
+        let (s, c) = (i as f64 * std::f64::consts::TAU / 12.0).sin_cos();
+        [r * c, r * s]
+    };
+    let points: Vec<_> = (0..24)
+        .map(|i| turn(i, if i < 12 { 0.5 } else { 2.0 }))
+        .collect();
+    let y: Vec<_> = (0..24).map(|i| if i < 12 { 1.0 } else { -1.0 }).collect();
+    let x = matrix(&points);
+    let options = SvmOptions {
+        c: 100.0,
+        ..Default::default()
+    };
+    let curved = svm_rbf(&x, &y, 0.5, Some(options.clone())).unwrap();
+    assert_eq!(curved.predict(&x), y);
+    let straight = svm(&x, &y, Some(options)).unwrap();
+    assert_ne!(straight.predict(&x), y);
 }

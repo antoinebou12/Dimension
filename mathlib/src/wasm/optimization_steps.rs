@@ -19,7 +19,7 @@ fn error(text: &str) -> JsError {
 
 /// The middle of each cell of a picture, row by row from the top. `area` has the left, lower, right and
 /// upper end.
-fn cells(area: &[f64], columns: usize, rows: usize) -> Result<Vec<[f64; 2]>, JsError> {
+pub(super) fn cells(area: &[f64], columns: usize, rows: usize) -> Result<Vec<[f64; 2]>, JsError> {
     let &[left, bottom, right, top] = area else {
         return Err(error("an area has a left, lower, right and upper end"));
     };

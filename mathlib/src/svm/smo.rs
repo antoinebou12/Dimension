@@ -13,8 +13,14 @@ pub(super) struct Solution {
 }
 
 /// Solves the problem for the matrix `kernel`, stored row by row, and labels that are 1 or −1. Both
-/// must occur.
-pub(super) fn solve(kernel: &[f64], y: &[f64], options: &SvmOptions) -> Solution {
+/// must occur. Before each step, `visit` gets the weights, the bias, how much two samples disagree about
+/// the bias, and the two samples that change next. The last time, there is no such pair.
+pub(super) fn solve(
+    kernel: &[f64],
+    y: &[f64],
+    options: &SvmOptions,
+    mut visit: impl FnMut(&[f64], f64, f64, Option<[usize; 2]>),
+) -> Solution {
     let (n, c) = (y.len(), options.c);
     let mut alpha = vec![0.0; n];
     // yᵢ − Σⱼ αⱼ yⱼ Kᵢⱼ. This is the bias with which sample i lies exactly on the margin.
@@ -25,7 +31,7 @@ pub(super) fn solve(kernel: &[f64], y: &[f64], options: &SvmOptions) -> Solution
 
     let steps = n.saturating_mul(options.max_iters as usize);
     let mut bias = 0.0;
-    for _ in 0..=steps {
+    for left in (0..=steps).rev() {
         // Samples that can grow want a bias of at least `low`, and samples that can shrink want one
         // of at most `high`. As soon as these fit together, the solution is found.
         let (mut low, mut high, mut i) = (f64::NEG_INFINITY, f64::INFINITY, 0);
@@ -38,7 +44,8 @@ pub(super) fn solve(kernel: &[f64], y: &[f64], options: &SvmOptions) -> Solution
             }
         }
         bias = f64::midpoint(low, high);
-        if low - high <= options.tol {
+        if low - high <= options.tol || left == 0 {
+            visit(&alpha, bias, low - high, None);
             break;
         }
 
@@ -52,6 +59,7 @@ pub(super) fn solve(kernel: &[f64], y: &[f64], options: &SvmOptions) -> Solution
                 (best, j) = (gap * gap / bend(s), s);
             }
         }
+        visit(&alpha, bias, low - high, Some([i, j]));
 
         let (most_i, most_j) = (up(&alpha, i), down(&alpha, j));
         let step = ((low - wanted[j]) / bend(j)).min(most_i).min(most_j);
@@ -115,7 +123,7 @@ mod tests {
                 tol: 1e-6,
                 ..Default::default()
             };
-            let Solution { alpha, bias } = solve(&kernel, &y, &options);
+            let Solution { alpha, bias } = solve(&kernel, &y, &options, |_, _, _, _| {});
 
             assert!(alpha.iter().all(|a| (0.0..=options.c).contains(a)));
             let balance: f64 = alpha.iter().zip(&y).map(|(a, y)| a * y).sum();

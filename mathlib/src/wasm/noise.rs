@@ -14,7 +14,7 @@ pub fn wave2d_params(u: f64, v: f64, k1: f64, k2: f64) -> f64 {
     crate::wave_2d_params(u, v, k1, k2)
 }
 
-/// 2D Perlin noise at (x, y). Output is approximately in [-1, 1].
+/// 2D Perlin noise at (x, y), between about −0.54 and 0.54.
 #[wasm_bindgen(js_name = perlin2d)]
 pub fn perlin2d(x: f64, y: f64) -> f64 {
     crate::perlin_2d(x, y)
