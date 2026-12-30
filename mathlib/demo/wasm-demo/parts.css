@@ -1,0 +1,18 @@
+/* A page with several parts, see single.js. The part itself has no frame, the cards inside of it have one. */
+.section.part { padding: 0; margin: 0 0 3rem; background: none; border: 0; box-shadow: none; }
+.part > h2 { font-size: 1.45rem; padding: 0; border: 0; margin-bottom: 0.9rem; }
+.part h3 { font-size: 1.1rem; margin: 0 0 0.6rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border); }
+.part h3 .badge { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-right: 0.5rem; }
+.part h4 { font-size: 0.98rem; margin: 0 0 0.35rem; }
+.demo h3 { font-size: 0.95rem; border: 0; padding: 0; margin: 0.4rem 0 0.35rem; }
+.part p.see-also { margin: 0.75rem 0 0; }
+
+/* Alone on the page, the title already says the name. */
+.single .part { margin-bottom: 1.25rem; }
+.single .part > h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+.part-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.75rem; margin: 0 0 2rem; }
+.part-choice a { padding: 0.75rem 1rem; color: var(--muted); font-size: 0.9rem; text-decoration: none; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.part-choice a:hover { border-color: var(--accent0); }
+.part-choice b { display: block; font-size: 1.05rem; color: var(--accent0); }
+.single .part-choice { display: none; }

@@ -5,6 +5,7 @@ use algorithms::optimization::landscape::{Curve, Landscape, Local};
 use algorithms::optimization::newton::{
     Visit, bfgs, flat_place, newton, opens_up, safe_newton, steepest,
 };
+use std::f64::consts::TAU;
 use wasm_bindgen::prelude::*;
 
 /// Runs one of the methods by its name.
@@ -109,10 +110,19 @@ pub(super) fn landscape(name: &str, narrow: f64) -> Result<Landscape, String> {
     match name {
         "valley" if (1.0..=1e4).contains(&narrow) => Ok(Landscape::Valley { narrow }),
         "banana" => Ok(Landscape::Banana),
+        "rosenbrock" => Ok(Landscape::Rosenbrock),
         "four" => Ok(Landscape::FourValleys),
         "hills" => Ok(Landscape::Hills),
+        "pass" => Ok(Landscape::Pass),
+        "trap" => Ok(Landscape::Trap),
         _ => Err(format!("unknown landscape {name}")),
     }
+}
+
+/// The lowest point of each valley of a landscape, as x and y.
+#[wasm_bindgen(js_name = landscapeValleys)]
+pub fn valleys(name: &str) -> Result<Vec<f64>, String> {
+    Ok(landscape(name, 1.0)?.valleys().as_flattened().to_vec())
 }
 
 /// Part of the plane: left, bottom, right and top.
@@ -140,8 +150,8 @@ pub(super) fn cells(
 /// Heights of a landscape as a picture, from 0 for the lowest place to 1 for the highest.
 ///
 /// The scale is a logarithm, so that valleys show details although the sides are very high. The
-/// landscape `hills` has no such sides, so its scale is almost even. `narrow` only matters for
-/// `valley`.
+/// landscape `hills` has no such sides, so its scale is almost even, and the one of `rosenbrock` has
+/// the highest. `narrow` only matters for `valley`.
 #[wasm_bindgen(js_name = landscapePicture)]
 pub fn picture(
     name: &str,
@@ -150,29 +160,97 @@ pub fn picture(
     columns: usize,
     rows: usize,
 ) -> Result<Vec<f32>, String> {
-    let landscape = landscape(name, narrow)?;
-    let heights: Vec<f64> = cells(area(area_)?, columns.min(1000), rows.min(1000))
-        .into_iter()
-        .map(|place| landscape.at(place).value)
-        .collect();
-    let part = if matches!(landscape, Landscape::Hills) {
-        0.5
-    } else {
-        0.01
-    };
+    let (heights, part) = ground(name, narrow, area_, columns, rows)?;
     Ok(shades(&heights, part))
 }
 
-/// Heights as shades from 0 for the lowest to 1 for the highest, on a scale that is a logarithm.
-///
-/// Heights above this `part` of the range get closer and closer together.
+/// Other heights on the scale of [`picture`], for a second function above the same ground.
+#[wasm_bindgen(js_name = landscapeShades)]
+pub fn shades_like(
+    name: &str,
+    narrow: f64,
+    area_: &[f64],
+    columns: usize,
+    rows: usize,
+    heights: &[f64],
+) -> Result<Vec<f32>, String> {
+    let (ground, part) = ground(name, narrow, area_, columns, rows)?;
+    let scale = Scale::new(&ground, part);
+    Ok(heights.iter().map(|v| scale.shade(*v)).collect())
+}
+
+/// Heights in all cells of a picture, and the part of their range where the scale is almost even.
+fn ground(
+    name: &str,
+    narrow: f64,
+    area_: &[f64],
+    columns: usize,
+    rows: usize,
+) -> Result<(Vec<f64>, f64), String> {
+    let landscape = landscape(name, narrow)?;
+    let cells = cells(area(area_)?, columns.min(1000), rows.min(1000));
+    let heights = cells.into_iter().map(|p| landscape.at(p).value).collect();
+    let part = match landscape {
+        Landscape::Hills => 0.5,
+        Landscape::Pass => 0.05,
+        Landscape::Rosenbrock => 0.001,
+        _ => 0.01,
+    };
+    Ok((heights, part))
+}
+
+/// A scale for heights that is a logarithm, from 0 for the lowest to 1 for the highest.
+struct Scale {
+    lowest: f64,
+    soft: f64,
+    whole: f64,
+}
+
+impl Scale {
+    /// Heights above this `part` of the range get closer and closer together.
+    fn new(heights: &[f64], part: f64) -> Self {
+        let lowest = heights.iter().fold(f64::INFINITY, |m, &v| m.min(v));
+        let highest = heights.iter().fold(f64::NEG_INFINITY, |m, &v| m.max(v));
+        let soft = part * (highest - lowest).max(1e-9);
+        Self {
+            lowest,
+            soft,
+            whole: ((highest - lowest) / soft).ln_1p(),
+        }
+    }
+
+    /// Below the lowest height, the scale goes on evenly.
+    fn shade(&self, height: f64) -> f32 {
+        let up = (height - self.lowest) / self.soft;
+        let up = if up > 0.0 { up.ln_1p() } else { up };
+        (up / self.whole) as f32
+    }
+}
+
+/// Heights as shades from 0 for the lowest to 1 for the highest, see [`Scale`].
 pub(super) fn shades(heights: &[f64], part: f64) -> Vec<f32> {
-    let lowest = heights.iter().fold(f64::INFINITY, |m, &v| m.min(v));
-    let highest = heights.iter().fold(f64::NEG_INFINITY, |m, &v| m.max(v));
-    let soft = part * (highest - lowest).max(1e-9);
-    let whole = (1.0 + (highest - lowest) / soft).ln();
-    let scaled = |v: &f64| ((1.0 + (v - lowest) / soft).ln() / whole) as f32;
-    heights.iter().map(scaled).collect()
+    let scale = Scale::new(heights, part);
+    heights.iter().map(|v| scale.shade(*v)).collect()
+}
+
+/// A function in a circle as rows of places with x, y and height: `rings` rows from the middle to the
+/// edge, with `spokes` places each. The last place of a row is the first one again.
+pub(super) fn disk(
+    middle: [f64; 2],
+    radius: f64,
+    rings: usize,
+    spokes: usize,
+    height: impl Fn(&[f64; 2]) -> f64,
+) -> Vec<f64> {
+    let (rings, spokes) = (rings.clamp(2, 200), spokes.clamp(4, 400));
+    let places = (0..rings * spokes).map(|i| {
+        let far = radius * (i / spokes) as f64 / (rings - 1) as f64;
+        let (sin, cos) = (TAU * (i % spokes) as f64 / (spokes - 1) as f64).sin_cos();
+        [middle[0] + far * cos, middle[1] + far * sin]
+    });
+    places
+        .flat_map(|place| [place[0], place[1], height(&place)])
+        .collect()
 }
 
 /// A walk in a landscape over two numbers.
@@ -207,6 +285,14 @@ impl NewtonWalk {
             ]
         });
         numbers.collect()
+    }
+
+    /// The bowl at a stop in a circle around it, see [`disk`].
+    pub fn sheet(&self, stop: usize, radius: f64, rings: usize, spokes: usize) -> Vec<f64> {
+        self.visits.get(stop).map_or_else(Vec::new, |visit| {
+            let height = |place: &[f64; 2]| visit.bowl_height(place);
+            disk(visit.place, radius, rings, spokes, height)
+        })
     }
 
     /// Lines of equal height of the bowl at a stop, as pieces with x and y of both ends.

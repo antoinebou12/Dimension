@@ -12,9 +12,9 @@ demos({
   'attention-rotary': 'attention',
   'tokenizer-train': 'tokenizer',
   'tokenizer-encode': 'tokenizer',
-  'text-tools-distance': 'text-tools',
-  'text-tools-classifier': 'text-tools',
-  'text-tools-ngrams': 'text-tools',
+  'edit-distance': 'edit-distance',
+  'naive-bayes': 'naive-bayes',
+  'n-grams': 'n-grams',
   'word-vectors-train': 'word-vectors',
   'word-vectors-pair': 'word-vectors',
   'word-vectors-counts': 'word-vectors',
@@ -156,8 +156,8 @@ test('tokenizer: every text comes back', async ({ page }) => {
   await expect(read('tokens')).toHaveText('0');
 });
 
-test('text tools: kitten and sitting', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'text-tools', 'text-tools-distance');
+test('edit distance: kitten and sitting', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'edit-distance');
   await expect(demo.locator('[data-value=near] button')).toContainText(['water', 'later']);
   await demo.getByRole('button', { name: 'kitten, sitting' }).click();
   await finish(demo);
@@ -167,8 +167,8 @@ test('text tools: kitten and sitting', async ({ page }) => {
   await expect(read('distance')).toHaveText('7');
 });
 
-test('text tools: a word pushes the classifier', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'text-tools', 'text-tools-classifier');
+test('naive Bayes: a word pushes the verdict', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'naive-bayes');
   await demo.getByRole('button', { name: 'Click now to win free money' }).click();
   await expect(read('verdict')).toHaveText('Advertisement');
   const message = demo.getByRole('textbox', { name: 'Message' });
@@ -180,8 +180,8 @@ test('text tools: a word pushes the classifier', async ({ page }) => {
   await expect(read('unknown')).toHaveText('xylophone');
 });
 
-test('text tools: rows of words', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'text-tools', 'text-tools-ngrams');
+test('n-grams: rows of words', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'n-grams');
   await demo.getByLabel('Text', { exact: true }).fill('the cat and the dog and the cat <b>');
   await expect(read('all')).toHaveText('8');
   // “the” is there three times, and “cat” follows twice.

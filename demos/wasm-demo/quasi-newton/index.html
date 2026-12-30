@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Quasi-Newton</title>
+  <meta name="description" content="BFGS learns the curvature from the change of the slope: the learned ellipse next to the true one, the conditions of Wolfe, and L-BFGS on a falling chain.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Quasi-Newton</h1>
+  <p class="subtitle">Can you feel a valley with your feet only? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> Learn the curvature on the way</h2>
+    <p><a href="../newton/">Newton's method</a> arrives in a few steps, because it knows how the ground curves. But often nobody has a formula for the curvature, or it is too expensive. A <dfn>quasi-Newton</dfn> method only asks for the height and the slope. After each step, it compares the new slope with the old one. If the slope has changed a lot, the ground is strongly curved in the direction of the step.</p>
+    <p>The best known one is <dfn>BFGS</dfn>. The ellipses show the curvature: a short side means that the ground curves strongly in this direction. The blue one is what BFGS believes. Watch how it gets closer to the orange one, the truth. Drag the black dot to start somewhere else.</p>
+    <div class="demo" data-demo="quasi-newton"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">2</span> How long should a step be?</h2>
+    <p>BFGS gives a direction. How far to go is a second question, and a wrong answer can spoil what was learned. The two <dfn>conditions of Wolfe</dfn> say which lengths are good enough:</p>
+    <ol>
+      <li>The end must be low enough: below a line that falls a bit with each bit of length. So a long step has to pay off.</li>
+      <li>The ground at the end must be much flatter than at the start. So the step does not stop too early.</li>
+    </ol>
+    <p>Drag the blue dot along the curve. If the ground bends down along the step, there is no ellipse that could explain it, and BFGS learns nothing.</p>
+    <div class="demo" data-demo="quasi-newton-wolfe"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Many unknowns</div>
+    <h2><span class="badge">3</span> Forget most of it: L-BFGS</h2>
+    <p>For <var>n</var> unknowns, BFGS keeps a table with <var>n</var><sup>2</sup> numbers. For a million unknowns, no computer has room for that. <dfn>L-BFGS</dfn> never writes the table down. It keeps only the last few steps with their changes of the slope, and works out the direction from them.</p>
+    <p>Here, a chain of beads looks for its lowest place. All methods get the same amount of work: one unit is one height with its slope, which are 41 numbers. Newton's method also has to compute the table of curvatures, which are 820 different numbers for 40 unknowns. The clock counts them too. It does not count the arithmetic inside of the methods.</p>
+    <div class="demo" data-demo="quasi-newton-chain"></div>
+    <p>L-BFGS even needs less work than BFGS here. One reason is that it chooses the size of its first guess anew at each step, while BFGS drags its early mistakes along for a while.</p>
+    <p>In this chain, each bead only feels its neighbors, so most curvatures are zero. A program that knows this makes Newton's method much cheaper. BFGS has no use for zeros, because its table fills up at once.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Correct as little as possible</h2>
+    <p>A step <b>s</b> has changed the slope by <b>y</b>. For a bowl with the curvature <b>B</b>, the change is exactly <b>B s</b> = <b>y</b>. So this is what the next table has to fulfill. Many tables do that, and BFGS takes the one that is closest to the old one. It keeps the inverse <b>H</b> of the curvature right away, so that no equations have to be solved:</p>
+    <div class="formulas">
+      <div class="formula"><b>H</b> ← (<b>I</b> − <var>ρ</var> <b>s y</b><sup>T</sup>) <b>H</b> (<b>I</b> − <var>ρ</var> <b>y s</b><sup>T</sup>) + <var>ρ</var> <b>s s</b><sup>T</sup> &nbsp; with &nbsp; <var>ρ</var> = <span class="fraction"><span>1</span><span><b>y</b><sup>T</sup><b>s</b></span></span></div>
+      <div class="formula">next direction &nbsp;<b>d</b> = −<b>H g</b></div>
+    </div>
+    <p>The first table is only a guess: the same curvature in all directions. After the first step, it gets the right size. Each correction costs about <var>n</var><sup>2</sup> operations. Solving the equations of Newton's method costs about <var>n</var><sup>3</sup>.</p>
+
+    <h3>Why it needs the conditions of Wolfe</h3>
+    <p>The formula divides by <b>y</b><sup>T</sup><b>s</b>, the change of the slope along the step. If this number is positive, the table stays a bowl that opens to the top, and the next direction leads down. If it is negative, the direction could lead up. The second condition makes sure that it is positive:</p>
+    <div class="formulas">
+      <div class="formula">1: &nbsp;<var>f</var>(<b>x</b> + <var>t</var> <b>d</b>) ≤ <var>f</var>(<b>x</b>) + <var>c</var><sub>1</sub> <var>t</var> <b>g</b><sup>T</sup><b>d</b></div>
+      <div class="formula">2: &nbsp;|<b>g</b>(<b>x</b> + <var>t</var> <b>d</b>)<sup>T</sup><b>d</b>| ≤ <var>c</var><sub>2</sub> |<b>g</b><sup>T</sup><b>d</b>|</div>
+    </div>
+    <p>The usual numbers are <var>c</var><sub>1</sub> = 0.0001 and <var>c</var><sub>2</sub> = 0.9. They are easy to fulfill, because a line search only has to be good enough. The search tries the length 1 first. If it is too short, it goes further. If it is too long, there is a good length in between, and a curve through both ends tells where to look.</p>
+
+    <h3>How fast it is</h3>
+    <p>Close to the goal, Newton's method about doubles the number of right digits in each step. Gradient descent only makes the distance smaller by about the same factor each time. BFGS is in between: the factor itself gets smaller with each step. In exchange, a step of BFGS needs no curvature and no equations.</p>
+
+    <h3>How L-BFGS works without a table</h3>
+    <p>Multiplying <b>H</b> with the slope means to apply all corrections, one after the other. Each one only needs the vectors <b>s</b> and <b>y</b>. So L-BFGS goes back through the last pairs, multiplies with a simple first guess, and goes forward through the pairs again. With 5 pairs, this costs about 20 <var>n</var> multiplications. Older pairs are forgotten.</p>
+
+    <h3>Where it fails</h3>
+    <p>These methods find a valley, and not always the deepest one. They need a slope that changes smoothly. At a kink, the change of the slope says nothing about curvature. If the slope is measured with noise, small steps teach nonsense. And there are functions that are no bowl on which BFGS never arrives, even with the conditions of Wolfe.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::quasi_newton</code> with <code>Search</code> for BFGS and L-BFGS, <code>Wolfe</code> and <code>line_search</code> for the length of a step, and <code>correct</code> for the table. For unknowns with limits, there is <a href="../../mathlib/optimization/#sec-lbfgsb">L-BFGS-B</a>.</p>
+    <ul class="sources">
+      <li>J. Nocedal and S. Wright, <a href="https://doi.org/10.1007/978-0-387-40065-5">Numerical Optimization</a>, 2nd edition, 2006, section 3.5 for the line search, chapter 6 for BFGS, and section 7.2 for L-BFGS</li>
+      <li>P. Wolfe, <a href="https://doi.org/10.1137/1011036">Convergence Conditions for Ascent Methods</a>, 1969</li>
+      <li>J. Nocedal, <a href="https://doi.org/10.1090/S0025-5718-1980-0572855-7">Updating quasi-Newton matrices with limited storage</a>, 1980, free to read</li>
+      <li>Y. Dai, <a href="https://doi.org/10.1137/S1052623401383455">Convergence Properties of the BFGS Algorithm</a>, 2002, with a function where BFGS runs in a circle</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

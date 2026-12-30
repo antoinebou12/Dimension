@@ -27,7 +27,7 @@
   <section class="section graph-section">
     <div class="section-title">In a landscape</div>
     <h2><span class="badge">2</span> The parabola becomes a bowl</h2>
-    <p>With two directions, the slope is an arrow and the curvature a small table of numbers. Together they make a bowl, drawn here with orange lines of equal height. The method always jumps to the middle of the bowl. Drag the orange dot to start somewhere else.</p>
+    <p>With two directions, the slope is an arrow and the curvature a small table of numbers. Together they make a bowl, drawn here in orange. The method always jumps to the middle of the bowl. Drag the orange dot to start somewhere else.</p>
     <p>Compare the four methods in the chart. Going only downhill takes more than a thousand small steps in the narrow valley. <dfn>BFGS</dfn> looks at the slope too, but it remembers how the slope has changed and builds the bowl from that. Choose “Hills and dips” with plain Newton to see it end where it should not.</p>
     <div class="demo" data-demo="newton-bowl"></div>
   </section>
@@ -54,14 +54,14 @@
     <p>The parabola is wrong only by what the curve does beyond its curvature. Close to the goal, the distance after a jump is about a constant times the square of the distance before. An error of 0.001 becomes something like 0.000001, and then 0.000000000001.</p>
 
     <h3>What goes wrong, and the fix</h3>
-    <p>The formula finds flat ground, and that can be a hilltop or a pass. The safe version checks whether the bowl opens to the top. If not, it adds the same curvature in every direction until it does. This also turns the jump towards the way down. Then it checks the height at the end of the jump, and halves the jump until it really went down. Close to a valley, neither is needed, and the digits double as before.</p>
+    <p>The formula finds flat ground, and that can be a hilltop or a pass. The safe version checks whether the bowl opens to the top. If not, it adds the same curvature in every direction until it does. This also turns the jump towards the way down. Then it checks the height at the end of the jump, and halves the jump until it really went down. Close to a valley, neither is needed, and the digits double as before. Another fix is to jump only inside of a circle, as on the page about <a href="../trust-region/">trust regions</a>.</p>
 
     <h3>BFGS</h3>
     <p>Broyden, Fletcher, Goldfarb and Shanno found the same method in 1970, each on their own. After a jump <b>s</b>, the slope has changed by <b>y</b>. The bowl <b>B</b> should explain this change, so it is corrected as little as possible:</p>
     <div class="formulas">
       <div class="formula"><b>B</b> ← <b>B</b> + <span class="fraction"><span><b>y y</b><sup>T</sup></span><span><b>y</b><sup>T</sup><b>s</b></span></span> − <span class="fraction"><span><b>B s s</b><sup>T</sup><b>B</b></span><span><b>s</b><sup>T</sup><b>B s</b></span></span></div>
     </div>
-    <p>A version for many unknowns that keeps only the last few changes is <a href="../../mathlib/optimization/#sec-lbfgsb">L-BFGS-B</a>. The same idea without a landscape, looking for the place where a function is zero, is on the page about <a href="../../mathlib/numerical/#sec-roots">root finding</a>. For the cheap method that uses the slope only, see <a href="../gradient-descent/">gradient descent</a>.</p>
+    <p>Watch it learn on the page about <a href="../quasi-newton/">quasi-Newton methods</a>. A version for many unknowns that keeps only the last few changes, and also knows limits, is <a href="../../mathlib/optimization/#sec-lbfgsb">L-BFGS-B</a>. The same idea without a landscape, looking for the place where a function is zero, is on the page about <a href="../../mathlib/numerical/#sec-roots">root finding</a>. For the cheap method that uses the slope only, see <a href="../gradient-descent/">gradient descent</a>.</p>
   </section>
 
   <section class="section">

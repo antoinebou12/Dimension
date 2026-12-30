@@ -1,9 +1,10 @@
-// A stretched bowl from above: walking downhill zigzags, and conjugate gradient needs two steps.
+// A stretched bowl: walking downhill zigzags, and conjugate gradient needs two steps.
 
-import { View, colors, draggable, fade } from "../view.js";
+import { colors, draggable, fade } from "../view.js";
 import { groups, strokePath } from "../fields.js";
+import { Ground } from "../ground.js";
 import { Bowl, drawBowl, note, times } from "../bowl.js";
-import { caption, controls, digits, legend, player, readouts, stage } from "../ui.js";
+import { caption, controls, digits, legend, player, readouts } from "../ui.js";
 
 const STEPS = 12;
 /** The goal counts as reached when this part of the height is left. */
@@ -11,7 +12,7 @@ const LOW = 1e-4;
 const FIT = [4.2, 3];
 
 export function mount(root, { bowlSearch }) {
-  const view = new View(stage(root, "Height lines of a stretched bowl, with the zigzag of the walk downhill and the two steps of conjugate gradient"), { flat: true, fit: FIT });
+  const view = new Ground(root, "A stretched bowl, with the zigzag of the walk downhill and the two steps of conjugate gradient", { fit: FIT, yaw: 0.2, pitch: 1.1, tall: 0.55 });
   legend(root, [["s2", "Always straight downhill"], ["s1", "Conjugate gradient"], ["s3", "Its second direction"]]);
   const say = caption(root);
   const steps = player(root, { label: "Step", interval: 0.9, onChange: () => explain() });
@@ -72,9 +73,14 @@ export function mount(root, { bowlSearch }) {
       const [px, py] = times(table, [x - bowl.bottom[0], y - bowl.bottom[1]]);
       return [px + (1 - roundness) * bowl.bottom[0], py + (1 - roundness) * bowl.bottom[1], 0];
     };
+    const [a, b, c, d] = table;
+    const back = ([px, py]) => {
+      const [x, y] = [px, py].map((v, i) => v - (1 - roundness) * bowl.bottom[i]);
+      return [bowl.bottom[0] + (d * x - b * y) / (a * d - b * c), bowl.bottom[1] + (a * y - c * x) / (a * d - b * c)];
+    };
 
     view.clear();
-    drawBowl(view, (p) => bowl.height(p), bowl.bottom, 1.35 * bowl.height(start), { place });
+    drawBowl(view, (p) => bowl.height(p), bowl.bottom, 1.35 * bowl.height(start), { place, back });
     const shown = steps.step;
     [["s2", 0], ["s1", 1]].forEach(([color, k]) => {
       const points = ways[k].slice(0, shown + 1).map(place);

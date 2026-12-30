@@ -3,88 +3,257 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Optimization (Simplex, Line search, PSO, L-BFGS-B)</title>
+  <title>mathlib: Optimization (simplex, line search, particle swarm, least squares, L-BFGS-B)</title>
+  <meta name="description" content="Five ways to find the best place, in 2D and 3D: the simplex method with its table, line search, particle swarm, Levenberg-Marquardt, and L-BFGS-B between walls.">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="optimization.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
   <h1>mathlib: Optimization</h1>
-  <p class="subtitle">Simplex LP, line search backtracking, PSO, L-BFGS-B. <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Five ways to find the best place <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <nav class="part-choice" aria-label="Methods">
+    <a href="#sec-simplex"><b>Simplex</b> Flat walls and a straight goal. From corner to corner.</a>
+    <a href="#sec-linesearch"><b>Line search</b> The direction is known. How far to go?</a>
+    <a href="#sec-pso"><b>Particle swarm</b> Many valleys and no slope. Search together.</a>
+    <a href="#sec-lm"><b>Levenberg-Marquardt</b> A curve that has to fit points.</a>
+    <a href="#sec-lbfgsb"><b>L-BFGS-B</b> Downhill with many unknowns, between walls.</a>
+  </nav>
 
-  <section class="section" id="sec-simplex">
-    <div class="section-title">LP</div>
-    <h2><span class="badge">1</span> Simplex (LP)</h2>
-    <p>Minimize c′x s.t. Ax = b, x ≥ 0.</p>
-    <div class="example-selector" id="simplex-examples"></div>
-    <div id="out-simplex" class="simplex-out">—</div>
+  <section class="section part" id="sec-simplex" data-subtitle="From corner to corner to the best one">
+    <h2>Simplex method</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> The best place is a corner</h3>
+      <p>A workshop builds tables and chairs. The room is only big enough for 5 tables, and wood and hours are limited too. How many of each bring the most money? This is a <dfn>linear program</dfn>: every limit is a straight wall, and the money grows evenly in one direction.</p>
+      <p>All places that keep the limits form a region with corners. Move the orange line of equal money outwards. The last place where it touches the region is always a corner, or a whole side between two corners. So it is enough to look at corners. The <dfn>simplex method</dfn> starts at one and walks along a side to a better one, until no neighbor is better. Drag the walls, and change the money.</p>
+      <div class="demo" data-demo="simplex"></div>
+      <p>The table is all that the computer sees. Every wall has one number for what is still free there, such as wood that is left. At a corner of a flat region, two of all numbers are 0: the two walls that meet there. The other numbers have one row each, and the column "amount" is their value. A step swaps one number: it lets one of the zeros grow, and stops when the first other number has become 0. This swap is called a <dfn>pivot</dfn>.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Three unknowns</div>
+      <h3><span class="badge">2</span> A walk around a solid body</h3>
+      <p>With shelves as a third product, the region is a solid body with flat sides. Three sides meet at a corner, and the walk follows the edges. The table works in the same way. It does not care about pictures, so it also works for a thousand unknowns, where nobody can draw the body. Drag to turn it.</p>
+      <div class="demo" data-demo="simplex-body"></div>
+      <p>How many corners does the walk visit? In practice few, often about two or three times the number of walls. But V. Klee and G. Minty built bodies for which it is a disaster: "The longest walk" is one of them. With <var>n</var> unknowns, it has 2<sup><var>n</var></sup> corners, and this rule visits every one. With 3 unknowns that is 8, and with 50 it is a number with 16 digits.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The rules</h3>
+      <div class="formulas explained">
+        <div class="formula">minimize <var>c</var> · <var>x</var>, with <var>A x</var> = <var>b</var> and <var>x</var> ≥ 0</div>
+        <div>The form that the solver wants. "At most 12 of wood" becomes an equation with one more unknown: used wood + free wood = 12. More money means less of −money.</div>
+        <div class="formula">column with the smallest number in the bottom row</div>
+        <div>What grows. The bottom row says how the cost changes for one more unit. This is the rule of G. Dantzig, who found the method in 1947.</div>
+        <div class="formula">row with the smallest <var>amount</var> / <var>entry</var>, for entries above 0</div>
+        <div>What stops it. This number is the first one to reach 0. If no entry is above 0, nothing stops it: there is no limit.</div>
+      </div>
+      <p>And if the start is not allowed? With an order of 2 tables and 3 chairs, the corner with nothing is outside. Then the method runs twice. The first run has another goal: make the missing amount as small as possible. If it reaches 0, the second run starts there with the real goal. If it cannot reach 0, the program has <dfn>no solution</dfn>, and that is now proven.</p>
+      <p>What this version leaves out: it keeps the whole table with every number, while solvers for real tasks only keep the few parts that they need. If several numbers reach 0 at the same time, steps can stay at one corner, and in rare cases the walk can run in a circle. Bland's rule prevents this. mathlib does not use it, and stops after 50,000 steps instead.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::simplex_solve</code> returns the best place, or an error for no solution and for no limit. The tables come from <code>mathlib::simplex::simplex_steps</code>, which runs the same code and keeps each table.</p>
+      <ul class="sources">
+        <li>G. Dantzig, <a href="https://doi.org/10.1515/9781400884179">Linear Programming and Extensions</a>, 1963</li>
+        <li>V. Klee and G. Minty, How Good is the Simplex Algorithm?, in Inequalities III, 1972, the longest walk</li>
+        <li>D. Spielman and S. Teng, <a href="https://doi.org/10.1145/990308.990310">Smoothed Analysis of Algorithms</a>, 2004, why it is fast in practice</li>
+        <li>R. Bland, <a href="https://doi.org/10.1287/moor.2.2.103">New Finite Pivoting Rules for the Simplex Method</a>, 1977, about circles</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/interior-point/">interior point methods</a> go through the inside of the region instead of along its corners.</p>
+    </div>
   </section>
 
-  <section class="section" id="sec-linesearch">
-    <div class="section-title">Line search</div>
-    <h2><span class="badge">2</span> Backtracking</h2>
-    <p>Minimize f(x) along direction d; Armijo backtracking chooses α.</p>
-    <div class="example-selector" id="linesearch-examples"></div>
-    <pre id="out-linesearch">—</pre>
-    <div class="plot-wrap">
-      <canvas id="canvas-linesearch" width="360" height="220" aria-label="Line search f(x+αd) vs α"></canvas>
-      <div class="plot-caption">f(α) curve (colored by α); vertical lines = trial steps; dot = accepted α.</div>
+  <section class="section part" id="sec-linesearch" data-subtitle="How far to go in one direction">
+    <h2>Line search</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Too far is worse than too short</h3>
+      <p>You stand on a hill in thick fog, and you know which way is down. How far do you walk before you look again? The slope only tells about the ground right here. After a few steps it can go up again.</p>
+      <p>A <dfn>line search</dfn> answers this for one direction. It looks only at the ground below the arrow. That is one curve, on the right. The first try is the whole arrow. If the ground there is not low enough, the next try is shorter, and so on. This is called <dfn>backtracking</dfn>. Drag the start and the tip of the arrow.</p>
+      <div class="demo" data-demo="linesearch"></div>
+      <p>What is low enough? If the ground kept its slope, the walk would go down along the dotted line. No real step can promise that much. So we ask for a part of it, for example 60%, and get the orange line. A try below this line is taken. This is <dfn>Armijo's condition</dfn>. For a curve that starts downhill, some short step always fulfills it, so the search comes to an end.</p>
     </div>
-    <div class="plot-wrap" id="linesearch-heatmap-wrap" style="display: none;">
-      <canvas id="canvas-linesearch-heatmap" width="280" height="220" aria-label="2D cost surface and search direction"></canvas>
-      <div class="plot-caption">Cost over (x,y); line = x₀ + αd; circle = accepted point.</div>
+
+    <div class="section">
+      <div class="section-title">Why it matters</div>
+      <h3><span class="badge">2</span> The same length everywhere</h3>
+      <p>Without a line search, one has to choose a fixed factor for the slope. Gradient descent then steps by slope · factor. If the factor is too large, each step jumps over the valley and lands higher on the other side. If it is too small, the walk takes forever. The right factor depends on the ground, and it changes from place to place. Try both ends of the slider.</p>
+      <div class="demo" data-demo="linesearch-walk"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The condition</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>f</var>(<var>x</var> + <var>α d</var>) ≤ <var>f</var>(<var>x</var>) + <var>c</var><sub>1</sub> <var>α</var> (<var>g</var> · <var>d</var>)</div>
+        <div><var>d</var> is the arrow and <var>α</var> the part of it that we go. <var>g</var> · <var>d</var> is the slope along the arrow. It has to be below 0, so the right side gets smaller for longer steps. <var>c</var><sub>1</sub> is the part of the promise.</div>
+        <div class="formula"><var>α</var> ← <var>β α</var></div>
+        <div>If the condition does not hold, the next try is shorter by the factor <var>β</var>.</div>
+      </div>
+      <p>Is it not enough that the ground is lower than at the start? No. A walk can go down in every step, but by less and less, and never arrive at a flat place. The condition asks for more from longer steps, and that excludes such walks. In practice <var>c</var><sub>1</sub> is very small. mathlib uses 0.0001, so almost every step that goes down is accepted. The demo starts with 60%, because the line is easier to see then.</p>
+      <p>This condition only prevents steps that are too long. It does not notice when a step is too short. The <dfn>Wolfe conditions</dfn> add a second one for that, see <a href="../../demos/quasi-newton/">quasi-Newton methods</a>. And no line search looks at the ground in between: a step can jump over a hill into another valley. In "Hills and dips", long arrows do that.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::backtracking</code> with <code>LineSearchOptions</code>: <code>c1</code>, <code>beta</code>, <code>alpha_init</code> and <code>max_backtrack</code>. The second demo runs <code>mathlib::gradient_descent</code>, once with 40 tries for each step, and once with only one.</p>
+      <ul class="sources">
+        <li>L. Armijo, <a href="https://doi.org/10.2140/pjm.1966.16.1">Minimization of Functions Having Lipschitz Continuous First Partial Derivatives</a>, 1966, free to read</li>
+        <li>J. Nocedal and S. Wright, <a href="https://doi.org/10.1007/978-0-387-40065-5">Numerical Optimization</a>, 2nd edition, 2006, section 3.1</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/trust-region/">trust region methods</a> choose the length first and then the direction.</p>
     </div>
   </section>
 
-  <section class="section" id="sec-pso">
-    <div class="section-title">PSO</div>
-    <h2><span class="badge">3</span> Particle swarm optimization</h2>
-    <p>Minimize cost function in 2D with PSO.</p>
-    <div class="example-selector">
-      <div id="pso-examples"></div>
-      <button type="button" id="pso-run">Run</button>
+  <section class="section part" id="sec-pso" data-subtitle="Many searchers that tell each other what they found">
+    <h2>Particle swarm</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Search together</h3>
+      <p>Going downhill only finds the lowest place of the valley where you start. The egg box has about 70 valleys in this picture alone. And sometimes there is no slope at all, for example if each height is the result of an experiment.</p>
+      <p>A <dfn>particle swarm</dfn> sends out many searchers, the <dfn>particles</dfn>. Each one flies over the ground and only sees the height below itself. It remembers the best place where it has been (green), and all know the best place that anyone has found (orange star). Both places pull on it, and so the swarm slowly gathers around good places. J. Kennedy and R. Eberhart had the idea in 1995, when they simulated flocks of birds.</p>
+      <div class="demo" data-demo="pso"></div>
     </div>
-    <div class="plot-wrap">
-      <canvas id="canvas-pso" width="320" height="280" aria-label="PSO cost surface and trajectory"></canvas>
-      <div class="plot-caption">Cost surface (blue = low, red = high); white line = best-so-far trajectory; cross = final best.</div>
+
+    <div class="section">
+      <div class="section-title">One step</div>
+      <h3><span class="badge">2</span> Three arrows</h3>
+      <p>The new velocity of a particle is the sum of three arrows: a part of the old velocity, a pull to its own best place, and a pull to the best place of the swarm. Each pull is multiplied by random numbers, another one for each direction. So a particle does not run straight to the goal. It ends somewhere around it, and finds new places on the way.</p>
+      <div class="demo" data-demo="pso-step"></div>
     </div>
-    <pre id="out-pso">—</pre>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>v</var> ← <var>w v</var> + <var>c</var><sub>1</sub> <var>r</var><sub>1</sub> (<var>p</var> − <var>x</var>) + <var>c</var><sub>2</sub> <var>r</var><sub>2</sub> (<var>s</var> − <var>x</var>)</div>
+        <div>The three arrows. <var>p</var> is the best place of the particle and <var>s</var> the one of the swarm. The random numbers <var>r</var> lie between 0 and 1.</div>
+        <div class="formula"><var>x</var> ← <var>x</var> + <var>v</var></div>
+        <div>The step. A particle that would leave the picture stays at its edge.</div>
+      </div>
+      <p>The weights decide about the balance. With a large weight <var>w</var> for going on, the particles fly far and never settle. From about 1 on, the swarm explodes. With a small one, it comes together too early. If only the swarm counts, all run to the first good place. If only the own memory counts, everyone searches alone. The start values are 0.72 and 1.19, which is <var>w</var> = 1/(2 ln 2) and <var>c</var> = ½ + ln 2. They come from the "standard" swarm of M. Clerc.</p>
+      <p>There is no promise. The swarm may gather in a valley that is not the lowest one, and it does not notice. Press "Throw again" a few times and watch the orange star. If the slope is known and there is only one valley, methods that use the slope need far fewer looks at the ground. The same word "swarm" also sells many copies of this idea with other animals, see <a href="../../demos/metaheuristics/">metaheuristics</a>.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::pso</code> runs a whole search, and <code>mathlib::argmin::Swarm</code> goes step by step. The random numbers come from a small generator with a fixed seed, so the same input always gives the same result. With the feature <code>parallel</code>, the heights are computed on many cores, because every particle can look at its place alone.</p>
+      <ul class="sources">
+        <li>J. Kennedy and R. Eberhart, <a href="https://doi.org/10.1109/ICNN.1995.488968">Particle Swarm Optimization</a>, 1995</li>
+        <li>M. Clerc and J. Kennedy, <a href="https://doi.org/10.1109/4235.985692">The Particle Swarm: Explosion, Stability, and Convergence</a>, 2002, about the weights</li>
+        <li>M. Clerc, <a href="https://hal.science/hal-00764996">Standard Particle Swarm Optimisation</a>, 2012, the start values, free to read</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/metaheuristics/">metaheuristics</a> compares a swarm with pure guessing, and <a href="../../demos/nelder-mead/">Nelder-Mead</a> needs no slope either.</p>
+    </div>
   </section>
 
-  <section class="section" id="sec-lm">
-    <div class="section-title">Levenberg-Marquardt</div>
-    <h2><span class="badge">4a</span> Nonlinear least squares</h2>
-    <p>Fit curve to data: minimize ||r(x)||². Example: fit y = a*x + b to points.</p>
-    <div class="example-selector" id="lm-examples"></div>
-    <div class="plot-wrap">
-      <canvas id="canvas-lm" width="320" height="220" aria-label="LM curve fit"></canvas>
-      <div class="plot-caption">Data points and fitted line.</div>
+  <section class="section part" id="sec-lm" data-subtitle="Fit a curve to points with Levenberg-Marquardt">
+    <h2>Levenberg-Marquardt</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> Every curve is a place</h3>
+      <p>You measured some points and know what kind of curve they follow, but not its numbers <var>a</var> and <var>b</var>. For each choice of the two numbers, take the distances from the curve to the points, square them, and add them up. The best curve has the smallest <dfn>sum of squares</dfn>.</p>
+      <p>So each curve is one place on a map with <var>a</var> and <var>b</var>, and the sum is the height of the ground. (The picture shows its logarithm, because the sum gets huge for bad curves.) Fitting a curve means going to the lowest place. Drag the points on the left and the ground on the right changes. Drag the place on the right and the curve on the left changes.</p>
+      <div class="demo" data-demo="lm-damping"></div>
+      <p>The slider shows the trick of <dfn>Levenberg-Marquardt</dfn>. The method of <dfn>Gauss-Newton</dfn> acts as if the curve changed evenly with <var>a</var> and <var>b</var>. Then the ground is a bowl, and one jump leads to its lowest place. Close to the goal this is excellent. Far away the jump can end anywhere. The <dfn>damping</dfn> <var>λ</var> tames it: the larger it is, the shorter the step, and the more it turns straight downhill.</p>
     </div>
-    <pre id="out-lm">—</pre>
+
+    <div class="section">
+      <div class="section-title">The whole walk</div>
+      <h3><span class="badge">2</span> As brave as possible</h3>
+      <p>Which damping is right? The method tries it out. If a step makes the sum smaller, it is taken, and the next damping is ten times smaller. If not, the step is thrown away, and the damping gets ten times larger. So the walk is careful where the ground is difficult, and fast at the end.</p>
+      <div class="demo" data-demo="lm"></div>
+      <p>The wave has many valleys, because a curve with a wrong rhythm can still hit some points by chance. Drag the start to a larger rhythm: the walk then often ends in a valley with a bad fit. Like all methods that go downhill, it needs a good first guess.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The formulas</h3>
+      <div class="formulas explained">
+        <div class="formula"><var>r</var>(<var>x</var> + <var>δ</var>) ≈ <var>r</var> + <var>J δ</var></div>
+        <div><var>r</var> holds the distances to all points. <var>J</var> says how each one changes with <var>a</var> and <var>b</var>. This is the assumption that they change evenly.</div>
+        <div class="formula">(<var>J</var><sup>T</sup><var>J</var> + <var>λ I</var>) <var>δ</var> = −<var>J</var><sup>T</sup><var>r</var></div>
+        <div>The step. With <var>λ</var> = 0 it is the jump of Gauss-Newton. If <var>λ</var> is much larger than the numbers in <var>J</var><sup>T</sup><var>J</var>, it is −<var>J</var><sup>T</sup><var>r</var> / <var>λ</var>, a short step straight downhill.</div>
+      </div>
+      <p>The damping also helps when the points do not say enough about <var>a</var> and <var>b</var>. Then <var>J</var><sup>T</sup><var>J</var> alone cannot be inverted, but with <var>λ</var> it always can. A step with this damping is exactly the best step inside of some circle, so this is a <a href="../../demos/trust-region/">trust region method</a> that sets the damping instead of the radius.</p>
+      <p>What this version leaves out: Marquardt multiplies <var>λ</var> with the numbers on the diagonal of <var>J</var><sup>T</sup><var>J</var>, so that the units of <var>a</var> and <var>b</var> do not matter. mathlib adds the same <var>λ</var> to all, as Levenberg did. And one wild point can bend the whole curve, because its distance is squared. Drag one far away to see it.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::levenberg_marquardt</code> takes a function for the distances and one for <var>J</var>. The tries come from <code>mathlib::argmin::levenberg_marquardt_steps</code>, which runs the same loop. It solves the equation with a <a href="../linear/#sec-cholesky">Cholesky decomposition</a>.</p>
+      <ul class="sources">
+        <li>K. Levenberg, <a href="https://doi.org/10.1090/qam/10666">A Method for the Solution of Certain Non-Linear Problems in Least Squares</a>, 1944</li>
+        <li>D. Marquardt, <a href="https://doi.org/10.1137/0111030">An Algorithm for Least-Squares Estimation of Nonlinear Parameters</a>, 1963</li>
+        <li>J. Moré, <a href="https://doi.org/10.1007/BFb0067700">The Levenberg-Marquardt Algorithm: Implementation and Theory</a>, 1978, the version in many libraries</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/trust-region/">trust region methods</a>, and <a href="../linear/#sec-damped">damped least squares</a> for the same trick in a single step.</p>
+    </div>
   </section>
 
-  <section class="section" id="sec-lbfgsb">
-    <div class="section-title">L-BFGS-B</div>
-    <h2><span class="badge">5</span> L-BFGS-B (bound-constrained)</h2>
-    <p>Minimize smooth function with gradient and box bounds [lower, upper].</p>
-    <div class="example-selector">
-      <div id="lbfgsb-examples"></div>
-      <button type="button" id="lbfgsb-run">Run</button>
+  <section class="section part" id="sec-lbfgsb" data-subtitle="Downhill between walls, with many unknowns">
+    <h2>L-BFGS-B</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> A box with walls</h3>
+      <p>Many unknowns have limits. A length cannot be negative, a valve opens between 0 and 100%, and a brightness ends at white. Each limit is a wall, and together they form a box. The task is to find the lowest place of the ground inside of the box.</p>
+      <p>It is tempting to ignore the walls, search the lowest place, and move it back into the box at the end. But that is the wrong place (gray). The unknowns depend on each other: if one is stopped by a wall, the best value of the others changes too. So the search has to know about the walls all the time. Drag the start, two corners of the box, or the bottom of the bowl.</p>
+      <div class="demo" data-demo="lbfgsb"></div>
+      <p>A wall <dfn>holds the search back</dfn> if the search stands at it and downhill is outside. Then this unknown stays where it is, and the search goes on with the others. If a step runs into another wall on the way, its path bends and follows the wall. The test for a step always looks at the place inside of the box where the path really ends.</p>
     </div>
-    <div class="plot-wrap">
-      <canvas id="canvas-lbfgsb" width="320" height="280" aria-label="L-BFGS-B cost surface and solution"></canvas>
-      <div class="plot-caption">Cost surface; cross = solution. Bounds shown as box when not [-5,5]².</div>
+
+    <div class="section">
+      <div class="section-title">Many unknowns</div>
+      <h3><span class="badge">2</span> A rope over the hills</h3>
+      <p>Two unknowns are easy. Here a rope has 59, one height for each knot, and the ground is the lower limit of each. Pulled tight, the rope has the least energy that is possible above the ground. The cloth is the same with 713 unknowns. Nobody tells the method where rope and ground touch. It finds out which walls it needs.</p>
+      <div class="demo" data-demo="lbfgsb-net"></div>
     </div>
-    <pre id="out-lbfgsb">—</pre>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The name, letter by letter</h3>
+      <div class="formulas explained">
+        <div class="formula">BFGS</div>
+        <div>Broyden, Fletcher, Goldfarb and Shanno. The method learns the curvature of the ground from the change of the slope between two places, and jumps almost as well as Newton's method. See <a href="../../demos/quasi-newton/">quasi-Newton methods</a>.</div>
+        <div class="formula">L</div>
+        <div>Limited memory. It only keeps the last steps, here at most 10, instead of a table with all pairs of unknowns. For the cloth, that table would have half a million numbers.</div>
+        <div class="formula">B</div>
+        <div>Bounds, which are the walls: <var>l</var> ≤ <var>x</var> ≤ <var>u</var> for each unknown.</div>
+        <div class="formula"><var>x</var>(<var>α</var>) = clamp(<var>x</var> + <var>α d</var>, <var>l</var>, <var>u</var>)</div>
+        <div>The <dfn>projected path</dfn>. Clamping moves each number that is too small or too large to its limit. The line search tries places on this path.</div>
+      </div>
+      <p>It is done when every unknown either has no slope, or stands at a wall with downhill outside. For a ground with one valley, this is the best place in the box. If there are several valleys, it is the lowest place of one of them.</p>
+      <p>What this version leaves out: the original method by R. Byrd, P. Lu, J. Nocedal and C. Zhu first runs along the steepest path with a model of the ground, to guess all walls that matter at once. mathlib decides about the walls only from the slope at the present place, which is the simpler method of D. Bertsekas. It can need more steps, but it is short and ends at the same kind of place. Slanted walls are not possible in either version.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::lbfgsb</code> takes the start, the lower and upper limits, the function, and its slope. The steps come from <code>mathlib::argmin::lbfgsb_steps</code>, which runs the same loop.</p>
+      <ul class="sources">
+        <li>R. Byrd, P. Lu, J. Nocedal and C. Zhu, <a href="https://doi.org/10.1137/0916069">A Limited Memory Algorithm for Bound Constrained Optimization</a>, 1995</li>
+        <li>D. Bertsekas, <a href="https://doi.org/10.1137/0320018">Projected Newton Methods for Optimization Problems with Simple Constraints</a>, 1982, the path that bends</li>
+        <li>C. Zhu, R. Byrd, P. Lu and J. Nocedal, <a href="https://doi.org/10.1145/279232.279236">Algorithm 778: L-BFGS-B</a>, 1997, the program that many libraries use</li>
+      </ul>
+      <p class="see-also">See also: <a href="../../demos/pgs/">projected Gauss-Seidel</a> clamps one unknown after the other, and <a href="../../demos/quasi-newton/">quasi-Newton methods</a> show how the curvature is learned.</p>
+    </div>
   </section>
 
   <script src="../single.js"></script>
-  <script type="module" src="optimization.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

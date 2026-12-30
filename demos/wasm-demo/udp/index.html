@@ -3,36 +3,97 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Networks: UDP datagrams and NAT traversal</title>
-  <meta name="description" content="Compare UDP datagrams against TCP head-of-line blocking and step through STUN/TURN NAT hole punching.">
+  <title>Networks: UDP</title>
+  <meta name="description" content="What UDP leaves out: no greeting, no order and no second try. Watch the same messages travel as datagrams and over TCP, and see why TCP holds back what has already arrived.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
   <script src="../../mathlib/nav.js"></script>
   <link rel="stylesheet" href="../style.css">
+  <style>
+    .lose button { min-width: 2.2rem; border-radius: 6px; font-variant-numeric: tabular-nums; }
+    .lose button[aria-pressed="true"] { color: #fff; background: var(--bad); border-color: var(--bad); }
+  </style>
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Networks: UDP datagrams and NAT traversal</h1>
-  <p class="subtitle">Why do real-time games and voice apps pick UDP over TCP? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Networks: UDP</h1>
+  <p class="subtitle">Why do calls and games send data that may get lost? <a href="../../index.html#networks">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Datagrams</div>
-    <h2><span class="badge">1</span> UDP vs TCP head-of-line blocking</h2>
-    <p><dfn>UDP</dfn> sends each message as an independent datagram: no handshake, no ordering, and no automatic retry. If packet 4 vanishes, packets 5, 6, and 7 still arrive right on time. <dfn>TCP</dfn> guarantees order, so one missing segment stalls every newer segment behind it until the retry comes back.</p>
+    <div class="section-title">Two lanes</div>
+    <h2><span class="badge">1</span> Each message travels alone</h2>
+    <p>With <dfn>UDP</dfn>, a program puts an address on a message and sends it off. Such a message is called a <dfn>datagram</dfn>. Nobody says hello first, nobody counts, and nobody sends it again. It arrives or it does not, and a later one may overtake it.</p>
+    <p><a href="../tcp/">TCP</a> promises more: everything arrives, and in the right order. For that, it opens a connection, numbers the messages and repeats lost ones. But look at the price. When one message is missing, all later ones have to wait in line, although they are already there. This is called <dfn>head-of-line blocking</dfn>.</p>
+    <p>Both lanes have the same luck here. Pick which messages get lost, and follow the time step by step.</p>
     <div class="demo" data-demo="udp-stream"></div>
   </section>
 
-  <section id="nat" class="section graph-section">
-    <div class="section-title">Getting through routers</div>
-    <h2><span class="badge">2</span> NAT hole punching (STUN and TURN)</h2>
-    <p>Home routers hide local devices behind one public IP address and drop unsolicited incoming UDP packets. Both peers query a <dfn>STUN</dfn> server, trade mapped addresses, and fire UDP packets simultaneously. Try setting both peers to <b>Symmetric NAT</b> to see fallback to a <dfn>TURN</dfn> relay.</p>
-    <div class="demo" data-demo="nat-punch"></div>
+  <section class="section graph-section">
+    <div class="section-title">Which one to take</div>
+    <h2><span class="badge">2</span> Is a late message still useful?</h2>
+    <p>In a call, a sound that comes half a second late is worth nothing. The program leaves a tiny gap and goes on. In a file, one missing piece makes everything useless, and nobody minds if it takes a bit longer. So the question is how long the program can wait.</p>
+    <p>The curves show, out of 5000 messages, how many are there after some time. The line of UDP rises early, but never reaches 100% if something gets lost. The line of TCP rises later, and gets there.</p>
+    <div class="demo" data-demo="udp-delay"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Eight bytes, and that is all</h2>
+    <p>UDP adds four numbers in front of the message, with two bytes each. TCP needs at least 20 bytes.</p>
+    <div class="wide-scroll">
+      <table class="rows">
+        <thead><tr><th>Field</th><th>What it is for</th></tr></thead>
+        <tbody>
+          <tr><td>Source port</td><td>Which program sent it, so that an answer finds the way back</td></tr>
+          <tr><td>Destination port</td><td>Which program on the other computer gets it</td></tr>
+          <tr><td>Length</td><td>How many bytes there are</td></tr>
+          <tr><td>Checksum</td><td>Finds damaged messages, which are then thrown away</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The addresses of the two computers are in the IP header before it. The page about <a href="../packets/">packets</a> shows all these bytes. The rules of both sides are short:</p>
+    <pre>UDP, sender:
+  send the message, forget it
+UDP, receiver:
+  hand it over
+
+TCP, receiver:
+  keep the message
+  hand over all without a gap
+  answer: "I wait for number n"
+TCP, sender:
+  the same answer 3 more times,
+  or no answer for too long:
+    send number n again</pre>
+    <p>One or two equal answers are not enough, because the message may only be late.</p>
+    <h3>How long TCP makes the others wait</h3>
+    <p>Say messages leave every <var>T</var> ms and need <var>d</var> ms for the way. The third message after the lost one brings the third equal answer. The answer goes back, and the copy goes out again. So when the missing message is there, it has this age:</p>
+    <div class="formulas">
+      <div class="formula">age ≈ 3 · <var>T</var> + 3 · <var>d</var></div>
+    </div>
+    <p>With <var>T</var> = 20 and <var>d</var> = 60, that is about 240 ms instead of 60 ms, and everything that arrives in the meantime waits for it. The way counts three times, so a long way makes it much worse. If no messages follow, there are no answers either, and the sender has to wait for its clock, which takes even longer.</p>
+    <h3>What the program has to do itself</h3>
+    <p>UDP leaves the rest to the program. A game numbers its messages and ignores old ones. A call keeps a small buffer, so that messages that come in the wrong order can be sorted. A program must also slow down by itself if the network is full, because UDP does not. And the same datagram can even arrive twice.</p>
+    <p>Some programs build only the part that they need on top of UDP. <dfn>QUIC</dfn>, which carries many web pages today, repeats lost data like TCP, but has many streams in one connection. A lost packet then only stops the streams that had data in it.</p>
+    <h3>What is simpler here</h3>
+    <p>The TCP lane only has what the order needs. It has no window, which would slow it down further after a loss, and its answers never get lost. Each message keeps the line busy for 8 ms. The page about <a href="../tcp/">TCP</a> shows the window. In the first picture, the second copy of a message always arrives. In the second one, it can get lost too.</p>
+  </section>
+
+  <section id="nat" class="section">
+    <div class="section-title">See also</div>
+    <h2><span class="badge">4</span> Datagrams and home routers</h2>
+    <p>Two computers at home cannot simply send datagrams to each other, because their routers throw them away. How they still manage is on its own page now: <a href="../nat-traversal/">NAT traversal</a>.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::networks::udp</code> with <code>simulate_udp_vs_tcp</code>, <code>NatKind</code>, and <code>hole_punch</code>. For peer-to-peer routing and swarming, see <a href="../p2p/">Peer-to-peer overlays</a> and <a href="../torrent/">BitTorrent</a>.</p>
+    <p><code>algorithms::networks::udp</code> with <code>race</code>, <code>Stream</code>, <code>random_losses</code> and <code>share_in_time</code></p>
+    <ul class="sources">
+      <li>Postel, <a href="https://www.rfc-editor.org/rfc/rfc768">User Datagram Protocol</a>, RFC 768, 1980. The whole standard has three pages</li>
+      <li>Eggert, Fairhurst and Shepherd, <a href="https://www.rfc-editor.org/rfc/rfc8085">UDP Usage Guidelines</a>, RFC 8085, 2017, on what a program has to take care of</li>
+      <li>Iyengar and Thomson, <a href="https://www.rfc-editor.org/rfc/rfc9000">QUIC: A UDP-Based Multiplexed and Secure Transport</a>, RFC 9000, 2021</li>
+    </ul>
   </section>
 
   <script type="module" src="../js/main.js"></script>

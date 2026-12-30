@@ -3,73 +3,138 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mathlib: Camera 3D &amp; frustum</title>
+  <title>mathlib: Camera (perspective, orthographic)</title>
+  <meta name="description" content="A camera from outside: its view frustum in 3D, the picture on the near plane, how the projection squeezes the frustum into a cube, what each number of the matrices does, and the orthographic view with parallel rays.">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../demo.css">
   <script src="../theme.js"></script>
   <script src="../nav.js"></script>
+  <link rel="stylesheet" href="../../demos/style.css">
+  <link rel="stylesheet" href="../parts.css">
+  <link rel="stylesheet" href="camera.css">
   <script>if (!window.location.pathname.endsWith('/')) { window.location.replace(window.location.pathname + '/' + (window.location.search || '') + (window.location.hash || '')); }</script>
 </head>
 <body>
-  <h1>mathlib: Camera 3D</h1>
-  <p class="subtitle">Interactive perspective projection, look-at matrix, frustum clipping, and depth precision. <a href="../../index.html#scenes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>mathlib: Camera</h1>
+  <p class="subtitle">How a 3D scene becomes a flat picture <a href="../../index.html#scenes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <div id="error-callout" class="error-callout" style="display: none;">
-    <div class="error-callout-title">Setup required</div>
-    <pre id="error-message"></pre>
-  </div>
+  <nav class="part-choice" aria-label="Kinds of cameras">
+    <a href="#sec-perspective"><b>Perspective</b> As an eye or a photo. Why is a thing in the distance small?</a>
+    <a href="#sec-orthographic"><b>Orthographic view</b> As a plan or a drawing. Why does everything keep its size?</a>
+  </nav>
 
-  <section class="section" id="sec-camera">
-    <h2><span class="badge">1</span> Interactive 3D camera &amp; frustum</h2>
-    <p>Drag on the 3D viewport to orbit around the target, or adjust the projection sliders below. Every vertex is transformed by <code>P · V · p</code> computed by <code>WasmCg.newPerspective</code> and <code>WasmCg.lookAtRh</code>.</p>
-    <div class="example-selector" id="camera-examples"></div>
+  <section class="section part" id="sec-perspective" data-subtitle="How a 3D scene becomes a flat picture">
+    <h2>Perspective</h2>
 
-    <div class="camera-controls" id="camera-controls">
-      <label>FOV (°): <output id="cam-fov-out">45</output>
-        <input type="range" id="cam-fov" min="15" max="110" step="1" value="45">
-      </label>
-      <label>Near: <output id="cam-near-out">0.5</output>
-        <input type="range" id="cam-near" min="0.05" max="5" step="0.05" value="0.5">
-      </label>
-      <label>Far: <output id="cam-far-out">18</output>
-        <input type="range" id="cam-far" min="4" max="60" step="0.5" value="18">
-      </label>
-      <label>Distance: <output id="cam-dist-out">7.0</output>
-        <input type="range" id="cam-dist" min="2" max="20" step="0.2" value="7">
-      </label>
-      <label>Target Y: <output id="cam-ty-out">0.5</output>
-        <input type="range" id="cam-ty" min="-2" max="3" step="0.1" value="0.5">
-      </label>
-      <label>Aspect: <output id="cam-aspect-out">1.78</output>
-        <input type="range" id="cam-aspect" min="0.8" max="2.4" step="0.02" value="1.78">
-      </label>
+    <div class="section">
+      <div class="section-title">From outside</div>
+      <h3><span class="badge">1</span> The view frustum</h3>
+      <p>A camera sees a part of the world that has the shape of a pyramid, with the eye at its tip. Two planes cut it: nothing in front of the <dfn>near plane</dfn> and nothing behind the <dfn>far plane</dfn> is drawn. What is left is the <dfn>view frustum</dfn>.</p>
+      <p>The picture lies on the near plane. Take a straight line from the eye to a corner of an object. Where it goes through the plane, there is the pixel of this corner. Follow the red rays to the corners A to D, and find the same points in the picture on the right.</p>
+      <div class="demo" data-demo="outside"></div>
     </div>
 
-    <div class="camera-dual-views" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin: 1rem 0;">
-      <div class="camera-frustum-wrap">
-        <div class="plot-wrap">
-          <canvas id="canvas-camera-3d" width="520" height="320" style="width:100%;height:auto;cursor:grab;touch-action:none;" aria-label="Interactive 3D viewport projected with perspective and look-at matrices"></canvas>
-        </div>
-        <p class="plot-caption">Camera viewport (drag to orbit). Green = inside frustum, orange = clipped by near/far plane.</p>
-      </div>
-      <div class="camera-frustum-wrap">
-        <div class="plot-wrap">
-          <canvas id="canvas-frustum" width="520" height="320" style="width:100%;height:auto;" aria-label="View frustum top-down and side cross-section"></canvas>
-        </div>
-        <p class="plot-caption">Frustum side (y-z) and bird's-eye (x-z): eye, near/far planes, and scene object depths.</p>
-      </div>
+    <div class="section">
+      <div class="section-title">The surprising step</div>
+      <h3><span class="badge">2</span> The frustum becomes a cube</h3>
+      <p>A computer does not follow any rays. It bends the world instead. One matrix and one division turn the whole frustum into a <dfn>cube</dfn>, with every object in it. The small near plane is stretched until it is as large as the far plane. So near things get large and far things get small, and that is all there is to perspective.</p>
+      <p>Look along the camera first and then squeeze. The two blue boxes are equally large, until the cube is done.</p>
+      <div class="demo" data-demo="squeeze"></div>
     </div>
 
-    <div id="camera-depth-info" class="panel" style="margin: 0.75rem 0 1rem; font-size: 0.92rem;"></div>
+    <div class="section">
+      <div class="section-title">The numbers</div>
+      <h3><span class="badge">3</span> Two matrices</h3>
+      <p>The <dfn>view matrix</dfn> V describes where the camera stands and where it looks. The <dfn>projection matrix</dfn> P describes its lens. Both follow the camera above. A corner of the box goes through both of them, and then comes the division by w.</p>
+      <div class="demo" data-demo="matrices"></div>
+    </div>
 
-    <div id="out-camera" class="camera-matrices-wrap">-</div>
+    <div class="section">
+      <div class="section-title">Depth</div>
+      <h3><span class="badge">4</span> Why the near plane should not be too near</h3>
+      <p>The cube also keeps a depth for each pixel, so that near things can hide far ones. But the division squeezes the depth too. The numbers are dense near the camera and sparse far away. If two surfaces in the distance get the same number, they flicker. This is called <dfn>z-fighting</dfn>.</p>
+      <div class="demo" data-demo="depth"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">5</span> The formulas</h3>
+      <p>The eye is at the origin and looks along −z. A point at the distance <var>d</var> = −<var>z</var> is hit by a ray that goes through the plane at distance 1. The two triangles have the same shape, so</p>
+      <div class="formulas explained">
+        <div class="formula"><var>x</var>′ = <var>s</var> <var>x</var> / <var>d</var>, &nbsp;<var>y</var>′ = <var>s</var> <var>y</var> / <var>d</var></div>
+        <div>The place in the picture. With <var>s</var> = 1 / tan(<var>fov</var> / 2), the upper and lower edges are at 1 and −1. For <var>x</var>, <var>s</var> is also divided by width / height.</div>
+        <div class="formula"><var>z</var>′ = <span class="fraction"><span><var>f</var> + <var>n</var></span><span><var>f</var> − <var>n</var></span></span> − <span class="fraction"><span>2 <var>f</var> <var>n</var></span><span>(<var>f</var> − <var>n</var>) <var>d</var></span></span></div>
+        <div>The depth. It is −1 at the near plane <var>n</var> and 1 at the far plane <var>f</var>.</div>
+        <div class="formula">Δ<var>d</var> ≈ <span class="fraction"><span><var>f</var> − <var>n</var></span><span><var>f</var> <var>n</var></span></span> · <span class="fraction"><span><var>d</var>²</span><span>2<sup>bits</sup></span></span></div>
+        <div>The smallest gap that the depth can tell apart. It grows with the square of the distance. If the far plane is far away, it is about <var>d</var>² / <var>n</var> / 2<sup>bits</sup>, so twice the near distance gives half the gap.</div>
+      </div>
+      <p>A matrix can only multiply and add, but a perspective needs a division. The trick is a fourth number: each point gets a <var>w</var> = 1, and the last row of P replaces it by the distance <var>d</var>. After the matrix, all four numbers are divided by <var>w</var>. These are called <dfn>homogeneous coordinates</dfn>.</p>
+      <p>Shapes that reach out of the frustum are cut <em>before</em> the division, where the border is simply −<var>w</var> ≤ <var>x</var>, <var>y</var>, <var>z</var> ≤ <var>w</var>. That matters for points behind the eye. Their <var>w</var> is negative, and after a division they would show up in the picture upside down.</p>
+      <p>For the slider in the second picture, both matrices are mixed before the division. This is only for the drawing. A graphics card goes to the cube in one step. The model of a camera on this page is a pinhole: everything is sharp, and a real lens with its blur and its bent lines is left out. Some programs use a depth from 0 to 1, or turn it around, so that the dense numbers of floating point lie at the far end.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::cg</code> with <code>look_at_rh</code>, <code>new_perspective</code> and <code>transform_point</code>. The module <code>mathlib::frustum</code> has <code>is_in_view</code>, <code>clip_to_view</code>, <code>project_point</code>, <code>cube_to_world</code>, <code>squeeze_matrix</code> and <code>depth_step</code>, for a perspective as well as for an orthographic view. In JavaScript, the matrices come from <code>WasmCg</code>.</p>
+      <ul class="sources">
+        <li>I. Sutherland and G. Hodgman, <a href="https://doi.org/10.1145/360767.360802">Reentrant Polygon Clipping</a>, 1974, the cut at the frustum</li>
+        <li>S. Marschner and P. Shirley, Fundamentals of Computer Graphics, the chapter about viewing</li>
+      </ul>
+      <p class="see-also">See also: the <a href="#sec-orthographic">orthographic view</a> with parallel rays. What comes next: a <a href="../../demos/rasterizer/">rasterizer</a> fills the triangles in the picture and compares the depths.</p>
+    </div>
   </section>
 
-  <section class="section">
-    <h2><span class="badge">2</span> Why near-plane distance drives z-fighting</h2>
-    <p>In a standard perspective depth buffer, normalized device depth <code>z_ndc</code> is hyperbolic in view-space distance <code>z</code>. Pushing <code>near</code> very close to <code>0</code> spends almost all 24 bits of precision on the first meter, leaving far surfaces to compete for the same quantized depth buckets.</p>
-    <div class="math-box"><math display="block"><msub><mi>z</mi><mtext>ndc</mtext></msub><mo>(</mo><mi>d</mi><mo>)</mo><mo>=</mo><mfrac><mrow><mi>f</mi><mo>+</mo><mi>n</mi></mrow><mrow><mi>f</mi><mo>−</mo><mi>n</mi></mrow></mfrac><mo>−</mo><mfrac><mrow><mn>2</mn><mi>f</mi><mi>n</mi></mrow><mrow><mo>(</mo><mi>f</mi><mo>−</mo><mi>n</mi><mo>)</mo><mi>d</mi></mrow></mfrac></math></div>
+  <section class="section part" id="sec-orthographic" data-subtitle="A picture in which everything keeps its size">
+    <h2>Orthographic view</h2>
+
+    <div class="section">
+      <div class="section-title">The idea</div>
+      <h3><span class="badge">1</span> The eye moves away</h3>
+      <p>In a photo, a near box looks large and the same box farther away looks small. The rays from both boxes meet in the eye, so a farther thing gets less room between them. Now move the eye back, and zoom in so that the middle of the scene keeps its size. The rays become more and more parallel.</p>
+      <p>When the eye is infinitely far away, all rays are parallel. This is an <dfn>orthographic view</dfn>. The pyramid of the view is a box now, and the distance has no effect on the size anymore. Compare the two red edges, which are equally long in the scene.</p>
+      <div class="demo" data-demo="orthographic"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Plans and drawings</div>
+      <h3><span class="badge">2</span> Top, front and side</h3>
+      <p>Parallel rays make a picture that one can measure. That is why plans of houses and machines are drawn like this. But each picture leaves something out: a view from the front does not tell how far away a thing is. So a drawing shows the same thing from several sides.</p>
+      <p>All pictures here have the same scale and stand in line. Drag the red point in one of them, and watch where it goes in the others.</p>
+      <div class="demo" data-demo="views"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How it works</div>
+      <h3><span class="badge">3</span> The formulas</h3>
+      <p>The eye looks along −z, and the box of the view is <var>W</var> wide and <var>H</var> high. A point at the distance <var>d</var> = −<var>z</var> does not have to be divided by anything.</p>
+      <div class="formulas explained">
+        <div class="formula"><var>x</var>′ = 2<var>x</var> / <var>W</var>, &nbsp;<var>y</var>′ = 2<var>y</var> / <var>H</var></div>
+        <div>The place in the picture. The edges are at −1 and 1, and the distance <var>d</var> is not in the formula.</div>
+        <div class="formula"><var>z</var>′ = <span class="fraction"><span>2<var>d</var> − <var>f</var> − <var>n</var></span><span><var>f</var> − <var>n</var></span></span></div>
+        <div>The depth, from −1 at the near plane <var>n</var> to 1 at the far plane <var>f</var>. It grows evenly, so all distances get the same accuracy.</div>
+        <div class="formula"><var>w</var> = 1</div>
+        <div>The last row of the matrix is 0, 0, 0, 1. A graphics card divides by <var>w</var> here too, but that changes nothing.</div>
+        <div class="formula">(1 − <var>t</var>) P / <var>D</var> + <var>t</var> O</div>
+        <div>The way between both views. P is the matrix of the perspective, O the orthographic one, and <var>D</var> the distance to the middle of the scene. Each mixture is a real camera again, with its eye at the distance <var>D</var> / (1 − <var>t</var>).</div>
+      </div>
+      <h4>Which view for what?</h4>
+      <p>A perspective looks natural, because an eye works the same way. An orthographic view is for measuring, for drawings and 3D programs, for many games seen from above, and for the shadows of the sun, whose rays are almost parallel.</p>
+      <p>The price is that the picture does not tell what is in front. A cube of wires, seen from its corner, can be read in two ways. Drawings with impossible stairs use this.</p>
+      <p>If the camera looks along the diagonal of a cube, the view is called <dfn>isometric</dfn>. Lengths along all three axes are then multiplied by √(2/3), about 0.82.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">In the code</div>
+      <p><code>mathlib::cg::new_orthographic</code> makes the matrix, and <code>WasmCg.newOrthographic</code> does in JavaScript. <code>mathlib::frustum::between_lenses</code> is the way from a perspective to it. All other functions of <code>frustum</code> work with both.</p>
+      <ul class="sources">
+        <li>I. Carlbom and J. Paciorek, <a href="https://doi.org/10.1145/356744.356750">Planar Geometric Projections and Viewing Transformations</a>, 1978, an overview of all kinds of views</li>
+        <li>S. Marschner and P. Shirley, Fundamentals of Computer Graphics, the chapter about viewing</li>
+      </ul>
+      <p class="see-also">See also: the <a href="#sec-perspective">perspective</a>, where the picture depends on the distance.</p>
+    </div>
   </section>
 
-  <script type="module" src="camera.js"></script>
+  <script src="../single.js"></script>
+  <script type="module" src="../mount.js"></script>
 </body>
 </html>

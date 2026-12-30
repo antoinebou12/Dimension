@@ -27,7 +27,7 @@
   <section class="section graph-section">
     <div class="section-title">A narrow valley</div>
     <h2><span class="badge">2</span> Zigzag, and how to roll</h2>
-    <p>Two directions make it harder. Seen from above, this valley is steep across and almost flat along its length. The step size must be small enough for the steep sides, and then it is much too small for the long way. So plain descent jumps from side to side and gets on slowly.</p>
+    <p>Two directions make it harder. This valley is steep across and almost flat along its length. The step size must be small enough for the steep sides, and then it is much too small for the long way. So plain descent jumps from side to side and gets on slowly.</p>
     <p><dfn>Momentum</dfn> keeps a part of the last step and adds the new slope to it, like a heavy ball. Steps from side to side cancel out, and steps along the valley add up. Make the valley narrower and compare the number of steps.</p>
     <div class="demo" data-demo="gradient-descent-valley"></div>
   </section>
@@ -35,7 +35,7 @@
   <section class="section graph-section">
     <div class="section-title">A race</div>
     <h2><span class="badge">3</span> Three ways down</h2>
-    <p>Now all three run in the same landscape with the same step size. The third is <dfn>Adam</dfn>, the usual method for training neural networks. It has momentum too, and it measures how large the slopes were lately in each direction. A direction with large slopes gets smaller steps.</p>
+    <p>Now all three run in the same landscape with the same step size. The third is <a href="../adam/">Adam</a>, the usual method for training neural networks. It has momentum too, and it measures how large the slopes were lately in each direction. A direction with large slopes gets smaller steps.</p>
     <p>Click on the ground to choose a start. The wide bowl has three dips, and nobody can see from inside a dip that another one is deeper. In the banana valley, try a larger step size: plain descent and momentum fly away, and Adam stays.</p>
     <div class="demo" data-demo="gradient-descent-race"></div>
   </section>
@@ -62,17 +62,16 @@
     <p>With the best α and β, only (√κ − 1) / (√κ + 1) is left after each step. That is 63% for κ = 20 and 82% for κ = 100. If β is too large, the ball swings around the goal for a long time.</p>
 
     <h3>Adam</h3>
-    <p>Adam keeps two averages for each direction: <var>m</var> of the slopes, and <var>v</var> of their squares. Older slopes count less and less. The step is α <var>m</var> / √<var>v</var>, so its size hardly depends on how steep the ground is. Both averages start at zero and are too small at first. Adam divides this error out, which gives the full step from the beginning.</p>
+    <p>Adam divides the average of the last slopes by their usual size, for each direction on its own. So the length of its steps hardly depends on how steep the ground is. The page about <a href="../adam/">Adam</a> shows it step by step, and there you can build it from its parts.</p>
     <p>Neural networks have millions of numbers to choose, and a table of curvatures for them would be far too large. If you have only a few unknowns, <a href="../newton/">Newton's method</a> with its curvature needs far fewer steps. How far to go in a given direction is also a topic of its own: <a href="../../mathlib/optimization/#sec-linesearch">line search</a>. For a bowl, <a href="../conjugate-gradient/">conjugate gradient</a> finds the best step and the best momentum by itself. And if the function has kinks or walls, there is <a href="../proximal/">proximal gradient</a>.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::optimization::descent</code> with <code>descend</code>, <code>Momentum</code>, <code>Adam</code>, <code>best_rate</code> and <code>best_momentum</code>. The banana valley is the test function of Rosenbrock with 10 in the place of 100, and its heights are drawn on a compressed scale.</p>
+    <p><code>algorithms::optimization::descent</code> with <code>descend</code>, <code>Momentum</code>, <code>best_rate</code> and <code>best_momentum</code>, and <code>algorithms::optimization::adam</code> for the third runner. The banana valley is the test function of Rosenbrock with 10 in the place of 100, and its heights are drawn on a compressed scale.</p>
     <ul class="sources">
       <li>G. Goh, <a href="https://distill.pub/2017/momentum/">Why Momentum Really Works</a>, 2017, with the limits and the best numbers for valleys</li>
       <li>S. Boyd and L. Vandenberghe, <a href="https://web.stanford.edu/~boyd/cvxbook/">Convex Optimization</a>, 2004, section 9.3 about gradient descent</li>
-      <li>D. Kingma and J. Ba, <a href="https://arxiv.org/abs/1412.6980">Adam: A Method for Stochastic Optimization</a>, 2014</li>
     </ul>
   </section>
 

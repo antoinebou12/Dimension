@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Language: N-grams</title>
+  <meta name="description" content="Count rows of words or letters and you know what usually comes next: the oldest language model, and why it needs so much text.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Language: N-grams</h1>
+  <p class="subtitle">Which word comes next? <a href="../../index.html#language">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Counting</div>
+    <h2><span class="badge">1</span> What usually comes next</h2>
+    <p>An <dfn>n-gram</dfn> is a row of <var>n</var> words or letters. Slide a window of this length over the text and count every row that you see. With rows of two words, you know which word usually follows which. Such counts already make a simple language model.</p>
+    <p>Make the rows longer: soon nearly every row is there only once, and counting says nothing about new texts.</p>
+    <div class="demo" data-demo="n-grams"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> One division</h2>
+    <p>How likely is “fish” after “the”? Take all rows that start with “the”, and see how many of them go on with “fish”:</p>
+    <div class="formulas">
+      <div class="formula"><var>p</var>(fish | the) = <span class="fraction"><span>count of “the fish”</span><span>count of all rows “the …”</span></span></div>
+    </div>
+    <p>The model forgets everything before the last <var>n</var> − 1 words. That is wrong, of course: a sentence can refer to something from the page before. But it makes counting possible.</p>
+    <h3>Why not simply longer rows?</h3>
+    <p>With 10,000 different words, there are 100 million possible pairs and a trillion rows of three. No text has seen them all. A row that is missing gets the probability 0, although it may be good language. One way out is to <dfn>back off</dfn>: if the long row is unknown, ask the shorter one. Another one is to learn which words are similar, as the <a href="../word-vectors/">word vectors</a> do.</p>
+    <p>The page about <a href="../markov/">letter chains</a> writes new texts with such counts, and the <a href="../language-model/">language model</a> learns to do better.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::language::ngrams</code> with <code>count_ngrams</code>, and <code>PairModel</code> for rows of two</p>
+    <ul class="sources">
+      <li>Shannon, <a href="https://doi.org/10.1002/j.1538-7305.1948.tb01338.x">A Mathematical Theory of Communication</a>, 1948, writes English with counts of letters and words</li>
+      <li>Jurafsky and Martin, <a href="https://web.stanford.edu/~jurafsky/slp3/">Speech and Language Processing</a>, the chapter about n-gram language models</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

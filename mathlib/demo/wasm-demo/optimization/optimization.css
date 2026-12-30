@@ -1,0 +1,27 @@
+/* The pictures and the table of the page about optimization. */
+.main-side.simplex { grid-template-columns: minmax(0, 1.25fr) minmax(17rem, 1fr); }
+.fit-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
+.stage.fit-stage { height: 23rem; }
+.stage.net-stage { height: 27rem; }
+.stage.cut-stage { height: 17rem; }
+
+.tableau-box { overflow-x: auto; }
+.tableau { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.tableau th, .tableau td { padding: 0.38rem 0.45rem; text-align: right; border: 0; border-bottom: 1px solid var(--border); }
+.tableau thead th { font-size: 0.78rem; font-weight: 500; line-height: 1.2; color: var(--muted); vertical-align: bottom; }
+.tableau tbody th { font-weight: 600; text-align: left; }
+.tableau td.zero { color: var(--muted); }
+.tableau .right { position: sticky; right: 0; font-weight: 600; border-left: 2px solid var(--border); background: var(--card); }
+.tableau .goal th, .tableau .goal td { border-top: 2px solid var(--border); border-bottom: 0; }
+.tableau .leave { background: color-mix(in srgb, var(--s2) 20%, var(--card)); }
+.tableau .enter { background: color-mix(in srgb, var(--s3) 20%, transparent); }
+.tableau .enter.leave { font-weight: 700; color: var(--text); outline: 2px solid var(--s3); outline-offset: -2px; background: color-mix(in srgb, var(--s3) 38%, transparent); }
+
+@media (max-width: 52rem) {
+  .main-side.simplex, .fit-pair { grid-template-columns: minmax(0, 1fr); }
+  .stage.fit-stage { height: 18rem; }
+  .stage.net-stage { height: 20rem; }
+  .stage.cut-stage { height: 14rem; }
+  .tableau { font-size: 0.82rem; }
+  .tableau th, .tableau td { padding: 0.35rem 0.3rem; }
+}

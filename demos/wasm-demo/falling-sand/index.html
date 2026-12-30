@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Physics: Falling sand and Game of Life</title>
-  <meta name="description" content="Paint sand, water, stone, wood, and fire in a pure-Rust falling sand automaton, then explore Conway's Game of Life with double-buffered synchronous updates.">
+  <title>Physics: Falling sand</title>
+  <meta name="description" content="Paint sand, water, stone, wood and fire on a grid: every cell looks only at its neighbors, and still there are heaps, puddles and burning bridges.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -13,33 +13,42 @@
   <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
 </head>
 <body>
-  <h1>Physics: Falling sand and Game of Life</h1>
-  <p class="subtitle">Simple local rules on a grid of bytes create piles, splashes, fire, and gliders. <a href="../../index.html#granular">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <h1>Physics: Falling sand</h1>
+  <p class="subtitle">How does a game move thousands of grains without any forces? <a href="../../index.html#granular">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">In-place cellular automaton</div>
-    <h2><span class="badge">1</span> Falling sand and interacting elements</h2>
-    <p>Each cell holds a single byte describing its material: <b>Empty</b>, <b>Sand</b>, <b>Water</b>, <b>Stone</b>, <b>Wood</b>, <b>Fire</b>, or <b>Steam</b>. Every step sweeps the grid from bottom to top so grains fall into newly opened space without leaving awkward vertical gaps.</p>
-    <p>Two tiny tricks keep the physics honest. First, the loop alternates column direction each step (left-to-right, then right-to-left) so sand piles stay symmetric instead of leaning to one side. Second, a 1-byte tick stamp (<code>updated[i] == tick</code>) guarantees a moving particle updates at most once per step instead of teleporting straight to the floor.</p>
+    <div class="section-title">Paint it</div>
+    <h2><span class="badge">1</span> A world of cells</h2>
+    <p>The picture is a grid, and each cell holds one material: air, sand, water, stone, wood, fire or steam. There are no forces and no speeds. In each step, a cell only looks at its neighbors and maybe changes places with one of them. Such a world is called a <dfn>cellular automaton</dfn>.</p>
+    <p>Pour sand into water, build a bowl of stone, or set a piece of wood on fire and then put the fire out.</p>
     <div class="demo" data-demo="falling-sand"></div>
   </section>
 
-  <section class="section graph-section">
-    <div class="section-title">Synchronous cellular automaton</div>
-    <h2><span class="badge">2</span> Conway's Game of Life</h2>
-    <p>Unlike falling sand, which swaps cells in place, Conway's Game of Life computes every cell from the exact same frozen snapshot using a second buffer (<code>next</code>). For each cell at <code>(x, y)</code>, we count how many of its eight Moore neighbors are alive:</p>
-    <div class="math-box"><math display="block"><mi>n</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo><mo>=</mo><munder><mo>∑</mo><mrow><mi>dx</mi><mo>,</mo><mi>dy</mi><mo>∈</mo><mo>{</mo><mo>−</mo><mn>1</mn><mo>,</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>}</mo><mo>,</mo><mspace width="0.3em"/><mo>(</mo><mi>dx</mi><mo>,</mo><mi>dy</mi><mo>)</mo><mo>≠</mo><mo>(</mo><mn>0</mn><mo>,</mo><mn>0</mn><mo>)</mo></mrow></munder><mi>alive</mi><mo>(</mo><mi>x</mi><mo>+</mo><mi>dx</mi><mo>,</mo><mi>y</mi><mo>+</mo><mi>dy</mi><mo>)</mo></math></div>
-    <p>Under the classic <b>B3/S23</b> rule, a dead cell is born when <code>n = 3</code>, and a living cell survives when <code>n = 2</code> or <code>n = 3</code>. Living cells store their age in a byte so newborn pixels glow warm amber and cool toward blue as stable structures settle. Switch to <b>HighLife (B36/S23)</b> or <b>Seeds (B2/S)</b> to see how changing one digit transforms the dynamics.</p>
-    <div class="demo" data-demo="game-of-life"></div>
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Down, or down and to the side, or stay</h2>
+    <pre>sand:   air or water below?              change places
+        or below on the left or right?   change places
+water:  fire next to it?                 both become steam
+        air below, or below at a side?   change places
+        free cells left or right?        flow there, up to 3 cells
+fire:   wood next to it?                 sometimes it burns too
+        otherwise go up, and sometimes go out
+steam:  go up, or to the side if the way is blocked</pre>
+    <p>The heap comes from the second line. A grain on a slope that is steeper than 45° always finds a free cell below at the side, so it slides down. Water has one more line than sand: it can also move sideways, and therefore it gets flat.</p>
+    <h3>Three small tricks</h3>
+    <p>The order of the cells matters, because every grain moves in the same grid. The program goes <b>from the bottom to the top</b>. So the lowest grain falls first and makes room for the one above it, and a column of sand falls together.</p>
+    <p>If it always went from left to right, the heaps would lean to one side. So it <b>changes the direction</b> in each step, and it throws a coin to choose which side a grain tries first.</p>
+    <p>Fire and steam go up, in the same direction as the program. Without care, steam would be moved again and again, and reach the ceiling in one step. So each cell gets a <b>stamp</b> with the number of the step in which it was changed, and is left alone until the next one.</p>
+    <p>This is not real sand: all heaps have the same slope, and falling grains do not get faster. The page about <a href="../dem/">grains</a> does it with real contact forces, for far fewer grains. In the <a href="../game-of-life/">Game of Life</a>, all cells change at the same moment instead of one after the other.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p>Zero dependencies and zero <code>unsafe</code> code in <code>algorithms::simulation::cellular</code>: <code>Element</code>, <code>FallingSand</code>, <code>LifeRule</code>, and <code>GameOfLife</code>. The browser only uploads the flat RGBA byte slice to a canvas via <code>putImageData</code>.</p>
+    <p><code>algorithms::simulation::cellular</code> with <code>FallingSand</code> and <code>Element</code>. A cell is one byte, plus one byte for the stamp.</p>
     <ul class="sources">
-      <li>M. Gardner, <a href="https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life">Mathematical Games: The fantastic combinations of John Conway's new solitaire game "life"</a>, Scientific American, 1970</li>
-      <li>S. Wolfram, <i>A New Kind of Science</i>, Wolfram Media, 2002</li>
-      <li>P. Purho, <a href="https://www.gdcvault.com/play/1025695/Exploring-the-Tech-and-Design">Exploring the Tech and Design of Noita</a>, GDC, 2019</li>
+      <li>P. Purho, <a href="https://www.gdcvault.com/play/1025695/Exploring-the-Tech-and-Design">Exploring the Tech and Design of Noita</a>, GDC, 2019, a whole game made of such cells</li>
+      <li>S. Wolfram, <i>A New Kind of Science</i>, Wolfram Media, 2002, about simple rules with complicated results</li>
     </ul>
   </section>
 

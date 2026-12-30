@@ -2,6 +2,8 @@
 
 import { colors, fade } from "./view.js";
 import { strokePath } from "./fields.js";
+import { bowlShape } from "./ground.js";
+import { landHeights } from "./relief.js";
 
 export class Bowl {
   /** `stretch` is how much steeper the short way is than the long one, and `tilt` turns the long one, in degrees. */
@@ -71,12 +73,23 @@ function shapeOf(points, [x0, y0]) {
   return [a / size, 0, xy / a / size, d / size];
 }
 
-/** Draws height lines that get wider like the ones of a round bowl. `place` can move their points. */
-export function drawBowl(view, height, lowest, most, { place = (p) => p, count = 9 } = {}) {
+/**
+ * Draws height lines that get wider like the ones of a round bowl, and in 3D the bowl itself, up to
+ * the height `most` above its lowest place. `place` can move the points, and `back` undoes that.
+ */
+export function drawBowl(view, height, lowest, most, { place = (p) => p, back = (p) => p, count = 9 } = {}) {
   const base = height(lowest);
+  if (view.solid) {
+    const up = (x, y) => (height(back([x, y])) - base) / most;
+    const [x, y] = place(lowest);
+    // The same numbers at a few places mean the same bowl.
+    const key = [x, y, ...view.area, up(x + 1, y), up(x, y + 1), up(x + 1, y + 1), up(x - 1, y - 0.5)].join();
+    view.setShape(key, () => bowlShape(view.area, [x, y], up));
+    view.drawShape(landHeights());
+  }
   const shape = shapeOf(heightLine(height, lowest, base + most), lowest);
   for (let i = 1; i <= count; i++) {
     const points = heightLine(height, lowest, base + most * (i / count) ** 2, { count: 120, shape }).map(place);
-    strokePath(view, points, fade(colors.ink, 0.42 - 0.03 * i), 1.2, { lift: -10 });
+    strokePath(view, points, fade(colors.ink, 0.42 - 0.03 * i), 1.2, { lift: -10, cut: true });
   }
 }
