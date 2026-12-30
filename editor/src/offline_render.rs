@@ -1,6 +1,7 @@
 //! Pure-Rust offline raytracer with soft shadows, glossy reflections, bump textures, and
-//! exponential atmospheric mist rendering, plus a zero-dependency PNG encoder.
+//! exponential atmospheric mist rendering.
 
+pub use crate::png_encode::encode_png_rgba;
 use crate::scene::{NodeKind, hex_to_rgb};
 use crate::session::EditorSession;
 use crate::textures::sample_procedural_pattern;
@@ -13,6 +14,15 @@ struct LightSource {
     intensity: f32,
     range: f32,
     directional: bool,
+}
+
+#[derive(Clone)]
+struct TriEntry {
+    a: [f32; 3],
+    b: [f32; 3],
+    c: [f32; 3],
+    n: [f32; 3],
+    color: [f32; 3],
 }
 
 #[derive(Clone)]
@@ -30,11 +40,10 @@ enum PrimShape {
         radius: f32,
         half_height: f32,
     },
-    Tri {
-        a: [f32; 3],
-        b: [f32; 3],
-        c: [f32; 3],
-        n: [f32; 3],
+    TriMesh {
+        lo: [f32; 3],
+        hi: [f32; 3],
+        tris: Vec<TriEntry>,
     },
 }
 
@@ -116,8 +125,41 @@ fn reflect3(v: [f32; 3], n: [f32; 3]) -> [f32; 3] {
     sub3(v, scale3(n, 2.0 * dot3(v, n)))
 }
 
+struct TriHit {
+    t: f32,
+    normal: [f32; 3],
+    uv: [f32; 2],
+    color: [f32; 3],
+}
+
+fn hit_aabb(ro: [f32; 3], rd: [f32; 3], lo: [f32; 3], hi: [f32; 3]) -> bool {
+    let mut tmin = 0.002_f32;
+    let mut tmax = 120.0_f32;
+    for k in 0..3 {
+        if rd[k].abs() < 1e-6 {
+            if ro[k] < lo[k] || ro[k] > hi[k] {
+                return false;
+            }
+            continue;
+        }
+        let inv = 1.0 / rd[k];
+        let mut t1 = (lo[k] - ro[k]) * inv;
+        let mut t2 = (hi[k] - ro[k]) * inv;
+        if t1 > t2 {
+            std::mem::swap(&mut t1, &mut t2);
+        }
+        tmin = tmin.max(t1);
+        tmax = tmax.min(t2);
+        if tmin > tmax {
+            return false;
+        }
+    }
+    true
+}
+
 fn intersect_primitive(prim: &Primitive, ro: [f32; 3], rd: [f32; 3]) -> Option<Hit> {
-    let (t, world_n, uv) = match prim.shape {
+    let mut hit_color = prim.color;
+    let (t, world_n, uv) = match &prim.shape {
         PrimShape::Plane { y } => {
             if rd[1].abs() < 1e-5 {
                 return None;
@@ -215,7 +257,7 @@ fn intersect_primitive(prim: &Primitive, ro: [f32; 3], rd: [f32; 3]) -> Option<H
                     for cand in [(-b - sq) / a, (-b + sq) / a] {
                         if cand > 0.002 && cand < best_t {
                             let y = lro[1] + lrd[1] * cand;
-                            if y.abs() <= half_height {
+                            if y.abs() <= *half_height {
                                 best_t = cand;
                                 let hx = lro[0] + lrd[0] * cand;
                                 let hz = lro[2] + lrd[2] * cand;
@@ -226,7 +268,7 @@ fn intersect_primitive(prim: &Primitive, ro: [f32; 3], rd: [f32; 3]) -> Option<H
                 }
             }
             // End-cap spheres at +/- half_height.
-            for cap_y in [-half_height, half_height] {
+            for cap_y in [-half_height, *half_height] {
                 let oc = [lro[0], lro[1] - cap_y, lro[2]];
                 let b = dot3(oc, lrd);
                 let c = dot3(oc, oc) - radius * radius;
@@ -251,35 +293,49 @@ fn intersect_primitive(prim: &Primitive, ro: [f32; 3], rd: [f32; 3]) -> Option<H
             ];
             (best_t, norm3(rot_q(prim.q, best_n)), uv)
         }
-        PrimShape::Tri { a, b, c, n } => {
-            let e1 = sub3(b, a);
-            let e2 = sub3(c, a);
-            let h = cross3(rd, e2);
-            let det = dot3(e1, h);
-            if det.abs() < 1e-6 {
+        PrimShape::TriMesh { lo, hi, tris } => {
+            if !hit_aabb(ro, rd, *lo, *hi) {
                 return None;
             }
-            let f = 1.0 / det;
-            let s = sub3(ro, a);
-            let u = f * dot3(s, h);
-            if !(0.0..=1.0).contains(&u) {
-                return None;
+            let mut best: Option<TriHit> = None;
+            for tri in tris {
+                let e1 = sub3(tri.b, tri.a);
+                let e2 = sub3(tri.c, tri.a);
+                let h = cross3(rd, e2);
+                let det = dot3(e1, h);
+                if det.abs() < 1e-6 {
+                    continue;
+                }
+                let f = 1.0 / det;
+                let s = sub3(ro, tri.a);
+                let u = f * dot3(s, h);
+                if !(0.0..=1.0).contains(&u) {
+                    continue;
+                }
+                let qv = cross3(s, e1);
+                let v = f * dot3(rd, qv);
+                if v < 0.0 || u + v > 1.0 {
+                    continue;
+                }
+                let t = f * dot3(e2, qv);
+                if t <= 0.002 || t > 120.0 || best.as_ref().is_some_and(|b| t >= b.t) {
+                    continue;
+                }
+                let facing_n = if dot3(tri.n, rd) > 0.0 {
+                    scale3(tri.n, -1.0)
+                } else {
+                    tri.n
+                };
+                best = Some(TriHit {
+                    t,
+                    normal: facing_n,
+                    uv: [u, v],
+                    color: tri.color,
+                });
             }
-            let qv = cross3(s, e1);
-            let v = f * dot3(rd, qv);
-            if v < 0.0 || u + v > 1.0 {
-                return None;
-            }
-            let t = f * dot3(e2, qv);
-            if t <= 0.002 || t > 120.0 {
-                return None;
-            }
-            let facing_n = if dot3(n, rd) > 0.0 {
-                scale3(n, -1.0)
-            } else {
-                n
-            };
-            (t, facing_n, [u, v])
+            let th = best?;
+            hit_color = th.color;
+            (th.t, th.normal, th.uv)
         }
     };
     let pos = add3(ro, scale3(rd, t));
@@ -287,7 +343,7 @@ fn intersect_primitive(prim: &Primitive, ro: [f32; 3], rd: [f32; 3]) -> Option<H
         t,
         pos,
         normal: world_n,
-        color: prim.color,
+        color: hit_color,
         roughness: prim.roughness,
         metallic: prim.metallic,
         uv,
@@ -503,18 +559,36 @@ fn build_scene_primitives(session: &EditorSession) -> (Vec<Primitive>, Vec<Light
         }
     }
 
-    // Include live deformable soft-body triangles (e.g. tetrahedralized voxel CSG solids).
+    // Include live deformable soft-body triangles grouped under one fast AABB.
     let soft = session.packed_soft_surfaces();
+    let mut tris = Vec::new();
+    let mut lo = [f32::INFINITY; 3];
+    let mut hi = [f32::NEG_INFINITY; 3];
     for tri in soft.as_chunks::<12>().0.iter().take(480) {
         let a = [tri[0], tri[1], tri[2]];
         let b = [tri[3], tri[4], tri[5]];
         let c = [tri[6], tri[7], tri[8]];
+        for p in [a, b, c] {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
         let n = norm3(cross3(sub3(b, a), sub3(c, a)));
-        prims.push(Primitive {
-            pos: a,
-            q: [1.0, 0.0, 0.0, 0.0],
-            shape: PrimShape::Tri { a, b, c, n },
+        tris.push(TriEntry {
+            a,
+            b,
+            c,
+            n,
             color: [tri[9], tri[10], tri[11]],
+        });
+    }
+    if !tris.is_empty() {
+        prims.push(Primitive {
+            pos: [0.0; 3],
+            q: [1.0, 0.0, 0.0, 0.0],
+            shape: PrimShape::TriMesh { lo, hi, tris },
+            color: [1.0, 1.0, 1.0],
             roughness: 0.42,
             metallic: 0.08,
             texture: "none".to_string(),
@@ -642,82 +716,4 @@ pub fn render_offline_rgba(
         }
     }
     rgba
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xffff_ffff_u32;
-    for &b in bytes {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = if (crc & 1) != 0 {
-                (crc >> 1) ^ 0xedb8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
-}
-
-fn adler32(bytes: &[u8]) -> u32 {
-    let mut s1 = 1_u32;
-    let mut s2 = 0_u32;
-    for &b in bytes {
-        s1 = (s1 + u32::from(b)) % 65_521;
-        s2 = (s2 + s1) % 65_521;
-    }
-    (s2 << 16) | s1
-}
-
-fn write_png_chunk(out: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
-    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-    out.extend_from_slice(tag);
-    out.extend_from_slice(data);
-    let mut crc_buf = Vec::with_capacity(4 + data.len());
-    crc_buf.extend_from_slice(tag);
-    crc_buf.extend_from_slice(data);
-    out.extend_from_slice(&crc32(&crc_buf).to_be_bytes());
-}
-
-/// Encodes an RGBA8 image into a valid PNG byte stream with zero external dependencies.
-#[must_use]
-pub fn encode_png_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
-    let row_bytes = (width as usize) * 4;
-    let mut raw = Vec::with_capacity((row_bytes + 1) * height as usize);
-    for row in 0..height as usize {
-        raw.push(0); // filter type None
-        let start = row * row_bytes;
-        let end = (start + row_bytes).min(rgba.len());
-        if end > start {
-            raw.extend_from_slice(&rgba[start..end]);
-        }
-    }
-
-    // Wrap raw bytes in an uncompressed zlib stream (stored DEFLATE blocks).
-    let mut zlib = Vec::with_capacity(raw.len() + 64);
-    zlib.extend_from_slice(&[0x78, 0x01]);
-    let mut offset = 0usize;
-    while offset < raw.len() {
-        let remain = raw.len() - offset;
-        let chunk_len = remain.min(65_535);
-        let is_final = u8::from(offset + chunk_len == raw.len());
-        zlib.push(is_final);
-        let len_u16 = chunk_len as u16;
-        zlib.extend_from_slice(&len_u16.to_le_bytes());
-        zlib.extend_from_slice(&(!len_u16).to_le_bytes());
-        zlib.extend_from_slice(&raw[offset..offset + chunk_len]);
-        offset += chunk_len;
-    }
-    zlib.extend_from_slice(&adler32(&raw).to_be_bytes());
-
-    let mut png = Vec::with_capacity(zlib.len() + 64);
-    png.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&width.to_be_bytes());
-    ihdr.extend_from_slice(&height.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]); // 8-bit RGBA
-    write_png_chunk(&mut png, b"IHDR", &ihdr);
-    write_png_chunk(&mut png, b"IDAT", &zlib);
-    write_png_chunk(&mut png, b"IEND", &[]);
-    png
 }
