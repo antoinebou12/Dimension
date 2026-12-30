@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Data structures: Hash tables</title>
-  <meta name="description" content="How a hash table finds a key in a few steps: Robin Hood probing slot by slot, a Bloom filter that says maybe or surely not, and what makes a good hash.">
+  <meta name="description" content="How a hash table finds a key in a few steps: Robin Hood probing slot by slot, and what makes a good hash.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
@@ -26,16 +26,8 @@
   </section>
 
   <section class="section graph-section">
-    <div class="section-title">Bloom filter</div>
-    <h2><span class="badge">2</span> “Maybe” or “surely not”</h2>
-    <p>A <dfn>Bloom filter</dfn> does not store the words at all, only bits. For each word, a few hashes choose bits and set them to 1. To check a word, look at its bits. If one of them is 0, the word is surely not in the set. If all are 1, the word is maybe in the set.</p>
-    <p>Type “kiwi” to see a word that is not there, and “celery” for a false alarm. A database keeps a small filter like this in memory for each file on the disk, and reads the file only if the answer is “maybe”. With 10 bits per word, less than 2 % of the wrong words cause a false alarm.</p>
-    <div class="demo" data-demo="hash-table-bloom"></div>
-  </section>
-
-  <section class="section graph-section">
     <div class="section-title">Good and bad hashes</div>
-    <h2><span class="badge">3</span> One bit changes, half of the output changes</h2>
+    <h2><span class="badge">2</span> One bit changes, half of the output changes</h2>
     <p>Keys are often similar, like 1001, 1002, 1003. A good hash still sends them to very different slots. The test: change one bit of the input. Then each bit of the output should change with a chance of one half. This is called the <dfn>avalanche effect</dfn>.</p>
     <p>Each row of a picture is one input bit, and each column is one output bit. Gray is good: it changes in half of the cases. Red means that it almost never changes, and blue that it almost always does. If you only multiply, a high input bit cannot reach the low output bits, so there is a large red triangle. Click into a picture to change another bit.</p>
     <div class="demo" data-demo="hash-table-avalanche"></div>
@@ -43,7 +35,7 @@
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> Short loops over a flat list</h2>
+    <h2><span class="badge">3</span> Short loops over a flat list</h2>
     <pre>x = x + 0x9e3779b97f4a7c15
 x = x xor (x &gt;&gt; 30)
 x = x · 0xbf58476d1ce4e5b9
@@ -53,15 +45,14 @@ x = x xor (x &gt;&gt; 31)</pre>
     <p>This is SplitMix64, a hash for whole numbers. A multiplication carries the bits to the left, and the shift brings the high bits back to the right. At the end, every input bit has reached every output bit. For text, FNV-1a is the simplest hash that is useful: for each byte, it does one xor and one multiplication. Both are not safe against an attacker who chooses keys with the same home on purpose.</p>
     <p>All slots are in one list without links. The next slot is next to this one in memory, so the processor often <a href="../cache/">has it loaded already</a>.</p>
     <p>When you remove a key, a hole would stop a later search too early. So all keys after it move back by one slot, until there is an empty slot or a key that is at home. With the Robin Hood rule, a search for a missing key can also stop early: if the key in the slot is closer to its home than the search is, the missing key would have taken this slot.</p>
-    <p>For a Bloom filter with m bits, n words and k bits per word, the chance of a false alarm is about (1 − e<sup>−kn/m</sup>)<sup>k</sup>. The best k is about 0.7 · m/n. A small filter like the one above can differ from the formula, because a few bits more or less matter there.</p>
+    <p>If you only need to know whether a key is there, and a wrong “maybe” now and then is fine, a <a href="../bloom-filter/">Bloom filter</a> needs much less memory.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::structures</code> with <code>hash_table::HashTable</code>, <code>bloom_filter::BloomFilter</code>, <code>hashing::fnv1a</code>, <code>hashing::mix</code> and <code>hashing::avalanche</code></p>
+    <p><code>algorithms::structures</code> with <code>hash_table::HashTable</code>, <code>hashing::fnv1a</code>, <code>hashing::mix</code> and <code>hashing::avalanche</code></p>
     <ul class="sources">
       <li>Celis, <a href="https://cs.uwaterloo.ca/research/tr/1986/CS-86-14.pdf">Robin Hood hashing</a>, 1986, the thesis with the idea and the measurements</li>
-      <li>Bloom, <a href="https://doi.org/10.1145/362686.362692">Space/time trade-offs in hash coding with allowable errors</a>, 1970</li>
       <li>Steele, Lea and Flood, <a href="https://doi.org/10.1145/2714064.2660195">Fast splittable pseudorandom number generators</a>, 2014, about SplitMix</li>
       <li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc9923.html">The FNV non-cryptographic hash algorithm</a>, RFC 9923</li>
     </ul>

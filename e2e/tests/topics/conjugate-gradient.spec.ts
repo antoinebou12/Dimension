@@ -37,10 +37,11 @@ test('conjugate-gradient-curvatures: three groups need three steps', async ({ pa
   expect(number(await read('downhill').textContent())).toBeGreaterThan(await left());
 });
 
-test('conjugate-residual: solves indefinite saddle-point where CG diverges', async ({ page }) => {
+test('conjugate-residual: only one method solves the equations of a pass', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'conjugate-gradient', 'conjugate-residual');
-  await expect(read('cg')).toContainText('diverged');
-  await expect(read('cr')).not.toContainText('diverged');
-  await demo.getByRole('button', { name: /SPD stretched/ }).click();
-  await expect(read('pcg')).toContainText('1 it');
+  await expect(read('cg')).toContainText('gave up');
+  await expect(read('cr')).toHaveText(/^\d+ steps$/);
+  await demo.getByRole('button', { name: 'A stretched bowl' }).click();
+  await expect(read('pcg')).toHaveText('1 step');
+  await expect(read('cr')).toHaveText(await read('cg').textContent() ?? '');
 });

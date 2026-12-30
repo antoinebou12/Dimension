@@ -21,7 +21,7 @@ All 3D output types use mathlib (`Point3`, `Vector3f`, `Matrix4f`). Shared types
 | `json` | JSON |
 | `bjson` | BJSON (bjson.org) |
 | `toon` | TOON (Token-Oriented Object Notation) |
-| `xml` | XML (quick-xml) |
+| `xml` | XML |
 | `obj` | Wavefront OBJ |
 | `mtl` | Wavefront MTL |
 | `bvh` | BVH (motion capture) |
@@ -30,9 +30,10 @@ All 3D output types use mathlib (`Point3`, `Vector3f`, `Matrix4f`). Shared types
 | `ply` | PLY |
 | `image` | PNG, JPEG |
 | `archive` | ZIP, TAR |
-| `simd` | SIMD optimizations (wide) |
+| `simd` | SIMD in mathlib |
 | `parallel` | Threads in mathlib (native only) |
-| `wasm` | wasm-bindgen bindings |
+
+All readers are written here, without other libraries. Their limits are in the [README](../parse/README.md#own-code).
 
 ## Usage
 
@@ -56,7 +57,7 @@ let vrm = parse::vrm::parse(vrm_bytes)?;
 
 ## WASM
 
-Build with `--features "json,bjson,toon,xml,obj,ply,image,wasm"`. Do not use `parallel` with wasm32.
+Build with `--features "json,bjson,toon,xml,obj,ply,image"`. Do not use `parallel` with wasm32.
 
 ## Commands
 

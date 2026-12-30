@@ -35,11 +35,11 @@
 //! - **PCA**: Principal components are columns of V
 //! - **Least squares**: Solve overdetermined systems
 
+use crate::events::{debug, info, warn};
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::{debug, info, warn};
 
 fn sign_svd(a: f64, b: f64) -> f64 {
     if b > 0.0 { a.abs() } else { -a.abs() }

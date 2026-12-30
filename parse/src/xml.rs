@@ -1,12 +1,12 @@
-//! XML parser using quick-xml (streaming, wasm-compatible).
+//! XML parser (hand-rolled, without recursion).
 //!
 //! Provides a simple DOM-like representation suitable for config and asset parsing.
 
 use crate::error::ParseError;
-use quick_xml::escape::resolve_predefined_entity;
-use quick_xml::events::{BytesRef, BytesStart, Event};
-use quick_xml::{Reader, XmlVersion};
 use std::collections::BTreeMap;
+
+/// Elements inside of each other. Real files have about ten levels.
+const MOST_LEVELS: usize = 256;
 
 /// XML element (tag with attributes and children).
 #[derive(Clone, Debug, PartialEq)]
@@ -36,98 +36,235 @@ pub enum XmlNode {
 ///
 /// # Errors
 ///
-/// Returns [`ParseError`](crate::ParseError) on invalid XML.
+/// Returns [`ParseError`](crate::ParseError) on invalid XML, and if elements are more than 256
+/// levels deep.
 pub fn parse(data: &[u8]) -> Result<XmlElement, ParseError> {
-    let mut reader = Reader::from_reader(data);
+    let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
+    let text = std::str::from_utf8(data).map_err(|e| ParseError::Io(e.to_string()))?;
+    let mut reader = Reader { text, rest: text };
     // The elements that are still open, from the root inwards.
     let mut stack: Vec<XmlElement> = Vec::new();
-    // An escaped character splits a text into several events, so the parts are collected here.
-    let mut text = String::new();
 
-    loop {
-        let event = reader.read_event().map_err(invalid)?;
-        match &event {
-            Event::Text(e) => {
-                text.push_str(&e.xml10_content().map_err(invalid)?);
-                continue;
+    while let Some(at) = reader.rest.find('<') {
+        if let Some(parent) = stack.last_mut() {
+            let text = resolve(&reader.rest[..at], false).map_err(|e| reader.error(e))?;
+            if !text.trim().is_empty() {
+                parent.children.push(XmlNode::Text(text.trim().to_string()));
             }
-            Event::GeneralRef(e) => {
-                push_reference(&mut text, e)?;
-                continue;
-            }
-            _ => {}
         }
+        reader.rest = &reader.rest[at..];
 
-        // Every other event ends the text before it.
-        if let (Some(parent), false) = (stack.last_mut(), text.trim().is_empty()) {
-            parent.children.push(XmlNode::Text(text.trim().to_string()));
-        }
-        text.clear();
-
-        let closed = match event {
-            Event::Start(e) => {
-                stack.push(open_element(&e)?);
-                continue;
+        let closed = if reader.skip("<!--") {
+            reader.read_until("-->")?;
+            continue;
+        } else if reader.skip("<![CDATA[") {
+            let text = reader.read_until("]]>")?;
+            if let Some(parent) = stack.last_mut() {
+                parent.children.push(XmlNode::Text(text.to_string()));
             }
-            Event::Empty(e) => Some(open_element(&e)?),
-            Event::End(_) => stack.pop(),
-            Event::CData(e) => {
-                if let Some(parent) = stack.last_mut() {
-                    let text = e.decode().map_err(invalid)?.into_owned();
-                    parent.children.push(XmlNode::Text(text));
+            continue;
+        } else if reader.skip("<?") {
+            reader.read_until("?>")?;
+            continue;
+        } else if reader.skip("<!") {
+            reader.skip_doctype()?;
+            continue;
+        } else if reader.skip("</") {
+            let name = reader.read_until(">")?.trim_end();
+            match stack.pop() {
+                Some(element) if element.name == name => element,
+                _ => return Err(reader.error(format!("</{name}> has no start"))),
+            }
+        } else {
+            let (element, is_closed) = reader.read_tag()?;
+            if !is_closed {
+                if stack.len() == MOST_LEVELS {
+                    return Err(reader.error("too many levels"));
                 }
+                stack.push(element);
                 continue;
             }
-            Event::Eof => break,
-            _ => continue,
+            element
         };
         // An element moves into its parent once it is complete. Without a parent it is the root.
-        match (closed, stack.last_mut()) {
-            (Some(element), Some(parent)) => parent.children.push(XmlNode::Element(element)),
-            (Some(root), None) => return Ok(root),
-            (None, _) => {}
+        match stack.last_mut() {
+            Some(parent) => parent.children.push(XmlNode::Element(closed)),
+            None => return Ok(closed),
         }
     }
 
-    Err(ParseError::Syntax {
-        filename: None,
-        row: 0,
-        col: 0,
-        msg: "no root element found".to_string(),
+    Err(match stack.last() {
+        Some(element) => reader.error(format!("<{}> has no end", element.name)),
+        None => reader.error("no root element found"),
     })
 }
 
-fn invalid(e: impl std::fmt::Display) -> ParseError {
-    ParseError::Io(e.to_string())
+struct Reader<'a> {
+    text: &'a str,
+    rest: &'a str,
 }
 
-/// Reads the name and the attributes of a tag.
-fn open_element(tag: &BytesStart<'_>) -> Result<XmlElement, ParseError> {
-    let utf8 = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).map_err(invalid);
-    let mut attributes = BTreeMap::new();
-    for attribute in tag.attributes() {
-        let a = attribute.map_err(invalid)?;
-        let value = a
-            .normalized_value(XmlVersion::Implicit1_0)
-            .map_err(invalid)?;
-        attributes.insert(utf8(a.key.as_ref())?, value.into_owned());
+impl<'a> Reader<'a> {
+    /// An error at the current place.
+    fn error(&self, msg: impl Into<String>) -> ParseError {
+        let before = &self.text[..self.text.len() - self.rest.len()];
+        let line = before.rfind('\n').map_or(0, |at| at + 1);
+        ParseError::Syntax {
+            filename: None,
+            row: before.matches('\n').count() + 1,
+            col: before.len() - line + 1,
+            msg: msg.into(),
+        }
     }
-    Ok(XmlElement {
-        name: utf8(tag.name().as_ref())?,
-        attributes,
-        children: Vec::new(),
-    })
+
+    fn skip(&mut self, start: &str) -> bool {
+        let rest = self.rest.strip_prefix(start);
+        self.rest = rest.unwrap_or(self.rest);
+        rest.is_some()
+    }
+
+    fn skip_spaces(&mut self) {
+        self.rest = self.rest.trim_start_matches(is_space);
+    }
+
+    /// Returns the text before `end` and goes behind it.
+    fn read_until(&mut self, end: &str) -> Result<&'a str, ParseError> {
+        let parts = self.rest.split_once(end);
+        let (text, rest) = parts.ok_or_else(|| self.error(format!("'{end}' is missing")))?;
+        self.rest = rest;
+        Ok(text)
+    }
+
+    /// Skips the rest of `<!DOCTYPE ...>`, with declarations in brackets.
+    fn skip_doctype(&mut self) -> Result<(), ParseError> {
+        if !matches!(self.rest.get(..7), Some(word) if word.eq_ignore_ascii_case("doctype")) {
+            return Err(self.error("unknown tag"));
+        }
+        let mut in_brackets = false;
+        loop {
+            let at = self.rest.find(['"', '\'', '[', ']', '<', '>']);
+            let at = at.ok_or_else(|| self.error("the document type has no end"))?;
+            self.rest = &self.rest[at..];
+            if self.skip("<!--") {
+                self.read_until("-->")?;
+            } else if self.skip("<?") {
+                self.read_until("?>")?;
+            } else if self.skip("\"") {
+                self.read_until("\"")?;
+            } else if self.skip("'") {
+                self.read_until("'")?;
+            } else if self.skip("[") {
+                in_brackets = true;
+            } else if self.skip("]") {
+                in_brackets = false;
+            } else if self.skip(">") {
+                if !in_brackets {
+                    return Ok(());
+                }
+            } else {
+                self.skip("<");
+            }
+        }
+    }
+
+    /// Reads a name, which ends before a space or a sign that has a meaning in a tag.
+    fn read_name(&mut self) -> Result<String, ParseError> {
+        let is_end = |c| is_space(c) || matches!(c, '<' | '>' | '/' | '=' | '"' | '\'');
+        let end = self.rest.find(is_end).unwrap_or(self.rest.len());
+        if end == 0 {
+            return Err(self.error("a name is missing"));
+        }
+        let (name, rest) = self.rest.split_at(end);
+        self.rest = rest;
+        Ok(name.to_string())
+    }
+
+    /// Reads a tag. Returns true with it if it ends with `/>` and has no contents.
+    fn read_tag(&mut self) -> Result<(XmlElement, bool), ParseError> {
+        self.skip("<");
+        let mut element = XmlElement {
+            name: self.read_name()?,
+            attributes: BTreeMap::new(),
+            children: Vec::new(),
+        };
+        loop {
+            self.skip_spaces();
+            if self.skip("/>") {
+                return Ok((element, true));
+            }
+            if self.skip(">") {
+                return Ok((element, false));
+            }
+            let name = self.read_name()?;
+            self.skip_spaces();
+            if !self.skip("=") {
+                return Err(self.error(format!("attribute {name} has no value")));
+            }
+            self.skip_spaces();
+            let value = if self.skip("\"") {
+                self.read_until("\"")?
+            } else if self.skip("'") {
+                self.read_until("'")?
+            } else {
+                return Err(self.error(format!("the value of {name} has no quotes")));
+            };
+            let value = resolve(value, true).map_err(|e| self.error(e))?;
+            if element.attributes.insert(name, value).is_some() {
+                return Err(self.error("an attribute is there twice"));
+            }
+        }
+    }
 }
 
-/// Adds the character that a reference such as `&lt;` or `&#65;` stands for.
-fn push_reference(text: &mut String, reference: &BytesRef<'_>) -> Result<(), ParseError> {
-    if let Some(c) = reference.resolve_char_ref().map_err(invalid)? {
-        text.push(c);
-        return Ok(());
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\r' | '\n')
+}
+
+/// Resolves references such as `&lt;` or `&#65;`.
+///
+/// Every kind of line end becomes `\n`, and all spaces in the value of an attribute become ` `.
+fn resolve(text: &str, is_attribute: bool) -> Result<String, String> {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(['&', '\r', '\n', '\t']) {
+        result.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if let Some(after) = rest.strip_prefix('&') {
+            let (name, after) = after.split_once(';').ok_or("a '&' without ';'")?;
+            result.push(find_character(name).ok_or_else(|| {
+                let start: String = name.chars().take(20).collect();
+                format!("unknown entity &{start};")
+            })?);
+            rest = after;
+            continue;
+        }
+        let space = if rest.starts_with('\t') { '\t' } else { '\n' };
+        result.push(if is_attribute { ' ' } else { space });
+        rest = rest.strip_prefix("\r\n").unwrap_or(&rest[1..]);
     }
-    let name = reference.decode().map_err(invalid)?;
-    let value = resolve_predefined_entity(&name)
-        .ok_or_else(|| invalid(format_args!("unknown entity &{name};")))?;
-    text.push_str(value);
-    Ok(())
+    result.push_str(rest);
+    Ok(result)
+}
+
+/// The character for the name or the number between `&` and `;`.
+fn find_character(name: &str) -> Option<char> {
+    let Some(number) = name.strip_prefix('#') else {
+        return Some(match name {
+            "lt" => '<',
+            "gt" => '>',
+            "amp" => '&',
+            "apos" => '\'',
+            "quot" => '"',
+            _ => return None,
+        });
+    };
+    let (digits, radix) = match number.strip_prefix('x') {
+        Some(digits) => (digits, 16),
+        None => (number, 10),
+    };
+    // A sign would be fine for `from_str_radix`, but not here.
+    let is_plain = digits.bytes().all(|b| b.is_ascii_hexdigit());
+    let code = u32::from_str_radix(digits, radix).ok();
+    code.filter(|&code| is_plain && code != 0)
+        .and_then(char::from_u32)
 }

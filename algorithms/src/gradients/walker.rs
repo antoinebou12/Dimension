@@ -17,7 +17,7 @@
 
 use super::simulation::GRAVITY;
 use super::tape::{Tape, Var};
-use crate::optimization::descent::Adam;
+use crate::optimization::adam::Adam;
 use crate::statistic::Pcg32;
 use crate::statistic::distributions::normal;
 use std::f64::consts::TAU;

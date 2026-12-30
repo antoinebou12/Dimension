@@ -192,6 +192,28 @@ pub fn new_perspective_wgpu(aspect: f32, fov_y_rad: f32, near: f32, far: f32) ->
     m
 }
 
+/// Inverse of a perspective or orthographic matrix, whose nonzero numbers are at known places.
+pub(crate) fn projection_inverse(m: &Matrix4f) -> Matrix4f {
+    let mut out = Matrix4f::with_storage(4, 4, Storage::Column);
+    out.set_zero();
+    // Depth and w only depend on each other, so they are two equations on their own.
+    let [a, b, c, d] = [(2, 2), (2, 3), (3, 2), (3, 3)].map(|(i, j)| m.get(i, j));
+    let size = a * d - b * c;
+    let w = [-c / size, a / size];
+    out.set(2, 2, d / size);
+    out.set(2, 3, -b / size);
+    out.set(3, 2, w[0]);
+    out.set(3, 3, w[1]);
+    for i in 0..2 {
+        let zoom = 1.0 / m.get(i, i);
+        out.set(i, i, zoom);
+        // An orthographic picture can have its middle beside the line of sight.
+        out.set(i, 2, -m.get(i, 3) * w[0] * zoom);
+        out.set(i, 3, -m.get(i, 3) * w[1] * zoom);
+    }
+    out
+}
+
 /// Right-handed look-at view matrix: camera at `eye`, looking at `target`, with `up` as world up.
 #[must_use]
 pub fn look_at_rh(eye: &Vector3f, target: &Vector3f, up: &Vector3f) -> Matrix4f {
@@ -443,7 +465,7 @@ impl Perspective3 {
     /// Inverse of the perspective matrix (for unproject).
     #[must_use]
     pub fn inverse_matrix(&self) -> Matrix4f {
-        matrix4f_inverse(&self.as_matrix())
+        projection_inverse(&self.as_matrix())
     }
 
     /// Unproject a point from NDC (normalized device coords, z in [-1,1]) to view space.

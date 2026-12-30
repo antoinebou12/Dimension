@@ -34,9 +34,9 @@ Tests, benches, and examples follow the same domains. Full path table: [docs/dom
 | **optimisation** | argmin, genetic | argmin, genetic | pso, gradient_descent, nonlinear_cg, CmaEs |
 | **graph** | pathfinding, coloring, structure, matrix | graph | Graph, dijkstra, astar, dstar_lite, greedy_vertex_coloring; Graph::to_adjacency_matrix, Graph::from_adjacency_matrix (dense); graph::matrix: adjacency_triplets, adjacency_crs, adjacency_ccs, laplacian_triplets, laplacian_crs, tree_adjacency_triplets, tree_adjacency_crs |
 | **tree** | traversal, structure | graph::tree | Tree, Node, bfs, dfs_preorder, dfs_postorder, dfs_preorder_forest, dfs_postorder_forest |
-| **cg** | camera, math3d (types + raw array API), quaternion, dual quaternion, trig, easing, rbf | cg, math3d, quaternion, dual_quaternion, trig, easing, math::rbf | look_at_rh, new_perspective, Matrix4f, Quat4f, DualQuat4f, mat3_det, quat_rotate_vec, ease_in_out_cubic, rbf_kernel, RbfVariant |
+| **cg** | camera, math3d (types + raw array API), quaternion, dual quaternion, trig, easing, rbf | cg, math3d, quaternion, dual_quaternion, trig, easing, math::rbf | look_at_rh, new_perspective, clip_to_view, Matrix4f, Quat4f, DualQuat4f, mat3_det, quat_rotate_vec, ease_in_out_cubic, rbf_kernel, RbfVariant |
 | **noise** | procedural | noise | perlin_2d, fbm_2d, wave_2d |
-| **transforms** | spectral, wavelets, convolution, windows | transforms | fft_forward, dct2_forward, dwt_haar_forward, conv_1d, hann |
+| **transforms** | spectral, wavelets, convolution, windows | transforms | fft_forward, dct2_forward, dwt_haar_forward, dwt_db4_forward, keep_largest, noise_limit, fft_trace, haar_steps, conv_1d, hann |
 | **colormap** | types, convert, palette | colormap | Rgb, Hsv, rgb_to_hex, height_to_rgb |
 | **stats** | descriptive | stats | covariance |
 | **monte_carlo** | π estimation, 1D integration | monte_carlo | estimate_pi, integrate_1d |
@@ -51,7 +51,7 @@ Tests, benches, and examples follow the same domains. Full path table: [docs/dom
 | **algorithms** | rendering, images, shapes, sound, mechanics, simulation, fields, statistic, optimization, robots, learning, gradients, clustering, structures, graphs, language, networks, distributed, circuits | algorithms | One file per algorithm, on flat slices and small structs. `statistic::Pcg32` is the random number generator of all modules, `linear::solve_in_place` a small solver. See the table in [algorithms/README.md](algorithms/README.md). |
 | **demos** | broadphase, field, fluid, mesh, soft, stats, surfaces, topology, winding, topics (bindings of algorithms, one file per module) | demos | Bindings for the algorithm pages, no algorithms: traceBoxQuery, traceRayQuery, Field, SoftLab, NeuralView, jointError, overlap, duck, floodSteps, tetQuality, Winding; re-exports Shape, Bvh, Dop, PhysicsWorld, WasmArmature, TriMesh, MeshCut, Remesher, Voxels, Tetrahedra. |
 | **editor** | scene, schema, session, model_ops, import, presets, wasm, sdl3_app | editor | Scene tree, settings, import of URDF, USD, OBJ and STL, scenes in a link |
-| **geometry** | mesh, shapes, half-edge, inside, voxel, tet, csg, exact, split, remesh, smooth, topology, geodesic | geometry | TriMesh, HalfEdgeMesh, InsideTest (winding numbers), VoxelGrid, TetMesh; voxelize_mesh, flood_fill, marching_cubes, isosurface; csg_union, csg_intersection, csg_difference, CsgCut; exact_boolean, ExactSolid; HeatFlow, HeatMethod, SurfacePaths; split_by_plane, loose_parts; remesh_isotropic, Remesher; smooth_uniform, smooth_cotangent, smooth_implicit. See [docs/geometry.md](docs/geometry.md). |
+| **geometry** | mesh, shapes, half-edge, inside, voxel, reconstruct, scan, tet, csg, exact, split, remesh, smooth, topology, geodesic | geometry | TriMesh, HalfEdgeMesh, InsideTest (winding numbers), VoxelGrid, TetMesh; voxelize_mesh, flood_fill, marching_cubes, isosurface; reconstruct_surface, scan_mesh; csg_union, csg_intersection, csg_difference, CsgCut; exact_boolean, ExactSolid; HeatFlow, HeatMethod, SurfacePaths; split_by_plane, loose_parts; remesh_isotropic, Remesher; smooth_uniform, smooth_cotangent, smooth_implicit. See [docs/geometry.md](docs/geometry.md). |
 | **pointsetregistration** | state, wasm bindings | pointsetregistration | IcpDemoState; set_reference, set_source, step, run, get_transform, get_transformed_source; WASM: setReferencePoints, runIcp, getTransform. Tests `pointsetregistration/tests/`; bench `pointsetregistration/benches/`. See [docs/pointsetregistration.md](docs/pointsetregistration.md). |
 
 ## Prelude
@@ -61,7 +61,7 @@ Tests, benches, and examples follow the same domains. Full path table: [docs/dom
 ## Conventions
 
 - **Style**: Run `cargo fmt` and `cargo clippy` inside `mathlib/`. See [CONTRIBUTING.md](CONTRIBUTING.md).
-- **Logging**: Use `tracing` for logging; do not initialize a subscriber in the library.
+- **Logging**: Use the macros of `crate::events`; the library never prints.
 - **Tests**: Add or update tests when changing behavior; integration tests live in `mathlib/tests/`.
 - **Docs**: Add or update doc comments for public API; update `docs/DOCS.md` when changing main types or usage.
 - **Panic vs Result**: Indexing (e.g. `get`/`set` on matrices) may panic in debug if out of bounds. Solvers and decompositions return `Result` (`CholError`, `LuError`, `SolveError`, `SchurError`, `QzError`).
@@ -89,14 +89,14 @@ Reference: `.cursor/skills/rust-skills` or `/rust-skills` when writing or review
 |---------|---------|
 | `default` | No optional deps. |
 | `serde` | Serde support for selected types (e.g. `Triplet`). |
-| `parallel` | par-iter with chili backend for parallel execution (not available on target `wasm32`). Uses heartbeat scheduling instead of work-stealing for better performance with many short-lived tasks. |
-| `simd` | SIMD via `wide` crate (supported on wasm32). f64 and f32 ops: dot, add, sub, scalar_mul, squared_diff_sum, matvec_col_major, rbf_kernel_batch_f64. Used by distance, operators, PSO, line search, RBF batch; graph algorithms use SIMD indirectly via dependent ops. |
+| `parallel` | Shares work between the cores with the own module `cpu::threads` (not available on target `wasm32`). A call starts alone and asks other threads for help after 20 microseconds, so small inputs stay fast. |
+| `simd` | SIMD via the own types in `cpu::x4` (supported on wasm32). f64 and f32 ops: dot, add, sub, scalar_mul, squared_diff_sum, matvec_col_major, rbf_kernel_batch_f64. Used by distance, operators, PSO, line search, RBF batch; graph algorithms use SIMD indirectly via dependent ops. |
 | `full` | Shorthand for `parallel` + `simd` (native only). |
 | `wasm` | Build for WebAssembly; exposes `mathlib::wasm` (matrices, vectors, solve, SVD, LU, 3D/camera, clustering, graph pathfinding, PSO, noise). |
 | `gpu` | WebGPU/wgpu compute for f32 matmul (tiled), matvec, dot, norm, add, sub, scale, axpy, Cube add/sub/scale, CRS SpMV, CCS SpMV (try_spmv_ccs_f32). With wasm: WasmPca.transformF32GpuAsync for GPU-accelerated PCA transform. Executor API (CpuExecutor, GpuExecutor, AutoExecutor) and threshold-based selection; fallback to CPU on failure. GPU benchmarks and threshold guidance: `cargo bench --features gpu --bench gpu`. |
-| `genetic` | CMA-ES and evolution strategies; adds `rand`, `rand_distr`. |
+| `genetic` | CMA-ES and evolution strategies. |
 
-**Wasm builds:** Use `--features wasm` or `--features "wasm simd"` only. The `parallel` feature is not supported on `wasm32` (par-iter with chili does not support wasm32; build script will error). From repo root: `just build-wasm`, `just check-wasm`, `just test-wasm`, `just build-wasm-simd`, etc. (see [justfile](justfile)).
+**Wasm builds:** Use `--features wasm` or `--features "wasm simd"` only. The `parallel` feature is not supported on `wasm32` (it has no threads; build script will error). From repo root: `just build-wasm`, `just check-wasm`, `just test-wasm`, `just build-wasm-simd`, etc. (see [justfile](justfile)).
 
 Build with features: `cargo build --features parallel`, `cargo build --features full`, etc. From repo root, `just build-parallel`, `just build-simd`, `just build-full` (see [justfile](justfile)).
 
@@ -149,7 +149,7 @@ Build with features: `cargo build --features parallel`, `cargo build --features 
 ## Tools for agents (Cursor / MCP)
 
 - **Rust skill**: Use the project Rust skill (e.g. `.cursor/skills/rust-skills` or `/rust-skills`) when writing, reviewing, or refactoring Rust code and when improving documentation (doc-*, api-*, err-* rules).
-- **Context7**: Use the Context7 MCP to fetch up-to-date docs and examples for Rust crates (e.g. `criterion`, `rayon`, `serde`) when implementing or debugging.
+- **Context7**: Use the Context7 MCP to fetch up-to-date docs and examples for Rust crates (e.g. `criterion`, `wgpu`, `serde`) when implementing or debugging.
 - **ast-grep** (optional): Use the ast-grep MCP for pattern-based code search when refactoring or adding rules.
 - **Playwright MCP**: For manual WASM demo verification, the Playwright MCP server can drive a browser to the served demos; see [e2e/README.md](e2e/README.md#manual-wasm-verification-with-playwright-mcp).
 

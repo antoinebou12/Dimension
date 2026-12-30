@@ -920,9 +920,13 @@ export function drawVectorBarsGeneric(canvasId, c) {
   ctx.stroke();
 }
 
-/** Load WASM lib; call from domain page. Path relative to shared.js (same dir as pkg). */
-export async function initLib() {
-  const lib = await import("./pkg/mathlib.js");
-  await lib.default();
-  return lib;
+let library;
+
+/** Load WASM lib; call from domain page. Path relative to shared.js (same dir as pkg). It is loaded only once. */
+export function initLib() {
+  library ??= import("./pkg/mathlib.js").then(async (lib) => {
+    await lib.default();
+    return lib;
+  });
+  return library;
 }

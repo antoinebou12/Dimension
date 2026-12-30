@@ -3,6 +3,7 @@
 import { View, colors, fade } from "../view.js";
 import { Plot } from "../plot.js";
 import { groups, strokePath } from "../fields.js";
+import { Ground } from "../ground.js";
 import { TERRAINS, TerrainMap, terrainOptions } from "../terrains.js";
 import { caption, choice, controls, digits, h, readouts, stage } from "../ui.js";
 
@@ -22,12 +23,12 @@ export function mount(root, wasm) {
   const terrain = choice(root, "Terrain", terrainOptions(...Object.keys(TERRAINS)), "eggs", () => restart());
   const split = h("div", { class: "quad" });
   root.append(split);
-  const views = IDS.map((id) => {
-    const side = h("div");
+  const views = [];
+  for (const id of IDS) {
+    const side = h("div", {}, h("h3", {}, METHODS[id].name));
     split.append(side);
-    side.append(h("h3", {}, METHODS[id].name));
-    return new View(stage(side, `${METHODS[id].name} on a map of the terrain`, "square"), { flat: true });
-  });
+    views.push(new Ground(side, `${METHODS[id].name} on the terrain`, { className: "square", tall: 0.5, leader: views[0] }));
+  }
   const maps = views.map((view) => new TerrainMap(view, wasm));
   const chart = new View(stage(root, "Lowest height found by each method, over the number of looks", "low"), { flat: true });
   const say = caption(root);

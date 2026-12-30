@@ -3,7 +3,7 @@
 //! Set `RUST_LOG=mathlib=debug` to see per-iteration cost, gradient norm, and step size.
 
 use super::linesearch::{self, LineSearchOptions};
-use tracing::debug;
+use crate::events::debug;
 
 #[inline]
 fn scalar_mul_f64(s: f64, x: &[f64], out: &mut [f64]) {

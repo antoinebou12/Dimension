@@ -8,16 +8,22 @@ mod complex;
 mod convolution;
 mod dct;
 mod fft;
+mod shrink;
+mod trace;
 mod wavelets;
 mod windows;
 
 pub use complex::Complex64;
 pub use convolution::{conv_1d, conv_1d_same, conv_2d};
-pub use dct::{dct2_forward, dct2_inverse};
-pub use fft::{fft_forward, fft_forward_real, fft_inverse};
+pub use dct::{dct2_forward, dct2_inverse, dct2_products};
+pub use fft::{Butterfly, fft_forward, fft_forward_real, fft_inverse};
+pub use shrink::{drop_small_details, keep_largest, noise_limit};
+pub use trace::{
+    Arrow, FftTrace, HaarStep, arrow_chain, fft_trace, fourier_arrows, haar_steps, winding,
+};
 pub use wavelets::{
-    dwt_db4_forward, dwt_db4_inverse, dwt_haar_forward, dwt_haar_inverse,
-    dwt_haar_multilevel_forward, dwt_haar_multilevel_inverse,
+    dwt_db4_forward, dwt_db4_inverse, dwt_db4_multilevel_forward, dwt_db4_multilevel_inverse,
+    dwt_haar_forward, dwt_haar_inverse, dwt_haar_multilevel_forward, dwt_haar_multilevel_inverse,
 };
 pub use windows::{apply_window, apply_window_in_place, blackman, hamming, hann, tukey};
 

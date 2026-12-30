@@ -1,4 +1,4 @@
-//! CPU execution backends: sequential (default), optional parallel (par-iter with chili), optional SIMD (wide).
+//! CPU execution backends: sequential (default), optional parallel, optional SIMD.
 //!
 //! Backend selection: when multiple features are enabled, prefer SIMD over parallel over sequential.
 //! Used by `Vector::dot_f64`, scalar `*` `Vector<f64>`, and by code that calls the free functions
@@ -8,9 +8,13 @@ pub mod sequential;
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 pub mod parallel;
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+pub mod threads;
 
 #[cfg(feature = "simd")]
 pub mod simd;
+#[cfg(feature = "simd")]
+pub mod x4;
 
 /// Dot product for f64 slices. Dispatches to simd, parallel, or sequential backend.
 #[inline]

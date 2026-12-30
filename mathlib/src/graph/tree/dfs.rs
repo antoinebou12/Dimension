@@ -116,22 +116,20 @@ fn dfs_postorder_forest_sequential(graph: &Graph) -> Vec<usize> {
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 fn dfs_preorder_forest_parallel(graph: &Graph) -> Vec<usize> {
-    use par_iter::prelude::*;
     let components = crate::graph::connected_components(graph);
-    components
-        .par_iter()
-        .filter_map(|comp| comp.first().copied())
-        .flat_map(|root| dfs_preorder(graph, root))
-        .collect()
+    crate::cpu::threads::map(&components, |comp| {
+        let root = comp.first();
+        root.map_or_else(Vec::new, |&root| dfs_preorder(graph, root))
+    })
+    .concat()
 }
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 fn dfs_postorder_forest_parallel(graph: &Graph) -> Vec<usize> {
-    use par_iter::prelude::*;
     let components = crate::graph::connected_components(graph);
-    components
-        .par_iter()
-        .filter_map(|comp| comp.first().copied())
-        .flat_map(|root| dfs_postorder(graph, root))
-        .collect()
+    crate::cpu::threads::map(&components, |comp| {
+        let root = comp.first();
+        root.map_or_else(Vec::new, |&root| dfs_postorder(graph, root))
+    })
+    .concat()
 }

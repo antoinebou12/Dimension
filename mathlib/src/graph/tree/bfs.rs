@@ -67,7 +67,6 @@ fn bfs_sequential(graph: &Graph, source: usize) -> BfsResult {
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 fn bfs_parallel(graph: &Graph, source: usize) -> BfsResult {
-    use par_iter::prelude::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let n = graph.num_nodes();
     if source >= n {
@@ -81,30 +80,28 @@ fn bfs_parallel(graph: &Graph, source: usize) -> BfsResult {
     let mut order = vec![source];
     let mut current: Vec<usize> = vec![source];
     while !current.is_empty() {
-        let next: Vec<usize> = current
-            .par_iter()
-            .flat_map(|&u| {
-                let d = depth[u].load(Ordering::Relaxed);
-                let mut out = Vec::new();
-                for &(v, _) in graph.neighbors(u) {
-                    if depth[v]
-                        .compare_exchange(usize::MAX, d + 1, Ordering::Relaxed, Ordering::Relaxed)
-                        .is_ok()
-                    {
-                        out.push(v);
-                    }
+        let next = crate::cpu::threads::map(&current, |&u| {
+            let d = depth[u].load(Ordering::Relaxed);
+            let mut out = Vec::new();
+            for &(v, _) in graph.neighbors(u) {
+                if depth[v]
+                    .compare_exchange(usize::MAX, d + 1, Ordering::Relaxed, Ordering::Relaxed)
+                    .is_ok()
+                {
+                    out.push(v);
                 }
-                for &(v, _) in graph.in_neighbors(u) {
-                    if depth[v]
-                        .compare_exchange(usize::MAX, d + 1, Ordering::Relaxed, Ordering::Relaxed)
-                        .is_ok()
-                    {
-                        out.push(v);
-                    }
+            }
+            for &(v, _) in graph.in_neighbors(u) {
+                if depth[v]
+                    .compare_exchange(usize::MAX, d + 1, Ordering::Relaxed, Ordering::Relaxed)
+                    .is_ok()
+                {
+                    out.push(v);
                 }
-                out
-            })
-            .collect();
+            }
+            out
+        })
+        .concat();
         order.extend_from_slice(&next);
         current = next;
     }

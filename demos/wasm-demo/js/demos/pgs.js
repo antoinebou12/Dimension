@@ -1,16 +1,27 @@
 // Two unknowns that must not be negative: the search moves one of them at a time, and stops at walls.
 
-import { View, colors, draggable, fade } from "../view.js";
+import { colors, draggable, fade } from "../view.js";
 import { strokePath } from "../fields.js";
+import { Ground } from "../ground.js";
 import { Bowl, drawBowl, note } from "../bowl.js";
-import { caption, controls, digits, legend, player, readouts, stage } from "../ui.js";
+import { caption, controls, digits, legend, player, readouts } from "../ui.js";
 
 const MOVES = 24;
 const [CENTER, FIT] = [[1.1, 0.75], [2.7, 1.95]];
 const REACH = [CENTER[0] + FIT[0] - 0.15, CENTER[1] + FIT[1] - 0.15];
 
+/** The part of a polygon where `side` is positive. */
+function clip(points, side) {
+  return points.flatMap((p, i) => {
+    const q = points[(i + 1) % points.length];
+    const [a, b] = [side(p), side(q)];
+    const cut = a * b < 0 ? [[0, 1].map((k) => p[k] + ((q[k] - p[k]) * a) / (a - b))] : [];
+    return a >= 0 ? [p, ...cut] : cut;
+  });
+}
+
 export function mount(root, { BoundedLab }) {
-  const view = new View(stage(root, "Height lines of a bowl with a wall on the left and one at the bottom. The search moves along one axis at a time."), { flat: true, target: [...CENTER, 0], fit: FIT });
+  const view = new Ground(root, "A bowl with a wall on the left and one at the bottom. The search moves along one axis at a time.", { target: [...CENTER, 0], fit: FIT });
   legend(root, [["s1", "The search"], ["s3", "Lowest allowed point"], ["s2", "Lowest point without walls, and what is left of it after moving it back"]]);
   const say = caption(root);
   const steps = player(root, { label: "Move", interval: 0.6, onChange: () => explain() });
@@ -75,11 +86,19 @@ export function mount(root, { BoundedLab }) {
     view.clear();
     const [left, right, low, high] = [CENTER[0] - 9, CENTER[0] + 9, CENTER[1] - 6, CENTER[1] + 6];
     const shade = fade(colors.muted, 0.22);
-    view.polygon([[left, low, 0], [0, low, 0], [0, high, 0], [left, high, 0]], { fill: shade, lift: -20 });
-    view.polygon([[0, low, 0], [right, low, 0], [right, 0, 0], [0, 0, 0]], { fill: shade, lift: -20 });
     drawBowl(view, (p) => bowl.height(p), bottom, 1.3 * Math.max(bowl.height(start), bowl.height(best), 0.3));
-    view.line([0, 0, 0], [0, high, 0], colors.ink, 2.5, { lift: -5 });
-    view.line([0, 0, 0], [right, 0, 0], colors.ink, 2.5, { lift: -5 });
+    if (view.solid) {
+      const rim = view.shape.ends.slice(1);
+      const outside = [clip(rim, (p) => -p[0]), clip(clip(rim, (p) => p[0]), (p) => -p[1])];
+      outside.filter((part) => part.length > 2).forEach((part) => view.polygon(part.map(([x, y]) => [x, y, 0]), { fill: fade(colors.muted, 0.5), lift: -20 }));
+      view.fence([[0, 0], [0, high]], colors.ink, { lift: 3.5 });
+      view.fence([[0, 0], [right, 0]], colors.ink, { lift: 3.5 });
+    } else {
+      view.polygon([[left, low, 0], [0, low, 0], [0, high, 0], [left, high, 0]], { fill: shade, lift: -20 });
+      view.polygon([[0, low, 0], [right, low, 0], [right, 0, 0], [0, 0, 0]], { fill: shade, lift: -20 });
+    }
+    strokePath(view, [[0, 0], [0, high]], colors.ink, 2.5, { lift: -5, cut: true });
+    strokePath(view, [[0, 0], [right, 0]], colors.ink, 2.5, { lift: -5, cut: true });
 
     const pushed = bottom.map((v) => Math.max(0, v));
     if (pushed.some((v, k) => v !== bottom[k])) {

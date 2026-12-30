@@ -307,12 +307,3 @@ fn skip_rest_of_line(p: &mut Parser<'_>) {
         p.advance();
     }
 }
-
-trait IsAsciiDigit {
-    fn is_ascii_digit(self) -> bool;
-}
-impl IsAsciiDigit for u8 {
-    fn is_ascii_digit(self) -> bool {
-        (b'0'..=b'9').contains(&self)
-    }
-}

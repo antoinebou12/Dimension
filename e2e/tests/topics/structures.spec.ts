@@ -7,11 +7,11 @@ demos({
   sorting: 'sorting',
   'sorting-speed': 'sorting',
   'balanced-tree': 'balanced-tree',
+  'bloom-filter': 'bloom-filter',
   'balanced-tree-size': 'balanced-tree',
   'b-tree': 'b-tree',
   'b-tree-disk': 'b-tree',
   'hash-table': 'hash-table',
-  'hash-table-bloom': 'hash-table',
   'hash-table-avalanche': 'hash-table',
   cache: 'cache',
   'cache-speed': 'cache',
@@ -149,8 +149,8 @@ test('hash-table: no key is far from home with the Robin Hood rule', async ({ pa
   await expect(demo.locator('.caption')).toContainText('17 is not there');
 });
 
-test('hash-table-bloom: answers maybe or surely not', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'hash-table', 'hash-table-bloom');
+test('bloom-filter: answers maybe or surely not', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'bloom-filter');
   const say = demo.locator('.caption');
   const asked = demo.getByLabel('Is this word in the set?');
   await expect(say).toContainText('it really is in the set');

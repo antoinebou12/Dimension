@@ -275,6 +275,7 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
         ? "Both muscles pull, and only the difference of their torques moves the arm. Hit the hand, and it hardly gives way."
         : "Now you send the signals. Try to hold the arm at a right angle. It is not easy, because a fixed signal knows nothing about the weight.";
     }
+    if (failing > 0.6 && tension.value >= 15) return "One muscle gives all that it has, but a large part of it only works against the other one. What is left is not enough to bring the arm to this angle. Let both pull less, or take a lighter weight.";
     if (failing > 0.6) return "Too heavy here. One muscle gives all that it has, and the weight still wins. Our arm has only two muscles, and a real one has more that help.";
     if (tension.value >= 15) return "Both muscles pull all the time. The biceps works harder than the weight needs, but the elbow is stiff: hit the hand, and it gives way less.";
     if (off > 4) return "The arm is on its way. The signal comes first (dashed), and the activation follows a bit later. A muscle that gets shorter quickly has less force.";

@@ -2,6 +2,11 @@
 //! the matrix product.
 
 pub mod chol;
+pub mod chol_steps;
+pub mod combination;
+pub mod damped;
+pub mod elimination;
+pub mod householder;
 pub mod lu;
 pub mod product;
 pub mod qr;

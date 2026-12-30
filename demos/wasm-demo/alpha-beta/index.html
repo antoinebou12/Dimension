@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Alpha-beta search</title>
+  <meta name="description" content="How a chess program looks ahead: step through a small game tree, see what each player has for sure, and why most moves never have to be read.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Optimization: Alpha-beta search</h1>
+  <p class="subtitle">How can a chess program ignore most moves and still find the best one? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A small game</div>
+    <h2><span class="badge">1</span> My best move, after your best answer</h2>
+    <p>Two players take turns, and each triangle is a position. Blue wants the game to end with a large number, and orange with a small one. To know the value of a move, you have to know the best answer to it, and the best answer to that. So the search goes down to the ends of the tree and carries the values back up. This is called <dfn>minimax</dfn>.</p>
+    <p><dfn>Alpha-beta pruning</dfn> remembers two numbers on the way: what blue already has for sure (<b>alpha</b>), and what orange has (<b>beta</b>). When nothing is left between them, one of the two would never let the game come here. The rest of this position is skipped. Watch the green part of the line below the tree.</p>
+    <p>Drag the numbers at the ends, or sort the moves. With the best move first, the search reads as little as possible. With the worst move first, it cannot skip anything.</p>
+    <div class="demo" data-demo="alpha-beta"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Real moves</div>
+    <h2><span class="badge">2</span> Chess on 25 squares</h2>
+    <p>Here is the same search for a small kind of chess. The ends of the tree are positions, and the number is simple: it adds up the pieces of white and subtracts those of black.</p>
+    <p>Look one move ahead, and the knight takes a pawn. Look three moves ahead, and it finds something better: it attacks the king and the rook at the same time. The bars show how many positions the search looks at, with and without skipping. Both always find the same value.</p>
+    <div class="demo" data-demo="alpha-beta-chess"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two numbers and one question</h2>
+    <pre>value(position, alpha, beta):
+  if this is an end: return its number
+  for each move of <b>blue</b>
+    alpha = max(alpha, value(next position, alpha, beta))
+    if alpha ≥ beta: <b>stop</b>, orange will not come here
+  return alpha
+
+  for each move of <b>orange</b>
+    beta = min(beta, value(next position, alpha, beta))
+    if alpha ≥ beta: <b>stop</b>, blue will not come here
+  return beta</pre>
+    <p>Suppose blue can already get 5 with the first move. In the second move, orange finds an answer that leads to 2. Then the second move is worth 2 or less, whatever the other answers are. Blue does not need to know how bad it really is.</p>
+    <h3>How much does it save?</h3>
+    <p>With b moves in each position and d turns, the tree has b<sup>d</sup> ends. If the best move always comes first, the search only reads</p>
+    <div class="formulas">
+      <div class="formula">b<sup>⌈d/2⌉</sup> + b<sup>⌊d/2⌋</sup> − 1</div>
+    </div>
+    <p>of them. With 35 moves, about as many as in chess, and 6 turns, this is 85,749 instead of 1.8 billion. So in the same time, a program can look almost twice as far ahead. Nobody knows the best move before the search, of course, but a good guess is enough. The small chess above tries moves that take a piece first.</p>
+    <h3>What it cannot do</h3>
+    <p>A program cannot look to the end of a chess game. It has to stop somewhere and guess who is ahead. If it stops in the middle of an exchange, it sees that it wins a queen, but not that it loses its own one move later. Real programs therefore look further in such positions.</p>
+    <p>All this only works if the players take turns and see everything. If both choose at the same time, as in rock paper scissors, a single best move does not exist. The page about <a href="../minimax/">minimax with mixed plans</a> shows what to do then.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::game_tree::Tree</code> records each step of the search in the small tree, and <code>algorithms::optimization::games::MiniChess</code> plays on 5 × 5 squares. This chess has no draw, no castling, and the game ends when a king is taken.</p>
+    <ul class="sources">
+      <li>D. Knuth and R. Moore, <a href="https://doi.org/10.1016/0004-3702(75)90019-3">An analysis of alpha-beta pruning</a>, Artificial Intelligence, 1975, with the smallest number of ends</li>
+      <li>C. Shannon, <a href="https://doi.org/10.1080/14786445008521796">Programming a computer for playing chess</a>, Philosophical Magazine, 1950, the first plan for such a program</li>
+    </ul>
+  </section>
+
+  <style>
+    .chess { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(100%, 26rem); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .chess button { aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: color-mix(in srgb, var(--shape) 28%, var(--stage)); font: 2.4rem/1 "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif; cursor: pointer; }
+    .chess button:nth-child(even) { background: color-mix(in srgb, var(--shape) 75%, var(--stage)); }
+    .chess .white { color: #fff; -webkit-text-stroke: 1.5px #1b1f24; paint-order: stroke fill; }
+    .chess .black { color: #15181c; -webkit-text-stroke: 1px #cfd6de; paint-order: stroke fill; }
+    .chess .best { box-shadow: inset 0 0 0 4px var(--s2); }
+    .chess .chosen { box-shadow: inset 0 0 0 4px var(--s1); }
+    .chess button:focus-visible { outline-offset: -4px; }
+  </style>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

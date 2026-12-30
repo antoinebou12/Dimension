@@ -1,9 +1,10 @@
 // Both halves of a proximal step in the plane: down the slope, then to the best place nearby.
 
-import { View, colors, draggable, fade } from "../view.js";
+import { colors, draggable, fade } from "../view.js";
 import { groups, strokePath } from "../fields.js";
+import { Ground } from "../ground.js";
 import { Bowl, drawBowl, note } from "../bowl.js";
-import { caption, choice, controls, digits, legend, player, readouts, stage } from "../ui.js";
+import { caption, choice, controls, digits, legend, player, readouts } from "../ui.js";
 
 const STEPS = 15;
 const FIT = [4, 2.8];
@@ -15,7 +16,7 @@ const KINDS = {
 
 export function mount(root, { proximalWalk }) {
   const kind = choice(root, "The second function", Object.entries(KINDS).map(([id, { name }]) => [id, name]), "size", (id) => load(id));
-  const view = new View(stage(root, "Height lines of the sum of a bowl and a second function, with the steps of proximal gradient"), { flat: true, fit: FIT });
+  const view = new Ground(root, "The sum of a bowl and a second function, with the steps of proximal gradient", { fit: FIT, yaw: 0.35 });
   legend(root, [["s2", "Down the slope of the bowl"], ["s3", "To the best place nearby for the second function"]]);
   const say = caption(root);
   const steps = player(root, { label: "Half step", interval: 0.7, onChange: () => explain() });
@@ -63,7 +64,7 @@ export function mount(root, { proximalWalk }) {
     out.set({ found: `(${now.map((v) => digits(v)).join(", ")})` });
     const after = kind.value;
     if (length.value > 1.95 && step > 6) say("These steps are more than two times too long. Each one jumps over the bottom and ends higher on the other side.");
-    else if (step === 0) say(after === "size" ? "The height lines have kinks where x or y is 0. Drag the start, or drag the orange bottom of the bowl." : "Only the inside is allowed. Drag the start, or drag the orange bottom of the bowl.");
+    else if (step === 0) say(after === "size" ? "The ground is folded where x or y is 0. Drag the start, or drag the orange bottom of the bowl." : "Only the inside is allowed. Drag the start, or drag the orange bottom of the bowl.");
     else if (step % 2) say("First half: down the slope of the bowl, as if the second function did not exist.");
     else if (after !== "size") say(Math.hypot(now[0] - places[step - 1][0], now[1] - places[step - 1][1]) < 1e-9 ? "Second half: this place is allowed, so nothing changes." : "Second half: back to the closest allowed point.");
     else if (now.some((v) => v === 0)) say(`Second half: both numbers move towards 0 by the price times the length. ${now[0] === 0 ? "x" : "y"} arrived there and is exactly 0.`);
@@ -74,12 +75,15 @@ export function mount(root, { proximalWalk }) {
     view.clear();
     const lowest = kind.value === "size" ? best : bottom;
     drawBowl(view, sum, lowest, 1.25 * Math.max(sum(start) - sum(lowest), 0.3));
-    view.line([-9, 0, 0], [9, 0, 0], colors.line, 1, { lift: -15 });
-    view.line([0, -9, 0], [0, 9, 0], colors.line, 1, { lift: -15 });
+    // In 3D, these are the folds of the ground.
+    const [color, width] = view.solid && kind.value === "size" ? [colors.ink, 1.6] : [colors.line, 1];
+    strokePath(view, [[-9, 0], [9, 0]], color, width, { lift: -15, cut: true });
+    strokePath(view, [[0, -9], [0, 9]], color, width, { lift: -15, cut: true });
     if (kind.value !== "size") {
       const r = amount.value;
       const wall = kind.value === "box" ? [[-r, -r, 0], [r, -r, 0], [r, r, 0], [-r, r, 0]] : Array.from({ length: 80 }, (_, i) => [r * Math.cos((Math.PI * i) / 40), r * Math.sin((Math.PI * i) / 40), 0]);
-      view.polygon(wall, { fill: fade(colors.s3, 0.14), stroke: colors.ink, width: 2, lift: -12 });
+      view.polygon(wall, { fill: fade(colors.s3, view.solid ? 0.3 : 0.14), stroke: colors.ink, width: 2, lift: -12 });
+      view.fence([...wall, wall[0]], colors.ink, { height: 0.45, alpha: 0.12, lift: 1 });
     }
     const shown = places.slice(0, steps.step + 1);
     for (let i = 1; i < shown.length; i++) {

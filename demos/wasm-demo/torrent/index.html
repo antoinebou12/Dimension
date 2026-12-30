@@ -35,7 +35,7 @@
     <h3>Trust nobody</h3>
     <p>A piece from a stranger may be broken or false. The peer computes its SHA-256 hash and compares it with the list. If one bit differs, the hash is completely different, and the peer throws the piece away and asks again. The button above flips one bit.</p>
     <h3>What is simpler here</h3>
-    <p>All peers know each other, one piece takes one round, and all are equally fast. Real peers ask a <dfn>tracker</dfn> or a <a href="../p2p/">hash table</a> for the addresses of others, and get many parts of a piece at the same time. The first version of BitTorrent used the older hash SHA-1.</p>
+    <p>All peers know each other, one piece takes one round, and all are equally fast. Real peers ask a <dfn>tracker</dfn> or a <a href="../dht/">hash table</a> for the addresses of others, reach them <a href="../nat-traversal/">through their routers</a>, and get many parts of a piece at the same time. The first version of BitTorrent used the older hash SHA-1.</p>
   </section>
 
   <section class="section">

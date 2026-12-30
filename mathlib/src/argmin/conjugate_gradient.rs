@@ -2,11 +2,11 @@
 //!
 //! Set `RUST_LOG=mathlib=debug` to see iteration logs.
 
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::structure::SparseMatrixCRS;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::debug;
 
 use super::linesearch::{self, LineSearchOptions};
 

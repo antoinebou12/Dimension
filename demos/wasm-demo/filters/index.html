@@ -39,7 +39,7 @@
     <pre>y[n] = b₀ x[n] + b₁ x[n−1] + b₂ x[n−2] − a₁ y[n−1] − a₂ y[n−2]</pre>
     <p>Only the five factors differ. They come from the “Audio EQ Cookbook”, which turns the frequency and the quality into factors. The code needs only two numbers of memory: it stores what the current sample adds to the next two results.</p>
     <p>The <dfn>windowed sinc</dfn> filter has no feedback. The perfect low-pass filter is the curve sin(x)/x, which never ends. So the code cuts it off after some hundred factors and fades out both ends. It works harder for each sample, but its curve is much steeper: tones above the corner get about 74 decibels quieter. It also delays all tones by the same time, which you can see in the wave.</p>
-    <p>To see which tones a sound has, use the <a href="../../mathlib/transforms/">Fourier transform</a>. To remove hiss and keep short clicks, use <a href="../sound-wavelet/">wavelets</a>.</p>
+    <p>To see which tones a sound has, use the <a href="../../mathlib/transforms/#sec-fft">Fourier transform</a>. To remove hiss and keep short clicks, use <a href="../sound-wavelet/">wavelets</a>.</p>
   </section>
 
   <section class="section">

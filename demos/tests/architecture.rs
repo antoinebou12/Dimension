@@ -46,7 +46,7 @@ fn library_crates_only_depend_on_lower_layers() {
         ("mathlib", &[]),
         ("collision", &["mathlib"]),
         ("kinematics", &["mathlib"]),
-        ("parse", &["mathlib"]),
+        ("parse", &["mathlib", "algorithms"]),
         ("physics", &["mathlib", "collision"]),
         ("geometry", &["mathlib", "collision", "parse"]),
         ("render", &["mathlib", "collision", "parse"]),

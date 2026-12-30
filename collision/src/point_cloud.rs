@@ -28,7 +28,7 @@ where
 
     #[cfg(feature = "simd")]
     {
-        use wide::f32x4;
+        use mathlib::cpu::x4::f32x4;
         let mut min_v = f32x4::from([min[0], min[1], min[2], 0.0]);
         let mut max_v = f32x4::from([max[0], max[1], max[2], 0.0]);
         for pt in it {
@@ -111,7 +111,7 @@ where
 
     #[cfg(feature = "simd")]
     {
-        use wide::f32x4;
+        use mathlib::cpu::x4::f32x4;
         let mut min_v = f32x4::from([min[0], min[1], min[2], 0.0]);
         let mut max_v = f32x4::from([max[0], max[1], max[2], 0.0]);
         for pt in it {

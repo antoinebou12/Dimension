@@ -292,14 +292,3 @@ fn parse_i32(p: &mut Parser<'_>) -> Option<i32> {
     let slice = &p.data[start..p.offset];
     std::str::from_utf8(slice).ok()?.parse().ok()
 }
-
-trait IsAsciiAlphanumeric {
-    fn is_ascii_alphanumeric(self) -> bool;
-}
-impl IsAsciiAlphanumeric for u8 {
-    fn is_ascii_alphanumeric(self) -> bool {
-        (b'0'..=b'9').contains(&self)
-            || (b'a'..=b'z').contains(&self)
-            || (b'A'..=b'Z').contains(&self)
-    }
-}

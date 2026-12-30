@@ -6,6 +6,43 @@ use crate::matrix::Matrix;
 use crate::vector::Vector;
 
 const MAX_ITERATIONS: usize = 50_000;
+/// If less than this share of the right-hand side is missing, it is rounding.
+const MISSING: f64 = 1e-10;
+
+/// What the simplex method does with a table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SimplexAction {
+    /// The variable of `column` starts to grow, and the one of `row` becomes 0.
+    Pivot {
+        /// Row of the variable that leaves the basis.
+        row: usize,
+        /// Column of the variable that enters it.
+        column: usize,
+    },
+    /// Nothing makes the objective smaller, so this is the solution.
+    Optimal,
+    /// The artificial variables cannot become 0, so no solution exists.
+    Infeasible,
+    /// Nothing stops the variable of this column, so the objective has no smallest value.
+    Unbounded {
+        /// Column of the variable that can grow forever.
+        column: usize,
+    },
+}
+
+/// One table of the simplex method.
+#[derive(Clone, Debug)]
+pub struct SimplexStep {
+    /// One row for each constraint and the objective row below them. The columns are the n variables,
+    /// one artificial variable for each row, and the right-hand side, which ends with −c'x.
+    pub table: Matrix<f64>,
+    /// Column of the variable that each constraint row belongs to. All other variables are 0.
+    pub basis: Vec<usize>,
+    /// Phase I: the objective is the sum of the artificial variables, and it has to become 0.
+    pub searching: bool,
+    /// What happens with this table.
+    pub action: SimplexAction,
+}
 
 /// Solve LP in standard form: minimize c'x subject to Ax = b, x >= 0.
 ///
@@ -21,227 +58,209 @@ const MAX_ITERATIONS: usize = 50_000;
 /// Returns `SimplexError::Infeasible` if no feasible solution exists.
 /// Returns `SimplexError::Unbounded` if the problem is unbounded.
 /// Returns `SimplexError::MaxIterationsExceeded` if the iteration limit is hit.
-#[allow(clippy::too_many_lines)] // Single cohesive tableau loop; splitting would obscure the algorithm.
 pub fn simplex_solve(
     c: &Vector<f64>,
     a: &Matrix<f64>,
     b: &Vector<f64>,
 ) -> Result<SimplexResult, SimplexError> {
-    let m = a.rows();
-    let n = a.cols();
-    if b.rows() != m || c.rows() != n {
-        return Err(SimplexError::InconsistentDimensions);
-    }
-    if m == 0 || n == 0 {
-        return Err(SimplexError::InconsistentDimensions);
-    }
+    let mut tableau = Tableau::new(c, a, b)?;
+    tableau.run(c, |_, _, _| {})?;
+    let n = tableau.n;
+    Ok(SimplexResult {
+        x: extract_solution(n, tableau.m, &tableau.tab, &tableau.basis),
+        objective: -tableau.corner(),
+        status: SimplexStatus::Optimal,
+    })
+}
 
-    // Build tableau: (m+1) rows × (n + m + 1) columns. Row-major for easy row ops.
-    // Rows 0..m: constraints. Row m: objective.
-    // Cols 0..n: structural. Cols n..n+m: artificial (Phase I) / slack. Col n+m: RHS.
-    let cols = n + m + 1;
-    let rows = m + 1;
-    let mut tab = Matrix::with_storage(rows, cols, Storage::Row);
-    tab.set_zero();
+/// All tables of [`simplex_solve`], for a look at how it works. The last one tells how it ends.
+///
+/// # Errors
+///
+/// Returns `SimplexError::InconsistentDimensions` if dimensions do not match.
+/// Returns `SimplexError::MaxIterationsExceeded` if the iteration limit is hit.
+pub fn simplex_steps(
+    c: &Vector<f64>,
+    a: &Matrix<f64>,
+    b: &Vector<f64>,
+) -> Result<Vec<SimplexStep>, SimplexError> {
+    let mut tableau = Tableau::new(c, a, b)?;
+    let mut steps = Vec::new();
+    let end = tableau.run(c, |now, searching, action| {
+        steps.push(SimplexStep {
+            table: now.tab.clone(),
+            basis: now.basis.clone(),
+            searching,
+            action,
+        });
+    });
+    match end {
+        Ok(()) | Err(SimplexError::Infeasible | SimplexError::Unbounded) => Ok(steps),
+        Err(error) => Err(error),
+    }
+}
 
-    // Copy A and b; ensure b >= 0 by flipping rows.
-    for i in 0..m {
-        for j in 0..n {
-            let v = a.get(i, j);
-            tab.set(i, j, v);
+/// (m+1) rows × (n + m + 1) columns. Row-major for easy row ops.
+/// Rows 0..m: constraints. Row m: objective.
+/// Cols 0..n: variables. Cols n..n+m: artificial. Col n+m: right-hand side.
+struct Tableau {
+    tab: Matrix<f64>,
+    basis: Vec<usize>,
+    m: usize,
+    n: usize,
+}
+
+impl Tableau {
+    fn new(c: &Vector<f64>, a: &Matrix<f64>, b: &Vector<f64>) -> Result<Self, SimplexError> {
+        let (m, n) = (a.rows(), a.cols());
+        if b.rows() != m || c.rows() != n || m == 0 || n == 0 {
+            return Err(SimplexError::InconsistentDimensions);
         }
-        let bi = b.get(i);
-        if bi < 0.0 {
-            for j in 0..n {
-                tab.set(i, j, -tab.get(i, j));
-            }
-            tab.set(i, n + m, -bi);
-        } else {
-            tab.set(i, n + m, bi);
-        }
-        tab.set(i, n + i, 1.0); // artificial
-    }
-
-    // Phase I objective row: minimize sum of artificials.
-    // Reduced costs for structural cols: -sum_i A[i,j]. For artificials 0 (basic). RHS: sum(b).
-    for j in 0..n {
-        let mut s = 0.0;
+        let mut tab = Matrix::with_storage(m + 1, n + m + 1, Storage::Row);
+        tab.set_zero();
         for i in 0..m {
-            s += tab.get(i, j);
-        }
-        tab.set(m, j, -s);
-    }
-    let mut rhs = 0.0;
-    for i in 0..m {
-        rhs += tab.get(i, n + m);
-    }
-    // Store -z in objective row RHS so that pivot row operations update it correctly.
-    tab.set(m, n + m, -rhs);
-
-    // Basic variables: initially artificials (cols n..n+m).
-    let mut basic_col = vec![0_usize; m];
-    for (i, bc) in basic_col.iter_mut().enumerate().take(m) {
-        *bc = n + i;
-    }
-
-    // Phase I: pivot until obj value is 0 and no artificials in basis.
-    for _iter in 0..MAX_ITERATIONS {
-        let neg_z = tab.get(m, n + m);
-        let has_artificial = basic_col.iter().any(|&b| b >= n);
-        if neg_z >= -1e-10 && !has_artificial {
-            break;
-        }
-        if neg_z >= -1e-10 && has_artificial {
-            // Drive out remaining artificials (degenerate case).
-            let mut pivoted = false;
-            for (i, bc) in basic_col.iter_mut().enumerate().take(m) {
-                if *bc >= n {
-                    for j in 0..n {
-                        if tab.get(i, j).abs() > 1e-12 {
-                            pivot(&mut tab, m, cols, i, j);
-                            *bc = j;
-                            pivoted = true;
-                            break;
-                        }
-                    }
-                    if pivoted {
-                        break;
-                    }
-                }
-            }
-            if pivoted {
-                continue;
-            }
-        }
-        // Entering: most negative reduced cost; smallest index on tie (Bland's rule).
-        let mut best = 0.0_f64;
-        for j in 0..n {
-            let r = tab.get(m, j);
-            if r < best {
-                best = r;
-            }
-        }
-        let mut enter_col = None;
-        if best < -1e-12 {
+            // Flip rows so that b >= 0.
+            let sign = if b.get(i) < 0.0 { -1.0 } else { 1.0 };
             for j in 0..n {
-                if tab.get(m, j) <= best + 1e-15 {
-                    enter_col = Some(j);
-                    break;
-                }
+                tab.set(i, j, sign * a.get(i, j));
             }
-        }
-        if let Some(j_enter) = enter_col {
-            // Leaving: min ratio b_i / A_{i,j} for A_{i,j} > 0.
-            let mut leave_row = None;
-            let mut min_ratio = f64::INFINITY;
-            for i in 0..m {
-                let a_ij = tab.get(i, j_enter);
-                if a_ij > 1e-12 {
-                    let rhs_i = tab.get(i, n + m);
-                    let ratio = rhs_i / a_ij;
-                    if ratio < min_ratio {
-                        min_ratio = ratio;
-                        leave_row = Some(i);
-                    }
-                }
-            }
-            let Some(i_leave) = leave_row else {
-                return Err(SimplexError::Unbounded);
-            };
-            pivot(&mut tab, m, cols, i_leave, j_enter);
-            basic_col[i_leave] = j_enter;
-            continue;
+            tab.set(i, n + m, sign * b.get(i));
+            tab.set(i, n + i, 1.0);
         }
 
-        // No negative reduced cost and still have artificials: try to drive one out.
-        let mut pivoted = false;
-        for (i, bc) in basic_col.iter_mut().enumerate().take(m) {
-            if *bc >= n {
-                for j in 0..n {
-                    if tab.get(i, j).abs() > 1e-12 {
-                        pivot(&mut tab, m, cols, i, j);
-                        *bc = j;
-                        pivoted = true;
-                        break;
-                    }
-                }
-                if pivoted {
-                    break;
-                }
+        // A row starts with its own slack variable if it has one, and otherwise with an artificial.
+        let mut basis: Vec<usize> = (n..n + m).collect();
+        for j in (0..n).filter(|&j| c.get(j) == 0.0) {
+            let mut entries = (0..m).filter(|&i| tab.get(i, j) != 0.0);
+            if let (Some(i), None) = (entries.next(), entries.next())
+                && (tab.get(i, j) - 1.0).abs() < f64::EPSILON
+                && basis[i] >= n
+            {
+                basis[i] = j;
             }
         }
-        if !pivoted {
-            if tab.get(m, n + m) < -1e-10 {
-                return Err(SimplexError::Infeasible);
+
+        // Phase I objective row: the sum of the artificial variables, as reduced costs.
+        for i in (0..m).filter(|&i| basis[i] >= n) {
+            for j in (0..n).chain([n + m]) {
+                tab.set(m, j, tab.get(m, j) - tab.get(i, j));
             }
-            break;
         }
+        Ok(Self { tab, basis, m, n })
     }
 
-    if tab.get(m, n + m) < -1e-10 {
-        return Err(SimplexError::Infeasible);
+    /// The right-hand side of the objective row, which is minus the objective.
+    fn corner(&self) -> f64 {
+        self.tab.get(self.m, self.n + self.m)
     }
 
-    // Phase II: the objective row holds the reduced costs. A negative one means that c'x falls when
-    // this variable grows.
-    for j in 0..n {
-        tab.set(m, j, c.get(j));
-    }
-    tab.set(m, n + m, 0.0);
-    // Zero out basic columns in objective row.
-    for (i, &jb) in basic_col.iter().enumerate().take(m) {
-        if jb < n {
-            let coef = tab.get(m, jb);
-            if coef.abs() > 1e-15 {
-                for k in 0..cols {
-                    tab.set(m, k, tab.get(m, k) - coef * tab.get(i, k));
+    /// Runs both phases. `watch` sees each table, the phase, and what happens next.
+    fn run(
+        &mut self,
+        c: &Vector<f64>,
+        mut watch: impl FnMut(&Self, bool, SimplexAction),
+    ) -> Result<(), SimplexError> {
+        let largest = (0..self.m).map(|i| self.tab.get(i, self.n + self.m));
+        let rounding = MISSING * largest.fold(1.0, f64::max);
+        let mut searching = true;
+        for _ in 0..MAX_ITERATIONS {
+            if searching && self.corner() >= -rounding {
+                // The artificial variables that are left are 0. Swap them for others.
+                if let Some((row, column)) = self.leftover() {
+                    watch(self, true, SimplexAction::Pivot { row, column });
+                    self.pivot(row, column);
+                    continue;
                 }
+                self.start_phase_two(c);
+                searching = false;
+            }
+            if !self.improve(searching, &mut watch)? {
+                let (action, end) = if searching {
+                    (SimplexAction::Infeasible, Err(SimplexError::Infeasible))
+                } else {
+                    (SimplexAction::Optimal, Ok(()))
+                };
+                watch(self, searching, action);
+                return end;
             }
         }
+        Err(SimplexError::MaxIterationsExceeded)
     }
 
-    // Phase II pivots.
-    for _iter in 0..MAX_ITERATIONS {
-        let mut enter_col = None;
-        let mut best = 0.0;
-        for j in 0..n {
-            let r = tab.get(m, j);
-            if r < -1e-12 && r < best {
-                best = r;
-                enter_col = Some(j);
+    /// A pivot for a row whose artificial variable is 0. A row without one repeats other rows.
+    fn leftover(&self) -> Option<(usize, usize)> {
+        (0..self.m)
+            .filter(|&i| self.basis[i] >= self.n)
+            .find_map(|i| {
+                let column = (0..self.n).find(|&j| self.tab.get(i, j).abs() > 1e-12)?;
+                Some((i, column))
+            })
+    }
+
+    /// One pivot that makes the objective smaller. Returns false if there is none.
+    fn improve(
+        &mut self,
+        searching: bool,
+        watch: &mut impl FnMut(&Self, bool, SimplexAction),
+    ) -> Result<bool, SimplexError> {
+        // Entering: the most negative reduced cost, and the first one on a tie.
+        let mut enter = None;
+        let mut best = -1e-12;
+        for j in 0..self.n {
+            let cost = self.tab.get(self.m, j);
+            if cost < best {
+                best = cost;
+                enter = Some(j);
             }
         }
-        let Some(j_enter) = enter_col else {
-            // Optimal. As in phase I, the right-hand side of the objective row holds -c'x.
-            let obj_val = -tab.get(m, n + m);
-            let x = extract_solution(n, m, &tab, &basic_col);
-            return Ok(SimplexResult {
-                x,
-                objective: obj_val,
-                status: SimplexStatus::Optimal,
-            });
+        let Some(column) = enter else {
+            return Ok(false);
         };
-        let mut leave_row = None;
+        // Leaving: the smallest ratio b_i / A_ij with A_ij > 0.
+        let mut leave = None;
         let mut min_ratio = f64::INFINITY;
-        for i in 0..m {
-            let a_ij = tab.get(i, j_enter);
+        for i in 0..self.m {
+            let a_ij = self.tab.get(i, column);
             if a_ij > 1e-12 {
-                let rhs_i = tab.get(i, n + m);
-                let ratio = rhs_i / a_ij;
+                let ratio = self.tab.get(i, self.n + self.m) / a_ij;
                 if ratio < min_ratio {
                     min_ratio = ratio;
-                    leave_row = Some(i);
+                    leave = Some(i);
                 }
             }
         }
-        let Some(i_leave) = leave_row else {
+        let Some(row) = leave else {
+            watch(self, searching, SimplexAction::Unbounded { column });
             return Err(SimplexError::Unbounded);
         };
-        pivot(&mut tab, m, cols, i_leave, j_enter);
-        basic_col[i_leave] = j_enter;
+        watch(self, searching, SimplexAction::Pivot { row, column });
+        self.pivot(row, column);
+        Ok(true)
     }
 
-    Err(SimplexError::MaxIterationsExceeded)
+    fn pivot(&mut self, row: usize, column: usize) {
+        pivot(&mut self.tab, self.m, self.n + self.m + 1, row, column);
+        self.basis[row] = column;
+    }
+
+    /// The objective row holds the reduced costs. A negative one means that c'x falls when this
+    /// variable grows.
+    fn start_phase_two(&mut self, c: &Vector<f64>) {
+        let (m, n) = (self.m, self.n);
+        for k in 0..=n + m {
+            self.tab.set(m, k, if k < n { c.get(k) } else { 0.0 });
+        }
+        for i in 0..m {
+            let basic = self.basis[i];
+            let cost = if basic < n { c.get(basic) } else { 0.0 };
+            if cost != 0.0 {
+                for k in 0..=n + m {
+                    self.tab
+                        .set(m, k, self.tab.get(m, k) - cost * self.tab.get(i, k));
+                }
+            }
+        }
+    }
 }
 
 fn pivot(

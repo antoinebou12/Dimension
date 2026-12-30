@@ -1,36 +1,44 @@
-use algorithms::optimization::games::{MiniChess, solve_sudoku, sudoku_preset};
+use algorithms::optimization::games::{ChessMove, MiniChess};
 
 #[test]
-fn alpha_beta_matches_raw_minimax_and_prunes_nodes() {
-    for preset in ["start", "fork-tactic", "mate-in-2"] {
-        let pos = MiniChess::preset(preset);
-        let res = pos.search(3);
-        assert!(res.best_move.is_some());
-        assert!(res.nodes_ab > 0 && res.nodes_raw > 0);
-        assert!(
-            res.nodes_ab <= res.nodes_raw,
-            "{preset}: ab={} raw={}",
-            res.nodes_ab,
-            res.nodes_raw
-        );
+fn skipping_never_changes_the_result() {
+    for preset in ["start", "fork", "mate"] {
+        let mut game = MiniChess::preset(preset);
+        // Also positions a few moves later, where Black is to move.
+        for _ in 0..3 {
+            let found = game.search(3);
+            assert!(found.nodes_ab < found.nodes_raw, "{preset}");
+            // Without skipping: the best of all answers to each move, one level less deep.
+            let best = game
+                .legal_moves()
+                .into_iter()
+                .map(|step| game.apply(step).search(2).score);
+            let plain = if game.white_to_move {
+                best.max()
+            } else {
+                best.min()
+            };
+            assert_eq!(Some(found.score), plain, "{preset}");
+            game = game.apply(found.best_move.unwrap());
+        }
     }
 }
 
 #[test]
-fn sudoku_solver_solves_all_presets_validly() {
-    for name in ["easy", "medium", "hard"] {
-        let grid = sudoku_preset(name);
-        let res = solve_sudoku(&grid);
-        assert!(res.solved, "{name} should solve");
-        for r in 0..9 {
-            let mut row_mask = 0u16;
-            let mut col_mask = 0u16;
-            for c in 0..9 {
-                row_mask |= 1 << res.board[r * 9 + c];
-                col_mask |= 1 << res.board[c * 9 + r];
-            }
-            assert_eq!(row_mask, 0x03FE);
-            assert_eq!(col_mask, 0x03FE);
-        }
+fn looking_further_ahead_finds_the_better_move() {
+    let best = |preset: &str, depth: u8| MiniChess::preset(preset).search(depth).best_move;
+    let step = |from, to| Some(ChessMove { from, to });
+    // One move ahead, the knight takes a pawn. Three moves ahead, it attacks king and rook.
+    assert_eq!(best("fork", 1), step(18, 9));
+    assert_eq!(best("fork", 3), step(18, 11));
+    // One move ahead, the queen takes the rook. Three moves ahead, it wins the game.
+    assert_eq!(best("mate", 1), step(9, 24));
+    let mut game = MiniChess::preset("mate");
+    for _ in 0..3 {
+        let found = game.search(3);
+        assert!(found.score >= 20_000);
+        game = game.apply(found.best_move.unwrap());
     }
+    // The king is gone, so nobody moves any more.
+    assert_eq!(game.search(3).best_move, None);
 }

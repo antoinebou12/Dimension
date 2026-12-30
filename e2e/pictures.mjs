@@ -29,6 +29,10 @@ const frames = (count) => (demo) => demo.evaluate((_, left) => new Promise((done
   const next = () => (left-- > 0 ? requestAnimationFrame(next) : done());
   next();
 }), count);
+const press = (name, next) => async (demo) => {
+  await demo.getByRole("button", { name }).first().click();
+  await next(demo);
+};
 const DEMOS = {
   bvh: { act: slide("Test", 14) },
   kdop: { zoom: 1.25 },
@@ -52,6 +56,7 @@ const DEMOS = {
   remesh: { act: slide("Pass", 4), zoom: 1.05 },
   voxels: { act: slide("Step", 99), zoom: 1.05 },
   "marching-cubes": { demo: "marching-cell", zoom: 0.95 },
+  "surface-reconstruction": { act: slide("Step", 3), wait: 1500, zoom: 1.05 },
   tetrahedra: { zoom: 1.05 },
   winding: { act: slide("Crossing", 99), zoom: 1.05 },
   csg: { act: slide("Step", 4) },
@@ -59,6 +64,8 @@ const DEMOS = {
   "soft-cutting": { demo: "soft-cut", wait: 6500, zoom: 1.35 },
   topology: { act: slide("Step", 18), demo: "topology-loops", zoom: 0.95 },
   "partial-cutting": { demo: "partial-cut", wait: 6500, zoom: 1.25 },
+  slicing: { demo: "slicing-print", act: slide("Layer", 36), wait: 900, zoom: 1.02 },
+  "resin-slicing": { demo: "resin-print", act: slide("Layer", 24), wait: 900, zoom: 1.15 },
   morton: { act: slide("Position", 63), zoom: 1.85 },
   "path-tracing": { wait: 25000, zoom: 1.75 },
   decals: { wait: 600, zoom: 1.12 },
@@ -90,6 +97,10 @@ const DEMOS = {
   },
   routing: { act: slide("Bit", 99) },
   tcp: { act: slide("Time", 287) },
+  udp: { demo: "udp-stream", act: slide("Time", 185) },
+  "nat-traversal": { demo: "nat-table", act: slide("Letter", 4), wait: 1400 },
+  p2p: { demo: "gossip", act: slide("Round", 4), wait: 1500 },
+  dht: { demo: "dht-lookup", act: slide("Round", 3), wait: 2300 },
   sha256: { demo: "sha256-avalanche", act: slide("Round", 99) },
   blockchain: { page: "blockchain/#proof", demo: "blockchain-merkle", act: slide("Step", 4) },
   raft: {
@@ -110,9 +121,11 @@ integrators: { demo: "integrators-comet", act: slide("Step", 101) },
 waves: { wait: 7000 },
 diffusion: { demo: "diffusion-blend", canvas: 3 },
   sorting: { act: slide("Step", 150), zoom: 1.05 },
+  "game-of-life": { act: async (demo) => demo.getByRole("button", { name: "Random" }).click(), wait: 4000, zoom: 1.4 },
   "balanced-tree": { count: 2, act: slide("Picture", 99) },
   "b-tree": { act: slide("Change", 99) },
   "hash-table": { act: slide("Step", 99) },
+  "bloom-filter": { act: slide("Bits", 256) },
   cache: { act: async (demo) => { await demo.getByRole("button", { name: "Columns" }).click(); await slide("Read", 70)(demo); } },
   compression: { demo: "compression-huffman", act: slide("Step", 99) },
   "string-search": { act: async (demo) => { await demo.getByRole("button", { name: "Horspool" }).first().click(); await demo.getByLabel("Text to search in").fill("a hash table is fast, a tree keeps the order, and a list is simple. a stack is small, and a queue is fair. so which one is a good structure for this question? it depends on what you ask, how often you ask, and how much data you have"); await slide("Step", 99)(demo); } },
@@ -121,7 +134,9 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   "word-vectors": { demo: "word-vectors-train", wait: 9500 },
   attention: { demo: "attention-steps", act: slide("Step", 5) },
   "language-model": { demo: "language-model-train", wait: 8000 },
-  "text-tools": { demo: "text-tools-distance", act: slide("Step", 99) },
+  "edit-distance": { act: slide("Step", 99) },
+  "naive-bayes": {},
+  "n-grams": {},
   adhesion: { wait: 900, zoom: 1.15 },
   kmeans: { act: slide("Step", 11) },
   "gaussian-mixture": { act: slide("Step", 17) },
@@ -204,20 +219,27 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   "sand-height-map": { act: async (demo) => demo.getByRole("button", { name: "Drive a wheel" }).click(), wait: 6500, zoom: 1.3 },
   muscles: { wait: 8000, zoom: 1.3 },
   "muscle-tendon": { act: slide("Weight", 6), wait: 2500, zoom: 1.35 },
-  "gradient-descent": { demo: "gradient-descent-race", wait: 5000 },
+  "gradient-descent": { demo: "gradient-descent-race", wait: 5000, zoom: 1.2 },
+  adam: { act: slide("Step", 4), zoom: 1.15 },
   newton: { demo: "newton-map", wait: 3000 },
-  "conjugate-gradient": { act: slide("Step", 7), zoom: 1.35 },
-  proximal: { act: slide("Half step", 30), zoom: 1.15 },
+  "trust-region": { act: slide("Try", 2), zoom: 1.15 },
+  "quasi-newton": { act: slide("Step", 12), zoom: 1.15 },
+  "nelder-mead": { act: slide("Step", 16), zoom: 1.15 },
+  "interior-point": { demo: "interior-point-barrier" },
+  "conjugate-gradient": { act: slide("Step", 7), zoom: 1.1 },
+  proximal: { act: slide("Half step", 30), zoom: 1.1 },
   pgs: { act: slide("Move", 24), zoom: 1.1 },
   annealing: { canvas: 1, wait: 10000 },
   "tabu-search": { wait: 4000 },
   "ant-colony": { demo: "ant-bridge", wait: 9000 },
   genetic: { wait: 6000 },
-  "differential-evolution": { act: slide("Step", 2), zoom: 1.1 },
+  "differential-evolution": { act: slide("Step", 2), zoom: 1.15 },
   metaheuristics: { canvas: 2, act: slide("Looks per second", 60), wait: 2500, zoom: 1.2 },
   kelly: { demo: "kelly-players", wait: 2500 },
   arbitrage: { act: slide("Step", 99), zoom: 1.1 },
   minimax: { zoom: 1.1 },
+  "alpha-beta": { act: slide("Step", 99) },
+  sudoku: { act: slide("Step", 14), zoom: 1.05 },
   "b-spline": { demo: "b-spline-sheet", wait: 1500, zoom: 1.15 },
   "curl-noise": { demo: "curl-noise-ball", wait: 2500, zoom: 1.2 },
   "noise-colors": { canvas: 1 },
@@ -241,7 +263,7 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   },
   viscosity: { demo: "viscosity-layers" },
   trajectory: { wait: 13000, zoom: 1.2 },
-  "q-learning": { act: slide("Speed", 10), wait: 3000 },
+  "q-learning": { demo: "q-learning", act: slide("Speed", 10), wait: 3000 },
   "policy-gradient": { canvas: 1, wait: 12000, zoom: 1.9 },
   "config-space": { demo: "config-space-tree", count: 2, wait: 4000 },
   "robot-sim": { demo: "robot-sim-real", wait: 1700, zoom: 1.25 },
@@ -255,16 +277,34 @@ diffusion: { demo: "diffusion-blend", canvas: 3 },
   absorbing: {},
   "hidden-markov": {},
   memory: { wait: 5000 },
+  vector: { page: "../mathlib/linear/#sec-vector", demo: "vector", act: press("Dot product", slide("Step", 4)), wait: 1600, zoom: 1.25 },
+  "matrix-vector": { page: "../mathlib/linear/#sec-matrix-vector", demo: "matrix-vector", act: slide("Step", 3), wait: 1600, zoom: 1.25 },
+  solve: { page: "../mathlib/linear/#sec-solve", demo: "solve", act: press("3 unknowns", slide("Step", 0)), wait: 1600, zoom: 1.2 },
+  lu: { page: "../mathlib/linear/#sec-lu", demo: "lu", act: slide("Step", 4), wait: 1600, zoom: 1.35 },
+  cholesky: { page: "../mathlib/linear/#sec-cholesky", demo: "cholesky", act: slide("Step", 3), wait: 1600, zoom: 1.3 },
+  qr: { page: "../mathlib/linear/#sec-qr", demo: "qr", act: slide("Step", 2), wait: 1600, zoom: 1.2 },
+  svd: { page: "../mathlib/linear/#sec-svd", demo: "svd", act: slide("Step", 1), wait: 1600, zoom: 1.2 },
+  damped: { page: "../mathlib/linear/#sec-damped", demo: "damped", act: slide("Step", 6), wait: 1600 },
+  fft: { page: "../mathlib/transforms/#sec-fft", demo: "fft-arrows" },
+  dct: { page: "../mathlib/transforms/#sec-dct", demo: "dct-patterns", act: slide("Pattern", 3), wait: 900 },
+  wavelet: { page: "../mathlib/transforms/#sec-wavelet", demo: "wavelet-map", wait: 900 },
+  simplex: { page: "../mathlib/optimization/#sec-simplex", demo: "simplex-body", act: slide("Step", 4), wait: 1600, zoom: 1.12 },
+  linesearch: { page: "../mathlib/optimization/#sec-linesearch", demo: "linesearch", act: slide("Try", 3), wait: 1600, zoom: 1.25 },
+  optimization: { page: "../mathlib/optimization/#sec-pso", demo: "pso", act: slide("Step", 6), wait: 1600, zoom: 1.2 },
+  lm: { page: "../mathlib/optimization/#sec-lm", demo: "lm", count: 2, act: slide("Try", 3), wait: 1600, zoom: 1.45 },
+  lbfgsb: { page: "../mathlib/optimization/#sec-lbfgsb", demo: "lbfgsb", act: slide("Step", 2), wait: 1600, zoom: 1.25 },
+  camera: { page: "../mathlib/camera/#sec-perspective", demo: "outside" },
+  orthographic: { page: "../mathlib/camera/#sec-orthographic", demo: "orthographic", act: slide("Distance of the eye", 1) },
 };
 
 // Demos of mathlib: the page, the section, and the canvas or the output to show. `cover` fills the
 // picture, otherwise all of it is shown. `wide` is the width of the page: on a narrow one, the text
 // of a chart is larger in the picture.
-const press = (...names) => async (page) => {
+const pressAll = (...names) => async (page) => {
   for (const name of names) await page.getByRole("button", { name, exact: true }).first().click();
 };
 const toStep = (step, ...names) => async (page) => {
-  await press(...names)(page);
+  await pressAll(...names)(page);
   await page.locator(".lab-player input:visible").first().fill(String(step));
 };
 const MATH = {
@@ -275,39 +315,24 @@ const MATH = {
   "ml-dbscan": { page: "ml/#sec-dbscan", canvas: "canvas-dbscan", click: "Two arcs" },
   "ml-pca": { page: "ml/#sec-pca", canvas: "canvas-pca" },
   "ml-svm": { page: "ml/#sec-svm", canvas: "canvas-svm", cover: true },
-  simplex: { page: "optimization/#sec-simplex", output: "out-simplex" },
-  linesearch: { page: "optimization/#sec-linesearch", canvas: "canvas-linesearch", click: "Styblinski–Tang" },
-  optimization: { page: "optimization/#sec-pso", canvas: "canvas-pso", cover: true },
-  lm: { page: "optimization/#sec-lm", canvas: "canvas-lm", click: "Line fit + noise" },
-  lbfgsb: { page: "optimization/#sec-lbfgsb", canvas: "canvas-lbfgsb", click: "Rosenbrock", cover: true },
-  vector: { page: "linear/#sec-vector", output: "out-vector" },
   matrix: { page: "linear/#sec-matrix", canvas: "canvas-matrix", act: toStep(6), wide: 640 },
-  "matrix-vector": { page: "linear/#sec-matrix-vector", output: "out-matrix-vector", click: "Rotate 90°" },
   storage: { page: "linear/#sec-storage", canvas: "canvas-storage", act: toStep(29, "along the rows"), wide: 860 },
   linear: { page: "linear/#sec-sparse", canvas: "canvas-sparse", wide: 760 },
   precision: { page: "linear/#sec-precision", canvas: "canvas-precision", wide: 640 },
   "basic-f32": { page: "linear/#sec-basic-f32", output: "out-basic-f32" },
-  solve: { page: "linear/#sec-solve", output: "out-solve" },
-  lu: { page: "linear/#sec-lu", output: "out-lu", click: "Example 3 (3×3)" },
-  cholesky: { page: "linear/#sec-cholesky", output: "out-cholesky", click: "Example 3 (4×4)" },
-  qr: { page: "linear/#sec-qr", output: "out-qr", click: "QR 3×3" },
-  svd: { page: "linear/#sec-svd", output: "out-svd" },
-  damped: { page: "linear/#sec-damped", canvas: "canvas-damped-linefit", click: "Line fit (t=1,2,3)" },
   roots: { page: "numerical/#sec-roots", canvas: "canvas-roots", act: async (page) => {
-    await press("Your own formula")(page);
+    await pressAll("Your own formula")(page);
     await page.getByLabel("Newton starts at").fill("0.95");
     await page.locator(".lab-player input:visible").first().fill("1");
   }, wide: 520 },
   quadrature: { page: "numerical/#sec-quadrature", canvas: "canvas-quad", wide: 520 },
   derivative: { page: "numerical/#sec-diff", canvas: "canvas-diff-line", wide: 520 },
   numerical: { page: "numerical/#sec-ode", canvas: "canvas-ode-scene", act: toStep(150, "Hares and lynxes"), wide: 520 },
-  interpolation: { page: "numerical/#sec-interpolation", canvas: "canvas-interpolation", act: press("a smooth hill"), wide: 600 },
-  transforms: { page: "transforms/", canvas: "canvas-transforms-output" },
+  interpolation: { page: "numerical/#sec-interpolation", canvas: "canvas-interpolation", act: pressAll("a smooth hill"), wide: 600 },
   noise: { page: "noise/", canvas: "canvas-noise", cover: true },
   viz: { page: "viz/", canvas: "canvas-viz", cover: true },
   monte_carlo: { page: "monte_carlo/", canvas: "canvas-mc", cover: true },
   distance: { page: "distance/", canvas: "canvas-distance", click: "Ex 5", cover: true },
-  camera: { page: "camera/", canvas: "canvas-frustum" },
   recommendation: { page: "recommendation/", canvas: "canvas-recommendation" },
 };
 

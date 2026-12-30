@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Optimization: Adam</title>
+  <meta name="description" content="Adam step by step in 2D and 3D: the average slope, its average size, and why a flat direction gets steps as long as a steep one. Build momentum, RMSprop and Adam from three parts.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+  <style>
+    .two-bars { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) 3.4rem; gap: 0.05rem 0.6rem; align-items: center; margin: 0.15rem 0 0.35rem; }
+    .two-bars strong { grid-column: 1 / -1; font-weight: 600; color: var(--text); }
+    .two-bars em { font-style: normal; }
+    .two-bars output { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+    .compare th:first-child { text-align: left; }
+    .long-names .plot { padding-right: 4rem; }
+    @media (max-width: 52rem) { .long-names .plot { padding-right: 0; } .long-names .name { display: none; } }
+    .algorithm .off { opacity: 0.38; }
+    .algorithm .off code { text-decoration: line-through; }
+    .main-side .controls { gap: 0 1.25rem; margin-top: 0; }
+  </style>
+</head>
+<body>
+  <h1>Optimization: Adam</h1>
+  <p class="subtitle">Can each direction have its own step size? <a href="../../index.html#optimization">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">One step</div>
+    <h2><span class="badge">1</span> Divide the slope by its usual size</h2>
+    <p><a href="../gradient-descent/">Gradient descent</a> goes against the slope, and the steeper the ground, the longer the step. In a long valley that is the wrong way round. The sides are steep, but the way down to the floor is short. Along the valley the way is long, but the slope is small.</p>
+    <p><dfn>Adam</dfn> looks at each direction on its own and keeps two numbers for it. The first is the average of the last slopes, <var>m</var>. The second tells how large these slopes usually are, no matter in which direction they point: √<var>v</var>. The step is <var>m</var> divided by √<var>v</var>, times a step size that you choose. A slope that is always small is divided by a small number, so it counts as much as a large one.</p>
+    <p>Press play and compare the bars. Then make the sides steeper. The orange bars grow, and the way of the dot stays the same. Drag the start to see another way.</p>
+    <div class="demo" data-demo="adam"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Three parts</div>
+    <h2><span class="badge">2</span> Build your own optimizer</h2>
+    <p>Adam is made of three parts, and you can switch each of them on and off. Some of the mixtures are older than Adam and have a name. The lines on the right are the whole method: with each part, a line is added and the last line changes. Your last mixtures stay in the picture, so you can compare them.</p>
+    <p>When a neural network learns, each step only looks at a small part of the data, and the slope is a bit wrong each time. Turn up the noise to see which method keeps its way. Then try a larger step size.</p>
+    <div class="demo" data-demo="adam-rule"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The first steps</div>
+    <h2><span class="badge">3</span> Averages that start at zero</h2>
+    <p>Before the first step, there are no old slopes, so both averages start at zero. That makes both of them too small for a while, and they do not grow equally fast. With the usual numbers, the size √<var>v</var> is much too small. Adam divides by it, so without a correction the first steps are too long, here more than five times. The orange dot runs far past the lowest point.</p>
+    <p>The correction is easy, because you know how much is missing. Move the second slider to 80%. Now the steps without the correction are too short.</p>
+    <div class="demo" data-demo="adam-start"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two averages for each unknown</h2>
+    <p>For each unknown <var>x</var> with the slope <var>g</var>, one step is</p>
+    <div class="formulas">
+      <div class="formula"><var>m</var> ← <var>β</var><sub>1</sub> <var>m</var> + (1 − <var>β</var><sub>1</sub>) <var>g</var></div>
+      <div class="formula"><var>v</var> ← <var>β</var><sub>2</sub> <var>v</var> + (1 − <var>β</var><sub>2</sub>) <var>g</var><sup>2</sup></div>
+      <div class="formula"><var>m</var>′ = <span class="fraction"><span><var>m</var></span><span>1 − <var>β</var><sub>1</sub><sup><var>t</var></sup></span></span>, &nbsp; <var>v</var>′ = <span class="fraction"><span><var>v</var></span><span>1 − <var>β</var><sub>2</sub><sup><var>t</var></sup></span></span></div>
+      <div class="formula"><var>x</var> ← <var>x</var> − <var>α</var> <span class="fraction"><span><var>m</var>′</span><span>√(<var>v</var>′) + <var>ε</var></span></span></div>
+    </div>
+    <p>Here <var>t</var> is the number of the step. The inventors took <var>β</var><sub>1</sub> = 0.9 and <var>β</var><sub>2</sub> = 0.999, and these are still the usual values. So <var>m</var> remembers about the last 10 slopes, and <var>v</var> about the last 1000. The tiny number <var>ε</var> = 0.00000001 only avoids a division by zero.</p>
+
+    <h3>How long a step is</h3>
+    <p>If all slopes are the same, <var>m</var>′ is as large as √<var>v</var>′ and the step is exactly <var>α</var> long. If they point to and fro, they cancel out in <var>m</var>, but not in <var>v</var>, because squares are never negative. Then the step is short. So the method is careful where the slopes disagree. If you multiply the whole function by 1000, nothing changes, because the factor is in <var>m</var>′ and in √<var>v</var>′.</p>
+    <p>That makes the step size easy to choose. It is not a factor any more, but about the length that each unknown may go in one step.</p>
+
+    <h3>Which part comes from where</h3>
+    <p>Without <var>v</var>, this is <a href="../gradient-descent/">momentum</a>. With <var>β</var><sub>1</sub> = 0 and without the correction, it is <dfn>RMSprop</dfn>, which Geoffrey Hinton showed in a lecture in 2012. Tijmen Tieleman had thought of it and never published it as a paper. The slides take <var>β</var><sub>2</sub> = 0.9. Adam puts both together and adds the correction.</p>
+
+    <h3>Why the correction is right</h3>
+    <p>If the slope was <var>g</var> in all <var>t</var> steps, then <var>m</var> = (1 − <var>β</var><sub>1</sub><sup><var>t</var></sup>) <var>g</var>. So this factor is what is missing, and dividing by it repairs the average. The same works for <var>v</var>. Without it, the step would be this many times too long:</p>
+    <div class="formulas">
+      <div class="formula"><span class="fraction"><span>1 − <var>β</var><sub>1</sub><sup><var>t</var></sup></span><span>√(1 − <var>β</var><sub>2</sub><sup><var>t</var></sup>)</span></span></div>
+    </div>
+    <p>With 0.9 and 0.999, that is 3.2 in the first step and 6.6 in step 12, and after 100 steps it is still 3.2. With 0.9 for both, it is 0.3 in the first step, which is too short.</p>
+
+    <h3>Where it fails</h3>
+    <p><b>It does not get calm.</b> With noise in the slopes and a constant step size, it trembles around the goal. That is why people make the step size smaller during the training.</p>
+    <p><b>It only knows the axes.</b> Adam measures the size for each unknown on its own. If a narrow valley lies diagonally, both unknowns feel the steep sides, and dividing does not help much. Methods that learn the whole curvature, such as <a href="../quasi-newton/">quasi-Newton</a> or <a href="../newton/">Newton's method</a>, do not care how the valley lies. But they need exact slopes and more memory.</p>
+    <p><b>It can walk to the wrong side.</b> Reddi, Kale and Kumar found a tiny example. A place between −1 and 1 has the cost 3<var>x</var> in every third step and −<var>x</var> in the others. Together that is <var>x</var>, so −1 is best. The large slope is right, but it is also divided by a large size. So with <var>β</var><sub>1</sub> = 0 and <var>β</var><sub>2</sub> = 0.1, the two wrong steps win and Adam ends at 1. Their repair is to never let √<var>v</var> shrink.</p>
+    <p><b>Fast is not always best.</b> Wilson and others trained several networks with both kinds of methods. Often the ones from gradient descent were better on new data, even where Adam had the smaller error in the training.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::optimization::adam</code> with <code>Adam</code>. Every method of this page is the same function <code>step</code>. The three settings here are the three parts, and 0 for the first one switches it off:</p>
+    <pre>let mut rule = Adam::new(2);
+rule.keep_slope = 0.9;
+rule.measure = true;
+rule.correct = true;
+for _ in 0..100 {
+  let g = valley.at(x).slope;
+  rule.step(&amp;mut x, &amp;g, 0.1);
+}</pre>
+    <p>To add an optimizer of your own, you need two things: a few numbers that it remembers for each unknown, and a function <code>step</code> that takes the place, the slope and the step size. The tests compare it with two steps by hand, with gradient descent, momentum and RMSprop, and with the example of Reddi. The noise of the pictures moves the ground by a random amount in each step. The <a href="../language-model/">small language model</a> learns with a version of Adam that also pulls all numbers toward zero.</p>
+    <ul class="sources">
+      <li>D. Kingma and J. Ba, <a href="https://arxiv.org/abs/1412.6980">Adam: A Method for Stochastic Optimization</a>, 2015</li>
+      <li>G. Hinton, <a href="https://www.cs.toronto.edu/~tijmen/csc321/slides/lecture_slides_lec6.pdf">Neural Networks for Machine Learning, lecture 6</a>, 2012, with RMSprop by T. Tieleman on the last slides</li>
+      <li>S. Reddi, S. Kale and S. Kumar, <a href="https://arxiv.org/abs/1904.09237">On the Convergence of Adam and Beyond</a>, 2018, section 3 for the example</li>
+      <li>A. Wilson and others, <a href="https://arxiv.org/abs/1705.08292">The Marginal Value of Adaptive Gradient Methods in Machine Learning</a>, 2017</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

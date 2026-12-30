@@ -4,9 +4,9 @@
 //! polar factor of G, then updates param -= lr * that factor (direction-only update).
 //! Set `RUST_LOG=mathlib=debug` to see iteration logs.
 
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::structure::Storage;
-use tracing::debug;
 
 /// One Muon step: param -= lr * (Newton–Schulz polar factor of grad).
 /// Uses `ns_iters` Newton–Schulz iterations. `param` and `grad` must have the same dimensions (m x n).

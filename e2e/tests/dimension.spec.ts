@@ -147,6 +147,8 @@ test('an old address leads to the page that took its place', async ({ page }) =>
   await page.goto('/');
   for (const [old, now] of [
     ['/learn/bvh/', '/demos/bvh/'],
+    ['/demos/text-tools/', '/demos/edit-distance/'],
+    ['/learn/text-tools/', '/demos/edit-distance/'],
     ['/learn/rods', '/demos/rods/'],
     ['/learn/ik/#fabrik', '/demos/ik/#fabrik'],
     ['/learn/ik/index.html?x=1#ccd', '/demos/ik/index.html?x=1#ccd'],

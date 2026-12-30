@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cellular automata: Game of Life</title>
+  <meta name="description" content="Conway's Game of Life explained with the number of neighbors in every cell: which cells are born, which survive and which die, then gliders and a glider gun.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Cellular automata: Game of Life</h1>
+  <p class="subtitle">How can three small rules make something that walks? <a href="../../index.html#granular">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The rule</div>
+    <h2><span class="badge">1</span> Count to eight, then decide</h2>
+    <p>Every cell of the grid is alive or dead, and it has eight neighbors. The number in each cell is how many of them are alive. This number alone decides what happens next: a dead cell with exactly 3 living neighbors is <b>born</b>. A living cell with 2 or 3 <b>stays</b> alive. All other living cells <b>die</b>, because they are too lonely or too crowded.</p>
+    <p>Click cells to change them, and look at the marks before you go on: they already show the next generation.</p>
+    <div class="demo" data-demo="game-of-life-rule"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">A larger world</div>
+    <h2><span class="badge">2</span> Gliders, guns and chaos</h2>
+    <p>Nobody has put a glider into the rule, and still it walks: after 4 generations, the same shape is there again, one cell further down and to the right. The <b>glider gun</b> makes a new one every 30 generations. The <b>R-pentomino</b> has only five cells, but it takes many hundred generations until it calms down.</p>
+    <p>New cells are warm, and old ones are cool blue. Draw into the picture while it runs. Then try another rule: only one digit is different, and the world behaves in a completely different way.</p>
+    <div class="demo" data-demo="game-of-life"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two grids, one to read and one to write</h2>
+    <pre>for each cell:
+  n = living cells among its 8 neighbors in <b>now</b>
+  <b>next</b>[cell] = n is 3, or (<b>now</b>[cell] is alive and n is 2)
+swap <b>now</b> and <b>next</b></pre>
+    <p>All cells change at the same moment. If the program wrote the new cells into the same grid, a cell would count neighbors that are already one generation ahead, and the result would depend on the order. So it reads from one grid and writes to a second one. The <a href="../falling-sand/">falling sand</a> does it the other way: there, a grain moves in place, because it must not be in two cells at once.</p>
+    <p>A short name says which numbers count: <b>B3/S23</b> means born with 3, survives with 2 or 3. <b>HighLife</b> is B36/S23, and it has a small pattern that makes copies of itself. In <b>Seeds</b>, B2/S, no cell survives, and most patterns explode.</p>
+    <p>With “Wrap edges”, the left edge continues at the right one and the top at the bottom, so a glider that leaves comes back on the other side.</p>
+    <p>You cannot shortcut this in general. The Game of Life can do any calculation that a computer can do. So there is no formula that tells for every pattern whether it will ever stop. You have to let it run.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::cellular</code> with <code>GameOfLife</code> (<code>neighbors</code>, <code>step</code>, <code>stamp</code>) and <code>LifeRule</code>. A living cell stores its age, which only the colors use.</p>
+    <ul class="sources">
+      <li>M. Gardner, <a href="https://doi.org/10.1038/scientificamerican1070-120">Mathematical Games: The fantastic combinations of John Conway's new solitaire game “life”</a>, Scientific American, 1970</li>
+      <li><a href="https://conwaylife.com/wiki/">LifeWiki</a>, a large collection of patterns and rules</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

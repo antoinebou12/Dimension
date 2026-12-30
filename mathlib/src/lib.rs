@@ -6,17 +6,13 @@
 //!
 //! # Logging
 //!
-//! The library emits events via [`tracing`] (`debug!`, `info!`, `warn!`, etc.). The library
-//! **does not** initialize a global subscriber. Applications should set up a subscriber, for
-//! example:
+//! The library prints nothing by itself. A program that wants to follow along sets a listener:
 //!
-//! ```ignore
-//! tracing_subscriber::fmt()
-//!     .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-//!     .init();
+//! ```
+//! mathlib::events::listen(|event| eprintln!("{event}"));
 //! ```
 //!
-//! Then set `RUST_LOG` (e.g. `RUST_LOG=info,mathlib=debug`) to control verbosity.
+//! See [`events`] for the levels.
 
 #![deny(rust_2018_idioms)]
 #![deny(clippy::correctness)]
@@ -47,6 +43,7 @@
 #![allow(missing_docs)]
 
 pub mod cpu;
+pub mod events;
 pub mod executor;
 pub mod lane;
 pub mod structure;
@@ -116,7 +113,7 @@ pub mod math;
 pub mod noise;
 #[allow(deprecated)] // Still offered here for old code.
 pub use math::math3d_raw;
-pub use math::{cg, curve, dual_quaternion, easing, math3d, quantize, quaternion, trig};
+pub use math::{cg, curve, dual_quaternion, easing, frustum, math3d, quantize, quaternion, trig};
 pub mod argmin;
 pub mod decomposition;
 pub mod differentiation;

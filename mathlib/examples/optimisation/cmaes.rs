@@ -1,16 +1,21 @@
 //! Example: minimize the sphere function with CMA-ES.
 //! Run with: `cargo run -p mathlib -F genetic --example cmaes`
-//! With logging: `RUST_LOG=info,mathlib=debug cargo run -p mathlib -F genetic --example cmaes`
+//! With all messages of the library: `cargo run -p mathlib -F genetic --example cmaes -- debug`
 
+use mathlib::events::{self, Level};
 use mathlib::{CmaEsBuilder, CmaEsResult};
-use tracing_subscriber::{EnvFilter, fmt};
 
 fn sphere(x: &[f64]) -> f64 {
     x.iter().map(|&v| v * v).sum()
 }
 
 fn main() {
-    fmt().with_env_filter(EnvFilter::from_default_env()).init();
+    let details = std::env::args().any(|word| word == "debug");
+    events::listen(move |event| {
+        if details || event.level >= Level::Info {
+            eprintln!("{event}");
+        }
+    });
 
     let dim = 6;
     let mean = vec![1.0; dim];

@@ -12,7 +12,7 @@ fn main() {
     println!("=== Mathlib Parallel Feature Demo ===\n");
 
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
-    println!("✓ Parallel feature ENABLED (using par-iter with chili backend)");
+    println!("✓ Parallel feature ENABLED");
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
     println!("✗ Parallel feature DISABLED (using sequential backend)");
 

@@ -37,7 +37,7 @@ impl Frustum {
     pub fn intersects_aabb(&self, aabb: &Aabb) -> bool {
         #[cfg(feature = "simd")]
         {
-            use wide::{f32x4, CmpGt};
+            use mathlib::cpu::x4::f32x4;
             let min_vec = f32x4::from([aabb.min[0], aabb.min[1], aabb.min[2], 1.0]);
             let max_vec = f32x4::from([aabb.max[0], aabb.max[1], aabb.max[2], 1.0]);
             for plane in &self.planes {

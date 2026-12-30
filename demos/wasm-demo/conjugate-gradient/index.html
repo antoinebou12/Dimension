@@ -19,10 +19,10 @@
   <section class="section graph-section">
     <div class="section-title">Try it</div>
     <h2><span class="badge">1</span> Two steps in place of a zigzag</h2>
-    <p>The curves are lines of equal height in a bowl, seen from above. Both walks always go to the lowest point on their line. The orange one starts each time straight downhill, as in <a href="../gradient-descent/">gradient descent</a>. In a stretched bowl, that is not the direction of the bottom, so it runs from side to side.</p>
+    <p>The curves are lines of equal height in a bowl. Press “2D” to see it from above, like a map. Both walks always go to the lowest point on their line. The orange one starts each time straight downhill, as in <a href="../gradient-descent/">gradient descent</a>. In a stretched bowl, that is not the direction of the bottom, so it runs from side to side.</p>
     <p><dfn>Conjugate gradient</dfn> also looks straight downhill, but it adds a part of its last direction. With the right part, the new step does not spoil what the last one has won. In a plane, two steps are enough, for any bowl and any start.</p>
     <div class="demo" data-demo="conjugate-gradient"></div>
-    <p>Turn on the last switch to see why. If you stretch the picture until the bowl is round, the two directions are at a right angle. In a round bowl, that is all you need: first go as far as you can in one direction, then in the other one. In the real picture, such directions are called <dfn>conjugate</dfn>.</p>
+    <p>Turn on the last switch in 2D to see why. If you stretch the picture until the bowl is round, the two directions are at a right angle. In a round bowl, that is all you need: first go as far as you can in one direction, then in the other one. In the real picture, such directions are called <dfn>conjugate</dfn>.</p>
   </section>
 
   <section class="section graph-section">
@@ -35,9 +35,10 @@
   </section>
 
   <section id="residual" class="section graph-section">
-    <div class="section-title">Indefinite systems</div>
-    <h2><span class="badge">3</span> Conjugate Residual (CR) vs CG, Jacobi PCG and SD</h2>
-    <p>Classic Conjugate Gradient requires a symmetric <em>positive-definite</em> matrix. Saddle-point KKT systems in constrained physics have negative eigenvalues, so CG hits negative curvature and aborts. <strong>Conjugate Residual (CR)</strong> minimizes the Euclidean residual <code>||b - A x||_2</code> monotonically and solves symmetric indefinite systems cleanly. Click <strong>Export JSON</strong> to download the exact residual traces.</p>
+    <div class="section-title">Where it fails</div>
+    <h2><span class="badge">3</span> A pass has no bottom</h2>
+    <p>Conjugate gradient needs a bowl. But some equations describe a pass, where the ground goes up in some directions and down in others. This happens in physics when a rod has to keep its length, or when a body must not sink into the floor. There is still one flat point, and it is the solution. But the method looks for the lowest point on each line, and on a line that goes down forever there is none.</p>
+    <p><strong>Conjugate residual</strong> asks something else: how wrong are the equations at this place? That can never be less than zero, so there is always a best point on each line. For this, it needs a little more memory.</p>
     <div class="demo" data-demo="conjugate-residual"></div>
   </section>
 
@@ -67,7 +68,7 @@
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::optimization::conjugate_gradient</code> with <code>ConjugateGradient</code> (<code>new</code>, <code>scaled</code>, <code>step</code>), <code>solve</code>, <code>steepest_step</code>, <code>leftover</code> for the polynomial and <code>promise</code> for the gray line. The version for the hot plate is in <code>algorithms::fields::diffusion</code>.</p>
+    <p><code>algorithms::optimization::conjugate_gradient</code> with <code>ConjugateGradient</code> (<code>new</code>, <code>scaled</code>, <code>step</code>), <code>solve</code>, <code>steepest_step</code>, <code>leftover</code> for the polynomial and <code>promise</code> for the gray line. <code>ConjugateResidual</code> is the method for a pass. It can still stop too early on a pass, if <var>r</var>·<var>Ar</var> is zero by chance. A method called MINRES avoids that. The version for the hot plate is in <code>algorithms::fields::diffusion</code>.</p>
     <ul class="sources">
       <li>J. R. Shewchuk, <a href="https://www.cs.cmu.edu/~quake-papers/painless-conjugate-gradient.pdf">An Introduction to the Conjugate Gradient Method Without the Agonizing Pain</a>, 1994, the best place to read on</li>
       <li>M. R. Hestenes and E. Stiefel, <a href="https://doi.org/10.6028/jres.049.044">Methods of conjugate gradients for solving linear systems</a>, 1952</li>

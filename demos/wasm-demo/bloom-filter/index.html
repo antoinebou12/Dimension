@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Bloom filter</title>
+  <meta name="description" content="A set that answers maybe or surely not and needs only a few bits per word: see which bits each word sets, and why a false alarm happens.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Bloom filter</h1>
+  <p class="subtitle">How can a program remember a million words without storing one of them? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The bits</div>
+    <h2><span class="badge">1</span> “Maybe” or “surely not”</h2>
+    <p>A <dfn>Bloom filter</dfn> does not store the words at all, only bits. For each word, a few <a href="../hash-table/">hashes</a> choose bits and set them to 1. To check a word, look at its bits. If one of them is 0, the word is surely not in the set. If all are 1, the word is maybe in the set.</p>
+    <p>Type “kiwi” to see a word that is not there, and “celery” for a false alarm. Then make the filter smaller, or add words, and watch the blue bits fill up: a filter that is almost full says “maybe” to everything.</p>
+    <div class="demo" data-demo="bloom-filter"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Add, ask, and nothing else</h2>
+    <pre>add(word):
+  for i = 1 … k
+    bits[ hash<sub>i</sub>(word) mod m ] = 1
+
+ask(word):
+  for i = 1 … k
+    if bits[ hash<sub>i</sub>(word) mod m ] = 0: return “surely not”
+  return “maybe”</pre>
+    <p>Here m is the number of bits in the filter, and k the number of bits for each word. A bit goes from 0 to 1 and never back. So a word that was added finds all its bits at 1, forever. The filter can never miss a word. The other mistake is possible: several words together can set all the bits of a word that nobody has added.</p>
+    <p>For the same reason, you cannot remove a word. Its bits may also belong to other words, and the filter would forget those too.</p>
+    <p>The program does not compute k different hashes. It computes two, starts at the first one and takes steps of the second one. That works just as well.</p>
+
+    <h3>How many false alarms?</h3>
+    <p>After n words, k · n times a random bit was set to 1. A certain bit is still 0 with a chance of about e<sup>−kn/m</sup>. A false alarm needs k bits that are all 1:</p>
+    <div class="formulas">
+      <div class="formula">false alarms ≈ (1 − e<sup>−kn/m</sup>)<sup>k</sup> &emsp; best k ≈ 0.7 · m/n</div>
+    </div>
+    <p>With few bits per word, there are not enough checks. With too many, the filter fills up. The best k is in between, and then half of all bits are 1. With 10 bits per word and k = 7, less than 1 % of the wrong words cause a false alarm, no matter how long the words are. A small filter like the one above can differ from the formula, because a few bits more or less matter there.</p>
+
+    <h3>What it is good for</h3>
+    <p>A database keeps a small filter like this in memory for each file on the disk, and reads the file only if the answer is “maybe”. A false alarm costs one useless read, but never a wrong result. If you need the words themselves, or want to remove some, take a <a href="../hash-table/">hash table</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::bloom_filter::BloomFilter</code> with <code>insert</code>, <code>contains</code>, <code>false_alarms</code> and <code>for_items</code>, which finds the size for a number of words and a rate of false alarms. The hashes come from <code>algorithms::structures::hashing</code>.</p>
+    <ul class="sources">
+      <li>Bloom, <a href="https://doi.org/10.1145/362686.362692">Space/time trade-offs in hash coding with allowable errors</a>, 1970</li>
+      <li>Kirsch and Mitzenmacher, <a href="https://doi.org/10.1002/rsa.20208">Less hashing, same performance: building a better Bloom filter</a>, 2008, why two hashes are enough</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

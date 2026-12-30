@@ -63,9 +63,9 @@ const SCENES = {
     text: "Without gravity, only the glass can change the momentum of everything together. While jelly, snow and the steel ball hit each other, the number stays the same. Then the first one touches a wall.",
     gravity: 0,
     build(lab) {
-      lump(lab, JELLY, [0.33, 0.33, D / 2], 0.13, [0.6, 0, 0]);
-      lump(lab, SNOW, [0.86, 0.42, D / 2], 0.12, [-0.7, 0, 0]);
-      lab.setSpheres(new Float32Array([0.62, 0.35, D / 2, 0.06, 0, 0, 0, HARD.steel[0] * (4 / 3) * Math.PI * 0.06 ** 3]));
+      lump(lab, JELLY, [0.33, 0.27, D / 2], 0.13, [0.6, 0, 0]);
+      lump(lab, SNOW, [0.86, 0.36, D / 2], 0.12, [-0.7, 0, 0]);
+      lab.setSpheres(new Float32Array([0.62, 0.29, D / 2, 0.06, 0, 0, 0, HARD.steel[0] * (4 / 3) * Math.PI * 0.06 ** 3]));
     },
   },
 };

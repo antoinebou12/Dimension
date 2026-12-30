@@ -87,3 +87,27 @@ fn broken_documents_are_errors() {
         assert!(parse::xml::parse(data.as_bytes()).is_err(), "{data}");
     }
 }
+
+#[test]
+fn markup_around_the_root_is_skipped() {
+    let data =
+        "\u{feff}<!DOCTYPE a [<!ENTITY b \"]>\"> <!-- ]> -->]>\n<a b='\u{fc} >' >\u{4e16}</a >";
+    let a = element("a", &[("b", "\u{fc} >")], vec![text("\u{4e16}")]);
+    assert_eq!(parse::xml::parse(data.as_bytes()).unwrap(), a);
+}
+
+#[test]
+fn wrong_tags_are_errors() {
+    let too_deep = "<a>".repeat(100_000);
+    for data in [
+        "<a b/>",
+        "<a b=1/>",
+        "<a b='1' b='2'/>",
+        "<a>&amp</a>",
+        "<a><!-- x</a>",
+        "</a>",
+        &too_deep,
+    ] {
+        assert!(parse::xml::parse(data.as_bytes()).is_err());
+    }
+}

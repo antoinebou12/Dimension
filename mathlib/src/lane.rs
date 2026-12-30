@@ -1,7 +1,7 @@
 //! Mathematical traits for SIMD and `AoSoA` (Array of Struct of Arrays).
 //!
 //! Abstracts over scalar vs SIMD lane types so algorithms can be written once
-//! and run with f64/f32 or `wide::f64x4`/`f32x4` (when `simd` feature is enabled).
+//! and run with f64/f32 or `f64x4`/`f32x4` (when `simd` feature is enabled).
 
 /// Number of scalar elements in one lane (1 for scalar, 4 for f64x4).
 pub trait LaneCount {
@@ -59,12 +59,12 @@ impl SimdLane for f32 {
     }
 }
 
-// --- SIMD impls (wide) when feature "simd" ---
+// --- SIMD impls when feature "simd" ---
 
 #[cfg(feature = "simd")]
 mod wide_impls {
     use super::{LaneCount, LaneScalar, SimdLane};
-    use wide::{f32x4, f64x4};
+    use crate::cpu::x4::{f32x4, f64x4};
 
     impl LaneCount for f64x4 {
         const LANES: usize = 4;

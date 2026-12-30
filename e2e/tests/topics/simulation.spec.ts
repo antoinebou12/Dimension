@@ -60,7 +60,8 @@ demos({
   'wet-cloth-wick': 'wet-cloth',
   'wet-cloth-fall': 'wet-cloth',
   'falling-sand': 'falling-sand',
-  'game-of-life': 'falling-sand',
+  'game-of-life': 'game-of-life',
+  'game-of-life-rule': 'game-of-life',
 });
 
 const value = async (cell: Locator) => number(((await cell.textContent()) ?? '').replaceAll(',', ''));
@@ -713,8 +714,26 @@ test('falling-sand: presets populate sand, water, fire, and steam', async ({ pag
   await expect.poll(() => value(read('sand'))).toBeGreaterThan(100);
 });
 
+test('game-of-life-rule: the marks tell the next generation', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'game-of-life', 'game-of-life-rule');
+  // A blinker: both ends die, and two cells are born above and below the middle.
+  await expect(read('born')).toHaveText('2');
+  await expect(read('dies')).toHaveText('2');
+  await demo.getByRole('button', { name: 'Next generation' }).click();
+  await expect(read('alive')).toHaveText('3');
+  await demo.getByRole('button', { name: 'Block' }).click();
+  await expect(read('born')).toHaveText('0');
+  await expect(read('dies')).toHaveText('0');
+  // One more cell next to the block changes it.
+  const canvas = demo.locator('canvas');
+  await canvas.focus();
+  for (const key of ['ArrowRight', 'ArrowUp', 'Enter']) await canvas.press(key);
+  await expect(read('alive')).toHaveText('5');
+  await expect(demo.locator('.caption')).toContainText('This living cell');
+});
+
 test('game-of-life: glider gun advances generations and supports stepping', async ({ page }) => {
-  const { demo, read } = await openDemo(page, 'falling-sand', 'game-of-life');
+  const { demo, read } = await openDemo(page, 'game-of-life', 'game-of-life');
   await demo.getByRole('button', { name: 'Pause' }).click();
   const genBefore = await value(read('generation'));
   await demo.getByRole('button', { name: 'Step' }).click();

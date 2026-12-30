@@ -9,22 +9,30 @@
 //! They are called metaheuristics: [`annealing`], [`ant_colony`], [`genetic`], [`tabu`],
 //! [`swarm`] and [`differential_evolution`]. [`guessing`] and [`terrain`] are there to measure them.
 
+pub mod adam;
 pub mod annealing;
 pub mod ant_colony;
 pub mod arbitrage;
 pub mod conjugate_gradient;
+pub mod corner_walk;
 pub mod descent;
 pub mod differential_evolution;
+pub mod game_tree;
 pub mod games;
 pub mod genetic;
 pub mod guessing;
+pub mod interior_point;
 pub mod kelly;
 pub mod landscape;
 pub mod minimax;
+pub mod nelder_mead;
 pub mod newton;
 pub mod pgs;
 pub mod proximal;
+pub mod quasi_newton;
+pub mod sudoku;
 pub mod swarm;
 pub mod tabu;
 pub mod terrain;
 pub mod trajectory;
+pub mod trust_region;

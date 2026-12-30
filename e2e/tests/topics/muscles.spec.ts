@@ -71,14 +71,18 @@ test('muscle-tendon: a heavier weight needs more pull, and the bellies keep thei
   await expect.poll(() => value('biceps'), { timeout: 30_000 }).toBeGreaterThan(2.5 * pull);
   // 8 kg are 78 N. The biceps pulls much harder, because its lever is so short.
   expect(await value('biceps')).toBeGreaterThan(500);
+  // A short muscle is weak, so the arm only gets this far with less weight.
+  await set(demo.getByLabel('Weight in the hand'), '3');
   await set(demo.getByLabel('Bend the elbow'), '130');
   await expect.poll(() => value('thick'), { timeout: 30_000 }).toBeGreaterThan(thick);
   expect(await value('volume')).toBeGreaterThan(98);
   // Both at once: the biceps now also works against the triceps.
+  await expect(read('angle')).toHaveText('130°', { timeout: 30_000 });
+  await expect(demo.locator('.caption')).toContainText('holds still', { timeout: 30_000 });
   const alone = await value('biceps');
   await set(demo.getByLabel('Both muscles pull'), '40');
   await expect.poll(() => value('triceps'), { timeout: 30_000 }).toBeGreaterThan(200);
-  expect(await value('biceps')).toBeGreaterThan(alone);
+  await expect.poll(() => value('biceps'), { timeout: 30_000 }).toBeGreaterThan(alone);
 });
 
 test('muscle-tendon-balance: halving finds the length at which both forces are equal', async ({ page }) => {
