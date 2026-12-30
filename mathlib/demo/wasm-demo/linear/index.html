@@ -240,6 +240,11 @@
     <p>Most large matrices are nearly empty. In a model of heat, of a bridge or of a road network, each point only knows its neighbors, and all other numbers of its row are zero. A <dfn>sparse matrix</dfn> only stores the numbers that are not zero. That saves memory, and time, because nothing has to be multiplied by zero.</p>
     <div class="math-box"><math display="block"><msub><mi>y</mi><mrow><mi>i</mi></mrow></msub><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><msub><mtext>start</mtext><mrow><mi>i</mi></mrow></msub></mrow><mrow><msub><mtext>start</mtext><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><mn>1</mn></mrow></munderover><msub><mtext>value</mtext><mrow><mi>k</mi></mrow></msub><mo>·</mo><msub><mi>x</mi><msub><mtext>column</mtext><mi>k</mi></msub></msub></math></div>
     <p class="lab-note quiet">Matrix times vector in the CSR format: row <var>i</var> only visits its own entries.</p>
+    <h3>A small example</h3>
+    <div class="plot-wrap">
+      <canvas id="canvas-sparse-csr" width="560" height="260" role="img" aria-label="A matrix with 3 rows and its CSR arrays: row_ptr 0 2 3 4, col_ind 0 2 1 0, values 1 2 3 4"></canvas>
+      <div class="plot-caption">Row <var>r</var> has the entries from <code>row_ptr[r]</code> up to <code>row_ptr[r + 1]</code>.</div>
+    </div>
     <div id="sparse-lab" class="lab"></div>
     <h3>In the code</h3>
     <p><code>SparseMatrixCRS::from_triplets</code> (another name for CSR), <code>SparseMatrixCCS</code> (CSC) and <code>structure::sparse::mul_triplets</code> (COO) multiply with <code>*</code> or <code>mul_vector</code>. The matrix of the plate comes from <code>structure::patterns::plate</code>, and <a href="../optimization/">conjugate gradients</a> (<code>solve_cg_sparse</code>) find the temperatures.</p>

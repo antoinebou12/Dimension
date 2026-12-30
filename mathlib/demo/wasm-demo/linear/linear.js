@@ -4,7 +4,7 @@
 import {
   initLib, byId, showError, needHttp, needBuild,
   bindExampleSelector, scaleToCanvas, renderMatrixHTML, renderMatrixHTMLWithColors, drawVectorBarsGeneric,
-  getCanvasThemeColors,
+  getCanvasThemeColors, drawSparseCSRDiagram,
 } from "../shared.js";
 
 if (window.location.protocol === "file:") {
@@ -758,6 +758,12 @@ if (window.location.protocol === "file:") {
     } else {
       byId("out-qr").innerHTML = "<span class=\"error\">WasmQr not available (rebuild with wasm)</span>";
     }
+
+    // A small sparse matrix with its CSR arrays
+    const SPARSE_TRIPLETS = [[0, 0, 1], [0, 2, 2], [1, 1, 3], [2, 0, 4]];
+    const drawSmall = () => drawSparseCSRDiagram("canvas-sparse-csr", 560, 260, 3, 3, SPARSE_TRIPLETS);
+    drawSmall();
+    new MutationObserver(drawSmall).observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
   } catch (e) {
     const msg = (e.message || "").toLowerCase();
