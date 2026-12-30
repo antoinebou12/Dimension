@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Entities and components</title>
+  <meta name="description" content="How an entity component system stores a scene in tables: move rows between tables, run a system over two columns, count the lines of memory, and read the file format of Dimension Studio.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Entities and components</h1>
+  <p class="subtitle">How do you store a scene, so that a computer goes through it fast? <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Tables</div>
+    <h2><span class="badge">1</span> A scene in tables</h2>
+    <p>In an <dfn>entity component system</dfn> (ECS), a thing in the scene is only a number, its <dfn>entity</dfn>. All that it has is in <dfn>components</dfn>: a name, a place, a velocity, a light. The entities with the same set of components share one table. Such a set is called an <dfn>archetype</dfn>. An entity is a row, and each component is a column.</p>
+    <p>Click an entity. Then take a component away or add one: the row moves to the table that fits. A table has no gaps, so the last row fills the free place.</p>
+    <p>A <dfn>system</dfn> is a loop over some columns. The one below moves things. It says which components it needs, finds the tables that have them, and leaves the other tables and columns alone.</p>
+    <div class="demo" data-demo="ecs"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Memory</div>
+    <h2><span class="badge">2</span> Why columns are fast</h2>
+    <p>A processor never loads a single number, but always a line of 64 bytes. The page about the <a href="../cache/">memory cache</a> shows why. With one object per entity, a line has the mesh, the material and everything else, and the system throws most of it away. With columns, it needs every number that it loads.</p>
+    <p>The pictures count the lines in a simple model of a cache. The chart is a real measurement of both versions in your browser. For a few entities, the difference is small, because everything fits into the cache anyway.</p>
+    <div class="demo" data-demo="ecs-memory"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">File</div>
+    <h2><span class="badge">3</span> The same tables as a file</h2>
+    <p>The format <code>dimension.ecs/v1</code> is JSON. First, it says which components there are and which fields they have. Then comes one entry for each table: its components, its entities, and one list for each field. Vectors are flat, so three numbers in <code>translation</code> belong to one row.</p>
+    <p>Point at the tables or at the text to see what belongs together. In <a href="../../editor/">Dimension Studio</a>, choose “Export” and “ECS tables” to save your own scene, and open it here.</p>
+    <div class="demo" data-demo="ecs-file"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> A system in three lines</h2>
+    <pre>for table in tables with Transform and Velocity:
+  for row in table:
+    translation[row] += time * velocity[row]</pre>
+    <p>The question “does this entity have a velocity?” comes once per table and not once per entity. There is no search and no jump, only two lists next to each other. New components do not make this loop slower, because they are in other columns.</p>
+    <p>The price: to add or remove a component, the whole row has to move. So a component is a bad place for something that changes in every step, such as “is touching the ground”. A field with true or false is better for that.</p>
+    <p>An entity can die, and its number is used again. That is why a handle also has a <dfn>generation</dfn>, which grows each time. An old handle then finds nothing, instead of a stranger.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>exchange::ecs</code> with <code>World</code>, <code>Table</code> and the components of a scene. <code>World::from_stage</code> makes the tables of a scene, <code>to_json</code> and <code>from_json</code> write and read the file, and <code>query</code> finds the tables for a system. <code>docs/ecs-format.md</code> describes the format with all types.</p>
+    <ul class="sources">
+      <li>Bilas, <a href="https://www.gamedevs.org/uploads/data-driven-game-object-system.pdf">A data-driven game object system</a>, 2002, one of the first games with components</li>
+      <li>Fabian, <a href="https://www.dataorienteddesign.com/dodbook/">Data-oriented design</a>, 2018</li>
+      <li>Drepper, <a href="https://people.freebsd.org/~lstewart/articles/cpumemory.pdf">What every programmer should know about memory</a>, 2007</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

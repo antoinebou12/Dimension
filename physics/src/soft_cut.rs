@@ -151,6 +151,15 @@ pub struct TetPiece {
     pub wounds: Vec<Wound>,
 }
 
+/// What [`PhysicsWorld::cut_soft_body_traced`] made.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SoftCut {
+    /// Indices of all pieces, the largest first.
+    pub pieces: Vec<usize>,
+    /// Where the vertices of each piece come from. Empty if the blade opened nothing.
+    pub vertices: Vec<Vec<CutVertex>>,
+}
+
 /// A new tetrahedron, before it knows its piece.
 #[derive(Clone, Copy)]
 struct Cell {
@@ -545,13 +554,14 @@ impl PhysicsWorld {
         offset: f32,
     ) -> Result<Vec<usize>, SoftCutError> {
         let blade = Blade::new(normal, offset);
-        self.replace_by_pieces(index, &blade, |mesh, places, blade, least_edge| {
+        let cut = self.replace_by_pieces(index, &blade, |mesh, places, blade, least_edge| {
             let mut pieces = mesh.split_by_plane(places, blade.normal, blade.offset, least_edge);
             if pieces.len() < 2 {
                 pieces.clear();
             }
             pieces
-        })
+        })?;
+        Ok(cut.pieces)
     }
 
     /// Cuts a soft body along a [`Blade`], which may end inside of it.
@@ -583,6 +593,20 @@ impl PhysicsWorld {
         index: usize,
         blade: &Blade,
     ) -> Result<Vec<usize>, SoftCutError> {
+        Ok(self.cut_soft_body_traced(index, blade)?.pieces)
+    }
+
+    /// Like [`cut_soft_body_with`](Self::cut_soft_body_with), and also tells where the vertices of
+    /// the pieces come from, so that colors or rest positions can follow.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`cut_soft_body_with`](Self::cut_soft_body_with).
+    pub fn cut_soft_body_traced(
+        &mut self,
+        index: usize,
+        blade: &Blade,
+    ) -> Result<SoftCut, SoftCutError> {
         self.replace_by_pieces(index, blade, |mesh, places, blade, least_edge| {
             mesh.split_by_blade(places, blade, least_edge)
         })
@@ -594,7 +618,7 @@ impl PhysicsWorld {
         index: usize,
         blade: &Blade,
         split: impl Fn(&TetMesh, &[V3], &Blade, f32) -> Vec<TetPiece>,
-    ) -> Result<Vec<usize>, SoftCutError> {
+    ) -> Result<SoftCut, SoftCutError> {
         let state = &mut self.state;
         let body = state
             .soft_bodies
@@ -618,8 +642,12 @@ impl PhysicsWorld {
         let radius = old.iter().fold(0.0, |r: f32, p| r.max(p.radius));
         let pieces = split(&body.mesh, &positions, &blade, LEAST_EDGE * radius);
         if pieces.is_empty() {
-            return Ok(vec![index]);
+            return Ok(SoftCut {
+                pieces: vec![index],
+                vertices: Vec::new(),
+            });
         }
+        let vertices = pieces.iter().map(|p| p.vertices.clone()).collect();
         let mut constraints = self.integrator.particle_constraints.iter();
         if constraints.any(|c| (0..c.num_particles()).any(|k| c.particle_index(k) >= first)) {
             return Err(SoftCutError::Constrained);
@@ -687,7 +715,10 @@ impl PhysicsWorld {
         state.soft_bodies.extend(bodies);
         let mut all = vec![index];
         all.extend(next..state.soft_bodies.len());
-        Ok(all)
+        Ok(SoftCut {
+            pieces: all,
+            vertices,
+        })
     }
 }
 

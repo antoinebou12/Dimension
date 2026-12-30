@@ -18,6 +18,8 @@ struct Scene {
     shadow: vec4f,
     // Size of a shadow texel in the world, at distance 1 for spots.
     shadow_texels: vec4f,
+    // Light of the strongest lamp in the sky divided by pi, and 1 if the first two tiles are its own.
+    key: vec4f,
     shadow_tiles: array<vec4f, 4>,
     // Direction to the sun and 1, or place of a spot and 2. 0 for unused tiles.
     shadow_sources: array<vec4f, 4>,
@@ -36,6 +38,7 @@ struct Scene {
 @group(0) @binding(8) var sky_sampler: sampler;
 @group(0) @binding(9) var occlusion: texture_2d<f32>;
 @group(0) @binding(10) var geometry: texture_2d<f32>;
+@group(0) @binding(11) var behind: texture_2d<f32>;
 
 const SHADING_MATTE: u32 = 1u;
 const SHADING_PHONG: u32 = 2u;
@@ -114,6 +117,14 @@ fn sky_light(normal: vec3f) -> vec3f {
     return max(sum, vec3f(0.0)) * scene.environment.x;
 }
 
+// The harmonics do not know what is in the way, so the light of the strongest lamp is taken out again
+// in its shadow.
+fn sky_light_in_shadow(normal: vec3f, lit: f32) -> vec3f {
+    let whole = sky_light(normal);
+    let facing = max(dot(normal, scene.shadow_sources[1].xyz), 0.0);
+    return max(whole - scene.key.rgb * (facing * (1.0 - lit) * scene.key.w), 0.2 * whole);
+}
+
 fn sky_reflection(direction: vec3f, roughness: f32) -> vec3f {
     let level = roughness * scene.environment.w;
     let color = textureSampleLevel(reflections, smooth_sampler, sky_direction(direction), level).rgb;
@@ -125,7 +136,7 @@ fn shadow_in_tile(tile: i32, world: vec3f, normal: vec3f, to_light: vec3f) -> f3
     if tile >= 2 {
         texel *= max((scene.shadow_matrices[tile] * vec4f(world, 1.0)).w, 0.0);
     }
-    let softness = scene.shadow.x;
+    let softness = scene.shadow.x * select(1.0, 1.6, tile < 2 && scene.key.w > 0.5);
     let cosine = dot(normal, to_light);
     let slope = sqrt(clamp(1.0 - cosine * cosine, 0.0, 1.0));
     let lifted = world
@@ -256,7 +267,7 @@ fn shade_microfacets(s: Surface, with_lights: bool) -> Lit {
     let again = missing * once * mean / (1.0 - missing * mean);
     let body = albedo * (1.0 - once - again);
 
-    let around = sky_light(s.normal);
+    let around = sky_light_in_shadow(s.normal, s.shadows.x);
     let mirror = reflect(-s.to_eye, s.normal);
     let horizon = clamp(1.0 + dot(mirror, s.smooth_normal), 0.0, 1.0);
     let gloss_open = specular_occlusion(s.open, n_v, s.roughness) * horizon * horizon;
@@ -311,7 +322,7 @@ fn shade_simply(s: Surface) -> Lit {
     let kind = shading();
     let n_v = clamp(dot(s.normal, s.to_eye), 0.0, 1.0);
     let body = s.base * select(1.0, 1.0 - 0.7 * s.metallic, kind == SHADING_PHONG);
-    var diffuse = body * sky_light(s.normal) * colored_occlusion(s.open, body);
+    var diffuse = body * sky_light_in_shadow(s.normal, s.shadows.x) * colored_occlusion(s.open, body);
     var specular = vec3f(0.0);
     if kind == SHADING_TOON {
         let around = (sky_light(vec3f(0.0, 1.0, 0.0)) + sky_light(vec3f(0.0, -1.0, 0.0))) * 0.5;

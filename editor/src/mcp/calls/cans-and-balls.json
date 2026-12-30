@@ -1,0 +1,29 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Balls and cans"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Three balls fly at a pyramid of ten empty cans on a table. The cans have flat ends, so they stand until a ball hits them."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "set", "path": "world.rolling", "value": 0.05},
+    {"type": "set", "path": "sky.preset", "value": "day"},
+    {"type": "set", "path": "sky.turn", "value": 180},
+    {"type": "set", "id": 1, "path": "material.texture", "value": "concrete"},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#d9d4cc"},
+    {"type": "set", "id": 1, "path": "uv.repeat", "value": 0.35},
+    {"type": "set", "id": 1, "path": "physics.friction", "value": 0.8},
+    {"type": "add", "kind": "table", "name": "Table", "at": [0, 0, 0], "set": {"shape.size": [2.5, 0.8, 1.0], "physics.motion": "static", "physics.friction": 0.8, "comment": "Static, so it does not move when a ball hits it."}},
+    {"type": "add", "kind": "cylinder", "name": "Can 1", "at": [-0.645, 0.8, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#e4572e", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 2", "at": [-0.215, 0.8, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#e4572e", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 3", "at": [0.215, 0.8, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#e4572e", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 4", "at": [0.645, 0.8, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#e4572e", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 5", "at": [-0.43, 1.35, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#f2a541", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 6", "at": [0.0, 1.35, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#f2a541", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 7", "at": [0.43, 1.35, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#f2a541", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 8", "at": [-0.215, 1.9, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#3aa99f", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 9", "at": [0.215, 1.9, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#3aa99f", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "cylinder", "name": "Can 10", "at": [0.0, 2.45, 0], "set": {"shape.radius": 0.2, "shape.height": 0.55, "physics.mass": 0.25, "physics.friction": 0.7, "physics.bounce": 0.1, "material.color": "#4f7cd8", "material.metal": 0.6, "material.coat": 0.6, "material.roughness": 0.3}},
+    {"type": "add", "kind": "sphere", "name": "Ball 1", "set": {"transform.position": [-0.2, 1.1, 4], "shape.radius": 0.15, "physics.mass": 0.6, "physics.bounce": 0.4, "physics.velocity": [0, 2, -11], "material.color": "#7d5ba6", "material.coat": 0.8, "material.roughness": 0.35}},
+    {"type": "add", "kind": "sphere", "name": "Ball 2", "set": {"transform.position": [1.6, 1.1, 8], "shape.radius": 0.15, "physics.mass": 0.6, "physics.bounce": 0.4, "physics.velocity": [-1.4, 3.6, -11], "material.color": "#2f9e6e", "material.coat": 0.8, "material.roughness": 0.35}},
+    {"type": "add", "kind": "sphere", "name": "Ball 3", "set": {"transform.position": [-2.6, 1.1, 12], "shape.radius": 0.15, "physics.mass": 0.6, "physics.bounce": 0.4, "physics.velocity": [2.6, 5.2, -12], "material.color": "#d6478b", "material.coat": 0.8, "material.roughness": 0.35}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [3.1, 2.2, 4.9], "camera.target": [0.1, 1.5, 0], "camera.fov": 45, "camera.active": true}}
+  ]}}
+]

@@ -1,0 +1,18 @@
+[package]
+name = "exchange"
+version = "0.1.0"
+edition = "2024"
+authors = ["Dimension"]
+description = "Writes scenes with their motion as glTF, USD, OBJ, STL and PNG, and as a table of entities (ECS)"
+license = "MIT"
+repository = "https://github.com/antoinebou12/Dimension"
+readme = "README.md"
+rust-version = "1.93"
+publish = false
+
+[dependencies]
+algorithms = { path = "../algorithms" }
+parse = { path = "../parse", features = ["json"] }
+
+[dev-dependencies]
+parse = { path = "../parse", features = ["archive", "gltf", "image", "obj"] }

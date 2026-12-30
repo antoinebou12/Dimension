@@ -1,0 +1,202 @@
+# Dimension Studio
+
+A 2D and 3D editor for simulations that runs in the browser. Physics, geometry, rendering, textures and file formats are Rust. The page around it is plain HTML, CSS and JavaScript without a framework, and it only draws what Rust describes.
+
+## Parts
+
+| Part | Role |
+|---|---|
+| `editor/` | Documents, commands, undo, timeline, the inspector as data, WASM bindings. |
+| `editor/src/solid/` | The 3D space: bodies, soft bodies, fluids, lights, decals, cuts. |
+| `editor/src/flat/` | The 2D space, with documents, tools and a solver of its own. |
+| `editor/src/studio.rs` | `Studio`: a desk per space, the screen and the path tracer. `wasm.rs` wraps it for the page. |
+| `editor/src/desk.rs`, `timeline.rs` | Undo, selection, tools and clock around a space, and the recording. The same for 2D and 3D. |
+| `editor/src/viewport/` | Camera, picking, handles, cut line. Turns the pointer into commands. |
+| `editor/src/screen.rs`, `offline.rs`, `export.rs` | From a space to the graphics card, to the path tracer and into files. |
+| `render/src/studio/` | The renderer. The same WGSL runs on WebGPU and on WebGL2. |
+| `physics/src/flat/` | 2D rigid bodies with their own contacts and solver. |
+| `physics/src/inspect.rs` | Contacts, islands and boxes of the 3D world, for the debug view. |
+| `geometry/src/uv.rs`, `decal.rs` | UV unwrapping, and projection of decals. |
+| `algorithms/src/rendering/sky.rs` | HDR skies: presets, `.hdr` files, spherical harmonics, sampling. |
+| `algorithms/src/rendering/mesh_tracing.rs` | Path tracer for triangles, for offline pictures. |
+| `algorithms/src/mechanics/micro_wear.rs` | Wear at the peaks that really touch. |
+| `exchange/` | glTF, USD, OBJ, STL, PNG and the ECS format. Knows nothing of the editor. |
+| `editor/src/mcp/` | MCP server: an AI assistant builds scenes with the same commands. |
+| `editor/wasm-demo/` | The page. |
+
+## One command for everything
+
+Menus, keys, undo, tests and the MCP server all call `run` with one JSON object. It returns JSON, or fails with a message for people. Every command that changes the document can be undone, except where noted.
+
+| `type` | Fields | Effect |
+|---|---|---|
+| `new_scene` | `space?` | Empty scene with a floor, a sun and a sky. |
+| `load_preset` | `name`, `space?` | A scene from the catalog. Its space becomes active. Some names exist in both spaces: `space` chooses, or else the active one comes first. |
+| `load` | `json` | A scene file (`v2` or `v3`). |
+| `space` | `space: "3d" \| "2d"` | Changes the active space. Both keep their document. Not undone. |
+| `undo`, `redo` | | |
+| `select` | `ids`, `mode?: "replace" \| "add" \| "toggle"` | Not undone. |
+| `select_all` | | Not undone. |
+| `add` | `kind`, `at?`, `name?`, `set?: {path: value}` | Adds something from the catalog, resting on the point `at`, and selects it. `set` changes its properties in the same step. It still rests there with another size, and if one property is wrong, nothing is added. Returns `{ids}`. |
+| `batch` | `commands: [...]`, `label?` | Runs a list as one step of undo. If one fails, none of them stays, the message names its number, and a running simulation goes on. Returns the list of results. |
+| `duplicate`, `delete` | `ids?` | The selection, if `ids` is missing. |
+| `rename` | `id`, `name` | |
+| `reparent` | `id`, `parent: id \| null` | Fails if it would make a loop. |
+| `show`, `lock` | `id`, `value` | |
+| `set` | `path`, `value`, `id?` | Changes one property of an object, or of the scene if `id` is missing. Paths that start with `tool.` are options of the tools, without undo. Dragging one slider is one step of undo. |
+| `cut` | 3D: `origin`, `normal`, `into?`, `depth?`, `until?`, `kerf?`, `ids?`. 2D: `from`, `to`, `depth?`, `until?`, `ids?` | `depth` from 0 to 1 is the share of the body that the blade goes through, in the direction `into`. 1 is a complete cut. `until` is a point where the blade stops, in place of `depth`. `kerf` is the width of the blade. Returns `{complete, partial, soft, joints, springs, pieces, message}`. |
+| `joint` | `a`, `b`, `kind: "hinge" \| "motor" \| "fixed" \| "spring"`, `anchor?`, `axis?`, `limits?: [low, high]` | Connects two bodies. 3D also has `"ball"`, and 2D has `"distance"` and `"cord"`. Returns `{ids}`. |
+| `path` | `points: [[x, y, z], ...]`, `id?`, `closed?` | 3D: draws a curve, or adds points to the end of the path `id`. Objects follow it with their properties `follow.*`. Returns `{ids}`. |
+| `boolean` | `a`, `b`, `op: "union" \| "difference" \| "intersection"` | |
+| `fracture` | `id?`, `pieces`, `seed?` | Breaks a body into pieces. |
+| `unwrap` | `id?`, `method: "charts" \| "box" \| "planar" \| "cylinder" \| "sphere"` | New texture coordinates. |
+| `smooth`, `subdivide`, `decimate`, `remesh`, `tetrahedralize` | `id?`, `amount?` | Mesh tools. |
+| `texture` | `id?`, `recipe`, `slot?` | Makes a texture from noise and puts it on the material. |
+| `play`, `pause`, `reset` | | Not undone. |
+| `step` | `count?`, `budget_ms?` | At most 10 000 steps. Stops early when the time is used up. Returns `{steps, time, ms}` with the steps really done. Not undone. |
+| `timeline` | `enabled?`, `loop?`, `speed?`, `clear?` | Settings of the recording. Not undone. |
+| `seek` | `frame` | Shows a recorded frame. Not undone. |
+| `replay` | | Plays the recording from its start. Counts as one replay. Not undone. |
+| `resume` | | Goes on simulating from the frame that is shown, and forgets the later frames. Not undone. |
+| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path"` | Not undone. |
+| `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic"` | Not undone. |
+
+Messages name the field, the value and the allowed range, for example `physics.mass: -2 is not between 0.001 and 100000`, so that a person or an assistant can correct the call.
+
+## The class `Studio`
+
+In Rust the same functions are methods of `editor::Studio`, with plain Rust types. Several of them can live side by side. The WASM class only wraps them.
+
+```js
+import init, { Studio } from "./pkg/editor.js";
+await init();
+const studio = new Studio();
+studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws an Error with a message
+```
+
+| Function | Result |
+|---|---|
+| `run(json)` | Runs a command. |
+| `catalog()` | JSON for the active space: what can be added, skies, shadings, texture recipes, export formats. The scenes of both spaces, each with its `space`. |
+| `state()` | JSON: scene tree, selection, tool, timeline. Read it again when `revision()` changes. |
+| `revision()` | Number that grows with every change of `state` or of the document. |
+| `inspect(tab, id?)` | JSON: the fields of one tab of the inspector, for the selection or for `id`, without selecting it. |
+| `stats()` | JSON: counters and times. Cheap enough for every frame. |
+| `bodies()` | JSON list of everything that can move, as it is at this step: `{id, name, position, rotation, velocity, spin, awake, island}`. |
+| `document()` | The scene file as readable JSON. |
+| `tick(ms)` | Advances the simulation or the replay by the time that passed. |
+| `attach(canvas, backend)` | Promise. `backend` is `"auto"`, `"webgpu"` or `"webgl2"`. A canvas keeps its first kind of context, so changing the backend needs a new canvas. |
+| `resize(width, height, scale)` | CSS pixels and device pixel ratio. |
+| `draw()` | Draws the viewport. |
+| `pointer(kind, x, y, button, buttons, keys)` | `kind` is `"down"`, `"move"`, `"up"`, `"double"` or `"leave"`; `keys` has the bits shift 1, control 2, alt 4. Returns JSON `{changed, cursor, popover, message, readout}`. `popover: {id, x, y}` asks for the window of a clicked object, `readout` is the size of the present drag, such as `1.25 m`, and what does not apply is `null`. |
+| `place(x, y)` | `[x, y, z]` of the scene under a point of the viewport, or an empty array. For dropping something there. |
+| `wheel(delta, x, y)` | Zoom. |
+| `project(id)` | `[x, y]` of an object in CSS pixels, or an empty array. |
+| `importFile(name, bytes)` | Adds or opens a file by its ending. Returns JSON `{ids, message}`. |
+| `exportFile(format, options)` | `Uint8Array` of the file. `options` is JSON: `{animation, fps, textures, texture_size, selection}`, all optional. `png` is the picture of the path tracer. The page saves the one of the viewport from its canvas. |
+| `texturePixels(recipe, size)` | RGBA of a texture recipe, for previews. |
+| `skyPixels(name, width, height)` | RGBA of a sky, for previews. |
+| `uvLines(id)` | `Float32Array` of pairs `u, v` for each edge of the UV map. |
+| `offlineScene()` | `Uint8Array` with what the path tracer needs of the present state: camera, triangles, materials, lights, sky. For a worker with an instance of its own. |
+| `offlineStart(options, scene?)` | Prepares the path tracer, for the present state or for the bytes of `offlineScene`. `options.camera` shows the scene without moving the view of the person: `{eye, target, fov}` with degrees, or `{view: "top" \| "front" \| "right" \| "all"}`. |
+| `offlineSample(ms)` | Traces for some time. Returns JSON `{samples, target, progress, noise, done, rays, ms, width, height}`. |
+| `offlinePixels()` | RGBA of the picture so far. |
+
+### `state()`
+
+```json
+{
+  "space": "3d", "name": "Box stack", "revision": 12, "dirty": true,
+  "can_undo": true, "can_redo": false, "undo_label": "Move Box 2",
+  "tool": "select", "selection": [3], "playing": false,
+  "tree": [{ "id": 1, "parent": null, "name": "Floor", "kind": "ground", "icon": "ground",
+             "group": "environment", "visible": true, "locked": false, "color": "#8892a6" }],
+  "tabs": [{ "id": "object", "label": "Object", "icon": "cube" }],
+  "timeline": { "enabled": true, "mode": "live", "frame": 120, "frames": 240, "time": 2.0,
+                "duration": 4.0, "replays": 3, "loop": false, "speed": 1.0,
+                "markers": [{ "frame": 90, "kind": "cut", "label": "Cut" }] }
+}
+```
+
+`group` is one of `environment`, `light`, `rigid`, `mesh`, `soft`, `fluid`, `joint`, `decal`, `empty`. `mode` is `live` or `replay`. Tabs depend on the space and on the selection: `object`, `material`, `physics`, `mesh`, `uv`, `light`, `decal` for a selection, and always `world` (simulation), `sky`, `render`, `offline`, `debug`. The tab `tool` has the options of the active tool, such as the depth of a cut or the grid for moving, and is shown next to the tool.
+
+### `catalog().textures`
+
+```json
+[{ "id": "wood", "label": "Wood", "icon": "wood", "decal": false, "recipe": { "kind": "wood", "seed": 1, "scale": 4 },
+   "fields": [{ "path": "scale", "label": "Size", "type": "slider", "value": 4, "min": 1, "max": 32, "step": 0.1 }] }]
+```
+
+The `path` of these fields is a key of the recipe. The page changes the recipe itself, shows it with `texturePixels` and sends it with the command `texture`.
+
+### `inspect(tab)`
+
+```json
+{ "title": "Box 2", "icon": "cube", "sections": [{ "id": "transform", "label": "Transform", "icon": "move",
+  "fields": [{ "path": "transform.position", "id": 3, "label": "Position", "type": "vector", "value": [0, 1, 0],
+               "min": -100, "max": 100, "step": 0.01, "unit": "m", "hint": "Center of the object" }] }] }
+```
+
+`type` is one of `number`, `slider`, `toggle`, `choice` (with `options: [{value, label, icon?}]`), `color` (`#rrggbb`), `vector`, `text`, `texture` (a recipe, or `null`), `info` (read only) or `button` (with `command`, which goes to `run`). A field may have a `default`, so that the page can offer to set it back. To change a field, send `{"type": "set", "id": field.id, "path": field.path, "value": …}`. A field without `id` belongs to the scene; `{"type": "set", "path": "name", "value": …}` renames it.
+
+### `stats()`
+
+```json
+{ "time": 2.0, "steps": 120, "nodes": 9, "bodies": 7, "awake": 4, "particles": 240, "soft_bodies": 1,
+  "tets": 96, "joints": 0, "contacts": 18, "islands": 3, "energy": 12.5, "solver": "soft-step",
+  "frame": 120, "frames": 120, "replays": 0, "step_ms": 0.8, "build_ms": 0.3, "draw_ms": 0.4,
+  "gpu": { "backend": "webgpu", "adapter": "NVIDIA", "ms": 1.2, "draw_calls": 14, "triangles": 8200, "bytes": 52428800 },
+  "wasm_bytes": 33554432, "recording_bytes": 1048576 }
+```
+
+The page adds frames per second and the memory of JavaScript. Browsers do not tell a page the load of the whole computer.
+
+## 2D and 3D are separate
+
+They share the commands and nothing else. The 3D space uses `physics::PhysicsWorld` with boxes, balls, capsules and convex hulls. The 2D space uses `physics::flat::World`: polygons, contacts by clipping edges, one angle instead of a quaternion, and cuts along a line through a polygon. Each has its own document, catalog, inspector and scenes.
+
+## Cuts
+
+A cut takes a thin slab out of the body and then counts the loose parts. One part means that the cut was partial: the body stays whole, with a slit. More parts are more bodies, each with the mass, the center and the inertia of its own shape, and all of them together keep the momentum. So a second partial cut that meets the first one separates the body.
+
+## Breaking
+
+A body with `physics.breaks` falls to pieces when a hit changes its speed by more than `physics.strength`, in m/s. The solver gives the push of each contact, and `fracture_criterion` weighs what goes along and across. `geometry::shatter` cuts the body into Voronoi cells, small ones near the hit. The rest of the push goes back to both bodies, because the body gave way before it arrived. The pieces live only in the running simulation: the document keeps the whole body, so `reset` makes it whole again.
+
+## Paths
+
+A path is a few points and a kind of curve: straight, smooth (through the points) or loose (a B-spline near them). `geometry::path::Route` turns it into short lines with a table of lengths, so that everything on it has an even speed.
+
+Rigid bodies, groups, lights and cameras can follow a path, with everything below them in the tree. `follow.path` is the id of the path. The others are `follow.speed` in m/s, `follow.start` from 0 to 1, `follow.height`, `follow.turn` and `follow.back`. A body on a path is moved by its speed and not by jumps, so it pushes, carries and wakes what it touches, and nothing stops it. Where it is depends only on the time, so a replay ends at the same places. Dragging it moves its start along the path.
+
+While the view is that of the camera, it goes along when the camera follows a path. Turning or moving the view lets go.
+
+## Files
+
+| Format | Contents |
+|---|---|
+| `.dimension.json` | The whole document, to open it again. |
+| `.glb` | Meshes, materials, textures, lights and the timeline as animation. Soft bodies become morph targets. |
+| `.usda`, `.usdz` | The same as a USD stage, with time samples and `UsdPhysics` bodies. |
+| `.ecs.json` | Entities and components in tables, see the page `demos/ecs`. |
+| `.obj`, `.stl` | Meshes at the present frame. |
+| `.png` | The viewport, or the picture of the path tracer. |
+| `.csv` | Poses and velocities of all bodies at each step. |
+
+## MCP server
+
+`editor/src/mcp.rs` speaks the protocol, one JSON-RPC message per line: revision 2026-07-28 without a handshake, and 2025-11-25, 2025-06-18 and 2024-11-05 with one. `mcp/tools.rs` is the table of all tools and of the commands of `edit_scene`, `mcp/params.rs` checks arguments and writes their JSON schemas, and `mcp/adapter.rs` is the only file that knows the Studio.
+
+- Each open scene is a `Studio` of its own, with its own undo. At most 16 are open. A tool without `scene_id` works on the one that was opened last.
+- `studio_schema` with a `kind` and `get_node` return the fields of `inspect`, so a new property needs no change in the server.
+- `edit_scene` is one `batch`. It refuses fields that a command does not have.
+- `step_simulation` warns if a body is below the floor or the energy grew. If a number is not finite any more, it resets and returns an error.
+- `render_screenshot` uses the path tracer for up to about 10 s and says how many samples it reached. It draws no 2D scenes.
+- Files are written only to an `output_path`, and replaced only with `overwrite`. `import_asset` takes text and reads no files.
+- Resources: `studio://schema`, `studio://scene`, `studio://stats`, `studio://scene/{scene_id}`, `studio://scene/{scene_id}/stats` and `studio://scenario/{name}`.
+
+## Tests
+
+- `cargo test -p editor`: whole behaviors through `run`, without a browser.
+- `just e2e-editor`: the page in Chromium. `window.DimensionStudio` offers `run`, `state` and `stats` to tests and scripts.
+- Elements that tests use have a `data-testid`.

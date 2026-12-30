@@ -51,6 +51,10 @@ name = "geometry"
 path = "tests/geometry.rs"
 
 [[test]]
+name = "path"
+path = "tests/path.rs"
+
+[[test]]
 name = "voxel"
 path = "tests/voxel.rs"
 
@@ -77,6 +81,14 @@ path = "tests/smooth.rs"
 [[test]]
 name = "geodesic"
 path = "tests/geodesic.rs"
+
+[[test]]
+name = "uv"
+path = "tests/uv.rs"
+
+[[test]]
+name = "decal"
+path = "tests/decal.rs"
 
 [[test]]
 name = "exact"

@@ -16,6 +16,7 @@ mod mechanics {
     mod integrators;
     mod lubrication;
     mod manifolds;
+    mod micro_wear;
     mod muscle;
     mod ogc;
     mod ogc_3d;

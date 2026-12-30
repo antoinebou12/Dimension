@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Soft &amp; unified: Fracture</title>
   <meta name="description" content="Throw a steel ball at a vase, a window pane or a block of glass, ceramics or aluminium. Bend, pull and shear a bar until it breaks, and see why a small notch makes it weak.">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
   <script src="../../mathlib/theme.js"></script>
   <script src="../../mathlib/nav.js"></script>
@@ -37,9 +38,16 @@
     <div class="demo" data-demo="fracture-shear"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">4</span> Broken by a collision</h2>
+    <p>A steel ball flies into a solid. The solver for contacts tells how hard the hit was, as the change of speed that it forces on the solid. If this is more than the solid can take, it falls into pieces: small ones near the hit and large ones farther away. Turn the picture with the mouse, and pull the pieces apart to see their insides.</p>
+    <div class="demo" data-demo="fracture-hit"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> A crack costs energy</h2>
+    <h2><span class="badge">5</span> A crack costs energy</h2>
     <div class="formulas explained">
       <div class="formula">½ · F² / k + ½ · M² / k<sub>bend</sub> ≥ G · A</div><div>a bond with the area A breaks when it holds as much energy as its new surface needs. F is its force, M its moment, and k how stiff it is</div>
       <div class="formula">G = K² / E</div><div>the <dfn>toughness</dfn>: 8 J for each square meter of glass, 43 J for ceramics, and 12&nbsp;000 J for aluminium</div>
@@ -74,11 +82,15 @@
         <p>Tests check that the pieces fill the body, that a bar of ceramics needs more energy than one of glass by the ratio of their toughness, that metal carries its yield stress and no more, and that no hit creates energy. A slow ball must leave ceramics whole.</p>
       </div>
     </div>
+
+    <h3>Pieces in 3D</h3>
+    <p>Random points are thrown into the solid, closer together near the hit. Each piece is everything that is nearer to its own point than to the others, a cell of a <a href="../delaunay/">Voronoi diagram</a>. The solid is cut along the planes halfway between two points, so the pieces are closed and fill it exactly, as the volume shows.</p>
+    <p>The solid gave way when its strength was used up, so the rest of the push never happened. It is given back to the ball, which is why the ball flies on faster through a wall that breaks. A small part of it drives the pieces apart, without a push on all of them together.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::fracture</code> with <code>Solid</code> and its bonds, <code>pieces::cells</code> for the cells, <code>crash::Crash</code> for the ball and the parts that fall, <code>testing::Machine</code> for the bar, and <code>fracture_criterion</code> for Mohr's circle.</p>
+    <p><code>algorithms::mechanics::fracture</code> with <code>Solid</code> and its bonds, <code>pieces::cells</code> for the cells, <code>crash::Crash</code> for the ball and the parts that fall, <code>testing::Machine</code> for the bar, and <code>fracture_criterion</code> for Mohr's circle. For the collision, <code>geometry::shatter</code> makes the pieces and <code>physics</code> moves them, as in the scene Shatter of <a href="../../editor/">Dimension Studio</a>.</p>
     <ul class="sources">
       <li>A. A. Griffith, <a href="https://doi.org/10.1098/rsta.1921.0006">The Phenomena of Rupture and Flow in Solids</a>, 1921, for the energy of a crack</li>
       <li>D. O. Potyondy, P. A. Cundall, <a href="https://doi.org/10.1016/j.ijrmms.2004.09.011">A bonded-particle model for rock</a>, 2004, for the bonds</li>

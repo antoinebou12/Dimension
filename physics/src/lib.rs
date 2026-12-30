@@ -27,8 +27,10 @@ pub mod body;
 pub mod body_constraint;
 pub mod constraint;
 pub mod contact;
+pub mod flat;
 pub mod fluid;
 pub mod hooks;
+pub mod inspect;
 pub mod integration;
 pub mod islands;
 mod math_util;
@@ -42,6 +44,7 @@ pub mod rigid;
 mod rigid_solver;
 mod schur_cg;
 mod sleep;
+pub mod snapshot;
 pub mod soft_contact;
 pub mod soft_cut;
 pub mod soft_step;
@@ -59,7 +62,7 @@ pub mod serialization;
 pub mod wasm;
 
 // Re-exports
-pub use body::{CollisionShape, RigidBody, WorldShape};
+pub use body::{CollisionShape, Compound, RigidBody, WorldShape};
 pub use body_constraint::{
     PositionalConstraint, RevoluteConstraint, RigidContactConstraint, RigidMotorConstraint,
     RigidSpringConstraint,
@@ -76,8 +79,9 @@ pub use particle::Particle;
 pub use particle_solver::ParticleContact;
 pub use pipeline::{CollisionPipeline, collide};
 pub use rigid::ShapeMatchingConstraint;
+pub use snapshot::Snapshot;
 pub use soft_contact::SoftContact;
-pub use soft_cut::{Blade, CutVertex, SoftCutError, TetPiece, Wound};
+pub use soft_cut::{Blade, CutVertex, SoftCut, SoftCutError, TetPiece, Wound};
 pub use soft_step::SoftStep;
 pub use softbody::SoftBody;
 pub use state::{PhysicsConfig, PhysicsState, RigidBilateralSolver, SoftSolverKind, SolverKind};

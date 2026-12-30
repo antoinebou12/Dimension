@@ -4,7 +4,7 @@
 //! quaternion and angular velocity explicitly.
 
 use crate::math_util::{
-    add, cross, mat_vec, mul_add, rotate, rotate_inv, rotate_tensor, scale, sub, turn,
+    V3, add, cross, len, mat_vec, mul_add, rotate, rotate_inv, rotate_tensor, scale, sub, turn,
 };
 use collision::{Aabb, Capsule, HalfSpace, MassProperties, Obb, PlacedPolyhedron, Polyhedron};
 use collision::{Sdf, Sphere};
@@ -32,8 +32,51 @@ pub enum CollisionShape {
     ///
     /// Its origin must be the center of mass. [`RigidBody::from_mesh`] takes care of that.
     Polyhedron(Arc<Polyhedron>),
+    /// Several convex solids that move as one, for shapes with dents, holes and slits.
+    Compound(Arc<Compound>),
     /// Everything below the body's local XZ plane: an infinite floor. Meant for fixed bodies.
     HalfSpace,
+}
+
+/// The convex parts of a [`CollisionShape::Compound`].
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Compound {
+    /// Each solid has its origin at its own center of mass, and a place relative to the body.
+    pub parts: Vec<(Arc<Polyhedron>, [f32; 3])>,
+    /// Radius around the origin of the body that holds all parts.
+    pub radius: f32,
+}
+
+impl Compound {
+    /// Builds the parts from the corners of each one. Flat and tiny parts are left out.
+    ///
+    /// Returns `None` if nothing is left.
+    #[must_use]
+    pub fn from_corners(parts: &[Vec<[f32; 3]>]) -> Option<Self> {
+        let mut solids = Vec::with_capacity(parts.len());
+        let mut radius = 0.0_f32;
+        for points in parts {
+            let Some(rough) = Polyhedron::from_points(points, 0.0, MOST_CORNERS) else {
+                continue;
+            };
+            let center = rough.mass_properties().center;
+            let local: Vec<V3> = rough.vertices().iter().map(|p| sub(*p, center)).collect();
+            let size = local.iter().map(|p| len(*p)).fold(0.0, f32::max);
+            let Some(solid) = Polyhedron::from_points(&local, 1e-4 * size, MOST_CORNERS) else {
+                continue;
+            };
+            radius = local
+                .iter()
+                .map(|p| len(add(*p, center)))
+                .fold(radius, f32::max);
+            solids.push((Arc::new(solid), center));
+        }
+        (!solids.is_empty()).then_some(Self {
+            parts: solids,
+            radius,
+        })
+    }
 }
 
 impl CollisionShape {
@@ -53,6 +96,7 @@ impl CollisionShape {
                 half_height,
             } => radius + half_height,
             Self::Polyhedron(solid) => solid.radius(),
+            Self::Compound(all) => all.radius,
             Self::HalfSpace => f32::INFINITY,
         }
     }
@@ -69,6 +113,10 @@ impl CollisionShape {
                 half_height,
             } => PI * r * r * (2.0 * half_height + 4.0 / 3.0 * r),
             Self::Polyhedron(solid) => solid.mass_properties().volume,
+            Self::Compound(all) => {
+                let parts = all.parts.iter();
+                parts.map(|(solid, _)| solid.mass_properties().volume).sum()
+            }
             Self::HalfSpace => 0.0,
         }
     }
@@ -85,6 +133,8 @@ pub enum WorldShape {
     Capsule(Capsule),
     /// World-space convex solid.
     Polyhedron(PlacedPolyhedron),
+    /// World-space convex solids of one body.
+    Compound(Vec<PlacedPolyhedron>),
     /// World-space half-space.
     HalfSpace(HalfSpace),
 }
@@ -96,6 +146,13 @@ impl WorldShape {
         match *shape {
             CollisionShape::Polyhedron(ref solid) => {
                 Self::Polyhedron(PlacedPolyhedron::new(solid.clone(), x, *q))
+            }
+            CollisionShape::Compound(ref all) => {
+                let parts = all.parts.iter();
+                let place = |(solid, at): &(Arc<Polyhedron>, V3)| {
+                    PlacedPolyhedron::new(solid.clone(), add(x, rotate(q, *at)), *q)
+                };
+                Self::Compound(parts.map(place).collect())
             }
             CollisionShape::Sphere { radius } => Self::Sphere(Sphere::new(x, radius)),
             CollisionShape::Box { half_extents } => Self::Box(Obb::from_quat(x, half_extents, *q)),
@@ -121,6 +178,15 @@ impl WorldShape {
             Self::Box(b) => Some(b.aabb()),
             Self::Capsule(c) => Some(c.aabb()),
             Self::Polyhedron(p) => Some(p.aabb()),
+            Self::Compound(parts) => {
+                let boxes = parts.iter().map(PlacedPolyhedron::aabb);
+                boxes.reduce(|a, b| {
+                    Aabb::new(
+                        [0, 1, 2].map(|k| a.min[k].min(b.min[k])),
+                        [0, 1, 2].map(|k| a.max[k].max(b.max[k])),
+                    )
+                })
+            }
             Self::HalfSpace(_) => None,
         }
     }
@@ -133,6 +199,11 @@ impl WorldShape {
             Self::Box(b) => (b.distance(p), b.normal(p)),
             Self::Capsule(c) => (c.distance(p), c.normal(p)),
             Self::Polyhedron(solid) => solid.closest(p),
+            Self::Compound(parts) => parts
+                .iter()
+                .map(|part| part.closest(p))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap_or((f32::INFINITY, [0.0, 1.0, 0.0])),
             Self::HalfSpace(h) => (h.distance(p), h.normal),
         }
     }
@@ -145,6 +216,10 @@ impl WorldShape {
             Self::Box(b) => b.ray_intersect(&origin, &dir),
             Self::Capsule(c) => c.ray_intersect(&origin, &dir),
             Self::Polyhedron(p) => p.ray_intersect(&origin, &dir),
+            Self::Compound(parts) => parts
+                .iter()
+                .filter_map(|p| p.ray_intersect(&origin, &dir))
+                .min_by(f32::total_cmp),
             Self::HalfSpace(h) => {
                 let gap = h.signed_distance(origin);
                 let speed = collision::vec3::dot(h.normal, dir);
@@ -197,6 +272,23 @@ pub struct RigidBody {
     /// Bounciness from 0 to 1. A pair uses the largest of both bodies and
     /// `config.contact_restitution`.
     pub restitution: f32,
+    /// Rolling friction multiplier. A pair uses `config.contact_rolling_friction · √(a · b)`.
+    #[cfg_attr(feature = "serde", serde(default = "one"))]
+    pub rolling_friction: f32,
+    /// How strongly gravity pulls: 1 is normal, 0 floats, negative rises.
+    #[cfg_attr(feature = "serde", serde(default = "one"))]
+    pub gravity_scale: f32,
+    /// Fraction of the linear and of the angular velocity lost per second, on top of
+    /// `config.damping`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub damping: [f32; 2],
+    /// Bits of the groups that the body belongs to.
+    #[cfg_attr(feature = "serde", serde(default = "every_group"))]
+    pub groups: u32,
+    /// Bits of the groups that the body collides with. Two bodies collide if each of them has a
+    /// group that the other one collides with.
+    #[cfg_attr(feature = "serde", serde(default = "every_group"))]
+    pub collides_with: u32,
 
     // ── Metadata ────────────────────────────────────────────────
     /// Phase for collision grouping.
@@ -205,6 +297,16 @@ pub struct RigidBody {
     pub sleeping: bool,
     /// Seconds this body has been almost still. Its island sleeps once every body has rested.
     pub rest_time: f32,
+}
+
+#[cfg(feature = "serde")]
+fn one() -> f32 {
+    1.0
+}
+
+#[cfg(feature = "serde")]
+fn every_group() -> u32 {
+    u32::MAX
 }
 
 impl RigidBody {
@@ -234,6 +336,11 @@ impl RigidBody {
             shape,
             friction: 1.0,
             restitution: 0.0,
+            rolling_friction: 1.0,
+            gravity_scale: 1.0,
+            damping: [0.0; 2],
+            groups: u32::MAX,
+            collides_with: u32::MAX,
             phase: 0,
             sleeping: false,
             rest_time: 0.0,
@@ -321,14 +428,24 @@ impl RigidBody {
         density: f32,
     ) -> Option<Self> {
         let mut piece = Self::from_mesh(positions, triangles, density)?;
-        piece.x = self.to_world(piece.x);
-        piece.q = self.q;
-        piece.v = self.velocity_at(piece.x);
-        piece.omega = self.omega;
-        piece.friction = self.friction;
-        piece.restitution = self.restitution;
-        piece.phase = self.phase;
+        let x = self.to_world(piece.x);
+        piece = Self {
+            x,
+            v: self.velocity_at(x),
+            inv_mass: piece.inv_mass,
+            inv_inertia: piece.inv_inertia,
+            shape: piece.shape,
+            rest_time: 0.0,
+            sleeping: false,
+            ..self.clone()
+        };
         Some(piece)
+    }
+
+    /// Whether the groups of both bodies let them collide.
+    #[must_use]
+    pub fn may_touch(&self, other: &Self) -> bool {
+        self.groups & other.collides_with != 0 && other.groups & self.collides_with != 0
     }
 
     /// Returns `true` if this body is kinematic (infinite mass).
@@ -495,6 +612,17 @@ fn compute_inv_inertia(shape: &CollisionShape, mass: f32) -> [f32; 9] {
         }
         CollisionShape::Polyhedron(ref solid) => {
             let p = solid.mass_properties();
+            return inverse(&p.inertia.map(|i| i * mass / p.volume)).unwrap_or([0.0; 9]);
+        }
+        CollisionShape::Compound(ref all) => {
+            let triangles = all.parts.iter().flat_map(|(solid, at)| {
+                let corner = |v: u32| add(solid.vertices()[v as usize], *at);
+                solid.faces().flat_map(move |f| {
+                    let c = f.corners;
+                    (1..c.len() - 1).map(move |k| [corner(c[0]), corner(c[k]), corner(c[k + 1])])
+                })
+            });
+            let p = MassProperties::of_triangles(triangles);
             return inverse(&p.inertia.map(|i| i * mass / p.volume)).unwrap_or([0.0; 9]);
         }
         CollisionShape::HalfSpace => return [0.0; 9],

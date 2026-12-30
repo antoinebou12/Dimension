@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 algorithms = { path = "../algorithms" }
 collision = { path = "../collision", features = ["wasm"] }
+exchange = { path = "../exchange" }
 geometry = { path = "../geometry", features = ["wasm"] }
 kinematics = { path = "../kinematics", features = ["wasm"] }
 physics = { path = "../physics", features = ["wasm"] }

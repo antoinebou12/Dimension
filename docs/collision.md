@@ -20,7 +20,7 @@ For project context see [AGENTS.md](../AGENTS.md).
 | `collision/src/manifold.rs` | `Manifold`: normal and up to four `ManifoldPoint`s with their gap; keeps the points that hold best. |
 | `collision/src/contact.rs` | Closed-form contacts: sphere, capsule, OBB and half-space pairs. |
 | `collision/src/obb_obb.rs` | `obb_obb`: 15 separating axes, then clipping. `obb_sat_axes` lists each axis with its gap. |
-| `collision/src/polyhedron.rs` | `Polyhedron`: a convex solid, for example `from_points` (the convex hull with a limit for the number of corners); mass properties. `PlacedPolyhedron` puts it somewhere; contacts with balls, capsules, half-spaces and other solids. |
+| `collision/src/polyhedron.rs` | `Polyhedron`: a convex solid, for example `from_points` (the convex hull with a limit for the number of corners); `cut` keeps the side of it behind a plane; mass properties. `PlacedPolyhedron` puts it somewhere; contacts with balls, capsules, half-spaces and other solids. |
 | `collision/src/gjk.rs` | `gjk_distance`, `convex_contact` (GJK + EPA) for anything that implements `Support`; `gjk_trace` and `epa_trace` return every step. |
 | `collision/src/kdop.rs` | `KDop`: bounds with 6, 14, 18 or 26 sides; union, overlap, ray, faces, volume. |
 | `collision/src/sdf.rs` | `Sdf` trait, `union`, `difference`, `smooth_union`, `rounded`, `Torus`, `Ellipsoid`, `RoundCylinder`, `march` (every step of a ray), `SdfGrid`, `sdf_sphere_contact`. |

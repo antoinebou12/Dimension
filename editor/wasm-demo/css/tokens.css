@@ -1,0 +1,97 @@
+/* The studio is one block, cut into slabs. The gaps between them are the kerf of the blade, and
+   whatever is active has one cut corner, like the cube of the logo. */
+:root {
+  color-scheme: dark;
+  --kerf: #0f1114;
+  --slab: #1c1f23;
+  --slab-2: #24282d;
+  --slab-3: #2f343b;
+  --well: #14161a;
+  --line: #363c44;
+  --line-2: #2a2e34;
+  --ink: #eceef1;
+  --ink-2: #b1b8c1;
+  --ink-3: #8b949f;
+  --shade: 0 10px 34px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .35);
+  --veil: rgb(8 9 11 / .62);
+
+  --space-3d: #58bdf8;
+  --space-2d: #ff9c42;
+  --space: var(--space-3d);
+  --on-space: #06202f;
+  --good: #57cf8b;
+  --warn: #f3c04f;
+  --bad: #ff7b72;
+  --hot: #ff5d5d;
+
+  --environment: #9db0c4;
+  --light: #ffd45e;
+  --rigid: #6ea8ff;
+  --mesh: #b797ff;
+  --soft: #ff8fb4;
+  --fluid: #3cd2cb;
+  --joint: #ff8b6b;
+  --decal: #a6d95f;
+  --empty: #a3abb5;
+  --x: #ff7a76;
+  --y: #8fd36a;
+  --z: #6fa9ff;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", Roboto, sans-serif;
+  /* DIN, the lettering of technical drawings, where the system has it. */
+  --draft: Bahnschrift, "DIN Alternate", "Segoe UI Variable Text", system-ui, sans-serif;
+  --r: 8px;
+  --r-s: 5px;
+  --cut: 9px;
+  --gap: 5px;
+  --row: 26px;
+  --quick: 140ms cubic-bezier(.2, .7, .3, 1);
+}
+
+:root[data-space="2d"] { --space: var(--space-2d); --on-space: #2e1600; }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --kerf: #c9ced5;
+  --slab: #f4f5f7;
+  --slab-2: #e8ebee;
+  --slab-3: #dce0e5;
+  --well: #ffffff;
+  --line: #c3c9d1;
+  --line-2: #dbdfe4;
+  --ink: #1a1e23;
+  --ink-2: #454d57;
+  --ink-3: #5d6671;
+  --shade: 0 10px 34px rgb(35 45 60 / .22), 0 2px 8px rgb(35 45 60 / .14);
+  --veil: rgb(40 48 58 / .5);
+  --space-3d: #0b69a8;
+  --space-2d: #a84a00;
+  --on-space: #ffffff;
+  --good: #12713f;
+  --warn: #8a5a00;
+  --bad: #b3261e;
+  --hot: #cf2b2b;
+  --environment: #4d6379;
+  --light: #7f5b00;
+  --rigid: #1f5fc2;
+  --mesh: #6a3fc4;
+  --soft: #b42d63;
+  --fluid: #00716c;
+  --joint: #b0401d;
+  --decal: #46710a;
+  --empty: #5a636e;
+  --x: #b72f2b;
+  --y: #33680f;
+  --z: #1f5fc2;
+}
+
+/* The groups of the scene tree, and those of the catalog next to them. */
+:is([data-group="environment"], [data-group="scenery"]) { --group: var(--environment); }
+:is([data-group="light"], [data-group="lights"]) { --group: var(--light); }
+:is([data-group="rigid"], [data-group="shapes"]) { --group: var(--rigid); }
+:is([data-group="mesh"], [data-group="sets"], [data-group="machines"]) { --group: var(--mesh); }
+[data-group="soft"] { --group: var(--soft); }
+[data-group="fluid"] { --group: var(--fluid); }
+:is([data-group="joint"], [data-group="joints"], [data-group="links"]) { --group: var(--joint); }
+:is([data-group="decal"], [data-group="fruit"]) { --group: var(--decal); }
+:is([data-group="empty"], [data-group="others"]) { --group: var(--empty); }

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Rigid bodies in 2D</title>
+  <meta name="description" content="How two flat shapes find their contact points, step by step, and a world of letters and towers to throw and to cut.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Rigid bodies in 2D</h1>
+  <p class="subtitle">Why is a flat world more than a 3D world without depth? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Contacts</div>
+    <h2><span class="badge">1</span> From two shapes to two points</h2>
+    <p>A box lies on a plank. Where exactly do they touch, and in which direction do they push? Go through the steps with the slider. First, each edge asks how far the other shape lies in front of it. If one of them finds a <dfn>gap</dfn>, the shapes do not touch. This is the <a href="../sat/">separating axis test</a>, and in 2D it needs only the edges.</p>
+    <p>If there is no gap, the edge with the smallest overlap is the <dfn>reference edge</dfn>. The opposite edge is the <dfn>incident edge</dfn>. It is cut off at both ends of the reference edge, and what lies behind the reference edge is the contact. Drag the shapes, or turn one until only a corner touches.</p>
+    <div class="demo" data-demo="rigid-2d-contact"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Throw and cut</div>
+    <h2><span class="badge">2</span> Shapes with corners that point inside</h2>
+    <p>A letter like C is <dfn>concave</dfn>, and the test above only works for convex shapes. So the program splits each letter into convex parts that move as one body. Draw a line to cut. A cut all the way makes two or more bodies, and each one keeps the speed that its material had. A cut halfway leaves a slit, and the letter stays in one piece. Cut again from the other side until both slits meet.</p>
+    <div class="demo" data-demo="rigid-2d"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Islands</div>
+    <h2><span class="badge">3</span> Who can push whom?</h2>
+    <p>Bodies that touch each other form an <dfn>island</dfn>, and each one has its own color here. The floor does not count, or else everything would be a single island. When a whole island rests, it <a href="../islands/">sleeps</a> and gets pale. Throw the ball at a tower and watch the two islands become one.</p>
+    <div class="demo" data-demo="rigid-2d-islands"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> What gets easier without depth</h2>
+    <p>You could run a 3D engine and forbid all movement along <var>z</var>. It works, but it does a lot of work for nothing, and it misses what is special about the plane:</p>
+    <div class="columns">
+      <div>
+        <h3>One angle</h3>
+        <p>In 3D, a turn needs a quaternion with four numbers that has to be normalized all the time. In 2D, it is one number, and turns simply add up.</p>
+      </div>
+      <div>
+        <h3>One number for the inertia</h3>
+        <p>In 3D, the inertia is a matrix that turns with the body, and a spinning body can tumble. In 2D, it is a single number that never changes.</p>
+      </div>
+      <div>
+        <h3>At most two points</h3>
+        <p>Two boxes in 3D may touch in up to eight points, and engines then choose <a href="../contact-reduction/">four of them</a>. Two convex shapes in 2D touch in one point or along a line, and a line has two ends.</p>
+      </div>
+      <div>
+        <h3>Exact shapes</h3>
+        <p>Any drawing without crossing lines can be a body, and its area, center and inertia have exact formulas. A cut is a line, and the pieces are polygons again.</p>
+      </div>
+    </div>
+
+    <h3>Area and inertia of any polygon</h3>
+    <p>Each edge from <var>a</var> to <var>b</var> makes a triangle with the origin, and its area is half of the cross product <var>a</var> × <var>b</var>. Edges that run backwards count as negative, so everything outside cancels out. With the density <var>ρ</var>, the sums over all edges are:</p>
+    <div class="formulas">
+      <div class="formula"><var>m</var> = <var>ρ</var> ∑ <span class="fraction"><span><var>a</var> × <var>b</var></span><span>2</span></span></div>
+      <div class="formula"><var>I</var> = <var>ρ</var> ∑ <span class="fraction"><span><var>a</var> × <var>b</var></span><span>12</span></span> (<var>a</var>·<var>a</var> + <var>a</var>·<var>b</var> + <var>b</var>·<var>b</var>)</div>
+    </div>
+    <p>This gives the inertia around the origin. Around the center of mass it is smaller by <var>m</var> <var>c</var>², where <var>c</var> is the distance to the center.</p>
+
+    <h3>A disc is not a ball</h3>
+    <p>Flat bodies also follow other numbers. A ball that rolls down a slope speeds up with 5/7 of the acceleration of a body that slides without friction. A disc has more of its mass far away from the center, so it only gets 2/3. The tests of the program check this value.</p>
+
+    <h3>Pushing apart without a jump</h3>
+    <p>The solver splits each step into four small ones. In each of them, a contact acts like a strong spring with a lot of damping, and then a second pass without the spring takes out the speed that the spring added. This method is called <a href="../solvers/">soft step</a>. The program remembers the forces of the last step for each contact point, so a tower does not have to find them again.</p>
+
+    <h3>What is left out</h3>
+    <p>A real blade needs force and time. Here, a cut takes no time and removes no speed. The blade also cuts everything that it touches, however hard it is.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::flat</code> with <code>World</code>, <code>collide_with</code>, <code>convex_parts</code>, <code>moments</code> and <code>Blade</code></p>
+    <ul class="sources">
+      <li>E. Catto, <a href="https://box2d.org/files/ErinCatto_ContactManifolds_GDC2007.pdf">Contact Manifolds</a>, 2007, about reference and incident edges</li>
+      <li>E. Catto, <a href="https://box2d.org/posts/2024/02/solver2d/">Solver2D</a>, 2024, about the soft step and other solvers for 2D</li>
+      <li>S. Hertel and K. Mehlhorn, <a href="https://doi.org/10.1007/3-540-12689-9_105">Fast triangulation of simple polygons</a>, 1983, about joining triangles into convex parts</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../sat/">← Separating axes</a>
+    <a href="../islands/">Simulation islands →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

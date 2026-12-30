@@ -430,7 +430,7 @@ const HAZE: f32 = 7.0e-3;
 
 /// A low sun over the sea.
 fn sunset(width: usize) -> Sky {
-    const UP: f32 = 3.2;
+    const UP: f32 = 10.0;
     let sun = toward(24.0, UP);
     let dusk = Dusk::new(UP.to_radians());
     // Light that is scattered more than once fills the shadows with blue.
@@ -466,7 +466,7 @@ fn sunset(width: usize) -> Sky {
         above(mirrored) * part + deep * (1.0 - part) + strong * (0.10 * glitter)
     });
     let mut sky = expose(sky, 0.27);
-    add_disk(&mut sky, sun, SUN, strong * 2.4);
+    add_disk(&mut sky, sun, SUN, strong * 5.0);
     sky
 }
 

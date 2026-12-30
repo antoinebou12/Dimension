@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offline rendering: Light from a picture of the sky</title>
+  <meta name="description" content="Why an HDR picture of the sky can light a 3D scene: real brightness, path tracing, nine spherical harmonics and rays that go to the bright spots.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Offline rendering: Light from a picture of the sky</h1>
+  <p class="subtitle">How can a photo light a 3D scene? <a href="../../index.html#offline">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A picture without a limit</div>
+    <h2><span class="badge">1</span> The sun is much brighter than white</h2>
+    <p>This picture shows the sky in all directions, like a map of the world. A normal photo stops at white, so the sun and a cloud look alike. This one is an <dfn>HDR</dfn> picture (high dynamic range), and it stores how bright each point really is. The screen still ends at white. Move the exposure down, and the sky gets black long before the sun does.</p>
+    <p>The bars show where the light comes from. Orange bars are brighter than the white of the screen, and a normal photo would lose the light above white. On a clear day, a tiny disk gives half of the light, so the scene would look dull without it.</p>
+    <div class="demo" data-demo="hdr-lighting"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The sky is the lamp</div>
+    <h2><span class="badge">2</span> A ball with no other light</h2>
+    <p>There is no lamp in this scene. Each path starts at the eye, hits the ball or the table, and goes on until it leaves the scene. There it reads the brightness of the sky in its direction. The picture starts with noise and gets clean with more paths, as on the page about <a href="../path-tracing/">path tracing</a>.</p>
+    <p>Change the sky and look at the shadow. A small sun makes a hard one, and clouds make a soft one. Drag the picture to turn the sky around the ball.</p>
+    <div class="demo" data-demo="hdr-lighting-ball"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Fast enough for games</div>
+    <h2><span class="badge">3</span> A whole sky in nine numbers</h2>
+    <p>A matte surface collects light from half of the sky, so small details in the sky disappear in the sum. The light on it changes slowly with the direction. <dfn>Spherical harmonics</dfn> are simple waves on a ball, and nine of them are enough to describe such soft light. The small balls show them, with their weight in this sky.</p>
+    <p>Move the slider to add bands. In the difference, blue is too bright and red is too dark.</p>
+    <div class="demo" data-demo="hdr-lighting-harmonics"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Where should the rays go?</div>
+    <h2><span class="badge">4</span> Look where the light is</h2>
+    <p>From each point that a path hits, one more ray goes to the sky. On the left, all directions are equally likely, so nearly all rays miss the sun. The few that hit it make bright dots. On the right, bright places get more rays, and each of these rays counts less. This is <dfn>importance sampling</dfn>. Both sides end at the same picture, but the right one gets there much sooner.</p>
+    <p>If there is a sun, the first surface on the right sends one ray to the sun and one to the rest of the sky. So a path on the right costs a little more, and the comparison below counts rays.</p>
+    <div class="demo" data-demo="hdr-lighting-sampling"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> A sum over the sky</h2>
+    <p>The light <var>E</var> that arrives at a point is the sum over all directions <var>ω</var> above the surface. <var>L</var> is the brightness of the sky there, and <var>θ</var> is the angle to the normal, because light at a flat angle spreads over a larger area:</p>
+    <div class="formulas">
+      <div class="formula"><var>E</var> = ∫ <var>L</var>(<var>ω</var>) cos <var>θ</var> d<var>ω</var></div>
+    </div>
+    <p>A matte surface with the color <var>c</var> sends <var>c E</var>/π to the eye. For this sum, <var>L</var> has to be the real brightness. If the picture cuts the sun off at white, the sum loses the light of the sun, and no exposure brings it back.</p>
+
+    <h3>From a direction to a pixel</h3>
+    <p>The picture is 2π wide and π high. The rows near the top and the bottom show a small part of the sky, although they have as many pixels as the others. So each pixel counts with the sine of its angle from the top. Each preset here is computed by a program: the clear sky from the model of Preetham, the sunset from light that scatters in the air, and the clouds from noise.</p>
+
+    <h3>Nine waves</h3>
+    <p>Each weight <var>w</var><sub><var>k</var></sub> is the sum of the sky times one of the waves <var>Y</var><sub><var>k</var></sub>. Then the light on a surface with the normal <var>n</var> only needs nine products:</p>
+    <div class="formulas">
+      <div class="formula"><var>w</var><sub><var>k</var></sub> = ∫ <var>L</var>(<var>ω</var>) <var>Y</var><sub><var>k</var></sub>(<var>ω</var>) d<var>ω</var>, &nbsp; <var>E</var>(<var>n</var>) ≈ Σ <var>a</var><sub><var>k</var></sub> <var>w</var><sub><var>k</var></sub> <var>Y</var><sub><var>k</var></sub>(<var>n</var>)</div>
+    </div>
+    <p>The factor <var>a</var> is π for the first band, 2π/3 for the second and π/4 for the third. The next bands add very little, because the cosine blurs them away. The nine numbers know nothing about shadows, so a game has to add these in another way.</p>
+
+    <h3>Rays by brightness</h3>
+    <p>A renderer picks a direction at random and divides the light by the chance <var>p</var> of this direction. The mean of many such rays is the exact sum, whatever <var>p</var> is:</p>
+    <div class="formulas">
+      <div class="formula"><var>E</var> ≈ <span class="fraction"><span>1</span><span><var>N</var></span></span> Σ <span class="fraction"><span><var>L</var>(<var>ω</var><sub><var>i</var></sub>) cos <var>θ</var><sub><var>i</var></sub></span><span><var>p</var>(<var>ω</var><sub><var>i</var></sub>)</span></span></div>
+    </div>
+    <p>If <var>p</var> grows with <var>L</var>, all terms have about the same size, and there is little noise. The program first picks a row by its share of the light, and then a pixel in this row. Both are a search in a list of sums. The renderer also takes the sun out of the picture and treats it as a lamp of its own, so each point asks the sun and the rest of the sky.</p>
+    <p>For a mirror it is the other way around: only one direction counts, and rays to the sun hardly ever hit it. So the renderer uses both ways and weights them by their chance. This is called <dfn>multiple importance sampling</dfn>.</p>
+
+    <h3>What is left out</h3>
+    <p>The picture is infinitely far away. A lamp close to the ball would light its near side more, but here every point sees the same sky. The table and the ball do throw shadows on each other.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::sky</code> with <code>Sky</code>, <code>SkySampler</code> and <code>irradiance_from</code>, and <code>algorithms::rendering::mesh_tracing</code> with <code>TraceScene</code> and <code>Tracer</code></p>
+    <ul class="sources">
+      <li>P. Debevec, <a href="https://doi.org/10.1145/280814.280864">Rendering Synthetic Objects into Real Scenes</a>, 1998, about light from pictures</li>
+      <li>R. Ramamoorthi and P. Hanrahan, <a href="https://doi.org/10.1145/383259.383317">An Efficient Representation for Irradiance Environment Maps</a>, 2001, about the nine numbers</li>
+      <li>E. Veach and L. Guibas, <a href="https://doi.org/10.1145/218380.218498">Optimally Combining Sampling Techniques for Monte Carlo Rendering</a>, 1995</li>
+      <li>A. J. Preetham, P. Shirley and B. Smits, <a href="https://doi.org/10.1145/311535.311545">A Practical Analytic Model for Daylight</a>, 1999, about the clear sky</li>
+      <li>M. Pharr, W. Jakob and G. Humphreys, <a href="https://pbr-book.org/4ed/Light_Sources/Infinite_Area_Lights"><em>Physically Based Rendering</em></a>, 4th edition, 2023, section 12.5</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

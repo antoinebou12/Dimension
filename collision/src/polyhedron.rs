@@ -9,10 +9,13 @@
 //! and the opposite face is clipped against it, for up to four contact points. Where an edge or a
 //! corner is closer than any face, GJK and EPA find the single point.
 
-use crate::gjk::{convex_contact, gjk_distance};
-use crate::vec3::{add, col, cross, dot, len, mul_add, neg, normalize_or, scale, sub, V3};
+use crate::gjk::convex_contact;
+use crate::vec3::{
+    add, closest_on_segment, col, cross, dot, len, len_sq, mul_add, neg, normalize_or, scale, sub,
+    V3,
+};
 use crate::{Aabb, Capsule, HalfSpace, Manifold, Obb, Sphere, Support};
-use std::collections::HashMap;
+use mathlib::cpu::x4::f32x4;
 use std::sync::Arc;
 
 type P3 = [f64; 3];
@@ -41,6 +44,9 @@ pub struct Polyhedron {
     corners: Vec<u32>,
     /// Where the corners of each face end.
     ends: Vec<u32>,
+    /// The vertices again, four together: their x, their y and their z.
+    fours: Vec<[[f32; 4]; 3]>,
+    radius: f32,
 }
 
 /// One face of a [`Polyhedron`].
@@ -134,6 +140,120 @@ impl Polyhedron {
         Some(hull.into_solid(points))
     }
 
+    /// The part behind a plane. `None` if less than a ten thousandth of the thickness is there, and
+    /// the whole solid if less than that is in front.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use collision::{HalfSpace, Polyhedron};
+    /// let cube = Polyhedron::cuboid([1.0; 3]);
+    /// let low = cube.cut(&HalfSpace::new([0.0, 1.0, 0.0], -0.5)).unwrap();
+    /// assert_eq!(low.faces().count(), 6);
+    /// assert!((low.mass_properties().volume - 2.0).abs() < 1e-5);
+    /// ```
+    #[must_use]
+    pub fn cut(&self, plane: &HalfSpace) -> Option<Self> {
+        let heights = self.vertices.iter().map(|v| plane.signed_distance(*v));
+        let heights: Vec<f32> = heights.collect();
+        let (low, high) = heights.iter().fold((f32::MAX, f32::MIN), |(low, high), h| {
+            (low.min(*h), high.max(*h))
+        });
+        let hardly = 1e-4 * (high - low).max(1e-4);
+        if low >= -hardly {
+            return None;
+        }
+        if high <= hardly {
+            return Some(self.clone());
+        }
+        let near = 1e-6 * (high - low);
+        let ahead = |v: u32| heights[v as usize] > near;
+
+        let mut vertices = self.vertices.clone();
+        let mut crossings: Vec<([u32; 2], u32)> = Vec::new();
+        let mut cross = |a: u32, b: u32| {
+            let stays = if ahead(a) { b } else { a };
+            if heights[stays as usize] >= -near {
+                return stays;
+            }
+            let edge = [a.min(b), a.max(b)];
+            if let Some((_, v)) = crossings.iter().find(|c| c.0 == edge) {
+                return *v;
+            }
+            let [from, to] = edge.map(|v| heights[v as usize]);
+            let [p, q] = edge.map(|v| self.vertices[v as usize]);
+            vertices.push(mul_add(p, sub(q, p), from / (from - to)));
+            let v = vertices.len() as u32 - 1;
+            crossings.push((edge, v));
+            v
+        };
+        let mut solid = Self {
+            vertices: Vec::new(),
+            planes: Vec::with_capacity(self.planes.len() + 1),
+            corners: Vec::with_capacity(self.corners.len() + 8),
+            ends: Vec::with_capacity(self.ends.len() + 1),
+            fours: Vec::new(),
+            radius: 0.0,
+        };
+        // The sides of the new face, each from one corner to the next.
+        let mut sides: Vec<[u32; 2]> = Vec::new();
+        let mut ring: Vec<u32> = Vec::new();
+        for face in self.faces() {
+            ring.clear();
+            let (mut leave, mut enter) = (None, None);
+            for (k, a) in face.corners.iter().enumerate() {
+                let b = face.corners[(k + 1) % face.corners.len()];
+                if !ahead(*a) {
+                    ring.push(*a);
+                }
+                if ahead(*a) != ahead(b) {
+                    let v = cross(*a, b);
+                    ring.push(v);
+                    *(if ahead(b) { &mut leave } else { &mut enter }) = Some(v);
+                }
+            }
+            if let (Some(leave), Some(enter)) = (leave, enter) {
+                if leave != enter {
+                    sides.push([enter, leave]);
+                }
+            }
+            ring.dedup();
+            if ring.len() > 1 && ring[0] == ring[ring.len() - 1] {
+                ring.pop();
+            }
+            if ring.len() > 2 {
+                solid.push_face(face.plane, ring.iter().copied());
+            }
+        }
+        ring.clear();
+        ring.extend(sides.first().map(|s| s[0]));
+        while let Some(side) = sides.iter().position(|s| Some(&s[0]) == ring.last()) {
+            let [_, to] = sides.swap_remove(side);
+            if to != ring[0] {
+                ring.push(to);
+            }
+        }
+        if ring.len() < 3 || !sides.is_empty() {
+            // Rounding broke the ring.
+            let behind = (0..vertices.len() as u32)
+                .filter(|v| *v as usize >= heights.len() || !ahead(*v))
+                .map(|v| vertices[v as usize]);
+            return Self::from_points(&behind.collect::<Vec<_>>(), 0.0, usize::MAX);
+        }
+        solid.push_face(*plane, ring);
+        let mut numbers = vec![u32::MAX; vertices.len()];
+        for v in &mut solid.corners {
+            let number = &mut numbers[*v as usize];
+            if *number == u32::MAX {
+                *number = solid.vertices.len() as u32;
+                solid.vertices.push(vertices[*v as usize]);
+            }
+            *v = *number;
+        }
+        solid.group_vertices();
+        Some(solid)
+    }
+
     /// A box around the origin with the given half-extents.
     #[must_use]
     pub fn cuboid(half: [f32; 3]) -> Self {
@@ -145,7 +265,10 @@ impl Polyhedron {
             planes: Vec::with_capacity(6),
             corners: Vec::with_capacity(24),
             ends: Vec::with_capacity(6),
+            fours: Vec::new(),
+            radius: 0.0,
         };
+        solid.group_vertices();
         for k in 0..3 {
             // Bits of the two other axes, so that u × v points along +k.
             let (u, v) = (1 << ((k + 1) % 3), 1 << ((k + 2) % 3));
@@ -187,7 +310,25 @@ impl Polyhedron {
     /// Distance of the farthest vertex from the origin.
     #[must_use]
     pub fn radius(&self) -> f32 {
-        self.vertices.iter().map(|v| len(*v)).fold(0.0, f32::max)
+        self.radius
+    }
+
+    fn group_vertices(&mut self) {
+        self.radius = self.vertices.iter().map(|v| len(*v)).fold(0.0, f32::max);
+        let last = |four: &[V3], l: usize| four[l.min(four.len() - 1)];
+        let fours = self.vertices.chunks(4);
+        self.fours = fours
+            .map(|four| [0, 1, 2].map(|k| [0, 1, 2, 3].map(|l| last(four, l)[k])))
+            .collect();
+    }
+
+    /// How far each vertex is along `dir`, four at a time.
+    fn heights(&self, dir: V3) -> impl Iterator<Item = f32x4> + '_ {
+        let [dx, dy, dz] = dir.map(f32x4::splat);
+        self.fours.iter().map(move |four| {
+            let [x, y, z] = four.map(f32x4::new);
+            x * dx + y * dy + z * dz
+        })
     }
 
     /// Volume, center of mass and inertia.
@@ -202,14 +343,53 @@ impl Polyhedron {
 
     /// Farthest vertex along `dir`.
     fn farthest(&self, dir: V3) -> V3 {
-        let mut best = (f32::NEG_INFINITY, [0.0; 3]);
-        for &v in &self.vertices {
-            let d = dot(v, dir);
-            if d > best.0 {
-                best = (d, v);
+        let mut best = f32x4::splat(f32::NEG_INFINITY);
+        let mut first = f32x4::ZERO;
+        for (k, heights) in self.heights(dir).enumerate() {
+            let higher = heights.cmp_gt(best);
+            best = higher.blend(heights, best);
+            first = higher.blend(f32x4::splat(4.0 * k as f32), first);
+        }
+        let (best, first) = (best.to_array(), first.to_array());
+        let vertex = |l: usize| first[l] as usize + l;
+        // The first of equal ones, so that the answer does not depend on the groups.
+        let winner = (1..4).fold(0, |a, b| {
+            let better = best[b] > best[a] || best[b] == best[a] && vertex(b) < vertex(a);
+            if better {
+                b
+            } else {
+                a
+            }
+        });
+        self.vertices[vertex(winner).min(self.vertices.len() - 1)]
+    }
+
+    /// How far the solid reaches along `dir`.
+    fn reach(&self, dir: V3) -> f32 {
+        let least = f32x4::splat(f32::NEG_INFINITY);
+        let most = self.heights(dir).fold(least, f32x4::fast_max);
+        most.to_array()
+            .into_iter()
+            .fold(f32::NEG_INFINITY, f32::max)
+    }
+
+    /// The point of a face that is closest to `p`, which is `gap` in front of its plane, and
+    /// whether it lies inside of the face.
+    fn closest_on_face(&self, i: usize, p: V3, gap: f32) -> (V3, bool) {
+        let Face { plane, corners } = self.face(i);
+        let mut best = (f32::INFINITY, mul_add(p, plane.normal, -gap));
+        for (k, a) in corners.iter().enumerate() {
+            let b = corners[(k + 1) % corners.len()];
+            let [a, b] = [*a, b].map(|v| self.vertices[v as usize]);
+            if dot(sub(p, a), cross(sub(b, a), plane.normal)) > 0.0 {
+                let (point, _) = closest_on_segment(p, a, b);
+                let far = len_sq(sub(p, point));
+                if far < best.0 {
+                    best = (far, point);
+                }
             }
         }
-        best.1
+        (best.1, best.0 == f32::INFINITY)
     }
 }
 
@@ -291,13 +471,26 @@ impl PlacedPolyhedron {
     pub fn closest(&self, p: [f32; 3]) -> (f32, [f32; 3]) {
         let local = self.to_local(p);
         let (face, depth) = deepest_plane(&self.solid.planes, |n| dot(n, local));
-        let normal = self.turn(self.solid.planes[face].normal);
-        if depth <= 0.0 {
-            return (depth, normal);
+        let normal = self.solid.planes[face].normal;
+        // No point of the solid is closer than its deepest plane.
+        let (mut point, inside) = self.solid.closest_on_face(face, local, depth);
+        if depth <= 0.0 || inside {
+            return (depth, self.turn(normal));
         }
-        let near = gjk_distance(self, &Sphere::new(p, 0.0));
-        let away = normalize_or(sub(p, near.on_a), normal);
-        (near.distance, away)
+        // It lies on one of the faces that can be seen from there.
+        let mut distance = len(sub(local, point));
+        for (i, plane) in self.solid.planes.iter().enumerate() {
+            let gap = plane.signed_distance(local);
+            if i != face && gap > 0.0 && gap < distance {
+                let (other, _) = self.solid.closest_on_face(i, local, gap);
+                let far = len(sub(local, other));
+                if far < distance {
+                    (distance, point) = (far, other);
+                }
+            }
+        }
+        let away = normalize_or(sub(local, point), normal);
+        (distance, self.turn(away))
     }
 
     /// Distance along `dir` at which a ray enters the solid.
@@ -365,10 +558,12 @@ pub fn polyhedron_polyhedron(
     margin: f32,
 ) -> Option<Manifold> {
     let gap = |own: &PlacedPolyhedron, other: &PlacedPolyhedron| {
+        // Where the other solid is, and the axes of this one as the other one sees them.
+        let place = own.turn_back(sub(other.center, own.center));
+        let axes = [0, 1, 2].map(|i| other.turn_back(col(&own.rotation, i)));
         deepest_plane(&own.solid.planes, |n| {
-            let world = own.turn(n);
-            let p = other.support(neg(world));
-            dot(n, own.to_local(p))
+            let [x, y, z] = [0, 1, 2].map(|i| scale(axes[i], -n[i]));
+            dot(n, place) - other.solid.reach(add(add(x, y), z))
         })
     };
     let face_a = gap(a, b);
@@ -530,18 +725,23 @@ fn dot64(a: P3, b: P3) -> f64 {
 /// A triangle of the growing hull.
 struct Side {
     corners: [usize; 3],
+    /// The triangles across the edges that start at each corner.
+    beside: [usize; 3],
     normal: P3,
     offset: f64,
-    /// Points outside of this triangle, and how far.
-    outside: Vec<(usize, f64)>,
+    /// Points outside of this triangle, and the farthest of them.
+    outside: Vec<usize>,
+    farthest: (usize, f64),
     alive: bool,
 }
+
+const NONE: usize = usize::MAX;
 
 struct Quickhull {
     at: Vec<P3>,
     sides: Vec<Side>,
-    /// The triangle to the left of each directed edge.
-    beside: HashMap<[usize; 2], usize>,
+    /// The newest triangle that starts at each point.
+    starting: Vec<usize>,
     /// Points closer than this to a plane count as in it.
     flat: f64,
     tolerance: f64,
@@ -577,14 +777,20 @@ impl Quickhull {
         let (b, c) = if height(at[d]) > 0.0 { (c, b) } else { (b, c) };
 
         let mut hull = Self {
+            starting: vec![NONE; at.len()],
             at,
             sides: Vec::new(),
-            beside: HashMap::new(),
             flat,
             tolerance: tolerance.max(10.0 * flat),
         };
         let mut all: Vec<usize> = (0..hull.at.len()).collect();
-        let first = [[a, b, c], [a, d, b], [b, d, c], [c, d, a]].map(|t| hull.add_side(t));
+        let first = [
+            ([a, b, c], [1, 2, 3]),
+            ([a, d, b], [3, 2, 0]),
+            ([b, d, c], [1, 3, 0]),
+            ([c, d, a], [2, 1, 0]),
+        ]
+        .map(|(corners, beside)| hull.add_side(corners, beside));
         hull.hand_out(&mut all, &first);
         let mut used = 4;
         while used < most && hull.add_farthest() {
@@ -593,22 +799,20 @@ impl Quickhull {
         Some(hull)
     }
 
-    fn add_side(&mut self, corners: [usize; 3]) -> usize {
+    fn add_side(&mut self, corners: [usize; 3], beside: [usize; 3]) -> usize {
         let [a, b, c] = corners.map(|i| self.at[i]);
         let n = cross64(minus(b, a), minus(c, a));
         let normal = n.map(|v| v / dot64(n, n).sqrt().max(1e-300));
-        let id = self.sides.len();
-        for k in 0..3 {
-            self.beside.insert([corners[k], corners[(k + 1) % 3]], id);
-        }
         self.sides.push(Side {
             corners,
+            beside,
             normal,
             offset: dot64(normal, a),
             outside: Vec::new(),
+            farthest: (NONE, 0.0),
             alive: true,
         });
-        id
+        self.sides.len() - 1
     }
 
     fn above(&self, side: usize, point: usize) -> f64 {
@@ -624,7 +828,11 @@ impl Quickhull {
                 .map(|&s| (s, self.above(s, p)))
                 .max_by(|x, y| x.1.total_cmp(&y.1));
             if let Some((s, gap)) = best.filter(|(_, gap)| *gap > self.flat) {
-                self.sides[s].outside.push((p, gap));
+                let side = &mut self.sides[s];
+                side.outside.push(p);
+                if gap >= side.farthest.1 {
+                    side.farthest = (p, gap);
+                }
             }
         }
     }
@@ -633,7 +841,8 @@ impl Quickhull {
     fn add_farthest(&mut self) -> bool {
         let candidates = self.sides.iter().enumerate().filter(|(_, s)| s.alive);
         let Some((start, (point, gap))) = candidates
-            .flat_map(|(i, s)| s.outside.iter().map(move |o| (i, *o)))
+            .filter(|(_, s)| !s.outside.is_empty())
+            .map(|(i, s)| (i, s.farthest))
             .max_by(|x, y| x.1 .1.total_cmp(&y.1 .1))
         else {
             return false;
@@ -647,10 +856,11 @@ impl Quickhull {
         let (mut open, mut seen) = (vec![start], vec![start]);
         let mut rim = Vec::new();
         while let Some(s) = open.pop() {
-            let corners = self.sides[s].corners;
+            let Side {
+                corners, beside, ..
+            } = self.sides[s];
             for k in 0..3 {
-                let (p, q) = (corners[k], corners[(k + 1) % 3]);
-                let next = self.beside[&[q, p]];
+                let next = beside[k];
                 if !self.sides[next].alive {
                     continue;
                 }
@@ -659,22 +869,31 @@ impl Quickhull {
                     open.push(next);
                     seen.push(next);
                 } else {
-                    rim.push([p, q]);
+                    rim.push(([corners[k], corners[(k + 1) % 3]], next));
                 }
             }
         }
         // A side that was seen later is no rim any more.
-        rim.retain(|[p, q]| self.sides[self.beside[&[*q, *p]]].alive);
+        rim.retain(|(_, next)| self.sides[*next].alive);
         let mut points: Vec<usize> = seen
             .iter()
             .flat_map(|&s| std::mem::take(&mut self.sides[s].outside))
-            .map(|(p, _)| p)
             .filter(|&p| p != point)
             .collect();
-        let new: Vec<usize> = rim
-            .into_iter()
-            .map(|[p, q]| self.add_side([p, q, point]))
-            .collect();
+        let new: Vec<usize> = (0..rim.len()).map(|k| self.sides.len() + k).collect();
+        for (([p, _], _), id) in rim.iter().zip(&new) {
+            self.starting[*p] = *id;
+        }
+        for (([p, q], next), id) in rim.into_iter().zip(&new) {
+            self.add_side([p, q, point], [next, self.starting[q], NONE]);
+            let outer = &mut self.sides[next];
+            let k = (0..3).find(|k| outer.corners[*k] == q);
+            outer.beside[k.expect("neighbors share an edge")] = *id;
+        }
+        for id in &new {
+            let after = self.sides[*id].beside[1];
+            self.sides[after].beside[2] = *id;
+        }
         self.hand_out(&mut points, &new);
         true
     }
@@ -690,29 +909,28 @@ impl Quickhull {
             dot64(n, n)
         };
         alive.sort_by(|&s, &t| area(t).total_cmp(&area(s)));
-        let mut face_of: HashMap<usize, usize> = HashMap::new();
+        let mut face_of = vec![NONE; self.sides.len()];
         let mut faces: Vec<Vec<usize>> = Vec::new();
         // Largest first, because its plane is the most exact one.
         for &seed in &alive {
-            if face_of.contains_key(&seed) {
+            if face_of[seed] != NONE {
                 continue;
             }
             let id = faces.len();
-            face_of.insert(seed, id);
+            face_of[seed] = id;
             let mut group = vec![seed];
             let mut next = 0;
             while next < group.len() {
-                let corners = self.sides[group[next]].corners;
+                let beside = self.sides[group[next]].beside;
                 next += 1;
-                for k in 0..3 {
-                    let other = self.beside[&[corners[(k + 1) % 3], corners[k]]];
+                for other in beside {
                     let same = dot64(self.sides[other].normal, self.sides[seed].normal) > 0.99
                         && self.sides[other]
                             .corners
                             .iter()
                             .all(|&p| self.above(seed, p).abs() <= 0.5 * self.tolerance);
-                    if same && !face_of.contains_key(&other) {
-                        face_of.insert(other, id);
+                    if same && face_of[other] == NONE {
+                        face_of[other] = id;
                         group.push(other);
                     }
                 }
@@ -725,26 +943,35 @@ impl Quickhull {
             planes: Vec::with_capacity(faces.len()),
             corners: Vec::new(),
             ends: Vec::with_capacity(faces.len()),
+            fours: Vec::new(),
+            radius: 0.0,
         };
-        let mut new_index: HashMap<usize, u32> = HashMap::new();
+        let mut new_index = vec![u32::MAX; points.len()];
         for s in &alive {
             for p in self.sides[*s].corners {
-                new_index.entry(p).or_insert_with(|| {
+                if new_index[p] == u32::MAX {
+                    new_index[p] = solid.vertices.len() as u32;
                     solid.vertices.push(points[p]);
-                    solid.vertices.len() as u32 - 1
-                });
+                }
             }
         }
+        solid.group_vertices();
+        let mut after = vec![NONE; points.len()];
         for (id, group) in faces.iter().enumerate() {
             // Sides without a partner in the same face lead around it.
-            let mut after: HashMap<usize, usize> = HashMap::new();
             let mut count = 0;
             for &s in group {
-                let corners = self.sides[s].corners;
+                for p in self.sides[s].corners {
+                    after[p] = NONE;
+                }
+            }
+            for &s in group {
+                let Side {
+                    corners, beside, ..
+                } = self.sides[s];
                 for k in 0..3 {
-                    let (p, q) = (corners[k], corners[(k + 1) % 3]);
-                    if face_of[&self.beside[&[q, p]]] != id {
-                        after.insert(p, q);
+                    if face_of[beside[k]] != id {
+                        after[corners[k]] = corners[(k + 1) % 3];
                         count += 1;
                     }
                 }
@@ -752,11 +979,12 @@ impl Quickhull {
             let start = self.sides[group[0]].corners;
             let first = *start
                 .iter()
-                .find(|p| after.contains_key(p))
+                .find(|p| after[**p] != NONE)
                 .unwrap_or(&start[0]);
             let mut ring = vec![first];
-            while let Some(&next) = after.get(&ring[ring.len() - 1]) {
-                if next == first || ring.len() > count {
+            loop {
+                let next = after[ring[ring.len() - 1]];
+                if next == NONE || next == first || ring.len() > count {
                     break;
                 }
                 ring.push(next);
@@ -764,13 +992,13 @@ impl Quickhull {
             if ring.len() == count {
                 solid.push_outer_face(
                     self.sides[group[0]].normal,
-                    ring.iter().map(|p| new_index[p]),
+                    ring.iter().map(|p| new_index[*p]),
                 );
             } else {
                 // Not a simple ring, so keep the triangles.
                 for &s in group {
                     let side = &self.sides[s];
-                    solid.push_outer_face(side.normal, side.corners.iter().map(|p| new_index[p]));
+                    solid.push_outer_face(side.normal, side.corners.iter().map(|p| new_index[*p]));
                 }
             }
         }

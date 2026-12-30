@@ -65,6 +65,7 @@ impl StudioRenderer {
             occlusion: settings.occlusion > 0.0 && !data,
             glow: settings.bloom > 0.0 && !data,
             mask: !self.plan.selected.is_empty(),
+            behind: self.plan.bends && !data,
         };
         self.provide_targets(samples, extras);
         self.prepare_scene(samples, !frame.particles.is_empty());
@@ -155,8 +156,11 @@ impl StudioRenderer {
         } else {
             self.plan.shadow.with(balls)
         };
+        let settings = &frame.settings;
+        let key = self.environment.key.filter(|_| settings.environment > 0.0);
         let plan = ShadowPlan::new(
             lights,
+            key.map(|key| key.toward_in_world(settings.environment_turn)),
             lens,
             self.plan.scene.with(balls),
             casters,
@@ -269,7 +273,7 @@ impl StudioRenderer {
             });
             for (index, tile) in shadows.tiles.iter().enumerate() {
                 let Some(tile) = tile else { continue };
-                let side = shadows.side as f32;
+                let side = tile.side as f32;
                 let [x, y] = tile.corner.map(|v| v as f32);
                 pass.set_viewport(x, y, side, side, 0.0, 1.0);
                 pass.set_bind_group(0, &self.lamps[index].group, &[]);
@@ -316,10 +320,17 @@ impl StudioRenderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
-                color_attachments: &[
-                    Some(targets.light.attach()),
-                    Some(targets.coverage.attach()),
-                ],
+                color_attachments: &if extras.behind {
+                    [
+                        Some(targets.light.attach_first()),
+                        Some(targets.coverage.attach_first()),
+                    ]
+                } else {
+                    [
+                        Some(targets.light.attach()),
+                        Some(targets.coverage.attach()),
+                    ]
+                },
                 depth_stencil_attachment: Some(fresh_depth(
                     &targets.depth.view,
                     wgpu::StoreOp::Store,
@@ -346,10 +357,34 @@ impl StudioRenderer {
                 pass.set_pipeline(&balls.clear);
                 shapes.draw_balls(&mut pass, clear_from..all_balls, &mut count);
             }
-            for batch in &self.plan.glass {
-                for pipeline in [&scene.glass_back, &scene.glass_front] {
-                    pass.set_pipeline(pipeline);
-                    shapes.draw(&mut pass, std::slice::from_ref(batch), maps, &mut count);
+            let mut draw_glass = |pass: &mut wgpu::RenderPass<'_>| {
+                for batch in &self.plan.glass {
+                    for pipeline in [&scene.glass_back, &scene.glass_front] {
+                        pass.set_pipeline(pipeline);
+                        shapes.draw(pass, std::slice::from_ref(batch), maps, &mut count);
+                    }
+                }
+            };
+            match targets.behind.as_ref().filter(|_| extras.behind) {
+                None => draw_glass(&mut pass),
+                Some(behind) => {
+                    drop(pass);
+                    encoder.copy_texture_to_texture(
+                        targets.light.mean.raw.as_image_copy(),
+                        behind.raw.as_image_copy(),
+                        behind.raw.size(),
+                    );
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("glass"),
+                        color_attachments: &[
+                            Some(targets.light.attach_again()),
+                            Some(targets.coverage.attach_again()),
+                        ],
+                        depth_stencil_attachment: Some(fixed_depth(&targets.depth.view)),
+                        ..Default::default()
+                    });
+                    pass.set_bind_group(0, scene_group, &[]);
+                    draw_glass(&mut pass);
                 }
             }
         }

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: UV mapping</title>
+  <meta name="description" content="Unfold a model to a flat picture: charts, seams, least squares conformal maps and packing, next to simple projections.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: UV mapping</h1>
+  <p class="subtitle">How do you wrap a flat picture around a duck? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Unfold</div>
+    <h2><span class="badge">1</span> Cut it open and lay it flat</h2>
+    <p>A picture is flat, and a duck is not. So each corner of the mesh needs two more numbers, <var>u</var> and <var>v</var>, which say where in the picture it is. All of them together are the <dfn>UV map</dfn>. To get one, you cut the surface along <dfn>seams</dfn> into pieces and lay these <dfn>charts</dfn> flat, like the peel of an orange.</p>
+    <p>Move “Unfold” to see how the model becomes its map. Point at a triangle in one picture to find it in the other one. Then try another map, and look for places where two triangles share the same part of the picture.</p>
+    <div class="demo" data-demo="uv-mapping"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Projections</div>
+    <h2><span class="badge">2</span> The simple ways, and where they fail</h2>
+    <p>The quick way is to throw the picture at the model. From the front, like a slide projector, it smears where the surface turns away, and the back gets the same picture as the front. Six sides, a cylinder and a sphere do better on shapes that look like them. Turn one of the models, and all of them turn.</p>
+    <div class="demo" data-demo="uv-mapping-projections"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">3</span> Charts, flatten, pack</h2>
+    <p>The real unwrapping needs no shape that it has to look like. It cuts the surface into charts, flattens each of them, and packs them into a square. The left picture shows the model, and the right one shows what the algorithm looks at.</p>
+    <p>A small angle for the sharpest bend gives many flat charts with long seams. A large one gives few charts, and their triangles have to stretch more.</p>
+    <div class="demo" data-demo="uv-mapping-steps"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Keep the angles</h2>
+    <h3>Charts</h3>
+    <p>Each chart starts at one triangle and takes its neighbors, the nearest first, as in <a href="../astar/">Dijkstra's algorithm</a>. It stops at sharp bends, and where the surface has turned too far away from the mean direction of the chart. Then each chart starts again from its middle, which makes the charts rounder. A chart with a hole or a handle gets one more cut, so that it is a disc.</p>
+
+    <h3>Least squares conformal maps</h3>
+    <p>A map that keeps all angles is called <dfn>conformal</dfn>. In each triangle, <var>u</var> and <var>v</var> then grow at the same rate, in directions that are at a right angle to each other:</p>
+    <div class="formulas">
+      <div class="formula">∂<var>u</var>/∂<var>x</var> = ∂<var>v</var>/∂<var>y</var>, &nbsp; ∂<var>u</var>/∂<var>y</var> = −∂<var>v</var>/∂<var>x</var></div>
+    </div>
+    <p>A bent chart cannot do that everywhere. So the method of Lévy and others takes the squares of what is left over, adds them up over all triangles with their areas <var>A</var>, and looks for the <var>u</var> and <var>v</var> with the smallest sum. This sum is the energy in the demo.</p>
+    <div class="formulas">
+      <div class="formula"><var>E</var> = ∑ <var>A</var> [ (∂<var>u</var>/∂<var>x</var> − ∂<var>v</var>/∂<var>y</var>)² + (∂<var>u</var>/∂<var>y</var> + ∂<var>v</var>/∂<var>x</var>)² ]</div>
+    </div>
+    <p>One solution is useless: all corners at the same point, with an energy of zero. Two corners that stay where they are prevent it. The rest is a linear system with few numbers in each row, and <a href="../conjugate-gradient/">conjugate gradients</a> solve it.</p>
+
+    <h3>Fold-overs</h3>
+    <p>The smallest energy does not promise that no triangle is turned over. So the program checks each chart. If a triangle is turned over, or if the border crosses itself, it cuts the chart in half and flattens both parts again.</p>
+
+    <h3>Packing</h3>
+    <p>Each chart gets the size of its real area, so that all of them have the same number of pixels per area. It is turned to the smallest box around it. The boxes go into a square, the longest first, each to the place where it ends lowest. A search finds the smallest square that takes all of them. A little room stays free between the charts, because a graphics card mixes neighboring pixels.</p>
+
+    <h3>What the numbers say</h3>
+    <p>The stretch of the angles is the longest direction divided by the shortest one, after the map has turned a small circle on the surface into an ellipse. 1 is perfect. A <a href="../geodesics/">ball</a> can never have 1 everywhere and also the same size everywhere. Every map of the world has this problem, as Gauss proved in 1827.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::uv</code> with <code>project</code>, <code>unwrap</code> and <code>flatten_chart</code>. The <code>UvMap</code> has the functions <code>seams</code>, <code>stretch</code> and <code>split</code>.</p>
+    <p>A decal needs no map of the whole model. See <a href="../decal-wear/">decals and wear</a>.</p>
+    <ul class="sources">
+      <li>B. Lévy, S. Petitjean, N. Ray, J. Maillot, <a href="https://doi.org/10.1145/566654.566590">Least squares conformal maps for automatic texture atlas generation</a>, 2002, for the energy and the packing</li>
+      <li>P. V. Sander, J. Snyder, S. J. Gortler, H. Hoppe, <a href="https://doi.org/10.1145/383259.383307">Texture mapping progressive meshes</a>, 2001, for the measure of the stretch</li>
+      <li>M. S. Floater, K. Hormann, <a href="https://doi.org/10.1007/3-540-26808-1_9">Surface parameterization: a tutorial and survey</a>, 2005</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

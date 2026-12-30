@@ -10,7 +10,7 @@ use crate::particle_solver::{ParticleConstraints, ParticleContact};
 use crate::rigid_solver::RigidConstraints;
 use crate::soft_contact::SoftContact;
 use crate::soft_cut::CutVertex;
-use crate::solver::Solver;
+use crate::solver::{Memory, Solver};
 use crate::state::PhysicsState;
 
 /// Integrator for advancing physics state by a time step.
@@ -132,6 +132,14 @@ impl XpbdIntegrator {
         self.particle_contacts.clear();
         self.particle_pairs.clear();
         self.soft_contacts.clear();
+    }
+
+    pub(crate) fn memory(&self) -> Memory {
+        self.solver.memory()
+    }
+
+    pub(crate) fn remember(&mut self, memory: &Memory, state: &PhysicsState) {
+        self.solver = Solver::from_memory(memory, state);
     }
 
     /// Follows the new numbers of the particles after soft body `body` was cut.

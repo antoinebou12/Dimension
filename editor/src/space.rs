@@ -1,0 +1,348 @@
+//! What the 2D and the 3D space have in common. The desk around a space adds undo, the selection and
+//! the timeline, and the viewport draws what a space puts into a [`Drawing`].
+
+use crate::command::Command;
+use exchange::Stage;
+use exchange::stage::Texture;
+use parse::json::{ToJson, Value};
+use render::studio::{Light, MeshData, OverlayVertex, Particle, ViewSettings};
+use std::sync::Arc;
+
+pub trait Space: Sized {
+    /// Cheap to clone, because undo keeps many of them: share meshes with `Arc`.
+    type Document: Clone + PartialEq;
+    /// Pose of everything that moves at one step.
+    type Pose: Clone;
+
+    const NAME: &'static str;
+
+    fn new() -> Self;
+    fn title(&self) -> &str;
+
+    fn document(&self) -> &Self::Document;
+    /// Replaces the document and starts the simulation again.
+    fn set_document(&mut self, document: Self::Document);
+    fn to_json(&self) -> Value;
+    fn load_json(&mut self, json: &Value) -> Result<(), String>;
+
+    fn catalog() -> Catalog;
+    fn load_preset(&mut self, name: &str) -> Result<(), String>;
+
+    fn tree(&self) -> Vec<TreeNode>;
+    fn tabs(&self, selection: &[u32]) -> Vec<Tab>;
+    fn inspect(&self, tab: &str, selection: &[u32]) -> Result<Panel, String>;
+
+    fn set(&mut self, id: Option<u32>, path: &str, value: &Value) -> Result<(), String>;
+    fn add(
+        &mut self,
+        kind: &str,
+        at: Option<[f32; 3]>,
+        name: Option<&str>,
+    ) -> Result<Vec<u32>, String>;
+    /// All other commands that change the document or cut the running simulation.
+    fn edit(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String>;
+
+    fn dt(&self) -> f32;
+    fn step(&mut self);
+    fn reset(&mut self);
+    /// Grows each time the simulation starts from the document again, for whatever reason. A change
+    /// that the running simulation takes over in place leaves it as it is.
+    fn restarts(&self) -> u64;
+    fn capture(&self) -> Self::Pose;
+    /// Shows a recorded pose. The simulation goes on from it with [`Space::resume`].
+    fn show(&mut self, pose: &Self::Pose);
+    fn resume(&mut self);
+    fn pose_bytes(pose: &Self::Pose) -> usize;
+
+    /// Another number each time that other objects are shown, without a command: something broke, or
+    /// an older pose has objects that are gone now.
+    fn objects(&self) -> u64 {
+        0
+    }
+
+    fn stats(&self) -> SpaceStats;
+    /// Everything that can move, as it is at this step.
+    fn bodies(&self) -> Vec<Moving>;
+    /// The scene, with the recorded poses as its clip if there are any. With `only`, it holds just
+    /// these objects and what they need.
+    fn stage(&self, only: Option<&[u32]>, clip: &[(f32, &Self::Pose)]) -> Stage;
+
+    fn view(&self) -> ViewSettings;
+    fn sky(&self) -> Sky;
+    /// Also draws what the debug view shows: contacts, islands, boxes, joints, velocities.
+    fn draw(&self, selection: &[u32], out: &mut Drawing);
+    fn pick(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<Hit>;
+    /// Center and half size of an object, or of everything without an id.
+    fn bounds(&self, id: Option<u32>) -> Option<[[f32; 3]; 2]>;
+    /// Smallest and largest corner of the surface of an object. Slower than [`Space::bounds`], and
+    /// nothing for objects without a surface, such as lights.
+    fn extent(&self, id: u32) -> Option<[[f32; 3]; 2]>;
+    /// The part that the scene starts with, like [`Space::bounds`]. Without one it shows everything.
+    fn start(&self) -> Option<[[f32; 3]; 2]> {
+        None
+    }
+    /// Place, target and height in degrees of the camera in use.
+    fn camera(&self) -> Option<([f32; 3], [f32; 3], f32)> {
+        None
+    }
+    /// Position, quaternion `[w, x, y, z]` and scale.
+    fn placement(&self, id: u32) -> Option<([f32; 3], [f32; 4], [f32; 3])>;
+    /// The paths that are shown, each as a line through these corners.
+    fn curves(&self) -> Vec<(u32, Vec<[f32; 3]>)> {
+        Vec::new()
+    }
+    /// The points in the world that make a path. Empty for everything else.
+    fn knots(&self, _id: u32) -> Vec<[f32; 3]> {
+        Vec::new()
+    }
+    /// Pulls a body with a soft spring while the simulation runs. `None` lets go.
+    fn grab(&mut self, grab: Option<Grab>);
+    /// How hard [`Space::grab`] pulls, from 0 to 1.
+    fn set_grab_stiffness(&mut self, _stiffness: f32) {}
+    /// Settings of the path tracer that belong to the scene.
+    fn offline(&self) -> Value {
+        Value::Null
+    }
+    /// Adds a file to the scene, or opens it. Returns the new objects and a message.
+    fn import(&mut self, name: &str, _bytes: &[u8]) -> Result<(Vec<u32>, String), String> {
+        Err(format!(
+            "{name}: the {} space reads no such files",
+            Self::NAME
+        ))
+    }
+    /// Pairs of texture coordinates for the edges of the UV map of an object.
+    fn uv_lines(&self, _id: u32) -> Vec<f32> {
+        Vec::new()
+    }
+}
+
+#[derive(Clone, Debug, Default, ToJson)]
+pub struct Catalog {
+    pub groups: Vec<CatalogGroup>,
+    pub presets: Vec<CatalogItem>,
+    pub skies: Vec<CatalogItem>,
+    pub shadings: Vec<CatalogItem>,
+}
+
+#[derive(Clone, Debug, Default, ToJson)]
+pub struct CatalogGroup {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: &'static str,
+    pub items: Vec<CatalogItem>,
+}
+
+#[derive(Clone, Copy, Debug, Default, ToJson)]
+pub struct CatalogItem {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: &'static str,
+    pub hint: &'static str,
+}
+
+impl CatalogItem {
+    #[must_use]
+    pub const fn new(
+        id: &'static str,
+        label: &'static str,
+        icon: &'static str,
+        hint: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            label,
+            icon,
+            hint,
+        }
+    }
+}
+
+#[derive(Clone, Debug, ToJson)]
+pub struct TreeNode {
+    pub id: u32,
+    pub parent: Option<u32>,
+    pub name: String,
+    pub kind: &'static str,
+    pub icon: &'static str,
+    pub group: &'static str,
+    pub visible: bool,
+    pub locked: bool,
+    pub color: String,
+}
+
+#[derive(Clone, Copy, Debug, ToJson)]
+pub struct Tab {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: &'static str,
+}
+
+#[derive(Clone, Debug, Default, ToJson)]
+pub struct Panel {
+    pub title: String,
+    pub icon: &'static str,
+    pub sections: Vec<Section>,
+}
+
+#[derive(Clone, Debug, Default, ToJson)]
+pub struct Section {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: &'static str,
+    pub fields: Vec<Field>,
+}
+
+/// One control. See `docs/studio.md` for the types.
+#[derive(Clone, Debug, Default, ToJson)]
+pub struct Field {
+    pub path: String,
+    #[json(skip_if = Option::is_none)]
+    pub id: Option<u32>,
+    pub label: &'static str,
+    #[json(rename = "type")]
+    pub kind: &'static str,
+    pub value: Value,
+    #[json(skip_if = Option::is_none)]
+    pub default: Option<Value>,
+    #[json(skip_if = Option::is_none)]
+    pub min: Option<f32>,
+    #[json(skip_if = Option::is_none)]
+    pub max: Option<f32>,
+    #[json(skip_if = Option::is_none)]
+    pub step: Option<f32>,
+    #[json(skip_if = str::is_empty)]
+    pub unit: &'static str,
+    #[json(skip_if = str::is_empty)]
+    pub icon: &'static str,
+    #[json(skip_if = str::is_empty)]
+    pub hint: &'static str,
+    #[json(skip_if = Vec::is_empty)]
+    pub options: Vec<Choice>,
+    /// What a button sends to `run`.
+    #[json(skip_if = Value::is_null)]
+    pub command: Value,
+}
+
+#[derive(Clone, Debug, Default, ToJson)]
+pub struct Choice {
+    pub value: String,
+    pub label: String,
+    #[json(skip_if = str::is_empty)]
+    pub icon: &'static str,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, ToJson)]
+pub struct SpaceStats {
+    pub nodes: usize,
+    pub bodies: usize,
+    pub awake: usize,
+    pub particles: usize,
+    pub soft_bodies: usize,
+    pub tets: usize,
+    pub joints: usize,
+    pub contacts: usize,
+    pub islands: usize,
+    pub energy: f32,
+    pub solver: String,
+}
+
+/// A body, a soft body or water. Objects of several bodies, such as ropes, have one for each.
+#[derive(Clone, Debug, PartialEq, ToJson)]
+pub struct Moving {
+    pub id: u32,
+    pub name: String,
+    pub position: [f32; 3],
+    /// `[w, x, y, z]`
+    pub rotation: [f32; 4],
+    pub velocity: [f32; 3],
+    /// Radians per second.
+    pub spin: [f32; 3],
+    pub awake: bool,
+    pub island: Option<usize>,
+}
+
+impl Default for Moving {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            name: String::new(),
+            position: [0.0; 3],
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            velocity: [0.0; 3],
+            spin: [0.0; 3],
+            awake: true,
+            island: None,
+        }
+    }
+}
+
+/// Middle of a list of points, or the origin.
+pub fn middle(points: impl Iterator<Item = [f32; 3]>) -> [f32; 3] {
+    let (mut sum, mut count) = ([0.0; 3], 0.0_f32);
+    for p in points {
+        (0..3).for_each(|k| sum[k] += p[k]);
+        count += 1.0;
+    }
+    sum.map(|v| v / count.max(1.0))
+}
+
+/// Surrounding light: rows of linear RGB from the top. A new `key` means a new picture.
+#[derive(Clone, Debug, Default)]
+pub struct Sky {
+    pub key: u64,
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Arc<Vec<f32>>,
+}
+
+/// A picture with a key that changes with its content.
+#[derive(Clone, Debug)]
+pub struct Image {
+    pub key: u64,
+    pub texture: Arc<Texture>,
+}
+
+/// A mesh to draw. The viewport uploads it once per `key`.
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub id: u32,
+    pub key: u64,
+    pub mesh: Arc<MeshData>,
+    pub transform: [[f32; 4]; 4],
+    /// The maps in here stay empty. The viewport fills them from the images below.
+    pub material: render::studio::Material,
+    pub base_map: Option<Image>,
+    pub normal_map: Option<Image>,
+    pub orm_map: Option<Image>,
+    pub tint: [f32; 3],
+    pub casts_shadow: bool,
+    pub decal: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Drawing {
+    /// Where the picture is taken from.
+    pub eye: [f32; 3],
+    pub items: Vec<Item>,
+    pub lights: Vec<Light>,
+    pub particles: Vec<Particle>,
+    pub lines: Vec<OverlayVertex>,
+    pub lines_on_top: Vec<OverlayVertex>,
+    pub triangles_on_top: Vec<OverlayVertex>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub id: u32,
+    pub distance: f32,
+    pub point: [f32; 3],
+    pub normal: [f32; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grab {
+    pub id: u32,
+    /// Where the body was taken, in the world, at the start of the pull.
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+}

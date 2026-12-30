@@ -65,6 +65,9 @@ pub struct Material {
     pub clearcoat_roughness: f32,
     /// Strength of the normal map.
     pub normal_strength: f32,
+    /// How strongly light bends inside: 1 for not at all, 1.33 for water, 1.5 for glass. Only counts
+    /// where the opacity is below 1.
+    pub refraction: f32,
     /// Repeats of the textures along u and v.
     pub uv_scale: [f32; 2],
     /// sRGB color map.
@@ -88,6 +91,7 @@ impl Default for Material {
             clearcoat: 0.0,
             clearcoat_roughness: 0.1,
             normal_strength: 1.0,
+            refraction: 1.0,
             uv_scale: [1.0; 2],
             base_map: None,
             normal_map: None,

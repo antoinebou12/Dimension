@@ -127,11 +127,9 @@ fn every_page_has_a_box_and_shares_the_style_of_the_site() {
             hub.contains(&format!("href=\"demos/{name}/")),
             "no box for {name}"
         );
-        for shared in ["demo.css", "theme.js", "nav.js"].map(|file| format!("../../mathlib/{file}"))
-        {
+        for file in ["demo.css", "theme.js", "nav.js", "icon.svg"] {
+            let shared = format!("../../mathlib/{file}");
             assert!(html.contains(&shared), "{name}: {shared}");
-        }
-        for file in ["demo.css", "theme.js", "nav.js"] {
             read(&format!("mathlib/demo/wasm-demo/{file}"));
         }
         // Links to other algorithms and to files of the page.
@@ -227,6 +225,13 @@ fn every_published_demo_is_copied_and_linked() {
     }
 }
 
+/// Whether a link of the hub is no page, but a style or an icon.
+fn is_file(link: &str) -> bool {
+    [".css", ".svg", ".png"]
+        .iter()
+        .any(|ending| link.ends_with(ending))
+}
+
 /// Folder of the sources behind an address of the website, for example `mathlib/graph/`.
 fn source_of(address: &str) -> String {
     let (demo, rest) = address.split_once('/').unwrap();
@@ -245,7 +250,7 @@ fn every_box_opens_an_existing_demo() {
     let hub = read("website/index.html");
     let addresses: Vec<_> = attributes(&hub, "href")
         .into_iter()
-        .filter(|link| link.contains("/") && !link.ends_with(".css"))
+        .filter(|link| link.contains("/") && !is_file(link))
         .collect();
     let different: BTreeSet<_> = addresses.iter().collect();
     assert_eq!(
@@ -263,6 +268,16 @@ fn every_box_opens_an_existing_demo() {
             html.contains("← All demos</a>"),
             "{address} does not lead back"
         );
+        // The Studio has its own menu in place of the bar.
+        if page == "editor/" {
+            let menu = read("editor/wasm-demo/js/commands.js");
+            assert!(
+                menu.contains(
+                    r#"items("demos", "welcome", "-", "tutorial", "shortcuts", "theme")"#
+                )
+            );
+            continue;
+        }
         assert!(
             html.contains("id=\"theme-toggle-container\"") && html.contains("theme.js\""),
             "{address} has no dark mode button"
@@ -378,7 +393,7 @@ fn git_keeps_every_page() {
     let hub = read("website/index.html");
     let mut files: BTreeSet<_> = attributes(&hub, "href")
         .into_iter()
-        .filter(|link| link.contains('/') && !link.ends_with(".css"))
+        .filter(|link| link.contains('/') && !is_file(link))
         .map(|link| source_of(link.split('#').next().unwrap()))
         .collect();
     files.extend(

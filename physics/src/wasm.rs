@@ -701,6 +701,7 @@ impl PhysicsWorld {
                     half_extents: [x, y, z],
                 } => [3.0, x, y, z],
                 CollisionShape::Polyhedron(ref solid) => [4.0, solid.radius(), 0.0, 0.0],
+                CollisionShape::Compound(ref all) => [4.0, all.radius, 0.0, 0.0],
             })
             .collect()
     }

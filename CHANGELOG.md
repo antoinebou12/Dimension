@@ -7,8 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Dimension Studio
+
+- The Studio is new. Its picture comes from a renderer in Rust that runs on WebGPU and on WebGL2, and the page can switch between them. 2D and 3D are two spaces with solvers, documents and scenes of their own.
+- Rigid and soft bodies can be cut partly or completely, in both spaces.
+- Bodies can break when something hits them hard enough, and the pieces collide with everything.
+- Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
+- The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
+- A timeline records the simulation, replays it, and goes on from any moment.
+- Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
+- **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).
+- **BREAKING**: scene files have the version 3. Files of the version 2 still open.
+- **BREAKING**: the desktop window with SDL3 (`editor_sdl3`) is gone.
+- `editor` and `exchange` need no outside library for their data any more. `parse::json` reads and writes JSON, with `#[derive(ToJson, FromJson)]` from the new crate `parse/derive`.
+- New crate `exchange`, new modules `physics::flat` (2D rigid bodies), `geometry::{uv, decal, path, shatter}`, `algorithms::rendering::{sky, mesh_tracing, tone}` and `algorithms::mechanics::micro_wear`, each with a page that explains it.
+
 ### Fixed
 
+- `physics`: a body without mass that moves went through bodies that were asleep. It now wakes and pushes them.
 - `mathlib` did not compile with the feature `serde`, because `Vector` could not be saved. It is a list of numbers now.
 - `SparseMatrixBCRS`, `SparseMatrixJDS` and `SparseMatrixSKS` lost all entries and gave zeros. `SparseMatrixCDS` counted zeros as entries, kept only the last of several triplets at the same place, and gave wrong results or panicked for matrices that are not square. `SparseMatrixCDS::set` now adds a missing diagonal instead of dropping the number.
 - `simplex_solve` found the largest value of the objective, although it promises the smallest. Programs that worked around this by turning the signs of `c` around must turn them back.
@@ -27,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Water and soft bodies take about half the time, and the solids of a break less than half: neighbors in water come from a grid and every pair is used once, the tree of soft contacts follows the bodies and is seldom built again, and both solvers use `mathlib::cpu::x4`. Forces in soft bodies are the same to the last bit.
+- `collision::Polyhedron::cut` splits a solid by a plane without building a new hull, and contacts between polyhedra find the closest point without GJK.
+- `mathlib::cpu::x4` no longer needs the feature `simd`. It also divides, takes roots, and has cross products.
 - **BREAKING**: `mathlib` and `parse` need no outside library for their algorithms any more. `parse` reads all its formats with its own code, and `mathlib` has its own SIMD, threads, random numbers and messages:
   - `mathlib::events::listen` replaces a `tracing` subscriber
   - `sample_standard_normal` takes a `monte_carlo::XorShift64`, and seeded runs of CMA-ES give other numbers than before

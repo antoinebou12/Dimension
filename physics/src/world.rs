@@ -9,6 +9,7 @@ use crate::integration::{Integrator, XpbdIntegrator};
 use crate::math_util::{V3, len, mul_add, rotate_inv, sub};
 use crate::particle::Particle;
 use crate::pipeline::{CollisionPipeline, collide};
+use crate::rigid_solver::{RigidConstraints, capture_rest_poses};
 use crate::softbody::SoftBody;
 use crate::state::PhysicsState;
 use crate::tet::TetMesh;
@@ -57,7 +58,7 @@ pub struct PhysicsWorld {
     pub integrator: XpbdIntegrator,
     /// Contact detection.
     pub pipeline: CollisionPipeline,
-    leftover: f32,
+    pub(crate) leftover: f32,
 }
 
 impl PhysicsWorld {
@@ -292,6 +293,21 @@ impl PhysicsWorld {
         let springs = &mut self.integrator.rigid_springs;
         springs.push(spring.with_damping(damping));
         springs.len() - 1
+    }
+
+    /// Takes the present pose as the rest pose of all joints and springs that have none yet.
+    ///
+    /// The first step does the same. Call it if you move the bodies before that.
+    pub fn hold_rest_pose(&mut self) {
+        let i = &mut self.integrator;
+        let mut joints = RigidConstraints {
+            balls: &mut [],
+            hinges: &mut i.revolute_constraints,
+            springs: &mut i.rigid_springs,
+            motors: &mut [],
+            contacts: &mut [],
+        };
+        capture_rest_poses(&mut joints, &self.state.rigid_bodies);
     }
 
     fn anchors(&mut self, a: usize, b: usize, anchor: V3) -> [V3; 2] {

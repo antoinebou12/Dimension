@@ -246,6 +246,83 @@ fn shadows_darken_the_floor() {
     }
 }
 
+/// A lamp that is only part of the sky, like a softbox.
+#[test]
+fn a_lamp_in_the_sky_throws_a_shadow() {
+    const WIDTH: usize = 128;
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let mut sky = vec![0.2; WIDTH * WIDTH / 2 * 3];
+    sky[..WIDTH * 6 * 3].fill(40.0);
+    renderer.set_sky(WIDTH as u32, WIDTH as u32 / 2, &sky);
+    let ball = renderer.add_mesh(&ball());
+    let floor = renderer.add_mesh(&floor());
+    let gray = Material::default();
+    let instances = [at(floor, [0.0; 3], gray), at(ball, [0.0, 3.0, 0.0], gray)];
+    let eye = Eye {
+        position: [0.0, 1.5, 6.0],
+        ..from_front(false)
+    };
+    let pictures = [true, false].map(|shadows| {
+        let settings = ViewSettings {
+            environment: 0.05,
+            shadows,
+            ..bare()
+        };
+        let frame = Frame {
+            instances: &instances,
+            ..empty(eye, settings)
+        };
+        picture(&mut renderer, &frame)
+    });
+    let [dark, bright] = &pictures;
+    let share = |x: u32| light(dark, x, 100) / light(bright, x, 100);
+    assert!(light(bright, 100, 100) > 0.05, "no light");
+    assert!(share(100) < 0.5, "below the ball: {}", share(100));
+    assert!(share(185) > 0.97, "beside it: {}", share(185));
+}
+
+/// A ball of glass is a lens, so what glows behind it looks larger.
+#[test]
+fn glass_bends_what_is_behind_it() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ball = renderer.add_mesh(&ball());
+    for samples in [1, 4] {
+        let seen = [1.0, 1.5].map(|refraction| {
+            let glass = Material {
+                base_color: [1.0, 1.0, 1.0, 0.05],
+                roughness: 0.05,
+                refraction,
+                ..Material::default()
+            };
+            let glowing = Material {
+                emissive: [0.8; 3],
+                ..Material::default()
+            };
+            let instances = [
+                at(ball, [0.0, 0.0, -4.0], glowing),
+                at(ball, [0.0; 3], glass),
+            ];
+            let settings = ViewSettings {
+                environment: 0.0,
+                samples,
+                ..bare()
+            };
+            let frame = Frame {
+                instances: &instances,
+                ..empty(from_front(false), settings)
+            };
+            light(&picture(&mut renderer, &frame), 135, 100)
+        });
+        let [straight, bent] = seen;
+        assert!(straight < 0.1, "{samples} samples, straight: {straight}");
+        assert!(bent > 0.5, "{samples} samples, bent: {bent}");
+    }
+}
+
 /// wgpu panics on a wrong use of the graphics card, so drawing is the test.
 #[test]
 fn all_settings_draw() {

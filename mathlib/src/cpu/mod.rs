@@ -15,7 +15,6 @@ pub mod threads;
 pub mod rounds;
 #[cfg(feature = "simd")]
 pub mod simd;
-#[cfg(feature = "simd")]
 pub mod x4;
 
 /// Dot product for f64 slices. Dispatches to simd, parallel, or sequential backend.

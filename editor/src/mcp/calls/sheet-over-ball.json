@@ -1,0 +1,18 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Soft sheet over a ball"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "A soft sheet falls on a ball and bends around it under its own weight. It consists of tetrahedra, so you can also cut it."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "set", "path": "sky.preset", "value": "workshop"},
+    {"type": "set", "path": "sky.turn", "value": 60},
+    {"type": "set", "id": 1, "path": "material.texture", "value": "concrete"},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#e6e2dc"},
+    {"type": "set", "id": 1, "path": "uv.repeat", "value": 0.35},
+    {"type": "add", "kind": "cylinder", "name": "Foot", "at": [0, 0, 0], "set": {"shape.radius": 0.42, "shape.height": 0.06, "physics.motion": "static", "material.texture": "brushed-metal"}},
+    {"type": "add", "kind": "cylinder", "name": "Stand", "at": [0, 0.06, 0], "set": {"shape.radius": 0.1, "shape.height": 0.38, "physics.motion": "static", "material.texture": "brushed-metal"}},
+    {"type": "add", "kind": "sphere", "name": "Ball", "at": [0, 0.4, 0], "set": {"shape.radius": 0.5, "physics.motion": "static", "physics.friction": 0.8, "material.color": "#f2a541", "comment": "Static, on a stand.", "material.coat": 0.8, "material.roughness": 0.35}},
+    {"type": "add", "kind": "sheet", "name": "Sheet", "at": [0, 1.65, 0], "set": {"sheet.size": [1.6, 1.6], "sheet.thickness": 0.04, "sheet.cells": 16, "soft.young": 25000, "soft.damping": 0.3, "material.texture": "fabric", "uv.repeat": 0.4}},
+    {"type": "set", "id": 5, "path": "material.color", "value": "#ff8fb0"},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [2.5, 1.75, 2.9], "camera.target": [0, 0.72, 0], "camera.fov": 38, "camera.active": true}}
+  ]}}
+]

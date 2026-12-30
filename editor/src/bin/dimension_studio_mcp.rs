@@ -1,24 +1,13 @@
-//! Stdio JSON-RPC 2.0 MCP server binary for Dimension Studio (`dimension-studio-mcp`).
+//! MCP server for Dimension Studio over standard input and output (`dimension-studio-mcp`).
+//!
+//! An MCP client starts this program; see `editor/README.md` for the settings of a client.
 
+/// Answers until the client closes the input.
 #[cfg(not(target_arch = "wasm32"))]
-fn main() {
-    use editor::StudioMcpServer;
-    use std::io::{self, BufRead, Write};
-
-    let stdin = io::stdin();
-    let stdout = io::stdout();
-    let mut out = io::BufWriter::new(stdout.lock());
-    let mut server = StudioMcpServer::new();
-
-    for line in stdin.lock().lines() {
-        let Ok(raw) = line else { break };
-        if let Some(reply) = server.handle_message(&raw)
-            && (writeln!(out, "{reply}").is_err() || out.flush().is_err())
-        {
-            break;
-        }
-    }
+fn main() -> std::io::Result<()> {
+    editor::mcp::serve(std::io::stdin().lock(), std::io::stdout().lock())
 }
 
+/// A browser has no processes, but `cargo build --target wasm32-unknown-unknown` builds this too.
 #[cfg(target_arch = "wasm32")]
 fn main() {}

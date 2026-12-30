@@ -19,6 +19,8 @@ path = "src/lib.rs"
 default = []
 # Data formats
 json = []
+# `#[derive(ToJson, FromJson)]`
+derive = ["json", "dep:parse-derive"]
 bjson = []
 toon = []
 xml = []
@@ -44,6 +46,7 @@ serde = []
 [dependencies]
 mathlib = { path = "../mathlib", default-features = false }
 algorithms = { path = "../algorithms", optional = true }
+parse-derive = { path = "derive", optional = true }
 
 [dev-dependencies]
 criterion = "0.8"
@@ -51,7 +54,7 @@ criterion = "0.8"
 [[test]]
 name = "json"
 path = "tests/json.rs"
-required-features = ["json"]
+required-features = ["derive"]
 
 [[test]]
 name = "bjson"

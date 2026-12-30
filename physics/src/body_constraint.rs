@@ -312,6 +312,9 @@ pub struct RigidContactConstraint {
     /// Normal impulse one substep before `lambda_accum`.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) steady: f32,
+    /// Impulses of all substeps of the last step together, in the order of `lambda_accum`.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) total: [f32; 3],
 }
 
 /// Build two orthonormal tangent directions from a unit contact normal.
@@ -329,9 +332,10 @@ pub fn tangents_from_normal(normal: &[f32; 3]) -> ([f32; 3], [f32; 3]) {
 fn rounding(shape: &CollisionShape) -> f32 {
     match *shape {
         CollisionShape::Sphere { radius } | CollisionShape::Capsule { radius, .. } => radius,
-        CollisionShape::Box { .. } | CollisionShape::Polyhedron(_) | CollisionShape::HalfSpace => {
-            0.0
-        }
+        CollisionShape::Box { .. }
+        | CollisionShape::Polyhedron(_)
+        | CollisionShape::Compound(_)
+        | CollisionShape::HalfSpace => 0.0,
     }
 }
 
@@ -362,6 +366,7 @@ impl RigidContactConstraint {
             penalty: [0.0; 3],
             slip: [0.0; 2],
             steady: 0.0,
+            total: [0.0; 3],
         }
     }
 
@@ -389,7 +394,18 @@ impl RigidContactConstraint {
     /// Total accumulated impulse on body A as a world-space vector.
     #[must_use]
     pub fn impulse(&self) -> [f32; 3] {
-        let [n, t1, t2] = self.lambda_accum;
+        self.in_world(self.lambda_accum)
+    }
+
+    /// Impulse on body A over the whole last step as a world-space vector.
+    ///
+    /// A hit is over after a few substeps, so [`Self::impulse`] no longer shows it.
+    #[must_use]
+    pub fn step_impulse(&self) -> [f32; 3] {
+        self.in_world(self.total)
+    }
+
+    fn in_world(&self, [n, t1, t2]: [f32; 3]) -> [f32; 3] {
         let p = mul_add(scale(self.normal, n), self.tangent1, t1);
         mul_add(p, self.tangent2, t2)
     }

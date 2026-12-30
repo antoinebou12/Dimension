@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dimension: All demos</title>
   <meta name="description" content="Algorithms for physics, collision, robot arms, math and 3D. Each one has its own demo, written in Rust and running as WebAssembly.">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="mathlib/icon.png">
   <link rel="stylesheet" href="mathlib/demo.css">
   <script src="mathlib/theme.js"></script>
   <script src="mathlib/nav.js" data-start></script>
@@ -92,10 +93,10 @@
   <p class="subtitle">One demo per algorithm, written in Rust and running in your browser.</p>
   <div class="editor-cta">
     <div>
-      <strong>Dimension Studio (Standalone 2D &amp; 3D App)</strong>
-      <span>Separate scene editor with nested hierarchy tree, WebGL2 renderer, STL/OBJ tetrahedralization, physics solvers, tutorial, and exportable JSON scenes.</span>
+      <strong>Dimension Studio</strong>
+      <span>Build, simulate, cut and render 2D and 3D scenes, and take them to Blender as glTF or USD.</span>
     </div>
-    <a class="editor-cta-btn" href="editor/">Open Studio App →</a>
+    <a class="editor-cta-btn" href="editor/">Open the Studio →</a>
   </div>
   <nav class="topics" aria-label="Topics">
     <a href="#all"><span data-icon="all"></span>All</a>
@@ -152,6 +153,7 @@
     <ul class="boxes" role="list">
       <li><a href="demos/playground/" class="box"><img src="pictures/playground.webp" alt="" width="320" height="180" loading="lazy"><strong>Playground</strong><span>Water, jelly and a wrecking ball</span></a></li>
       <li><a href="demos/solvers/" class="box"><img src="pictures/solvers.webp" alt="" width="320" height="180" loading="lazy"><strong>Rigid solvers</strong><span>Soft step, XPBD and AVBD</span></a></li>
+      <li><a href="demos/rigid-2d/" class="box"><img src="pictures/rigid-2d.webp" alt="" width="320" height="180" loading="lazy"><strong>Rigid bodies in 2D</strong><span>Two contact points and a sharp knife</span></a></li>
       <li><a href="demos/iterations/" class="box"><img src="pictures/iterations.webp" alt="" width="320" height="180" loading="lazy"><strong>Iterations</strong><span>What more work per step buys</span></a></li>
       <li><a href="physics/" class="box"><img src="pictures/physics.webp" alt="" width="320" height="180" loading="lazy"><strong>All in one basin</strong><span>Drop things in 3D</span></a></li>
       <li><a href="demos/contact-clustering/" class="box"><img src="pictures/contact-clustering.webp" alt="" width="320" height="180" loading="lazy"><strong>Contact patches</strong><span>Many tiles, but only one floor</span></a></li>
@@ -311,11 +313,13 @@
       <li><a href="demos/geodesics/" class="box"><img src="pictures/geodesics.webp" alt="" width="320" height="180" loading="lazy"><strong>Heat and geodesics</strong><span>The shortest way over a duck</span></a></li>
       <li><a href="demos/exact-cutting/" class="box"><img src="pictures/exact-cutting.webp" alt="" width="320" height="180" loading="lazy"><strong>Exact cutting</strong><span>Cut meshes without rounding errors</span></a></li>
       <li><a href="demos/b-spline/" class="box"><img src="pictures/b-spline.webp" alt="" width="320" height="180" loading="lazy"><strong>B-spline surfaces</strong><span>Pull a sheet with a few points</span></a></li>
+      <li><a href="demos/paths/" class="box"><img src="pictures/paths.webp" alt="" width="320" height="180" loading="lazy"><strong>Paths</strong><span>Draw a curve and drive along it</span></a></li>
       <li><a href="demos/subdivision/" class="box"><img src="pictures/subdivision.webp" alt="" width="320" height="180" loading="lazy"><strong>Subdivision surfaces</strong><span>Smooth shapes from a coarse cage</span></a></li>
       <li><a href="demos/delaunay/" class="box"><img src="pictures/delaunay.webp" alt="" width="320" height="180" loading="lazy"><strong>Delaunay triangles</strong><span>Connect points so circles stay empty</span></a></li>
       <li><a href="demos/slicing/" class="box"><img src="pictures/slicing.webp" alt="" width="320" height="180" loading="lazy"><strong>Filament slicer</strong><span>From a model to a nozzle path</span></a></li>
       <li><a href="demos/resin-slicing/" class="box"><img src="pictures/resin-slicing.webp" alt="" width="320" height="180" loading="lazy"><strong>Resin slicer</strong><span>From a model to pictures of light</span></a></li>
       <li><a href="demos/decimation/" class="box"><img src="pictures/decimation.webp" alt="" width="320" height="180" loading="lazy"><strong>Mesh simplification</strong><span>QEM edge collapse with error control</span></a></li>
+      <li><a href="demos/uv-mapping/" class="box"><img src="pictures/uv-mapping.webp" alt="" width="320" height="180" loading="lazy"><strong>UV mapping</strong><span>Unfold a duck to a flat picture</span></a></li>
     </ul>
   </section>
 
@@ -352,6 +356,7 @@
       <li><a href="demos/hash-table/" class="box"><img src="pictures/hash-table.webp" alt="" width="320" height="180" loading="lazy"><strong>Hash tables</strong><span>Find a key without searching</span></a></li>
       <li><a href="demos/bloom-filter/" class="box"><img src="pictures/bloom-filter.webp" alt="" width="320" height="180" loading="lazy"><strong>Bloom filter</strong><span>Maybe, or surely not</span></a></li>
       <li><a href="demos/cache/" class="box"><img src="pictures/cache.webp" alt="" width="320" height="180" loading="lazy"><strong>Memory cache</strong><span>Why the order of reads matters</span></a></li>
+      <li><a href="demos/ecs/" class="box"><img src="pictures/ecs.webp" alt="" width="320" height="180" loading="lazy"><strong>Entities and components</strong><span>A scene as tables, and its file</span></a></li>
       <li><a href="demos/compression/" class="box"><img src="pictures/compression.webp" alt="" width="320" height="180" loading="lazy"><strong>Compression</strong><span>Huffman, LZ77 and DEFLATE</span></a></li>
       <li><a href="demos/string-search/" class="box"><img src="pictures/string-search.webp" alt="" width="320" height="180" loading="lazy"><strong>String search</strong><span>Skip most of the letters</span></a></li>
       <li><a href="demos/qr-code/" class="box"><img src="pictures/qr-code.webp" alt="" width="320" height="180" loading="lazy"><strong>QR code</strong><span>Readable even with a stain</span></a></li>
@@ -542,6 +547,7 @@
       <li><a href="demos/stencil/" class="box"><img src="pictures/stencil.webp" alt="" width="320" height="180" loading="lazy"><strong>Stencil buffer</strong><span>Outlines, portals, mirrors and shadows</span></a></li>
       <li><a href="demos/parallax-maps/" class="box"><img src="pictures/parallax-maps.webp" alt="" width="320" height="180" loading="lazy"><strong>Normal, ORM and POM</strong><span>Deep rugged relief on a flat quad</span></a></li>
       <li><a href="demos/gaussian-splatting/" class="box"><img src="pictures/gaussian-splatting.webp" alt="" width="320" height="180" loading="lazy"><strong>Gaussian splatting</strong><span>A 3D scene out of blobs</span></a></li>
+      <li><a href="demos/decal-wear/" class="box"><img src="pictures/decal-wear.webp" alt="" width="320" height="180" loading="lazy"><strong>Decals and wear</strong><span>Paint goes where the peaks touch</span></a></li>
       <li><a href="demos/edge-shader/" class="box"><img src="pictures/edge-shader.webp" alt="" width="320" height="180" loading="lazy"><strong>Edge shader</strong><span>Ink lines around things in 3D, live</span></a></li>
       <li><a href="demos/decals/" class="box"><img src="pictures/decals.webp" alt="" width="320" height="180" loading="lazy"><strong>Decals</strong><span>Stickers and bullet holes on any surface</span></a></li>
       <li><a href="demos/lettering/" class="box"><img src="pictures/lettering.webp" alt="" width="320" height="180" loading="lazy"><strong>Letters</strong><span>Sharp text at any size, from pen strokes</span></a></li>
@@ -555,6 +561,7 @@
       <li><a href="demos/path-tracing/" class="box"><img src="pictures/path-tracing.webp" alt="" width="320" height="180" loading="lazy"><strong>Path tracing</strong><span>Random paths make a real picture</span></a></li>
       <li><a href="demos/microfacet/" class="box"><img src="pictures/microfacet.webp" alt="" width="320" height="180" loading="lazy"><strong>Rough mirrors</strong><span>GGX: from chrome to chalk</span></a></li>
       <li><a href="demos/inverse-rendering/" class="box"><img src="pictures/inverse-rendering.webp" alt="" width="320" height="180" loading="lazy"><strong>Inverse rendering</strong><span>From a picture to its scene</span></a></li>
+      <li><a href="demos/hdr-lighting/" class="box"><img src="pictures/hdr-lighting.webp" alt="" width="320" height="180" loading="lazy"><strong>Light from a sky</strong><span>HDR pictures that light a scene</span></a></li>
       <li><a href="demos/materials/" class="box"><img src="pictures/materials.webp" alt="" width="320" height="180" loading="lazy"><strong>Materials</strong><span>Gold, glass, milk and a soap bubble</span></a></li>
     </ul>
   </section>

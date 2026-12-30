@@ -8,6 +8,7 @@ mod rendering {
     mod lettering;
     mod line;
     mod materials;
+    mod mesh_tracing;
     mod microfacet;
     mod path_tracing;
     mod rasterizer;

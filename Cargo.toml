@@ -1,5 +1,5 @@
 [workspace]
-members = ["mathlib", "render", "parse", "kinematics", "kinematics/demo", "render/demo", "collision", "network", "physics", "physics/demo", "geometry", "geometry/demo", "neural", "pointsetregistration", "algorithms", "demos", "editor", "python"]
+members = ["mathlib", "render", "parse", "parse/derive", "kinematics", "kinematics/demo", "render/demo", "collision", "network", "physics", "physics/demo", "geometry", "geometry/demo", "neural", "pointsetregistration", "algorithms", "demos", "editor", "exchange", "python"]
 resolver = "2"
 
 # Profiles apply to all workspace members (avoids "profiles for the non root package will be ignored").

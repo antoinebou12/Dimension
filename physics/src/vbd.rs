@@ -13,9 +13,10 @@
 //! linear in the position of a single vertex, so `H` has no other terms and is always positive definite.
 //! That is why the energy can only go down, whatever the stiffness or time step.
 
-use crate::math_util::{V3, add, cross, dot, len_sq, mul_add, scale, solve3, sub};
+use crate::math_util::{V3, add, dot, len_sq, mul_add, scale, solve3, sub};
 use crate::particle::Particle;
 use crate::softbody::SoftBody;
+use mathlib::cpu::x4::f32x4;
 
 /// One corner of a tetrahedron, as seen from its vertex.
 #[derive(Clone, Copy, Debug)]
@@ -23,6 +24,18 @@ struct Corner {
     tet: usize,
     /// `∂F/∂x` for this vertex: moving it by `d` adds `d gᵀ` to `F`.
     gradient: V3,
+    /// Volume of the tetrahedron at rest.
+    volume: f32,
+}
+
+/// A vector in the first three numbers.
+fn wide([x, y, z]: V3) -> f32x4 {
+    f32x4::new([x, y, z, 0.0])
+}
+
+fn narrow(v: f32x4) -> V3 {
+    let [x, y, z, _] = v.to_array();
+    [x, y, z]
 }
 
 /// Solver memory for one soft body: which tetrahedra touch each vertex.
@@ -32,7 +45,7 @@ pub(crate) struct SoftSolver {
     starts: Vec<usize>,
     corners: Vec<Corner>,
     /// Columns of the deformation gradient of each tetrahedron at the current positions.
-    deformation: Vec<[V3; 3]>,
+    deformation: Vec<[f32x4; 3]>,
 }
 
 impl SoftSolver {
@@ -48,6 +61,7 @@ impl SoftSolver {
         let empty = Corner {
             tet: 0,
             gradient: [0.0; 3],
+            volume: 0.0,
         };
         let mut corners = vec![empty; 4 * mesh.tets.len()];
         let mut next = starts.clone();
@@ -55,7 +69,11 @@ impl SoftSolver {
             let rows = [[d[0], d[1], d[2]], [d[3], d[4], d[5]], [d[6], d[7], d[8]]];
             let first = scale(add(add(rows[0], rows[1]), rows[2]), -1.0);
             for (&v, gradient) in vertices.iter().zip([first, rows[0], rows[1], rows[2]]) {
-                corners[next[v]] = Corner { tet, gradient };
+                corners[next[v]] = Corner {
+                    tet,
+                    gradient,
+                    volume: mesh.rest_volumes[tet],
+                };
                 next[v] += 1;
             }
         }
@@ -75,11 +93,11 @@ impl SoftSolver {
         self.deformation.clear();
         let tets = body.mesh.tets.iter().zip(&body.mesh.dm_inv);
         self.deformation.extend(tets.map(|(t, d)| {
-            let e = [1, 2, 3].map(|k| sub(x[t[k]], x[t[0]]));
-            [0, 1, 2].map(|c| {
-                let sum = mul_add(scale(e[0], d[c]), e[1], d[3 + c]);
-                mul_add(sum, e[2], d[6 + c])
-            })
+            let [a, b, c, d3] = [wide(x[t[0]]), wide(x[t[1]]), wide(x[t[2]]), wide(x[t[3]])];
+            let (e0, e1, e2) = (b - a, c - a, d3 - a);
+            let four = f32x4::splat;
+            let column = |c: usize| e0 * four(d[c]) + e1 * four(d[3 + c]) + e2 * four(d[6 + c]);
+            [column(0), column(1), column(2)]
         }));
     }
 
@@ -95,58 +113,53 @@ impl SoftSolver {
         h: f32,
     ) {
         self.measure_deformation(body, x);
+        let material = Material::of(body);
         for v in 0..body.num_vertices {
             if particles[v].inv_mass <= 0.0 {
                 continue;
             }
             let inertia = 1.0 / (particles[v].inv_mass * h * h);
-            let (elastic, mut hessian) = self.elastic_forces(body, v);
+            let (elastic, mut hessian) = self.elastic_forces(&material, v);
             let force = mul_add(elastic, sub(goal[v], x[v]), inertia);
             for i in 0..3 {
                 hessian[4 * i] += inertia;
             }
             let step = solve_spd(&hessian, force);
             x[v] = add(x[v], step);
+            let step = wide(step);
             for corner in &self.corners[self.starts[v]..self.starts[v + 1]] {
                 let f = &mut self.deformation[corner.tet];
                 for (column, g) in f.iter_mut().zip(corner.gradient) {
-                    *column = mul_add(*column, step, g);
+                    *column = *column + step * f32x4::splat(g);
                 }
             }
         }
     }
 
     /// Elastic force on vertex `v` and its stiffness, from the current deformation gradients.
-    fn elastic_forces(&self, body: &SoftBody, v: usize) -> (V3, [f32; 9]) {
-        let Material { mu, lambda, rest } = Material::of(body);
-        let mut force = [0.0; 3];
+    fn elastic_forces(&self, material: &Material, v: usize) -> (V3, [f32; 9]) {
+        let Material { mu, lambda, rest } = *material;
+        let four = f32x4::splat;
+        let mut force = f32x4::ZERO;
         let mut diagonal = 0.0;
-        // Upper triangle of the sum of c cᵀ: xx, xy, xz, yy, yz, zz.
-        let mut outer = [0.0_f32; 6];
+        // Columns of the sum of c cᵀ.
+        let mut outer = [f32x4::ZERO; 3];
         for corner in &self.corners[self.starts[v]..self.starts[v + 1]] {
-            let volume = body.mesh.rest_volumes[corner.tet];
-            let g = corner.gradient;
+            let volume = corner.volume;
+            let [g0, g1, g2] = corner.gradient.map(four);
             let [f0, f1, f2] = self.deformation[corner.tet];
-            let f12 = cross(f1, f2);
-            let c = mul_add(
-                mul_add(scale(f12, g[0]), cross(f2, f0), g[1]),
-                cross(f0, f1),
-                g[2],
-            );
-            let stretch = mul_add(mul_add(scale(f0, g[0]), f1, g[1]), f2, g[2]);
-            let pressure = volume * lambda * (dot(f0, f12) - rest);
-            force = mul_add(force, stretch, -volume * mu);
-            force = mul_add(force, c, -pressure);
-            diagonal += volume * mu * len_sq(g);
-            let k = volume * lambda;
-            outer[0] += k * c[0] * c[0];
-            outer[1] += k * c[0] * c[1];
-            outer[2] += k * c[0] * c[2];
-            outer[3] += k * c[1] * c[1];
-            outer[4] += k * c[1] * c[2];
-            outer[5] += k * c[2] * c[2];
+            let f12 = f1.cross(f2);
+            let c = f12 * g0 + f2.cross(f0) * g1 + f0.cross(f1) * g2;
+            let stretch = f0 * g0 + f1 * g1 + f2 * g2;
+            let pressure = volume * lambda * ((f0 * f12).reduce_add() - rest);
+            force = force - stretch * four(volume * mu) - c * four(pressure);
+            diagonal += volume * mu * len_sq(corner.gradient);
+            let stiff = c * four(volume * lambda);
+            for (column, part) in outer.iter_mut().zip(narrow(c)) {
+                *column = *column + stiff * four(part);
+            }
         }
-        let [xx, xy, xz, yy, yz, zz] = outer;
+        let [[xx, xy, xz], [_, yy, yz], [.., zz]] = outer.map(narrow);
         let hessian = [
             xx + diagonal,
             xy,
@@ -158,7 +171,7 @@ impl SoftSolver {
             yz,
             zz + diagonal,
         ];
-        (force, hessian)
+        (narrow(force), hessian)
     }
 
     /// Gradient of the incremental potential at `x`, zero at fixed vertices.
@@ -171,13 +184,14 @@ impl SoftSolver {
         h: f32,
     ) -> Vec<V3> {
         self.measure_deformation(body, x);
+        let material = Material::of(body);
         (0..body.num_vertices)
             .map(|v| {
                 if particles[v].inv_mass <= 0.0 {
                     return [0.0; 3];
                 }
                 let inertia = 1.0 / (particles[v].inv_mass * h * h);
-                let (elastic, _) = self.elastic_forces(body, v);
+                let (elastic, _) = self.elastic_forces(&material, v);
                 scale(mul_add(elastic, sub(goal[v], x[v]), inertia), -1.0)
             })
             .collect()
@@ -203,8 +217,9 @@ impl SoftSolver {
             .iter()
             .zip(&body.mesh.rest_volumes)
             .map(|([f0, f1, f2], volume)| {
-                let stretch = len_sq(*f0) + len_sq(*f1) + len_sq(*f2) - 3.0;
-                let bulge = dot(*f0, cross(*f1, *f2)) - rest;
+                let [f0, f12, f1, f2] = [*f0, f1.cross(*f2), *f1, *f2].map(narrow);
+                let stretch = len_sq(f0) + len_sq(f1) + len_sq(f2) - 3.0;
+                let bulge = dot(f0, f12) - rest;
                 let at_rest = 1.0 - rest;
                 let bulk = bulge * bulge - at_rest * at_rest;
                 0.5 * volume * (mu * stretch + lambda * bulk)

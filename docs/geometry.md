@@ -18,6 +18,10 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Topology](../demos/wasm-demo/topology/index.html) | `topology`: `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
 | [Heat and geodesics](../demos/wasm-demo/geodesics/index.html) | `geodesic`: `HeatFlow`, `HeatMethod`, `SurfacePaths`, `SparseCholesky` |
 | [Exact cutting](../demos/wasm-demo/exact-cutting/index.html) | `exact`: `exact_boolean`, `ExactSolid`, `ExactGrid`, `Plane`, `Int256` |
+| [Breaking](../demos/wasm-demo/fracture/index.html) | `break_points`, `shatter` |
+| [Paths](../demos/wasm-demo/paths/index.html) | `path`: `Route`, `Curve`, `thin` |
+| [UV mapping](../demos/wasm-demo/uv-mapping/index.html) | `uv`: `project`, `unwrap`, `flatten_chart`, `UvMap` |
+| [Decals and wear](../demos/wasm-demo/decal-wear/index.html) | `decal`: `project_decal`, `DecalSurface`, `Projector` |
 
 They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
 
@@ -73,6 +77,14 @@ All decisions about where the meshes cross are exact: the corners are put on a g
 
 **Cutting** (`split.rs`). `split_by_plane` cuts with a box that has one side on the plane, and returns the part in front of the plane and the part behind it. A side without triangles means that the plane missed. `loose_parts` divides a mesh into the parts that do not touch each other. A cavity stays with the solid around it. For pieces that fall, give each part to `RigidBody::from_mesh` or, if the body already moves, to `RigidBody::piece`; see [physics.md](physics.md).
 
+**Breaking** (`shatter.rs`). `break_points` spreads points inside of a mesh, closer together near a hit. `shatter` gives each point its Voronoi cell: the part of the mesh that is closer to it than to all others. The cells fill the mesh exactly, so no volume is lost. Each `Cell` also has the planes that cut it.
+
+**Paths** (`path.rs`). `Route` is a curve through or near a few points, open or closed, measured along its length. `at` and `direction` take a distance in meters, so what moves along it has an even speed. `nearest` finds the closest place on it. `thin` keeps the few points of a line drawn by hand that matter (Douglas and Peucker, 1973).
+
+**Texture coordinates** (`uv.rs`). `project` throws a picture onto a mesh along a direction, from six sides, or around a cylinder or a sphere. `unwrap` cuts the mesh into charts, flattens each with a least squares conformal map (Lévy et al., 2002) and packs them into the unit square. Triangles never overlap there, and the picture is never mirrored. Row 0 of a picture is its top, as in glTF. `UvMap::split` doubles the vertices along the seams for a graphics card, `seams` lists the cut edges, and `stretch` measures how much angles and areas change.
+
+**Decals** (`decal.rs`). `project_decal` cuts the triangles inside of a box by its six sides and gives the pieces texture coordinates. They lie exactly on the surface, so draw them with a depth bias. For many decals on one mesh, keep a `DecalSurface` with its tree of boxes.
+
 **Topology** (`topology.rs`). `Topology::of` counts vertices, edges, triangles, parts and borders, and tells whether the surface has two sides. From these numbers follow `euler_characteristic` and `genus`, the number of holes. It is a quick check after an operation: a union must not leave small tunnels. `TreeCotree` finds two loops per hole that cannot shrink to a point, as short as possible through a start vertex (Erickson and Whittlesey, 2005). `angle_defects` measures the curvature at each vertex, whose sum only depends on the topology. `tighten` pulls a closed line tight on the zero surface of a function.
 
 ```rust
@@ -101,6 +113,7 @@ Use `CsgCut` for a single cut of shapes in general position, where it is about t
 | `geometry/src/half_edge.rs` | `HalfEdgeMesh`: neighbors, `edge_flip`, `edge_split`, `edge_collapse`, `boundary_loops` |
 | `geometry/src/inside.rs` | `InsideTest`, `Crossing`, `Stretch` |
 | `geometry/src/{smooth,remesh,voxel,tet,csg,split}.rs` | The algorithms above |
+| `geometry/src/{shatter,path,uv,decal}.rs` | Breaking, paths, texture coordinates, decals |
 | `geometry/src/reconstruct.rs` | `reconstruct_surface`, `PointCloud`, `GridField`, `poisson_field`, `plane_field` |
 | `geometry/src/scan.rs` | `scan_mesh`, `MeshTree`, `distances_to_mesh` |
 | `geometry/src/topology.rs` | `Topology`, `TreeCotree`, `angle_defects`, `tighten` |

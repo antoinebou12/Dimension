@@ -35,8 +35,8 @@ pub(crate) struct SoftMemory {
 }
 
 /// The network and what it has to know about contacts.
-#[derive(Debug)]
-struct NeuralMemory {
+#[derive(Clone, Debug)]
+pub(crate) struct NeuralMemory {
     nedo: Nedo,
     /// Positions before and after the last step of the network in this substep.
     last_step: Vec<(V3, V3)>,
@@ -130,6 +130,17 @@ impl SoftMemory {
             multipliers: Vec::new(),
             edges,
             neural: None,
+        }
+    }
+
+    pub fn neural(&self) -> Option<NeuralMemory> {
+        self.neural.as_deref().cloned()
+    }
+
+    pub fn with_neural(body: &SoftBody, neural: Option<NeuralMemory>) -> Self {
+        Self {
+            neural: neural.map(Box::new),
+            ..Self::new(body)
         }
     }
 

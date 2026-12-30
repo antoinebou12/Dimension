@@ -88,7 +88,8 @@ Each folder is a Rust crate. All of them except `demos` work without the website
 | **network** | gRPC, HTTP and WebSocket for multiplayer | | [network.md](docs/network.md) |
 | **python** | The module `dimension`: these algorithms, called from Python | | [README](python/README.md) |
 | **demos** | The pages that explain the algorithms | [All demos](https://antoinebou12.github.io/Dimension/) | [README](demos/README.md) |
-| **editor** | A studio for scenes with physics, in the browser or as a desktop app | [Editor](https://antoinebou12.github.io/Dimension/editor/) | [README](editor/README.md) |
+| **exchange** | Writes and reads whole scenes: glTF, USD, OBJ, STL and tables of entities (ECS) | [ECS](https://antoinebou12.github.io/Dimension/demos/ecs/) | [ecs-format.md](docs/ecs-format.md) |
+| **editor** | Dimension Studio: build, simulate, cut, render and export 2D and 3D scenes in the browser | [Studio](https://antoinebou12.github.io/Dimension/editor/) | [studio.md](docs/studio.md) |
 
 ## Use it in your project
 

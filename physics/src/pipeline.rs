@@ -26,7 +26,7 @@ use std::collections::HashSet;
 /// The normal points from `a` toward `b`. Two half-spaces never collide.
 #[must_use]
 pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> {
-    use WorldShape::{Box, Capsule, HalfSpace, Polyhedron, Sphere};
+    use WorldShape::{Box, Capsule, Compound, HalfSpace, Polyhedron, Sphere};
     match (a, b) {
         (Sphere(a), Sphere(b)) => sphere_sphere(a, b, margin),
         (Sphere(a), Capsule(b)) => sphere_capsule(a, b, margin),
@@ -43,8 +43,39 @@ pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> 
         (Polyhedron(a), Polyhedron(b)) => polyhedron_polyhedron(a, b, margin),
         (Polyhedron(a), HalfSpace(b)) => polyhedron_half_space(a, b, margin),
         (HalfSpace(_), HalfSpace(_)) => None,
+        (Compound(parts), other) => {
+            let all = parts.iter().map(|p| Polyhedron(p.clone()));
+            all.filter_map(|p| collide(&p, other, margin))
+                .max_by(|a, b| a.depth().total_cmp(&b.depth()))
+        }
         // The remaining pairs are listed above the other way round.
         _ => collide(b, a, margin).map(Manifold::flipped),
+    }
+}
+
+/// Like [`collide`], but calls `found` for each pair of convex parts that touches.
+fn collide_parts(a: &WorldShape, b: &WorldShape, margin: f32, found: &mut dyn FnMut(&Manifold)) {
+    use WorldShape::{Compound, Polyhedron};
+    let near = |p: &PlacedPolyhedron, other: &WorldShape| match other.aabb() {
+        Some(bounds) => grow(p.aabb(), margin).intersects(&bounds),
+        None => true,
+    };
+    match (a, b) {
+        (Compound(parts), _) => {
+            for p in parts.iter().filter(|p| near(p, b)) {
+                collide_parts(&Polyhedron(p.clone()), b, margin, found);
+            }
+        }
+        (_, Compound(parts)) => {
+            for p in parts.iter().filter(|p| near(p, a)) {
+                collide_parts(a, &Polyhedron(p.clone()), margin, found);
+            }
+        }
+        _ => {
+            if let Some(manifold) = collide(a, b, margin) {
+                found(&manifold);
+            }
+        }
     }
 }
 
@@ -66,6 +97,14 @@ impl CollisionPipeline {
     /// Lets two bodies pass through each other, as parts connected by a joint usually should.
     pub fn ignore_pair(&mut self, a: usize, b: usize) {
         self.ignored.insert((a.min(b), a.max(b)));
+    }
+
+    pub(crate) fn ignored(&self) -> &HashSet<(usize, usize)> {
+        &self.ignored
+    }
+
+    pub(crate) fn set_ignored(&mut self, pairs: &HashSet<(usize, usize)>) {
+        self.ignored.clone_from(pairs);
     }
 
     /// Candidate pairs of the last broad phase, sorted, before the exact tests.
@@ -106,15 +145,14 @@ impl CollisionPipeline {
                 continue;
             }
             let reach = margins[i] + margins[j];
-            let Some(manifold) = collide(&shapes[i], &shapes[j], reach) else {
-                continue;
-            };
             let first = contacts.len();
-            contacts.extend(RigidContactConstraint::from_manifold(
-                (i, &bodies[i]),
-                (j, &bodies[j]),
-                &manifold,
-            ));
+            collide_parts(&shapes[i], &shapes[j], reach, &mut |manifold: &Manifold| {
+                contacts.extend(RigidContactConstraint::from_manifold(
+                    (i, &bodies[i]),
+                    (j, &bodies[j]),
+                    manifold,
+                ));
+            });
             reuse_impulses(&mut contacts[first..], before, &bodies[i], &bodies[j]);
         }
     }
@@ -131,7 +169,7 @@ impl CollisionPipeline {
         let mut add = |i: usize, j: usize| {
             let pair = (i.min(j), i.max(j));
             let fixed = bodies[i].is_kinematic() && bodies[j].is_kinematic();
-            if !fixed && !ignored.contains(&pair) {
+            if !fixed && bodies[i].may_touch(&bodies[j]) && !ignored.contains(&pair) {
                 pairs.push(pair);
             }
         };
@@ -198,7 +236,11 @@ impl CollisionPipeline {
         let is_fluid = |i: usize| owner[i] != usize::MAX && owner[i] >= first_fluid;
         let (fluid_balls, solid_balls): (Vec<_>, Vec<_>) =
             balls.iter().cloned().partition(|(i, _)| is_fluid(*i));
-        let trees = [BvhTree::build(&solid_balls), BvhTree::build(&fluid_balls)];
+        // Particles of soft bodies leave each other alone here, see `update_soft`.
+        let loose = solid_balls.iter().any(|(i, _)| owner[*i] == usize::MAX);
+        let bodies = state.rigid_bodies.len();
+        let solid = Balls::new(&solid_balls, bodies, loose);
+        let fluid = Balls::new(&fluid_balls, bodies + solid_balls.len(), false);
 
         for (body, b) in state.rigid_bodies.iter().enumerate() {
             let shape = b.world_shape();
@@ -210,9 +252,8 @@ impl CollisionPipeline {
             match shape.aabb() {
                 Some(bounds) => {
                     let bounds = grow(bounds, margin(state, b, dt));
-                    for tree in &trees {
-                        tree.for_each_overlap(&bounds, &mut add);
-                    }
+                    solid.for_each_overlap(&bounds, &mut add);
+                    fluid.for_each_overlap(&bounds, &mut add);
                 }
                 None => {
                     for (particle, ball) in &balls {
@@ -232,12 +273,16 @@ impl CollisionPipeline {
                 pairs.push((i.min(j), i.max(j)));
             }
         };
-        trees[0].for_each_pair(&mut add);
-        for (i, ball) in &solid_balls {
-            trees[1].for_each_overlap(ball, |j| add(*i, j));
+        if let (true, Some(tree)) = (loose, &solid.tree) {
+            tree.for_each_pair(&mut add);
+        }
+        if !fluid_balls.is_empty() {
+            for (i, ball) in &solid_balls {
+                fluid.for_each_overlap(ball, |j| add(*i, j));
+            }
         }
         if state.fluids.len() > 1 {
-            trees[1].for_each_pair(&mut add);
+            BvhTree::build(&fluid_balls).for_each_pair(&mut add);
         }
         pairs.sort_unstable();
     }
@@ -248,14 +293,38 @@ impl CollisionPipeline {
     }
 }
 
+/// Bounds of particles. A tree of them takes longer to build than a few queries without one.
+struct Balls<'a> {
+    all: &'a [(usize, Aabb)],
+    tree: Option<BvhTree<usize>>,
+}
+
+impl<'a> Balls<'a> {
+    fn new(all: &'a [(usize, Aabb)], queries: usize, needs_tree: bool) -> Self {
+        let tree = (needs_tree || queries > 32).then(|| BvhTree::build(all));
+        Self { all, tree }
+    }
+
+    fn for_each_overlap(&self, bounds: &Aabb, mut visit: impl FnMut(usize)) {
+        if let Some(tree) = &self.tree {
+            return tree.for_each_overlap(bounds, visit);
+        }
+        for (i, _) in self.all.iter().filter(|(_, ball)| ball.intersects(bounds)) {
+            visit(*i);
+        }
+    }
+}
+
+/// Whether it needs no new contacts with others that are still. A platform that moves does: it
+/// has to wake what is in its way.
 fn is_still(b: &RigidBody) -> bool {
-    b.is_kinematic() || b.sleeping
+    b.sleeping || b.is_kinematic() && b.v == [0.0; 3] && b.omega == [0.0; 3]
 }
 
 /// How far any point of the body can travel in the coming step, plus the contact margin.
 fn margin(state: &PhysicsState, b: &RigidBody, dt: f32) -> f32 {
     let config = &state.config;
-    let fall = if is_still(b) {
+    let fall = if b.is_kinematic() || b.sleeping {
         0.0
     } else {
         len(config.gravity) * dt
@@ -285,12 +354,20 @@ fn reuse_impulses(
 ) {
     let size = a.shape.bounding_radius().min(b.shape.bounding_radius());
     let reach = (0.2 * size).powi(2);
-    let mut used = [false; collision::MAX_MANIFOLD_POINTS];
+    let mut small = [false; 4 * collision::MAX_MANIFOLD_POINTS];
+    let mut large = Vec::new();
+    let used = match small.get_mut(..old.len()) {
+        Some(few) => few,
+        None => {
+            large.resize(old.len(), false);
+            &mut large[..]
+        }
+    };
     for c in new {
         let point = core_point(c, a);
         let nearest = old
             .iter()
-            .zip(&used)
+            .zip(used.iter())
             .enumerate()
             .filter(|(_, (_, used))| !**used)
             .map(|(k, (o, _))| (k, len_sq(sub(core_point(o, a), point))))
