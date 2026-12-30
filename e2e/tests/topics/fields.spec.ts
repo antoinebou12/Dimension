@@ -70,9 +70,9 @@ test('magnetic-field-particle: Boris keeps the energy and Euler does not', async
 });
 
 test('electric-field: in 3D, a drag moves a charge over the hill', async ({ page }) => {
+  // Without motion, the test charge does not fly away on its own, so it is always at the same place.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const { demo, read } = await openDemo(page, 'electric-field');
-  const stop = demo.getByRole('button', { name: 'Stop' });
-  if (await stop.isVisible()) await stop.click();
   const volts = async () => number(await read('volts').textContent());
   const canvas = demo.locator('canvas').first();
   // On the map, the plus charge is at (−6, 0) of a picture that is at least 30 × 19 centimeters.
