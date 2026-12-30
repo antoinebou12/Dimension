@@ -24,9 +24,9 @@ use crate::space::{
     Catalog, CatalogItem, Drawing, Grab, Hit, Moving, Panel, Sky, Space, SpaceStats, Tab, TreeNode,
 };
 use exchange::Stage;
+use parse::json::{FromJson, ToJson, Value};
 use physics::flat::{Bounds, Vec2, vec2};
 use render::studio::ViewSettings;
-use serde_json::Value;
 use sim::{Part, Sim};
 use std::cell::OnceCell;
 
@@ -119,14 +119,12 @@ impl Space for Flat {
     }
 
     fn to_json(&self) -> Value {
-        let mut json = serde_json::to_value(&self.document).unwrap_or_default();
-        document::tidy(&mut json);
-        json
+        self.document.to_json()
     }
 
     fn load_json(&mut self, json: &Value) -> Result<(), String> {
         let document: Document =
-            serde_json::from_value(json.clone()).map_err(|e| format!("The scene file: {e}"))?;
+            FromJson::from_json(json.clone()).map_err(|e| format!("The scene file: {e}"))?;
         document.check()?;
         self.set_document(document);
         Ok(())

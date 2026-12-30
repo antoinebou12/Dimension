@@ -12,8 +12,8 @@ use crate::solid::Solid;
 use crate::space::{Catalog, CatalogItem, Drawing, Space};
 use crate::texture::{self, Recipe};
 use crate::viewport::Pointer;
+use parse::json::{Value, json};
 use render::studio::StudioRenderer;
-use serde_json::{Value, json};
 
 /// Runs the same expression for the desk of the active space.
 macro_rules! on {
@@ -74,7 +74,7 @@ impl Studio {
 
     /// Runs a command that is written as JSON.
     pub fn run_json(&mut self, command: &str) -> Result<String, String> {
-        let command = serde_json::from_str(command).map_err(|e| format!("command: {e}"))?;
+        let command = parse::json::from_str(command).map_err(|e| format!("command: {e}"))?;
         self.run(command).map(|result| result.to_string())
     }
 
@@ -257,14 +257,14 @@ impl Studio {
         on!(self, desk => {
             let mut json = desk.space.to_json();
             json["space"] = name_of(&desk.space).into();
-            serde_json::to_string_pretty(&json).unwrap_or_default()
+            format!("{json:#}")
         })
     }
 
     pub fn import_file(&mut self, name: &str, bytes: &[u8]) -> Result<Value, String> {
         let ending = name.to_lowercase();
         if ending.ends_with(".json") && !ending.ends_with(".ecs.json") {
-            let json = serde_json::from_slice(bytes).map_err(|e| format!("{name}: {e}"))?;
+            let json = parse::json::from_slice(bytes).map_err(|e| format!("{name}: {e}"))?;
             self.run(Command::Load { json })
                 .map_err(|e| format!("{name}: {e}"))?;
             on!(self, mut desk => desk.saved());
@@ -281,7 +281,7 @@ impl Studio {
             options
         };
         let options: ExportOptions =
-            serde_json::from_str(text).map_err(|e| format!("options: {e}"))?;
+            parse::json::from_str(text).map_err(|e| format!("options: {e}"))?;
         match format {
             "json" => {
                 on!(self, mut desk => desk.saved());
@@ -302,7 +302,7 @@ impl Studio {
     // ---- Previews
 
     pub fn texture_pixels(recipe: &str, size: u32) -> Result<Vec<u8>, String> {
-        let recipe: Recipe = serde_json::from_str(recipe).map_err(|e| format!("recipe: {e}"))?;
+        let recipe: Recipe = parse::json::from_str(recipe).map_err(|e| format!("recipe: {e}"))?;
         Ok(recipe.preview(size))
     }
 

@@ -8,7 +8,7 @@ use crate::keys::{keep_changes, keep_places, keep_shapes, keep_turns, same_shape
 use crate::pose::{Motion, Quat, Smoothing, camera_rotation, direction, unit, wide};
 use crate::stage::{Body, LightKind, Material, Mesh, Node, Shape, Stage, Track};
 use crate::{ExchangeError, encode_png};
-use serde_json::{Map, Value, json};
+use parse::json::{Map, Value, json};
 use std::collections::{BTreeSet, HashMap};
 
 /// The most shapes that a soft body gets.
@@ -62,7 +62,7 @@ struct Writer<'a> {
     times: Vec<f32>,
     bytes: Vec<u8>,
     /// The lists of the file, by name.
-    lists: Map<String, Value>,
+    lists: Map,
     /// Index of what is in the lists already.
     corners: HashMap<usize, Value>,
     materials: HashMap<(Option<usize>, bool), usize>,
@@ -98,7 +98,7 @@ impl<'a> Writer<'a> {
 
     /// Adds to one of the lists and returns the index.
     fn push(&mut self, list: &str, item: Value) -> usize {
-        let list = self.lists.entry(list).or_insert_with(|| json!([]));
+        let list = self.lists.entry(list.into()).or_insert_with(|| json!([]));
         let list = list.as_array_mut().expect("all of them are arrays");
         list.push(item);
         list.len() - 1
@@ -535,7 +535,7 @@ impl<'a> Writer<'a> {
             .flatten()
             .filter_map(Value::as_u64)
             .collect();
-        let count = nodes.map_or(0, Vec::len) as u64;
+        let count = nodes.map_or(0, <[_]>::len) as u64;
         let tops: Vec<u64> = (0..count).filter(|i| !below.contains(i)).collect();
         if !tops.is_empty() {
             scene["nodes"] = json!(tops);
@@ -589,7 +589,7 @@ impl<'a> Writer<'a> {
     }
 }
 
-fn extras(node: &Node) -> Map<String, Value> {
+fn extras(node: &Node) -> Map {
     let mut extras = Map::new();
     if !node.tags.is_empty() {
         extras.insert("tags".into(), json!(node.tags));

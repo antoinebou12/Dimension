@@ -6,7 +6,7 @@
 //! the test of the pictures a folder in `DIMENSION_SHOTS`.
 
 use editor::mcp::McpServer;
-use serde_json::{Value, json};
+use parse::json::{FromJson, Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -51,7 +51,7 @@ impl Run {
     fn request(&mut self, method: &str, params: Value) -> Value {
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
         let answer = self.server.handle(&call.to_string()).unwrap();
-        let mut answer: Value = serde_json::from_str(&answer).unwrap();
+        let mut answer: Value = parse::json::from_str(&answer).unwrap();
         answer["result"].take()
     }
 
@@ -59,13 +59,13 @@ impl Run {
         let answer = self.request("tools/call", json!({"name": name, "arguments": arguments}));
         let text = answer["content"][0]["text"].as_str().unwrap();
         assert_eq!(answer["isError"], false, "{name}: {text}");
-        serde_json::from_str(text).unwrap()
+        parse::json::from_str(text).unwrap()
     }
 
     /// The whole scene file.
     fn doc(&mut self) -> Value {
         let answer = self.request("resources/read", json!({"uri": "studio://scene"}));
-        serde_json::from_str(answer["contents"][0]["text"].as_str().unwrap()).unwrap()
+        parse::json::from_str(answer["contents"][0]["text"].as_str().unwrap()).unwrap()
     }
 
     /// Goes on by some steps of 1/60 s. Nothing may fall through the floor or gain energy.
@@ -77,7 +77,7 @@ impl Run {
 
     fn nodes(&mut self) -> Vec<Value> {
         let scene = self.tool("get_scene", json!({}));
-        scene["nodes"].as_array().unwrap().clone()
+        scene["nodes"].as_array().unwrap().to_vec()
     }
 
     /// All about the object with this name.
@@ -95,7 +95,7 @@ impl Run {
 }
 
 fn point(value: &Value) -> Option<Point> {
-    serde_json::from_value(value.clone()).ok()
+    FromJson::from_json(value.clone()).ok()
 }
 
 fn apart(a: Point, b: Point) -> f64 {
@@ -109,7 +109,7 @@ fn path(name: &str) -> PathBuf {
 
 fn read(name: &str) -> Value {
     let text = std::fs::read_to_string(path(name));
-    serde_json::from_str(&text.unwrap_or_else(|e| panic!("{name}: {e}"))).unwrap()
+    parse::json::from_str(&text.unwrap_or_else(|e| panic!("{name}: {e}"))).unwrap()
 }
 
 /// JSON with one object per line, so that a diff shows what changed.

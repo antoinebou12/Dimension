@@ -5,7 +5,7 @@ use crate::space::{CatalogItem, Space};
 use exchange::ecs::World;
 use exchange::stage::{Camera, Stage, Texture};
 use exchange::{write_csv, write_glb, write_obj_zip, write_stl, write_usda, write_usdz};
-use serde::Deserialize;
+use parse::json::FromJson;
 
 pub const FORMATS: [CatalogItem; 9] = [
     CatalogItem::new(
@@ -54,8 +54,8 @@ pub const FORMATS: [CatalogItem; 9] = [
     CatalogItem::new("png", "Picture", "image", "What the viewport shows"),
 ];
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, FromJson)]
+#[json(default)]
 pub struct ExportOptions {
     pub animation: bool,
     pub fps: f32,

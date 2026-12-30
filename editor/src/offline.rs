@@ -12,11 +12,10 @@ use algorithms::rendering::mesh_tracing::{
 use algorithms::rendering::sky::Sky as Surroundings;
 use algorithms::rendering::tone::ToneCurve;
 use exchange::stage::Texture;
+use parse::json::{FromJson, ToJson, Value, json};
 use render::studio::{
     Eye, Light, LightKind, MeshData, MeshVertex, Particle, ToneMap, ViewSettings,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
@@ -29,7 +28,7 @@ const LAMP: f32 = 0.05;
 /// So far decals stand off their surface, in meters.
 const LIFT: f32 = 0.0005;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, ToJson, FromJson)]
 struct Surface {
     base_color: [f32; 4],
     metallic: f32,
@@ -41,7 +40,7 @@ struct Surface {
     maps: [Option<usize>; 3],
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, ToJson, FromJson)]
 struct Thing {
     mesh: usize,
     transform: [[f32; 4]; 4],
@@ -49,7 +48,7 @@ struct Thing {
     lift: f32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, ToJson, FromJson)]
 struct Lamp {
     /// Inner and outer half angle of a spot.
     cone: Option<[f32; 2]>,
@@ -62,7 +61,7 @@ struct Lamp {
     casts_shadow: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, ToJson, FromJson)]
 struct Look {
     position: [f32; 3],
     target: [f32; 3],
@@ -80,8 +79,8 @@ struct Look {
 }
 
 /// A camera for one picture, which leaves the one of the viewport alone.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, FromJson)]
+#[json(default, strict)]
 struct OwnCamera {
     /// Shows the whole scene from this side: `top`, `front`, `right` or `all`.
     view: Option<String>,
@@ -137,7 +136,7 @@ impl OwnCamera {
 }
 
 /// Everything but the long lists, whose lengths are here.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, ToJson, FromJson)]
 struct Header {
     look: Look,
     things: Vec<Thing>,
@@ -306,7 +305,7 @@ impl Shot {
         let mut read = || {
             take(Some(MAGIC.len())).filter(|magic| magic == MAGIC)?;
             let length = u32::from_le_bytes(take(Some(4))?.try_into().ok()?);
-            let header: Header = serde_json::from_slice(take(Some(length as usize))?).ok()?;
+            let header: Header = parse::json::from_slice(take(Some(length as usize))?).ok()?;
             let mut shot = Self::default();
             for &[width, height] in &header.textures {
                 let size = (width as usize).checked_mul(height as usize);
@@ -461,8 +460,8 @@ impl Job {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, FromJson)]
+#[json(default)]
 struct Options {
     width: u32,
     height: u32,
@@ -507,8 +506,7 @@ impl Options {
     fn read(scene: &Value, own: &Value) -> Result<Self, String> {
         let mut all = scene.as_object().cloned().unwrap_or_default();
         all.extend(own.as_object().cloned().unwrap_or_default());
-        let options: Self =
-            serde_json::from_value(all.into()).map_err(|e| format!("offline: {e}"))?;
+        let options: Self = FromJson::from_json(all.into()).map_err(|e| format!("offline: {e}"))?;
         let within = |name: &str, value: f32, low: f32, high: f32| {
             if (low..=high).contains(&value) {
                 Ok(())

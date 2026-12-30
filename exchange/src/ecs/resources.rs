@@ -7,11 +7,11 @@ use crate::error::file;
 use crate::gltf::numbers;
 use crate::stage::{Camera, Clip, Environment, Material, Mesh, Stage, Texture, Track};
 use crate::{ExchangeError, decode_png, encode_png};
-use serde_json::{Map, Value, json};
+use parse::json::{Map, Value, json};
 
 type Read<T> = Result<T, ExchangeError>;
 
-pub fn write(stage: &Stage) -> Map<String, Value> {
+pub fn write(stage: &Stage) -> Map {
     let mut all = Map::new();
     let mut add = |name: &str, value: Value| all.insert(name.into(), value);
     add("name", json!(stage.name));
@@ -103,11 +103,7 @@ fn write_material(material: &Material) -> Value {
 }
 
 /// Fills everything except for the nodes and lights. `node` finds the node of an entity.
-pub fn read(
-    all: &Map<String, Value>,
-    stage: &mut Stage,
-    node: impl Fn(u32) -> Option<usize>,
-) -> Read<()> {
+pub fn read(all: &Map, stage: &mut Stage, node: impl Fn(u32) -> Option<usize>) -> Read<()> {
     let each = |name: &str| -> Read<&[Value]> {
         match all.get(name) {
             None => Ok(&[]),

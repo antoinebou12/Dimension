@@ -2,13 +2,14 @@
 
 use super::build::{Place, STILL};
 use super::cut::Blade;
-use super::document::{Joined, Kind, Node, Transform};
+use super::document::{Curve, Joined, Kind, Node, Transform};
 use super::live::Carry;
+use super::route;
 use super::tools::MeshTool;
 use super::{Solid, catalog, props};
 use crate::command::Command;
-use crate::viewport::math::{Vec3, add, inverse, mul, scale, sub, turn, unit};
-use serde_json::{Value, json};
+use crate::viewport::math::{Vec3, add, inverse, length, mul, scale, sub, turn, unit};
+use parse::json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -31,6 +32,7 @@ impl Solid {
             return Err("at: the point is more than 10 km away".into());
         }
         self.go_on();
+        self.keep_pieces();
         let at = at.unwrap_or_else(|| self.landing());
         let mut doc = self.doc.clone();
         let made = catalog::add(&mut doc, self.store.get_mut(), kind, at, name)?;
@@ -48,9 +50,7 @@ impl Solid {
         if self.is_physical(&made) || made.iter().any(|id| self.has_body(*id)) {
             self.rebuild(&Carry::default(), true);
         } else {
-            self.structure += 1;
-            let cast = Arc::make_mut(&mut self.cast);
-            (cast.structure, cast.doc) = (self.structure, self.doc.clone());
+            self.show_change(&made);
         }
         Ok(made)
     }
@@ -59,14 +59,86 @@ impl Solid {
         self.doc.node(id).is_some_and(|n| {
             !matches!(
                 n.kind,
-                Kind::Group | Kind::Light { .. } | Kind::Camera { .. } | Kind::Decal { .. }
+                Kind::Group
+                    | Kind::Light { .. }
+                    | Kind::Camera { .. }
+                    | Kind::Decal { .. }
+                    | Kind::Path { .. }
             )
         })
     }
 
+    /// Adds points of the world to the end of a path, or makes a new path of them.
+    fn draw_path(
+        &mut self,
+        points: &[Vec3],
+        id: Option<u32>,
+        close: bool,
+    ) -> Result<Value, String> {
+        let far = |p: &Vec3| p.iter().any(|v| !v.is_finite() || v.abs() > 1e4);
+        if points.is_empty() || points.iter().any(far) {
+            return Err("points: a path needs at least one point [x, y, z] nearby".into());
+        }
+        let id = match id {
+            Some(id) => id,
+            None => {
+                let sum = points.iter().fold([0.0; 3], |sum, p| add(sum, *p));
+                let kind = Kind::Path {
+                    points: Vec::new(),
+                    curve: Curve::Smooth,
+                    closed: false,
+                };
+                let mut node = Node::new(self.doc.next_id(), self.doc.free_name("Path"), kind);
+                node.transform.position = scale(sum, 1.0 / points.len() as f32);
+                self.doc.nodes.push(Arc::new(node));
+                self.doc.nodes[self.doc.nodes.len() - 1].id
+            }
+        };
+        let mut node = Node::clone(self.doc.get(id)?);
+        let place = Place::of(&node.transform).back();
+        let size = node.transform.scale;
+        let Kind::Path {
+            points: all,
+            closed,
+            ..
+        } = &mut node.kind
+        else {
+            return Err(format!("{} is not a path", node.name));
+        };
+        for p in points {
+            let p = place.apply(*p);
+            let p = [0, 1, 2].map(|k| p[k] / size[k]);
+            // The second click of a double click.
+            if all.last().is_none_or(|last| length(sub(*last, p)) > 1e-3) {
+                all.push(p);
+            }
+        }
+        if all.len() > route::MOST {
+            return Err(format!("A path has at most {} points", route::MOST));
+        }
+        *closed |= close && all.len() > 2;
+        if let Some(slot) = self.doc.index(id) {
+            self.doc.nodes[slot] = Arc::new(node);
+        }
+        self.show_change(&[id]);
+        Ok(json!({ "ids": [id] }))
+    }
+
+    /// Brings a change of objects without bodies to the picture, and to the world if it matters
+    /// there.
+    fn show_change(&mut self, ids: &[u32]) {
+        if self.is_physical(ids) {
+            self.rebuild(&Carry::default(), true);
+        } else {
+            self.structure += 1;
+            let cast = Arc::make_mut(&mut self.cast);
+            (cast.structure, cast.doc) = (self.structure, self.doc.clone());
+        }
+    }
+
     /// The place in the document of something that is carried by an object and is here now.
     fn to_start(&self, carrier: u32, now: &Place) -> Place {
-        match self.carrier(carrier).filter(|_| self.steps > 0) {
+        match self.carrier(carrier).filter(|_| self.is_away(carrier)) {
             Some((_, shift)) => shift.back().after(now),
             None => *now,
         }
@@ -79,13 +151,34 @@ impl Solid {
         value: &Value,
     ) -> Result<(), String> {
         self.go_on();
+        if self.doc.node(id).is_none() {
+            self.keep_pieces();
+        }
         let mut wish = Node::clone(self.doc.get(id)?);
         let now = self.place(id).unwrap_or(Place::of(&wish.transform));
-        if self.steps > 0 {
+        if self.is_away(id) {
             now.write(&mut wish.transform);
         }
         let before = wish.transform;
         props::set_node(&mut wish, path, value)?;
+        if let Some(rider) = self.cast.rider(id) {
+            // It slides along its path, and turns against the direction of that.
+            match path {
+                "transform.position" => {
+                    let start = rider.start_near(wish.transform.position, self.clock);
+                    return self.set_one(id, "follow.start", &json!(start));
+                }
+                "transform.rotation" => {
+                    let q = mul(inverse(rider.heading(self.clock)), wish.transform.turn());
+                    if let Some(node) = self.doc.node_mut(id) {
+                        node.transform.set_turn(q);
+                    }
+                    self.rebuild(&Carry::default(), false);
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
         let way = match path {
             "transform.position" => Place {
                 at: sub(wish.transform.position, before.position),
@@ -116,7 +209,7 @@ impl Solid {
                 }
             }
         }
-        let started = self.steps > 0;
+        let started = self.is_away(id);
         let targets: Vec<_> = family
             .iter()
             .filter_map(|f| {
@@ -227,6 +320,9 @@ impl Solid {
                 Ok(json!({}))
             }
             Command::Reparent { id, parent } => self.reparent(*id, *parent),
+            Command::Path { points, id, closed } => {
+                self.draw_path(points, *id, closed.unwrap_or(false))
+            }
             Command::Joint {
                 a,
                 b,
@@ -332,6 +428,8 @@ impl Solid {
             copy.id = ids[id];
             copy.name = self.doc.free_name(&copy.name);
             copy.parent = copy.parent.map(|p| ids.get(&p).copied().unwrap_or(p));
+            let path = &mut copy.follow.path;
+            *path = path.map(|p| ids.get(&p).copied().unwrap_or(p));
             match &mut copy.kind {
                 Kind::Joint { a, b, .. } => {
                     for end in [a, b] {
@@ -366,6 +464,11 @@ impl Solid {
         }
         let before = self.doc.nodes.len();
         self.doc.nodes.retain(|n| !gone.contains(&n.id));
+        for node in &mut self.doc.nodes {
+            if node.follow.path.is_some_and(|path| gone.contains(&path)) {
+                Arc::make_mut(node).follow.path = None;
+            }
+        }
         self.rebuild(&Carry::default(), true);
         Ok(json!({ "ids": [], "deleted": before - self.doc.nodes.len() }))
     }

@@ -23,12 +23,19 @@ pub(super) struct InstanceData {
 }
 
 impl InstanceData {
-    fn new(instance: &Instance, wire: f32) -> Self {
+    fn new(instance: &Instance, place: &Placed) -> Self {
         let m = &instance.transform;
         let material = &instance.material;
         let column = |i: usize| -> Vec3 { [m[i][0], m[i][1], m[i][2]] };
         let mirrored = dot(cross(column(0), column(1)), column(2)) < 0.0;
-        let flags = u8::from(mirrored) + 2 * u8::from(instance.decal);
+        let flags = u32::from(mirrored) + 2 * u32::from(instance.decal);
+        let bend = if bends(instance) {
+            let index = (100.0 * (material.refraction - 1.0)).clamp(0.0, 255.0) as u32;
+            let millimeters = (1000.0 * place.thickness).clamp(0.0, 16383.0) as u32;
+            4 * index + 1024 * millimeters
+        } else {
+            0
+        };
         let [er, eg, eb] = material.emissive;
         let [tr, tg, tb] = instance.tint;
         Self {
@@ -41,8 +48,14 @@ impl InstanceData {
                 material.clearcoat_roughness,
             ],
             emissive: [er, eg, eb, material.normal_strength],
-            uv_scale: [material.uv_scale[0], material.uv_scale[1], wire, 0.0],
-            tint: [tr, tg, tb, f32::from(flags)],
+            uv_scale: [
+                material.uv_scale[0],
+                material.uv_scale[1],
+                place.wire,
+                NUDGE * (place.index % RANKS) as f32,
+            ],
+            // 24 bits, the most that a float keeps.
+            tint: [tr, tg, tb, (flags + bend) as f32],
         }
     }
 }
@@ -65,6 +78,8 @@ pub(super) struct Plan {
     /// From far to near.
     pub glass: Vec<Batch>,
     pub selected: Vec<Batch>,
+    /// Some glass in the picture bends the light.
+    pub bends: bool,
     /// One list per tile of the shadow atlas.
     pub casters: [Vec<Batch>; 4],
     /// Around all meshes.
@@ -83,9 +98,16 @@ struct Placed {
     visible: bool,
     /// Opacity of the wireframe.
     wire: f32,
+    /// Smallest side of the box around the mesh, in meters.
+    thickness: f32,
 }
 
 type Key = (u32, [u32; 3]);
+
+/// Later instances lie this share of their distance nearer to the eye than the one before. Without
+/// that, faces at the same place would show through each other in patches that change with the view.
+const NUDGE: f32 = 3e-5;
+const RANKS: usize = 16;
 
 fn mesh_and_maps(instance: &Instance) -> Key {
     let maps = maps_of(&instance.material).map(|id| id.map_or(0, |id| id.0));
@@ -117,6 +139,11 @@ impl Plan {
             if throws_shadow(instance) {
                 self.shadow = self.shadow.with(bounds);
             }
+            let sides: Vec3 = std::array::from_fn(|k| {
+                let column = instance.transform[k];
+                let length = dot3(column).sqrt();
+                (mesh.bounds.max[k] - mesh.bounds.min[k]) * length
+            });
             let edge = mesh.edge * radius / mesh.bounds.radius().max(1e-9);
             self.placed.push(Placed {
                 index,
@@ -125,6 +152,7 @@ impl Plan {
                 distance: dot(sub(center, lens.position), lens.forward),
                 visible: frustum.sees(center, radius),
                 wire: (edge / lens.pixel_size(center) / 14.0).clamp(0.1, 0.7),
+                thickness: sides[0].min(sides[1]).min(sides[2]),
             });
         }
     }
@@ -142,6 +170,8 @@ impl Plan {
         self.glass = self.collect(instances, mesh_and_maps, false, |i, p| {
             p.visible && !i.decal && is_clear(i)
         });
+        let seen = self.placed.iter().filter(|p| p.visible);
+        self.bends = seen.map(|p| &instances[p.index]).any(bends);
     }
 
     /// Everything that throws a shadow into one tile of the atlas.
@@ -158,12 +188,11 @@ impl Plan {
         any_order: bool,
         wanted: impl Fn(&Instance, &Placed) -> bool,
     ) -> Vec<Batch> {
-        let mut order: Vec<(&Instance, f32)> = self
+        let mut order: Vec<(&Instance, &Placed)> = self
             .placed
             .iter()
             .map(|p| (&instances[p.index], p))
             .filter(|(instance, p)| wanted(instance, p))
-            .map(|(instance, p)| (instance, p.wire))
             .collect();
         if any_order {
             order.sort_by_key(|(instance, _)| key(instance));
@@ -179,7 +208,7 @@ impl Plan {
             self.data.extend(
                 group
                     .iter()
-                    .map(|(instance, wire)| InstanceData::new(instance, *wire)),
+                    .map(|(instance, p)| InstanceData::new(instance, p)),
             );
         }
         batches
@@ -188,6 +217,15 @@ impl Plan {
 
 fn is_clear(instance: &Instance) -> bool {
     instance.material.base_color[3] < 0.999
+}
+
+fn bends(instance: &Instance) -> bool {
+    is_clear(instance) && !instance.decal && instance.material.refraction > 1.005
+}
+
+fn dot3(column: [f32; 4]) -> f32 {
+    let [x, y, z, _] = column;
+    dot([x, y, z], [x, y, z])
 }
 
 fn throws_shadow(instance: &Instance) -> bool {

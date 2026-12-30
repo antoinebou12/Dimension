@@ -236,7 +236,11 @@ impl CollisionPipeline {
         let is_fluid = |i: usize| owner[i] != usize::MAX && owner[i] >= first_fluid;
         let (fluid_balls, solid_balls): (Vec<_>, Vec<_>) =
             balls.iter().cloned().partition(|(i, _)| is_fluid(*i));
-        let trees = [BvhTree::build(&solid_balls), BvhTree::build(&fluid_balls)];
+        // Particles of soft bodies leave each other alone here, see `update_soft`.
+        let loose = solid_balls.iter().any(|(i, _)| owner[*i] == usize::MAX);
+        let bodies = state.rigid_bodies.len();
+        let solid = Balls::new(&solid_balls, bodies, loose);
+        let fluid = Balls::new(&fluid_balls, bodies + solid_balls.len(), false);
 
         for (body, b) in state.rigid_bodies.iter().enumerate() {
             let shape = b.world_shape();
@@ -248,9 +252,8 @@ impl CollisionPipeline {
             match shape.aabb() {
                 Some(bounds) => {
                     let bounds = grow(bounds, margin(state, b, dt));
-                    for tree in &trees {
-                        tree.for_each_overlap(&bounds, &mut add);
-                    }
+                    solid.for_each_overlap(&bounds, &mut add);
+                    fluid.for_each_overlap(&bounds, &mut add);
                 }
                 None => {
                     for (particle, ball) in &balls {
@@ -270,12 +273,16 @@ impl CollisionPipeline {
                 pairs.push((i.min(j), i.max(j)));
             }
         };
-        trees[0].for_each_pair(&mut add);
-        for (i, ball) in &solid_balls {
-            trees[1].for_each_overlap(ball, |j| add(*i, j));
+        if let (true, Some(tree)) = (loose, &solid.tree) {
+            tree.for_each_pair(&mut add);
+        }
+        if !fluid_balls.is_empty() {
+            for (i, ball) in &solid_balls {
+                fluid.for_each_overlap(ball, |j| add(*i, j));
+            }
         }
         if state.fluids.len() > 1 {
-            trees[1].for_each_pair(&mut add);
+            BvhTree::build(&fluid_balls).for_each_pair(&mut add);
         }
         pairs.sort_unstable();
     }
@@ -286,14 +293,38 @@ impl CollisionPipeline {
     }
 }
 
+/// Bounds of particles. A tree of them takes longer to build than a few queries without one.
+struct Balls<'a> {
+    all: &'a [(usize, Aabb)],
+    tree: Option<BvhTree<usize>>,
+}
+
+impl<'a> Balls<'a> {
+    fn new(all: &'a [(usize, Aabb)], queries: usize, needs_tree: bool) -> Self {
+        let tree = (needs_tree || queries > 32).then(|| BvhTree::build(all));
+        Self { all, tree }
+    }
+
+    fn for_each_overlap(&self, bounds: &Aabb, mut visit: impl FnMut(usize)) {
+        if let Some(tree) = &self.tree {
+            return tree.for_each_overlap(bounds, visit);
+        }
+        for (i, _) in self.all.iter().filter(|(_, ball)| ball.intersects(bounds)) {
+            visit(*i);
+        }
+    }
+}
+
+/// Whether it needs no new contacts with others that are still. A platform that moves does: it
+/// has to wake what is in its way.
 fn is_still(b: &RigidBody) -> bool {
-    b.is_kinematic() || b.sleeping
+    b.sleeping || b.is_kinematic() && b.v == [0.0; 3] && b.omega == [0.0; 3]
 }
 
 /// How far any point of the body can travel in the coming step, plus the contact margin.
 fn margin(state: &PhysicsState, b: &RigidBody, dt: f32) -> f32 {
     let config = &state.config;
-    let fall = if is_still(b) {
+    let fall = if b.is_kinematic() || b.sleeping {
         0.0
     } else {
         len(config.gravity) * dt

@@ -5,8 +5,8 @@ use super::document::{Document, Kind, Node};
 use super::paint::Mesh;
 use super::shape::net_of;
 use super::sim::{Chain, Item, Part, Sim};
+use parse::json::{Value, json};
 use physics::flat::{Blade, Shape, Targets, Vec2, turning, vec2};
-use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 

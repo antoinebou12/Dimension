@@ -8,6 +8,7 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::{BindingResource, TextureUsages};
 
 use super::gpu::{Gpu, Shape, Texture, HDR};
+use super::math::{add, dot, scale, unit_or, Vec3};
 use super::passes::{color, screen_pass};
 use super::pipelines::screen_pipeline;
 use super::shaders::Modules;
@@ -37,7 +38,17 @@ pub(super) struct Environment {
     pub sky: Texture,
     pub reflections: Texture,
     pub harmonics: [[f32; 4]; 9],
+    pub key: Option<KeyLight>,
     pub last_level: f32,
+}
+
+/// The lamp in a sky that gives the floor most of its light, such as a softbox.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct KeyLight {
+    /// Direction to it in the sky.
+    pub toward: Vec3,
+    /// What it gives to a surface that faces it, divided by pi.
+    pub light: Vec3,
 }
 
 #[derive(Clone, Copy)]
@@ -148,6 +159,7 @@ impl Baker {
             sky,
             reflections,
             harmonics: harmonics(width as usize, height as usize, rgb),
+            key: KeyLight::find(width as usize, height as usize, rgb),
             last_level: last as f32,
         }
     }
@@ -236,6 +248,79 @@ fn harmonics(width: usize, height: usize, rgb: &[f32]) -> [[f32; 4]; 9] {
     })
 }
 
+impl KeyLight {
+    const COLUMNS: usize = 48;
+    const ROWS: usize = 24;
+    /// Radius of a lamp, and of the ring around it that shows what is there without the lamp.
+    const NEAR: f32 = 0.45;
+    const FAR: f32 = 0.8;
+    /// Weaker lamps cast no shadow that anyone would see.
+    const LEAST_SHARE: f32 = 0.1;
+
+    fn find(width: usize, height: usize, rgb: &[f32]) -> Option<Self> {
+        let mut cells = vec![([0.0_f32; 3], [0.0_f32; 3], 0.0_f32); Self::COLUMNS * Self::ROWS];
+        for (y, row) in rgb.chunks_exact(width * 3).enumerate() {
+            let [top, bottom] = [y, y + 1].map(|v| (PI * v as f32 / height as f32).cos());
+            let solid = 2.0 * PI / width as f32 * (top - bottom);
+            let (sine, cosine) = (PI * (y as f32 + 0.5) / height as f32).sin_cos();
+            for (x, color) in row.as_chunks::<3>().0.iter().enumerate() {
+                let (east, north) = (2.0 * PI * ((x as f32 + 0.5) / width as f32 - 0.5)).sin_cos();
+                let column = x * Self::COLUMNS / width;
+                let cell = &mut cells[y * Self::ROWS / height * Self::COLUMNS + column];
+                cell.0 = add(cell.0, scale([sine * east, cosine, -sine * north], solid));
+                cell.1 = add(cell.1, scale(color.map(in_range), solid));
+                cell.2 += solid;
+            }
+        }
+        for cell in &mut cells {
+            cell.0 = unit_or(cell.0, [0.0, -1.0, 0.0]);
+        }
+        let brightness = |c: Vec3| dot(c, [0.2126, 0.7152, 0.0722]);
+        let on_floor: f32 = cells
+            .iter()
+            .map(|c| c.0[1].max(0.0) * brightness(c.1))
+            .sum();
+
+        let (near, far) = (Self::NEAR.cos(), Self::FAR.cos());
+        let around = |toward: Vec3| {
+            let lamp = cells.iter().filter(move |c| dot(c.0, toward) >= near);
+            lamp.map(|c| brightness(c.1)).sum::<f32>() * toward[1]
+        };
+        let (_, middle) = cells
+            .iter()
+            .filter(|c| c.0[1] > 0.2)
+            .map(|c| (around(c.0), c.0))
+            .max_by(|a, b| a.0.total_cmp(&b.0))?;
+
+        let (mut ring, mut ring_solid) = ([0.0; 3], 0.0);
+        for (toward, light, solid) in &cells {
+            if (far..near).contains(&dot(*toward, middle)) {
+                ring = add(ring, *light);
+                ring_solid += solid;
+            }
+        }
+        let beside = scale(ring, 1.0 / ring_solid.max(f32::MIN_POSITIVE));
+        let (mut toward, mut light) = ([0.0; 3], [0.0; 3]);
+        for cell in cells.iter().filter(|c| dot(c.0, middle) >= near) {
+            let extra = add(cell.1, scale(beside, -cell.2)).map(|v| v.max(0.0));
+            toward = add(toward, scale(cell.0, brightness(extra)));
+            light = add(light, extra);
+        }
+        let toward = unit_or(toward, middle);
+        (brightness(light) * toward[1] > Self::LEAST_SHARE * on_floor).then(|| Self {
+            toward,
+            light: scale(light, 1.0 / PI),
+        })
+    }
+
+    /// Direction to the lamp in the world, if the sky is turned around +Y.
+    pub fn toward_in_world(&self, turn: f32) -> Vec3 {
+        let (sine, cosine) = turn.sin_cos();
+        let [x, y, z] = self.toward;
+        [cosine * x + sine * z, y, cosine * z - sine * x]
+    }
+}
+
 fn basis([x, y, z]: [f32; 3]) -> [f32; 9] {
     [
         1.0,
@@ -320,5 +405,28 @@ mod tests {
         assert!((light([0.0, 1.0, 0.0]) - 1.0).abs() < 0.03);
         assert!((light([1.0, 0.0, 0.0]) - 0.5).abs() < 0.03);
         assert!(light([0.0, -1.0, 0.0]).abs() < 0.03);
+    }
+
+    #[test]
+    fn the_key_light_is_the_lamp_that_lights_the_floor() {
+        let (width, height) = (128, 64);
+        let sky = |lamp: f32| -> Vec<f32> {
+            let pixels = (0..width * height).map(|i| {
+                let (x, y) = (i % width, i / width);
+                let inside = (90..102).contains(&x) && (14..22).contains(&y);
+                0.2 + if inside { lamp } else { 0.0 }
+            });
+            pixels.flat_map(|v| [v; 3]).collect()
+        };
+        assert!(KeyLight::find(width, height, &sky(0.0)).is_none());
+        let key = KeyLight::find(width, height, &sky(20.0)).unwrap();
+        let (up, turn) = (PI * 18.0 / 64.0, 2.0 * PI * (96.0 / 128.0 - 0.5));
+        let middle = [up.sin() * turn.sin(), up.cos(), -up.sin() * turn.cos()];
+        assert!(dot(key.toward, middle) > 0.999, "{key:?}");
+        let solid = 2.0 * PI * 12.0 / 128.0 * PI * 8.0 / 64.0 * up.sin();
+        assert!(
+            (key.light[1] * PI / (20.0 * solid) - 1.0).abs() < 0.03,
+            "{key:?}"
+        );
     }
 }

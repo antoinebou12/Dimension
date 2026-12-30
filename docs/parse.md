@@ -41,6 +41,17 @@ All readers are written here, without other libraries. Their limits are in the [
 // JSON
 let v = parse::json::parse(br#"{"a":1}"#)?;
 
+// JSON from and to a type of your own (feature "derive")
+use parse::json::{self, FromJson, ToJson};
+#[derive(ToJson, FromJson)]
+struct Lamp {
+    power: f32,
+    #[json(default)]
+    warm: bool,
+}
+let lamp: Lamp = json::from_str(r#"{"power": 40}"#)?;
+let text = lamp.to_json().to_string();
+
 // OBJ
 let obj = parse::obj::parse(obj_bytes, None)?;
 

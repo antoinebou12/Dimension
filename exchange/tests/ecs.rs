@@ -124,7 +124,7 @@ fn the_documented_file_loads() {
     );
     assert!(!stage.nodes[2].visible && !stage.nodes[0].body.unwrap().dynamic);
     // What the writer makes of it is the same file, except for spaces.
-    let same = |text: &str| -> serde_json::Value { serde_json::from_str(text).unwrap() };
+    let same = |text: &str| -> parse::json::Value { parse::json::from_str(text).unwrap() };
     assert_eq!(same(&world.to_json()).to_string(), same(&text).to_string());
 
     world.advance(1.0);
@@ -176,6 +176,7 @@ fn a_bad_file_is_an_error() {
     }
     // Damage in the resources comes out when the world becomes a stage.
     let mut damaged = World::from_stage(&stage()).unwrap();
-    damaged.resources["textures"][0]["png"] = "iVBORw0KGgo=".into();
+    let textures = damaged.resources.get_mut("textures").unwrap();
+    textures[0]["png"] = "iVBORw0KGgo=".into();
     assert!(damaged.to_stage().is_err());
 }

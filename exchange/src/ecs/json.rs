@@ -5,7 +5,7 @@ use super::world::{Entity, Slot, World};
 use crate::ExchangeError;
 use crate::error::file;
 use crate::gltf::{number, numbers};
-use serde_json::{Map, Value, json};
+use parse::json::{Map, Value, json};
 use std::fmt::Write;
 
 pub const FORMAT: &str = "dimension.ecs/v1";
@@ -47,7 +47,7 @@ impl World {
     /// Reads what [`World::to_json`] wrote. Unknown components are fine if the file describes them.
     pub fn from_json(text: &str) -> Result<Self, ExchangeError> {
         let json: Value =
-            serde_json::from_str(text).map_err(|e| ExchangeError::File(e.to_string()))?;
+            parse::json::from_str(text).map_err(|e| ExchangeError::File(e.to_string()))?;
         match json["format"].as_str() {
             Some(FORMAT) => {}
             Some(other) => return file(format!("the format is “{other}” and not “{FORMAT}”")),
@@ -118,7 +118,7 @@ impl World {
         for (part, name) in names.iter().enumerate() {
             let fields = self.component(name).map_or(&[][..], |c| &c.fields).to_vec();
             for (i, field) in fields.iter().enumerate() {
-                let values = &columns[name][&field.name];
+                let values = &columns[*name][field.name.as_str()];
                 let column = read_column(field.kind, values, entities.len()).map_err(|why| {
                     ExchangeError::File(format!("the column “{name}.{}” {why}", field.name))
                 })?;

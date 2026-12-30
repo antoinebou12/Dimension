@@ -7,17 +7,19 @@ mod lamps;
 pub(crate) mod math;
 mod pen;
 mod stroke;
+mod trail;
 
 use crate::command::{Command, SelectMode, Tool};
 use crate::space::{Drawing, Grab, Hit, Space, TreeNode};
 use camera::Camera;
 use handles::{Change, Drag, Handles, Part};
 use math::{Quat, Vec3, Y, add, angles, inverse, meet, scale, sub, turn, up_to};
+use parse::json::{Map, Value, json};
 use pen::Pen;
 use render::studio::{Eye, Lens, Light};
-use serde_json::{Map, Value, json};
 use std::f32::consts::FRAC_PI_2;
 use stroke::Stroke;
+use trail::Knot;
 
 /// How far the pointer may move in pixels during a click.
 const CLICK: f32 = 4.0;
@@ -59,6 +61,19 @@ pub struct Context<'a> {
     pub selection: &'a [u32],
     pub running: bool,
     pub locked: &'a [u32],
+    /// The ground and what belongs to it. A drag on it turns the view.
+    pub scenery: &'a [u32],
+}
+
+impl Context<'_> {
+    fn is_free(&self, id: u32) -> bool {
+        !self.locked.contains(&id) && !self.scenery.contains(&id)
+    }
+
+    /// Whether a drag on an object moves it, without a handle.
+    fn moves(&self, id: u32) -> bool {
+        matches!(self.tool, Tool::Select | Tool::Move) && !self.running && self.is_free(id)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,8 +130,10 @@ enum Gesture {
     Press {
         button: i32,
         hit: Option<Hit>,
+        /// A lamp or a path.
         lamp: Option<u32>,
         part: Option<Part>,
+        knot: Option<(u32, usize)>,
     },
     Orbit,
     Pan,
@@ -133,6 +150,9 @@ enum Gesture {
     },
     Cut(Stroke),
     Frame(Stroke),
+    /// A path that is drawn by hand.
+    Trail(Vec<Vec3>),
+    Knot(Knot),
 }
 
 #[derive(Clone, Debug)]
@@ -143,6 +163,10 @@ pub struct Viewport {
     start: [f32; 2],
     last: [f32; 2],
     hover: Option<Part>,
+    /// The point of the selected path under the pointer.
+    knot: Option<usize>,
+    /// Place, target and height of the camera in the scene, while the picture is that of the camera.
+    follows: Option<(Vec3, Vec3, f32)>,
     /// The lights of the last picture, to pick their symbols.
     lights: Vec<Light>,
 }
@@ -157,6 +181,8 @@ impl Viewport {
             start: [0.0; 2],
             last: [0.0; 2],
             hover: None,
+            knot: None,
+            follows: None,
             lights: Vec::new(),
         }
     }
@@ -183,7 +209,19 @@ impl Viewport {
     }
 
     pub fn wheel(&mut self, delta: f32, x: f32, y: f32) {
+        self.follows = None;
         self.camera.zoom(delta, x, y);
+    }
+
+    /// Goes along with the camera of the scene while the picture is that of the camera.
+    pub fn follow<S: Space>(&mut self, space: &S) {
+        let now = space.camera().filter(|_| self.follows.is_some());
+        if now != self.follows
+            && let Some((at, target, fov)) = now
+        {
+            self.follows = now;
+            self.camera.stand_at(at, target, fov.to_radians());
+        }
     }
 
     #[must_use]
@@ -209,6 +247,7 @@ impl Viewport {
         name: &str,
     ) -> Result<(), String> {
         let flat = self.camera.is_flat();
+        self.follows = space.camera().filter(|_| name == "camera");
         match name {
             "home" => self
                 .camera
@@ -246,7 +285,7 @@ impl Viewport {
             PointerKind::Down => self.down(space, context, &lens, input),
             PointerKind::Move => self.drag(space, context, &lens, input),
             PointerKind::Up => self.up(space, context, &lens, input),
-            PointerKind::Double => self.double(space, &lens, input),
+            PointerKind::Double => self.double(space, context, &lens, input),
             PointerKind::Leave => self.cancel(),
         };
         self.last = [input.x, input.y];
@@ -261,6 +300,7 @@ impl Viewport {
         let lens = self.camera.lens();
         self.lights.clone_from(&out.lights);
         lamps::draw(&self.lights, context.selection, &lens, out);
+        self.draw_paths(space, context, &lens, out);
         let (part, dragged) = match &self.gesture {
             Gesture::Handle { drag, .. } => (Some(drag.part), true),
             _ => (self.hover, false),
@@ -309,7 +349,7 @@ impl Viewport {
         if context.running {
             return None;
         }
-        let objects = movable(space, context);
+        let objects = movable(space, context, context.selection);
         let places: Vec<_> = objects.iter().map(|o| o.start.0).collect();
         let turned = if objects.len() == 1 {
             objects[0].start.1
@@ -338,7 +378,9 @@ impl Viewport {
             .then(|| self.handles(space, context))
             .flatten();
         let part = handles.and_then(|h| h.hit(lens, input.x, input.y));
-        let lamp = lamps::hit(&self.lights, lens, input.x, input.y);
+        let at = [input.x, input.y];
+        let lamp = lamps::hit(&self.lights, lens, input.x, input.y)
+            .or_else(|| trail::curve(space, lens, at));
         self.gesture = Gesture::Press {
             button: input.button,
             hit: if lamp.is_none() {
@@ -348,6 +390,7 @@ impl Viewport {
             },
             lamp,
             part,
+            knot: trail::knot(space, context, lens, at),
         };
         Response::default()
     }
@@ -366,6 +409,7 @@ impl Viewport {
             hit,
             lamp,
             part,
+            knot,
         } = self.gesture
         {
             let far = (input.x - self.start[0]).hypot(input.y - self.start[1]) > CLICK;
@@ -373,24 +417,59 @@ impl Viewport {
                 return response;
             }
             let target = lamp.or(hit.map(|h| h.id));
-            self.gesture = self.begin(space, context, lens, button, input.keys, hit, target, part);
+            self.gesture = if let Some(knot) = knot.filter(|_| button == 0 && part.is_none())
+                && let Some(knot) = Knot::new(space, knot, lens, self.start, input.keys & 1 != 0)
+            {
+                Gesture::Knot(knot)
+            } else {
+                self.begin(space, context, lens, button, input.keys, hit, target, part)
+            };
+            if let Gesture::Orbit | Gesture::Pan = self.gesture {
+                self.follows = None;
+            }
+            if let Gesture::Handle { objects, .. } = &self.gesture
+                && !objects.iter().any(|o| context.selection.contains(&o.id))
+            {
+                response.commands.push(Command::Select {
+                    ids: objects.iter().map(|o| o.id).collect(),
+                    mode: SelectMode::Replace,
+                });
+            }
             if context.tool == Tool::Grab && button == 0 && hit.is_some() && !context.running {
                 response.message = Some("Press play first, then pull".into());
             }
         }
         response.changed = true;
+        let options = context.options;
+        let steps = [options.snap_move, options.snap_angle.to_radians(), 0.1];
+        let snaps = options.snap != (input.keys & 2 != 0);
+        let steps = snaps.then_some(steps);
         match &mut self.gesture {
             Gesture::Orbit => self.camera.orbit(step[0], step[1]),
             Gesture::Pan => self.camera.pan(step[0], step[1]),
             Gesture::Cut(stroke) | Gesture::Frame(stroke) => stroke.to = [input.x, input.y],
+            Gesture::Trail(_) => {
+                let point = self.camera_point(space, lens, input.x, input.y);
+                if let (Gesture::Trail(trail), Some(point)) = (&mut self.gesture, point)
+                    && trail.len() < 4000
+                {
+                    trail.push(point);
+                }
+            }
+            Gesture::Knot(knot) => {
+                let changed = knot.change(space, lens, [input.x, input.y], steps);
+                if let Some((command, text)) = changed {
+                    self.knot = Some(knot.index);
+                    response.readout = Some(text);
+                    response.commands.push(command);
+                }
+            }
             Gesture::Handle { drag, objects } => {
-                let options = context.options;
-                let steps = [options.snap_move, options.snap_angle.to_radians(), 0.1];
-                let snaps = options.snap != (input.keys & 2 != 0);
-                let change = drag.change(lens, input.x, input.y, snaps.then_some(steps));
+                let change = drag.change(lens, input.x, input.y, steps);
                 if let Some(change) = change {
                     response.readout = Some(change.text());
-                    response.commands = vec![set_all(&change, drag.center, objects)];
+                    let change = set_all(&change, drag.center, objects);
+                    response.commands.push(change);
                 }
             }
             Gesture::Pull { id, from, to, .. } => {
@@ -406,17 +485,23 @@ impl Viewport {
             Gesture::None | Gesture::Press { .. } => {
                 let handles = self.handles(space, context);
                 let hover = handles.and_then(|h| h.hit(lens, input.x, input.y));
-                response.changed = hover != self.hover;
-                self.hover = hover;
-                if hover.is_none() && context.tool != Tool::Cut {
+                let knot = trail::knot(space, context, lens, [input.x, input.y]).map(|k| k.1);
+                response.changed = hover != self.hover || knot != self.knot;
+                (self.hover, self.knot) = (hover, knot);
+                if knot.is_some() {
+                    response.cursor = "move";
+                } else if hover.is_none() && !matches!(context.tool, Tool::Cut | Tool::Path) {
                     let ray = lens.ray(input.x, input.y);
-                    let over = lamps::hit(&self.lights, lens, input.x, input.y).is_some()
-                        || space.pick(ray.0, ray.1).is_some();
-                    response.cursor = match context.tool {
-                        Tool::Decal if over => "copy",
-                        Tool::Decal => "not-allowed",
-                        Tool::Grab if over => "grab",
-                        _ if over => "pointer",
+                    let over = lamps::hit(&self.lights, lens, input.x, input.y)
+                        .or_else(|| trail::curve(space, lens, [input.x, input.y]))
+                        .or_else(|| space.pick(ray.0, ray.1).map(|hit| hit.id));
+                    response.cursor = match (context.tool, over) {
+                        (Tool::Decal, Some(_)) => "copy",
+                        (Tool::Decal, None) => "not-allowed",
+                        (_, Some(id)) if context.moves(id) => "move",
+                        (Tool::Grab, Some(_)) => "grab",
+                        (_, Some(id)) if context.running && context.is_free(id) => "grab",
+                        (_, Some(_)) => "pointer",
                         _ => "default",
                     };
                 }
@@ -453,14 +538,19 @@ impl Viewport {
         {
             return Gesture::Handle {
                 drag,
-                objects: movable(space, context),
+                objects: movable(space, context, context.selection),
             };
         }
         if context.tool == Tool::Cut {
             return Gesture::Cut(line);
         }
-        let free = |id: &u32| !context.locked.contains(id);
-        if let Some(hit) = hit.filter(|h| context.running && free(&h.id))
+        if context.tool == Tool::Path
+            && let Some(point) = self.camera_point(space, lens, self.start[0], self.start[1])
+        {
+            return Gesture::Trail(vec![point]);
+        }
+        let moving = |id: u32| space.bodies().iter().any(|body| body.id == id);
+        if let Some(hit) = hit.filter(|h| context.running && context.is_free(h.id) && moving(h.id))
             && let Some((p, q, _)) = space.placement(hit.id)
         {
             return Gesture::Pull {
@@ -470,11 +560,11 @@ impl Viewport {
                 to: hit.point,
             };
         }
-        let movable_now = target.filter(|id| {
-            context.tool == Tool::Select && !context.running && context.selection.contains(id)
-        });
-        if movable_now.is_some() {
-            let objects = movable(space, context);
+        if let Some(id) = target.filter(|id| context.moves(*id)) {
+            let selected = context.selection.contains(&id)
+                || has_ancestor(&space.tree(), id, context.selection);
+            let ids = if selected { context.selection } else { &[id] };
+            let objects = movable(space, context, ids);
             let places: Vec<_> = objects.iter().map(|o| o.start.0).collect();
             let center = handles::middle(&places);
             let at = hit.map_or(center, |h| h.point);
@@ -516,11 +606,25 @@ impl Viewport {
                 button: 0,
                 hit,
                 lamp,
+                knot,
                 ..
             } => {
-                self.click(space, context, hit, lamp, input, &mut response);
+                if context.tool == Tool::Path {
+                    let point = self.camera_point(space, lens, input.x, input.y);
+                    match trail::click(space, context, point, knot) {
+                        Ok(command) => response.commands = command.into_iter().collect(),
+                        Err(message) => response.message = Some(message),
+                    }
+                    response.done = true;
+                } else if knot.is_none() {
+                    self.click(space, context, hit, lamp, input, &mut response);
+                }
             }
-            Gesture::Handle { .. } => response.done = true,
+            Gesture::Trail(trail) => {
+                response.commands = trail::finish(&trail, lens).into_iter().collect();
+                response.done = true;
+            }
+            Gesture::Handle { .. } | Gesture::Knot(_) => response.done = true,
             Gesture::Pull { .. } => response.grab = Some(None),
             Gesture::Cut(stroke) => {
                 let flat = self.camera.is_flat();
@@ -578,8 +682,33 @@ impl Viewport {
         }
     }
 
-    fn double<S: Space>(&mut self, space: &S, lens: &Lens, input: Pointer) -> Response {
+    /// Where a path would get a point.
+    fn camera_point<S: Space>(&self, space: &S, lens: &Lens, x: f32, y: f32) -> Option<Vec3> {
+        let ray = lens.ray(x, y);
+        let hit = space.pick(ray.0, ray.1).map(|hit| hit.point);
+        let floor = || meet(ray, [0.0; 3], Y).filter(|p| math::length(sub(*p, ray.0)) < 200.0);
+        hit.or_else(floor)
+    }
+
+    fn double<S: Space>(
+        &mut self,
+        space: &S,
+        context: &Context,
+        lens: &Lens,
+        input: Pointer,
+    ) -> Response {
         self.gesture = Gesture::None;
+        if context.tool == Tool::Path {
+            // The path is complete, and the next click starts another one.
+            return Response {
+                commands: vec![Command::Select {
+                    ids: Vec::new(),
+                    mode: SelectMode::Replace,
+                }],
+                changed: true,
+                ..Response::default()
+            };
+        }
         let ray = lens.ray(input.x, input.y);
         let lamp = lamps::hit(&self.lights, lens, input.x, input.y);
         let id = lamp.or_else(|| space.pick(ray.0, ray.1).map(|h| h.id));
@@ -603,6 +732,10 @@ impl Viewport {
                 response.done = true;
             }
             Gesture::Pull { .. } => response.grab = Some(None),
+            Gesture::Knot(knot) => {
+                response.commands = vec![knot.undo()];
+                response.done = true;
+            }
             _ => {}
         }
         self.hover = None;
@@ -612,19 +745,19 @@ impl Viewport {
     fn cursor(&self, context: &Context) -> &'static str {
         match &self.gesture {
             Gesture::Orbit | Gesture::Pan | Gesture::Pull { .. } => "grabbing",
-            Gesture::Handle { .. } => "move",
-            Gesture::Cut(_) | Gesture::Frame(_) => "crosshair",
-            _ if self.hover.is_some() => "move",
-            _ if context.tool == Tool::Cut => "crosshair",
+            Gesture::Handle { .. } | Gesture::Knot(_) => "move",
+            Gesture::Cut(_) | Gesture::Frame(_) | Gesture::Trail(_) => "crosshair",
+            _ if self.hover.is_some() || self.knot.is_some() => "move",
+            _ if matches!(context.tool, Tool::Cut | Tool::Path) => "crosshair",
             _ => "default",
         }
     }
 }
 
-/// The selection without locked objects, and without those that move with a selected parent.
-fn movable<S: Space>(space: &S, context: &Context) -> Vec<Moved> {
+/// The objects that are not locked and do not move with a parent that is among them.
+fn movable<S: Space>(space: &S, context: &Context, ids: &[u32]) -> Vec<Moved> {
     let free = |id: &&u32| !context.locked.contains(id);
-    let mut ids: Vec<u32> = context.selection.iter().filter(free).copied().collect();
+    let mut ids: Vec<u32> = ids.iter().filter(free).copied().collect();
     if ids.len() > 1 {
         let tree = space.tree();
         let all = ids.clone();

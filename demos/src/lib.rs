@@ -10,10 +10,12 @@
 //!
 //! Build it with `just build-demos-wasm`; the pages are in `demos/wasm-demo`.
 
+pub mod breaking;
 pub mod broadphase;
 pub mod field;
 pub mod fluid;
 pub mod mesh;
+pub mod paths;
 pub mod soft;
 pub mod stats;
 pub mod surfaces;

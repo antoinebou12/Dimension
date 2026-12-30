@@ -6,8 +6,8 @@ use crate::space;
 use crate::viewport::math::{Vec3, Y, about, scale, turn};
 use algorithms::rendering::sky::{PRESETS, Sky};
 use exchange::base64;
+use parse::json::{FromJson, JsonError, ToJson, Value};
 use render::studio::{Light, LightKind};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::Arc;
 
 const WIDTH: usize = 512;
@@ -41,19 +41,17 @@ impl PartialEq for Picture {
     }
 }
 
-impl Serialize for Picture {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&base64::encode(&self.bytes))
+impl ToJson for Picture {
+    fn to_json(&self) -> Value {
+        base64::encode(&self.bytes).into()
     }
 }
 
-impl<'de> Deserialize<'de> for Picture {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        use serde::de::Error;
-        let text = String::deserialize(deserializer)?;
-        let bytes =
-            base64::decode(&text).ok_or_else(|| D::Error::custom("the sky is not base64"))?;
-        Self::new(bytes).map_err(D::Error::custom)
+impl FromJson for Picture {
+    fn from_json(value: Value) -> Result<Self, JsonError> {
+        let text = String::from_json(value)?;
+        let bytes = base64::decode(&text).ok_or_else(|| JsonError::new("the sky is not base64"))?;
+        Self::new(bytes).map_err(JsonError::new)
     }
 }
 

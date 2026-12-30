@@ -12,7 +12,7 @@ publish = false
 
 [dependencies]
 algorithms = { path = "../algorithms" }
-serde_json = "1"
+parse = { path = "../parse", features = ["json"] }
 
 [dev-dependencies]
 parse = { path = "../parse", features = ["archive", "gltf", "image", "obj"] }

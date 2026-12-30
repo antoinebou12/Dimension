@@ -1,7 +1,7 @@
 //! What a tool takes. One table gives both the JSON Schema for the client and the check of the
 //! values, so they always say the same.
 
-use serde_json::{Map, Value, json};
+use parse::json::{Map, Value, json};
 
 /// The values that a parameter accepts. Numbers come with their smallest and largest value.
 #[derive(Clone, Copy)]
@@ -15,6 +15,8 @@ pub(super) enum Kind {
     Choice(fn() -> Vec<&'static str>),
     /// A list of this many numbers.
     Numbers(usize, f64, f64),
+    /// 1 to so many points [x, y, z], each number up to so far from 0.
+    Points(usize, f64),
     /// 1 to so many ids.
     Ids(usize),
     /// Any JSON. The studio checks it.
@@ -90,6 +92,10 @@ impl Param {
                 json!({"type": "number", "minimum": min, "maximum": max}),
                 [count; 2],
             ),
+            Points(most, far) => {
+                let number = json!({"type": "number", "minimum": -far, "maximum": far});
+                list(list(number, [3; 2]), [1, most])
+            }
             Ids(most) => list(json!({"type": "integer", "minimum": 1}), [1, most]),
             Any => json!({}),
             Values => json!({"type": "object"}),
@@ -125,6 +131,15 @@ impl Param {
             Numbers(count, min, max) => (
                 is_list(value, [count; 2], |v| is_number(v, min, max)),
                 format!("a list of {count} numbers from {min} to {max}"),
+            ),
+            Points(most, far) => (
+                is_list(value, [1, most], |p| {
+                    is_list(p, [3; 2], |v| is_number(v, -far, far))
+                }),
+                format!(
+                    "a list of 1 to {most} points [x, y, z] from {} to {far}",
+                    -far
+                ),
             ),
             Ids(most) => (
                 is_list(value, [1, most], |v| is_whole(v, 1, u32::MAX.into())),
@@ -173,7 +188,7 @@ fn check_form(forms: &[Form], item: &Value) -> Result<(), String> {
 
 pub(super) fn object_schema(params: Params) -> Value {
     let all = || params.iter().copied().flatten();
-    let properties: Map<_, _> = all().map(|p| (p.name.into(), p.schema())).collect();
+    let properties: Map = all().map(|p| (p.name.into(), p.schema())).collect();
     let required: Vec<_> = all().filter(|p| p.required).map(|p| p.name).collect();
     json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
 }
@@ -181,7 +196,7 @@ pub(super) fn object_schema(params: Params) -> Value {
 /// # Errors
 ///
 /// A sentence that says which argument is wrong and what it has to be.
-pub(super) fn check_object(params: Params, given: &Map<String, Value>) -> Result<(), String> {
+pub(super) fn check_object(params: Params, given: &Map) -> Result<(), String> {
     let all = || params.iter().copied().flatten();
     for (name, value) in given {
         let param = all().find(|p| p.name == name).ok_or_else(|| {
@@ -197,7 +212,7 @@ pub(super) fn check_object(params: Params, given: &Map<String, Value>) -> Result
 }
 
 /// Arguments that passed [`check_object`].
-pub(super) struct Args<'a>(pub(super) &'a Map<String, Value>);
+pub(super) struct Args<'a>(pub(super) &'a Map);
 
 impl<'a> Args<'a> {
     pub(super) fn text(&self, name: &str) -> Option<&'a str> {
@@ -213,7 +228,7 @@ impl<'a> Args<'a> {
     }
 
     /// The arguments with these names.
-    pub(super) fn only(&self, names: &[&str]) -> Map<String, Value> {
+    pub(super) fn only(&self, names: &[&str]) -> Map {
         let all = self.0.iter();
         let all = all.filter(|(name, _)| names.contains(&name.as_str()));
         all.map(|(name, value)| (name.clone(), value.clone()))

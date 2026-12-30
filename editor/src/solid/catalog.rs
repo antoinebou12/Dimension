@@ -2,7 +2,7 @@
 
 use super::build::{Place, extent, turned_bounds};
 use super::document::{
-    Color, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle, quat,
+    Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle, quat,
 };
 use super::draw::union;
 use super::store::Store;
@@ -83,9 +83,11 @@ const LIGHTS: [CatalogItem; 4] = [
     item("camera", "Camera", "camera", "A view to come back to"),
 ];
 
-const OTHERS: [CatalogItem; 2] = [
+const OTHERS: [CatalogItem; 4] = [
+    item("path", "Path", "path", "A curve that objects can follow"),
+    item("loop", "Round path", "loop", "A closed curve"),
     item("decal", "Decal", "decal", "A picture on a surface"),
-    item("group", "Empty group", "group", "Holds other objects"),
+    item("group", "Group", "group", "Holds other objects"),
 ];
 
 pub fn groups() -> Vec<CatalogGroup> {
@@ -97,11 +99,11 @@ pub fn groups() -> Vec<CatalogGroup> {
     };
     vec![
         group("shapes", "Shapes", "cube", &SHAPES),
-        group("sets", "Sets", "layers", &SETS),
-        group("soft", "Soft and fluid", "jelly", &SOFT),
-        group("links", "Links", "spring", &LINKS),
+        group("sets", "Prefabs", "layers", &SETS),
+        group("soft", "Soft & fluid", "jelly", &SOFT),
+        group("links", "Joints", "spring", &LINKS),
         group("lights", "Lights", "light", &LIGHTS),
-        group("others", "Others", "group", &OTHERS),
+        group("others", "Other", "group", &OTHERS),
     ]
 }
 
@@ -453,6 +455,30 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
                 depth: 0.5,
             };
             m.add(name, decal, |_| {});
+        }
+        "path" | "loop" => {
+            let closed = kind == "loop";
+            let bend = [
+                [-3.0, 0.0, 1.0],
+                [-1.0, 0.0, -1.0],
+                [1.0, 0.0, 1.0],
+                [3.0, 0.0, -1.0],
+            ];
+            let ring = |k: u8| {
+                let (sin, cos) = (std::f32::consts::FRAC_PI_4 * f32::from(k)).sin_cos();
+                [2.0 * cos, 0.0, 2.0 * sin]
+            };
+            let points = if closed {
+                (0..8).map(ring).collect()
+            } else {
+                bend.to_vec()
+            };
+            let path = Kind::Path {
+                points,
+                curve: Curve::Smooth,
+                closed,
+            };
+            m.add(name, path, |_| {});
         }
         "group" => {
             m.group(name);

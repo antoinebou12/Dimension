@@ -15,9 +15,10 @@ pub(super) struct Smooth {
 impl Smooth {
     fn new(gpu: &Gpu, label: &str, size: [u32; 2], format: wgpu::TextureFormat, n: u32) -> Self {
         let [width, height] = size;
+        let mean = Shape::target(width, height, format).with_usage(TextureUsages::COPY_SRC);
         Self {
             samples: (n > 1).then(|| gpu.texture(label, &Shape::samples(width, height, format, n))),
-            mean: gpu.texture(label, &Shape::target(width, height, format)),
+            mean: gpu.texture(label, &mean),
         }
     }
 
@@ -27,6 +28,20 @@ impl Smooth {
             Some(samples) => super::passes::color(&samples.view, Some(&self.mean.view), clear),
             None => super::passes::color(&self.mean.view, None, clear),
         }
+    }
+
+    /// Like [`attach`](Self::attach), for the first of two passes.
+    pub fn attach_first(&self) -> wgpu::RenderPassColorAttachment<'_> {
+        let mut attachment = self.attach();
+        attachment.ops.store = wgpu::StoreOp::Store;
+        attachment
+    }
+
+    /// For a pass that draws over an earlier one.
+    pub fn attach_again(&self) -> wgpu::RenderPassColorAttachment<'_> {
+        let mut attachment = self.attach();
+        attachment.ops.load = wgpu::LoadOp::Load;
+        attachment
     }
 }
 
@@ -55,6 +70,8 @@ pub(super) struct Targets {
     pub occlusion: Option<[Texture; 2]>,
     pub glow: Option<Glow>,
     pub mask: Option<Smooth>,
+    /// The picture without glass, for the light that glass bends.
+    pub behind: Option<Texture>,
 }
 
 /// What a picture needs besides the targets that all pictures need.
@@ -65,6 +82,7 @@ pub(super) struct Extras {
     pub occlusion: bool,
     pub glow: bool,
     pub mask: bool,
+    pub behind: bool,
 }
 
 impl Targets {
@@ -86,6 +104,7 @@ impl Targets {
             occlusion: None,
             glow: None,
             mask: None,
+            behind: None,
         }
     }
 
@@ -121,6 +140,11 @@ impl Targets {
         }
         if extras.mask && self.mask.is_none() {
             self.mask = Some(Smooth::new(gpu, "mask", self.size, PICTURE, self.samples));
+            new = true;
+        }
+        if extras.behind && self.behind.is_none() {
+            let shape = Shape::target(width, height, HDR).with_usage(TextureUsages::COPY_DST);
+            self.behind = Some(gpu.texture("behind the glass", &shape));
             new = true;
         }
         new

@@ -1,0 +1,16 @@
+[package]
+name = "parse-derive"
+version = "0.1.0"
+edition = "2024"
+authors = ["Dimension"]
+description = "Derives reading and writing of JSON for the crate parse, without other crates"
+license = "MIT"
+repository = "https://github.com/antoinebou12/Dimension"
+readme = "../README.md"
+keywords = ["json", "derive"]
+categories = ["encoding"]
+rust-version = "1.93"
+
+[lib]
+proc-macro = true
+doctest = false

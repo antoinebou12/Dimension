@@ -26,7 +26,7 @@ mod adapter;
 mod params;
 mod tools;
 
-use serde_json::{Map, Value, json};
+use parse::json::{Map, Value, json};
 use std::io::{self, BufRead, Read, Write};
 use tools::{Output, Scenes};
 
@@ -146,7 +146,7 @@ impl McpServer {
         Some(answer.to_string())
     }
 
-    fn call(&mut self, method: &str, params: &Map<String, Value>) -> Result<Value, RpcError> {
+    fn call(&mut self, method: &str, params: &Map) -> Result<Value, RpcError> {
         if method == "initialize" {
             return self.initialize(params);
         }
@@ -211,7 +211,7 @@ impl McpServer {
     }
 
     /// Opens the older protocol. An unknown version gets the newest one that this server knows.
-    fn initialize(&mut self, params: &Map<String, Value>) -> Result<Value, RpcError> {
+    fn initialize(&mut self, params: &Map) -> Result<Value, RpcError> {
         let asked = params.get("protocolVersion");
         let known = HANDSHAKE_VERSIONS
             .into_iter()
@@ -225,7 +225,7 @@ impl McpServer {
         }))
     }
 
-    fn era(&self, method: &str, params: &Map<String, Value>) -> Result<Era, RpcError> {
+    fn era(&self, method: &str, params: &Map) -> Result<Era, RpcError> {
         let meta = params.get("_meta").and_then(Value::as_object);
         match meta.and_then(|m| m.get(META_VERSION)) {
             Some(Value::String(version)) if version == PROTOCOL_VERSION => {
@@ -253,7 +253,7 @@ impl McpServer {
         }
     }
 
-    fn call_tool(&mut self, params: &Map<String, Value>) -> Result<Value, RpcError> {
+    fn call_tool(&mut self, params: &Map) -> Result<Value, RpcError> {
         let name = params.get("name").and_then(Value::as_str);
         let name = name.ok_or_else(|| invalid("'name' has to be a text"))?;
         let none = Map::new();
@@ -328,12 +328,12 @@ fn skip_line(input: &mut impl BufRead) -> io::Result<()> {
     }
 }
 
-type Request = (Value, String, Map<String, Value>);
+type Request = (Value, String, Map);
 
 /// The id, method and parameters of a request; nothing for a message that needs no answer.
 fn read_message(text: &str) -> Result<Option<Request>, (Option<Value>, RpcError)> {
     let bad = |text: &str| RpcError::new(code::INVALID_REQUEST, text);
-    let message: Value = serde_json::from_str(text).map_err(|e| {
+    let message: Value = parse::json::from_str(text).map_err(|e| {
         let error = RpcError::new(code::PARSE, "Parse error: Invalid JSON");
         (None, error.with(json!({"reason": e.to_string()})))
     })?;
@@ -342,7 +342,7 @@ fn read_message(text: &str) -> Result<Option<Request>, (Option<Value>, RpcError)
         return Err((None, bad(text)));
     };
     let id = match message.remove("id") {
-        Some(id) if id.is_string() || id.is_i64() || id.is_u64() => Some(id),
+        Some(id) if id.is_string() || id.as_i64().is_some() => Some(id),
         None => None,
         Some(_) => return Err((None, bad("'id' has to be a text or a whole number"))),
     };
@@ -366,7 +366,7 @@ fn read_message(text: &str) -> Result<Option<Request>, (Option<Value>, RpcError)
 }
 
 /// Every list fits on one page, so there is no cursor that a client could have.
-fn only_page(params: &Map<String, Value>) -> Result<(), RpcError> {
+fn only_page(params: &Map) -> Result<(), RpcError> {
     match params.get("cursor") {
         None => Ok(()),
         Some(_) => Err(invalid("Invalid cursor")),
@@ -408,7 +408,7 @@ mod tests {
         let answers: Vec<Value> = String::from_utf8(output)
             .unwrap()
             .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
+            .map(|line| parse::json::from_str(line).unwrap())
             .collect();
         assert_eq!(answers[0]["error"]["code"], code::INVALID_REQUEST);
         assert_eq!(answers[1], json!({"jsonrpc": "2.0", "id": 7, "result": {}}));

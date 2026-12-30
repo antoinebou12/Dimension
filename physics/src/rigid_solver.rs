@@ -170,6 +170,8 @@ pub(crate) struct ContactRow {
     /// One side cannot move, so the contact may be stiffer.
     against_fixed: bool,
     pub lambda: V3,
+    /// Sum of `lambda` over the substeps.
+    total: V3,
     pub rolling_lambda: V3,
     /// Normal velocity at the start of the step (negative = approaching).
     approach: f32,
@@ -222,6 +224,7 @@ impl ContactRow {
             rolling_mass: invert(spin(a) + spin(b)),
             against_fixed: a.inv_mass == 0.0 || b.inv_mass == 0.0,
             lambda: scale(c.lambda_accum, warm),
+            total: [0.0; 3],
             rolling_lambda: [0.0; 3],
             approach: dot(c.normal, sub(a.velocity_at(arm_a), b.velocity_at(arm_b))),
             peak_lambda: 0.0,
@@ -728,6 +731,9 @@ impl RigidSolver {
             self.positions
                 .substep(bodies, &self.inertias, joints, rows, config, h);
         }
+        for row in &mut self.rows {
+            row.total = add(row.total, row.lambda);
+        }
         for j in joints.hinges.iter_mut() {
             j.check_fracture(h);
         }
@@ -805,10 +811,13 @@ impl RigidSolver {
     ) {
         for row in &mut self.rows {
             if !row.is_idle() {
+                let before = row.lambda;
                 row.bounce(&mut self.bodies);
+                row.total = add(row.total, sub(row.lambda, before));
             }
         }
         for (row, c) in self.rows.iter().zip(contacts) {
+            c.total = if row.is_idle() { [0.0; 3] } else { row.total };
             if !row.is_idle() {
                 c.lambda_accum = row.lambda;
                 c.penalty = row.penalty;

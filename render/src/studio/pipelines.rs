@@ -93,6 +93,7 @@ impl Layouts {
                     filtering,
                     flat,
                     flat,
+                    flat,
                 ],
             ),
             maps: layout("maps", &[flat, flat, flat, filtering]),

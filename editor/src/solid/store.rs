@@ -72,7 +72,7 @@ pub fn limit<K: Eq + Hash + Copy, V>(map: &mut HashMap<K, V>) {
 
 fn kind_key(kind: &Kind) -> u64 {
     let mut key = Key::new();
-    key.text(&serde_json::to_string(kind).unwrap_or_default());
+    key.look(kind);
     key.done()
 }
 
@@ -137,7 +137,7 @@ impl Store {
     pub fn images(&mut self, material: &Material) -> Option<[Image; 3]> {
         let recipe = material.texture.as_ref()?;
         let mut key = Key::new();
-        key.text(&serde_json::to_string(recipe).unwrap_or_default());
+        key.look(recipe);
         let key = key.done();
         if self.images.len() > 40 {
             self.images.clear();

@@ -196,7 +196,7 @@ impl Studio {
             text.as_string()
         });
         let text = text.unwrap_or_else(|| "{}".into());
-        let options = serde_json::from_str(&text).map_err(|e| error(format!("options: {e}")))?;
+        let options = parse::json::from_str(&text).map_err(|e| error(format!("options: {e}")))?;
         let mut studio = self.inner.borrow_mut();
         studio
             .offline_start(&options, scene.as_deref())

@@ -183,21 +183,34 @@ impl Camera {
 
     /// Shows at least what a camera with this height in radians sees.
     pub fn look_from(&mut self, at: Vec3, target: Vec3, fov: f32) {
+        if let Some(pose) = self.pose_at(at, target, fov) {
+            self.orthographic = false;
+            self.go(pose);
+        }
+    }
+
+    /// Like [`look_from`](Self::look_from), but at once.
+    pub fn stand_at(&mut self, at: Vec3, target: Vec3, fov: f32) {
+        if let Some(pose) = self.pose_at(at, target, fov) {
+            (self.pose, self.travel) = (pose, None);
+        }
+    }
+
+    fn pose_at(&self, at: Vec3, target: Vec3, fov: f32) -> Option<Pose> {
         let way = sub(target, at);
         let far = length(way);
         if far < 1e-3 {
-            return;
+            return None;
         }
-        self.orthographic = false;
         let zoom = (0.5 * fov).tan() / (0.5 * self.angle).tan();
         // Scenes are made for wide pictures.
         let narrow = (1.5 * self.size[1] / self.size[0]).clamp(1.0, 2.5);
-        self.go(Pose {
+        Some(Pose {
             target,
             yaw: (-way[0]).atan2(-way[2]).rem_euclid(TAU),
             pitch: (-way[1] / far).asin(),
             distance: far * zoom * narrow,
-        });
+        })
     }
 
     pub fn is_flat(&self) -> bool {

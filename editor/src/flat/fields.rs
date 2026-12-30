@@ -2,7 +2,7 @@
 //! table.
 
 use crate::space::{Choice, Field};
-use serde_json::{Value, json};
+use parse::json::{Value, json};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Form {

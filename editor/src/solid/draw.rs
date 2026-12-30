@@ -5,6 +5,7 @@ use super::build::{Actor, Place, SoftPart, turned_bounds};
 use super::cut::projector;
 use super::document::{Color, Document, Kind, Lamp, Material, Node, Uv, UvMethod};
 use super::look;
+use super::route;
 use super::shape::{Key, Shape, Surface, blend, bounds_of};
 use super::store::{Store, limit};
 use crate::space::{Drawing, Hit, Image, Item};
@@ -60,7 +61,12 @@ pub fn tint(number: u32) -> Vec3 {
 pub fn paint(material: &Material, uv: &Uv, textured: bool) -> render::studio::Material {
     let [r, g, b] = material.color.linear();
     render::studio::Material {
-        base_color: [r, g, b, material.opacity.min(1.0 - 0.75 * material.glass)],
+        base_color: [r, g, b, material.opacity.min(1.0 - 0.95 * material.glass)],
+        refraction: if material.glass > 0.0 {
+            material.ior
+        } else {
+            1.0
+        },
         metallic: material.metal,
         roughness: material.roughness,
         emissive: scale(material.glow_color.linear(), material.glow),
@@ -332,7 +338,7 @@ impl Solid {
     ) -> Option<[Image; 2]> {
         let rubbing = self.wear.get(&node.id)?;
         let mut look = Key::new();
-        look.text(&serde_json::to_string(&node.material).unwrap_or_default());
+        look.look(&node.material);
         let look = look.done();
         let revision = rubbing.map.revision();
         if let Some(worn) = store.worn.get(&node.id) {
@@ -512,6 +518,9 @@ impl Solid {
             Some([at.map(|v| v - DOT), at.map(|v| v + DOT)])
         };
         let box_of = |id: u32| {
+            if let Some(route) = route::of(scene.node(id)?) {
+                return Some(bounds_of(route.corners()));
+            }
             let holds = matches!(scene.node(id)?.kind, Kind::Group | Kind::Robot { .. });
             self.corners(id).or_else(|| dot_at(id).filter(|_| !holds))
         };

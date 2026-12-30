@@ -1,9 +1,9 @@
 //! Convex parts, as lists of corners. A cut body collides as many of them.
 
 use super::store::hull;
-use crate::viewport::math::{Vec3, dot, mix, scale};
-use collision::Polyhedron;
+use crate::viewport::math::{Vec3, scale};
 use collision::polyhedron::MassProperties;
+use collision::{HalfSpace, Polyhedron};
 
 /// More parts than this make a body slow to collide.
 pub const MOST: usize = 96;
@@ -30,49 +30,26 @@ impl Half {
     pub fn other_side(self) -> Self {
         Self::above(self.normal, self.offset)
     }
+
+    fn plane(self) -> HalfSpace {
+        HalfSpace::new(self.normal, self.offset)
+    }
+}
+
+fn solid(part: &[Vec3]) -> Option<Polyhedron> {
+    Polyhedron::from_points(part, 0.0, 64)
 }
 
 /// What of a convex part lies in the half space. Slivers are left out.
 pub fn clip(part: &[Vec3], half: Half) -> Option<Vec<Vec3>> {
-    let height = |p: &Vec3| dot(half.normal, *p) - half.offset;
-    let (mut low, mut high) = (f32::MAX, f32::MIN);
-    for h in part.iter().map(height) {
-        (low, high) = (low.min(h), high.max(h));
-    }
-    let hardly = 1e-4 * (high - low).max(1e-4);
-    if low >= -hardly {
-        return None;
-    }
-    if high <= hardly {
-        return Some(part.to_vec());
-    }
-    let solid = Polyhedron::from_points(part, 0.0, 64)?;
-    let points = solid.vertices();
-    let mut kept: Vec<Vec3> = points
-        .iter()
-        .filter(|p| height(p) <= 0.0)
-        .copied()
-        .collect();
-    for face in solid.faces() {
-        for (k, a) in face.corners.iter().enumerate() {
-            let b = face.corners[(k + 1) % face.corners.len()];
-            if *a < b {
-                let [p, q] = [*a, b].map(|i| points[i as usize]);
-                let (from, to) = (height(&p), height(&q));
-                if from * to < 0.0 {
-                    kept.push(mix(p, q, from / (from - to)));
-                }
-            }
-        }
-    }
-    (kept.len() >= 4).then_some(kept)
+    inside(part, &[half])
 }
 
 /// What lies in all half spaces.
 pub fn inside(part: &[Vec3], halves: &[Half]) -> Option<Vec<Vec3>> {
-    halves
-        .iter()
-        .try_fold(part.to_vec(), |part, half| clip(&part, *half))
+    let mut halves = halves.iter();
+    let left = halves.try_fold(solid(part)?, |solid, half| solid.cut(&half.plane()))?;
+    Some(left.vertices().to_vec())
 }
 
 /// What is left of a convex part without the convex region where all half spaces overlap.
@@ -81,20 +58,21 @@ pub fn without(part: &[Vec3], region: &[Half]) -> Vec<Vec<Vec3>> {
         return vec![part.to_vec()];
     }
     let mut left = Vec::new();
-    let mut rest = Some(part.to_vec());
+    let mut rest = solid(part);
     for half in region {
         let Some(whole) = rest else {
             break;
         };
-        left.extend(clip(&whole, half.other_side()));
-        rest = clip(&whole, *half);
+        let away = whole.cut(&half.other_side().plane());
+        left.extend(away.map(|s| s.vertices().to_vec()));
+        rest = whole.cut(&half.plane());
     }
     left
 }
 
 /// The faces of the convex hull, with the inside below.
 pub fn faces(part: &[Vec3]) -> Vec<Half> {
-    let Some(solid) = Polyhedron::from_points(part, 0.0, 64) else {
+    let Some(solid) = solid(part) else {
         return Vec::new();
     };
     solid

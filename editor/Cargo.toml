@@ -19,11 +19,9 @@ collision = { path = "../collision", default-features = false, features = ["simd
 exchange = { path = "../exchange" }
 geometry = { path = "../geometry" }
 mathlib = { path = "../mathlib", default-features = false, features = ["simd"] }
-parse = { path = "../parse", features = ["obj", "stl", "xml", "json"] }
+parse = { path = "../parse", features = ["derive", "obj", "stl", "xml"] }
 physics = { path = "../physics" }
 render = { path = "../render" }
-serde = { version = "1", features = ["derive", "rc"] }
-serde_json = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 render = { path = "../render", features = ["webgl"] }

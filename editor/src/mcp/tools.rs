@@ -5,7 +5,7 @@ use super::adapter::{self, Scene};
 use super::params::{
     Args, Form, ID, Kind::*, Param, Params, check_object, may, must, object_schema,
 };
-use serde_json::{Map, Value, json};
+use parse::json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -155,6 +155,15 @@ const COMMANDS: &[Form] = &[
             may("depth", Number(0.0, 1.0), "How far the blade goes in. 1 cuts through, which is normal."),
             may("kerf", Number(0.0, 1.0), "Thickness of the blade in m."),
             may("ids", Ids(10_000), "Which objects. Normally what the command before made, or everything in the way."),
+        ]],
+    },
+    Form {
+        name: "path",
+        about: "3D: draws a curve that objects can follow. Set follow.path of a body, group, light or camera to its id, then follow.speed (m/s), follow.start (0 to 1), follow.height, follow.turn and follow.back.",
+        takes: &[&[
+            must("points", Points(200, FAR), "The points [x, y, z] in m that it goes through, in order."),
+            may("id", ID, "A path that gets these points at its end. Without it, a new path is made."),
+            may("closed", Flag, "Whether it goes back to its first point."),
         ]],
     },
     Form {
@@ -450,11 +459,7 @@ impl Default for Scenes {
 }
 
 impl Scenes {
-    pub(super) fn run(
-        &mut self,
-        tool: &Tool,
-        given: &Map<String, Value>,
-    ) -> Result<Output, String> {
+    pub(super) fn run(&mut self, tool: &Tool, given: &Map) -> Result<Output, String> {
         check_object(tool.takes, given)?;
         let args = &Args(given);
         let mut output = match tool.run {

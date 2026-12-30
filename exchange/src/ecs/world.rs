@@ -4,7 +4,7 @@ use super::components::Component;
 use super::table::{Cell, ComponentType, Part, Table};
 use crate::ExchangeError;
 use crate::error::file;
-use serde_json::{Map, Value};
+use parse::json::Map;
 
 /// A number with a generation. When an entity is gone, a new one may get its number with the next
 /// generation, so an old handle never leads to the wrong entity.
@@ -29,7 +29,7 @@ pub struct World {
     pub(super) slots: Vec<Slot>,
     pub(super) free: Vec<u32>,
     /// What exists once, such as gravity and the list of meshes.
-    pub resources: Map<String, Value>,
+    pub resources: Map,
 }
 
 impl World {

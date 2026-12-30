@@ -3,10 +3,11 @@
 use super::Solid;
 use super::catalog::textured;
 use super::document::{Color, Document, Kind, Material, Motion, Node, SHADINGS, UvMethod};
-use super::props::{self, Prop, Reader, number};
+use super::props::{self, Prop, Reader};
+use super::route;
 
 use crate::space::{Choice, Field, Panel, Section, Tab, TreeNode};
-use serde_json::{Value, json};
+use parse::json::{Value, json};
 
 const fn tab(id: &'static str, label: &'static str, icon: &'static str) -> Tab {
     Tab { id, label, icon }
@@ -253,12 +254,24 @@ impl Sheets<'_> {
 fn has_material(kind: &Kind) -> bool {
     !matches!(
         kind,
-        Kind::Group | Kind::Light { .. } | Kind::Camera { .. } | Kind::Robot { .. }
+        Kind::Group
+            | Kind::Light { .. }
+            | Kind::Camera { .. }
+            | Kind::Robot { .. }
+            | Kind::Path { .. }
     )
 }
 
 fn has_physics(kind: &Kind) -> bool {
     has_material(kind) && !matches!(kind, Kind::Joint { .. } | Kind::Decal { .. })
+}
+
+fn can_follow(node: &Node) -> bool {
+    let free = matches!(
+        node.kind,
+        Kind::Group | Kind::Light { .. } | Kind::Camera { .. }
+    );
+    free || node.kind.is_body() && !node.is_soft()
 }
 
 fn has_uv(kind: &Kind) -> bool {
@@ -447,8 +460,8 @@ impl Solid {
             if self.steps > 0 {
                 place.write(&mut now);
             }
-            fields[0].value = Value::from_iter(now.position.map(number));
-            fields[1].value = Value::from_iter(now.rotation.map(number));
+            fields[0].value = Value::from_iter(now.position.map(Value::from));
+            fields[1].value = Value::from_iter(now.rotation.map(Value::from));
         }
         if matches!(
             node.kind,
@@ -460,6 +473,18 @@ impl Solid {
         let words = node.kind.words();
         if !matches!(node.kind, Kind::Light { .. } | Kind::Decal { .. }) {
             sheets.add("shape", "Shape", words[1], props::of_kind(&node.kind));
+        }
+        let paths = |doc: &Document| {
+            doc.nodes
+                .iter()
+                .any(|n| matches!(n.kind, Kind::Path { .. }))
+        };
+        if can_follow(node) && paths(&self.doc) {
+            let mut fields = sheets.reader.fields(&[props::FOLLOWED]);
+            if node.follow.path.is_some() {
+                fields.extend(sheets.reader.fields(props::FOLLOW));
+            }
+            sheets.push("follow", "Follow a path", "path", fields);
         }
         let mut about = Vec::new();
         let name = |id: Option<u32>| match id {
@@ -478,6 +503,9 @@ impl Solid {
         }
         if node.parent.is_some() {
             about.push(info("In", "group", name(node.parent)));
+        }
+        if let Some(route) = route::of(node) {
+            about.push(info("Length", "ruler", with_unit(route.length(), "m")));
         }
         if node.cuts > 0 {
             about.push(info("Cuts", "cut", node.cuts));
@@ -544,6 +572,11 @@ impl Solid {
             sheets.add("layers", "Layers", "layers", props::LAYERS);
         }
         if kind.is_body() && !soft {
+            let mut fields = sheets.reader.fields(&[props::FRAGILE]);
+            if p.breaks {
+                fields.extend(sheets.reader.fields(props::SHARDS));
+            }
+            sheets.push("breaking", "Breaking", "fracture", fields);
             let mut fields = sheets.reader.fields(&[props::WEAR]);
             if p.wear {
                 fields.extend(sheets.reader.fields(props::WEARS));
@@ -698,10 +731,14 @@ fn same_node(a: &Node, b: &Node) -> bool {
     let kinds = match (&a.kind, &b.kind) {
         (Kind::Light { .. }, Kind::Light { .. })
         | (Kind::Camera { .. }, Kind::Camera { .. })
-        | (Kind::Decal { .. }, Kind::Decal { .. }) => return a.id == b.id,
+        | (Kind::Decal { .. }, Kind::Decal { .. }) => {
+            let still = a.follow.path.is_none() || a.transform == b.transform;
+            return a.id == b.id && a.follow == b.follow && still;
+        }
         (a, b) => a == b,
     };
     kinds
+        && a.follow == b.follow
         && (a.id, a.parent, a.cuts) == (b.id, b.parent, b.cuts)
         && (a.transform, &a.physics, &a.soft) == (b.transform, &b.physics, &b.soft)
         && a.shape == b.shape

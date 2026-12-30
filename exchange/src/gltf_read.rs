@@ -7,7 +7,7 @@ use crate::error::{ExchangeError, file};
 use crate::png::decode_png;
 use crate::pose::{Affine, dot};
 use crate::stage::{Body, Light, LightKind, Material, Mesh, Node, Shape, Stage, Texture};
-use serde_json::Value;
+use parse::json::Value;
 use std::collections::HashMap;
 
 /// More corners than this are refused, so that a small file cannot ask for a lot of memory.
@@ -52,7 +52,7 @@ pub fn read_glb(bytes: &[u8]) -> Result<Stage, ExchangeError> {
 /// The JSON part, and the bytes behind it.
 fn open(bytes: &[u8]) -> Result<(Value, &[u8]), ExchangeError> {
     let parse = |text: &[u8]| {
-        serde_json::from_slice(text).or_else(|e| file(format!("this is not glTF: {e}")))
+        parse::json::from_slice(text).or_else(|e| file(format!("this is not glTF: {e}")))
     };
     if !bytes.starts_with(b"glTF") {
         return Ok((parse(bytes)?, &[]));
@@ -107,7 +107,7 @@ struct Reader {
 
 impl Reader {
     fn list(&self, name: &str) -> &[Value] {
-        self.json[name].as_array().map_or(&[], Vec::as_slice)
+        self.json[name].as_array().unwrap_or(&[])
     }
 
     fn view(&self, view: &Value) -> Result<(&[u8], usize), ExchangeError> {

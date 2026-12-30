@@ -46,6 +46,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `set` | `path`, `value`, `id?` | Changes one property of an object, or of the scene if `id` is missing. Paths that start with `tool.` are options of the tools, without undo. Dragging one slider is one step of undo. |
 | `cut` | 3D: `origin`, `normal`, `into?`, `depth?`, `until?`, `kerf?`, `ids?`. 2D: `from`, `to`, `depth?`, `until?`, `ids?` | `depth` from 0 to 1 is the share of the body that the blade goes through, in the direction `into`. 1 is a complete cut. `until` is a point where the blade stops, in place of `depth`. `kerf` is the width of the blade. Returns `{complete, partial, soft, joints, springs, pieces, message}`. |
 | `joint` | `a`, `b`, `kind: "hinge" \| "motor" \| "fixed" \| "spring"`, `anchor?`, `axis?`, `limits?: [low, high]` | Connects two bodies. 3D also has `"ball"`, and 2D has `"distance"` and `"cord"`. Returns `{ids}`. |
+| `path` | `points: [[x, y, z], ...]`, `id?`, `closed?` | 3D: draws a curve, or adds points to the end of the path `id`. Objects follow it with their properties `follow.*`. Returns `{ids}`. |
 | `boolean` | `a`, `b`, `op: "union" \| "difference" \| "intersection"` | |
 | `fracture` | `id?`, `pieces`, `seed?` | Breaks a body into pieces. |
 | `unwrap` | `id?`, `method: "charts" \| "box" \| "planar" \| "cylinder" \| "sphere"` | New texture coordinates. |
@@ -57,7 +58,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `seek` | `frame` | Shows a recorded frame. Not undone. |
 | `replay` | | Plays the recording from its start. Counts as one replay. Not undone. |
 | `resume` | | Goes on simulating from the frame that is shown, and forgets the later frames. Not undone. |
-| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal"` | Not undone. |
+| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path"` | Not undone. |
 | `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic"` | Not undone. |
 
 Messages name the field, the value and the allowed range, for example `physics.mass: -2 is not between 0.001 and 100000`, so that a person or an assistant can correct the call.
@@ -157,6 +158,18 @@ They share the commands and nothing else. The 3D space uses `physics::PhysicsWor
 ## Cuts
 
 A cut takes a thin slab out of the body and then counts the loose parts. One part means that the cut was partial: the body stays whole, with a slit. More parts are more bodies, each with the mass, the center and the inertia of its own shape, and all of them together keep the momentum. So a second partial cut that meets the first one separates the body.
+
+## Breaking
+
+A body with `physics.breaks` falls to pieces when a hit changes its speed by more than `physics.strength`, in m/s. The solver gives the push of each contact, and `fracture_criterion` weighs what goes along and across. `geometry::shatter` cuts the body into Voronoi cells, small ones near the hit. The rest of the push goes back to both bodies, because the body gave way before it arrived. The pieces live only in the running simulation: the document keeps the whole body, so `reset` makes it whole again.
+
+## Paths
+
+A path is a few points and a kind of curve: straight, smooth (through the points) or loose (a B-spline near them). `geometry::path::Route` turns it into short lines with a table of lengths, so that everything on it has an even speed.
+
+Rigid bodies, groups, lights and cameras can follow a path, with everything below them in the tree. `follow.path` is the id of the path. The others are `follow.speed` in m/s, `follow.start` from 0 to 1, `follow.height`, `follow.turn` and `follow.back`. A body on a path is moved by its speed and not by jumps, so it pushes, carries and wakes what it touches, and nothing stops it. Where it is depends only on the time, so a replay ends at the same places. Dragging it moves its start along the path.
+
+While the view is that of the camera, it goes along when the camera follows a path. Turning or moving the view lets go.
 
 ## Files
 

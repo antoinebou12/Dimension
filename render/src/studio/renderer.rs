@@ -320,6 +320,7 @@ impl StudioRenderer {
         if self.groups.scene.is_none() {
             let open = targets.occlusion.as_ref().map_or(white, |maps| &maps[0]);
             let geometry = targets.geometry.as_ref().map_or(white, |g| &g.map);
+            let behind = targets.behind.as_ref().unwrap_or(white);
             self.groups.scene = Some(self.gpu.bind(
                 "scene",
                 &self.layouts.scene,
@@ -335,6 +336,7 @@ impl StudioRenderer {
                     (8, sampler(&self.baker.sky_sampler)),
                     (9, open.read()),
                     (10, geometry.read()),
+                    (11, behind.read()),
                 ],
             ));
         }

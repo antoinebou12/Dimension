@@ -32,7 +32,7 @@ export function buildViewbar() {
   const debug = button("debug", "Debug view", (el) => toggles(el, "Debug view", "debug"), icon("debug"), h("b", { class: "num", hidden: true }));
   const views = ["home", "focus", "front", "right", "top"].map((name) => iconButton(name, COMMANDS[name].label, () => invoke(name), { class: `vb ${["front", "right", "top"].includes(name) ? "only-3d" : ""}`, keys: COMMANDS[name].keys, testid: `view-${name}` }));
   let parallel = false;
-  const lens = iconButton("perspective", "Perspective or parallel", () => {
+  const lens = iconButton("perspective", "Perspective / orthographic", () => {
     parallel = !parallel;
     act({ type: "view", name: parallel ? "orthographic" : "perspective" });
     lens.replaceChildren(icon(parallel ? "orthographic" : "perspective"));
@@ -64,13 +64,14 @@ export function buildViewbar() {
 }
 
 const HINTS = {
-  select: [["select", "Click an object"], ["rotate", "Drag to turn the view", "Drag to move the view"], ["search", "Wheel to zoom"]],
-  move: [["move", "Drag an arrow of the selected object"]],
+  select: [["select", "Click an object"], ["move", "Drag it to move it"], ["rotate", "Drag beside it to turn the view", "Drag beside it to move the view"], ["search", "Wheel to zoom"]],
+  move: [["move", "Drag an object, or an arrow to keep to its direction"]],
   rotate: [["rotate", "Drag a ring of the selected object"]],
   scale: [["scale", "Drag a handle of the selected object"]],
   grab: [["grab", "Pull a body while the simulation runs"]],
   cut: [["cut", "Drag a line across a body"], ["minus", "End inside it for a partial cut"]],
   decal: [["decal", "Click a surface to stick a picture on it"]],
+  path: [["path", "Click point after point, or drag to draw"], ["loop", "Click the first point to close it"], ["check", "Double click to end it"]],
 };
 function setHint(el, s) {
   el.replaceChildren(h("b", {}, icon(s.tool, "s"), TOOLS.find((t) => t.name === s.tool)?.label ?? s.tool),

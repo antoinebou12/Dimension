@@ -3,7 +3,7 @@
 use editor::command::Command;
 use editor::flat::Flat;
 use editor::space::{Drawing, Grab, Space};
-use serde_json::{Value, json};
+use parse::json::{FromJson, Value, json};
 
 fn load(name: &str) -> Flat {
     let mut space = Flat::new();
@@ -12,7 +12,7 @@ fn load(name: &str) -> Flat {
 }
 
 fn run(space: &mut Flat, command: Value) -> Result<Value, String> {
-    let command: Command = serde_json::from_value(command).unwrap();
+    let command: Command = FromJson::from_json(command).unwrap();
     space.edit(&command, &[])
 }
 

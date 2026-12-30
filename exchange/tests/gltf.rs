@@ -4,7 +4,7 @@ mod common;
 
 use common::{STEPS, stage};
 use exchange::{MOST_SHAPES, write_glb};
-use serde_json::Value;
+use parse::json::Value;
 
 struct Glb {
     json: Value,
@@ -25,7 +25,7 @@ impl Glb {
         assert_eq!(&file[binary + 4..binary + 8], b"BIN\0");
         assert_eq!(binary + 8 + word(file, binary), file.len());
         assert!(text.is_multiple_of(4) && file.len().is_multiple_of(4));
-        let json: Value = serde_json::from_slice(&file[20..binary]).unwrap();
+        let json: Value = parse::json::from_slice(&file[20..binary]).unwrap();
         assert_eq!(json["buffers"][0]["byteLength"], word(file, binary));
         Self {
             json,
@@ -34,7 +34,7 @@ impl Glb {
     }
 
     fn list(&self, name: &str) -> &[Value] {
-        self.json[name].as_array().map_or(&[], Vec::as_slice)
+        self.json[name].as_array().unwrap_or(&[])
     }
 
     /// The numbers of an accessor, and how many belong together. Checks its place in the buffer.

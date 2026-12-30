@@ -4,17 +4,18 @@ use super::Solid;
 use super::catalog::{self, Maker, PALETTE, plain, steel, textured};
 use super::cut::Blade;
 use super::document::{
-    Collides, Color, Document, Joined, Kind, Lamp, Material, Motion, Pins, RopeStyle, SkyPart, Uv,
-    UvMethod,
+    Collides, Color, Curve, Document, Follow, Joined, Kind, Lamp, Material, Motion, Pins,
+    RopeStyle, SkyPart, Uv, UvMethod,
 };
 use super::import::add_robot;
 use super::panel::set_finish;
+use super::route;
 use super::rubbing::uv_for_wear;
 use super::store::Store;
 use crate::space::{CatalogItem, Space};
 use crate::texture::Recipe;
 use crate::viewport::math::{Vec3, X, Y, Z, about, add, cross, dot, mul, scale, sub, turn, up_to};
-use serde_json::{Value, json};
+use parse::json::{Value, json};
 
 const ARM: &str = include_str!("samples/arm.urdf");
 const STAGE: &str = include_str!("samples/stage.usda");
@@ -28,7 +29,7 @@ const fn scene(
     CatalogItem::new(id, label, icon, hint)
 }
 
-pub const SCENES: [CatalogItem; 20] = [
+pub const SCENES: [CatalogItem; 22] = [
     scene(
         "sandbox",
         "Empty sandbox",
@@ -40,6 +41,18 @@ pub const SCENES: [CatalogItem; 20] = [
         "Cut lab",
         "cut",
         "Solid shapes to slice, one with slits in it",
+    ),
+    scene(
+        "shatter",
+        "Shatter",
+        "fracture",
+        "A steel ball goes through glass and marble, and pots fall to pieces",
+    ),
+    scene(
+        "railway",
+        "Railway",
+        "path",
+        "A train, a lantern and the camera follow curves",
     ),
     scene(
         "wear-track",
@@ -172,7 +185,7 @@ impl Solid {
             .find(|s| s.id == id)
             .ok_or_else(|| format!("There is no scene \"{id}\""))?;
         if let Some((_, text)) = SCENARIOS.iter().find(|s| s.0 == id) {
-            let json: Value = serde_json::from_str(text).map_err(|e| format!("{id}: {e}"))?;
+            let json: Value = parse::json::from_str(text).map_err(|e| format!("{id}: {e}"))?;
             return self.load_json(&json);
         }
         let mut doc = Document::sandbox();
@@ -180,6 +193,8 @@ impl Solid {
         doc.description = item.hint.into();
         let make: fn(&mut Set<'_>) = match id {
             "cut-lab" => cut_lab,
+            "shatter" => shatter,
+            "railway" => railway,
             "wear-track" => wear_track,
             "materials" => materials,
             "wrecking-ball" => wrecking_ball,
@@ -314,6 +329,33 @@ impl Set<'_> {
             n.physics.motion = Motion::Soft;
             (n.soft.young, n.soft.density, n.soft.damping) = (young, density, 0.3);
         })
+    }
+
+    fn fragile(&mut self, id: u32, mass: f32, strength: f32, pieces: u32) {
+        self.maker.change(id, |n| {
+            (n.physics.breaks, n.physics.strength) = (true, strength);
+            (n.physics.pieces, n.physics.mass) = (pieces, mass);
+        });
+    }
+
+    fn path(&mut self, name: &str, points: &[Vec3], closed: bool) -> u32 {
+        let kind = Kind::Path {
+            points: points.to_vec(),
+            curve: Curve::Smooth,
+            closed,
+        };
+        self.maker.add(name, kind, |_| {})
+    }
+
+    fn follow(&mut self, id: u32, path: u32, speed: f32, start: f32) {
+        self.maker.change(id, |n| {
+            n.follow = Follow {
+                path: Some(path),
+                speed,
+                start: start.rem_euclid(1.0),
+                ..Follow::default()
+            };
+        });
     }
 
     fn turned(&mut self, id: u32, degrees: Vec3) {
@@ -515,6 +557,191 @@ fn cut_lab(s: &mut Set<'_>) {
         (0xfff1dd, 90.0),
     );
     s.camera([3.6, 3.4, 5.2], [0.0, 0.6, 0.0]);
+}
+
+fn shatter(s: &mut Set<'_>) {
+    s.sky("sunset", 1.0, 25.0);
+    s.floor(tinted("tiles", 0xc4ab8c), 0.5);
+    let frame = s.maker.group("Frame");
+    let mut parts: Vec<u32> = [-1.29, 1.29]
+        .map(|z| {
+            let post = Kind::Box {
+                size: [0.18, 2.1, 0.18],
+            };
+            s.fixed("Post", post, [0.0, 1.05, z], plain(DARK, 0.5))
+        })
+        .into();
+    for (y, name) in [(0.09, "Sill"), (2.19, "Lintel")] {
+        let bar = Kind::Box {
+            size: [0.18, 0.18, 2.76],
+        };
+        parts.push(s.fixed(name, bar, [0.0, y, 0.0], plain(DARK, 0.5)));
+    }
+    s.under(frame, &parts);
+    let pane = Kind::Box {
+        size: [0.05, 1.9, 2.38],
+    };
+    let pane = s.fixed("Glass", pane, [0.0, 1.14, 0.0], finish("glass"));
+    s.fragile(pane, 14.0, 1.0, 26);
+
+    let column = Kind::Cylinder {
+        radius: 0.3,
+        height: 1.9,
+    };
+    let column = s.body(
+        "Column",
+        column,
+        [2.0, 0.95, 0.0],
+        Stuff(textured("marble"), 60.0, 0.6),
+    );
+    s.fragile(column, 60.0, 2.0, 18);
+    let ball = s.body(
+        "Steel ball",
+        Kind::Sphere { radius: 0.28 },
+        [-4.2, 1.2, 0.05],
+        Stuff(finish("steel"), 40.0, 0.4),
+    );
+    s.maker
+        .change(ball, |n| n.physics.velocity = [13.0, 1.4, 0.0]);
+
+    let ring = Kind::Torus {
+        radius: 0.3,
+        tube: 0.12,
+    };
+    let pots = [
+        ("Clay ball", Kind::Sphere { radius: 0.34 }, "clay", 2.6, 3.0),
+        ("Clay ring", ring, "lacquer", 3.6, 3.0),
+        ("Steel cube", cube(0.5), "steel", 3.1, 30.0),
+    ];
+    for (k, (name, kind, material, height, strength)) in pots.into_iter().enumerate() {
+        let at = [1.5 * k as f32 - 1.5, height, 2.3];
+        let pot = s.body(name, kind, at, Stuff(finish(material), 4.0, 0.6));
+        s.fragile(pot, 4.0, strength, 14);
+    }
+    s.camera([5.6, 3.1, 7.0], [0.2, 1.0, 0.5]);
+}
+
+/// Everything that drives here follows a path, also the camera.
+fn railway(s: &mut Set<'_>) {
+    const GAUGE: f32 = 0.36;
+    s.sky("sunset", 1.0, -70.0);
+    s.floor(tinted("ground", 0xb9b39a), 0.6);
+    let bends = [
+        [-3.4, 0.0, -2.2],
+        [-0.6, 0.0, -2.9],
+        [2.9, 0.0, -2.4],
+        [4.0, 0.0, 0.2],
+        [2.6, 0.0, 2.3],
+        [0.2, 0.0, 1.0],
+        [-2.2, 0.0, 2.6],
+        [-4.3, 0.0, 0.6],
+    ];
+    let track = s.path("Track", &bends.map(|[x, _, z]| [x, 0.07, z]), true);
+    let route = route::route(&bends, Curve::Smooth, true);
+    let bed = s.maker.group("Sleepers");
+    let count = (route.length() / 0.42).round() as usize;
+    let mut parts = Vec::new();
+    for k in 0..count {
+        let place = route::place(&route, route.length() * k as f32 / count as f32);
+        let sleeper = Kind::Box {
+            size: [2.2 * GAUGE, 0.06, 0.14],
+        };
+        let [x, _, z] = place.at;
+        let id = s.fixed(
+            "Sleeper",
+            sleeper,
+            [x, 0.03, z],
+            plain([0x5a, 0x42, 0x33], 0.9),
+        );
+        s.maker.change(id, |n| n.transform.set_turn(place.q));
+        parts.push(id);
+    }
+    s.under(bed, &parts);
+
+    let engine = s.maker.group("Engine");
+    let red = finish("lacquer");
+    let along = |size: Vec3| Kind::Box { size };
+    let mut parts = vec![
+        s.fixed(
+            "Chassis",
+            along([0.5, 0.12, 1.3]),
+            [0.0, 0.16, 0.0],
+            plain(DARK, 0.5),
+        ),
+        s.fixed(
+            "Cab",
+            along([0.5, 0.5, 0.4]),
+            [0.0, 0.47, -0.42],
+            red.clone(),
+        ),
+        s.fixed(
+            "Roof",
+            along([0.6, 0.05, 0.52]),
+            [0.0, 0.745, -0.42],
+            plain(DARK, 0.5),
+        ),
+    ];
+    let boiler = Kind::Capsule {
+        radius: 0.19,
+        height: 0.42,
+    };
+    let boiler = s.fixed("Boiler", boiler, [0.0, 0.42, 0.2], red);
+    s.turned(boiler, [90.0, 0.0, 0.0]);
+    let chimney = Kind::Cylinder {
+        radius: 0.07,
+        height: 0.3,
+    };
+    parts.extend([
+        boiler,
+        s.fixed("Chimney", chimney, [0.0, 0.72, 0.38], finish("copper")),
+    ]);
+    s.under(engine, &parts);
+    s.follow(engine, track, 2.2, 0.26);
+    let colors = [[0x2f, 0x6f, 0xd8], [0xf2, 0xb1, 0x34], [0x2f, 0x9e, 0x6b]];
+    for (k, color) in colors.into_iter().enumerate() {
+        let wagon = along([0.52, 0.42, 1.0]);
+        let id = s.fixed("Wagon", wagon, [0.0, 0.3, 0.0], plain(color, 0.4));
+        s.follow(id, track, 2.2, 0.26 - 1.3 * (k + 1) as f32 / route.length());
+    }
+
+    for (k, x) in [-0.62, -0.2, 0.22].into_iter().enumerate() {
+        for row in 0..3 {
+            let at = [x + 1.9, 0.21 + 0.42 * row as f32, 1.75 - 0.05 * k as f32];
+            s.body("Crate", cube(0.4), at, Stuff(textured("wood"), 1.5, 0.5));
+        }
+    }
+    let ball = Kind::Sphere { radius: 0.3 };
+    s.body(
+        "Ball",
+        ball,
+        [-3.3, 0.3, 1.7],
+        Stuff(finish("ceramic"), 2.0, 0.4),
+    );
+
+    let round = |radius: f32, height: f32| {
+        [0, 1, 2, 3, 4, 5, 6, 7].map(|k| {
+            let (sin, cos) = (std::f32::consts::FRAC_PI_4 * k as f32).sin_cos();
+            [radius * cos, height, radius * sin]
+        })
+    };
+    let flight = s.path("Flight of the lantern", &round(1.6, 1.5), true);
+    let lamp = s.maker.add("Lantern", Kind::lamp(Lamp::Point), |n| {
+        if let Kind::Light {
+            intensity, color, ..
+        } = &mut n.kind
+        {
+            (*intensity, *color) = (14.0, Color([0xff, 0xb8, 0x6b]));
+        }
+    });
+    s.follow(lamp, flight, -0.8, 0.0);
+    let orbit = s.path("Way of the camera", &round(8.6, 4.6), true);
+    s.camera([8.6, 4.6, 0.0], [0.0, 0.3, 0.0]);
+    if let Some(camera) = s.maker.made.last().copied() {
+        s.follow(camera, orbit, 0.7, 0.13);
+    }
+    for path in [flight, orbit] {
+        s.maker.change(path, |n| n.visible = false);
+    }
 }
 
 /// A motor turns a wheel, and a rod moves the block to and fro.
@@ -769,7 +996,7 @@ fn dominoes(s: &mut Set<'_>) {
 }
 
 fn box_stack(s: &mut Set<'_>) {
-    s.sky("workshop", 1.0, 60.0);
+    s.sky("day", 1.0, 60.0);
     s.floor(tinted("concrete", 0x9aa1ad), 0.35);
     let group = s.maker.group("Crates");
     for level in 0..4 {

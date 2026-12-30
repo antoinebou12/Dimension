@@ -2,15 +2,15 @@
 
 use editor::texture::{Recipe, catalog};
 use exchange::stage::Texture;
-use serde_json::{Value, json};
+use parse::json::{FromJson, ToJson, Value, json};
 
 #[test]
 fn controls_match_the_recipe() {
-    let read = |json: &Value| Recipe::try_from(json.clone());
+    let read = |json: &Value| Recipe::from_json(json.clone()).map_err(|e| e.to_string());
     let all = catalog();
     assert_eq!(all.len(), 22);
     for kind in &all {
-        let json = serde_json::to_value(&kind.recipe).unwrap();
+        let json = kind.recipe.to_json();
         assert_eq!(read(&json).as_ref(), Ok(&kind.recipe));
         assert_eq!(read(&json!({ "kind": kind.id })).as_ref(), Ok(&kind.recipe));
         for field in &kind.fields {
@@ -55,7 +55,7 @@ fn controls_match_the_recipe() {
     };
     odd.colors = vec!["red".into(); 9];
     odd.sanitize();
-    assert_eq!(read(&serde_json::to_value(&odd).unwrap()), Ok(odd));
+    assert_eq!(read(&odd.to_json()), Ok(odd));
 }
 
 /// How much two rows or columns differ on average.

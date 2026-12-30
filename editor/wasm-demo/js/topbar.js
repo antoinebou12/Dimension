@@ -25,7 +25,7 @@ export function buildTopbar() {
     if (event.key === "Enter" || event.key === "Escape") name.blur();
   });
 
-  const space = (id, label, picture) => h("button", { type: "button", role: "radio", data: { to: id }, "aria-label": `${label} space`, tip: `Work in ${label}`, keys: "W", testid: `space-${id}`, onclick: () => state().space !== id && act({ type: "space", space: id }) }, icon(picture), label);
+  const space = (id, label, picture) => h("button", { type: "button", role: "radio", data: { to: id }, "aria-label": `${label} space`, tip: `${label} space`, keys: "W", testid: `space-${id}`, onclick: () => state().space !== id && act({ type: "space", space: id }) }, icon(picture), label);
   const rooms = [space("3d", "3D", "cube"), space("2d", "2D", "polygon")];
   const play = command("play", { class: "play", testid: "play" });
   const transport = h("div", { class: "transport", role: "group", "aria-label": "Simulation", testid: "transport" }, command("reset", { class: "keep" }), play, command("step"));

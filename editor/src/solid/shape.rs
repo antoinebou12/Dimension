@@ -3,7 +3,7 @@
 use crate::viewport::math::{Vec3, add, cross, dot, scale, sub, unit};
 use collision::{Aabb, BvhTree, ray_triangle};
 use geometry::TriMesh;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use parse::json::{FromJson, JsonError, ToJson, Value};
 use std::collections::HashMap;
 use std::ops::Deref;
 use std::sync::{Arc, OnceLock};
@@ -12,22 +12,22 @@ pub type Uvs = [[f32; 2]; 3];
 
 /// A closed or open surface. Points are shared by all triangles around them, and what differs
 /// from triangle to triangle is stored per corner.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Surface {
     pub points: Vec<Vec3>,
     pub triangles: Vec<[u32; 3]>,
     /// One per triangle, or none at all.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub uvs: Vec<Uvs>,
     /// One per triangle, or none at all. Then the angle between faces decides.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub normals: Vec<[Vec3; 3]>,
     /// Marks the faces that a cut made, or empty.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub cut: Vec<bool>,
     /// Corners of the convex parts that the shape collides as. Empty for its convex hull.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub parts: Vec<Vec<Vec3>>,
 }
 
@@ -369,16 +369,16 @@ pub fn bounds_of(points: &[Vec3]) -> [Vec3; 2] {
     })
 }
 
-impl Serialize for Shape {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.surface.serialize(serializer)
+impl ToJson for Shape {
+    fn to_json(&self) -> Value {
+        self.surface.to_json()
     }
 }
 
-impl<'de> Deserialize<'de> for Shape {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let surface = Surface::deserialize(deserializer)?;
-        surface.check().map_err(serde::de::Error::custom)?;
+impl FromJson for Shape {
+    fn from_json(value: Value) -> Result<Self, JsonError> {
+        let surface = Surface::from_json(value)?;
+        surface.check().map_err(JsonError::new)?;
         Ok(Self::new(surface))
     }
 }
@@ -393,21 +393,21 @@ pub struct TetForm {
     pub key: u64,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, ToJson, FromJson)]
+#[json(default)]
 pub struct TetData {
     pub points: Vec<Vec3>,
     pub tets: Vec<[u32; 4]>,
     /// Points that stay where they are, after a cut.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub held: Vec<u32>,
     /// Radius of the balls around the points, after a cut. 0 to choose it.
-    #[serde(skip_serializing_if = "is_zero")]
+    #[json(skip_if = is_zero)]
     pub radius: f32,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub cut_faces: Vec<[u32; 3]>,
     /// The two sides of each cut that ends inside.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub wounds: Vec<[Vec<[u32; 3]>; 2]>,
 }
 
@@ -518,17 +518,24 @@ impl TetData {
     }
 }
 
-impl Serialize for Tets {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.data.serialize(serializer)
+impl ToJson for Tets {
+    fn to_json(&self) -> Value {
+        self.data.to_json()
     }
 }
 
-impl<'de> Deserialize<'de> for Tets {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let data = TetData::deserialize(deserializer)?;
-        data.check().map_err(serde::de::Error::custom)?;
+impl FromJson for Tets {
+    fn from_json(value: Value) -> Result<Self, JsonError> {
+        let data = TetData::from_json(value)?;
+        data.check().map_err(JsonError::new)?;
         Ok(Self::new(data))
+    }
+}
+
+impl std::fmt::Write for Key {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        text.bytes().for_each(|b| self.add(u64::from(b)));
+        Ok(())
     }
 }
 
@@ -553,6 +560,12 @@ impl Key {
 
     pub fn text(&mut self, text: &str) {
         text.bytes().for_each(|b| self.add(u64::from(b)));
+        self.add(256);
+    }
+
+    /// Everything that can be seen of a value in its `Debug` output.
+    pub fn look(&mut self, value: &impl std::fmt::Debug) {
+        let _ = std::fmt::write(self, format_args!("{value:?}"));
         self.add(256);
     }
 

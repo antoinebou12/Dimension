@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Soft &amp; unified: Fracture and shear bands</title>
-  <meta name="description" content="Cohesive-bond 2D fracture under impact, sideways shear, bending and tension, plus Mohr's circle mixed-mode crack angles.">
+  <meta name="description" content="Cohesive-bond 2D fracture under impact, sideways shear, bending and tension, Mohr's circle, and solids that a steel ball breaks in 3D.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -31,20 +31,31 @@
     <div class="demo" data-demo="fracture-shear"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">3</span> Broken by a collision</h2>
+    <p>A steel ball flies into a solid. The solver for contacts tells how hard the hit was, as the change of speed that it forces on the solid. If this is more than the solid can take, it falls into pieces: small ones near the hit and large ones farther away. Turn the picture with the mouse, and pull the pieces apart to see their insides.</p>
+    <div class="demo" data-demo="fracture-hit"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> Equivalent stress and ductility</h2>
+    <h2><span class="badge">4</span> Equivalent stress and ductility</h2>
     <div class="formulas explained">
       <div><code>sigma_vm = sqrt(sigma^2 + 3 * tau^2)</code></div><div>von Mises mixed-mode criterion combining tension and sideways shear</div>
       <div><code>sigma_1,2 = sigma/2 +/- sqrt((sigma/2)^2 + tau^2)</code></div><div>principal stresses from Mohr's circle</div>
       <div><code>tan(2 * theta_p) = 2 * tau / sigma</code></div><div>principal direction rotating from 0 deg (tension) to 45 deg (pure shear)</div>
       <div><code>G_c (fracture energy)</code></div><div>brittle glass breaks as soon as stress crosses the limit; ductile metal absorbs plastic work before tearing</div>
     </div>
+
+    <h3>Pieces in 3D</h3>
+    <p>Random points are thrown into the solid, closer together near the hit. Each piece is everything that is nearer to its own point than to the others, a cell of a <a href="../delaunay/">Voronoi diagram</a>. The solid is cut along the planes halfway between two points, so the pieces are closed and fill it exactly, as the volume shows.</p>
+    <p>The solid gave way when its strength was used up, so the rest of the push never happened. It is given back to the ball, which is why the ball flies on faster through a wall that breaks. A small part of it drives the pieces apart, without a push on all of them together.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::fracture</code> with <code>FractureWorld</code> and <code>fracture_criterion</code>. Pure Rust with zero external dependencies.</p>
+    <p><code>algorithms::mechanics::fracture</code> with <code>FractureWorld</code> and <code>fracture_criterion</code>. In 3D, <code>geometry::shatter</code> makes the pieces and <code>physics</code> moves them, as in the scene Shatter of <a href="../../editor/">Dimension Studio</a>. Pure Rust with zero external dependencies.</p>
     <ul class="sources">
       <li>J. O'Brien and J. Hodgins, <a href="https://graphics.berkeley.edu/papers/Obrien-GMB-1999-08/">Graphical Modeling and Animation of Brittle Fracture</a>, SIGGRAPH 1999</li>
     </ul>

@@ -70,7 +70,7 @@ export function showOffline() {
   canvas.hidden = true;
   bar.hidden = true;
 
-  dialog({ title: "Render a picture", icon: "offline", className: "offline", testid: "offline-dialog", onclose: () => { job?.kill(); unwatch(); } },
+  dialog({ title: "Render image", icon: "offline", className: "offline", testid: "offline-dialog", onclose: () => { job?.kill(); unwatch(); } },
     h("div", { class: "body" }, h("div", { class: "offline-stage" }, canvas, empty, bar), fields),
     h("footer", {}, note, h("span", { class: "grow" }), save, start));
 

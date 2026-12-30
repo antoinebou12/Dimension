@@ -4,16 +4,16 @@ use super::Solid;
 use super::build::Place;
 use super::convex::{self, Half};
 use super::cut::{Surgery, check_rigid, dress, loose, parts_of, reshape, share_parts};
-use super::document::{Kind, Motion, UvMethod};
+use super::document::{Kind, Motion, Node, UvMethod};
 use super::shape::{Shape, Surface};
 use super::store::How;
-use crate::viewport::math::{Vec3, add, dot, length, scale, sub, unit};
+use crate::viewport::math::{Vec3, add, length, scale, sub, unit};
 use algorithms::shapes::decimation::{TriSurface, simplify_qem};
 use geometry::{
-    InsideTest, TriMesh, csg_difference, csg_intersection, csg_union, remesh_isotropic,
-    smooth_cotangent, split_by_plane,
+    TriMesh, break_points, csg_difference, csg_intersection, csg_union, remesh_isotropic, shatter,
+    smooth_cotangent,
 };
-use serde_json::{Value, json};
+use parse::json::{FromJson, Value, json};
 use std::collections::HashMap;
 
 /// Meshes above this get too slow to edit.
@@ -37,7 +37,10 @@ fn amount(name: &str, given: Option<f32>, usual: f32, low: f32, high: f32) -> Re
 impl Solid {
     /// The mesh of an object with its size.
     fn mesh_of(&self, id: u32) -> Result<Surface, String> {
-        let node = self.doc.get(id)?;
+        self.solid_of(self.doc.get(id)?)
+    }
+
+    pub(super) fn solid_of(&self, node: &Node) -> Result<Surface, String> {
         check_rigid(node)?;
         let form = self
             .form_of(node)
@@ -141,7 +144,7 @@ impl Solid {
             .form_of(node)
             .ok_or_else(|| format!("{} has no mesh of its own", node.name))?;
         let mut uv = node.uv;
-        uv.method = serde_json::from_value::<UvMethod>(json!(method)).map_err(|_| {
+        uv.method = UvMethod::from_json(json!(method)).map_err(|_| {
             format!("method: \"{method}\" is not one of own, charts, box, planar, cylinder, sphere")
         })?;
         super::look::map_uvs(&form.surface, &uv).map_err(|e| format!("{}: {e}", node.name))?;
@@ -248,50 +251,7 @@ impl Solid {
         }
         let surface = self.mesh_of(id)?;
         let name = self.doc.get(id)?.name.clone();
-        let old = Shape::new(surface);
-        if !old.is_closed() {
-            return Err(format!("{name} is open, so it has no inside to break"));
-        }
-        let mesh = old.surface.to_mesh();
-        let sites = sites(&mesh, old.bounds, count as usize, seed);
-        let parts = parts_of(&old.surface);
-        let least = 2e-5 * old.surface.volume();
-        let mut pieces = Vec::new();
-        for (i, site) in sites.iter().enumerate() {
-            let mut others: Vec<Vec3> = sites.iter().copied().filter(|s| s != site).collect();
-            let far = |p: &Vec3| length(sub(*p, *site));
-            others.sort_by(|a, b| far(a).total_cmp(&far(b)));
-            let mut cell = mesh.clone();
-            let mut halves = Vec::new();
-            for other in others {
-                let Some(normal) = unit(sub(other, *site)) else {
-                    continue;
-                };
-                let offset = dot(normal, scale(add(*site, other), 0.5));
-                let [_, behind] =
-                    split_by_plane(&cell, normal, offset).map_err(|e| format!("Piece {i}: {e}"))?;
-                cell = behind;
-                halves.push(Half::below(normal, offset));
-                if cell.indices.is_empty() {
-                    break;
-                }
-            }
-            let meshes = loose(&cell, least);
-            let own: Vec<_> = parts
-                .iter()
-                .filter_map(|p| convex::inside(p, &halves))
-                .collect();
-            let shares = share_parts(&meshes, &own);
-            pieces.extend(
-                meshes
-                    .iter()
-                    .zip(shares)
-                    .map(|(m, parts)| dress(m, &[&old], parts)),
-            );
-        }
-        if pieces.len() < 2 {
-            return Err(format!("{name} does not break"));
-        }
+        let pieces = shards(surface, count, seed, None).map_err(|e| format!("{name} {e}"))?;
         let made = pieces.len();
         let mut work = Surgery::new(&self.doc);
         work.replace(id, pieces)?;
@@ -315,27 +275,40 @@ impl Solid {
     }
 }
 
-/// Points inside of a mesh that differ with the seed.
-fn sites(mesh: &TriMesh, [low, high]: [Vec3; 2], count: usize, seed: u32) -> Vec<Vec3> {
-    let mut state = u64::from(seed).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x2545_f491_4f6c_dd1d;
-    let mut random = || {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        (state >> 40) as f32 / (1_u32 << 24) as f32
-    };
-    let test = InsideTest::new(mesh);
-    let mut found = Vec::with_capacity(count);
-    for _ in 0..200 * count {
-        let p = [0, 1, 2].map(|k| low[k] + (high[k] - low[k]) * random());
-        if test.contains(p) {
-            found.push(p);
-            if found.len() == count {
-                break;
-            }
-        }
+/// The pieces of a solid that breaks, with smaller ones around the place of a hit. An error goes on
+/// after the name of the object.
+pub fn shards(
+    surface: Surface,
+    count: u32,
+    seed: u32,
+    hit: Option<Vec3>,
+) -> Result<Vec<Surface>, String> {
+    let old = Shape::new(surface);
+    if !old.is_closed() {
+        return Err("is open, so it has no inside to break".into());
     }
-    found
+    let mesh = old.surface.to_mesh();
+    let points = break_points(&mesh, count as usize, seed, hit);
+    let cells = shatter(&mesh, &points).map_err(|e| format!("does not break: {e}"))?;
+    let parts = parts_of(&old.surface);
+    let least = 2e-5 * old.surface.volume();
+    let mut pieces = Vec::new();
+    for cell in cells {
+        let planes = cell.planes.iter();
+        let halves: Vec<_> = planes.map(|(n, offset)| Half::below(*n, *offset)).collect();
+        let meshes = loose(&cell.mesh, least);
+        let own: Vec<_> = parts
+            .iter()
+            .filter_map(|p| convex::inside(p, &halves))
+            .collect();
+        let shares = share_parts(&meshes, &own);
+        let dressed = meshes.iter().zip(shares);
+        pieces.extend(dressed.map(|(m, parts)| dress(m, &[&old], parts)));
+    }
+    if pieces.len() < 2 {
+        return Err("does not break".into());
+    }
+    Ok(pieces)
 }
 
 pub fn decimated(mesh: &TriMesh, goal: usize) -> TriMesh {

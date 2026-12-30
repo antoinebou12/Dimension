@@ -229,3 +229,83 @@ fn round_shapes_and_the_floor() {
     assert!((tilted.ray_intersect(&p, &down).unwrap() - 0.3).abs() < 1e-4);
     assert!(tilted.ray_intersect(&p, &down.map(|v| -v)).is_none());
 }
+
+#[test]
+fn both_sides_of_a_cut_make_the_whole_solid() {
+    let mut seed = 5_u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1 << 23) as f32 - 1.0
+    };
+    for _ in 0..40 {
+        let points: Vec<[f32; 3]> = (0..40).map(|_| [0; 3].map(|_| random())).collect();
+        let mut solid = Polyhedron::from_points(&points, 0.0, usize::MAX).unwrap();
+        for _ in 0..8 {
+            let along = [0; 3].map(|_| random());
+            let long = along.iter().map(|v| v * v).sum::<f32>().sqrt();
+            let middle = solid.mass_properties().center;
+            let normal = along.map(|v| v / long);
+            let offset = (0..3).map(|k| normal[k] * middle[k]).sum::<f32>();
+            let sides = [
+                HalfSpace::new(normal, offset),
+                HalfSpace::new(normal.map(|v| -v), -offset),
+            ]
+            .map(|plane| solid.cut(&plane).unwrap());
+            let volumes = [&sides[0], &sides[1], &solid].map(|s| s.mass_properties().volume);
+            assert!(
+                (volumes[0] + volumes[1] - volumes[2]).abs() < 1e-3 * volumes[2],
+                "{volumes:?}"
+            );
+            for side in &sides {
+                // Closed, by Euler, and the hull of its own corners.
+                let edges = side.faces().map(|f| f.corners.len()).sum::<usize>() / 2;
+                assert_eq!(side.vertices().len() + side.faces().count(), edges + 2);
+                let hull = Polyhedron::from_points(side.vertices(), 0.0, usize::MAX).unwrap();
+                let [own, whole] = [side, &hull].map(|s| s.mass_properties().volume);
+                assert!((own - whole).abs() < 1e-3 * whole, "{own} {whole}");
+            }
+            let [low, high] = sides;
+            solid = if random() > 0.0 { low } else { high };
+        }
+    }
+    let cube = Polyhedron::cuboid([1.0; 3]);
+    assert!(cube.cut(&HalfSpace::new([0.0, 1.0, 0.0], -1.0)).is_none());
+    assert_eq!(
+        cube.cut(&HalfSpace::new([0.0, 1.0, 0.0], 1.0)),
+        Some(cube.clone())
+    );
+    // Through four corners.
+    let half = cube
+        .cut(&HalfSpace::new([0.5_f32.sqrt(), 0.5_f32.sqrt(), 0.0], 0.0))
+        .unwrap();
+    assert_eq!((half.vertices().len(), half.faces().count()), (6, 5));
+}
+
+#[test]
+fn the_closest_point_is_the_one_that_gjk_finds() {
+    let mut seed = 11_u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1 << 23) as f32 - 1.0
+    };
+    for _ in 0..60 {
+        let points: Vec<[f32; 3]> = (0..24).map(|_| [0; 3].map(|_| random())).collect();
+        let solid = Arc::new(Polyhedron::from_points(&points, 0.0, 64).unwrap());
+        let turn = [0; 4].map(|_| random());
+        let long = turn.iter().map(|v| v * v).sum::<f32>().sqrt();
+        let solid = PlacedPolyhedron::new(solid, [0.3, -2.0, 5.0], turn.map(|v| v / long));
+        for _ in 0..50 {
+            let p = [0, 1, 2].map(|k| solid.center[k] + 2.0 * random());
+            let (distance, normal) = solid.closest(p);
+            if distance <= 0.0 {
+                continue;
+            }
+            let near = gjk_distance(&solid, &Sphere::new(p, 0.0));
+            assert!((distance - near.distance).abs() < 1e-4, "{distance}");
+            for k in 0..3 {
+                let point = p[k] - distance * normal[k];
+                assert!((point - near.on_a[k]).abs() < 2e-3, "{point}");
+            }
+        }
+    }
+}

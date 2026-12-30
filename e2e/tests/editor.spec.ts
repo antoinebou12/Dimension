@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs';
 type Node = { id: number; name: string; group: string; kind: string; parent: number | null };
 type State = { space: string; name: string; tool: string; playing: boolean; selection: number[]; tree: Node[]; timeline: { mode: string; frame: number; frames: number; replays: number; markers: { kind: string }[] } };
 
+// Without a graphics card, a picture of the scene can take half a second.
+test.describe.configure({ timeout: 120_000 });
+
 let problems: string[] = [];
 test.beforeEach(({ page }) => {
   problems = [];
@@ -123,8 +126,77 @@ test('a click opens the small window of an object, and it stays on the screen', 
   await expect(page.getByTestId('context-menu').getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
 });
 
+test('an object can be dragged at once, and a drag beside it turns the view', async ({ page }) => {
+  await openStack(page);
+  const { body, x, y } = await oneBody(page);
+  await run(page, { type: 'select', ids: [] });
+  const place = (): Promise<number[]> => page.evaluate((i) => JSON.parse((window as any).DimensionStudio.studio.bodies()).find((b: any) => b.id === i).position, body.id);
+  const seen = (which = body.id) => page.evaluate((i) => [...(window as any).DimensionStudio.studio.project(i)], which);
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 4 });
+    await page.mouse.up();
+  };
+  const before = await place();
+  await drag([x, y], [x + 120, y]);
+  const after = await place();
+  expect(Math.hypot(after[0] - before[0], after[2] - before[2])).toBeGreaterThan(0.2);
+  expect(after[1]).toBeCloseTo(before[1], 4);
+  expect((await state(page)).selection).toEqual([body.id]);
+  expect((await seen())[0]).toBeGreaterThan(x - (await id(page, 'canvas').boundingBox())!.x + 60);
+  await page.keyboard.press('Control+z');
+  expect(await place()).toEqual(before);
+
+  const box = (await id(page, 'canvas').boundingBox())!;
+  // The view turns around the body in its middle, so only the others move on the screen.
+  const other = (await state(page)).tree.filter((n) => n.group === 'rigid').at(-1)!.id;
+  await run(page, { type: 'view', name: 'home' });
+  await page.waitForTimeout(500);
+  const old = await seen(other);
+  await drag([box.x + 40, box.y + box.height - 90], [box.x + 40, box.y + box.height - 170]);
+  expect(await place()).toEqual(before);
+  expect(Math.abs((await seen(other))[1] - old[1])).toBeGreaterThan(10);
+});
+
+test('draws a path by clicks and by hand, and a body follows it', async ({ page }) => {
+  await openStack(page);
+  const body = (await state(page)).tree.find((n) => n.group === 'rigid' && n.kind !== 'group')!;
+  await page.keyboard.press('p');
+  await run(page, { type: 'view', name: 'home' });
+  await run(page, { type: 'view', name: 'top' });
+  await run(page, { type: 'select', ids: [] });
+  await page.waitForTimeout(600);
+  const box = (await id(page, 'canvas').boundingBox())!;
+  const at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
+  const before = await nodes(page);
+  for (const [x, y] of [[0.3, 0.3], [0.55, 0.25], [0.6, 0.7]]) await page.mouse.click(...at(x, y));
+  await expect.poll(async () => (await state(page)).tree.at(-1)!.kind).toBe('path');
+  expect(await nodes(page)).toBe(before + 1);
+  await page.keyboard.press('Shift+A');
+  await page.mouse.move(...at(0.35, 0.75));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.5, 0.8), { steps: 4 });
+  await page.mouse.move(...at(0.6, 0.45), { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => nodes(page)).toBe(before + 2);
+
+  const path = (await state(page)).tree.at(-1)!.id;
+  await run(page, { type: 'tool', name: 'select' });
+  await run(page, { type: 'select', ids: [path, body.id] });
+  await page.getByRole('menuitem', { name: 'Object', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Follow path' }).click();
+  const seen = () => page.evaluate((i) => [...(window as any).DimensionStudio.studio.project(i)], body.id);
+  const start = await seen();
+  await run(page, { type: 'step', count: 60 });
+  const end = await seen();
+  expect(Math.hypot(end[0] - start[0], end[1] - start[1])).toBeGreaterThan(20);
+
+  await run(page, { type: 'space', space: '2d' });
+  await expect(id(page, 'tool-path')).toBeHidden();
+});
+
 test('cuts partly and completely, by command and by dragging a line', async ({ page }) => {
-  test.slow();
   await openStack(page);
   const { body, x, y } = await oneBody(page);
   const before = await nodes(page);
@@ -217,7 +289,6 @@ test('every format of the export window gives a real file', async ({ page }) => 
 });
 
 test('a link holds the whole scene, and a reload keeps the work', async ({ page, context }) => {
-  test.slow();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openStack(page);
   await id(page, 'scene-name').fill('My tower');
@@ -242,7 +313,6 @@ test('a link holds the whole scene, and a reload keeps the work', async ({ page,
 });
 
 test('the start window opens scenes, and the tour can be followed to its end', async ({ page }) => {
-  test.slow();
   await open(page);
   const welcome = page.getByTestId('welcome');
   await expect(welcome).toBeVisible();

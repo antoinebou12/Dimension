@@ -10,8 +10,9 @@ const SIDE: u32 = 2048;
 
 pub(super) struct Tile {
     pub lens: Lens,
-    /// Corner in the atlas in texels.
+    /// Corner and side in the atlas in texels.
     pub corner: [u32; 2],
+    pub side: u32,
     /// Size of a texel in the world, at distance 1 for spots.
     pub texel: f32,
 }
@@ -19,22 +20,35 @@ pub(super) struct Tile {
 #[derive(Default)]
 pub(super) struct ShadowPlan {
     pub tiles: [Option<Tile>; TILES],
+    /// Side of the largest tile.
     pub side: u32,
     pub atlas: [u32; 2],
     /// First tile of each light, or -1.
     pub of_light: Vec<i32>,
+    /// The first two tiles belong to the strongest lamp of the sky.
+    pub of_sky: bool,
 }
 
 impl ShadowPlan {
+    /// Without a sun, `key` is the direction to a lamp in the sky that takes its place.
     pub fn new(
         lights: &[Light],
+        key: Option<Vec3>,
         lens: &Lens,
         scene: Bounds,
         casters: Bounds,
         max_side: u32,
     ) -> Self {
+        let casts = |light: &&Light| {
+            light.casts_shadow && light.intensity > 0.0 && light.kind != LightKind::Point
+        };
+        let full = SIDE.min(max_side / 2);
         let mut plan = Self {
-            side: SIDE.min(max_side / 2),
+            side: if lights.iter().any(|l| casts(&l)) {
+                full
+            } else {
+                full / 2
+            },
             of_light: vec![-1; lights.len()],
             ..Self::default()
         };
@@ -43,37 +57,47 @@ impl ShadowPlan {
         }
         let mut spots = 2..TILES;
         for (light, first) in lights.iter().zip(0..) {
-            if !light.casts_shadow || light.intensity <= 0.0 {
+            if !casts(&light) {
                 continue;
             }
             let tile = match light.kind {
                 LightKind::Sun if plan.tiles[1].is_none() => {
-                    let [near, far] = sun_views(light, lens, scene, casters, plan.side);
-                    plan.put(0, near);
-                    plan.put(1, far);
+                    plan.put_sun(light.direction, lens, scene, casters, full);
                     0
                 }
                 LightKind::Spot { outer, .. } => {
                     let Some(tile) = spots.next() else {
                         continue;
                     };
-                    plan.put(tile, Some(spot_view(light, outer, scene, plan.side)));
+                    plan.put(tile, Some(spot_view(light, outer, scene, full)), full);
                     tile
                 }
                 _ => continue,
             };
             plan.of_light[first] = tile as i32;
         }
+        if let (Some(toward), None) = (key, &plan.tiles[1]) {
+            // Soft shadows need fewer texels.
+            plan.put_sun(scale(toward, -1.0), lens, scene, casters, full / 2);
+            plan.of_sky = true;
+        }
         let used = plan.tiles.iter().flatten().count() as u32;
         plan.atlas = [used.min(2) * plan.side, used.div_ceil(2) * plan.side];
         plan
     }
 
-    fn put(&mut self, index: usize, view: Option<(Lens, f32)>) {
+    fn put_sun(&mut self, direction: Vec3, lens: &Lens, scene: Bounds, casters: Bounds, side: u32) {
+        let [near, far] = sun_views(direction, lens, scene, casters, side);
+        self.put(0, near, side);
+        self.put(1, far, side);
+    }
+
+    fn put(&mut self, index: usize, view: Option<(Lens, f32)>, side: u32) {
         let slot = self.tiles.iter().flatten().count() as u32;
         self.tiles[index] = view.map(|(lens, texel)| Tile {
             lens,
             corner: [slot % 2 * self.side, slot / 2 * self.side],
+            side,
             texel,
         });
     }
@@ -84,8 +108,8 @@ impl ShadowPlan {
         [
             tile.corner[0] as f32 / width,
             tile.corner[1] as f32 / height,
-            self.side as f32 / width,
-            self.side as f32 / height,
+            tile.side as f32 / width,
+            tile.side as f32 / height,
         ]
     }
 }
@@ -96,13 +120,13 @@ fn stepped(radius: f32) -> f32 {
 }
 
 fn sun_views(
-    light: &Light,
+    direction: Vec3,
     lens: &Lens,
     scene: Bounds,
     casters: Bounds,
     side: u32,
 ) -> [Option<(Lens, f32)>; 2] {
-    let forward = unit_or(light.direction, [0.0, -1.0, 0.0]);
+    let forward = unit_or(direction, [0.0, -1.0, 0.0]);
     let (right, up) = frame(forward, [0.0, 1.0, 0.0]);
     let whole = scene.with(casters);
     let reach = whole.radius() * 1.01 + 0.01;
@@ -195,7 +219,7 @@ mod tests {
                 far: 100.0,
             };
             let lens = Lens::new(&eye, 800.0, 600.0);
-            let plan = ShadowPlan::new(&[sun], &lens, scene, scene, 8192);
+            let plan = ShadowPlan::new(&[sun], None, &lens, scene, scene, 8192);
             assert_eq!(plan.atlas, [2 * SIDE, SIDE]);
             plan.tiles.map(|t| t.map(|t| t.lens.view_projection))
         };

@@ -10,7 +10,7 @@ use super::shape::{Shape, Surface, TetData, Tets, blend, blend_uv, box_uvs, clos
 use crate::viewport::math::{Vec3, Y, Z, add, cross, dot, inverse, length, scale, sub, turn, unit};
 use geometry::decal::{Projector, project_decal};
 use geometry::{InsideTest, TriMesh, csg_difference, loose_parts, split_by_plane};
-use serde_json::{Value, json};
+use parse::json::{Value, json};
 use std::sync::Arc;
 
 /// Pieces smaller than this share of the body are dust.
@@ -131,6 +131,8 @@ pub struct Surgery {
     pub doc: Document,
     pub carry: Carry,
     pub ids: Vec<u32>,
+    /// No piece keeps the id of the whole object.
+    pub all_new: bool,
 }
 
 impl Surgery {
@@ -139,6 +141,7 @@ impl Surgery {
             doc: doc.clone(),
             carry: Carry::default(),
             ids: Vec::new(),
+            all_new: false,
         }
     }
 
@@ -164,12 +167,14 @@ impl Surgery {
             piece.map(|p| sub(p, mass.center));
             let mut part = Node::clone(&node);
             reshape(&mut part, piece);
+            // What is cut off falls from the path.
+            part.follow.path = None;
             part.transform.position = home.apply(mass.center);
             part.physics.mass = (node.physics.mass * mass.volume / whole).max(1e-6);
             let spin = node.physics.spin.map(f32::to_radians);
             let arm = turn(home.q, mass.center);
             part.physics.velocity = add(part.physics.velocity, cross(spin, arm));
-            if k > 0 {
+            if k > 0 || self.all_new {
                 part.id = self.doc.next_id();
                 part.name = self.doc.free_name(&node.name);
                 self.carry.from.insert(part.id, id);
@@ -179,6 +184,12 @@ impl Surgery {
             self.put(part);
         }
         self.hand_over(id, &meshes);
+        if self.all_new {
+            self.doc.nodes.retain(|n| n.id != id);
+            for child in self.doc.nodes.iter_mut().filter(|n| n.parent == Some(id)) {
+                Arc::make_mut(child).parent = node.parent;
+            }
+        }
         Ok(())
     }
 

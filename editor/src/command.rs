@@ -1,10 +1,9 @@
 //! Everything that a menu, a key, a test or an AI assistant can ask for. See `docs/studio.md`.
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use parse::json::{FromJson, Map, ToJson, Value};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum SelectMode {
     #[default]
     Replace,
@@ -12,8 +11,8 @@ pub enum SelectMode {
     Toggle,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Tool {
     #[default]
     Select,
@@ -23,10 +22,12 @@ pub enum Tool {
     Cut,
     Grab,
     Decal,
+    /// Draws paths.
+    Path,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     NewScene {
         space: Option<String>,
@@ -34,7 +35,7 @@ pub enum Command {
     LoadPreset {
         name: String,
         /// Some names exist in both spaces. Without this, the active one comes first.
-        #[serde(default)]
+        #[json(default)]
         space: Option<String>,
     },
     Load {
@@ -47,7 +48,7 @@ pub enum Command {
     Redo,
     Select {
         ids: Vec<u32>,
-        #[serde(default)]
+        #[json(default)]
         mode: SelectMode,
     },
     SelectAll,
@@ -57,8 +58,8 @@ pub enum Command {
         at: Option<[f32; 3]>,
         name: Option<String>,
         /// Paths and values that apply right after adding.
-        #[serde(default)]
-        set: Option<Map<String, Value>>,
+        #[json(default)]
+        set: Option<Map>,
     },
     /// One step of undo, all or nothing.
     Batch {
@@ -103,7 +104,7 @@ pub enum Command {
         /// Share of the extent of the body along `into`.
         depth: Option<f32>,
         /// A point where the blade stops. It replaces `depth`.
-        #[serde(default)]
+        #[json(default)]
         until: Option<[f32; 3]>,
         kerf: Option<f32>,
         ids: Option<Vec<u32>>,
@@ -116,6 +117,14 @@ pub enum Command {
         axis: Option<[f32; 3]>,
         limits: Option<[f32; 2]>,
     },
+    /// 3D: adds points to the end of a path, or makes a new path.
+    Path {
+        points: Vec<[f32; 3]>,
+        #[json(default)]
+        id: Option<u32>,
+        #[json(default)]
+        closed: Option<bool>,
+    },
     Boolean {
         a: u32,
         b: u32,
@@ -124,7 +133,7 @@ pub enum Command {
     Fracture {
         id: Option<u32>,
         pieces: u32,
-        #[serde(default)]
+        #[json(default)]
         seed: u32,
     },
     Unwrap {
@@ -165,7 +174,7 @@ pub enum Command {
     },
     Timeline {
         enabled: Option<bool>,
-        #[serde(rename = "loop")]
+        #[json(rename = "loop")]
         looped: Option<bool>,
         speed: Option<f32>,
         clear: Option<bool>,

@@ -1,9 +1,8 @@
 //! The scene file of the 2D space, `dimension.studio.flat/v1`.
 
 use super::shape;
+use parse::json::{FromJson, JsonError, ToJson, Value};
 use physics::flat::{Place, Vec2, vec2};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -13,19 +12,19 @@ const MOST_DROPS: f32 = 12_000.0;
 /// How deep objects may hang below each other.
 const MOST_LEVELS: usize = 64;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Document {
     pub schema: String,
     pub name: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[json(skip_if = String::is_empty)]
     pub description: String,
     pub world: Rules,
     pub water: Water,
     pub render: Render,
     pub debug: Debug,
     /// Center and size of the part that the scene starts with.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub start: Option<[[f32; 2]; 2]>,
     pub nodes: Vec<Arc<Node>>,
 }
@@ -252,8 +251,8 @@ impl Document {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Node {
     pub id: u32,
     pub parent: Option<u32>,
@@ -267,7 +266,7 @@ pub struct Node {
     pub physics: Physics,
     pub soft: Soft,
     /// How often something was cut off or slit.
-    #[serde(skip_serializing_if = "is_zero")]
+    #[json(skip_if = is_zero)]
     pub cuts: u32,
 }
 
@@ -338,8 +337,8 @@ impl Node {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Transform {
     pub position: [f32; 2],
     /// Degrees, counterclockwise.
@@ -409,23 +408,22 @@ impl Color {
     }
 }
 
-impl Serialize for Color {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.hex())
+impl ToJson for Color {
+    fn to_json(&self) -> Value {
+        self.hex().into()
     }
 }
 
-impl<'de> Deserialize<'de> for Color {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Self::parse(&text)
-            .ok_or_else(|| serde::de::Error::custom(format!("\"{text}\" is not like #rrggbb")))
+impl FromJson for Color {
+    fn from_json(value: Value) -> Result<Self, JsonError> {
+        let text = String::from_json(value)?;
+        Self::parse(&text).ok_or_else(|| JsonError::new(format!("\"{text}\" is not like #rrggbb")))
     }
 }
 
 /// What is painted on a shape. A cut shows the inside of a fruit.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Pattern {
     #[default]
     Plain,
@@ -441,8 +439,8 @@ pub enum Pattern {
     Face,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Material {
     pub color: Color,
     pub pattern: Pattern,
@@ -450,10 +448,10 @@ pub struct Material {
     pub border: bool,
     /// Half size of the shape that the pattern was made for, or 0 for the present shape. Pieces of
     /// a cut keep the pattern of the whole.
-    #[serde(skip_serializing_if = "is_nothing")]
+    #[json(skip_if = is_nothing)]
     pub extent: [f32; 2],
     /// Middle of the pattern in the shape.
-    #[serde(skip_serializing_if = "is_nothing")]
+    #[json(skip_if = is_nothing)]
     pub middle: [f32; 2],
 }
 
@@ -474,8 +472,8 @@ impl Default for Material {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Motion {
     #[default]
     Dynamic,
@@ -485,8 +483,8 @@ pub enum Motion {
     Soft,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Physics {
     pub motion: Motion,
     /// Kilograms per square meter.
@@ -530,8 +528,8 @@ impl Default for Physics {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Pinned {
     #[default]
     None,
@@ -542,8 +540,8 @@ pub enum Pinned {
     Bottom,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Soft {
     /// Distance of the nodes in meters.
     pub spacing: f32,
@@ -570,8 +568,8 @@ impl Default for Soft {
 }
 
 /// Nodes and triangles of a soft body that was cut, or that comes from a file.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Net {
     pub points: Vec<[f32; 2]>,
     pub triangles: Vec<[usize; 3]>,
@@ -582,18 +580,18 @@ pub struct Net {
 }
 
 /// Where a joint holds: a point of a body, or of the world without an `id`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct End {
     pub id: Option<u32>,
     pub at: [f32; 2],
     /// Holds nothing, like the lower end of a rope that hangs down.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[json(skip_if = std::ops::Not::not)]
     pub loose: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Link {
     #[default]
     Hinge,
@@ -619,8 +617,8 @@ impl Link {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Joint {
     pub link: Link,
     pub a: End,
@@ -645,7 +643,7 @@ pub struct Joint {
     /// Whether the two bodies collide with each other.
     pub collide: bool,
     /// Numbers of the parts that were cut. A single joint has only the number 0.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub snapped: Vec<u32>,
 }
 
@@ -684,8 +682,8 @@ impl Joint {
 }
 
 /// Serde keeps the fields flat, so the path `shape.radius` is the key `radius` in here.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[derive(Clone, Debug, Default, PartialEq, ToJson, FromJson)]
+#[json(tag = "type", rename_all = "snake_case")]
 pub enum Kind {
     #[default]
     Group,
@@ -802,8 +800,8 @@ impl Kind {
 }
 
 /// Settings of the solver.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Rules {
     pub gravity: [f32; 2],
     /// Steps per second.
@@ -847,8 +845,8 @@ impl Default for Rules {
 }
 
 /// All water in the scene is the same.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Water {
     pub spacing: f32,
     pub density: f32,
@@ -872,8 +870,8 @@ impl Default for Water {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Style {
     #[default]
     Clean,
@@ -882,8 +880,8 @@ pub enum Style {
     Speed,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Theme {
     #[default]
     Night,
@@ -893,8 +891,8 @@ pub enum Theme {
     Blueprint,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Render {
     pub shading: Style,
     pub theme: Theme,
@@ -925,8 +923,8 @@ impl Default for Render {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Debug {
     pub contacts: bool,
     pub impulses: bool,
@@ -955,22 +953,5 @@ impl Default for Debug {
             joints: false,
             arrows: 1.0,
         }
-    }
-}
-
-/// Numbers with as many digits as an `f32` has, so that 0.1 stays 0.1 in a file.
-pub fn tidy(value: &mut Value) {
-    match value {
-        Value::Number(n) if n.is_f64() => {
-            let short = n
-                .as_f64()
-                .and_then(|v| format!("{}", v as f32).parse::<f64>().ok());
-            if let Some(short) = short {
-                *value = Value::from(short);
-            }
-        }
-        Value::Array(list) => list.iter_mut().for_each(tidy),
-        Value::Object(map) => map.values_mut().for_each(tidy),
-        _ => {}
     }
 }

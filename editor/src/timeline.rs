@@ -1,23 +1,23 @@
 //! The recording of a simulation: poses by time, and which one is shown.
 
-use serde::Serialize;
+use parse::json::ToJson;
 
 /// The recording may grow to this size. Then every second frame goes, and new ones are recorded
 /// half as often, so that a long simulation still has all of its history.
 const MOST_BYTES: usize = 192 * 1024 * 1024;
 const FRAME_BYTES: usize = 32;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson)]
+#[json(rename_all = "snake_case")]
 pub enum Mode {
     #[default]
     Live,
     Replay,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, ToJson)]
 pub struct Marker {
-    #[serde(skip)]
+    #[json(skip)]
     pub step: u64,
     pub frame: usize,
     pub kind: &'static str,

@@ -1,13 +1,13 @@
 //! The inspector of the 2D space as data.
 
 use super::Flat;
-use super::document::{Document, Kind, Link, Motion, Node, tidy};
+use super::document::{Document, Kind, Link, Motion, Node};
 use super::fields::{self as f, Prop, pointer};
 use super::shape;
 use super::sim::Part;
 use crate::space::{Field, Panel, Section, Tab};
+use parse::json::{ToJson, Value, json};
 use physics::flat::{Kind as Body, Shape};
-use serde_json::{Value, json};
 
 const fn tab(id: &'static str, label: &'static str, icon: &'static str) -> Tab {
     Tab { id, label, icon }
@@ -15,8 +15,8 @@ const fn tab(id: &'static str, label: &'static str, icon: &'static str) -> Tab {
 
 const SCENE_TABS: [Tab; 3] = [
     tab("world", "World", "world"),
-    tab("render", "Look", "render"),
-    tab("debug", "Debug view", "debug"),
+    tab("render", "Render", "render"),
+    tab("debug", "Debug", "debug"),
 ];
 
 pub fn tabs(doc: &Document, selection: &[u32]) -> Vec<Tab> {
@@ -58,16 +58,11 @@ struct Reader {
 }
 
 impl Reader {
-    fn new(id: Option<u32>, now: impl serde::Serialize, standard: impl serde::Serialize) -> Self {
-        let read = |v: Result<Value, _>| {
-            let mut v = v.unwrap_or_default();
-            tidy(&mut v);
-            v
-        };
+    fn new(id: Option<u32>, now: impl ToJson, standard: impl ToJson) -> Self {
         Self {
             id,
-            now: read(serde_json::to_value(now)),
-            standard: read(serde_json::to_value(standard)),
+            now: now.to_json(),
+            standard: standard.to_json(),
         }
     }
 
@@ -343,7 +338,7 @@ fn physics(space: &Flat, node: &Node, reader: &Reader) -> Vec<Section> {
     if !fixed {
         let mut fields = Vec::new();
         if let (Some(mass), false, false) = (mass, soft, chain) {
-            let value = serde_json::from_str(&short(mass)).unwrap_or(json!(mass));
+            let value = parse::json::from_str(&short(mass)).unwrap_or(json!(mass));
             fields.push(f::MASS[0].field(Some(node.id), value, None));
         } else if let Some(mass) = mass {
             fields.push(info("Mass", "mass", format!("{} kg", short(mass))));

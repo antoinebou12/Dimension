@@ -7,8 +7,7 @@ use super::document::{
 use super::shape::{Shape, Surface, TetData, Tets};
 use crate::texture::Recipe;
 use crate::viewport::math::{Vec3, X, about, mul, scale, unit};
-use serde::Deserialize;
-use serde_json::Value;
+use parse::json::{FromJson, Value};
 
 /// Density of all soft meshes back then, in kg/m³.
 const SOFT_DENSITY: f32 = 950.0;
@@ -20,8 +19,8 @@ pub fn is_old(json: &Value) -> bool {
         || schema.is_empty() && json["sim"].is_object()
 }
 
-#[derive(Deserialize)]
-#[serde(default)]
+#[derive(FromJson)]
+#[json(default)]
 struct Scene {
     name: String,
     description: String,
@@ -50,8 +49,8 @@ impl Default for Scene {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(default)]
+#[derive(FromJson)]
+#[json(default)]
 struct Sim {
     solver: String,
     soft_solver: String,
@@ -94,8 +93,8 @@ impl Default for Sim {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(default)]
+#[derive(FromJson)]
+#[json(default)]
 struct Look {
     algorithm: String,
     show_grid: bool,
@@ -130,8 +129,8 @@ impl Default for Look {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(default)]
+#[derive(FromJson)]
+#[json(default)]
 struct Control {
     stiff_pd: bool,
     kinematic_path: bool,
@@ -150,14 +149,14 @@ impl Default for Control {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(FromJson)]
 struct Link {
     name: String,
     kind: String,
     parent_id: u32,
     child_id: u32,
     anchor: Vec3,
-    #[serde(default = "forward")]
+    #[json(default = forward)]
     axis: Vec3,
 }
 
@@ -177,21 +176,21 @@ fn soft_poisson() -> f32 {
     0.32
 }
 
-#[derive(Deserialize)]
+#[derive(FromJson)]
 struct Object {
     id: u32,
     name: String,
-    #[serde(default)]
+    #[json(default)]
     parent: Option<u32>,
-    #[serde(default = "yes")]
+    #[json(default = yes)]
     visible: bool,
     kind: What,
-    #[serde(flatten)]
+    #[json(flatten)]
     rest: Rest,
 }
 
-#[derive(Deserialize)]
-#[serde(default)]
+#[derive(FromJson)]
+#[json(default)]
 struct Rest {
     position: Vec3,
     rotation_deg: Vec3,
@@ -228,8 +227,8 @@ impl Default for Rest {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(default)]
+#[derive(FromJson)]
+#[json(default)]
 struct Body {
     dynamic: bool,
     mass: f32,
@@ -256,8 +255,8 @@ impl Default for Body {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[derive(FromJson)]
+#[json(tag = "type", rename_all = "lowercase")]
 enum What {
     Group,
     Ground {
@@ -280,15 +279,15 @@ enum What {
     Mesh {
         vertices: Vec<Vec3>,
         indices: Vec<[u32; 3]>,
-        #[serde(default)]
+        #[json(default)]
         tet_vertices: Vec<Vec3>,
-        #[serde(default)]
+        #[json(default)]
         tets: Vec<[u32; 4]>,
-        #[serde(default)]
+        #[json(default)]
         simulate_soft: bool,
-        #[serde(default = "soft_young")]
+        #[json(default = soft_young)]
         young: f32,
-        #[serde(default = "soft_poisson")]
+        #[json(default = soft_poisson)]
         poisson: f32,
     },
     Water {
@@ -321,7 +320,7 @@ enum What {
     Camera {
         fov_deg: f32,
         target: Vec3,
-        #[serde(default)]
+        #[json(default)]
         active: bool,
     },
     StickFigure {
@@ -339,8 +338,8 @@ enum What {
 }
 
 pub fn read(json: &Value) -> Result<Document, String> {
-    let old =
-        Scene::deserialize(json).map_err(|e| format!("This is no scene of version 2: {e}"))?;
+    let old = Scene::from_json(json.clone())
+        .map_err(|e| format!("This is no scene of version 2: {e}"))?;
     let mut doc = Document {
         name: old.name,
         description: old.description,

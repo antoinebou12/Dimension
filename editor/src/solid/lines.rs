@@ -5,7 +5,7 @@ use super::build::{Actor, Place};
 use super::document::{Document, Kind};
 use super::draw::tint;
 use super::store::Store;
-use crate::space::Drawing;
+use crate::space::{Drawing, Space};
 use crate::viewport::math::{
     Quat, Vec3, X, Y, Z, add, beside, cross, dot, length, scale, sub, turn, unit,
 };
@@ -157,6 +157,18 @@ impl Solid {
                 }
             }
         }
+        for (id, curve) in self.curves() {
+            let chosen = selection.contains(&id);
+            let ink = &mut Ink(if chosen {
+                &mut out.lines_on_top
+            } else {
+                &mut out.lines
+            });
+            for ends in curve.windows(2) {
+                ink.line(ends[0], ends[1], VIOLET, if chosen { 1.0 } else { 0.8 });
+            }
+        }
+        let top = &mut Ink(&mut out.lines_on_top);
         if debug.boxes || debug.sleeping {
             for (body, bounds) in bodies.iter().zip(world.body_boxes()) {
                 let Some(b) = bounds else {

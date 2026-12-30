@@ -3,9 +3,9 @@
 use super::shape::{Shape, Tets};
 use crate::texture::Recipe;
 use crate::viewport::math::{Quat, Vec3, angles};
+use parse::json::{FromJson, JsonError, ToJson, Value};
 use physics::{PhysicsConfig, SoftSolverKind, SolverKind};
 use render::studio::{Shading, ToneMap, ViewSettings};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -13,14 +13,14 @@ pub const SCHEMA: &str = "dimension.studio.scene/v3";
 /// How deep objects may hang below each other.
 const MOST_LEVELS: usize = 64;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Document {
     pub schema: String,
     pub name: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[json(skip_if = String::is_empty)]
     pub description: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub tags: Vec<String>,
     pub world: World,
     pub sky: SkyPart,
@@ -161,8 +161,8 @@ impl Document {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Node {
     pub id: u32,
     pub parent: Option<u32>,
@@ -176,20 +176,22 @@ pub struct Node {
     pub uv: Uv,
     pub physics: Physics,
     pub soft: Soft,
+    #[json(skip_if = Follow::is_usual)]
+    pub follow: Follow,
     /// The shape of a [`Kind::Mesh`].
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub shape: Option<Shape>,
     /// The inside of a soft body that was cut or came with one.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub tets: Option<Tets>,
     /// How often something was cut off or slit.
-    #[serde(skip_serializing_if = "is_zero")]
+    #[json(skip_if = is_zero)]
     pub cuts: u32,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[json(skip_if = String::is_empty)]
     pub source: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub tags: Vec<String>,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[json(skip_if = String::is_empty)]
     pub comment: String,
 }
 
@@ -217,6 +219,7 @@ impl Node {
             uv: Uv::default(),
             physics: Physics::default(),
             soft: Soft::default(),
+            follow: Follow::default(),
             shape: None,
             tets: None,
             cuts: 0,
@@ -247,8 +250,8 @@ impl Node {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Transform {
     pub position: Vec3,
     /// XYZ in degrees: first about X, then about Y, then about Z.
@@ -324,22 +327,21 @@ impl Color {
     }
 }
 
-impl Serialize for Color {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.hex())
+impl ToJson for Color {
+    fn to_json(&self) -> Value {
+        self.hex().into()
     }
 }
 
-impl<'de> Deserialize<'de> for Color {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Self::parse(&text)
-            .ok_or_else(|| serde::de::Error::custom(format!("\"{text}\" is not like #rrggbb")))
+impl FromJson for Color {
+    fn from_json(value: Value) -> Result<Self, JsonError> {
+        let text = String::from_json(value)?;
+        Self::parse(&text).ok_or_else(|| JsonError::new(format!("\"{text}\" is not like #rrggbb")))
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Material {
     pub color: Color,
     pub roughness: f32,
@@ -349,11 +351,11 @@ pub struct Material {
     pub glow: f32,
     pub glow_color: Color,
     pub opacity: f32,
-    /// Share of the light that goes through, for the path tracer.
+    /// Share of the light that goes through.
     pub glass: f32,
     pub ior: f32,
     pub bump: f32,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub texture: Option<Recipe>,
 }
 
@@ -376,8 +378,8 @@ impl Default for Material {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum UvMethod {
     /// As the shape or the file has them.
     #[default]
@@ -389,8 +391,8 @@ pub enum UvMethod {
     Sphere,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Uv {
     pub method: UvMethod,
     pub repeat: f32,
@@ -414,8 +416,8 @@ impl Default for Uv {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Motion {
     #[default]
     Dynamic,
@@ -425,8 +427,8 @@ pub enum Motion {
     Soft,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Collides {
     #[default]
     All,
@@ -435,8 +437,8 @@ pub enum Collides {
     None,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Physics {
     pub motion: Motion,
     pub by_density: bool,
@@ -465,6 +467,10 @@ pub struct Physics {
     /// In micrometers.
     pub paint: f32,
     pub peaks: f32,
+    pub breaks: bool,
+    /// Change of its speed by a hit, in m/s, that it just withstands.
+    pub strength: f32,
+    pub pieces: u32,
 }
 
 impl Default for Physics {
@@ -493,12 +499,15 @@ impl Default for Physics {
             wear_rate: 1.0,
             paint: 20.0,
             peaks: 10.0,
+            breaks: false,
+            strength: 3.0,
+            pieces: 12,
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Soft {
     /// Tetrahedra along the longest side.
     pub detail: u32,
@@ -522,8 +531,56 @@ impl Default for Soft {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// How an object moves along a path. Everything below it in the tree goes with it.
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
+pub struct Follow {
+    pub path: Option<u32>,
+    /// In meters per second.
+    pub speed: f32,
+    /// Share of the path where it starts.
+    pub start: f32,
+    /// Meters above the path.
+    pub height: f32,
+    /// Looks where the path goes.
+    pub turn: bool,
+    /// Turns around at the end of an open path, instead of stopping there.
+    pub back: bool,
+}
+
+impl Default for Follow {
+    fn default() -> Self {
+        Self {
+            path: None,
+            speed: 1.0,
+            start: 0.0,
+            height: 0.0,
+            turn: true,
+            back: true,
+        }
+    }
+}
+
+impl Follow {
+    fn is_usual(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// How a path goes from point to point.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Curve {
+    Straight,
+    /// Through all points, without corners.
+    #[default]
+    Smooth,
+    /// Near the points, and smoother still.
+    Loose,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Joined {
     #[default]
     Ball,
@@ -533,8 +590,8 @@ pub enum Joined {
     Spring,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Lamp {
     Sun,
     #[default]
@@ -543,8 +600,8 @@ pub enum Lamp {
 }
 
 /// Serde keeps the fields flat, so the path `shape.radius` is the key `radius` in here.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[derive(Clone, Debug, Default, PartialEq, ToJson, FromJson)]
+#[json(tag = "type", rename_all = "snake_case")]
 pub enum Kind {
     #[default]
     Group,
@@ -611,7 +668,7 @@ pub enum Kind {
         size: [f32; 2],
         thickness: f32,
         cells: u32,
-        #[serde(default)]
+        #[json(default)]
         pins: Pins,
     },
     Water {
@@ -625,7 +682,7 @@ pub enum Kind {
         stiffness: f32,
         damping: f32,
         bob: f32,
-        #[serde(default)]
+        #[json(default)]
         snapped: bool,
     },
     Rope {
@@ -635,13 +692,13 @@ pub enum Kind {
         radius: f32,
         hangs: bool,
         /// Numbers of the joints that were cut.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[json(default, skip_if = Vec::is_empty)]
         snapped: Vec<u32>,
     },
     Joint {
         a: Option<u32>,
         b: Option<u32>,
-        #[serde(rename = "kind")]
+        #[json(rename = "kind")]
         joint: Joined,
         axis: Vec3,
         limited: bool,
@@ -653,11 +710,11 @@ pub enum Kind {
         damping: f32,
         /// Force at which it breaks, or 0.
         breaks: f32,
-        #[serde(default)]
+        #[json(default)]
         snapped: bool,
     },
     Light {
-        #[serde(rename = "kind")]
+        #[json(rename = "kind")]
         lamp: Lamp,
         color: Color,
         intensity: f32,
@@ -686,11 +743,18 @@ pub enum Kind {
         path_speed: f32,
         ik: bool,
     },
+    /// A curve that other objects can follow.
+    Path {
+        /// Seen from the place of the path.
+        points: Vec<Vec3>,
+        curve: Curve,
+        closed: bool,
+    },
 }
 
 /// Where a sheet is held.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum Pins {
     #[default]
     None,
@@ -698,8 +762,8 @@ pub enum Pins {
     Edge,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum RopeStyle {
     #[default]
     Rope,
@@ -795,6 +859,7 @@ impl Kind {
             Self::Decal { .. } => ["decal", "decal", "decal"],
             Self::Figure { .. } => ["figure", "robot", "rigid"],
             Self::Robot { .. } => ["robot", "robot", "empty"],
+            Self::Path { .. } => ["path", "path", "empty"],
         }
     }
 
@@ -820,8 +885,8 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
 pub enum JointSolver {
     #[default]
     Pgs,
@@ -829,8 +894,8 @@ pub enum JointSolver {
 }
 
 /// Settings of the whole simulation.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct World {
     pub gravity: Vec3,
     /// Steps per second.
@@ -940,8 +1005,8 @@ impl World {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct SkyPart {
     pub preset: String,
     pub strength: f32,
@@ -953,7 +1018,7 @@ pub struct SkyPart {
     pub top: Color,
     pub bottom: Color,
     /// An own picture, as the bytes of a `.hdr` file.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub picture: Option<super::sky::Picture>,
 }
 
@@ -973,8 +1038,8 @@ impl Default for SkyPart {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Render {
     pub shading: String,
     pub tone_map: String,
@@ -1098,8 +1163,8 @@ impl Document {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Offline {
     pub width: u32,
     pub height: u32,
@@ -1138,8 +1203,8 @@ impl Default for Offline {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
+#[json(default)]
 pub struct Debug {
     pub contacts: bool,
     pub forces: bool,

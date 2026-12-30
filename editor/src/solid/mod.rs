@@ -1,5 +1,6 @@
 //! The 3D space: rigid and soft bodies, water, joints, robots, lights and decals.
 
+mod breaking;
 mod build;
 mod catalog;
 mod convex;
@@ -18,6 +19,7 @@ mod panel;
 mod primitives;
 mod props;
 mod robot;
+mod route;
 mod rubbing;
 mod scenes;
 mod shape;
@@ -39,10 +41,10 @@ use build::Cast;
 use document::{Kind, Motion, Node};
 use exchange::Stage;
 use live::{Carry, Held, KeyFrame};
+use parse::json::{FromJson, ToJson, Value};
 use physics::PhysicsWorld;
 use render::studio::ViewSettings;
 use rubbing::Rubbing;
-use serde_json::{Value, json};
 use shape::Shape;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
@@ -57,6 +59,8 @@ pub struct Solid {
     /// Grows with each world that is made, and with each change of the objects in it.
     build: u64,
     structure: u64,
+    /// Counts the steps in which something broke.
+    breaks: u64,
     restarts: u64,
     steps: u64,
     clock: f32,
@@ -80,6 +84,7 @@ impl Solid {
             cast: Arc::new(cast),
             build: 0,
             structure: 0,
+            breaks: 0,
             restarts: 0,
             steps: 0,
             clock: 0.0,
@@ -136,6 +141,7 @@ impl Solid {
         };
         if self.doc.node(id).is_none() {
             self.go_on();
+            self.keep_pieces();
         }
         let mut doc = self.doc.clone();
         let node = doc
@@ -166,7 +172,15 @@ impl Solid {
                 }
             }
         }
-        let look = panel::is_look(path) || ["name", "comment", "visible", "locked"].contains(&path);
+        if let Some(target) = node.follow.path.filter(|_| path == "follow.path") {
+            let is_path = |n: &Arc<Node>| matches!(n.kind, Kind::Path { .. });
+            if !doc.node(target).is_some_and(is_path) || doc.family(id).contains(&target) {
+                return Err(format!("{path}: {target} is not a path that it can follow"));
+            }
+        }
+        let look = panel::is_look(path)
+            || ["name", "comment", "visible", "locked"].contains(&path)
+            || path.starts_with("path.") && !self.leads(id);
         if look && !self.shown_is_older() {
             self.doc = doc;
             return Ok(());
@@ -178,10 +192,16 @@ impl Solid {
         }
         if !look {
             let reshaped = path.starts_with("shape.") || path.starts_with("soft.detail");
-            let reshaped = reshaped || path == "physics.motion";
+            let reshaped = reshaped || ["physics.motion", "follow.path"].contains(&path);
             self.rebuild(&Carry::default(), reshaped);
         }
         Ok(())
+    }
+
+    /// Whether something follows this path.
+    fn leads(&self, id: u32) -> bool {
+        let mut nodes = self.doc.nodes.iter();
+        nodes.any(|n| n.follow.path == Some(id))
     }
 
     /// Whether the pose on screen is from before objects came or went.
@@ -253,16 +273,14 @@ impl Space for Solid {
     }
 
     fn to_json(&self) -> Value {
-        let mut json = serde_json::to_value(&self.doc).unwrap_or_default();
-        props::tidy(&mut json);
-        json
+        self.doc.to_json()
     }
 
     fn load_json(&mut self, json: &Value) -> Result<(), String> {
         let doc: Document = if legacy::is_old(json) {
             legacy::read(json)?
         } else {
-            serde_json::from_value(json.clone())
+            FromJson::from_json(json.clone())
                 .map_err(|e| format!("This is no scene of the 3D space: {e}"))?
         };
         doc.check()?;
@@ -314,6 +332,13 @@ impl Space for Solid {
 
     fn edit(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String> {
         self.go_on();
+        let small = matches!(
+            command,
+            Command::Show { .. } | Command::Lock { .. } | Command::Rename { .. }
+        );
+        if !small {
+            self.keep_pieces();
+        }
         self.edit_one(command, selection)
     }
 
@@ -348,6 +373,10 @@ impl Space for Solid {
 
     fn pose_bytes(pose: &Pose) -> usize {
         pose.bytes()
+    }
+
+    fn objects(&self) -> u64 {
+        self.objects_shown()
     }
 
     fn stats(&self) -> SpaceStats {
@@ -425,7 +454,7 @@ impl Space for Solid {
                 fov,
                 target,
                 active: true,
-            } => Some((n.transform.position, target, fov)),
+            } => Some((self.place(n.id)?.at, target, fov)),
             _ => None,
         })
     }
@@ -433,6 +462,27 @@ impl Space for Solid {
     fn placement(&self, id: u32) -> Option<(Vec3, [f32; 4], Vec3)> {
         let place = self.place(id)?;
         Some((place.at, place.q, self.scene().node(id)?.transform.scale))
+    }
+
+    fn curves(&self) -> Vec<(u32, Vec<Vec3>)> {
+        let shown = self
+            .scene()
+            .nodes
+            .iter()
+            .filter(|n| self.scene().is_shown(n));
+        shown
+            .filter_map(|n| Some((n.id, route::of(self.doc.node(n.id)?)?.corners().to_vec())))
+            .collect()
+    }
+
+    fn knots(&self, id: u32) -> Vec<Vec3> {
+        match self.doc.node(id) {
+            Some(node) => match &node.kind {
+                Kind::Path { points, .. } => route::in_world(node, points),
+                _ => Vec::new(),
+            },
+            None => Vec::new(),
+        }
     }
 
     fn grab(&mut self, grab: Option<Grab>) {
@@ -444,9 +494,7 @@ impl Space for Solid {
     }
 
     fn offline(&self) -> Value {
-        let mut json = json!(self.doc.offline);
-        props::tidy(&mut json);
-        json
+        self.doc.offline.to_json()
     }
 
     fn uv_lines(&self, id: u32) -> Vec<f32> {
@@ -541,6 +589,8 @@ impl Solid {
                 || self.doc.node(*id).is_some_and(|n| {
                     matches!(n.kind, Kind::Robot { .. } | Kind::Joint { .. })
                         || n.physics.motion == Motion::Soft
+                        || n.follow.path.is_some()
+                        || self.leads(*id)
                 })
         })
     }

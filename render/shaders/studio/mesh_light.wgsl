@@ -3,6 +3,35 @@
 @group(1) @binding(2) var orm_map: texture_2d<f32>;
 @group(1) @binding(3) var map_sampler: sampler;
 
+const BLUR_TAPS: u32 = 8u;
+
+struct Bent {
+    light: vec3f,
+    // How much of it replaces what lies straight behind.
+    share: f32,
+}
+
+// Light from behind that a piece of glass has bent, as if its other side were parallel.
+fn bent_light(s: Surface, glass: vec2f, pixel: vec2f) -> Bent {
+    let way = refract(-s.to_eye, s.normal, 1.0 / glass.x) * glass.y;
+    let there = view.view_projection * vec4f(s.world + way, 1.0);
+    let uv = clamp(there.xy / max(there.w, 1e-6) * vec2f(0.5, -0.5) + 0.5, vec2f(0.0), vec2f(1.0));
+    let distance = select(distance_along_view(s.world), 1.0, is_flat_view());
+    let blur = s.roughness * s.roughness * glass.y / (view.lens.xy * max(distance, 1e-3));
+    var sum = vec3f(0.0);
+    let turn = 6.2831853 * gradient_noise(pixel);
+    for (var i = 0u; i < BLUR_TAPS; i++) {
+        let angle = turn + 2.3999632 * f32(i);
+        let away = sqrt((f32(i) + 0.5) / f32(BLUR_TAPS)) * vec2f(cos(angle), sin(angle));
+        sum += min(textureSampleLevel(behind, smooth_sampler, uv + away * blur, 0.0).rgb, vec3f(64.0));
+    }
+    let moved = length((uv - pixel * view.size.zw) * view.size.xy);
+    let colorful = 1.0 - min(s.base.r, min(s.base.g, s.base.b));
+    let blurred = 0.5 * max(blur.x * view.size.x, blur.y * view.size.y);
+    let share = max(smoothstep(1.5, 10.0, max(moved, blurred)), min(1.5 * colorful, 1.0));
+    return Bent(sum / f32(BLUR_TAPS) * s.base, share);
+}
+
 @fragment
 fn fs_mesh(p: Point, @builtin(front_facing) front: bool) -> Painted {
     let base = p.base * textureSample(base_map, map_sampler, p.uv);
@@ -80,5 +109,13 @@ fn fs_mesh(p: Point, @builtin(front_facing) front: bool) -> Painted {
     }
     // Glass keeps its highlights.
     let alpha = mix(base.a, 1.0, 0.5 * clamp(strongest(lit.specular), 0.0, 1.0));
-    return Painted(vec4f(finite(lit.diffuse * base.a + lit.specular), alpha), vec4f(alpha));
+    var out = lit.diffuse * base.a + lit.specular;
+    let glass = glass_of(p.tint);
+    if glass.x > 1.005 && front {
+        let bent = bent_light(s, glass, p.position.xy);
+        out += bent.light * bent.share * (1.0 - alpha);
+        let covered = mix(alpha, 1.0, bent.share);
+        return Painted(vec4f(finite(out), covered), vec4f(covered));
+    }
+    return Painted(vec4f(finite(out), alpha), vec4f(alpha));
 }

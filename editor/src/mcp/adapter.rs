@@ -7,7 +7,7 @@ use crate::flat::Flat;
 use crate::solid::Solid;
 use crate::space::{Catalog, CatalogItem, Space};
 use crate::studio::Studio;
-use serde_json::{Map, Value, json};
+use parse::json::{FromJson, Map, Value, json};
 use std::time::{Duration, Instant};
 
 /// An open scene with its simulation. Each one has a studio of its own.
@@ -93,7 +93,7 @@ pub(super) fn scenario(name: &str) -> Option<&'static str> {
 /// Names of the scenarios and what they show.
 pub(super) fn scenarios() -> impl Iterator<Item = (&'static str, String)> {
     SCENARIOS.iter().map(|(name, text)| {
-        let scene: Value = serde_json::from_str(text).unwrap_or_default();
+        let scene: Value = parse::json::from_str(text).unwrap_or_default();
         let [title, about] = ["name", "description"].map(|k| scene[k].as_str().unwrap_or_default());
         (*name, format!("{title}. {about}"))
     })
@@ -139,7 +139,7 @@ pub(super) fn schema(args: &Args, commands: &[Form]) -> Answer {
         "decals": decals,
         "skies": skies.iter().map(|s| s.id).collect::<Vec<_>>(),
         "commands": commands.iter().map(command).collect::<Vec<_>>(),
-        "formats": formats.map(|f| (f.id.into(), f.hint.into())).collect::<Map<String, Value>>(),
+        "formats": formats.map(|f| (f.id.into(), f.hint.into())).collect::<Map>(),
         "imports": imports(),
     }))
 }
@@ -195,7 +195,7 @@ pub(super) fn open(args: &Args) -> Result<Scene, String> {
     let mut scene = Scene::new();
     scene.run(match own {
         Some(text) => Command::Load {
-            json: serde_json::from_str(text).map_err(|e| e.to_string())?,
+            json: parse::json::from_str(text).map_err(|e| e.to_string())?,
         },
         None => Command::LoadPreset {
             name: name.into(),
@@ -211,17 +211,15 @@ pub(super) fn text(scene: &Scene) -> String {
 }
 
 fn list(value: &Value) -> &[Value] {
-    value.as_array().map_or(&[], Vec::as_slice)
+    value.as_array().unwrap_or(&[])
 }
 
-/// Numbers as short as they can be read, such as 0.1 and not 0.10000000149011612.
+/// Numbers with five digits after the point, which is enough to read.
 fn tidy(value: Value) -> Value {
     match value {
-        Value::Number(n) if n.is_f64() => {
-            json!((n.as_f64().unwrap_or_default() * 1e5).round() / 1e5)
-        }
+        Value::Number(n) if n.fract() != 0.0 => json!((n * 1e5).round() / 1e5),
         Value::Array(list) => list.into_iter().map(tidy).collect(),
-        Value::Object(map) => map.into_iter().map(|(k, v)| (k, tidy(v))).collect(),
+        Value::Object(map) => Value::Object(map.into_iter().map(|(k, v)| (k, tidy(v))).collect()),
         other => other,
     }
 }
@@ -230,7 +228,7 @@ fn tidy(value: Value) -> Value {
 fn pick(from: &Value, names: &[&str]) -> Value {
     let found = names
         .iter()
-        .filter_map(|name| Some(((*name).into(), from.get(*name)?.clone())));
+        .filter_map(|name| Some(((*name).into(), from.get(name)?.clone())));
     tidy(Value::Object(found.collect()))
 }
 
@@ -251,7 +249,7 @@ fn fields(panel: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// The values of an object by their paths.
-fn values(scene: &Scene, id: &Value) -> Map<String, Value> {
+fn values(scene: &Scene, id: &Value) -> Map {
     let panel = scene
         .inspect("object", Some(number_of(id)))
         .unwrap_or_default();
@@ -335,7 +333,7 @@ pub(super) fn node(scene: &mut Scene, args: &Args) -> Answer {
         }
     }
     let Some(id) = id else {
-        let scene: Value = serde_json::from_str(&scene.document()).unwrap_or_default();
+        let scene: Value = parse::json::from_str(&scene.document()).unwrap_or_default();
         let mut all = pick(&scene, &["name", "description"]);
         all["properties"] = properties.into();
         return Ok(all);
@@ -369,7 +367,7 @@ fn property(field: &Value) -> Value {
 pub(super) fn edit(scene: &mut Scene, args: &Args) -> Answer {
     let commands = args.0.get("commands").cloned().unwrap_or_default();
     let commands: Vec<Command> =
-        serde_json::from_value(commands).map_err(|e| format!("commands: {e}"))?;
+        FromJson::from_json(commands).map_err(|e| format!("commands: {e}"))?;
     let label = args.text("label").map(Into::into);
     select(scene, Vec::new())?;
     let done = scene.run(Command::Batch { commands, label });
@@ -540,7 +538,7 @@ fn active_camera(scene: &Scene) -> Option<[Value; 3]> {
 }
 
 /// Where a picture is taken from, as the path tracer wants it.
-fn camera(scene: &Scene, args: &Args) -> Result<Map<String, Value>, String> {
+fn camera(scene: &Scene, args: &Args) -> Result<Map, String> {
     let mut camera = args.only(&["view", "eye", "target", "fov"]);
     let [view, eye, target] = ["view", "eye", "target"].map(|name| args.0.contains_key(name));
     if eye != target || (eye && view) {
@@ -553,7 +551,7 @@ fn camera(scene: &Scene, args: &Args) -> Result<Map<String, Value>, String> {
         Some([eye, target, fov]) => {
             camera.insert("eye".into(), eye);
             camera.insert("target".into(), target);
-            camera.entry("fov").or_insert(fov);
+            camera.entry("fov".into()).or_insert(fov);
         }
         None => {
             camera.insert("view".into(), "all".into());
@@ -632,7 +630,7 @@ pub(super) fn file(scene: &mut Scene, format: &str, args: &Args) -> Result<Vec<u
 
 /// The scene for the address of the studio: raw DEFLATE (RFC 1951) in letters that need no escape.
 pub(super) fn link_code(scene: &Scene) -> Result<String, String> {
-    let scene: Value = serde_json::from_str(&scene.document()).map_err(|e| e.to_string())?;
+    let scene: Value = parse::json::from_str(&scene.document()).map_err(|e| e.to_string())?;
     let code = exchange::base64::encode(&exchange::deflate(scene.to_string().as_bytes()));
     Ok(code
         .trim_end_matches('=')

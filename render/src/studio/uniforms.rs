@@ -84,6 +84,7 @@ pub(super) struct SceneData {
     style: [f32; 4],
     shadow: [f32; 4],
     shadow_texels: [f32; 4],
+    key: [f32; 4],
     shadow_tiles: [[f32; 4]; TILES],
     shadow_sources: [[f32; 4]; TILES],
     shadow_matrices: [Mat4; TILES],
@@ -123,6 +124,10 @@ impl SceneData {
                 1.0 / shadows.atlas[1].max(1) as f32,
                 0.0,
             ],
+            key: match environment.key.filter(|_| shadows.of_sky) {
+                Some(key) => with(scale(key.light, settings.environment.max(0.0)), 1.0),
+                None => [0.0; 4],
+            },
             shadow_matrices: [IDENTITY; TILES],
             harmonics: environment.harmonics,
             ..Self::zeroed()

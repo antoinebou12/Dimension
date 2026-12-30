@@ -143,6 +143,15 @@ impl Solid {
         }
         self.build += 1;
         self.structure += u64::from(reshaped);
+        self.replace_world(self.with_pieces(), self.cast.broken, carry);
+        if !carry.moved.is_empty() || !self.cast.riders.is_empty() {
+            self.start_robots();
+        }
+    }
+
+    /// Makes the world of a document in which everything goes on as it was. `broken` is the number
+    /// of the hit that this document comes from.
+    pub(super) fn replace_world(&mut self, doc: Document, broken: u64, carry: &Carry) {
         let store = self.store.get_mut();
         let (old_world, old_cast) = (&self.world, &self.cast);
         // Bodies that are the same as before, and may be somewhere else.
@@ -167,7 +176,8 @@ impl Solid {
                 }
             }
         };
-        let (mut world, cast) = build(&self.doc, store, self.build, self.structure, settle);
+        let (mut world, mut cast) = build(&doc, store, self.build, self.structure, settle);
+        cast.broken = broken;
         for actor in &cast.actors {
             let kind = |doc: &Document| doc.node(actor.id).map(|n| n.kind.clone());
             if let Some(old) = old_cast.actor(actor.id)
@@ -189,17 +199,20 @@ impl Solid {
         }
         self.world.state.wake_all();
         let old_wear = std::mem::take(&mut self.wear);
-        for node in self.doc.nodes.iter().filter(|n| n.physics.wear) {
+        for node in doc.nodes.iter().filter(|n| n.physics.wear) {
             let origin = carry.from.get(&node.id).unwrap_or(&node.id);
             if let Some(wear) = old_wear.get(origin) {
                 self.wear.insert(node.id, wear.clone());
             }
         }
-        self.held = None;
+        self.held = self.held.take().and_then(|mut held| {
+            let Handle::Body(index, _) = &mut held.what else {
+                return None;
+            };
+            *index = *bodies.get(&*index)?;
+            Some(held)
+        });
         self.start_over_keys();
-        if !carry.moved.is_empty() {
-            self.start_robots();
-        }
     }
 
     /// Takes over settings that need no new bodies.
@@ -208,7 +221,7 @@ impl Solid {
         self.build += 1;
         let mut cast = Cast::clone(&self.cast);
         cast.build = self.build;
-        cast.doc = self.doc.clone();
+        cast.doc = self.with_pieces();
         self.world.state.config = self.doc.world.config();
         self.world.state.wake_all();
         self.cast = Arc::new(cast);
@@ -242,6 +255,7 @@ impl Solid {
         self.steps += 1;
         self.clock += dt;
         self.rub(dt);
+        self.shatter();
     }
 
     /// Bodies of robots and figures, with the places where they should be at a time.
@@ -252,6 +266,19 @@ impl Solid {
             for (id, place) in robot.poses(&cast.doc, time) {
                 if let Some(part) = cast.actor(id).and_then(|a| a.parts.first()) {
                     // The body sits at the center of mass.
+                    let at = place.apply(scale(part.offset, -1.0));
+                    driven.push((part.body, Place { at, q: place.q }));
+                }
+            }
+        }
+        for rider in &cast.riders {
+            let shift = rider.shift(time);
+            for id in &rider.bodies {
+                let Some(node) = cast.doc.node(*id) else {
+                    continue;
+                };
+                if let Some(part) = cast.actor(*id).and_then(|a| a.parts.first()) {
+                    let place = shift.after(&Place::of(&node.transform));
                     let at = place.apply(scale(part.offset, -1.0));
                     driven.push((part.body, Place { at, q: place.q }));
                 }
@@ -312,7 +339,9 @@ impl Solid {
         let mut slot = self.key.borrow_mut();
         let fits = |k: &Arc<KeyFrame>| {
             let since = self.steps.wrapping_sub(k.step);
-            k.cast.build == self.cast.build && since < KEY_STEPS && since <= self.pulls.len() as u64
+            Arc::ptr_eq(&k.cast, &self.cast)
+                && since < KEY_STEPS
+                && since <= self.pulls.len() as u64
         };
         if !slot.as_ref().is_some_and(fits) {
             *slot = Some(Arc::new(KeyFrame {
@@ -432,6 +461,7 @@ impl Solid {
         let mut cast = Cast::clone(&self.cast);
         (cast.build, cast.doc) = (self.build, self.doc.clone());
         self.cast = Arc::new(cast);
+        self.keep_pieces();
     }
 
     pub(super) fn hold(&mut self, grab: Option<Grab>) {
@@ -497,6 +527,7 @@ impl Solid {
                 .cast
                 .actor(node.id)
                 .and_then(|actor| actor.shift(&self.world));
+            let shift = shift.or_else(|| Some(self.cast.rider(node.id)?.shift(self.clock)));
             if let Some(shift) = shift {
                 return Some((node.id, shift));
             }
@@ -504,11 +535,19 @@ impl Solid {
         None
     }
 
+    /// Whether it may be somewhere else than in the document.
+    pub(super) fn is_away(&self, id: u32) -> bool {
+        self.steps > 0 || self.cast.is_led(id)
+    }
+
     /// Where an object is now.
     pub(super) fn place(&self, id: u32) -> Option<Place> {
         let start = Place::of(&self.scene().node(id)?.transform);
-        if self.steps == 0 && !self.cast.robots.iter().any(|r| r.links().any(|l| l == id)) {
+        if !self.is_away(id) {
             return Some(start);
+        }
+        if let Some(rider) = self.cast.rider(id).filter(|r| r.bodies.is_empty()) {
+            return Some(rider.place(self.clock));
         }
         Some(
             self.carrier(id)
@@ -518,7 +557,7 @@ impl Solid {
 
     /// The document that fits what is shown: an older one, if objects have changed since.
     pub(super) fn scene(&self) -> &Document {
-        if self.cast.structure == self.structure {
+        if self.cast.structure == self.structure && self.cast.broken == 0 {
             &self.doc
         } else {
             &self.cast.doc

@@ -352,7 +352,7 @@ pub fn groups() -> Vec<CatalogGroup> {
         ),
         group(
             "soft",
-            "Soft and wet",
+            "Soft & fluid",
             "jelly",
             &[
                 item("water", "Water", "water", "Drops that keep their density"),

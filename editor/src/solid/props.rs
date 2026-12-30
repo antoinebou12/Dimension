@@ -1,12 +1,10 @@
 //! Every setting that one can see and change. The inspector and `set` read the same tables, so what
 //! is listed can always be set, and only within its range.
 
-use super::document::{Document, Joined, Kind, Lamp, Material, Node, Physics, Soft, Uv};
+use super::document::{Document, Follow, Joined, Kind, Lamp, Material, Node, Physics, Soft, Uv};
 use crate::space::{Choice, Field};
 use crate::texture::Recipe;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Number, Value, json};
+use parse::json::{FromJson, ToJson, Value, json};
 
 /// Value, label and icon.
 pub type Options = &'static [(&'static str, &'static str, &'static str)];
@@ -24,6 +22,8 @@ pub enum Control {
     Choice(Options),
     /// Points as `[[x, y, z], …]`.
     Points,
+    /// The number of a path, or `none`.
+    Path,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -386,6 +386,72 @@ const ROBOT: &[Prop] = &[
         Control::Points,
     ),
 ];
+const CURVES: Options = &[
+    ("straight", "Straight", "line"),
+    ("smooth", "Smooth", "path"),
+    ("loose", "Loose", "curve-bell"),
+];
+const PATH: &[Prop] = &[
+    prop(
+        "path.curve",
+        "Curve",
+        "path",
+        "Smooth goes through the points, loose goes near them",
+        Control::Choice(CURVES),
+    ),
+    prop("path.closed", "Closed", "loop", "", Toggle),
+    prop(
+        "path.points",
+        "Points",
+        "marker",
+        "Seen from the place of the path, as [[x, y, z], …]",
+        Control::Points,
+    ),
+];
+pub const FOLLOWED: Prop = prop(
+    "follow.path",
+    "Path",
+    "path",
+    "It moves along this path and pushes what is in its way",
+    Control::Path,
+);
+pub const FOLLOW: &[Prop] = &[
+    prop(
+        "follow.speed",
+        "Speed",
+        "speed",
+        "Below 0 it goes the other way",
+        Slider(-20.0, 20.0, 0.05, "m/s"),
+    ),
+    prop(
+        "follow.start",
+        "Start",
+        "start",
+        "Share of the path. Dragging the object changes it too",
+        PART,
+    ),
+    prop(
+        "follow.height",
+        "Height",
+        "ruler",
+        "Above the path",
+        Control::Number(-100.0, 100.0, 0.05, M),
+    ),
+    prop(
+        "follow.turn",
+        "Look ahead",
+        "rotate",
+        "Turns with the path",
+        Toggle,
+    ),
+    prop(
+        "follow.back",
+        "There and back",
+        "swap",
+        "At the end of an open path",
+        Toggle,
+    ),
+];
 const LAMPS: Options = &[
     ("sun", "Sun", "sun"),
     ("point", "Point", "point"),
@@ -583,6 +649,7 @@ pub fn of_kind(kind: &Kind) -> &'static [Prop] {
         Kind::Camera { .. } => CAMERA,
         Kind::Figure { .. } => FIGURE,
         Kind::Robot { .. } => ROBOT,
+        Kind::Path { .. } => PATH,
         Kind::Decal { .. } => DECAL,
         Kind::Light { lamp, .. } => match lamp {
             Lamp::Sun => SUN,
@@ -850,6 +917,23 @@ pub const LAYERS: &[Prop] = &[
         "",
         Control::Choice(COLLIDES),
     ),
+];
+pub const FRAGILE: Prop = prop(
+    "physics.breaks",
+    "Breaks",
+    "fracture",
+    "A hard hit breaks it while the simulation runs",
+    Toggle,
+);
+pub const SHARDS: &[Prop] = &[
+    prop(
+        "physics.strength",
+        "Strength",
+        "shell",
+        "Speed of a hit that it withstands. A fall from 1 m ends at 4.4 m/s",
+        Slider(0.1, 50.0, 0.1, "m/s"),
+    ),
+    prop("physics.pieces", "Pieces", "fracture", "", Count(2, 48)),
 ];
 pub const WEAR: Prop = prop(
     "physics.wear",
@@ -1492,7 +1576,7 @@ fn scene_prop(path: &str) -> Result<&'static Prop, String> {
 
 /// Everything that can be set on this object, seen in the inspector or not.
 fn node_props(node: &Node) -> impl Iterator<Item = &'static Prop> {
-    const OTHERS: [&[Prop]; 14] = [
+    const OTHERS: [&[Prop]; 17] = [
         &TRANSFORM,
         SURFACE,
         PICTURE,
@@ -1501,12 +1585,15 @@ fn node_props(node: &Node) -> impl Iterator<Item = &'static Prop> {
         SMOOTH,
         &[MOTION, BY_DENSITY, MASS, DENSITY],
         TOUCH,
-        &[DIRECTIONAL, WEAR],
+        &[DIRECTIONAL, FRAGILE, WEAR],
         WAYS,
         FORCES,
         START,
         LAYERS,
+        SHARDS,
         WEARS,
+        &[FOLLOWED],
+        FOLLOW,
     ];
     let own = of_kind(&node.kind).iter();
     own.chain(OTHERS.into_iter().flatten()).chain(SOFT)
@@ -1526,64 +1613,32 @@ fn unknown<'a>(path: &str, all: impl Iterator<Item = &'a Prop>) -> String {
     }
 }
 
-/// Numbers as they would be typed: 0.1 and not 0.10000000149011612.
-pub fn tidy(value: &mut Value) {
-    match value {
-        Value::Number(n) if n.is_f64() => {
-            let wide = n.as_f64().unwrap_or_default();
-            let narrow = wide as f32;
-            if f64::from(narrow) == wide {
-                let short = if narrow == 0.0 {
-                    0.0
-                } else {
-                    narrow.to_string().parse().unwrap_or(wide)
-                };
-                if let Some(short) = Number::from_f64(short) {
-                    *n = short;
-                }
-            }
-        }
-        Value::Array(list) => list.iter_mut().for_each(tidy),
-        Value::Object(map) => map.values_mut().for_each(tidy),
-        _ => {}
-    }
-}
-
-pub fn number(value: f32) -> Value {
-    let mut value = json!(value);
-    tidy(&mut value);
-    value
-}
-
-fn json_of<T: Serialize>(part: &T) -> Value {
-    serde_json::to_value(part).unwrap_or_default()
-}
-
 /// The part of an object that the first word of a path names.
 fn node_part(node: &Node, word: &str) -> Value {
     match word {
-        "transform" => json_of(&node.transform),
-        "material" => json_of(&node.material),
-        "uv" => json_of(&node.uv),
-        "physics" => json_of(&node.physics),
-        "soft" => json_of(&node.soft),
-        _ => json_of(&node.kind),
+        "transform" => ToJson::to_json(&node.transform),
+        "material" => ToJson::to_json(&node.material),
+        "uv" => ToJson::to_json(&node.uv),
+        "physics" => ToJson::to_json(&node.physics),
+        "soft" => ToJson::to_json(&node.soft),
+        "follow" => ToJson::to_json(&node.follow),
+        _ => ToJson::to_json(&node.kind),
     }
 }
 
 fn scene_part(doc: &Document, word: &str) -> Value {
     match word {
-        "world" => json_of(&doc.world),
-        "render" => json_of(&doc.render),
-        "offline" => json_of(&doc.offline),
-        "debug" => json_of(&doc.debug),
+        "world" => ToJson::to_json(&doc.world),
+        "render" => ToJson::to_json(&doc.render),
+        "offline" => ToJson::to_json(&doc.offline),
+        "debug" => ToJson::to_json(&doc.debug),
         _ => {
             // The picture can be large, and nothing here looks at it.
             let sky = super::document::SkyPart {
                 picture: None,
                 ..doc.sky.clone()
             };
-            json_of(&sky)
+            ToJson::to_json(&sky)
         }
     }
 }
@@ -1616,6 +1671,14 @@ fn field(prop: &Prop, id: Option<u32>, value: Value, default: Option<Value>) -> 
         Control::Toggle => field.kind = "toggle",
         Control::Color => field.kind = "color",
         Control::Points => field.kind = "text",
+        Control::Path => {
+            field.kind = "choice";
+            field.value = match &field.value {
+                Value::Null => "none".into(),
+                id => id.to_string().into(),
+            };
+            field.default = Some("none".into());
+        }
         Control::Texture => field.kind = "texture",
         Control::Choice(options) => {
             field.kind = "choice";
@@ -1666,17 +1729,28 @@ impl<'a> Reader<'a> {
                 Some(node) => node_part(node, word),
                 None => scene_part(self.doc, word),
             };
-            tidy(&mut self.now);
-            tidy(&mut self.usual);
         }
         let default = self.usual.get(key).cloned();
         let id = self.node.map(|n| n.id);
-        field(
+        let mut field = field(
             prop,
             id,
             self.now.get(key).cloned().unwrap_or_default(),
             default,
-        )
+        );
+        if let Control::Path = prop.control {
+            let choice = |value: String, label: &str, icon| Choice {
+                value,
+                label: label.into(),
+                icon,
+            };
+            field.options = vec![choice("none".into(), "None", "minus")];
+            let nodes = self.doc.nodes.iter();
+            let paths = nodes.filter(|n| matches!(n.kind, Kind::Path { .. }));
+            let paths = paths.map(|n| choice(n.id.to_string(), &n.name, "path"));
+            field.options.extend(paths);
+        }
+        field
     }
 
     pub fn fields(&mut self, props: &[Prop]) -> Vec<Field> {
@@ -1688,15 +1762,16 @@ impl<'a> Reader<'a> {
 fn usual(word: &str) -> Value {
     let doc = Document::default;
     match word {
-        "material" => json_of(&Material::default()),
-        "uv" => json_of(&Uv::default()),
-        "physics" => json_of(&Physics::default()),
-        "soft" => json_of(&Soft::default()),
-        "world" => json_of(&doc().world),
-        "render" => json_of(&doc().render),
-        "offline" => json_of(&doc().offline),
-        "debug" => json_of(&doc().debug),
-        "sky" => json_of(&doc().sky),
+        "material" => ToJson::to_json(&Material::default()),
+        "uv" => ToJson::to_json(&Uv::default()),
+        "physics" => ToJson::to_json(&Physics::default()),
+        "soft" => ToJson::to_json(&Soft::default()),
+        "follow" => ToJson::to_json(&Follow::default()),
+        "world" => ToJson::to_json(&doc().world),
+        "render" => ToJson::to_json(&doc().render),
+        "offline" => ToJson::to_json(&doc().offline),
+        "debug" => ToJson::to_json(&doc().debug),
+        "sky" => ToJson::to_json(&doc().sky),
         _ => Value::Null,
     }
 }
@@ -1716,7 +1791,7 @@ fn number_within(path: &str, value: &Value, low: f32, high: f32) -> Result<f64, 
 }
 
 fn number_text(value: f32) -> String {
-    number(value).to_string().trim_end_matches(".0").into()
+    value.to_string()
 }
 
 /// Checks a value and returns it in the form that the document stores.
@@ -1757,7 +1832,7 @@ fn accept(prop: &Prop, value: &Value) -> Result<Value, String> {
                 .map(|c| json!(c.hex()))
                 .ok_or_else(|| format!("{path}: {value} is not a color like #ff8800"))
         }
-        Control::Texture => recipe(path, value).map(|r| json_of(&r)),
+        Control::Texture => recipe(path, value).map(|r| ToJson::to_json(&r)),
         Control::Choice(options) => {
             let known = value.as_str().filter(|v| options.iter().any(|o| o.0 == *v));
             known.map(Value::from).ok_or_else(|| {
@@ -1766,6 +1841,16 @@ fn accept(prop: &Prop, value: &Value) -> Result<Value, String> {
             })
         }
         Control::Points => points(path, value),
+        Control::Path => {
+            let id = match value.as_str() {
+                Some("none") => return Ok(Value::Null),
+                Some(text) => text.parse().ok(),
+                None if value.is_null() => return Ok(Value::Null),
+                None => value.as_u64().and_then(|id| u32::try_from(id).ok()),
+            };
+            id.map(|id: u32| json!(id))
+                .ok_or_else(|| format!("{path}: {value} is not the number of a path"))
+        }
     }
 }
 
@@ -1776,7 +1861,7 @@ pub fn recipe(path: &str, value: &Value) -> Result<Option<Recipe>, String> {
         Value::String(id) => Recipe::preset(id)
             .map(Some)
             .ok_or_else(|| format!("{path}: there is no texture \"{id}\"")),
-        _ => serde_json::from_value(value.clone())
+        _ => FromJson::from_json(value.clone())
             .map(Some)
             .map_err(|e| format!("{path}: {e}")),
     }
@@ -1786,7 +1871,7 @@ fn points(path: &str, value: &Value) -> Result<Value, String> {
     let bad = || format!("{path}: {value} is not a list of up to 200 points [x, y, z]");
     let read: Option<Value> = value
         .as_str()
-        .map(serde_json::from_str)
+        .map(parse::json::from_str)
         .transpose()
         .map_err(|_| bad())?;
     let list = read
@@ -1801,17 +1886,13 @@ fn points(path: &str, value: &Value) -> Result<Value, String> {
             number_within(path, part, -FAR, FAR)?;
         }
     }
-    Ok(list.clone().into())
+    Ok(list.to_vec().into())
 }
 
-fn write<T: Serialize + DeserializeOwned>(
-    part: &mut T,
-    path: &str,
-    value: Value,
-) -> Result<(), String> {
-    let mut json = json_of(part);
+fn write<T: ToJson + FromJson>(part: &mut T, path: &str, value: Value) -> Result<(), String> {
+    let mut json = part.to_json();
     json[key_of(path).1] = value;
-    *part = serde_json::from_value(json).map_err(|e| format!("{path}: {e}"))?;
+    *part = FromJson::from_json(json).map_err(|e| format!("{path}: {e}"))?;
     Ok(())
 }
 
@@ -1829,6 +1910,7 @@ pub fn set_node(node: &mut Node, path: &str, value: &Value) -> Result<(), String
         "uv" => write(&mut node.uv, path, value),
         "physics" => write(&mut node.physics, path, value),
         "soft" => write(&mut node.soft, path, value),
+        "follow" => write(&mut node.follow, path, value),
         _ => write(&mut node.kind, path, value),
     }
 }

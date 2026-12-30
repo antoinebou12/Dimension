@@ -20,6 +20,8 @@ pub struct ContactPoint {
     pub depth: f32,
     /// Force on A during the last substep, in N.
     pub force: [f32; 3],
+    /// Push on A over the whole last step, in N s.
+    pub impulse: [f32; 3],
 }
 
 /// Groups of bodies that touch or are joined. They sleep and wake together.
@@ -89,6 +91,7 @@ impl PhysicsWorld {
                     normal: c.normal,
                     depth: c.depth,
                     force: scale(c.impulse(), 1.0 / h),
+                    impulse: c.step_impulse(),
                 }
             })
             .collect()

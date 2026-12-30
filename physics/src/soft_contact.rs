@@ -25,6 +25,8 @@ const RIM: f32 = 1e-3;
 /// A triangle of the own body counts only if it was this many times the radius of the vertex away
 /// in the shape without stress. It is larger than [`DEPTH`], so the body can be pressed together.
 const APART: f32 = 2.5;
+/// Steps until the tree of all triangles is built again. In between, its boxes only follow.
+const TREE_AGE: u32 = 30;
 
 /// A vertex of one soft body that may touch a surface triangle of another one during this step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -102,10 +104,16 @@ impl Surface {
     }
 }
 
+/// A triangle, with the body that it belongs to and its number there.
+type Part = (usize, usize, [usize; 3]);
+
 /// Finds contacts between soft bodies and remembers their surfaces.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SoftContactFinder {
     surfaces: Vec<Surface>,
+    triangles: Vec<Part>,
+    tree: BvhTree<usize>,
+    age: u32,
 }
 
 impl SoftContactFinder {
@@ -155,7 +163,14 @@ impl SoftContactFinder {
         if boxes.is_empty() {
             return;
         }
-        let tree = BvhTree::build(&boxes);
+        self.age += 1;
+        if self.triangles != triangles || self.age > TREE_AGE {
+            self.tree = BvhTree::build(&boxes);
+            self.triangles = triangles;
+            self.age = 0;
+        } else {
+            self.tree.refit(|i| boxes[*i].1);
+        }
         for (owner, (surface, body)) in bodies() {
             for &local in &surface.vertices {
                 let vertex = body.global_index(local);
@@ -164,8 +179,8 @@ impl SoftContactFinder {
                 }
                 let (x, r) = (particles[vertex].x, travel(vertex));
                 let bounds = Aabb::new(x.map(|c| c - r), x.map(|c| c + r));
-                tree.for_each_overlap(&bounds, |i: usize| {
-                    let (other, number, triangle) = triangles[i];
+                self.tree.for_each_overlap(&bounds, |i: usize| {
+                    let (other, number, triangle) = self.triangles[i];
                     let own = other == owner;
                     // The sides of a cut are close from the start, but they are no neighbors.
                     let across = own && surface.face_each_other(local, number);

@@ -11,6 +11,7 @@
 //! - **Remeshing** — Isotropic remeshing (split/collapse/flip/smooth).
 //! - **[Reconstruction](reconstruct)**: a closed mesh from a cloud of points, as a [scanner](scan)
 //!   gives it.
+//! - **[Paths](path)**: smooth curves through a few points, and an even speed along them.
 //! - **Smoothing** — Laplacian diffusion (uniform, cotangent, implicit).
 //! - **Shapes and [models]**: box, ball, ring, cylinder, twisted band and knot, a duck and a mug.
 //! - **Quality** — Edge lengths and smallest angles of triangles, roughness, balls of tetrahedra.
@@ -29,11 +30,13 @@ mod hash;
 pub mod inside;
 pub mod mesh;
 pub mod models;
+pub mod path;
 mod quality;
 pub mod reconstruct;
 pub mod remesh;
 pub mod scan;
 mod shapes;
+pub mod shatter;
 pub mod smooth;
 pub mod split;
 pub mod tet;
@@ -53,6 +56,7 @@ pub use mesh::TriMesh;
 pub use reconstruct::reconstruct_surface;
 pub use remesh::{remesh_isotropic, Remesher};
 pub use scan::scan_mesh;
+pub use shatter::{break_points, shatter, Cell};
 pub use smooth::{smooth_cotangent, smooth_implicit, smooth_uniform};
 pub use split::{loose_parts, split_by_plane};
 pub use tet::TetMesh;

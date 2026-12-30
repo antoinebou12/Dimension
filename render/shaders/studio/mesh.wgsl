@@ -15,6 +15,7 @@ struct Corner {
     @location(9) surface: vec4f,
     // Color, and the strength of the normal map.
     @location(10) emissive: vec4f,
+    // Repeats of the texture, opacity of the wireframe, and a share of the way to the eye.
     @location(11) uv_scale: vec4f,
     // Color, and the flags.
     @location(12) tint: vec4f,
@@ -50,6 +51,12 @@ fn has_flag(tint: vec4f, flag: u32) -> bool {
     return (u32(tint.w + 0.5) & flag) != 0u;
 }
 
+// Refractive index, and thickness in meters.
+fn glass_of(tint: vec4f) -> vec2f {
+    let bits = u32(tint.w + 0.5);
+    return vec2f(1.0 + 0.01 * f32((bits >> 2u) & 255u), 0.001 * f32(bits >> 10u));
+}
+
 @vertex
 fn vs_mesh(c: Corner) -> Point {
     var world = placed(c);
@@ -60,7 +67,7 @@ fn vs_mesh(c: Corner) -> Point {
     let t = c.tangent.xyz;
     let tangent = vec3f(dot(c.row0.xyz, t), dot(c.row1.xyz, t), dot(c.row2.xyz, t));
     return Point(
-        view.view_projection * vec4f(world, 1.0),
+        view.view_projection * vec4f(pulled(world, c.uv_scale.w), 1.0),
         world,
         turned_normal(c, c.normal) * mirror,
         vec4f(tangent / max(length(tangent), 1e-20), c.tangent.w * mirror),

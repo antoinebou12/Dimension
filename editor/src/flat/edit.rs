@@ -9,8 +9,8 @@ use super::kit;
 use super::shape;
 use super::sim::{Part, Sim};
 use crate::command::Command;
+use parse::json::{FromJson, ToJson, Value, json};
 use physics::flat::{Blade, Bounds, Vec2, sin_cos, vec2};
-use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -148,7 +148,7 @@ impl Flat {
                 new.scale = pair(path, both.as_ref().unwrap_or(value), 0.001, 1000.0)?;
             }
             _ => {
-                let angle = value.as_f64().or_else(|| value.get(2)?.as_f64());
+                let angle = value.as_f64().or_else(|| value[2].as_f64());
                 let angle = angle.filter(|v| v.is_finite() && v.abs() < 1e6);
                 new.rotation = angle
                     .ok_or_else(|| format!("{path}: {value} is not an angle in degrees"))?
@@ -493,7 +493,7 @@ impl Flat {
                 self.fracture(id, *pieces, *seed)
             }
             other => {
-                let name = serde_json::to_value(other).unwrap_or_default();
+                let name = other.to_json();
                 Err(format!("The 2D space has no command {}", name["type"]))
             }
         }
@@ -763,11 +763,10 @@ fn shift(nodes: &mut [Node], by: Vec2) {
 /// A copy with another value at a path.
 fn replaced<T>(old: &T, path: &str, value: Value) -> Result<T, String>
 where
-    T: serde::Serialize + serde::de::DeserializeOwned,
+    T: ToJson + FromJson,
 {
-    let failed = |e: serde_json::Error| format!("{path}: {e}");
-    let mut json = serde_json::to_value(old).map_err(failed)?;
+    let mut json = old.to_json();
     let missing = || format!("{path}: this object has no such property");
     *json.pointer_mut(&pointer(path)).ok_or_else(missing)? = value;
-    serde_json::from_value(json).map_err(failed)
+    T::from_json(json).map_err(|e| format!("{path}: {e}"))
 }

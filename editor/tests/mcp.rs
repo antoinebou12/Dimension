@@ -1,7 +1,7 @@
 //! The MCP server as a client sees it: messages in, messages out.
 
 use editor::mcp::{HANDSHAKE_VERSIONS, McpServer, PROTOCOL_VERSION};
-use serde_json::{Value, json};
+use parse::json::{FromJson, Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -21,7 +21,7 @@ impl Client {
         let request = json!({"jsonrpc": "2.0", "id": 5, "method": method, "params": params});
         let answer = self.0.handle(&request.to_string()).unwrap();
         assert!(!answer.contains('\n'), "one message is one line");
-        let answer: Value = serde_json::from_str(&answer).unwrap();
+        let answer: Value = parse::json::from_str(&answer).unwrap();
         assert_eq!(answer["id"], 5);
         answer
     }
@@ -34,7 +34,7 @@ impl Client {
         let text = blocks.find_map(|b| b["text"].as_str()).unwrap();
         match result["isError"].as_bool().unwrap() {
             true => Err(text.to_string()),
-            false => Ok(serde_json::from_str(text).unwrap()),
+            false => Ok(parse::json::from_str(text).unwrap()),
         }
     }
 
@@ -55,13 +55,13 @@ impl Client {
 
     fn position(&mut self, id: &Value) -> [f64; 3] {
         let node = self.tool("get_node", json!({"id": id}));
-        serde_json::from_value(node["position"].clone()).unwrap()
+        FromJson::from_json(node["position"].clone()).unwrap()
     }
 
     fn resource(&mut self, uri: &str) -> Value {
         let answer = self.request("resources/read", json!({"uri": uri}));
         let text = answer["result"]["contents"][0]["text"].as_str();
-        serde_json::from_str(text.unwrap_or_else(|| panic!("{uri}: {answer}"))).unwrap()
+        parse::json::from_str(text.unwrap_or_else(|| panic!("{uri}: {answer}"))).unwrap()
     }
 }
 
@@ -74,7 +74,7 @@ fn hello(version: &str) -> Value {
 fn messages_get_the_answer_that_the_protocol_asks_for() {
     let mut server = McpServer::new();
     let mut code = |message: &str| {
-        let answer: Value = serde_json::from_str(&server.handle(message).unwrap()).unwrap();
+        let answer: Value = parse::json::from_str(&server.handle(message).unwrap()).unwrap();
         (
             answer["error"]["code"].as_i64().unwrap(),
             answer["id"].clone(),
@@ -388,7 +388,7 @@ fn everything_that_the_schema_lists_can_be_added_and_set() {
             let set = properties
                 .iter()
                 .map(|p| (p["path"].as_str().unwrap().into(), p["value"].clone()));
-            let set: serde_json::Map<_, _> = set.collect();
+            let set: parse::json::Map = set.collect();
             let made =
                 client.edit(json!([{"type": "add", "kind": kind, "at": [0, y, 0], "set": set}]));
             assert!(made[0]["ids"][0].is_number(), "{space} {kind}");
@@ -479,12 +479,8 @@ fn a_3d_scene_can_be_built_run_looked_at_and_taken_out() {
     client.edit(color("#112233"));
     client.edit(color("#445566"));
     client.tool("undo", json!({}));
-    let mut nodes = client.scene("scene-2")["nodes"]
-        .as_array()
-        .unwrap()
-        .clone()
-        .into_iter();
-    let copied = nodes.find(|n| n["id"] == copy).unwrap();
+    let nodes: Vec<Value> = FromJson::from_json(client.scene("scene-2")["nodes"].clone()).unwrap();
+    let copied = nodes.iter().find(|n| n["id"] == copy).unwrap();
     assert_eq!(copied["material"]["color"], "#112233");
     client.tool("redo", json!({}));
     assert!((client.position(&ball)[1] - y).abs() < 1e-3);
@@ -620,7 +616,7 @@ fn the_program_talks_over_pipes_and_stops_when_the_input_ends() {
     let mut ask = |message: Value| -> Value {
         // A line may end like on Windows.
         write!(input, "{message}\r\n").unwrap();
-        serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap()
+        parse::json::from_str(&lines.next().unwrap().unwrap()).unwrap()
     };
     let request = |id: Value, method: &str, params: Value| json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
     let answer = ask(request(json!(1), "initialize", hello("2025-11-25")));
@@ -643,7 +639,7 @@ fn the_program_talks_over_pipes_and_stops_when_the_input_ends() {
     writeln!(input, "{}", request(json!(2), "ping", json!({}))).unwrap();
     drop(input);
     let rest: Vec<Value> = lines
-        .map(|l| serde_json::from_str(&l.unwrap()).unwrap())
+        .map(|l| parse::json::from_str(&l.unwrap()).unwrap())
         .collect();
     assert_eq!(rest, [json!({"jsonrpc": "2.0", "id": 2, "result": {}})]);
     assert!(program.wait().unwrap().success());

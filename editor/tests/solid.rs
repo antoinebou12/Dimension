@@ -3,14 +3,14 @@
 use editor::command::Command;
 use editor::solid::Solid;
 use editor::space::{Drawing, Grab, Space};
-use serde_json::{Value, json};
+use parse::json::{FromJson, ToJson, Value, json};
 
 fn add(solid: &mut Solid, kind: &str, at: [f32; 3]) -> u32 {
     solid.add(kind, Some(at), None).unwrap()[0]
 }
 
 fn run(solid: &mut Solid, command: Value) -> Result<Value, String> {
-    let command: Command = serde_json::from_value(command).unwrap();
+    let command: Command = FromJson::from_json(command).unwrap();
     solid.edit(&command, &[])
 }
 
@@ -213,7 +213,7 @@ fn motion(solid: &Solid, ids: &[u32]) -> [f64; 7] {
 }
 
 fn ids(answer: &Value) -> Vec<u32> {
-    serde_json::from_value(answer["ids"].clone()).unwrap()
+    FromJson::from_json(answer["ids"].clone()).unwrap()
 }
 
 #[test]
@@ -342,11 +342,10 @@ fn mesh_tools_make_closed_meshes() {
     for tool in ["subdivide", "smooth", "decimate", "remesh"] {
         let answer = run(&mut solid, json!({ "type": tool, "id": a }));
         assert!(answer.is_ok(), "{tool}: {answer:?}");
-        let facts = serde_json::to_string(&solid.inspect("mesh", &[a]).unwrap()).unwrap();
-        assert!(
-            facts.contains(r#""label":"Closed","type":"info","value":"yes""#),
-            "{tool}: {facts}"
-        );
+        let facts = solid.inspect("mesh", &[a]).unwrap().to_json();
+        let facts = facts["sections"][0]["fields"].as_array().unwrap();
+        let closed = facts.iter().find(|f| f["label"] == "Closed").unwrap();
+        assert_eq!(closed["value"], "yes", "{tool}");
     }
     let answer = run(
         &mut solid,
@@ -359,4 +358,94 @@ fn mesh_tools_make_closed_meshes() {
     assert_eq!(solid.stats().soft_bodies, 1);
     steps(&mut solid, 30);
     assert!(solid.stats().energy.is_finite());
+}
+
+#[test]
+fn a_wall_that_breaks_stops_a_ball_less_and_keeps_the_momentum() {
+    let after = |breaks: bool| {
+        let mut solid = Solid::new();
+        solid
+            .set(None, "world.gravity", &json!([0.0, 0.0, 0.0]))
+            .unwrap();
+        let ball = add(&mut solid, "sphere", [-3.0, 10.0, 0.0]);
+        let wall = add(&mut solid, "box", [0.0, 9.0, 0.0]);
+        for (id, path, value) in [
+            (ball, "physics.mass", json!(2.0)),
+            (ball, "physics.velocity", json!([20.0, 0.0, 0.0])),
+            (wall, "transform.scale", json!([0.3, 3.0, 3.0])),
+            (wall, "transform.position", json!([0.0, 10.0, 0.0])),
+            (wall, "physics.mass", json!(6.0)),
+            (wall, "physics.breaks", json!(breaks)),
+            (wall, "physics.strength", json!(1.0)),
+        ] {
+            solid.set(Some(id), path, &value).unwrap();
+        }
+        let others: Vec<u32> = solid.tree().iter().map(|n| n.id).collect();
+        steps(&mut solid, 24);
+        let tree = solid.tree();
+        let mut all = vec![ball];
+        all.extend(tree.iter().map(|n| n.id).filter(|id| !others.contains(id)));
+        if !breaks {
+            all.push(wall);
+        }
+        (motion(&solid, &[ball])[1], motion(&solid, &all), all.len())
+    };
+    let ((slow, whole, _), (fast, broken, count)) = (after(false), after(true));
+    assert!(count > 6, "{count} bodies");
+    assert!(fast > slow + 5.0, "{fast} {slow}");
+    for sum in [whole, broken] {
+        assert!((sum[0] - 8.0).abs() < 1e-3, "{sum:?}");
+        assert!((sum[1] - 40.0).abs() < 0.2, "{sum:?}");
+        assert!(sum[2].abs() < 0.2 && sum[3].abs() < 0.2, "{sum:?}");
+    }
+}
+
+/// A box on a path keeps its speed whatever it hits, and what it hits has to give way.
+#[test]
+fn a_body_follows_a_path_and_pushes_what_is_in_its_way() {
+    let mut solid = Solid::new();
+    let drawn = json!({ "type": "path", "points": [[-4, 0, 2], [0, 0, 2], [4, 0, 2]] });
+    let path = ids(&run(&mut solid, drawn).unwrap())[0];
+    let pusher = add(&mut solid, "box", [-4.0, 0.0, -3.0]);
+    let crate_id = add(&mut solid, "box", [0.0, 0.0, 2.0]);
+    for (key, value) in [
+        ("path", json!(path)),
+        ("speed", json!(2.0)),
+        ("back", json!(false)),
+    ] {
+        solid
+            .set(Some(pusher), &format!("follow.{key}"), &value)
+            .unwrap();
+    }
+    let place = |solid: &Solid, id: u32| solid.placement(id).unwrap().0;
+    let start = place(&solid, pusher);
+    assert!(
+        (start[0] + 4.0).abs() < 1e-3 && (start[1] - 0.5).abs() < 1e-3,
+        "{start:?}"
+    );
+
+    let count = (1.5 / solid.dt()).round() as usize;
+    steps(&mut solid, count);
+    assert!((place(&solid, pusher)[0] + 1.0).abs() < 0.05);
+    let pose = solid.capture();
+    steps(&mut solid, count);
+    let [there, pushed] = [pusher, crate_id].map(|id| place(&solid, id));
+    assert!((there[0] - 2.0).abs() < 0.05, "{there:?}");
+    assert!(
+        pushed[0] - there[0] > 0.98,
+        "{pushed:?} is not in front of {there:?}"
+    );
+
+    // Going back in time and on again ends at the same place.
+    solid.show(&pose);
+    solid.resume();
+    steps(&mut solid, count);
+    assert!((place(&solid, pusher)[0] - there[0]).abs() < 1e-4);
+
+    // It stops at the end, and without the path it is free.
+    steps(&mut solid, 2 * count);
+    assert!((place(&solid, pusher)[0] - 4.0).abs() < 1e-2);
+    run(&mut solid, json!({ "type": "delete", "ids": [path] })).unwrap();
+    let node = solid.document().to_json()["nodes"].to_string();
+    assert!(!node.contains("\"follow\":{\"path\":1"), "{node}");
 }

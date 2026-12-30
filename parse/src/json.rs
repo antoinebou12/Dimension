@@ -1,6 +1,21 @@
-//! JSON parser (hand-rolled recursive descent).
+//! JSON: reading, writing, and turning Rust types into it and back.
 //!
-//! Supports objects, arrays, strings, numbers, booleans, null.
+//! [`parse`] and [`parse_str`] return a [`JsonValue`], and [`from_str`] a type that is [`FromJson`].
+//! [`json!`] makes a value that looks like JSON in the code. The feature `derive` adds
+//! `#[derive(ToJson, FromJson)]`, whose attributes are explained in the crate `parse-derive`.
+
+mod convert;
+mod literal;
+mod value;
+mod write;
+
+pub use crate::json_value as json;
+pub use convert::{
+    entries, from_slice, from_str, need, take, unknown, FromJson, JsonError, ToJson,
+};
+#[cfg(feature = "derive")]
+pub use parse_derive::{FromJson, ToJson};
+pub use value::{Map, Value};
 
 use crate::error::ParseError;
 use crate::parser::Parser;
@@ -10,9 +25,10 @@ use std::collections::BTreeMap;
 const MOST_LEVELS: usize = 128;
 
 /// JSON value.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum JsonValue {
     /// Null.
+    #[default]
     Null,
     /// Boolean.
     Bool(bool),

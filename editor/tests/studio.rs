@@ -2,14 +2,14 @@
 
 use editor::Studio;
 use exchange::ecs::World;
-use serde_json::{Value, json};
+use parse::json::{Value, json};
 
 fn run(studio: &mut Studio, command: Value) -> Value {
     let text = command.to_string();
     let result = studio
         .run_json(&text)
         .unwrap_or_else(|e| panic!("{text}: {e}"));
-    serde_json::from_str(&result).unwrap()
+    parse::json::from_str(&result).unwrap()
 }
 
 /// A field of the inspector, by its path.
@@ -28,7 +28,7 @@ fn field(studio: &Studio, tab: &str, id: u64, path: &str) -> Value {
 fn json_of_glb(glb: &[u8]) -> Value {
     assert_eq!(&glb[..4], b"glTF");
     let length = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
-    serde_json::from_slice(&glb[20..20 + length]).unwrap()
+    parse::json::from_slice(&glb[20..20 + length]).unwrap()
 }
 
 /// All scenes side by side, a few at a time, so that one run tells everything that is broken.
@@ -309,7 +309,7 @@ fn files_of_the_older_studio_open_with_everything_in_them() {
         let path = file.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let bytes = std::fs::read(&path).unwrap();
-        let old: Value = serde_json::from_slice(&bytes).unwrap();
+        let old: Value = parse::json::from_slice(&bytes).unwrap();
         let mut studio = Studio::new();
         studio.import_file(&name, &bytes).unwrap();
         let state = studio.state();
@@ -483,7 +483,7 @@ fn an_added_object_rests_where_it_was_put() {
         };
         for set in [
             json!({"shape.size": size}),
-            json!({"shape.size": size, turn.0: turn.1}),
+            json!({"shape.size": size, (turn.0): turn.1}),
         ] {
             let command = json!({"type": "add", "kind": body, "at": [2, 1, 0], "set": set});
             let id = run(&mut studio, command.clone())["ids"][0]
@@ -548,4 +548,161 @@ fn a_picture_is_taken_from_the_camera_that_was_asked_for() {
                 .is_err()
         );
     }
+}
+
+#[test]
+fn a_hard_hit_breaks_a_body_until_the_simulation_starts_over() {
+    let mut studio = Studio::new();
+    run(&mut studio, json!({"type": "new_scene", "space": "3d"}));
+    let drop = |studio: &mut Studio, x: f32, strength: f32| {
+        let set = json!({
+            "physics.breaks": true, "physics.strength": strength, "physics.pieces": 10,
+        });
+        let add = json!({"type": "add", "kind": "box", "at": [x, 3.0, 0], "set": set});
+        run(studio, add)["ids"][0].as_u64().unwrap()
+    };
+    // Both are as fast as 7.7 m/s when they arrive.
+    let weak = drop(&mut studio, -2.0, 4.0);
+    let strong = drop(&mut studio, 2.0, 12.0);
+    let there = |studio: &Studio| -> Vec<u64> {
+        let state = studio.state();
+        let nodes = state["tree"].as_array().unwrap().iter();
+        nodes.filter_map(|n| n["id"].as_u64()).collect()
+    };
+    let whole = there(&studio);
+    let file = studio.document();
+    run(&mut studio, json!({"type": "step", "count": 90}));
+
+    let broken = there(&studio);
+    assert!(!broken.contains(&weak) && broken.contains(&strong));
+    let pieces: Vec<u64> = broken
+        .iter()
+        .copied()
+        .filter(|id| !whole.contains(id))
+        .collect();
+    assert!((6..=14).contains(&pieces.len()), "{} pieces", pieces.len());
+    let mass = |id: &u64| {
+        field(&studio, "physics", *id, "physics.mass")
+            .as_f64()
+            .unwrap()
+    };
+    assert!((pieces.iter().map(mass).sum::<f64>() - 1.0).abs() < 1e-3);
+    let bodies = studio.bodies();
+    let at = |id: &u64| -> Vec<f64> {
+        let bodies = bodies.as_array().unwrap();
+        let body = bodies.iter().find(|b| b["id"] == *id).unwrap();
+        let place = body["position"].as_array().unwrap();
+        place.iter().map(|v| v.as_f64().unwrap()).collect()
+    };
+    assert!(
+        pieces.iter().all(|id| at(id)[1] > 0.0),
+        "they lie on the floor"
+    );
+    let wide = |k: usize| {
+        let all = pieces.iter().map(|id| at(id)[k]);
+        all.clone().fold(f64::MIN, f64::max) - all.fold(f64::MAX, f64::min)
+    };
+    assert!(wide(0).max(wide(2)) > 0.9, "they fall apart");
+    let marker = &studio.state()["timeline"]["markers"][0];
+    assert_eq!(marker["kind"], "fracture");
+    let frame = marker["frame"].as_u64().unwrap();
+    assert_eq!(studio.document(), file, "the file keeps the whole box");
+
+    let friction = json!({"type": "set", "id": strong, "path": "physics.friction", "value": 0.9});
+    run(&mut studio, friction);
+    assert_eq!(there(&studio), broken);
+    run(&mut studio, json!({"type": "undo"}));
+    for (frame, expected) in [(frame - 1, &whole), (frame + 5, &broken)] {
+        run(&mut studio, json!({"type": "step", "count": 90}));
+        run(&mut studio, json!({"type": "seek", "frame": frame}));
+        assert_eq!(&there(&studio), expected, "frame {frame}");
+        run(&mut studio, json!({"type": "resume"}));
+        run(&mut studio, json!({"type": "pause"}));
+    }
+
+    // A change of the pieces makes them part of the scene, and undo takes that back.
+    run(&mut studio, json!({"type": "delete", "ids": [pieces[0]]}));
+    assert_ne!(studio.document(), file);
+    run(&mut studio, json!({"type": "undo"}));
+    assert_eq!(there(&studio), whole);
+    run(&mut studio, json!({"type": "step", "count": 90}));
+    assert_eq!(there(&studio).len(), broken.len());
+    run(&mut studio, json!({"type": "reset"}));
+    assert_eq!(there(&studio), whole);
+}
+
+/// Clicks, a line drawn by hand and a dragged point, as the page sends them.
+#[test]
+fn paths_are_drawn_with_the_pointer() {
+    use editor::viewport::{Pointer, PointerKind};
+    let mut studio = Studio::new();
+    studio.resize(1200.0, 800.0, 1.0);
+    run(&mut studio, json!({ "type": "tool", "name": "path" }));
+    run(&mut studio, json!({ "type": "view", "name": "top" }));
+    studio.tick(10_000.0);
+    let send = |studio: &mut Studio, kind: PointerKind, [x, y]: [f32; 2]| {
+        let (button, buttons, keys) = (0, 1, 0);
+        let pointer = Pointer {
+            kind,
+            x,
+            y,
+            button,
+            buttons,
+            keys,
+        };
+        studio.pointer(pointer).unwrap();
+    };
+    let stroke = |studio: &mut Studio, way: &[[f32; 2]]| {
+        send(studio, PointerKind::Down, way[0]);
+        way[1..]
+            .iter()
+            .for_each(|at| send(studio, PointerKind::Move, *at));
+        send(studio, PointerKind::Up, way[way.len() - 1]);
+    };
+    let path = |studio: &Studio| {
+        let id = studio.state()["selection"][0]
+            .as_u64()
+            .expect("a path is selected");
+        let points = field(studio, "object", id, "path.points");
+        let points: Value = parse::json::from_str(points.as_str().unwrap()).unwrap();
+        (id, points, field(studio, "object", id, "path.closed"))
+    };
+
+    let corners = [[300.0, 200.0], [900.0, 200.0], [900.0, 600.0]];
+    for at in corners {
+        stroke(&mut studio, &[at]);
+    }
+    let (first, points, closed) = path(&studio);
+    assert_eq!(
+        (points.as_array().unwrap().len(), &closed),
+        (3, &json!(false))
+    );
+    stroke(&mut studio, &[corners[0]]);
+    assert_eq!(path(&studio), (first, points.clone(), json!(true)));
+
+    // The last corner moves with the pointer, and undo puts it back in one step, also after a rest.
+    send(&mut studio, PointerKind::Down, corners[2]);
+    for at in [[850.0, 560.0], [700.0, 500.0]] {
+        send(&mut studio, PointerKind::Move, at);
+        studio.tick(2000.0);
+    }
+    send(&mut studio, PointerKind::Up, [700.0, 500.0]);
+    let (_, moved, _) = path(&studio);
+    assert_eq!(moved[0], points[0]);
+    assert_ne!(moved[2], points[2]);
+    run(&mut studio, json!({ "type": "undo" }));
+    assert_eq!(path(&studio).1, points);
+
+    // Without a selection a drag draws a new path, here a ring.
+    run(&mut studio, json!({ "type": "select", "ids": [] }));
+    let ring: Vec<[f32; 2]> = (0..=60)
+        .map(|k| (std::f32::consts::TAU * k as f32 / 60.0).sin_cos())
+        .map(|(sin, cos)| [600.0 + 90.0 * cos, 400.0 + 90.0 * sin])
+        .collect();
+    stroke(&mut studio, &ring);
+    let (second, points, closed) = path(&studio);
+    assert_ne!(first, second);
+    assert_eq!(closed, json!(true));
+    let count = points.as_array().unwrap().len();
+    assert!((5..=40).contains(&count), "{count} points");
 }

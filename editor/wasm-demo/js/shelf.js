@@ -23,7 +23,10 @@ export function buildShelf() {
   }, icon(t.name)));
   $("shelf").append(add, h("hr"), ...buttons);
   onState((s, changed) => {
-    if (changed("space")) add.dataset.space = s.space;
+    if (changed("space")) {
+      add.dataset.space = s.space;
+      buttons.forEach((b, i) => { b.hidden = TOOLS[i].solid && s.space === "2d"; });
+    }
     if (!changed("tool")) return;
     buttons.forEach((b, i) => setAttr(b, "aria-pressed", TOOLS[i].name === s.tool));
     if (options?.tool !== s.tool) options?.close(false);

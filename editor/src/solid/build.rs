@@ -3,6 +3,7 @@
 use super::document::{Collides, Document, Joined, Kind, Motion, Node, Pins, RopeStyle, Transform};
 use super::figure::{self, PARTS};
 use super::robot::Robot;
+use super::route::{Rider, leader};
 use super::shape::{Shape, TetData, Tets, box_uvs};
 use super::store::{Collider, How, Store};
 use crate::viewport::math::{
@@ -142,9 +143,14 @@ pub struct Cast {
     pub build: u64,
     /// Grows when objects come or go, or change their shape.
     pub structure: u64,
+    /// Another number after each hit that broke something, and 0 while everything is whole. Only
+    /// this document has the pieces. The one that the user works on keeps the whole objects.
+    pub broken: u64,
     pub doc: Document,
     pub actors: Vec<Actor>,
     pub robots: Vec<Robot>,
+    /// What follows a path.
+    pub riders: Vec<Rider>,
     /// Object and first body of each stick figure.
     pub figures: Vec<(u32, usize)>,
     pub notes: Vec<(u32, String)>,
@@ -156,6 +162,17 @@ pub struct Cast {
 impl Cast {
     pub fn actor(&self, id: u32) -> Option<&Actor> {
         self.by_id.get(&id).map(|i| &self.actors[*i])
+    }
+
+    pub fn rider(&self, id: u32) -> Option<&Rider> {
+        self.riders.iter().find(|r| r.id == id)
+    }
+
+    /// Whether something else than the document says where it is before the first step.
+    pub fn is_led(&self, id: u32) -> bool {
+        self.robots.iter().any(|r| r.links().any(|l| l == id))
+            || !self.riders.is_empty()
+                && leader(&self.doc, id).is_some_and(|lead| self.rider(lead).is_some())
     }
 
     pub fn note(&self, id: u32) -> Option<&str> {
@@ -181,12 +198,15 @@ pub fn build(
     let mut world = PhysicsWorld::new();
     world.state.config = doc.world.config();
     let robots = Robot::find_all(doc);
+    let riders = Rider::find_all(doc, store);
     let cast = Cast {
         build,
         structure,
+        broken: 0,
         doc: doc.clone(),
         actors: Vec::with_capacity(doc.nodes.len()),
         robots: Vec::new(),
+        riders,
         figures: Vec::new(),
         notes: Vec::new(),
         by_id: HashMap::new(),
@@ -198,7 +218,8 @@ pub fn build(
         cast,
         fixed: None,
     };
-    let driven: Vec<u32> = robots.iter().flatten().flat_map(|r| r.links()).collect();
+    let mut driven: Vec<u32> = robots.iter().flatten().flat_map(|r| r.links()).collect();
+    driven.extend(builder.cast.riders.iter().flat_map(|r| &r.bodies));
     for node in &doc.nodes {
         builder.add(node, driven.contains(&node.id));
     }

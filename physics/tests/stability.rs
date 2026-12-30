@@ -210,6 +210,23 @@ fn rolling_friction_stops_a_ball(kind: SolverKind) {
     assert!(w.state.rigid_bodies[ball].sleeping);
 }
 
+fn a_moving_platform_wakes_and_pushes_a_sleeping_box(kind: SolverKind) {
+    let mut w = world(kind);
+    w.add_ground(0.0);
+    let sleeper = w.add_box([0.0, 0.5, 0.0], [0.5; 3], 1.0);
+    let platform = w.add_box([-3.0, 0.51, 0.0], [0.5; 3], 0.0);
+    run(&mut w, 3.0);
+    assert!(w.state.rigid_bodies[sleeper].sleeping);
+    w.state.rigid_bodies[platform].v = [2.0, 0.0, 0.0];
+    run(&mut w, 2.0);
+    let [there, pushed] = [platform, sleeper].map(|b| w.state.rigid_bodies[b].x[0]);
+    assert!((there - 1.0).abs() < 1e-3, "platform at {there}");
+    assert!(
+        pushed - there > 0.97,
+        "box at {pushed}, platform at {there}"
+    );
+}
+
 fn a_fast_ball_does_not_tunnel_through_a_thin_wall(kind: SolverKind) {
     let mut w = world(kind);
     w.state.config.gravity = [0.0; 3];
@@ -556,6 +573,7 @@ with_every_solver! {
     a_bouncing_ball_reaches_the_predicted_height,
     a_rolling_ball_does_not_slip,
     rolling_friction_stops_a_ball,
+    a_moving_platform_wakes_and_pushes_a_sleeping_box,
     a_fast_ball_does_not_tunnel_through_a_thin_wall,
     a_pendulum_keeps_its_length_and_energy,
     a_hinge_turns_only_about_its_axis,

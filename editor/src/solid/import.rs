@@ -115,6 +115,7 @@ impl Solid {
         }
         let text = || std::str::from_utf8(bytes).map_err(|_| wrong(file, "this is not text"));
         self.go_on();
+        self.keep_pieces();
         let mut doc = self.doc.clone();
         let floor = self.landing();
         let store = self.store.get_mut();

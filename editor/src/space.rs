@@ -4,9 +4,8 @@
 use crate::command::Command;
 use exchange::Stage;
 use exchange::stage::Texture;
+use parse::json::{ToJson, Value};
 use render::studio::{Light, MeshData, OverlayVertex, Particle, ViewSettings};
-use serde::Serialize;
-use serde_json::Value;
 use std::sync::Arc;
 
 pub trait Space: Sized {
@@ -55,6 +54,12 @@ pub trait Space: Sized {
     fn resume(&mut self);
     fn pose_bytes(pose: &Self::Pose) -> usize;
 
+    /// Another number each time that other objects are shown, without a command: something broke, or
+    /// an older pose has objects that are gone now.
+    fn objects(&self) -> u64 {
+        0
+    }
+
     fn stats(&self) -> SpaceStats;
     /// Everything that can move, as it is at this step.
     fn bodies(&self) -> Vec<Moving>;
@@ -82,6 +87,14 @@ pub trait Space: Sized {
     }
     /// Position, quaternion `[w, x, y, z]` and scale.
     fn placement(&self, id: u32) -> Option<([f32; 3], [f32; 4], [f32; 3])>;
+    /// The paths that are shown, each as a line through these corners.
+    fn curves(&self) -> Vec<(u32, Vec<[f32; 3]>)> {
+        Vec::new()
+    }
+    /// The points in the world that make a path. Empty for everything else.
+    fn knots(&self, _id: u32) -> Vec<[f32; 3]> {
+        Vec::new()
+    }
     /// Pulls a body with a soft spring while the simulation runs. `None` lets go.
     fn grab(&mut self, grab: Option<Grab>);
     /// How hard [`Space::grab`] pulls, from 0 to 1.
@@ -103,7 +116,7 @@ pub trait Space: Sized {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, ToJson)]
 pub struct Catalog {
     pub groups: Vec<CatalogGroup>,
     pub presets: Vec<CatalogItem>,
@@ -111,7 +124,7 @@ pub struct Catalog {
     pub shadings: Vec<CatalogItem>,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, ToJson)]
 pub struct CatalogGroup {
     pub id: &'static str,
     pub label: &'static str,
@@ -119,7 +132,7 @@ pub struct CatalogGroup {
     pub items: Vec<CatalogItem>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[derive(Clone, Copy, Debug, Default, ToJson)]
 pub struct CatalogItem {
     pub id: &'static str,
     pub label: &'static str,
@@ -144,7 +157,7 @@ impl CatalogItem {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, ToJson)]
 pub struct TreeNode {
     pub id: u32,
     pub parent: Option<u32>,
@@ -157,21 +170,21 @@ pub struct TreeNode {
     pub color: String,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, ToJson)]
 pub struct Tab {
     pub id: &'static str,
     pub label: &'static str,
     pub icon: &'static str,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, ToJson)]
 pub struct Panel {
     pub title: String,
     pub icon: &'static str,
     pub sections: Vec<Section>,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, ToJson)]
 pub struct Section {
     pub id: &'static str,
     pub label: &'static str,
@@ -180,45 +193,45 @@ pub struct Section {
 }
 
 /// One control. See `docs/studio.md` for the types.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, ToJson)]
 pub struct Field {
     pub path: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub id: Option<u32>,
     pub label: &'static str,
-    #[serde(rename = "type")]
+    #[json(rename = "type")]
     pub kind: &'static str,
     pub value: Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub default: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub min: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub max: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[json(skip_if = Option::is_none)]
     pub step: Option<f32>,
-    #[serde(skip_serializing_if = "str::is_empty")]
+    #[json(skip_if = str::is_empty)]
     pub unit: &'static str,
-    #[serde(skip_serializing_if = "str::is_empty")]
+    #[json(skip_if = str::is_empty)]
     pub icon: &'static str,
-    #[serde(skip_serializing_if = "str::is_empty")]
+    #[json(skip_if = str::is_empty)]
     pub hint: &'static str,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[json(skip_if = Vec::is_empty)]
     pub options: Vec<Choice>,
     /// What a button sends to `run`.
-    #[serde(skip_serializing_if = "Value::is_null")]
+    #[json(skip_if = Value::is_null)]
     pub command: Value,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, ToJson)]
 pub struct Choice {
     pub value: String,
     pub label: String,
-    #[serde(skip_serializing_if = "str::is_empty")]
+    #[json(skip_if = str::is_empty)]
     pub icon: &'static str,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, ToJson)]
 pub struct SpaceStats {
     pub nodes: usize,
     pub bodies: usize,
@@ -234,7 +247,7 @@ pub struct SpaceStats {
 }
 
 /// A body, a soft body or water. Objects of several bodies, such as ropes, have one for each.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, ToJson)]
 pub struct Moving {
     pub id: u32,
     pub name: String,

@@ -13,13 +13,11 @@ mod natural;
 use crate::space::{Choice, Field};
 use exchange::stage::Texture;
 use kinds::{KINDS, Kind, kind, knobs};
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use parse::json::{FromJson, JsonError, Map, ToJson, Value, json};
 
 /// What to bake. Reading one from JSON fills the gaps with the usual values of its kind, and fails
 /// if a number is out of its range.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "Value", into = "Value")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Recipe {
     pub kind: String,
     /// One of the choices of the kind, or nothing.
@@ -57,7 +55,7 @@ pub struct Maps {
 }
 
 /// A kind of texture for the page: how to show it, and the controls of its recipe.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, ToJson)]
 pub struct TextureKind {
     pub id: &'static str,
     pub label: &'static str,
@@ -205,7 +203,8 @@ impl Recipe {
                 let number = value
                     .as_f64()
                     .ok_or_else(|| format!("{path}: {value} is not a number"))?;
-                if !(f64::from(low)..=f64::from(high)).contains(&number) {
+                // The ends are rounded to 32 bits, so a value that is one of them must pass.
+                if !(low..=high).contains(&(number as f32)) {
                     return Err(format!("{path}: {value} is not between {low} and {high}"));
                 }
                 if matches!(key, "seed" | "detail" | "number") && number.fract() != 0.0 {
@@ -336,10 +335,8 @@ impl Recipe {
     }
 }
 
-impl TryFrom<Value> for Recipe {
-    type Error = String;
-
-    fn try_from(json: Value) -> Result<Self, String> {
+impl FromJson for Recipe {
+    fn from_json(json: Value) -> Result<Self, JsonError> {
         let id = json["kind"]
             .as_str()
             .ok_or("a texture needs a kind, such as “wood”")?;
@@ -355,8 +352,9 @@ impl TryFrom<Value> for Recipe {
 }
 
 /// Only the values that the kind uses.
-impl From<Recipe> for Value {
-    fn from(recipe: Recipe) -> Self {
+impl ToJson for Recipe {
+    fn to_json(&self) -> Value {
+        let recipe = self;
         let mut json = Map::new();
         json.insert("kind".into(), recipe.kind.clone().into());
         let Some(kind) = kind(&recipe.kind) else {

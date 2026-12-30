@@ -9,7 +9,7 @@ import { showMenu } from "./menu.js";
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
 const MARK = { cut: "cut", fracture: "fracture", add: "plus", delete: "trash" };
 let track, canvas, head, flags, energy = [];
-let shownFor = "";
+let shownFor = "", paintedAt = 0, palette = {};
 const kept = { "3d": [], "2d": [] };
 /** Number of the last frame. */
 const lastOf = (t) => Math.max(0, t.frames - 1);
@@ -18,7 +18,7 @@ export function buildTimeline() {
   const button = (name, props = {}) => iconButton(COMMANDS[name].icon, COMMANDS[name].label, () => invoke(name), { keys: COMMANDS[name].keys, testid: `time-${name}`, ...props });
   const record = button("record", { class: "record", "aria-pressed": "true" });
   const loop = button("loop", { "aria-pressed": "false" });
-  const play = iconButton("replay", "Replay the recording", () => {
+  const play = iconButton("replay", "Replay", () => {
     const t = state().timeline;
     if (t.mode === "replay" && state().playing) act({ type: "pause" });
     else if (t.mode === "replay" && t.frame > 0 && t.frame < lastOf(t)) act({ type: "play" });
@@ -26,7 +26,7 @@ export function buildTimeline() {
   }, { class: "main", testid: "replay" });
   const speed = h("button", { type: "button", class: "btn quiet num speed", tip: "Speed of the replay", "aria-label": "Speed of the replay", "aria-haspopup": "menu", "aria-expanded": "false", testid: "speed", onclick: () => showMenu(SPEEDS.map((s) => ({ label: `${s}x`, radio: true, checked: s === state().timeline.speed, run: () => act({ type: "timeline", speed: s }) })), speed, { side: "top", label: "Speed" }) });
   const mode = h("span", { class: "mode", testid: "mode" }, h("i"), h("span"));
-  const resume = h("button", { type: "button", class: "btn primary", testid: "resume", onclick: () => invoke("resume") }, icon("play", "s"), "Go on from here");
+  const resume = h("button", { type: "button", class: "btn primary", testid: "resume", onclick: () => invoke("resume") }, icon("play", "s"), "Continue from here");
   const frame = h("output", { class: "num frame", testid: "frame" });
   const total = h("output", { class: "num total", testid: "frames" });
   const time = h("output", { class: "num clock", testid: "clock" });
@@ -68,7 +68,7 @@ export function buildTimeline() {
     setAttr(loop, "aria-pressed", t.loop);
     setText(speed, `${t.speed}x`);
     setIcon(play, replay && s.playing ? "pause" : "replay");
-    setAttr(play, "aria-label", replay && s.playing ? "Pause the replay" : "Replay the recording");
+    setAttr(play, "aria-label", replay && s.playing ? "Pause replay" : "Replay");
     play.disabled = !last;
     resume.hidden = !replay;
     $("time").classList.toggle("replaying", replay);
@@ -119,13 +119,16 @@ function paintTrack() {
   const theme = document.documentElement.dataset.theme;
   const key = `${w}|${hgt}|${t.frames}|${theme}|${state().space}|${energy.length}`;
   if (!w || key === shownFor) return;
-  shownFor = key;
+  // While it records, a few times a second are enough.
+  const now = performance.now();
+  if (state().playing && t.mode === "live" && now - paintedAt < 80) return;
+  [shownFor, paintedAt] = [key, now];
   canvas.width = w * scale;
   canvas.height = hgt * scale;
   const g = canvas.getContext("2d");
   g.scale(scale, scale);
-  const style = getComputedStyle(track);
-  const color = (name) => style.getPropertyValue(name).trim();
+  if (palette.theme !== theme) palette = { theme, style: getComputedStyle(track) };
+  const color = (name) => palette[name] ??= palette.style.getPropertyValue(name).trim();
   const ruler = 15;
   const length = t.duration || 4;
   const every = [0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600].find((s) => (s / length) * w > 62) ?? 1200;

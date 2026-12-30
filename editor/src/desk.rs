@@ -5,8 +5,8 @@ use crate::command::{Command, SelectMode, Tool};
 use crate::space::{Choice, Drawing, Field, Panel, Section, Space, TreeNode};
 use crate::texture;
 use crate::timeline::{Mode, Timeline};
-use crate::viewport::{Context, Pointer, Response, ToolOptions, Viewport};
-use serde_json::{Map, Value, json};
+use crate::viewport::{Context, Pointer, PointerKind, Response, ToolOptions, Viewport};
+use parse::json::{Map, Value, json};
 use std::collections::VecDeque;
 
 const MOST_UNDO: usize = 200;
@@ -36,6 +36,8 @@ pub struct Desk<S: Space> {
     /// What the last step of undo set. The same again belongs to the same step.
     open: Keys,
     rest: f32,
+    /// A button of the mouse is down. However long that takes, a drag is one step of undo.
+    held: bool,
     playing: bool,
     /// Time in seconds that passed but is not simulated yet.
     due: f32,
@@ -43,6 +45,8 @@ pub struct Desk<S: Space> {
     steps: u64,
     step_ms: f32,
     restarts: u64,
+    /// Number of the objects that are shown.
+    objects: u64,
     revision: u64,
     dirty: bool,
 }
@@ -52,6 +56,7 @@ impl<S: Space> Desk<S> {
         let space = S::new();
         let mut desk = Self {
             restarts: space.restarts(),
+            objects: space.objects(),
             space,
             view: Viewport::new(flat),
             options: ToolOptions::default(),
@@ -62,6 +67,7 @@ impl<S: Space> Desk<S> {
             redo: Vec::new(),
             open: Vec::new(),
             rest: 0.0,
+            held: false,
             playing: false,
             due: 0.0,
             time: 0.0,
@@ -295,7 +301,7 @@ impl<S: Space> Desk<S> {
         kind: &str,
         at: Option<[f32; 3]>,
         name: Option<&str>,
-        set: &Map<String, Value>,
+        set: &Map,
     ) -> Result<Vec<u32>, String> {
         const PLACE: &str = "transform.position";
         let ids = self.space.add(kind, at, name)?;
@@ -435,6 +441,19 @@ impl<S: Space> Desk<S> {
 
     // ---- Time
 
+    /// Drops what is not there any more from the selection. True if other objects are shown.
+    fn notice_objects(&mut self) -> bool {
+        let objects = self.space.objects();
+        if self.objects == objects {
+            return false;
+        }
+        self.objects = objects;
+        self.revision += 1;
+        let tree = self.space.tree();
+        self.selection.retain(|id| tree.iter().any(|n| n.id == *id));
+        true
+    }
+
     /// The simulation may have started again. Then the clock and the recording do so too.
     fn notice_restart(&mut self) {
         if self.restarts != self.space.restarts() {
@@ -444,6 +463,7 @@ impl<S: Space> Desk<S> {
             self.due = 0.0;
             self.timeline.clear();
         }
+        self.notice_objects();
     }
 
     fn play(&mut self) {
@@ -462,6 +482,7 @@ impl<S: Space> Desk<S> {
             self.space.show(&shown.pose);
             self.timeline.shown = frame;
             self.timeline.mode = Mode::Replay;
+            self.notice_objects();
         }
     }
 
@@ -481,6 +502,9 @@ impl<S: Space> Desk<S> {
         self.space.step();
         self.steps += 1;
         self.time += self.space.dt();
+        if self.notice_objects() {
+            self.timeline.mark(self.steps, "fracture", "Break".into());
+        }
         self.record();
     }
 
@@ -518,7 +542,7 @@ impl<S: Space> Desk<S> {
     /// Lets `ms` milliseconds pass. True if there is something new to draw.
     pub fn tick(&mut self, ms: f32) -> bool {
         self.rest += ms;
-        if self.rest > PAUSE {
+        if self.rest > PAUSE && !self.held {
             self.open.clear();
         }
         let moved = self.view.tick(ms);
@@ -571,19 +595,27 @@ impl<S: Space> Desk<S> {
 
     // ---- The picture
 
-    fn locked(&self) -> Vec<u32> {
+    /// What is locked, and the scenery.
+    fn fixed(&self) -> [Vec<u32>; 2] {
         let tree = self.space.tree();
-        tree.iter().filter(|n| n.locked).map(|n| n.id).collect()
+        let ids = |which: fn(&&TreeNode) -> bool| tree.iter().filter(which).map(|n| n.id).collect();
+        [ids(|n| n.locked), ids(|n| n.group == "environment")]
     }
 
     pub fn pointer(&mut self, input: Pointer) -> Result<Value, String> {
-        let locked = self.locked();
+        match input.kind {
+            PointerKind::Down => self.held = true,
+            PointerKind::Up | PointerKind::Leave => self.held = false,
+            PointerKind::Move | PointerKind::Double => {}
+        }
+        let [locked, scenery] = self.fixed();
         let context = Context {
             tool: self.tool,
             options: &self.options,
             selection: &self.selection,
             running: self.playing,
             locked: &locked,
+            scenery: &scenery,
         };
         let Response {
             commands,
@@ -621,7 +653,8 @@ impl<S: Space> Desk<S> {
     }
 
     pub fn drawing(&mut self) -> Drawing {
-        let locked = self.locked();
+        let [locked, scenery] = self.fixed();
+        self.view.follow(&self.space);
         let mut drawing = Drawing {
             eye: self.view.eye().position,
             ..Drawing::default()
@@ -633,6 +666,7 @@ impl<S: Space> Desk<S> {
             selection: &self.selection,
             running: self.playing,
             locked: &locked,
+            scenery: &scenery,
         };
         self.view.decorate(&self.space, &context, &mut drawing);
         drawing
@@ -808,6 +842,7 @@ impl<S: Space> Desk<S> {
                 );
                 ("Decal", "decal", vec![picture, size])
             }
+            Tool::Path => ("Path", "path", Vec::new()),
             Tool::Select => ("Select", "select", Vec::new()),
         };
         let section = Section {
@@ -943,6 +978,7 @@ fn label_of(command: &Command) -> &'static str {
         },
         Command::Cut { .. } => "Cut",
         Command::Joint { .. } => "Join",
+        Command::Path { .. } => "Draw path",
         Command::Boolean { .. } => "Boolean",
         Command::Fracture { .. } => "Fracture",
         Command::Unwrap { .. } => "Unwrap",

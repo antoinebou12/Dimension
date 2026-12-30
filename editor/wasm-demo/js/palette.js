@@ -31,11 +31,11 @@ function score(text, query) {
 export function showPalette() {
   if (document.querySelector("dialog.palette")) return;
   const items = all();
-  const input = h("input", { type: "text", role: "combobox", placeholder: "Find a command, an object or a scene", "aria-label": "Find a command", "aria-expanded": "true", "aria-controls": "palette-list", autocomplete: "off", spellcheck: false, testid: "palette-input" });
+  const input = h("input", { type: "text", role: "combobox", placeholder: "Search a command, an object or a scene", "aria-label": "Find a command", "aria-expanded": "true", "aria-controls": "palette-list", autocomplete: "off", spellcheck: false, testid: "palette-input" });
   const list = h("ul", { id: "palette-list", role: "listbox", "aria-label": "Commands" });
   let at = 0;
   let found = [];
-  const window = dialog({ title: "Find a command", className: "palette", testid: "palette" }, h("label", { class: "palette-search" }, icon("search"), input), list);
+  const window = dialog({ title: "Search", className: "palette", testid: "palette" }, h("label", { class: "palette-search" }, icon("search"), input), list);
 
   const mark = (next) => {
     at = Math.min(found.length - 1, Math.max(0, next));

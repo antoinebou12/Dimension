@@ -45,7 +45,7 @@ export function showShortcuts() {
     part("Tools", TOOLS.map((t) => row(t.label, t.name, t.keys))),
     part("Simulation", of("play", "step", "reset")),
     part("Edit", of("undo", "redo", "duplicate", "rename", "delete", "select-all", "select-none")),
-    part("Look around", [row("Turn", "rotate", "Drag"), row("Move the view", "move", "Middle drag"), row("Nearer, farther", "search", "Wheel"), row("Select in a box", "group", "Shift+Drag"), ...of("home", "focus", "front", "right", "top", "perspective", "orthographic")]),
-    part("Window", [...of("palette", "side", "timeline"), row("Between 3D and 2D", "cube", "W")]),
+    part("View", [row("Turn", "rotate", "Right drag"), row("Pan", "move", "Middle drag"), row("Zoom", "search", "Wheel"), row("Box select", "group", "Shift+Drag"), ...of("home", "focus", "front", "right", "top", "perspective", "orthographic")]),
+    part("Window", [...of("palette", "side", "timeline"), row(COMMANDS["swap-space"].label, "cube", "W")]),
     part("Files", of("open", "save", "import", "export", "offline"))));
 }

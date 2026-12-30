@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Paths</title>
+  <meta name="description" content="Draw a line and let something drive along it: smooth curves through points, an even speed, and few points for a line drawn by hand.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Paths</h1>
+  <p class="subtitle">How does a train know its way from a few points? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Along a curve</div>
+    <h2><span class="badge">1</span> A few points and an even speed</h2>
+    <p>Drag the points. The curve between them follows at once. Two carts start together: the <strong>blue</strong> one keeps its speed. The <strong>orange</strong> one spends the same time on each piece of the curve, so it crawls where points are close together and races where they are far apart.</p>
+    <div class="demo" data-demo="paths"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">By hand</div>
+    <h2><span class="badge">2</span> Few points for a drawn line</h2>
+    <p>A mouse sends a new point every few milliseconds, and a hand is never quite steady. Draw a line below. Only the black points stay. The more distance you allow, the fewer points are left, and the smoother is the curve.</p>
+    <div class="demo" data-demo="paths-draw"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> From points to a way</h2>
+    <h3>A smooth curve</h3>
+    <p>Between two neighbors <b>P</b><sub>1</sub> and <b>P</b><sub>2</sub>, the curve is a <dfn>Hermite curve</dfn>: it starts and ends in given places with given directions. The directions come from the points before and after, so two pieces meet with the same direction. This is a <dfn>Catmull-Rom curve</dfn>. The time from point to point is the square root of their distance. With equal times, the curve can make small loops where points are close together, and with this choice it never does.</p>
+    <p>The loose curve is a <a href="../b-spline/">B-spline</a>. It uses the same four points, but only leans towards them.</p>
+
+    <h3>An even speed</h3>
+    <p>There is no formula for the length of such a curve. So the curve is cut into 24 short lines per piece, and a table keeps the way from the start to each corner. To find the place after 3 meters, the program looks up the last corner before 3 meters with a binary search and goes on from there on a straight line. The same table tells which way leads to the point of the path that is nearest to the mouse.</p>
+
+    <h3>Fewer points</h3>
+    <p>The method of Douglas and Peucker draws a straight line from the first to the last point and looks for the point that is farthest from it. If this one is near enough, all points between can go. If not, it has to stay, and the same question is asked again for both halves.</p>
+    <p>In <a href="../../editor/">Dimension Studio</a>, the tool <strong>Path</strong> draws such curves on the floor and on objects. Bodies, lamps and the camera can follow them, and a body on a path pushes everything that is in its way.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::path</code> with <code>Route</code> and <code>thin</code>. The curves themselves are <code>hermite_curve</code> and <code>bspline_curve</code> in <code>mathlib::math::curve</code>.</p>
+    <ul class="sources">
+      <li>C. Yuksel, S. Schaefer and J. Keyser, <a href="https://doi.org/10.1016/j.cad.2010.08.008">Parameterization and applications of Catmull-Rom curves</a>, 2011, about the square root</li>
+      <li>D. Douglas and T. Peucker, <a href="https://doi.org/10.3138/FM57-6770-U75U-7727">Algorithms for the reduction of the number of points required to represent a digitized line or its caricature</a>, 1973</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
