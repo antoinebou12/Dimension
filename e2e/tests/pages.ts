@@ -25,6 +25,8 @@ export async function openDemo(page: Page, path: string, name = path, hash = '')
   const demo = page.locator(`[data-demo="${name}"]`);
   await demo.scrollIntoViewIfNeeded();
   await expect(demo).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+  // A demo above that grew while it loaded can have pushed this one out of view, where it does not draw.
+  await demo.scrollIntoViewIfNeeded();
   await drawn(page);
   const read = (value: string) => demo.locator(`[data-value="${value}"]`);
   return { demo, read };
