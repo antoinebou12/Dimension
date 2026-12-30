@@ -1,116 +1,111 @@
-//! Parallel execution backend using par-iter with chili. Enabled with the `parallel` feature (not available on wasm32).
+//! Parallel execution backend: long rows are cut into blocks for the [`threads`]. Enabled with the
+//! `parallel` feature (not available on wasm32).
 
-use par_iter::prelude::*;
+use super::{sequential, threads};
+
+/// How many numbers one block has.
+const BLOCK: usize = 4096;
 
 /// Parallel dot product (chunked then reduced).
 #[inline]
 pub fn par_dot_f64(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
-    a.par_iter().zip(b.par_iter()).map(|(x, y)| x * y).sum()
+    threads::sum(a.len(), |r| sequential::dot_f64(&a[r.clone()], &b[r]))
 }
 
 /// Parallel set slice to zero.
 #[inline]
 pub fn par_set_zero_f64(slice: &mut [f64]) {
-    slice.par_iter_mut().for_each(|x| *x = 0.0);
+    threads::for_each(slice.chunks_mut(BLOCK), sequential::set_zero_f64);
 }
 
 /// Parallel scalar multiply: out[i] = s * x[i].
 #[inline]
 pub fn par_scalar_mul_f64(s: f64, x: &[f64], out: &mut [f64]) {
     assert_eq!(x.len(), out.len());
-    out.par_iter_mut()
-        .zip(x.par_iter())
-        .for_each(|(o, &v)| *o = s * v);
+    let blocks = out.chunks_mut(BLOCK).zip(x.chunks(BLOCK));
+    threads::for_each(blocks, |(out, x)| sequential::scalar_mul_f64(s, x, out));
 }
 
 /// Parallel element-wise add: out[i] = a[i] + b[i].
 #[inline]
 pub fn par_add_f64(a: &[f64], b: &[f64], out: &mut [f64]) {
-    assert_eq!(a.len(), b.len());
-    assert_eq!(a.len(), out.len());
-    out.par_iter_mut()
-        .zip(a.par_iter())
-        .zip(b.par_iter())
-        .for_each(|((o, &x), &y)| *o = x + y);
+    each_block(a, b, out, sequential::add_f64);
 }
 
 /// Parallel element-wise subtract: out[i] = a[i] - b[i].
 #[inline]
 pub fn par_sub_f64(a: &[f64], b: &[f64], out: &mut [f64]) {
-    assert_eq!(a.len(), b.len());
-    assert_eq!(a.len(), out.len());
-    out.par_iter_mut()
-        .zip(a.par_iter())
-        .zip(b.par_iter())
-        .for_each(|((o, &x), &y)| *o = x - y);
+    each_block(a, b, out, sequential::sub_f64);
 }
 
 /// Parallel sum of squared differences: sum_i (a[i] - b[i])^2.
 #[inline]
 pub fn par_squared_diff_sum_f64(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
-    a.par_iter()
-        .zip(b.par_iter())
-        .map(|(&x, &y)| {
-            let d = x - y;
-            d * d
-        })
-        .sum()
+    threads::sum(a.len(), |r| {
+        sequential::squared_diff_sum_f64(&a[r.clone()], &b[r])
+    })
 }
 
 /// Parallel dot product for f32 slices.
 #[inline]
 pub fn par_dot_f32(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len());
-    a.par_iter().zip(b.par_iter()).map(|(x, y)| x * y).sum()
+    threads::sum(a.len(), |r| sequential::dot_f32(&a[r.clone()], &b[r]))
 }
 
 /// Parallel sum of squared differences for f32: sum_i (a[i] - b[i])^2.
 #[inline]
 pub fn par_squared_diff_sum_f32(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len());
-    a.par_iter()
-        .zip(b.par_iter())
-        .map(|(&x, &y)| {
-            let d = x - y;
-            d * d
-        })
-        .sum()
+    threads::sum(a.len(), |r| {
+        sequential::squared_diff_sum_f32(&a[r.clone()], &b[r])
+    })
 }
 
 /// Parallel scalar multiply for f32: out[i] = s * x[i].
 #[inline]
 pub fn par_scalar_mul_f32(s: f32, x: &[f32], out: &mut [f32]) {
     assert_eq!(x.len(), out.len());
-    out.par_iter_mut()
-        .zip(x.par_iter())
-        .for_each(|(o, &v)| *o = s * v);
+    let blocks = out.chunks_mut(BLOCK).zip(x.chunks(BLOCK));
+    threads::for_each(blocks, |(out, x)| sequential::scalar_mul_f32(s, x, out));
 }
 
 /// Parallel element-wise add for f32: out[i] = a[i] + b[i].
 #[inline]
 pub fn par_add_f32(a: &[f32], b: &[f32], out: &mut [f32]) {
-    assert_eq!(a.len(), b.len());
-    assert_eq!(a.len(), out.len());
-    out.par_iter_mut()
-        .zip(a.par_iter())
-        .zip(b.par_iter())
-        .for_each(|((o, &x), &y)| *o = x + y);
+    each_block(a, b, out, sequential::add_f32);
 }
 
 /// Parallel matrix-vector product for column-major f32: y = A * x. Parallelizes over rows.
 #[inline]
 pub fn par_matvec_col_major_f32(m: usize, n: usize, a: &[f32], x: &[f32], y: &mut [f32]) {
+    const ROWS: usize = 256;
     assert_eq!(a.len(), m * n);
     assert_eq!(x.len(), n);
     assert_eq!(y.len(), m);
-    y.par_iter_mut().enumerate().for_each(|(i, yi)| {
-        let mut sum = 0.0f32;
-        for j in 0..n {
-            sum += a[j * m + i] * x[j];
+    threads::for_each(y.chunks_mut(ROWS).enumerate(), |(part, y)| {
+        y.fill(0.0);
+        for (column, x) in a.chunks(m).zip(x) {
+            for (y, a) in y.iter_mut().zip(&column[part * ROWS..]) {
+                *y += a * x;
+            }
         }
-        *yi = sum;
+    });
+}
+
+fn each_block<T: Sync + Send>(
+    a: &[T],
+    b: &[T],
+    out: &mut [T],
+    work: impl Fn(&[T], &[T], &mut [T]) + Sync,
+) {
+    assert_eq!(a.len(), b.len());
+    assert_eq!(a.len(), out.len());
+    let blocks = a.chunks(BLOCK).zip(b.chunks(BLOCK));
+    threads::for_each(out.chunks_mut(BLOCK).zip(blocks), |(out, (a, b))| {
+        work(a, b, out);
     });
 }
 

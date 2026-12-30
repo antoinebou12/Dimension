@@ -3,10 +3,10 @@
 //! Dampened Gauss-Newton: (J'J + λI) δ = -J'r with adaptive λ.
 
 use crate::chol::{CholError, chol};
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::structure::Storage;
 use crate::vector::Vector;
-use tracing::debug;
 
 fn vec_to_vector(v: &[f64]) -> Vector<f64> {
     let mut out = Vector::with_capacity(v.len());
@@ -55,6 +55,29 @@ pub struct LevenbergMarquardtResult {
     pub iterations: usize,
 }
 
+/// One try of Levenberg-Marquardt.
+#[derive(Clone, Debug)]
+pub struct LevenbergMarquardtTry {
+    /// Where it starts.
+    pub x: Vec<f64>,
+    /// Residual norm squared there.
+    pub residual_norm_sq: f64,
+    /// The damping λ of this step.
+    pub lambda: f64,
+    /// The step δ.
+    pub step: Vec<f64>,
+    /// Residual norm squared at x + δ. The step is taken if this is smaller.
+    pub trial_norm_sq: f64,
+}
+
+impl LevenbergMarquardtTry {
+    /// Whether the step was taken.
+    #[must_use]
+    pub fn accepted(&self) -> bool {
+        self.trial_norm_sq < self.residual_norm_sq
+    }
+}
+
 /// Levenberg-Marquardt for nonlinear least squares: minimize (1/2)||r(x)||².
 ///
 /// Step: (J'J + λI) δ = -J'r. λ is increased when step increases cost, decreased when it decreases cost.
@@ -72,6 +95,42 @@ pub fn levenberg_marquardt<R, J>(
 where
     R: Fn(&[f64]) -> Vec<f64>,
     J: Fn(&[f64]) -> Matrix<f64>,
+{
+    run(x0, residual, jacobian, options, |_| {})
+}
+
+/// The same as [`levenberg_marquardt`], with all its tries, for a look at how it works.
+///
+/// # Errors
+///
+/// Returns `CholError` if J'J + λI fails to factor.
+pub fn levenberg_marquardt_steps<R, J>(
+    x0: &[f64],
+    residual: R,
+    jacobian: J,
+    options: &LevenbergMarquardtOptions,
+) -> Result<(LevenbergMarquardtResult, Vec<LevenbergMarquardtTry>), CholError>
+where
+    R: Fn(&[f64]) -> Vec<f64>,
+    J: Fn(&[f64]) -> Matrix<f64>,
+{
+    let mut tries = Vec::new();
+    let result = run(x0, residual, jacobian, options, |one| tries.push(one()))?;
+    Ok((result, tries))
+}
+
+/// `watch` can ask for each try.
+fn run<R, J, W>(
+    x0: &[f64],
+    residual: R,
+    jacobian: J,
+    options: &LevenbergMarquardtOptions,
+    mut watch: W,
+) -> Result<LevenbergMarquardtResult, CholError>
+where
+    R: Fn(&[f64]) -> Vec<f64>,
+    J: Fn(&[f64]) -> Matrix<f64>,
+    W: FnMut(&dyn Fn() -> LevenbergMarquardtTry),
 {
     let n = x0.len();
     let mut x = x0.to_vec();
@@ -132,6 +191,14 @@ where
         let x_trial: Vec<f64> = x.iter().zip(d.iter()).map(|(a, b)| a + b).collect();
         let r_trial = residual(&x_trial);
         let cost_trial = 0.5 * r_trial.iter().map(|v| v * v).sum::<f64>();
+
+        watch(&|| LevenbergMarquardtTry {
+            x: x.clone(),
+            residual_norm_sq: 2.0 * cost_val,
+            lambda,
+            step: d.clone(),
+            trial_norm_sq: 2.0 * cost_trial,
+        });
 
         if cost_trial < cost_val {
             x = x_trial;

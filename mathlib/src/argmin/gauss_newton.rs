@@ -4,10 +4,10 @@
 //! Set `RUST_LOG=mathlib=debug` to see iteration logs.
 
 use crate::chol::{CholError, chol};
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::structure::Storage;
 use crate::vector::Vector;
-use tracing::debug;
 
 use super::linesearch::{self, LineSearchOptions};
 

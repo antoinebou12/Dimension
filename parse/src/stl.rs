@@ -38,8 +38,7 @@ pub fn parse(data: &[u8]) -> Result<Mesh, ParseError> {
 fn parse_ascii(data: &[u8]) -> Result<Mesh, ParseError> {
     let s = std::str::from_utf8(data).map_err(|e| ParseError::Io(e.to_string()))?;
     let mut vertices = Vec::new();
-    let mut lines = s.lines();
-    while let Some(line) = lines.next() {
+    for line in s.lines() {
         let line = line.trim();
         if line.starts_with("vertex ") {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -81,10 +80,10 @@ fn parse_binary(data: &[u8]) -> Result<Mesh, ParseError> {
     normal.set(2, 0.0);
     for _ in 0..count {
         let mut buf = [0f32; 12];
-        for i in 0..12 {
+        for value in &mut buf {
             let mut b = [0u8; 4];
             std::io::Read::read_exact(&mut r, &mut b).map_err(|e| ParseError::Io(e.to_string()))?;
-            buf[i] = f32::from_le_bytes(b);
+            *value = f32::from_le_bytes(b);
         }
         let _attr: [u8; 2] = [0; 2];
         let mut attr = [0u8; 2];

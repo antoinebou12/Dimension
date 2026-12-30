@@ -4,6 +4,7 @@ pub mod cg;
 pub mod curve;
 pub mod dual_quaternion;
 pub mod easing;
+pub mod frustum;
 /// 3D types and helpers: Point3, Vector3f/4f, Matrix3f/4f, homogeneous, inverse, rotation, and raw array API.
 pub mod math3d;
 

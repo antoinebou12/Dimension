@@ -68,3 +68,48 @@ fn lbfgsb_rosenbrock_reduces_cost() {
     assert!(result.cost < 0.1);
     assert!(result.iterations > 0);
 }
+
+/// Stretched and turned bowls, whose lowest place is often outside of the box. At the end, no variable
+/// may be free to go down: the slope is 0, or a side of the box is in the way.
+#[test]
+fn lbfgsb_ends_at_the_best_place_of_a_box() {
+    let mut seed = 5_u64;
+    let mut random = |low: f64, high: f64| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        low + (high - low) * (seed >> 40) as f64 / (1 << 24) as f64
+    };
+    for stretch in [1.0, 5.0, 20.0, 100.0] {
+        for case in 0..250 {
+            // f = |x − bottom|² + stretch · (v·(x − bottom))² with a random direction v
+            let bottom: [f64; 4] = std::array::from_fn(|_| random(-3.0, 3.0));
+            let start: [f64; 4] = std::array::from_fn(|_| random(-1.0, 1.0));
+            let v: [f64; 4] = std::array::from_fn(|_| random(-1.0, 1.0));
+            let along = |x: &[f64]| -> f64 { (0..4).map(|i| v[i] * (x[i] - bottom[i])).sum() };
+            let cost = |x: &[f64]| {
+                let round: f64 = (0..4).map(|i| (x[i] - bottom[i]).powi(2)).sum();
+                round + stretch * along(x).powi(2)
+            };
+            let slope = |x: &[f64], g: &mut [f64]| {
+                for i in 0..4 {
+                    g[i] = 2.0 * (x[i] - bottom[i]) + 2.0 * stretch * v[i] * along(x);
+                }
+            };
+            let options = LbfgsbOptions {
+                max_iters: 500,
+                tol: 1e-6,
+                ..Default::default()
+            };
+            let end = lbfgsb(&start, &[-1.0; 4], &[1.0; 4], cost, slope, &options);
+            let mut g = [0.0; 4];
+            slope(&end.x, &mut g);
+            for (x, g) in end.x.iter().zip(g) {
+                let stopped = (*x == -1.0 && g > 0.0) || (*x == 1.0 && g < 0.0);
+                assert!(
+                    stopped || g.abs() < 1e-4,
+                    "stretch {stretch}, case {case}: slope {g} at {x} after {} steps",
+                    end.iterations
+                );
+            }
+        }
+    }
+}

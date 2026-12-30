@@ -1,7 +1,7 @@
-//! Zero-dependency game-tree search: 5x5 Gardner Mini-Chess (alpha-beta pruning) and Sudoku (MRV).
+//! Chess on a small board of 5 x 5 squares, played by looking ahead with alpha-beta pruning.
+//! [`game_tree`](super::game_tree) shows the same search step by step.
 
-/// Signed piece code on the 5x5 Mini-Chess board (`> 0` = White, `< 0` = Black).
-/// `1` Pawn, `2` Knight, `3` Bishop, `4` Rook, `5` Queen, `6` King.
+/// A move of a piece from one square to another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChessMove {
     /// Source square index (`row * 5 + col`).
@@ -19,14 +19,15 @@ pub struct SearchResult {
     pub score: i32,
     /// Nodes visited with alpha-beta pruning.
     pub nodes_ab: usize,
-    /// Nodes visited without pruning (for comparison when depth <= 3).
+    /// Nodes visited without pruning, for comparison.
     pub nodes_raw: usize,
 }
 
 /// 5x5 Gardner Mini-Chess position and minimax alpha-beta search.
 #[derive(Debug, Clone)]
 pub struct MiniChess {
-    /// Row-major 5x5 board (`row 0` = Black back rank, `row 4` = White back rank).
+    /// Row-major 5x5 board (`row 0` = Black back rank, `row 4` = White back rank). `1` is a pawn,
+    /// `2` a knight, `3` a bishop, `4` a rook, `5` a queen and `6` a king. Black is negative.
     pub board: [i8; 25],
     /// True if White is to move.
     pub white_to_move: bool,
@@ -45,23 +46,26 @@ fn piece_value(code: i8) -> i32 {
 }
 
 impl MiniChess {
-    /// Loads a named preset (`"start"`, `"fork-tactic"`, or `"mate-in-2"`).
+    /// A position by its name: `"fork"`, `"mate"`, or the start of a game for any other name.
+    ///
+    /// In `"fork"`, a knight can take a pawn at once, or attack the king and a rook at the same time.
+    /// In `"mate"`, a queen can take a rook, or win the game.
     #[must_use]
     pub fn preset(name: &str) -> Self {
         let board = match name {
-            "fork-tactic" => [
+            "fork" => [
                 -4, 0, -6, 0, 0, //
-                -1, 0, -1, 0, -1, //
-                0, 0, 2, 0, 0, //
-                1, 0, 0, 0, 1, //
-                0, 0, 6, 4, 0,
-            ],
-            "mate-in-2" => [
-                0, 0, -6, 0, 0, //
-                0, 0, 0, -1, 0, //
-                0, 5, 0, 0, 0, //
-                0, 0, 4, 0, 0, //
+                0, 0, 0, -1, -1, //
+                0, 0, 0, 0, 0, //
+                1, 0, 0, 2, 1, //
                 0, 0, 6, 0, 0,
+            ],
+            "mate" => [
+                -6, 0, 0, 0, 0, //
+                0, 0, 0, 0, 5, //
+                0, 6, 0, 0, 0, //
+                0, 0, 0, 0, 0, //
+                0, 0, 0, 0, -4,
             ],
             _ => [
                 -4, -2, -3, -5, -6, //
@@ -235,239 +239,69 @@ impl MiniChess {
         score
     }
 
-    fn has_king(&self, white: bool) -> bool {
-        let target = if white { 6 } else { -6 };
-        self.board.contains(&target)
+    /// Score of a game that is over because a king is gone. With more moves `left`, the win came
+    /// earlier and counts more.
+    fn over(&self, left: u8) -> Option<i32> {
+        let win = 20_000 + i32::from(left);
+        if !self.board.contains(&6) {
+            Some(-win)
+        } else if !self.board.contains(&-6) {
+            Some(win)
+        } else {
+            None
+        }
     }
 
-    fn negamax_ab(&self, depth: u8, mut alpha: i32, beta: i32, nodes: &mut usize) -> i32 {
+    /// Score for the side to move. Without `skip`, it looks at every line of moves.
+    fn look(&self, left: u8, (mut alpha, beta): (i32, i32), skip: bool, nodes: &mut usize) -> i32 {
         *nodes += 1;
-        if !self.has_king(true) {
-            return if self.white_to_move {
-                -20_000 - i32::from(depth)
-            } else {
-                20_000 + i32::from(depth)
-            };
+        let side = if self.white_to_move { 1 } else { -1 };
+        if let Some(score) = self.over(left) {
+            return side * score;
         }
-        if !self.has_king(false) {
-            return if self.white_to_move {
-                20_000 + i32::from(depth)
-            } else {
-                -20_000 - i32::from(depth)
-            };
+        if left == 0 {
+            return side * self.evaluate();
         }
-        if depth == 0 {
-            let s = self.evaluate();
-            return if self.white_to_move { s } else { -s };
-        }
-        let mut best = i32::MIN + 1;
-        for mv in self.legal_moves() {
-            let val = -self.apply(mv).negamax_ab(depth - 1, -beta, -alpha, nodes);
-            if val > best {
-                best = val;
-            }
-            if val > alpha {
-                alpha = val;
-            }
-            if alpha >= beta {
+        let mut best = -i32::MAX;
+        for step in self.legal_moves() {
+            let score = -self
+                .apply(step)
+                .look(left - 1, (-beta, -alpha), skip, nodes);
+            best = best.max(score);
+            alpha = alpha.max(score);
+            if skip && alpha >= beta {
                 break;
             }
         }
         best
     }
 
-    fn negamax_raw(&self, depth: u8, nodes: &mut usize) -> i32 {
-        *nodes += 1;
-        if !self.has_king(true) {
-            return if self.white_to_move {
-                -20_000 - i32::from(depth)
-            } else {
-                20_000 + i32::from(depth)
-            };
-        }
-        if !self.has_king(false) {
-            return if self.white_to_move {
-                20_000 + i32::from(depth)
-            } else {
-                -20_000 - i32::from(depth)
-            };
-        }
-        if depth == 0 {
-            let s = self.evaluate();
-            return if self.white_to_move { s } else { -s };
-        }
-        let mut best = i32::MIN + 1;
-        for mv in self.legal_moves() {
-            let val = -self.apply(mv).negamax_raw(depth - 1, nodes);
-            if val > best {
-                best = val;
-            }
-        }
-        best
-    }
-
-    /// Searches to `depth` (`1..=4`, default `3`) and compares alpha-beta vs unpruned node count.
+    /// Looks `depth` moves ahead (`1..=4`), and counts the positions with and without skipping.
+    ///
+    /// If the game is over, there is no best move.
     #[must_use]
     pub fn search(&self, depth: u8) -> SearchResult {
-        let d = depth.clamp(1, 4);
-        let mut nodes_ab = 0usize;
-        let mut best_move = None;
-        let mut best_val = i32::MIN + 1;
-        let mut alpha = i32::MIN + 1;
-        let beta = i32::MAX - 1;
-
-        for mv in self.legal_moves() {
-            let val = -self
-                .apply(mv)
-                .negamax_ab(d - 1, -beta, -alpha, &mut nodes_ab);
-            if val > best_val {
-                best_val = val;
-                best_move = Some(mv);
-            }
-            if val > alpha {
-                alpha = val;
-            }
-        }
-
-        let mut nodes_raw = 0usize;
-        if d <= 3 {
-            let _ = self.negamax_raw(d, &mut nodes_raw);
-        }
-
-        let score = if self.white_to_move {
-            best_val
-        } else {
-            -best_val
+        let depth = depth.clamp(1, 4);
+        let mut found = SearchResult {
+            best_move: None,
+            score: 0,
+            nodes_ab: 0,
+            nodes_raw: 0,
         };
-        SearchResult {
-            best_move,
-            score,
-            nodes_ab,
-            nodes_raw,
+        if let Some(score) = self.over(depth) {
+            return SearchResult { score, ..found };
         }
-    }
-}
-
-/// Solution report returned by [`solve_sudoku`].
-#[derive(Debug, Clone)]
-pub struct SudokuResult {
-    /// Solved 9x9 board (`1..=9`), or original if unsolvable.
-    pub board: [u8; 81],
-    /// True if a valid solution was found.
-    pub solved: bool,
-    /// Search nodes explored.
-    pub nodes: usize,
-    /// Backtrack steps taken.
-    pub backtracks: usize,
-}
-
-/// Returns one of three classic Sudoku presets (`"easy"`, `"medium"`, `"hard"`).
-#[must_use]
-pub fn sudoku_preset(name: &str) -> [u8; 81] {
-    match name {
-        "hard" => [
-            8, 0, 0, 0, 0, 0, 0, 0, 0, //
-            0, 0, 3, 6, 0, 0, 0, 0, 0, //
-            0, 7, 0, 0, 9, 0, 2, 0, 0, //
-            0, 5, 0, 0, 0, 7, 0, 0, 0, //
-            0, 0, 0, 0, 4, 5, 7, 0, 0, //
-            0, 0, 0, 1, 0, 0, 0, 3, 0, //
-            0, 0, 1, 0, 0, 0, 0, 6, 8, //
-            0, 0, 8, 5, 0, 0, 0, 1, 0, //
-            0, 9, 0, 0, 0, 0, 4, 0, 0,
-        ],
-        "medium" => [
-            0, 0, 0, 2, 6, 0, 7, 0, 1, //
-            6, 8, 0, 0, 7, 0, 0, 9, 0, //
-            1, 9, 0, 0, 0, 4, 5, 0, 0, //
-            8, 2, 0, 1, 0, 0, 0, 4, 0, //
-            0, 0, 4, 6, 0, 2, 9, 0, 0, //
-            0, 5, 0, 0, 0, 3, 0, 2, 8, //
-            0, 0, 9, 3, 0, 0, 0, 7, 4, //
-            0, 4, 0, 0, 5, 0, 0, 3, 6, //
-            7, 0, 3, 0, 1, 8, 0, 0, 0,
-        ],
-        _ => [
-            5, 3, 0, 0, 7, 0, 0, 0, 0, //
-            6, 0, 0, 1, 9, 5, 0, 0, 0, //
-            0, 9, 8, 0, 0, 0, 0, 6, 0, //
-            8, 0, 0, 0, 6, 0, 0, 0, 3, //
-            4, 0, 0, 8, 0, 3, 0, 0, 1, //
-            7, 0, 0, 0, 2, 0, 0, 0, 6, //
-            0, 6, 0, 0, 0, 0, 2, 8, 0, //
-            0, 0, 0, 4, 1, 9, 0, 0, 5, //
-            0, 0, 0, 0, 8, 0, 0, 7, 9,
-        ],
-    }
-}
-
-fn candidate_mask(board: &[u8; 81], idx: usize) -> u16 {
-    let r = idx / 9;
-    let c = idx % 9;
-    let br = (r / 3) * 3;
-    let bc = (c / 3) * 3;
-    let mut used = 0_u16;
-    for k in 0..9 {
-        used |= 1 << board[r * 9 + k];
-        used |= 1 << board[k * 9 + c];
-        used |= 1 << board[(br + k / 3) * 9 + (bc + k % 3)];
-    }
-    (!used) & 0x03FE // bits 1..=9
-}
-
-fn sudoku_dfs(board: &mut [u8; 81], nodes: &mut usize, backtracks: &mut usize) -> bool {
-    *nodes += 1;
-    // Choose empty cell with Minimum Remaining Values (MRV).
-    let mut best_idx = None;
-    let mut best_mask = 0_u16;
-    let mut best_count = 10_u32;
-
-    for idx in 0..81 {
-        if board[idx] != 0 {
-            continue;
-        }
-        let mask = candidate_mask(board, idx);
-        let cnt = mask.count_ones();
-        if cnt == 0 {
-            return false;
-        }
-        if cnt < best_count {
-            best_count = cnt;
-            best_mask = mask;
-            best_idx = Some(idx);
-            if cnt == 1 {
-                break;
+        let whole = (-i32::MAX, i32::MAX);
+        let mut best = whole.0;
+        for step in self.legal_moves() {
+            let next = self.apply(step);
+            let score = -next.look(depth - 1, (-whole.1, -best), true, &mut found.nodes_ab);
+            if score > best {
+                (best, found.best_move) = (score, Some(step));
             }
+            next.look(depth - 1, whole, false, &mut found.nodes_raw);
         }
-    }
-
-    let Some(idx) = best_idx else {
-        return true;
-    };
-    for digit in 1..=9_u8 {
-        if (best_mask & (1 << digit)) != 0 {
-            board[idx] = digit;
-            if sudoku_dfs(board, nodes, backtracks) {
-                return true;
-            }
-            board[idx] = 0;
-            *backtracks += 1;
-        }
-    }
-    false
-}
-
-/// Solves a 9x9 Sudoku puzzle using MRV constraint propagation + backtracking.
-#[must_use]
-pub fn solve_sudoku(grid: &[u8; 81]) -> SudokuResult {
-    let mut board = *grid;
-    let mut nodes = 0usize;
-    let mut backtracks = 0usize;
-    let solved = sudoku_dfs(&mut board, &mut nodes, &mut backtracks);
-    SudokuResult {
-        board,
-        solved,
-        nodes,
-        backtracks,
+        found.score = if self.white_to_move { best } else { -best };
+        found
     }
 }

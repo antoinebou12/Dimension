@@ -76,9 +76,9 @@ Render crate: `just build-render`, `just run-render`, `just build-render-wasm`, 
 ## Features (summary)
 
 - `default` — no optional deps.
-- `parallel` — par-iter with chili backend (not on `wasm32`). Uses heartbeat scheduling for better performance with many short-lived tasks.
-- `simd` — SIMD via `wide` (works on wasm); used by distance, operators, PSO.
+- `parallel` — work on all cores with the own `mathlib::cpu::threads` (not on `wasm32`).
+- `simd` — SIMD via the own `mathlib::cpu::x4` (works on wasm); used by distance, operators, PSO.
 - `wasm` — WebAssembly build; exposes `mathlib::wasm`.
-- `genetic` — CMA-ES (adds `rand`, `rand_distr`).
+- `genetic` — CMA-ES.
 
 **geometry** crate: `just build-geometry`, `just test-geometry`, `just run-geometry-demo`. See [docs/geometry.md](docs/geometry.md) and [AGENTS.md](AGENTS.md) for the full feature table and error types.

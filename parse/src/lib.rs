@@ -69,6 +69,16 @@ pub mod mesh {
                 tangent: None,
             }
         }
+
+        #[cfg(any(feature = "gltf", feature = "ply"))]
+        pub(crate) fn from_arrays(position: [f32; 3], normal: [f32; 3], uv: [f32; 2]) -> Self {
+            let [x, y, z] = position;
+            let mut direction = Vector3f::with_capacity(3);
+            for (i, value) in normal.into_iter().enumerate() {
+                direction.set(i, value);
+            }
+            Self::new(Point3::new(x, y, z), direction, (uv[0], uv[1]))
+        }
     }
 }
 
@@ -128,6 +138,17 @@ impl Default for Material {
         }
     }
 }
+
+#[cfg(any(
+    feature = "image",
+    feature = "archive",
+    feature = "gltf",
+    feature = "ply"
+))]
+pub(crate) mod bytes;
+
+#[cfg(any(feature = "image", feature = "archive"))]
+pub(crate) mod inflate;
 
 #[cfg(feature = "json")]
 pub mod json;

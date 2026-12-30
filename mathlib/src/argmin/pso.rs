@@ -5,8 +5,8 @@
 //! deterministic RNG (no optional deps). Cost evaluation and slice math dispatch
 //! to SIMD/parallel backends when features are enabled.
 
+use crate::events::info;
 use std::f64::consts::LN_2;
-use tracing::info;
 
 /// Result of a PSO run.
 #[derive(Clone, Debug)]
@@ -40,16 +40,73 @@ impl Default for PsoOptions {
     }
 }
 
-/// Single particle: position, velocity, cost, and personal best.
-struct Particle {
-    position: Vec<f64>,
-    velocity: Vec<f64>,
-    cost: f64,
-    best_position: Vec<f64>,
-    best_cost: f64,
+/// One particle of a [`Swarm`].
+#[derive(Clone, Debug)]
+pub struct Particle {
+    /// Its number, which stays the same while the swarm sorts itself.
+    pub id: usize,
+    /// Where it is.
+    pub position: Vec<f64>,
+    /// How it moved in the last step.
+    pub velocity: Vec<f64>,
+    /// Cost at its position.
+    pub cost: f64,
+    /// The best place that it has visited.
+    pub best_position: Vec<f64>,
+    /// Cost at that place.
+    pub best_cost: f64,
+    /// The parts of its velocity: what was left of the one before, the pull of its own best place,
+    /// and the pull of the best place of the swarm.
+    pub parts: [Vec<f64>; 3],
+}
+
+impl Particle {
+    /// A particle that has seen only the place where it starts.
+    #[must_use]
+    pub fn new(id: usize, position: Vec<f64>, velocity: Vec<f64>, cost: f64) -> Self {
+        let none = vec![0.0; position.len()];
+        Self {
+            id,
+            best_position: position.clone(),
+            best_cost: cost,
+            position,
+            velocity,
+            cost,
+            parts: [none.clone(), none.clone(), none],
+        }
+    }
+
+    /// Moves once: v = w·v + c1·r1·(own best − x) + c2·r2·(swarm best − x), then x = x + v inside
+    /// of the bounds. `random` gives r1 for each dimension and then r2, from 0 to 1. The cost stays
+    /// the old one.
+    pub fn fly(
+        &mut self,
+        swarm_best: &[f64],
+        (low, high): (&[f64], &[f64]),
+        options: &PsoOptions,
+        mut random: impl FnMut() -> f64,
+    ) {
+        let [keep, own, swarm] = &mut self.parts;
+        let mut scratch = vec![0.0_f64; keep.len()];
+        let mut pull = |goal: &[f64], weight: f64, out: &mut [f64]| {
+            sub_f64(goal, &self.position, &mut scratch);
+            for v in &mut scratch {
+                *v *= random();
+            }
+            scalar_mul_f64(weight, &scratch, out);
+        };
+        pull(&self.best_position, options.cognitive, own);
+        pull(swarm_best, options.social, swarm);
+        scalar_mul_f64(options.inertia, &self.velocity, keep);
+        add_f64(keep, own, &mut scratch);
+        add_f64(&scratch, swarm, &mut self.velocity);
+        add_f64(&self.position, &self.velocity, &mut scratch);
+        clamp_f64(&scratch, low, high, &mut self.position);
+    }
 }
 
 /// Deterministic RNG (xorshift64) for reproducible PSO without a rand dependency.
+#[derive(Clone, Debug)]
 struct XorShift64 {
     state: u64,
 }
@@ -149,10 +206,126 @@ fn clamp_f64(x: &[f64], low: &[f64], high: &[f64], out: &mut [f64]) {
     }
 }
 
+/// Particles that search together, one step at a time. [`pso`] runs one to the end.
+#[derive(Clone, Debug)]
+pub struct Swarm {
+    /// All particles, the one with the lowest cost first.
+    pub particles: Vec<Particle>,
+    /// The best place that any of them has visited.
+    pub best_position: Vec<f64>,
+    /// Cost at that place.
+    pub best_cost: f64,
+    bounds: (Vec<f64>, Vec<f64>),
+    options: PsoOptions,
+    rng: XorShift64,
+}
+
+impl Swarm {
+    /// Puts `num_particles` particles at random places in the box, with random velocities. `costs`
+    /// gives the cost at each place of a list. Without a `seed`, it follows from the box and the
+    /// number of particles.
+    ///
+    /// # Panics
+    ///
+    /// If both ends of the box do not have the same length, or if there is no particle or dimension.
+    pub fn new(
+        bounds: (Vec<f64>, Vec<f64>),
+        num_particles: usize,
+        costs: impl FnOnce(&[Vec<f64>]) -> Vec<f64>,
+        options: PsoOptions,
+        seed: Option<u64>,
+    ) -> Self {
+        let (low, high) = &bounds;
+        let dim = low.len();
+        assert_eq!(high.len(), dim);
+        assert!(num_particles >= 1);
+        assert!(dim >= 1);
+
+        let mut rng =
+            XorShift64::new(seed.unwrap_or_else(|| seed_from_bounds(low, high, num_particles)));
+        // Velocities from -delta to delta per dimension
+        let delta: Vec<f64> = high.iter().zip(low).map(|(h, l)| h - l).collect();
+        let delta_neg: Vec<f64> = delta.iter().map(|d| -d).collect();
+        let (positions, velocities): (Vec<_>, Vec<_>) = (0..num_particles)
+            .map(|_| {
+                let mut position = vec![0.0_f64; dim];
+                let mut velocity = vec![0.0_f64; dim];
+                rng.uniform_in_bounds(low, high, &mut position);
+                rng.uniform_in_bounds(&delta_neg, &delta, &mut velocity);
+                (position, velocity)
+            })
+            .unzip();
+        let costs = costs(&positions);
+        let mut particles: Vec<Particle> = positions
+            .into_iter()
+            .zip(velocities)
+            .zip(costs)
+            .enumerate()
+            .map(|(id, ((position, velocity), cost))| Particle::new(id, position, velocity, cost))
+            .collect();
+        sort_by_cost(&mut particles);
+        Self {
+            best_position: particles[0].best_position.clone(),
+            best_cost: particles[0].best_cost,
+            particles,
+            bounds,
+            options,
+            rng,
+        }
+    }
+
+    /// Moves every particle once and looks at the costs of their new places.
+    pub fn step(&mut self, costs: impl FnOnce(&[Vec<f64>]) -> Vec<f64>) {
+        let bounds = (self.bounds.0.as_slice(), self.bounds.1.as_slice());
+        for p in &mut self.particles {
+            p.fly(&self.best_position, bounds, &self.options, || {
+                self.rng.uniform01()
+            });
+        }
+        let positions: Vec<Vec<f64>> = self.particles.iter().map(|p| p.position.clone()).collect();
+        for (p, c) in self.particles.iter_mut().zip(costs(&positions)) {
+            p.cost = c;
+            if c < p.best_cost {
+                p.best_position.copy_from_slice(&p.position);
+                p.best_cost = c;
+                if c < self.best_cost {
+                    self.best_cost = c;
+                    self.best_position.copy_from_slice(&p.position);
+                }
+            }
+        }
+        sort_by_cost(&mut self.particles);
+    }
+
+    fn run(mut self, max_iters: u32, costs: impl Fn(&[Vec<f64>]) -> Vec<f64>) -> PsoResult {
+        for _ in 0..max_iters {
+            self.step(&costs);
+        }
+        info!(
+            iterations = max_iters,
+            best_cost = %self.best_cost,
+            "pso completed"
+        );
+        PsoResult {
+            best_position: self.best_position,
+            best_cost: self.best_cost,
+            iterations: max_iters,
+        }
+    }
+}
+
+fn sort_by_cost(particles: &mut [Particle]) {
+    particles.sort_by(|a, b| {
+        a.cost
+            .partial_cmp(&b.cost)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+}
+
 /// Run PSO: minimize `cost` over the box `(lower_bound, upper_bound)` with `num_particles`
 /// particles for at most `max_iters` iterations. Optional `options` for weights; uses
 /// a deterministic internal RNG (seed derived from bounds and `num_particles` for
-/// reproducibility; for fixed seed across runs, use a dedicated entry point if added).
+/// reproducibility; a [`Swarm`] takes any seed).
 ///
 /// Requires `cost` to be `Sync` when the `parallel` feature is enabled (bulk cost evaluation).
 #[must_use]
@@ -166,125 +339,9 @@ pub fn pso<F>(
 where
     F: Fn(&[f64]) -> f64 + Sync,
 {
-    let (low, high) = bounds;
-    let dim = low.len();
-    assert_eq!(high.len(), dim);
-    assert!(num_particles >= 1);
-    assert!(dim >= 1);
-
-    let opts = options.unwrap_or_default();
-    let mut rng = XorShift64::new(seed_from_bounds(&low, &high, num_particles));
-
-    // Delta for initial velocity range: velocity in [-delta, delta] per dimension
-    let mut delta = vec![0.0_f64; dim];
-    for i in 0..dim {
-        delta[i] = high[i] - low[i];
-    }
-    let mut delta_neg = vec![0.0_f64; dim];
-    for i in 0..dim {
-        delta_neg[i] = -delta[i];
-    }
-
-    // Initialize particles: random positions and velocities, then cost
-    let mut particles: Vec<Particle> = (0..num_particles)
-        .map(|_| {
-            let mut position = vec![0.0_f64; dim];
-            let mut velocity = vec![0.0_f64; dim];
-            rng.uniform_in_bounds(&low, &high, &mut position);
-            rng.uniform_in_bounds(&delta_neg, &delta, &mut velocity);
-            let c = cost(&position);
-            Particle {
-                best_position: position.clone(),
-                best_cost: c,
-                position,
-                velocity,
-                cost: c,
-            }
-        })
-        .collect();
-
-    // Sort so first is best (lowest cost)
-    particles.sort_by(|a, b| {
-        a.cost
-            .partial_cmp(&b.cost)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    let mut best_position = particles[0].best_position.clone();
-    let mut best_cost = particles[0].best_cost;
-    let mut iter = 0u32;
-
-    // Scratch buffers for update (avoid per-iteration allocs)
-    let mut diff = vec![0.0_f64; dim];
-    let mut scaled = vec![0.0_f64; dim];
-    let mut new_vel = vec![0.0_f64; dim];
-    let mut new_pos = vec![0.0_f64; dim];
-
-    while iter < max_iters {
-        for p in &mut particles {
-            // v_new = w*v + c1*r1*(pbest - x) + c2*r2*(gbest - x)
-            // Momentum: w * v
-            scalar_mul_f64(opts.inertia, &p.velocity, &mut new_vel);
-
-            // Cognitive: c1 * r1 * (pbest - x), r1 in [0,1] per dimension
-            sub_f64(&p.best_position, &p.position, &mut diff);
-            for i in 0..dim {
-                scaled[i] = diff[i] * rng.uniform01();
-            }
-            scalar_mul_f64(opts.cognitive, &scaled, &mut diff);
-            add_f64(&new_vel, &diff, &mut scaled);
-            new_vel.copy_from_slice(&scaled);
-
-            // Social: c2 * r2 * (gbest - x)
-            sub_f64(&best_position, &p.position, &mut diff);
-            for i in 0..dim {
-                scaled[i] = diff[i] * rng.uniform01();
-            }
-            scalar_mul_f64(opts.social, &scaled, &mut diff);
-            add_f64(&new_vel, &diff, &mut scaled);
-            new_vel.copy_from_slice(&scaled);
-
-            p.velocity.copy_from_slice(&new_vel);
-            add_f64(&p.position, &p.velocity, &mut new_pos);
-            clamp_f64(&new_pos, &low, &high, &mut p.position);
-        }
-
-        // Bulk cost evaluation (parallel when feature enabled)
-        let positions_vec: Vec<Vec<f64>> = particles.iter().map(|p| p.position.clone()).collect();
-        let costs = bulk_cost(&positions_vec, &cost);
-
-        for (p, c) in particles.iter_mut().zip(costs) {
-            p.cost = c;
-            if c < p.best_cost {
-                p.best_position.copy_from_slice(&p.position);
-                p.best_cost = c;
-                if c < best_cost {
-                    best_cost = c;
-                    best_position.copy_from_slice(&p.position);
-                }
-            }
-        }
-
-        // Re-sort so global best is first (for consistency; we already track best_position/best_cost)
-        particles.sort_by(|a, b| {
-            a.cost
-                .partial_cmp(&b.cost)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        iter += 1;
-    }
-
-    info!(
-        iterations = iter,
-        best_cost = %best_cost,
-        "pso completed"
-    );
-
-    PsoResult {
-        best_position,
-        best_cost,
-        iterations: iter,
-    }
+    let costs = |places: &[Vec<f64>]| bulk_cost(places, &cost);
+    let options = options.unwrap_or_default();
+    Swarm::new(bounds, num_particles, costs, options, None).run(max_iters, costs)
 }
 
 /// PSO with a cost function that does not need to be `Sync` (e.g. JS callbacks in wasm).
@@ -300,117 +357,19 @@ pub fn pso_sequential<F>(
 where
     F: Fn(&[f64]) -> f64,
 {
-    let (low, high) = bounds;
-    let dim = low.len();
-    assert_eq!(high.len(), dim);
-    assert!(num_particles >= 1);
-    assert!(dim >= 1);
-
-    let opts = options.unwrap_or_default();
-    let mut rng = XorShift64::new(seed_from_bounds(&low, &high, num_particles));
-
-    let mut delta = vec![0.0_f64; dim];
-    for i in 0..dim {
-        delta[i] = high[i] - low[i];
-    }
-    let mut delta_neg = vec![0.0_f64; dim];
-    for i in 0..dim {
-        delta_neg[i] = -delta[i];
-    }
-
-    let mut particles: Vec<Particle> = (0..num_particles)
-        .map(|_| {
-            let mut position = vec![0.0_f64; dim];
-            let mut velocity = vec![0.0_f64; dim];
-            rng.uniform_in_bounds(&low, &high, &mut position);
-            rng.uniform_in_bounds(&delta_neg, &delta, &mut velocity);
-            let c = cost(&position);
-            Particle {
-                best_position: position.clone(),
-                best_cost: c,
-                position,
-                velocity,
-                cost: c,
-            }
-        })
-        .collect();
-
-    particles.sort_by(|a, b| {
-        a.cost
-            .partial_cmp(&b.cost)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    let mut best_position = particles[0].best_position.clone();
-    let mut best_cost = particles[0].best_cost;
-    let mut iter = 0u32;
-
-    let mut diff = vec![0.0_f64; dim];
-    let mut scaled = vec![0.0_f64; dim];
-    let mut new_vel = vec![0.0_f64; dim];
-    let mut new_pos = vec![0.0_f64; dim];
-
-    while iter < max_iters {
-        for p in &mut particles {
-            scalar_mul_f64(opts.inertia, &p.velocity, &mut new_vel);
-            sub_f64(&p.best_position, &p.position, &mut diff);
-            for i in 0..dim {
-                scaled[i] = diff[i] * rng.uniform01();
-            }
-            scalar_mul_f64(opts.cognitive, &scaled, &mut diff);
-            add_f64(&new_vel, &diff, &mut scaled);
-            new_vel.copy_from_slice(&scaled);
-            sub_f64(&best_position, &p.position, &mut diff);
-            for i in 0..dim {
-                scaled[i] = diff[i] * rng.uniform01();
-            }
-            scalar_mul_f64(opts.social, &scaled, &mut diff);
-            add_f64(&new_vel, &diff, &mut scaled);
-            new_vel.copy_from_slice(&scaled);
-            p.velocity.copy_from_slice(&new_vel);
-            add_f64(&p.position, &p.velocity, &mut new_pos);
-            clamp_f64(&new_pos, &low, &high, &mut p.position);
-        }
-
-        let positions_vec: Vec<Vec<f64>> = particles.iter().map(|p| p.position.clone()).collect();
-        let costs: Vec<f64> = positions_vec.iter().map(|p| cost(p.as_slice())).collect();
-
-        for (p, c) in particles.iter_mut().zip(costs) {
-            p.cost = c;
-            if c < p.best_cost {
-                p.best_position.copy_from_slice(&p.position);
-                p.best_cost = c;
-                if c < best_cost {
-                    best_cost = c;
-                    best_position.copy_from_slice(&p.position);
-                }
-            }
-        }
-
-        particles.sort_by(|a, b| {
-            a.cost
-                .partial_cmp(&b.cost)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        iter += 1;
-    }
-
-    PsoResult {
-        best_position,
-        best_cost,
-        iterations: iter,
-    }
+    let costs = |places: &[Vec<f64>]| places.iter().map(|p| cost(p)).collect();
+    let options = options.unwrap_or_default();
+    Swarm::new(bounds, num_particles, costs, options, None).run(max_iters, costs)
 }
 
-/// Bulk cost evaluation: sequential or parallel (chili when feature "parallel", not on wasm32).
+/// Bulk cost evaluation: sequential or parallel (with the feature "parallel", not on wasm32).
 fn bulk_cost<F>(positions: &[Vec<f64>], cost: &F) -> Vec<f64>
 where
     F: Fn(&[f64]) -> f64 + Sync,
 {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        positions.par_iter().map(|p| cost(p.as_slice())).collect()
+        crate::cpu::threads::map(positions, |p| cost(p.as_slice()))
     }
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
     {

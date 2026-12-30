@@ -9,8 +9,8 @@
 
 use std::collections::VecDeque;
 
+use crate::events::debug;
 use crate::graph::types::Graph;
-use tracing::debug;
 
 /// Returns a 2-coloring if the graph is bipartite, or `None` if it contains an odd cycle.
 /// Colors are 0 and 1. Uses BFS: alternating colors along edges; conflict implies not bipartite.

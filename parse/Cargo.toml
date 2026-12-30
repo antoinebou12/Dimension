@@ -21,38 +21,29 @@ default = []
 json = []
 bjson = []
 toon = []
-xml = ["dep:quick-xml"]
+xml = []
 # 3D formats
 obj = []
 mtl = []
 bvh = []
-gltf = ["dep:gltf"]
-vrm = ["gltf", "gltf/extensions", "serde", "dep:serde_json"]
-ply = ["dep:ply-rs"]
+gltf = ["json"]
+vrm = ["gltf"]
+ply = []
 stl = []
 msh = []
 # Media / archives
-image = ["dep:minipng", "dep:jpeg-decoder"]
-archive = ["dep:zip", "dep:tar"]
+image = ["dep:algorithms"]
+archive = ["dep:algorithms"]
 # Performance
 simd = ["mathlib/simd"]
 parallel = ["mathlib/parallel"]
-# Integration
-wasm = ["dep:wasm-bindgen"]
-serde = ["dep:serde"]
+# Nothing to switch on any more, the names stay for the crates that ask for them
+wasm = []
+serde = []
 
 [dependencies]
 mathlib = { path = "../mathlib", default-features = false }
-quick-xml = { version = "0.41", optional = true }
-gltf = { version = "1", optional = true }
-ply-rs = { version = "0.1", optional = true }
-minipng = { version = "0.1", optional = true }
-jpeg-decoder = { version = "0.3", optional = true }
-zip = { version = "9", optional = true }
-tar = { version = "0.4", optional = true }
-wasm-bindgen = { version = "0.2", optional = true }
-serde = { version = "1", optional = true, features = ["derive"] }
-serde_json = { version = "1", optional = true }
+algorithms = { path = "../algorithms", optional = true }
 
 [dev-dependencies]
 criterion = "0.8"
@@ -120,6 +111,13 @@ required-features = ["image"]
 name = "archive"
 path = "tests/archive.rs"
 required-features = ["archive"]
+
+[[test]]
+name = "damaged"
+path = "tests/damaged.rs"
+required-features = [
+    "archive", "bvh", "image", "json", "mtl", "obj", "ply", "stl", "toon", "vrm", "xml",
+]
 
 [[test]]
 name = "stl"

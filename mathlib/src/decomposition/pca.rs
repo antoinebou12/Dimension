@@ -3,11 +3,11 @@
 //! Data layout: rows = samples, cols = features. Column means are subtracted
 //! before SVD. Principal components are the right singular vectors (columns of V).
 
+use crate::events::{debug, info};
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::{debug, info};
 
 use super::svd::svd_econ;
 

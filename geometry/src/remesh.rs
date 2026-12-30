@@ -2,12 +2,11 @@
 //!
 //! Botsch and Kobbelt, *A Remeshing Approach to Multiresolution Modeling*, 2004.
 
+use crate::scan::MeshTree;
 use crate::vec3::{
-    add, area_normal, closest_on_segment, closest_on_triangle, distance, dot, length, lerp,
-    normalize, scale, sub,
+    add, area_normal, closest_on_segment, distance, dot, length, lerp, normalize, scale, sub,
 };
 use crate::{GeometryError, HalfEdgeMesh, TriMesh};
-use collision::{Aabb, BvhTree};
 
 /// Cosine of the angle from which an edge counts as sharp (45°).
 const SHARP: f32 = 0.707;
@@ -221,7 +220,7 @@ impl Remesher {
                         let normal = normalize(normal);
                         let step = sub(scale(sum, 1.0 / count), p);
                         let flat = sub(step, scale(normal, dot(step, normal)));
-                        self.original.closest(add(p, flat), self.target)
+                        self.original.surface.closest(add(p, flat), self.target)
                     }
                 }
             })
@@ -377,53 +376,20 @@ fn is_sharp(mesh: &HalfEdgeMesh, h: usize) -> bool {
 /// The surface at the start, to put vertices back onto it.
 #[derive(Clone, Debug)]
 struct Original {
-    triangles: Vec<[[f32; 3]; 3]>,
-    tree: BvhTree<u32>,
+    surface: MeshTree,
     creases: Vec<[[f32; 3]; 2]>,
 }
 
 impl Original {
     fn new(mesh: &HalfEdgeMesh) -> Self {
-        let triangles: Vec<_> = (0..mesh.num_faces())
-            .map(|f| mesh.face_positions(f))
-            .collect();
-        let items: Vec<_> = triangles
-            .iter()
-            .enumerate()
-            .map(|(i, t)| (i as u32, crate::mesh::triangle_bounds(t)))
-            .collect();
+        let triangles = (0..mesh.num_faces()).map(|f| mesh.face_positions(f));
         let creases = (0..mesh.num_half_edges())
             .filter(|&h| mesh.half_edges[h].twin.is_none_or(|t| h < t) && is_sharp(mesh, h))
             .map(|h| [mesh.origin(h), mesh.target(h)].map(|v| mesh.vertices[v].position))
             .collect();
         Self {
-            triangles,
-            tree: BvhTree::build(&items),
+            surface: MeshTree::of_triangles(triangles.collect()),
             creases,
-        }
-    }
-
-    /// Closest point of the surface. `guess` is about how far away it is.
-    fn closest(&self, p: [f32; 3], guess: f32) -> [f32; 3] {
-        let mut reach = guess;
-        loop {
-            let query = Aabb::new(p, p).expand(reach);
-            let mut best = (f32::INFINITY, p);
-            self.tree.for_each_overlap(&query, |i| {
-                let q = closest_on_triangle(p, self.triangles[i as usize]);
-                let d = distance(p, q);
-                if d < best.0 {
-                    best = (d, q);
-                }
-            });
-            // A hit outside of the searched ball could hide a closer one.
-            if best.0 <= reach {
-                return best.1;
-            }
-            reach *= 2.0;
-            if !reach.is_finite() {
-                return p;
-            }
         }
     }
 

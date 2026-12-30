@@ -11,10 +11,10 @@
 //! 4. Optimize embedding with cross-entropy loss.
 
 use crate::distance::squared_euclidean_rows;
+use crate::events::{debug, info};
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use std::f64::consts::LN_2;
-use tracing::{debug, info};
 
 /// Options for UMAP.
 #[derive(Clone, Debug)]

@@ -4,7 +4,7 @@
 //! apply when features are enabled. Set `RUST_LOG=mathlib=debug` to see
 //! alpha and backtrack counts.
 
-use tracing::debug;
+use crate::events::debug;
 
 /// Options for line search (Armijo/Wolfe/backtracking).
 #[derive(Clone, Debug)]
@@ -115,6 +115,8 @@ where
 }
 
 /// Wolfe (strong) line search: Armijo + curvature g(x+αd)·d ≥ c2*g·d.
+/// It can only shorten the step: if `alpha_init` is too short for the curvature condition, it does not
+/// go further, and the result is a tiny step.
 /// Requires gradient at trial point; `grad` is called to fill gradient at `x_plus_alpha_d`.
 /// Scratch: `x_plus_alpha_d` (length n), `g_trial` (length n) for gradient at trial.
 #[must_use]

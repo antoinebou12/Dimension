@@ -243,6 +243,11 @@ impl WasmMatrix32 {
         Self { inner }
     }
 
+    /// The matrix inside (for use by wasm submodules).
+    pub(crate) fn inner(&self) -> &Matrix<f32> {
+        &self.inner
+    }
+
     /// Clone inner matrix (for async GPU matmul so we do not hold refs across await).
     /// Used by `gpu::matmul_f32_gpu_async`, `gpu::matvec_f32_gpu_async`, and
     /// `decomposition::WasmPca::transform_f32_gpu_async` when the `gpu` feature is enabled.

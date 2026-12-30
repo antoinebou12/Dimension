@@ -5,8 +5,8 @@
 
 use std::collections::HashMap;
 
+use crate::events::{debug, info};
 use crate::graph::types::{Graph, NodeId};
-use tracing::{debug, info};
 
 /// Union-find (disjoint set) with path compression and rank.
 #[derive(Clone, Debug)]

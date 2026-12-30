@@ -25,6 +25,7 @@ use mathlib::cg::{
 };
 use mathlib::math3d::matrix4f_inverse;
 use mathlib::math3d::{transform_vector, vector3_cross, Matrix4f, Vector3f};
+use mathlib::monte_carlo::XorShift64;
 use mathlib::Quat4f;
 use render::demo::SHAPE_COLORS;
 use render::scene::{CurvePoint, EntityId, Primitive, Primitive3D, Transform, World};
@@ -1485,10 +1486,11 @@ pub fn randomize_ik_target_for_chain(chain: &mut ChainState) {
     let reach = path_length_to(&chain.armature, chain.end_effector_idx) * RANDOM_TARGET_REACH_FRAC;
     let radius = reach.max(RANDOM_TARGET_MIN_RADIUS);
     // Uniform sampling in sphere: r = radius * cbrt(u), then spherical coords for direction.
-    let u: f32 = rand::random();
+    let mut random = XorShift64::unseeded();
+    let u = random.uniform01() as f32;
     let r = radius * u.cbrt();
-    let theta = rand::random::<f32>() * 2.0 * std::f32::consts::PI;
-    let v = rand::random::<f32>() * 2.0 - 1.0;
+    let theta = random.uniform01() as f32 * 2.0 * std::f32::consts::PI;
+    let v = random.uniform01() as f32 * 2.0 - 1.0;
     let phi = v.acos();
     let local_x = r * phi.sin() * theta.cos();
     let local_y = r * phi.sin() * theta.sin();

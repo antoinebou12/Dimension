@@ -16,7 +16,7 @@
 //!   reflection.
 
 use super::tape::{Tape, Var};
-use crate::optimization::descent::Adam;
+use crate::optimization::adam::Adam;
 use crate::rendering::microfacet::Surface;
 use crate::rendering::vector::vec3;
 use std::f64::consts::PI;

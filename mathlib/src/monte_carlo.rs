@@ -3,19 +3,44 @@
 //! Uses a deterministic RNG (`XorShift64`) so results are reproducible for a given
 //! seed and no optional dependency is required.
 
-/// Deterministic RNG (xorshift64) for reproducible Monte Carlo without a `rand` dependency.
-struct XorShift64 {
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+
+/// A small generator of random numbers (xorshift64), with the same numbers for the same seed.
+///
+/// It is good for simulations. An attacker can predict it, so never use it for passwords or keys.
+///
+/// # Examples
+///
+/// ```
+/// use mathlib::monte_carlo::XorShift64;
+///
+/// let mut random = XorShift64::new(42);
+/// assert!((0.0..1.0).contains(&random.uniform01()));
+/// ```
+#[derive(Clone, Debug)]
+pub struct XorShift64 {
     state: u64,
 }
 
 impl XorShift64 {
-    fn new(seed: u64) -> Self {
+    /// Starts at a seed. A seed of 0 counts as 1.
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
         Self {
             state: if seed == 0 { 1 } else { seed },
         }
     }
 
-    fn next_u64(&mut self) -> u64 {
+    /// Starts at another place every time.
+    #[must_use]
+    pub fn unseeded() -> Self {
+        // The standard library gives each new hash map other random keys.
+        Self::new(RandomState::new().hash_one(0))
+    }
+
+    /// The next 64 random bits.
+    pub fn next_u64(&mut self) -> u64 {
         let x = self.state;
         self.state ^= self.state << 13;
         self.state ^= self.state >> 7;
@@ -25,13 +50,13 @@ impl XorShift64 {
 
     /// Uniform [0, 1) from 53-bit fraction.
     #[allow(clippy::cast_precision_loss)]
-    fn uniform01(&mut self) -> f64 {
+    pub fn uniform01(&mut self) -> f64 {
         const INV_2_53: f64 = 1.0 / 9_007_199_254_740_992.0; // 2^53
         (self.next_u64() >> 11) as f64 * INV_2_53
     }
 
     /// Uniform in [low, high).
-    fn uniform_in_range(&mut self, low: f64, high: f64) -> f64 {
+    pub fn uniform_in_range(&mut self, low: f64, high: f64) -> f64 {
         low + self.uniform01() * (high - low)
     }
 }
@@ -62,7 +87,7 @@ pub fn estimate_pi(seed: u64, n_samples: u64) -> f64 {
 
     #[cfg(feature = "simd")]
     {
-        use wide::f64x4;
+        use crate::cpu::x4::f64x4;
         let mut rng = XorShift64::new(seed);
         let mut sum = 0.0_f64;
         let chunks = (n_samples as usize) / 4;

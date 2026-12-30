@@ -2,10 +2,10 @@
 //!
 //! Data layout: rows = samples, cols = features. Centroids are stored as k rows × `n_features`.
 
+use crate::events::{debug, info};
 use crate::matrix::Matrix;
 use crate::types::Storage;
 use std::fmt;
-use tracing::{debug, info};
 
 /// Result of K-means: cluster label per point and centroid matrix.
 #[derive(Clone, Debug)]
@@ -106,22 +106,18 @@ fn assign_points_to_centroids(
 ) -> Vec<usize> {
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        (0..n_samples)
-            .into_par_iter()
-            .map(|i| {
-                let mut best_c = 0usize;
-                let mut best_d_sq = squared_dist_row_to_centroid(data, centroids, i, 0, n_features);
-                for c in 1..k {
-                    let d_sq = squared_dist_row_to_centroid(data, centroids, i, c, n_features);
-                    if d_sq < best_d_sq {
-                        best_d_sq = d_sq;
-                        best_c = c;
-                    }
+        crate::cpu::threads::map(0..n_samples, |i| {
+            let mut best_c = 0usize;
+            let mut best_d_sq = squared_dist_row_to_centroid(data, centroids, i, 0, n_features);
+            for c in 1..k {
+                let d_sq = squared_dist_row_to_centroid(data, centroids, i, c, n_features);
+                if d_sq < best_d_sq {
+                    best_d_sq = d_sq;
+                    best_c = c;
                 }
-                best_c
-            })
-            .collect()
+            }
+            best_c
+        })
     }
 
     #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]

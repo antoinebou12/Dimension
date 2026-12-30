@@ -20,8 +20,7 @@ pub fn conv_1d(signal: &[f64], kernel: &[f64]) -> Vec<f64> {
 
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
-        use par_iter::prelude::*;
-        out.par_iter_mut().enumerate().for_each(|(n, o)| {
+        crate::cpu::threads::for_each(out.iter_mut().enumerate(), |(n, o)| {
             let m_start = n.saturating_sub(kl - 1);
             let m_end = (n + 1).min(sl);
             let mut sum = 0.0;

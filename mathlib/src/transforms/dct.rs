@@ -26,6 +26,18 @@ pub fn dct2_inverse(coeffs: &[f64]) -> Result<Vec<f64>, TransformsError> {
     Ok(dct2_inverse_direct(coeffs))
 }
 
+/// The products that [`dct2_forward`] adds up for coefficient `k`: each sample times the cosine
+/// pattern of `k`. Their sum is the coefficient. Beyond the last coefficient, all are zero.
+#[must_use]
+pub fn dct2_products(signal: &[f64], k: usize) -> Vec<f64> {
+    let mut unit = vec![0.0; signal.len()];
+    if let Some(one) = unit.get_mut(k) {
+        *one = 1.0;
+    }
+    let pattern = dct2_inverse_direct(&unit);
+    signal.iter().zip(pattern).map(|(x, p)| x * p).collect()
+}
+
 #[allow(clippy::cast_precision_loss)]
 fn dct2_forward_direct(signal: &[f64]) -> Vec<f64> {
     let n = signal.len();

@@ -3,10 +3,10 @@
 //! Data: `X` rows = samples, cols = features. Labels `y`: ±1.
 
 use super::smo::{self, Solution};
+use crate::events::debug;
 use crate::matrix::Matrix;
 use crate::vector::Vector;
 use std::fmt;
-use tracing::debug;
 
 /// Options for training a linear SVM.
 #[derive(Clone, Debug)]

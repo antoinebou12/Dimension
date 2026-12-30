@@ -242,8 +242,7 @@ impl DualQuat4f {
     pub fn batch_transform_points(&self, points: &[Vector3f]) -> Vec<Vector3f> {
         #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
         {
-            use par_iter::prelude::*;
-            points.par_iter().map(|p| self.transform_point(p)).collect()
+            crate::cpu::threads::map(points, |p| self.transform_point(p))
         }
 
         #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]

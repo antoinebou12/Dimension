@@ -53,8 +53,7 @@ use std::mem;
 #[cfg(not(target_arch = "wasm32"))]
 use wgpu::util::DeviceExt;
 
-#[cfg(feature = "gpu")]
-use futures::channel::oneshot;
+mod oneshot;
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::OnceLock;

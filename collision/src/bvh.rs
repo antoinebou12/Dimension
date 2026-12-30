@@ -596,7 +596,8 @@ fn build_range<T: Copy + Send + Sync>(
             build_range(items, first, split, &mut nodes);
             nodes
         };
-        let (l, r) = par_core::join(|| build(left, first), || build(right, right_first));
+        let (l, r) =
+            mathlib::cpu::threads::join(|| build(left, first), || build(right, right_first));
         for part in [l, r] {
             let offset = out.len() as u32;
             out.extend(part.into_iter().map(|mut n| {

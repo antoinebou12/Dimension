@@ -3,8 +3,8 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use crate::events::debug;
 use crate::graph::types::{Graph, Weight};
-use tracing::debug;
 
 /// Result of Dijkstra: distances from source and predecessor pointers for path reconstruction.
 #[derive(Clone, Debug)]
@@ -17,7 +17,7 @@ pub struct DijkstraResult {
 }
 
 /// Runs Dijkstra from `source` on `graph`. Returns distances and predecessors.
-/// With `parallel` feature, uses chili for neighbor relaxation; otherwise sequential.
+/// With `parallel` feature, shares nodes with very many neighbors between threads; otherwise sequential.
 #[must_use]
 pub fn dijkstra(graph: &Graph, source: usize) -> DijkstraResult {
     let num_nodes = graph.num_nodes();
@@ -30,7 +30,6 @@ pub fn dijkstra(graph: &Graph, source: usize) -> DijkstraResult {
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 fn dijkstra_parallel(graph: &Graph, source: usize) -> DijkstraResult {
-    use par_iter::prelude::*;
     let n = graph.num_nodes();
     assert!(source < n);
 
@@ -48,7 +47,7 @@ fn dijkstra_parallel(graph: &Graph, source: usize) -> DijkstraResult {
         }
         let neighbors: Vec<(usize, Weight)> = graph.neighbors(u).to_vec();
         let candidates: Vec<(usize, Weight)> =
-            neighbors.par_iter().map(|&(v, w)| (v, du + w)).collect();
+            crate::cpu::threads::map(&neighbors, |&(v, w)| (v, du + w));
         for (v, alt) in candidates {
             if alt < dist[v] {
                 dist[v] = alt;

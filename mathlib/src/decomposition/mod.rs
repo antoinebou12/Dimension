@@ -4,6 +4,7 @@ pub mod icp;
 pub mod pca;
 pub mod procrustes;
 pub mod svd;
+pub mod svd_steps;
 pub mod tsne;
 pub mod umap;
 

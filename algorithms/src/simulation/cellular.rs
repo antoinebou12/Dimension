@@ -797,7 +797,9 @@ impl GameOfLife {
         }
     }
 
-    fn count_neighbors(&self, col: usize, row: usize) -> u8 {
+    /// Number of living cells among the eight around `(col, row)`.
+    #[must_use]
+    pub fn neighbors(&self, col: usize, row: usize) -> u8 {
         let mut count = 0u8;
         for dy in -1..=1i32 {
             let nr = if self.wrap {
@@ -839,7 +841,7 @@ impl GameOfLife {
             for col in 0..self.width {
                 let idx = row * self.width + col;
                 let age = self.cells[idx];
-                let neighbors = self.count_neighbors(col, row);
+                let neighbors = self.neighbors(col, row);
                 let stays_alive = self.rule.next_state(age > 0, neighbors);
                 self.next[idx] = if stays_alive {
                     age.saturating_add(1).max(1)

@@ -1,6 +1,6 @@
-//! SIMD execution backend using the `wide` crate. Enabled with the `simd` feature.
+//! SIMD execution backend with the types of [`x4`](super::x4). Enabled with the `simd` feature.
 
-use wide::{f32x4, f64x4};
+use super::x4::{f32x4, f64x4};
 
 #[inline]
 fn load_f64x4(slice: &[f64], i: usize) -> f64x4 {
@@ -182,7 +182,7 @@ pub fn max_abs_diff_f64(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Batch RBF kernel: out[i] = exp(-gamma * dist_sq[i]). Uses scalar exp per element
-/// (wide does not provide f64x4::exp); keeps batch API ready for future vectorized exp.
+/// (there is no f64x4::exp); keeps batch API ready for future vectorized exp.
 #[inline]
 pub fn rbf_kernel_batch_f64(gamma: f64, dist_sq: &[f64], out: &mut [f64]) {
     assert_eq!(dist_sq.len(), out.len());
