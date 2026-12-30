@@ -1,5 +1,6 @@
 //! Backend: wgpu rendering, math prep.
 
+pub mod bytes;
 mod camera;
 mod framebuffer;
 mod gpu;

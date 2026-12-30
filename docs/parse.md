@@ -49,6 +49,7 @@ let bvh = parse::bvh::parse(bvh_bytes)?;
 
 // PNG
 let img = parse::image::parse_png(png_bytes)?;
+let png_bytes = img.to_png();
 
 // VRM (requires feature "vrm")
 let vrm = parse::vrm::parse(vrm_bytes)?;

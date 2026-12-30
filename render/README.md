@@ -30,7 +30,7 @@ Or: `just demo-render` (alias). The render WASM build requires **wasm-bindgen** 
 
 See [render/demo/README.md](demo/README.md). Key examples:
 
-- `render_native` — native window with 3D scene (Cube, Tetrahedron, Cylinder), Scene panel, gizmo, picking.
+- `render_native` — native window with 3D scene (Cube, Tetrahedron, Cylinder), gizmo, picking, and keys to add and change shapes.
 - `curves_native` — line segment, Bézier, Hermite, B-spline with gizmo.
 - `aabb2d_native` — 2D collision demo: two circles (Lissajous + fixed), AABB outlines, intersection/inclusion colors. Run: `just run-render-aabb2d` or `cargo run -p render-demo --example aabb2d_native`.
 - `render_wasm` — WASM demo with 3D scene. See [render/demo/wasm-demo/index.html](demo/wasm-demo/index.html).

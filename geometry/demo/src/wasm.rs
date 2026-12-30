@@ -1,7 +1,7 @@
 //! WASM platform: canvas, requestAnimationFrame, geometry scene, orbit + zoom.
 
 use crate::scene::{build_geometry_scene, look_at_scene};
-use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
+use render::Engine;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::closure::Closure;
@@ -10,20 +10,8 @@ use web_sys::HtmlCanvasElement;
 
 const ORBIT_SENSITIVITY: f32 = 0.005;
 const ZOOM_SENSITIVITY: f32 = 0.001;
-const FPS_EMA_ALPHA: f32 = 0.9;
-const DT: f32 = 1.0 / 60.0;
 
-type FrameTiming = (f64, f32);
 type OrbitState = (bool, Option<(f64, f64)>);
-
-fn canvas_coords(e: &web_sys::PointerEvent, canvas: &HtmlCanvasElement) -> (f32, f32) {
-    let rect = canvas.get_bounding_client_rect();
-    let w = rect.width().max(1.0);
-    let h = rect.height().max(1.0);
-    let x = (e.client_x() as f64 - rect.left()) / w as f64 * f64::from(canvas.width());
-    let y = (e.client_y() as f64 - rect.top()) / h as f64 * f64::from(canvas.height());
-    (x as f32, y as f32)
-}
 
 fn set_canvas_size_from_display(canvas: &HtmlCanvasElement) {
     let window = match web_sys::window() {
@@ -74,23 +62,17 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let engine_cell: Rc<RefCell<Option<Engine>>> = Rc::new(RefCell::new(None));
     let orbit_state: Rc<RefCell<OrbitState>> = Rc::new(RefCell::new((false, None)));
-    let frame_timing: Rc<RefCell<FrameTiming>> = Rc::new(RefCell::new((0.0, 60.0)));
 
     let engine_clone = Rc::clone(&engine_cell);
     let orbit_clone = Rc::clone(&orbit_state);
-    let timing_clone = Rc::clone(&frame_timing);
     wasm_bindgen_futures::spawn_local(async move {
         match Engine::new_wasm(canvas.clone()).await {
             Ok(mut eng) => {
                 look_at_scene(eng.camera_mut());
                 build_geometry_scene(eng.world_mut());
-                let _ = eng.enable_ui();
-                if let Some(ui) = eng.ui.as_mut() {
-                    ui.set_theme(render::Theme::dark());
-                }
                 *engine_clone.borrow_mut() = Some(eng);
                 setup_listeners(&engine_clone, &orbit_clone, &canvas);
-                schedule_frame(&engine_clone, &timing_clone);
+                schedule_frame(&engine_clone);
             }
             Err(e) => {
                 let msg = format!("geometry-demo init failed: {e}");
@@ -111,18 +93,11 @@ fn setup_listeners(
     let engine_cell = Rc::clone(engine_cell);
     let canvas = canvas.clone();
 
-    let engine_down = Rc::clone(&engine_cell);
     let orbit_down = Rc::clone(orbit_state);
-    let canvas_down = canvas.clone();
     let on_pointer_down: Closure<dyn FnMut(web_sys::PointerEvent)> =
         Closure::new(move |e: web_sys::PointerEvent| {
-            let (x, y) = canvas_coords(&e, &canvas_down);
-            if let Some(eng) = engine_down.borrow_mut().as_mut() {
-                eng.ui_mouse_move(x, y);
-                eng.ui_mouse_down();
-                if e.button() == 0 && !eng.is_cursor_over_ui() {
-                    *orbit_down.borrow_mut() = (true, None);
-                }
+            if e.button() == 0 {
+                *orbit_down.borrow_mut() = (true, None);
             }
         });
     canvas
@@ -130,13 +105,9 @@ fn setup_listeners(
         .expect("add pointerdown listener");
     on_pointer_down.forget();
 
-    let engine_up = Rc::clone(&engine_cell);
     let orbit_up = Rc::clone(orbit_state);
     let on_pointer_up: Closure<dyn FnMut(web_sys::PointerEvent)> =
         Closure::new(move |_e: web_sys::PointerEvent| {
-            if let Some(eng) = engine_up.borrow_mut().as_mut() {
-                eng.ui_mouse_up();
-            }
             *orbit_up.borrow_mut() = (false, None);
         });
     canvas
@@ -156,17 +127,14 @@ fn setup_listeners(
 
     let engine_move = Rc::clone(&engine_cell);
     let orbit_move = Rc::clone(orbit_state);
-    let canvas_move = canvas.clone();
     let on_pointer_move: Closure<dyn FnMut(web_sys::PointerEvent)> =
         Closure::new(move |e: web_sys::PointerEvent| {
-            let (x, y) = canvas_coords(&e, &canvas_move);
             let x64 = e.client_x() as f64;
             let y64 = e.client_y() as f64;
             let mut g = engine_move.borrow_mut();
             if let Some(eng) = g.as_mut() {
-                eng.ui_mouse_move(x, y);
                 let (orbit_pressing, orbit_last) = *orbit_move.borrow();
-                if orbit_pressing && !eng.is_cursor_over_ui() {
+                if orbit_pressing {
                     if let Some((lx, ly)) = orbit_last {
                         let dyaw = (x64 - lx) as f32 * ORBIT_SENSITIVITY;
                         let dpitch = (ly - y64) as f32 * ORBIT_SENSITIVITY;
@@ -221,53 +189,13 @@ fn setup_listeners(
     on_resize.forget();
 }
 
-fn schedule_frame(
-    engine_cell: &Rc<RefCell<Option<Engine>>>,
-    frame_timing: &Rc<RefCell<FrameTiming>>,
-) {
+fn schedule_frame(engine_cell: &Rc<RefCell<Option<Engine>>>) {
     let engine_cell = Rc::clone(engine_cell);
-    let frame_timing = Rc::clone(frame_timing);
     let closure = Closure::once(move || {
-        let now_ms = web_sys::window()
-            .and_then(|w| w.performance())
-            .map(|p| p.now())
-            .unwrap_or(0.0);
-        let mut g = engine_cell.borrow_mut();
-        if let Some(eng) = g.as_mut() {
-            let (last_time, fps_ema) = *frame_timing.borrow();
-            let (cpu_time_ms, fps) = if last_time > 0.0 {
-                let elapsed_ms = now_ms - last_time;
-                let fps = if elapsed_ms > 0.0 {
-                    (1000.0 / elapsed_ms) as f32
-                } else {
-                    60.0f32
-                };
-                let ema = fps_ema * FPS_EMA_ALPHA + fps * (1.0 - FPS_EMA_ALPHA);
-                (elapsed_ms as f32, ema)
-            } else {
-                (0.0, 60.0f32)
-            };
-            *frame_timing.borrow_mut() = (now_ms, fps);
-
-            eng.set_last_frame_stats(FrameStats {
-                fps,
-                cpu_time_ms,
-                gpu_time_ms: None,
-                element_count: 0,
-            });
-            let viewport_w = eng.viewport_width() as f32;
-            let stats_clone = eng.last_frame_stats().cloned();
-            if let Some(ui) = eng.ui.as_mut() {
-                ui.update_springs(DT);
-                if let Some(stats) = stats_clone {
-                    ui.windows_mut().retain(|w| w.id != STATS_WINDOW_ID);
-                    ui.add_window(build_stats_panel(&stats, viewport_w));
-                }
-            }
-
+        if let Some(eng) = engine_cell.borrow_mut().as_mut() {
             let _ = eng.render_frame();
         }
-        schedule_frame(&engine_cell, &frame_timing);
+        schedule_frame(&engine_cell);
     });
     web_sys::window()
         .and_then(|w| {

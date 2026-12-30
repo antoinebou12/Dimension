@@ -23,7 +23,7 @@ pub fn main_js() -> Result<(), JsValue> {
     physics_demo::run_wasm().map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
-/// Return the bodies tree as a newline-separated string for the HTML tree panel. Updated each frame.
+/// Return the bodies tree as a newline-separated string for the web page. Updated each frame.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn get_bodies_tree() -> String {

@@ -16,13 +16,17 @@
   <p class="subtitle">Rigid bodies, jelly and water in 3D. <a href="../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="controls" aria-label="Drop something">
-      <button type="button" data-call="spawn_sphere">Ball</button>
-      <button type="button" data-call="spawn_box_body">Box</button>
-      <button type="button" data-call="spawn_capsule">Capsule</button>
-      <button type="button" data-call="spawn_jelly">Jelly</button>
-      <button type="button" data-call="pour_water">Water</button>
-      <button type="button" data-call="reset_scene">Start again</button>
+    <div class="toolbar">
+      <div class="tools" role="group" aria-label="Drop something">
+        <button type="button" data-call="spawn_sphere" data-tool="sphere">Ball</button>
+        <button type="button" data-call="spawn_box_body" data-tool="box">Box</button>
+        <button type="button" data-call="spawn_capsule" data-tool="capsule">Capsule</button>
+        <button type="button" data-call="spawn_jelly" data-tool="jelly">Jelly</button>
+        <button type="button" data-call="pour_water" data-tool="water">Water</button>
+      </div>
+      <div class="tools end">
+        <button type="button" data-call="reset_scene" data-tool="again">Start again</button>
+      </div>
     </div>
     <canvas id="canvas" class="stage" width="800" height="600" aria-label="3D view of the basin"></canvas>
     <div id="error" class="failure" role="alert">

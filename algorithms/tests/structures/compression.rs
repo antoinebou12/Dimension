@@ -1,14 +1,17 @@
 use algorithms::statistic::Pcg32;
 use algorithms::structures::compression::huffman::{canonical_codes, code_lengths, joins};
 use algorithms::structures::compression::lz77::{self, Token, tokens};
-use algorithms::structures::compression::{DecodeError, entropy, huffman, run_length};
+use algorithms::structures::compression::{DecodeError, deflate, entropy, huffman, run_length};
 
 type Encode = fn(&[u8]) -> Vec<u8>;
 type Decode = fn(&[u8]) -> Result<Vec<u8>, DecodeError>;
-const CODERS: [(&str, Encode, Decode); 3] = [
+const CODERS: [(&str, Encode, Decode); 4] = [
     ("run-length", run_length::encode, run_length::decode),
     ("Huffman", huffman::encode, huffman::decode),
     ("LZ77", lz77::encode, lz77::decode),
+    ("DEFLATE", deflate::encode_zlib, |data| {
+        deflate::decode_zlib(data, 1 << 20)
+    }),
 ];
 
 /// Texts of many lengths, with few and many different bytes, and with copies near and far.
@@ -82,6 +85,7 @@ fn damaged_data_gives_an_error_or_a_wrong_text() {
                 }
             }
             match decode(&data) {
+                Ok(wrong) if name == "DEFLATE" => assert_eq!(wrong, text),
                 Ok(wrong) => assert!(wrong.len() <= 86 * data.len()),
                 Err(_) => errors += 1,
             }
@@ -113,6 +117,22 @@ fn run_length_matches_the_published_example() {
     ];
     assert_eq!(run_length::encode(&text), packed);
     assert_eq!(run_length::decode(&packed), Ok(text));
+}
+
+#[test]
+fn deflate_takes_the_shortest_kind_of_block() {
+    let mut random = Pcg32::new(4);
+    let noise: Vec<u8> = (0..40_000).map(|_| random.next_u32() as u8).collect();
+    // Plain bytes cost 5 more for each block, a short text takes the fixed codes, and a long one with
+    // few different letters is worth its own codes.
+    assert!(deflate::encode(&noise).len() <= noise.len() + 3 * 5);
+    assert_eq!(deflate::encode(b"sea"), [0x2b, 0x4e, 0x4d, 0x04, 0x00]);
+    let genes: Vec<u8> = noise.iter().map(|&i| b"ACGT"[usize::from(i % 4)]).collect();
+    assert!(deflate::encode(&genes).len() < genes.len() * 31 / 100);
+
+    let bomb = deflate::encode(&vec![0; 1 << 20]);
+    assert!(bomb.len() < 1200);
+    assert_eq!(deflate::decode(&bomb, 1000), Err(DecodeError::TooLong));
 }
 
 #[test]

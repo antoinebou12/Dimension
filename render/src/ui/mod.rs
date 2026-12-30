@@ -264,6 +264,9 @@ impl UiLayer {
             if !w.rect.contains(x, y) {
                 continue;
             }
+            if !w.body_rect().contains(x, y) {
+                return None;
+            }
             let scroll_y = if w.is_scrollable() { w.scroll_y } else { 0.0 };
             for (ci, child) in w.children.iter().enumerate().rev() {
                 let rect = self.child_screen_rect(child, scroll_y);

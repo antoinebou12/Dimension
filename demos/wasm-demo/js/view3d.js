@@ -5,10 +5,16 @@
 //   <div data-choice="set_solver"><button value="xpbd">   one of several; calls set_solver("xpbd")
 //   <select data-choice="set_demo">                   the same as a list
 //   <input type="checkbox" data-toggle="set_debug">   calls set_debug(true)
+//   <button data-toggle="set_debug">                  the same as a button that stays down
+//   <button data-tool="sphere">                       shows an icon of icons.js, its text is the tooltip
 //   <span data-text="get_target_position">            shows what the function returns
 //   <span data-stat="fps">                            fps, ms or count, from the demo itself
 //
 // The page needs a <canvas id="canvas"> and an element #error with #error-message inside.
+
+import { drawIcons } from "./icons.js";
+
+drawIcons();
 
 /** Shows why there is no picture. */
 export function showError(message) {
@@ -60,7 +66,16 @@ export async function start3d(address) {
     else connectChoice(root, choose);
   }
   for (const box of document.querySelectorAll("[data-toggle]")) {
-    box.addEventListener("change", () => demo[box.dataset.toggle](box.checked));
+    const change = demo[box.dataset.toggle];
+    if (box.matches("input")) box.addEventListener("change", () => change(box.checked));
+    else {
+      box.setAttribute("aria-pressed", "false");
+      box.addEventListener("click", () => {
+        const on = box.classList.toggle("active");
+        box.setAttribute("aria-pressed", on);
+        change(on);
+      });
+    }
   }
 
   const show = { fps: (v) => v.toFixed(0), ms: (v) => `${v.toFixed(1)} ms`, count: (v) => String(Math.round(v)) };

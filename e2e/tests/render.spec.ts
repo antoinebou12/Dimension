@@ -10,6 +10,10 @@ test('render: each scene has its own address, name and picture', async ({ page }
     await expect(page.locator('#add')).toBeVisible({ visible: address === '' });
     await expect.poll(() => colors(page), { message: name }).toBeGreaterThan(4);
   }
+  // A shape in the colors of its directions has many more of them than one in its own color.
+  const before = await colors(page);
+  await page.getByRole('button', { name: 'Directions as colors' }).click();
+  await expect.poll(() => colors(page)).toBeGreaterThan(before);
   expect(problems).toEqual([]);
 });
 
@@ -17,8 +21,7 @@ test('render: a shape can be added, changed and removed', async ({ page }) => {
   const { problems } = await open3d(page, '/render/');
   const count = page.locator('[data-stat="count"]');
   const before = Number(await count.textContent());
-  await page.getByLabel('Shape', { exact: true }).selectOption('sphere');
-  await page.getByRole('button', { name: 'Add it' }).click();
+  await page.getByRole('group', { name: 'Add a shape' }).getByRole('button', { name: 'Ball' }).click();
   await expect(count).toHaveText(String(before + 1));
 
   await page.getByText('List of all things').click();

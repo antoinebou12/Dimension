@@ -9,13 +9,11 @@ mod scene;
 mod bvh_import;
 
 pub use scene::{
-    apply_kinematics_action, build_armature_controls_panel, build_armature_tree_panel,
-    build_kinematics_scene, build_scene_entity_panel, camera_view_forward, format_armature_tree,
+    apply_kinematics_action, build_kinematics_scene, camera_view_forward, format_armature_tree,
     format_armature_tree_for_chain, randomize_ik_target_both, randomize_ik_target_for_chain,
-    screen_to_plane_at_point, screen_to_plane_y, screen_to_plane_y0, step_ik,
+    screen_to_plane_at_point, screen_to_plane_y, screen_to_plane_y0, solver_display_name, step_ik,
     sync_armature_to_world, update_auto_random_target, ArmPreset, ChainIndex, ChainState,
-    IkSolverType, KinematicsAction, KinematicsScene, ARMATURE_CONTROLS_WINDOW_ID,
-    ARMATURE_TREE_WINDOW_ID, SCENE_ENTITY_WINDOW_ID,
+    IkSolverType, KinematicsAction, KinematicsScene,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -70,7 +68,7 @@ pub fn get_available_solvers() -> String {
     wasm::get_available_solvers()
 }
 
-/// Return the armature tree as a newline-separated string for the HTML tree panel. Updated each frame.
+/// Return the armature tree as a newline-separated string for the web page. Updated each frame.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
 pub fn get_armature_tree() -> String {
@@ -134,6 +132,18 @@ pub fn reset_scene() {
 #[must_use]
 pub fn load_bvh_from_bytes(bytes: &[u8]) -> bool {
     wasm::load_bvh_from_bytes(bytes)
+}
+
+/// Shows cones for the directions that the joints with limits can reach.
+#[cfg(target_arch = "wasm32")]
+pub fn show_joint_limits(show: bool) {
+    wasm::show_joint_limits(show);
+}
+
+/// Moves the targets on its own, again and again.
+#[cfg(target_arch = "wasm32")]
+pub fn set_auto_target(on: bool) {
+    wasm::set_auto_target(on);
 }
 
 /// Enable or disable verbose debug logging. Use `?debug=1` in URL to auto-enable.

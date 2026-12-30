@@ -1,9 +1,9 @@
-//! WASM platform: canvas, requestAnimationFrame, physics scene, orbit + pan + zoom, UI and FPS overlay.
+//! WASM platform: canvas, requestAnimationFrame, physics scene, orbit + pan + zoom, FPS overlay.
 
-use crate::scene::{look_at_scene, Action, PhysicsScene, BODIES_TREE_WINDOW_ID, SPAWN_WINDOW_ID};
+use crate::scene::{look_at_scene, Action, PhysicsScene};
 use crate::wasm_debug;
 use render::input_constants::{ORBIT_SENSITIVITY, PAN_SENSITIVITY, ZOOM_SENSITIVITY};
-use render::{build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
+use render::Engine;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::closure::Closure;
@@ -11,7 +11,6 @@ use wasm_bindgen::JsCast;
 use web_sys::HtmlCanvasElement;
 
 const FPS_EMA_ALPHA: f32 = 0.9;
-const DT: f32 = 1.0 / 60.0;
 
 thread_local! {
     static BODIES_TREE_DUMP: RefCell<String> = RefCell::new(String::new());
@@ -19,9 +18,6 @@ thread_local! {
     static BODY_COUNT_DUMP: RefCell<u32> = RefCell::new(0);
     static ACTIONS: RefCell<Vec<Action>> = const { RefCell::new(Vec::new()) };
     // Input state written by DOM handlers, read and applied in the frame loop (no engine borrow in handlers).
-    static LAST_POINTER_POS: RefCell<(f32, f32)> = RefCell::new((0.0, 0.0));
-    static POINTER_DOWN_PENDING: RefCell<bool> = RefCell::new(false);
-    static POINTER_UP_PENDING: RefCell<bool> = RefCell::new(false);
     static PENDING_WHEEL_DELTA: RefCell<Option<f32>> = RefCell::new(None);
     static PENDING_RESIZE: RefCell<Option<(u32, u32)>> = RefCell::new(None);
 }
@@ -30,15 +26,6 @@ type EngineAndScene = Option<(Engine, PhysicsScene)>;
 type FrameTiming = (f64, f32);
 /// (pressing, last_pos, current_pos, ctrl_key). Frame loop applies delta from last to current then sets last = current.
 type OrbitState = (bool, Option<(f64, f64)>, Option<(f64, f64)>, bool);
-
-fn canvas_coords(e: &web_sys::PointerEvent, canvas: &HtmlCanvasElement) -> (f32, f32) {
-    let rect = canvas.get_bounding_client_rect();
-    let w = rect.width().max(1.0);
-    let h = rect.height().max(1.0);
-    let x = (e.client_x() as f64 - rect.left()) / w as f64 * f64::from(canvas.width());
-    let y = (e.client_y() as f64 - rect.top()) / h as f64 * f64::from(canvas.height());
-    (x as f32, y as f32)
-}
 
 fn set_canvas_size_from_display(canvas: &HtmlCanvasElement) {
     let window = match web_sys::window() {
@@ -99,10 +86,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             Ok(mut eng) => {
                 look_at_scene(eng.camera_mut());
                 let scene = PhysicsScene::new(eng.world_mut());
-                let _ = eng.enable_ui();
-                if let Some(ui) = eng.ui.as_mut() {
-                    ui.set_theme(render::Theme::dark());
-                }
                 wasm_debug::maybe_enable_debug_from_url();
                 *engine_clone.borrow_mut() = Some((eng, scene));
                 setup_listeners(&engine_clone, &orbit_clone, &canvas);
@@ -127,12 +110,8 @@ fn setup_listeners(
     let canvas = canvas.clone();
 
     let orbit_down = Rc::clone(orbit_state);
-    let canvas_down = canvas.clone();
     let on_pointer_down: Closure<dyn FnMut(web_sys::PointerEvent)> =
         Closure::new(move |e: web_sys::PointerEvent| {
-            let (x, y) = canvas_coords(&e, &canvas_down);
-            LAST_POINTER_POS.with(|c| *c.borrow_mut() = (x, y));
-            POINTER_DOWN_PENDING.with(|c| *c.borrow_mut() = true);
             if e.button() == 0 {
                 *orbit_down.borrow_mut() = (true, None, None, false);
             }
@@ -145,7 +124,6 @@ fn setup_listeners(
     let orbit_up = Rc::clone(orbit_state);
     let on_pointer_up: Closure<dyn FnMut(web_sys::PointerEvent)> =
         Closure::new(move |_e: web_sys::PointerEvent| {
-            POINTER_UP_PENDING.with(|c| *c.borrow_mut() = true);
             *orbit_up.borrow_mut() = (false, None, None, false);
         });
     canvas
@@ -164,13 +142,10 @@ fn setup_listeners(
     on_pointer_leave.forget();
 
     let orbit_move = Rc::clone(orbit_state);
-    let canvas_move = canvas.clone();
     let on_pointer_move: Closure<dyn FnMut(web_sys::PointerEvent)> =
         Closure::new(move |e: web_sys::PointerEvent| {
-            let (x, y) = canvas_coords(&e, &canvas_move);
             let x64 = e.client_x() as f64;
             let y64 = e.client_y() as f64;
-            LAST_POINTER_POS.with(|c| *c.borrow_mut() = (x, y));
             let mut o = orbit_move.borrow_mut();
             if o.0 {
                 o.2 = Some((x64, y64));
@@ -237,18 +212,10 @@ fn schedule_frame(
         let mut g = engine_scene.borrow_mut();
         if let Some((eng, scene)) = g.as_mut() {
             // Apply pending input (written by DOM handlers; no engine borrow there).
-            let (px, py) = LAST_POINTER_POS.with(|c| *c.borrow());
-            eng.ui_mouse_move(px, py);
-            if POINTER_DOWN_PENDING.with(|c| c.replace(false)) {
-                eng.ui_mouse_down();
-            }
-            if POINTER_UP_PENDING.with(|c| c.replace(false)) {
-                eng.ui_mouse_up();
-            }
             {
                 let mut o = orbit_state.borrow_mut();
                 let (pressing, last, current, ctrl) = *o;
-                if pressing && !eng.is_cursor_over_ui() {
+                if pressing {
                     if let (Some((lx, ly)), Some((cx, cy))) = (last, current) {
                         if ctrl {
                             let dx = (cx - lx) as f32 * PAN_SENSITIVITY;
@@ -285,12 +252,6 @@ fn schedule_frame(
             };
             *frame_timing.borrow_mut() = (now_ms, fps);
 
-            eng.set_last_frame_stats(FrameStats {
-                fps,
-                cpu_time_ms,
-                gpu_time_ms: None,
-                element_count: 0,
-            });
             let frame = wasm_debug::next_frame();
             BODIES_TREE_DUMP.with(|c| *c.borrow_mut() = scene.describe().join("\n"));
             MOMENTUM_DUMP.with(|c| *c.borrow_mut() = format!("{:.3}", scene.momentum()));
@@ -299,25 +260,7 @@ fn schedule_frame(
             BODY_COUNT_DUMP.with(|c| *c.borrow_mut() = body_count as u32);
             call_set_stats_overlay(fps, cpu_time_ms, -1.0, body_count as f32);
 
-            let viewport_w = eng.viewport_width() as f32;
-            let stats_clone = eng.last_frame_stats().cloned();
-            if let Some(ui) = eng.ui.as_mut() {
-                ui.update_springs(DT);
-                if let Some(stats) = stats_clone {
-                    ui.windows_mut().retain(|w| {
-                        w.id != STATS_WINDOW_ID
-                            && w.id != SPAWN_WINDOW_ID
-                            && w.id != BODIES_TREE_WINDOW_ID
-                    });
-                    ui.add_window(build_stats_panel(&stats, viewport_w));
-                    ui.add_window(scene.body_panel());
-                    ui.add_window(scene.button_panel(viewport_w));
-                }
-            }
-
-            let mut actions = ACTIONS.with(|c| c.take());
-            actions.extend(eng.take_clicked_control().and_then(|c| scene.clicked(c)));
-            for action in actions {
+            for action in ACTIONS.with(|c| c.take()) {
                 let _ = scene.apply(action, eng.world_mut());
             }
             if wasm_debug::get_debug_physics() && frame % 60 == 0 {

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lbfgsb` tested its steps outside of the box and moved them back afterwards, so it could stop at a wrong place when a bound was active. It now searches along the path inside of the box.
 - `Perspective3::inverse_matrix` used an inverse that only fits rigid matrices, so `unproject_point` and `screen_to_view_ray` were wrong.
 - `CsgCut` and `csg_union`, `csg_intersection`, `csg_difference` could return a mesh with a hole if faces almost lay in one plane. They now try another direction, and return an error if none gives a closed mesh.
+- `render`: the panels had no text, because the font file held a web page with an error message. Measuring the time of the graphics card crashed after a few frames, and the features `sdl3` and `material` did not compile together.
 - `svm` and `svm_rbf` stopped before the best solution, and could put points on the wrong side that a line separates easily. The check of the class -1 was wrong. Both now share one solver, and a test proves its results with the duality gap.
 
 ### Changed
@@ -25,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `sample_standard_normal` takes a `monte_carlo::XorShift64`, and seeded runs of CMA-ES give other numbers than before
   - `parse::vrm::VrmData` holds `JsonValue` instead of `serde_json::Value`
   - `parse` returns an error for lossless JPEG, and for ZIP files that are packed with anything else than deflate
+- **BREAKING**: `render` has its own text, saving and screenshots, and no longer uses `wgpu_text`, `ab_glyph`, `serde`, `bincode`, `bytemuck` and `image`:
+  - The feature `serde` is gone. `world_to_bytes` and `world_from_bytes` are always there and read and write the same bytes as before, and `world_to_bytes` cannot fail any more
+  - `Engine::snap_image` returns a `parse::image::ImageData`, which has `to_png`
+  - An own shader for the panels must also draw the letters, see `docs/render.md`
+- The demos of `render`, `physics`, `kinematics` and `geometry` have no panels inside of the picture any more. The web pages have bars with icons in HTML, and the windows have keys
+  - **BREAKING**: `render` has `press_key`, `add_shape` and `FrameClock` instead of `build_scene_panel`, `build_material_panel`, `build_stats_panel`, `apply_scene_action` and `SceneAction`
 - **BREAKING**: `physics::CutVertex` has `parts`, up to four old vertices with their shares, instead of `ends` and `share`, because the end of a partial cut can lie inside of a tetrahedron.
 
 #### Parallel Execution Backend
@@ -40,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Algorithms from scratch
 - New crate `algorithms` without any dependency: rendering and shaders, images, shapes, sound, mechanics, simulation (springs, cloth, ropes, rods, shells, metal, joints, skinning, fluids, snow and sand), fields, statistics, optimization, robots, learning from reward, slopes of programs, clustering, data structures, graphs, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - `algorithms::graphs`: shortest ways in any direction with Zeta* and with nested ellipses, jump point search, contraction hierarchies, RRT* in an ellipse, spanning trees, largest flow and smallest cut, strong components, plans for tasks, and groups in networks
+- `algorithms::rendering::lettering`: letters made of pen strokes, and an atlas with distances that keeps them sharp at every size
+- `algorithms::structures::compression::deflate`: the packing of PNG and ZIP files, in both directions
+- `parse::image::ImageData::to_png`
+- The 3D pages can show corners and directions of the shapes, the limits of the joints, and targets that move on their own
+- `render::backend::bytes`: views of numbers as bytes for the graphics card, without a library
 - New Python module `dimension` with the functions of `algorithms` and `mathlib` (`just build-python`)
 - `physics::SoftBody::self_collision`: soft bodies that do not pass through themselves
 - `geometry::geodesic`: heat on a mesh, distances along it and shortest paths, with a sparse Cholesky factorization

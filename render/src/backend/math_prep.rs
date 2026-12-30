@@ -4,6 +4,7 @@ use mathlib::cg::{matrix4f_identity, matrix4f_to_array, model_view_projection};
 use mathlib::graph::Tree;
 use mathlib::math3d::Matrix4f;
 
+use super::bytes::{bytes_of, cast_slice};
 use crate::scene::NodeData;
 
 /// Identity matrix as array (column-major) for uniform buffer init.
@@ -91,22 +92,22 @@ pub fn scene_frame_uniform_bytes(
     let num_lights = if light2.is_some() { 2u32 } else { 1u32 };
     let light2_dir = light2.unwrap_or([0.0, 0.0, 0.0, 0.0]);
     let mut bytes = Vec::with_capacity(SCENE_FRAME_UNIFORM_SIZE);
-    bytes.extend_from_slice(bytemuck::cast_slice(&view_arr));
-    bytes.extend_from_slice(bytemuck::cast_slice(&proj_arr));
-    bytes.extend_from_slice(bytemuck::cast_slice(&light));
-    bytes.extend_from_slice(bytemuck::bytes_of(&colormap_mode));
-    bytes.extend_from_slice(bytemuck::bytes_of(&exposure));
-    bytes.extend_from_slice(bytemuck::bytes_of(&gamma));
-    bytes.extend_from_slice(bytemuck::bytes_of(&ambient_intensity));
-    bytes.extend_from_slice(bytemuck::bytes_of(&num_lights));
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 3])); // pad so _pad vec3 is 16-byte aligned
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 3])); // _pad vec3<u32>
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 1])); // pad so light2_dir vec4 is 16-byte aligned
-    bytes.extend_from_slice(bytemuck::cast_slice(&light2_dir));
-    bytes.extend_from_slice(bytemuck::bytes_of(&selection_time));
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 3])); // implicit pad to 16B (vec3 alignment)
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0.0f32; 3])); // _pad_selection vec3<f32>
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 1])); // struct trailing pad
+    bytes.extend_from_slice(cast_slice(&view_arr));
+    bytes.extend_from_slice(cast_slice(&proj_arr));
+    bytes.extend_from_slice(cast_slice(&light));
+    bytes.extend_from_slice(bytes_of(&colormap_mode));
+    bytes.extend_from_slice(bytes_of(&exposure));
+    bytes.extend_from_slice(bytes_of(&gamma));
+    bytes.extend_from_slice(bytes_of(&ambient_intensity));
+    bytes.extend_from_slice(bytes_of(&num_lights));
+    bytes.extend_from_slice(bytes_of(&[0u32; 3])); // pad so _pad vec3 is 16-byte aligned
+    bytes.extend_from_slice(bytes_of(&[0u32; 3])); // _pad vec3<u32>
+    bytes.extend_from_slice(bytes_of(&[0u32; 1])); // pad so light2_dir vec4 is 16-byte aligned
+    bytes.extend_from_slice(cast_slice(&light2_dir));
+    bytes.extend_from_slice(bytes_of(&selection_time));
+    bytes.extend_from_slice(bytes_of(&[0u32; 3])); // implicit pad to 16B (vec3 alignment)
+    bytes.extend_from_slice(bytes_of(&[0.0f32; 3])); // _pad_selection vec3<f32>
+    bytes.extend_from_slice(bytes_of(&[0u32; 1])); // struct trailing pad
     bytes
 }
 
@@ -124,13 +125,13 @@ pub fn scene_object_uniform_bytes(
     let mvp_arr = matrix4f_to_array(mvp);
     let mv_arr = matrix4f_to_array(model_view);
     let mut bytes = Vec::with_capacity(SCENE_OBJECT_UNIFORM_SIZE);
-    bytes.extend_from_slice(bytemuck::cast_slice(&mvp_arr));
-    bytes.extend_from_slice(bytemuck::cast_slice(&mv_arr));
-    bytes.extend_from_slice(bytemuck::bytes_of(&material_mode));
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 3])); // pad to vec4
-    bytes.extend_from_slice(bytemuck::bytes_of(&entity_color));
-    bytes.extend_from_slice(bytemuck::bytes_of(&selected));
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 3])); // _pad_selection vec3<u32>
+    bytes.extend_from_slice(cast_slice(&mvp_arr));
+    bytes.extend_from_slice(cast_slice(&mv_arr));
+    bytes.extend_from_slice(bytes_of(&material_mode));
+    bytes.extend_from_slice(bytes_of(&[0u32; 3])); // pad to vec4
+    bytes.extend_from_slice(bytes_of(&entity_color));
+    bytes.extend_from_slice(bytes_of(&selected));
+    bytes.extend_from_slice(bytes_of(&[0u32; 3])); // _pad_selection vec3<u32>
     bytes
 }
 
@@ -152,17 +153,17 @@ pub fn scene_uniform_bytes(
     let mv_arr = matrix4f_to_array(model_view);
     let light = default_light_dir_view(lighting_strength);
     let mut bytes = Vec::with_capacity(SCENE_UNIFORM_SIZE);
-    bytes.extend_from_slice(bytemuck::cast_slice(&mvp_arr));
-    bytes.extend_from_slice(bytemuck::cast_slice(&mv_arr));
-    bytes.extend_from_slice(bytemuck::cast_slice(&light));
-    bytes.extend_from_slice(bytemuck::bytes_of(&colormap_mode));
-    bytes.extend_from_slice(bytemuck::bytes_of(&exposure));
-    bytes.extend_from_slice(bytemuck::bytes_of(&gamma));
-    bytes.extend_from_slice(bytemuck::bytes_of(&0u32)); // padding
-    bytes.extend_from_slice(bytemuck::bytes_of(&material_mode));
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 3])); // pad 12 bytes for vec4 alignment
-    bytes.extend_from_slice(bytemuck::bytes_of(&entity_color));
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 2])); // _pad2
-    bytes.extend_from_slice(bytemuck::bytes_of(&[0u32; 2])); // struct padding to 208
+    bytes.extend_from_slice(cast_slice(&mvp_arr));
+    bytes.extend_from_slice(cast_slice(&mv_arr));
+    bytes.extend_from_slice(cast_slice(&light));
+    bytes.extend_from_slice(bytes_of(&colormap_mode));
+    bytes.extend_from_slice(bytes_of(&exposure));
+    bytes.extend_from_slice(bytes_of(&gamma));
+    bytes.extend_from_slice(bytes_of(&0u32)); // padding
+    bytes.extend_from_slice(bytes_of(&material_mode));
+    bytes.extend_from_slice(bytes_of(&[0u32; 3])); // pad 12 bytes for vec4 alignment
+    bytes.extend_from_slice(bytes_of(&entity_color));
+    bytes.extend_from_slice(bytes_of(&[0u32; 2])); // _pad2
+    bytes.extend_from_slice(bytes_of(&[0u32; 2])); // struct padding to 208
     bytes
 }

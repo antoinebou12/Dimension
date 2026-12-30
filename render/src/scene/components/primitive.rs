@@ -4,7 +4,6 @@ use std::hash::{Hash, Hasher};
 
 /// Point used in curve primitives; implements Eq/Hash for use as cache key (bitwise comparison).
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CurvePoint(pub [f32; 3]);
 
 impl PartialEq for CurvePoint {
@@ -25,7 +24,6 @@ impl Hash for CurvePoint {
 
 /// 2D primitive shapes. All are generated with z = 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Primitive2D {
     /// Axis-aligned fullscreen quad (-1,-1) to (1,1).
     Quad,
@@ -41,7 +39,6 @@ pub enum Primitive2D {
 
 /// 3D primitive shapes. All use full 3D positions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Primitive3D {
     /// Axis-aligned quad in the xy-plane.
     Quad,
@@ -91,7 +88,6 @@ pub enum Primitive3D {
 
 /// Top-level primitive: either a 2D or 3D shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Primitive {
     /// A 2D shape (z = 0).
     TwoD(Primitive2D),

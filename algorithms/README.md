@@ -47,6 +47,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/demos/gaussian-splatting/) |
 | Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/demos/compute-shaders/) |
 | Decals: pictures on any surface, projected or as clipped triangles | [`decals`](src/rendering/decals.rs) | [decals](https://antoinebou12.github.io/Dimension/demos/decals/) |
+| Letters from pen strokes, and their distances in one texture | [`lettering`](src/rendering/lettering.rs) | [lettering](https://antoinebou12.github.io/Dimension/demos/lettering/) |
 | Ink lines from color, distance and normals (Sobel, Roberts cross) | [`edge_shader`](src/rendering/edge_shader.rs) | [edge-shader](https://antoinebou12.github.io/Dimension/demos/edge-shader/) |
 | A shader language: words, tree, and 128 pixels at a time | [`shader`](src/rendering/shader) | [shaders](https://antoinebou12.github.io/Dimension/demos/shaders/) |
 | Tiles, mirrors, twists and warped clouds in a shader | [`shader`](src/rendering/shader) | [shader-patterns](https://antoinebou12.github.io/Dimension/demos/shader-patterns/) |
@@ -256,7 +257,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Robin Hood hash table, hash functions | [`hash_table`](src/structures/hash_table.rs), [`hashing`](src/structures/hashing.rs) | [hash-table](https://antoinebou12.github.io/Dimension/demos/hash-table/) |
 | Bloom filter | [`bloom_filter`](src/structures/bloom_filter.rs) | [bloom-filter](https://antoinebou12.github.io/Dimension/demos/bloom-filter/) |
 | A simulated memory cache | [`cache`](src/structures/cache.rs) | [cache](https://antoinebou12.github.io/Dimension/demos/cache/) |
-| Run-length, Huffman and LZ77 compression | [`compression`](src/structures/compression) | [compression](https://antoinebou12.github.io/Dimension/demos/compression/) |
+| Run-length, Huffman, LZ77 and DEFLATE compression | [`compression`](src/structures/compression) | [compression](https://antoinebou12.github.io/Dimension/demos/compression/) |
 | Text search: KMP, Boyer-Moore-Horspool, Rabin-Karp | [`string_search`](src/structures/string_search.rs) | [string-search](https://antoinebou12.github.io/Dimension/demos/string-search/) |
 | A* search on a map, with four guesses | [`astar`](src/structures/astar.rs) | [astar](https://antoinebou12.github.io/Dimension/demos/astar/) |
 

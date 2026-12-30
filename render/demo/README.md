@@ -5,8 +5,17 @@
 ## Controls
 
 - **Left drag**: Orbit camera
-- **Scene panel**: Select entities, change primitives, view modes
 - **Scroll**: Zoom
+- **Click**: Select a shape
+
+The web page has a bar with icons for everything else. The window has keys:
+
+| Key | Action |
+|---|---|
+| 1 to 9 | Add a cube, ball, cylinder, cone, capsule, tetrahedron, line, Bézier curve or Hermite curve |
+| G, R, S | Move, turn or resize with the handles |
+| X, M | Remove the selected shape, give it the next material |
+| V, H | Next way to draw, reset the view |
 
 ## Run native (winit)
 

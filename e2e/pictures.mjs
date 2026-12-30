@@ -69,6 +69,7 @@ const DEMOS = {
   morton: { act: slide("Position", 63), zoom: 1.85 },
   "path-tracing": { wait: 25000, zoom: 1.75 },
   decals: { wait: 600, zoom: 1.12 },
+  lettering: { demo: "lettering-distance", act: press("R", async () => {}), zoom: 1.02 },
   "edge-shader": { wait: 1500, zoom: 1.2 },
   // The new size moves the third demo of the page out of view, where it does not draw.
   dithering: { demo: "dithering-live", act: (root) => root.locator("canvas").scrollIntoViewIfNeeded(), wait: 1500, zoom: 1.2 },

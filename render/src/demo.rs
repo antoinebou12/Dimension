@@ -1,26 +1,12 @@
-//! Demo scene UI: entity tree, primitive selector, world switch, stats panel.
-//! Builds a "Scene" window and maps control clicks to scene actions.
-//!
-//! Also provides shared scene presets ([`build_demo_scene`]) and string-to-primitive parsing
-//! ([`parse_primitive_name`]) used by native, SDL3, and WASM demos.
+//! Scenes and keys that the desktop, SDL3 and web versions of the demo share.
 
 use crate::backend::Projection;
-use crate::engine::{Engine, FrameStats};
+use crate::engine::Engine;
+use crate::gizmo::GizmoMode;
 use crate::platform::RunDemo;
 use crate::scene::{CurvePoint, EntityId, Primitive, Primitive2D, Primitive3D, Transform};
-use crate::ui::{Button, ControlId, Label, Rect, Window};
 use crate::view_mode::ViewMode;
-use std::collections::HashMap;
 use std::fmt::Write;
-
-/// ControlId reserved for the stats overlay window. Used to replace the stats window each frame.
-pub const STATS_WINDOW_ID: ControlId = ControlId(0xFF00_0000);
-
-/// ControlId reserved for the material window.
-pub const MATERIAL_WINDOW_ID: ControlId = ControlId(0xFF00_0001);
-
-/// ControlId reserved for the Scene window (entity tree, Remove, primitives). Used to rebuild the panel after RemoveSelected.
-pub const SCENE_WINDOW_ID: ControlId = ControlId(0);
 
 /// Colors of the shapes in the demo scenes, in order: blue, orange, green, red, violet and yellow.
 ///
@@ -368,33 +354,100 @@ pub fn parse_primitive_name(name: &str) -> Option<Primitive> {
     })
 }
 
-/// Action triggered by a scene UI button click.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SceneAction {
-    /// Select this entity (for primitive selector).
-    SelectEntity(EntityId),
-    /// Set the selected entity's primitive.
-    SetPrimitive(Primitive),
-    /// Switch active world by index.
-    SetActiveWorld(usize),
-    /// Set view mode (solid, wireframe, vertex points, color map).
-    SetViewMode(ViewMode),
-    /// Remove the selected entity from the scene (one at a time; uses mathlib tree).
-    RemoveSelected,
-    /// Set the selected entity's material. `None` = vertex color mode.
-    SetMaterial(Option<String>),
-    /// Reset camera orbit to default (yaw 0, pitch 0, distance 2.5).
-    ResetCamera,
+/// The first place without a neighbor, on rings around the middle that start in front.
+fn free_place(taken: &[[f32; 3]]) -> [f32; 3] {
+    const GAP: f32 = 1.3;
+    let far = |place: &[f32; 3]| {
+        let distance = |p: &[f32; 3]| {
+            (p[0] - place[0])
+                .hypot(p[1] - place[1])
+                .hypot(p[2] - place[2])
+        };
+        taken.iter().all(|p| distance(p) > 0.95 * GAP)
+    };
+    (0..)
+        .flat_map(|ring: u16| {
+            let count = (6 * ring).max(1);
+            (0..count).map(move |i| {
+                let angle = std::f32::consts::TAU * f32::from(i) / f32::from(count);
+                let radius = GAP * f32::from(ring);
+                [radius * angle.sin(), 0.0, radius * angle.cos()]
+            })
+        })
+        .find(far)
+        .unwrap_or_default()
 }
 
-/// Short display name for a view mode.
-fn view_mode_label(mode: ViewMode) -> &'static str {
-    match mode {
-        ViewMode::Solid => "Solid",
-        ViewMode::Wireframe => "Wireframe",
-        ViewMode::VertexPoints => "Vertex Points",
-        ViewMode::ColorMap => "Color Map",
-        ViewMode::Normals => "Normals",
+/// Adds a shape with a name that [`parse_primitive_name`] knows at a free place, and selects it.
+pub fn add_shape(engine: &mut Engine, name: &str) {
+    let world = engine.world();
+    let places = world
+        .entities_dfs()
+        .into_iter()
+        .filter_map(|id| world.get(id));
+    let taken: Vec<_> = places
+        .filter(|node| node.primitive.is_some())
+        .map(|node| node.transform.position)
+        .collect();
+    let root = engine.world().root_entity();
+    let entity = engine.world_mut().spawn(root);
+    if let Some(shape) = parse_primitive_name(name) {
+        engine.world_mut().set_primitive(entity, shape);
+    }
+    if let Some(node) = engine.world_mut().get_mut(entity) {
+        node.transform.position = free_place(&taken);
+    }
+    engine.set_selected_entity(Some(entity));
+}
+
+/// What [`press_key`] understands.
+pub const KEYS: &str = "1 cube, 2 ball, 3 cylinder, 4 cone, 5 capsule, 6 tetrahedron, 7 line, \
+8 Bézier curve, 9 Hermite curve, X remove, G move, R turn, S resize, M material, V view, H reset view";
+
+/// Carries out a key of the desktop demos, see [`KEYS`].
+pub fn press_key(engine: &mut Engine, key: &str) {
+    const SHAPES: [&str; 9] = [
+        "cube",
+        "sphere",
+        "cylinder",
+        "cone",
+        "capsule",
+        "tetrahedron",
+        "line",
+        "bezier",
+        "hermite",
+    ];
+    match (key, engine.selected_entity()) {
+        ("g", _) => engine.set_gizmo_mode(GizmoMode::Translate),
+        ("r", _) => engine.set_gizmo_mode(GizmoMode::Rotate),
+        ("s", _) => engine.set_gizmo_mode(GizmoMode::Scale),
+        ("h", _) => engine.reset_camera(),
+        ("v", _) => engine.set_view_mode(match engine.view_mode() {
+            ViewMode::Solid => ViewMode::Wireframe,
+            ViewMode::Wireframe => ViewMode::VertexPoints,
+            ViewMode::VertexPoints => ViewMode::Normals,
+            _ => ViewMode::Solid,
+        }),
+        ("x", Some(entity)) => {
+            engine.world_mut().despawn(entity);
+            engine.set_selected_entity(None);
+        }
+        ("m", Some(entity)) => {
+            let now = engine.world().get(entity).and_then(|n| n.material.clone());
+            let mut names: Vec<String> = engine.materials.keys().cloned().collect();
+            names.sort();
+            let next = now.map_or(Some(0), |now| {
+                Some(names.iter().position(|n| *n == now)? + 1)
+            });
+            let material = next.and_then(|i| names.get(i).cloned());
+            engine.world_mut().set_material(entity, material);
+        }
+        _ => {
+            let index = key.parse::<usize>().ok().and_then(|i| i.checked_sub(1));
+            if let Some(name) = index.and_then(|i| SHAPES.get(i)) {
+                add_shape(engine, name);
+            }
+        }
     }
 }
 
@@ -422,7 +475,7 @@ fn primitive_label(prim: &Primitive) -> &'static str {
 }
 
 /// Format the current world's entity tree as a multi-line string (DFS, indent by depth).
-/// Each line: indent + "entity_id: PrimitiveName [material]". Used by WASM demo for the tree panel.
+/// Each line: indent + "entity_id: PrimitiveName [material]". Used by the web page.
 #[must_use]
 pub fn format_primitive_tree(engine: &Engine) -> String {
     let world = engine.world();
@@ -459,7 +512,7 @@ pub fn format_primitive_tree(engine: &Engine) -> String {
     out
 }
 
-/// Auto-select the first entity with a primitive if none is selected. Ensures primitive buttons work immediately.
+/// Auto-select the first entity with a primitive if none is selected.
 pub fn auto_select_first_entity(engine: &mut Engine) {
     if engine.selected_entity().is_some() {
         return;
@@ -474,297 +527,25 @@ pub fn auto_select_first_entity(engine: &mut Engine) {
     }
 }
 
-/// Build the "Scene" window (entity tree, primitive buttons, world switch) and add it to the engine's UI.
-/// Returns a mapping from control id to action so the platform can call [`apply_scene_action`] on click.
-///
-/// Call after [`Engine::enable_ui`]. Uses the current world's entity list and number of worlds.
-#[must_use]
-pub fn build_scene_panel(engine: &mut Engine) -> HashMap<ControlId, SceneAction> {
-    let mut mapping = HashMap::new();
-    let mut next_id: u32 = 1; // 0 reserved for SCENE_WINDOW_ID
+#[cfg(test)]
+mod tests {
+    use super::free_place;
 
-    let win_rect = Rect::new(10.0, 10.0, 240.0, 520.0);
-    let window_id = SCENE_WINDOW_ID;
-    let mut window = Window::new(window_id, win_rect);
-    let body = window.body_rect();
-    let mut y = body.y + 8.0;
-    const ROW_H: f32 = 24.0;
-    const BTN_W: f32 = 150.0;
-    const INDENT: f32 = 16.0;
-
-    // Reset camera button at top
-    let rect = Rect::new(body.x + 8.0, y, BTN_W, ROW_H);
-    let cid = ControlId(next_id);
-    next_id += 1;
-    mapping.insert(cid, SceneAction::ResetCamera);
-    window.add_button(Button::new(cid, rect));
-    window.add_label(Label::new_overlay(
-        ControlId(next_id),
-        rect,
-        "Reset".to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-    y += 4.0;
-
-    let world = engine.world();
-    for (depth, id) in world.entities_dfs().into_iter().enumerate() {
-        let indent = body.x + 8.0 + (depth as f32) * INDENT;
-        let rect = Rect::new(indent, y, body.w - (indent - body.x) - 8.0, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        mapping.insert(cid, SceneAction::SelectEntity(id));
-        window.add_button(Button::new(cid, rect));
-        let label = world
-            .get(id)
-            .and_then(|n| n.primitive.as_ref())
-            .map(primitive_label)
-            .unwrap_or("Entity");
-        window.add_label(Label::new_overlay(
-            ControlId(next_id),
-            rect,
-            label.to_string(),
-        ));
-        next_id += 1;
-        y += ROW_H + 2.0;
-    }
-    if world.entities_dfs().len() > 0 {
-        y += 8.0;
-    }
-
-    // Remove selected entity (one at a time; root cannot be removed).
-    let rect = Rect::new(body.x + 8.0, y, BTN_W, ROW_H);
-    let cid = ControlId(next_id);
-    next_id += 1;
-    mapping.insert(cid, SceneAction::RemoveSelected);
-    window.add_button(Button::new(cid, rect));
-    window.add_label(Label::new_overlay(
-        ControlId(next_id),
-        rect,
-        "Remove".to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-
-    let view_modes: [ViewMode; 4] = [
-        ViewMode::Solid,
-        ViewMode::Wireframe,
-        ViewMode::VertexPoints,
-        ViewMode::ColorMap,
-    ];
-    y += 4.0;
-    for mode in view_modes.iter() {
-        let rect = Rect::new(body.x + 8.0, y, BTN_W, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        mapping.insert(cid, SceneAction::SetViewMode(*mode));
-        window.add_button(Button::new(cid, rect));
-        window.add_label(Label::new_overlay(
-            ControlId(next_id),
-            rect,
-            view_mode_label(*mode).to_string(),
-        ));
-        next_id += 1;
-        y += ROW_H + 2.0;
-    }
-    y += 8.0;
-
-    let prims: [Primitive; 13] = [
-        Primitive::TwoD(Primitive2D::Quad),
-        Primitive::TwoD(Primitive2D::Triangle),
-        Primitive::TwoD(Primitive2D::Square),
-        Primitive::TwoD(Primitive2D::Circle),
-        Primitive::TwoD(Primitive2D::Ellipse),
-        Primitive::ThreeD(Primitive3D::Quad),
-        Primitive::ThreeD(Primitive3D::Triangle),
-        Primitive::ThreeD(Primitive3D::Cube),
-        Primitive::ThreeD(Primitive3D::Tetrahedron),
-        Primitive::ThreeD(Primitive3D::Cylinder),
-        Primitive::ThreeD(Primitive3D::Sphere),
-        Primitive::ThreeD(Primitive3D::Cone),
-        Primitive::ThreeD(Primitive3D::Capsule),
-    ];
-    y += 4.0;
-    for prim in prims.iter() {
-        let rect = Rect::new(body.x + 8.0, y, BTN_W, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        mapping.insert(cid, SceneAction::SetPrimitive(*prim));
-        window.add_button(Button::new(cid, rect));
-        window.add_label(Label::new_overlay(
-            ControlId(next_id),
-            rect,
-            primitive_label(prim).to_string(),
-        ));
-        next_id += 1;
-        y += ROW_H + 2.0;
-    }
-
-    let num_worlds = engine.worlds().len();
-    if num_worlds > 1 {
-        y += 8.0;
-        for i in 0..num_worlds {
-            let rect = Rect::new(body.x + 8.0, y, BTN_W, ROW_H);
-            let cid = ControlId(next_id);
-            next_id += 1;
-            mapping.insert(cid, SceneAction::SetActiveWorld(i));
-            window.add_button(Button::new(cid, rect));
-            window.add_label(Label::new_overlay(
-                ControlId(next_id),
-                rect,
-                format!("World {}", i + 1),
-            ));
-            next_id += 1;
-            y += ROW_H + 2.0;
+    #[test]
+    fn new_shapes_do_not_hide_in_each_other() {
+        let mut taken = vec![];
+        for _ in 0..30 {
+            taken.push(free_place(&taken));
         }
-    }
-
-    if let Some(ui) = engine.ui.as_mut() {
-        ui.add_window(window);
-    }
-    auto_select_first_entity(engine);
-    mapping
-}
-
-/// Build the "Material" window (material list for selected entity).
-/// Returns a mapping from control id to action.
-///
-/// Call after [`Engine::enable_ui`]. Adds the Material window to the engine's UI.
-#[must_use]
-pub fn build_material_panel(engine: &mut Engine) -> HashMap<ControlId, SceneAction> {
-    let mut mapping = HashMap::new();
-    let mut next_id: u32 = MATERIAL_WINDOW_ID.0 + 1000;
-    const ROW_H: f32 = 24.0;
-    const BTN_W: f32 = 150.0;
-    let win_rect = Rect::new(260.0, 10.0, 200.0, 320.0);
-    let mut window = Window::new(MATERIAL_WINDOW_ID, win_rect);
-    window.title_bar_height = 20.0;
-    let body = window.body_rect();
-    let mut y = body.y + 8.0;
-
-    let rect = Rect::new(body.x + 8.0, y, BTN_W, ROW_H);
-    let cid = ControlId(next_id);
-    next_id += 1;
-    mapping.insert(cid, SceneAction::SetMaterial(None));
-    window.add_button(Button::new(cid, rect));
-    window.add_label(Label::new_overlay(
-        ControlId(next_id),
-        rect,
-        "None (vertex color)".to_string(),
-    ));
-    next_id += 1;
-    y += ROW_H + 2.0;
-
-    for name in engine.materials.keys() {
-        let rect = Rect::new(body.x + 8.0, y, BTN_W, ROW_H);
-        let cid = ControlId(next_id);
-        next_id += 1;
-        let name_clone = name.clone();
-        mapping.insert(cid, SceneAction::SetMaterial(Some(name_clone)));
-        window.add_button(Button::new(cid, rect));
-        window.add_label(Label::new_overlay(ControlId(next_id), rect, name.clone()));
-        next_id += 1;
-        y += ROW_H + 2.0;
-    }
-
-    if let Some(ui) = engine.ui.as_mut() {
-        ui.add_window(window);
-    }
-    mapping
-}
-
-/// Build the "Stats" window (FPS, CPU time, GPU time, element count). Replace the stats window
-/// each frame by removing windows with [`STATS_WINDOW_ID`] and adding the result of this function.
-/// Positioned at top-right so it does not overlap the scene panel.
-///
-/// # Examples
-///
-/// ```ignore
-/// if let Some(stats) = engine.last_frame_stats() {
-///     ui.windows_mut().retain(|w| w.id != STATS_WINDOW_ID);
-///     ui.add_window(build_stats_panel(stats, viewport_width));
-/// }
-/// ```
-#[must_use]
-pub fn build_stats_panel(stats: &FrameStats, viewport_width: f32) -> Window {
-    const ROW_H: f32 = 18.0;
-    const W: f32 = 160.0;
-    const H: f32 = 110.0;
-    let x = (viewport_width - W - 10.0).max(10.0);
-    let rect = Rect::new(x, 10.0, W, H);
-    let mut window = Window::new(STATS_WINDOW_ID, rect);
-    window.title_bar_height = 20.0;
-    let body = window.body_rect();
-    let mut y = body.y + 4.0;
-    let gpu_str = stats.gpu_time_ms.map_or_else(
-        || {
-            #[cfg(target_arch = "wasm32")]
-            {
-                "N/A (timing disabled on Web)".to_string()
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                "N/A (no adapter support)".to_string()
-            }
-        },
-        |g| format!("{g:.2} ms"),
-    );
-    let ids = [
-        STATS_WINDOW_ID.0 + 1,
-        STATS_WINDOW_ID.0 + 2,
-        STATS_WINDOW_ID.0 + 3,
-        STATS_WINDOW_ID.0 + 4,
-    ];
-    let lines = [
-        format!("FPS: {:.1}", stats.fps),
-        format!("CPU: {:.2} ms", stats.cpu_time_ms),
-        format!("GPU: {gpu_str}"),
-        format!("Elements: {}", stats.element_count),
-    ];
-    for (id, text) in ids.iter().zip(lines.iter()) {
-        let r = Rect::new(body.x + 4.0, y, body.w - 8.0, ROW_H);
-        y += ROW_H + 2.0;
-        window.add_label(Label::new(ControlId(*id), r, text.clone()));
-    }
-    window
-}
-
-/// Apply a scene action from a clicked control. Call with the mapping returned by [`build_scene_panel`]
-/// and the control id from [`Engine::take_clicked_control`].
-pub fn apply_scene_action(
-    engine: &mut Engine,
-    mapping: &HashMap<ControlId, SceneAction>,
-    cid: ControlId,
-) {
-    let Some(action) = mapping.get(&cid) else {
-        return;
-    };
-    match action {
-        SceneAction::SelectEntity(id) => {
-            if engine.world().get(*id).map_or(false, |n| n.active) {
-                engine.set_selected_entity(Some(*id));
+        assert_eq!(taken[0], [0.0; 3]);
+        for (i, a) in taken.iter().enumerate() {
+            for b in &taken[..i] {
+                assert!((a[0] - b[0]).hypot(a[2] - b[2]) > 1.2, "{a:?} {b:?}");
             }
         }
-        SceneAction::SetPrimitive(prim) => {
-            if let Some(id) = engine.selected_entity() {
-                engine.world_mut().set_primitive(id, *prim);
-            }
-        }
-        SceneAction::SetActiveWorld(i) => engine.set_active_world(*i),
-        SceneAction::SetViewMode(mode) => engine.set_view_mode(*mode),
-        SceneAction::RemoveSelected => {
-            if let Some(id) = engine.selected_entity() {
-                engine.world_mut().despawn(id);
-                engine.set_selected_entity(None);
-            }
-        }
-        SceneAction::SetMaterial(mat) => {
-            if let Some(id) = engine.selected_entity() {
-                engine.world_mut().set_material(id, mat.as_ref().cloned());
-            }
-        }
-        SceneAction::ResetCamera => {
-            engine.reset_camera();
-        }
+        let widest = taken
+            .iter()
+            .fold(0.0_f32, |far, p| far.max(p[0].hypot(p[2])));
+        assert!(widest < 4.0, "30 shapes fit into three rings, not {widest}");
     }
 }

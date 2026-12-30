@@ -147,9 +147,6 @@ impl Default for Material {
 ))]
 pub(crate) mod bytes;
 
-#[cfg(any(feature = "image", feature = "archive"))]
-pub(crate) mod inflate;
-
 #[cfg(feature = "json")]
 pub mod json;
 

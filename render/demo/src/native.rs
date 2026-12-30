@@ -1,13 +1,11 @@
 //! Native platform: winit.
 
 use crate::aabb2d::update_aabb2d_demo;
-use render::input_constants::{FPS_EMA_ALPHA, ORBIT_SENSITIVITY, ZOOM_SENSITIVITY};
+use render::input_constants::{ORBIT_SENSITIVITY, ZOOM_SENSITIVITY};
 use render::{
-    apply_scene_action, block_on, build_demo_scene, build_material_panel, build_scene_panel,
-    build_stats_panel, pick_entity, pick_gizmo_handle, Aabb2dIds, ControlId, Engine, FrameStats,
-    RenderError, RunDemo, SceneAction, GIZMO_DEFAULT_SIZE, SCENE_WINDOW_ID, STATS_WINDOW_ID,
+    auto_select_first_entity, block_on, build_demo_scene, pick_entity, pick_gizmo_handle,
+    press_key, Aabb2dIds, Engine, FrameClock, RenderError, RunDemo, GIZMO_DEFAULT_SIZE, KEYS,
 };
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
@@ -18,7 +16,7 @@ use winit::event::MouseScrollDelta;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::event_loop::EventLoop;
-use winit::keyboard::ModifiersKeyState;
+use winit::keyboard::{Key, ModifiersKeyState};
 use winit::window::Window;
 
 fn shift_held(mods: &Modifiers) -> bool {
@@ -29,10 +27,10 @@ fn shift_held(mods: &Modifiers) -> bool {
 /// Movement threshold in pixels below which press->release is treated as a click (pick without Shift).
 const PICK_CLICK_THRESHOLD_PX: f64 = 4.0;
 
+#[derive(Default)]
 struct RenderApp {
     window: Option<Arc<Window>>,
     engine: Option<Engine>,
-    scene_mapping: Option<HashMap<ControlId, SceneAction>>,
     orbit_pressing: bool,
     last_cursor: Option<(f64, f64)>,
     cursor_position: Option<(f64, f64)>,
@@ -40,33 +38,11 @@ struct RenderApp {
     mouse_down_pos: Option<(f64, f64)>,
     modifiers: Modifiers,
     close_requested: bool,
-    last_frame_time: Option<Instant>,
-    fps_ema: f32,
+    clock: FrameClock,
     demo: RunDemo,
     /// When demo is Aabb2d, entity IDs and start time for per-frame update.
     aabb2d_ids: Option<Aabb2dIds>,
     aabb2d_start: Option<Instant>,
-}
-
-impl Default for RenderApp {
-    fn default() -> Self {
-        Self {
-            window: None,
-            engine: None,
-            scene_mapping: None,
-            orbit_pressing: false,
-            last_cursor: None,
-            cursor_position: None,
-            mouse_down_pos: None,
-            modifiers: Modifiers::default(),
-            close_requested: false,
-            last_frame_time: None,
-            fps_ema: 60.0,
-            demo: RunDemo::Default,
-            aabb2d_ids: None,
-            aabb2d_start: None,
-        }
-    }
 }
 
 impl ApplicationHandler for RenderApp {
@@ -79,29 +55,15 @@ impl ApplicationHandler for RenderApp {
             .with_inner_size(winit::dpi::PhysicalSize::new(800, 600));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let mut engine = block_on(Engine::new(Arc::clone(&window))).expect("init engine");
-        let _ = engine.enable_ui();
         let aabb2d_ids = build_demo_scene(&mut engine, self.demo);
         let aabb2d_start = if aabb2d_ids.is_some() {
             Some(Instant::now())
         } else {
             None
         };
-        let mut scene_mapping = build_scene_panel(&mut engine);
-        scene_mapping.extend(build_material_panel(&mut engine));
-        engine.set_last_frame_stats(FrameStats {
-            fps: 60.0,
-            cpu_time_ms: 0.0,
-            gpu_time_ms: engine.last_gpu_time_ms(),
-            element_count: 0,
-        });
-        let stats = engine.last_frame_stats().cloned().unwrap_or_default();
-        let viewport_width = window.inner_size().width as f32;
-        if let Some(ui) = engine.ui.as_mut() {
-            ui.add_window(build_stats_panel(&stats, viewport_width));
-        }
+        auto_select_first_entity(&mut engine);
         self.window = Some(window);
         self.engine = Some(engine);
-        self.scene_mapping = Some(scene_mapping);
         self.aabb2d_ids = aabb2d_ids;
         self.aabb2d_start = aabb2d_start;
         self.window.as_ref().unwrap().request_redraw();
@@ -121,21 +83,11 @@ impl ApplicationHandler for RenderApp {
         match event {
             WindowEvent::CloseRequested => self.close_requested = true,
             WindowEvent::RedrawRequested => {
-                let stats = engine.last_frame_stats().cloned().unwrap_or_default();
-                let viewport_width = window.inner_size().width as f32;
-                if let Some(ui) = engine.ui.as_mut() {
-                    ui.windows_mut().retain(|w| w.id != STATS_WINDOW_ID);
-                    ui.add_window(build_stats_panel(&stats, viewport_width));
-                }
-                if let Some(last) = self.last_frame_time {
-                    let dt = last.elapsed().as_secs_f32().min(0.1);
-                    engine.update_ui_springs(dt);
-                }
+                self.clock.next(window, "Scene editor");
                 if let (Some(ref ids), Some(start)) = (&self.aabb2d_ids, self.aabb2d_start) {
                     let elapsed = start.elapsed().as_secs_f32();
                     update_aabb2d_demo(engine, ids, elapsed);
                 }
-                let t0 = Instant::now();
                 if let Err(e) = engine.render_frame() {
                     if matches!(e, RenderError::SurfaceLost) {
                         let size = window.inner_size();
@@ -143,26 +95,6 @@ impl ApplicationHandler for RenderApp {
                     }
                 }
                 engine.poll_device();
-                let cpu_time_ms = t0.elapsed().as_secs_f32() * 1000.0;
-                let now = Instant::now();
-                let fps = if let Some(last) = self.last_frame_time {
-                    let delta_secs = now.duration_since(last).as_secs_f32();
-                    if delta_secs > 0.0 {
-                        1.0 / delta_secs
-                    } else {
-                        self.fps_ema
-                    }
-                } else {
-                    60.0
-                };
-                self.last_frame_time = Some(now);
-                self.fps_ema = FPS_EMA_ALPHA * self.fps_ema + (1.0 - FPS_EMA_ALPHA) * fps;
-                engine.set_last_frame_stats(FrameStats {
-                    fps: self.fps_ema,
-                    cpu_time_ms,
-                    gpu_time_ms: engine.last_gpu_time_ms(),
-                    element_count: 0,
-                });
                 window.request_redraw();
             }
             WindowEvent::Resized(size) => {
@@ -175,10 +107,9 @@ impl ApplicationHandler for RenderApp {
                 ..
             } => {
                 if state == ElementState::Pressed {
-                    engine.ui_mouse_down();
                     self.mouse_down_pos = self.cursor_position;
-                    let mut orbit = !engine.is_cursor_over_ui();
-                    if orbit && !engine.gizmo_hidden() {
+                    let mut orbit = true;
+                    if !engine.gizmo_hidden() {
                         if let Some((x, y)) = self.cursor_position {
                             if let Some(selected) = engine.selected_entity() {
                                 if let Some(world_mat) =
@@ -204,39 +135,14 @@ impl ApplicationHandler for RenderApp {
                     }
                     self.orbit_pressing = orbit;
                 } else {
-                    engine.ui_mouse_up();
                     engine.gizmo_drag_end();
-                    if let Some(ref mapping) = self.scene_mapping {
-                        if let Some(cid) = engine.take_clicked_control() {
-                            let was_remove =
-                                mapping.get(&cid) == Some(&SceneAction::RemoveSelected);
-                            apply_scene_action(engine, mapping, cid);
-                            if was_remove {
-                                if let Some(ui) = engine.ui.as_mut() {
-                                    ui.windows_mut().retain(|w| w.id != SCENE_WINDOW_ID);
-                                }
-                                let mut new_scene = build_scene_panel(engine);
-                                let material: HashMap<_, _> = self
-                                    .scene_mapping
-                                    .as_ref()
-                                    .unwrap()
-                                    .iter()
-                                    .filter(|(k, _)| k.0 >= render::MATERIAL_WINDOW_ID.0)
-                                    .map(|(k, v)| (*k, v.clone()))
-                                    .collect();
-                                new_scene.extend(material);
-                                self.scene_mapping = Some(new_scene);
-                            }
-                        }
-                    }
                     let is_click = self.mouse_down_pos.zip(self.cursor_position).is_some_and(
                         |((dx, dy), (x, y))| {
                             let dist_sq = (x - dx).powi(2) + (y - dy).powi(2);
                             dist_sq <= PICK_CLICK_THRESHOLD_PX * PICK_CLICK_THRESHOLD_PX
                         },
                     );
-                    let should_pick =
-                        !engine.is_cursor_over_ui() && (is_click || shift_held(&self.modifiers));
+                    let should_pick = is_click || shift_held(&self.modifiers);
                     if should_pick {
                         if let Some((x, y)) = self.cursor_position {
                             if let Some(id) =
@@ -256,6 +162,13 @@ impl ApplicationHandler for RenderApp {
                 }
                 window.request_redraw();
             }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let (ElementState::Pressed, Key::Character(key)) =
+                    (event.state, event.logical_key.as_ref())
+                {
+                    press_key(engine, &key.to_lowercase());
+                }
+            }
             WindowEvent::CursorLeft { .. } => {
                 self.orbit_pressing = false;
                 self.last_cursor = None;
@@ -269,7 +182,6 @@ impl ApplicationHandler for RenderApp {
             WindowEvent::CursorMoved { position, .. } => {
                 let (x, y) = (position.x, position.y);
                 self.cursor_position = Some((x, y));
-                engine.ui_mouse_move(x as f32, y as f32);
                 if engine.is_gizmo_dragging() {
                     engine.gizmo_drag_move(x as f32, y as f32);
                 } else if self.orbit_pressing {
@@ -305,6 +217,7 @@ impl ApplicationHandler for RenderApp {
 }
 
 pub fn run(demo: RunDemo) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    println!("Keys: {KEYS}");
     let event_loop = EventLoop::new()?;
     let mut app = RenderApp {
         demo,

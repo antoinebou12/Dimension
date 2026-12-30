@@ -2,9 +2,8 @@
 
 use crate::scene::{build_geometry_scene, look_at_scene};
 use render::backend::Projection;
-use render::{block_on, build_stats_panel, Engine, FrameStats, STATS_WINDOW_ID};
+use render::{block_on, Engine, FrameClock};
 use std::sync::Arc;
-use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::event::ElementState;
 use winit::event::MouseButton;
@@ -16,30 +15,15 @@ use winit::window::Window;
 
 const ORBIT_SENSITIVITY: f32 = 0.005;
 const ZOOM_SENSITIVITY: f32 = 0.001;
-const FPS_EMA_ALPHA: f32 = 0.9;
 
+#[derive(Default)]
 struct GeometryApp {
     window: Option<Arc<Window>>,
     engine: Option<Engine>,
     orbit_pressing: bool,
     last_cursor: Option<(f64, f64)>,
     close_requested: bool,
-    last_frame_time: Option<Instant>,
-    fps_ema: f32,
-}
-
-impl Default for GeometryApp {
-    fn default() -> Self {
-        Self {
-            window: None,
-            engine: None,
-            orbit_pressing: false,
-            last_cursor: None,
-            close_requested: false,
-            last_frame_time: None,
-            fps_ema: 60.0,
-        }
-    }
+    clock: FrameClock,
 }
 
 impl ApplicationHandler for GeometryApp {
@@ -57,10 +41,6 @@ impl ApplicationHandler for GeometryApp {
         };
         look_at_scene(engine.camera_mut());
         build_geometry_scene(engine.world_mut());
-        let _ = engine.enable_ui();
-        if let Some(ui) = engine.ui.as_mut() {
-            ui.set_theme(render::Theme::dark());
-        }
         self.window = Some(window);
         self.engine = Some(engine);
         self.window.as_ref().unwrap().request_redraw();
@@ -79,32 +59,7 @@ impl ApplicationHandler for GeometryApp {
         match event {
             WindowEvent::CloseRequested => self.close_requested = true,
             WindowEvent::RedrawRequested => {
-                let now = Instant::now();
-                let (cpu_time_ms, _fps) = if let Some(prev) = self.last_frame_time {
-                    let elapsed = now.duration_since(prev).as_secs_f32();
-                    let cpu_ms = elapsed * 1000.0;
-                    let fps = if elapsed > 0.0 { 1.0 / elapsed } else { 60.0 };
-                    let ema = self.fps_ema * FPS_EMA_ALPHA + fps * (1.0 - FPS_EMA_ALPHA);
-                    self.fps_ema = ema;
-                    (cpu_ms, ema)
-                } else {
-                    (0.0, 60.0)
-                };
-                self.last_frame_time = Some(now);
-                let stats = FrameStats {
-                    fps: self.fps_ema,
-                    cpu_time_ms,
-                    gpu_time_ms: None,
-                    element_count: 0,
-                };
-                let viewport_width = window.inner_size().width as f32;
-                let stats_window = build_stats_panel(&stats, viewport_width);
-                engine.set_last_frame_stats(stats);
-                if let Some(ui) = engine.ui.as_mut() {
-                    ui.update_springs(1.0 / 60.0);
-                    ui.windows_mut().retain(|w| w.id != STATS_WINDOW_ID);
-                    ui.add_window(stats_window);
-                }
+                self.clock.next(window, "Three shapes");
                 let _ = engine.render_frame();
                 window.request_redraw();
             }

@@ -5,6 +5,7 @@ mod rendering {
     mod decals;
     mod edge_shader;
     mod gaussian_splatting;
+    mod lettering;
     mod line;
     mod materials;
     mod microfacet;

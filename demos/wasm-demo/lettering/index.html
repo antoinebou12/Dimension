@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-time rendering: Letters</title>
+  <meta name="description" content="Draw text without a font file: letters as strokes of a pen, gray edges from the distance to the path, and one small texture for every size.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Real-time rendering: Letters</h1>
+  <p class="subtitle">How do words get on the screen without a font file? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Try it</div>
+    <h2><span class="badge">1</span> Write something</h2>
+    <p>These letters are not pictures. Each one is a path for a pen, and the pixels are computed when they are needed. So one drawing is enough for every size, and for thin and bold letters. Type your own text, change the size, and switch the gray edges off to see what they do.</p>
+    <div class="demo" data-demo="lettering"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One letter</div>
+    <h2><span class="badge">2</span> How far is it to the path?</h2>
+    <p>The pen goes through the filled points. A hollow one is a <dfn>control point</dfn>: it only pulls the path toward itself and makes a curve. TrueType fonts store their curves in the same way, but they draw the outline of a letter and not its middle. Each band around the path has the same <dfn>distance</dfn> to it. Ink is where this distance is at most half of the pen.</p>
+    <div class="demo" data-demo="lettering-distance"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">On the graphics card</div>
+    <h2><span class="badge">3</span> Store distances, not ink</h2>
+    <p>Asking every pixel for the closest of all strokes would be too slow in each frame. So the letters are put into one picture once, the <dfn>atlas</dfn>, and the graphics card copies them from there. When a letter gets larger than its picture, the card mixes neighboring pixels. That is bad for ink, but good for distances. Click a letter in the atlas to compare.</p>
+    <div class="demo" data-demo="lettering-atlas"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From three points to a gray pixel</h2>
+    <div class="formulas explained">
+      <div class="formula"><math display="block"><mi mathvariant="bold">b</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msup><mrow><mo>(</mo><mn>1</mn><mo>−</mo><mi>t</mi><mo>)</mo></mrow><mn>2</mn></msup><msub><mi mathvariant="bold">p</mi><mn>0</mn></msub><mo>+</mo><mn>2</mn><mi>t</mi><mo>(</mo><mn>1</mn><mo>−</mo><mi>t</mi><mo>)</mo><msub><mi mathvariant="bold">p</mi><mn>1</mn></msub><mo>+</mo><msup><mi>t</mi><mn>2</mn></msup><msub><mi mathvariant="bold">p</mi><mn>2</mn></msub></math></div>
+      <div>A quadratic <dfn>Bézier curve</dfn> from <b>p</b>₀ to <b>p</b>₂ with the control point <b>p</b>₁. Eight straight pieces are enough to look round. Between two control points in a row, the path goes through the point in the middle.</div>
+      <div class="formula"><math display="block"><mi>s</mi><mo>=</mo><mfrac><mrow><mo>(</mo><mi mathvariant="bold">x</mi><mo>−</mo><mi mathvariant="bold">a</mi><mo>)</mo><mo>·</mo><mo>(</mo><mi mathvariant="bold">b</mi><mo>−</mo><mi mathvariant="bold">a</mi><mo>)</mo></mrow><msup><mrow><mo>|</mo><mi mathvariant="bold">b</mi><mo>−</mo><mi mathvariant="bold">a</mi><mo>|</mo></mrow><mn>2</mn></msup></mfrac></math></div>
+      <div>How far along the piece from <b>a</b> to <b>b</b> the closest point is. It is kept between 0 and 1, so that the ends count too. This makes the ends of all strokes round.</div>
+      <div class="formula"><math display="block"><mi>ink</mi><mo>=</mo><mo>(</mo><mi>w</mi><mo>−</mo><mi>d</mi><mo>)</mo><mo>·</mo><mi>z</mi><mo>+</mo><mfrac><mn>1</mn><mn>2</mn></mfrac></math></div>
+      <div>The ink of a pixel at the distance <i>d</i>, with half of the pen <i>w</i> and <i>z</i> pixels for one unit, kept between 0 and 1. The border of the letter fades over one pixel, no matter how large the letter is.</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Why distances survive</h3>
+        <p>Next to a straight edge, the distance grows evenly. The value in the middle between two pixels is then exactly the mean of both, which is what the graphics card computes. Ink jumps from 0 to 1, so its mean is a gray that should not be there.</p>
+      </div>
+      <div>
+        <h3>Where it fails</h3>
+        <p>In a sharp corner and in the middle of a stroke, the distance has a kink, and mixing rounds it off. With very few pixels, the corners get soft and thin gaps close. Choose 5 pixels to see it.</p>
+      </div>
+      <div>
+        <h3>One byte is enough</h3>
+        <p>The atlas only needs the distances near the path. They go from 255 on the path to 0 at 1.5 units, a bit more than three times the normal pen. Farther away, everything is 0. So the pen can get bold later, but not without limit.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <h2><span class="badge">5</span> A letter is one line of text</h2>
+    <p>The letters are in <code>algorithms::rendering::lettering</code>. Each drawing is a row of points. The sign <code>~</code> marks a control point, and <code>|</code> lifts the pen. This is the letter R, with its width in front:</p>
+    <pre>('R', 4.7, "0,0 0,7 2.5,7 ~4.5,7 4.5,5.1 ~4.5,3.2 2.5,3.2 0,3.2 | 2.4,3.2 4.7,0"),</pre>
+    <p>This is how a pixel gets its ink, and what the graphics card does with the atlas:</p>
+    <pre>pub fn ink(distance: f64, pen: f64, scale: f64) -&gt; f64 {
+    ((pen - distance) * scale + 0.5).clamp(0.0, 1.0)
+}
+
+// render/shaders/ui.wgsl
+let distance = (1.0 - textureSampleLevel(letters, letter_sampler, in.uv, 0.0).r) * MARGIN;
+let ink = clamp((pen - distance) * pixels_per_unit + 0.5, 0.0, 1.0);</pre>
+    <p>The text of the <code>render</code> library is made like this. Before, that took two other libraries and a font file. A test compares the gray pixels with the exact area of a stroke, and another one compares letters from the atlas with letters that are drawn directly.</p>
+    <h3>What is left out</h3>
+    <p>There are Latin letters without accents, digits and the usual signs. Everything else shows an empty box. All pairs of letters have the same gap, so “AV” looks a bit wide. A real font has a table for such pairs. Drawings with a pen of one width also cannot have thick and thin lines, as the letters of a book do.</p>
+    <ul class="sources">
+      <li>Green, <a href="https://doi.org/10.1145/1281500.1281665">Improved alpha-tested magnification for vector textures and special effects</a>, 2007, about letters from distances</li>
+      <li>Hershey, <a href="https://apps.dtic.mil/sti/citations/AD0662398">Calligraphy for computers</a>, 1967, a famous set of letters from pen strokes</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

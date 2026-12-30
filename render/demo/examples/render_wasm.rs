@@ -3,9 +3,9 @@
 //! Build: just wasm-render-build
 //! HTML must include <canvas id="canvas"></canvas>.
 //!
-//! Controls: Use the Scene panel to select entities; hold **Shift** and click on object to pick;
+//! Controls: click a shape to select it; hold **Shift** and click on object to pick;
 //! drag to orbit; hold Ctrl and drag to pan (camera-only, gizmo hidden). JS can call
-//! set_demo("default"|"curves") to switch world and get_primitive_tree() for the tree panel.
+//! set_demo("default"|"curves") to switch world and get_primitive_tree() for the list of all things.
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
@@ -34,7 +34,7 @@ pub fn set_demo(name: &str) {
     render_demo::set_demo(name);
 }
 
-/// Return the current world's primitive tree as a string (for the tree panel).
+/// Return the current world's primitive tree as a string (for the list of all things).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn get_primitive_tree() -> String {
@@ -102,6 +102,20 @@ pub fn get_gizmo_mode() -> String {
 #[wasm_bindgen]
 pub fn set_gizmo_mode(mode: &str) {
     render_demo::set_gizmo_mode(mode);
+}
+
+/// How the shapes are drawn: "solid", "points" (their corners) or "normals" (colors for the directions).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn set_view_mode(mode: &str) {
+    render_demo::set_view_mode(mode);
+}
+
+/// Puts the camera back to its first place.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn reset_view() {
+    render_demo::reset_view();
 }
 
 /// Add a new entity as child of the root with the given primitive (e.g. "cube", "sphere"). Applied next frame; the new entity becomes selected.

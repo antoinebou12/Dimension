@@ -1,4 +1,4 @@
-//! PNG decoder (W3C Recommendation, third edition).
+//! PNG pictures (W3C Recommendation, third edition).
 //!
 //! The file is a row of chunks. The `IDAT` chunks together hold one zlib stream with the rows of
 //! the image. Each row starts with the number of a filter, which has replaced the bytes by their
@@ -7,8 +7,10 @@
 use super::{check_size, ImageData};
 use crate::bytes::{damaged, take};
 use crate::error::ParseError;
-use crate::inflate::zlib;
 use algorithms::networks::packets::crc32;
+use algorithms::structures::compression::deflate;
+
+const START: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 const GRAY: u8 = 0;
 const RGB: u8 = 2;
@@ -31,7 +33,7 @@ const PASSES: [[usize; 4]; 7] = [
 ];
 
 pub(super) fn decode(file: &[u8]) -> Result<ImageData, ParseError> {
-    if !file.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if !file.starts_with(START) {
         return Err(damaged("png: this is not a PNG file"));
     }
     let mut at = 8;
@@ -54,6 +56,74 @@ pub(super) fn decode(file: &[u8]) -> Result<ImageData, ParseError> {
         }
     }
     format.unpack(&packed)
+}
+
+/// Writes a picture. Without transparent pixels, the file has no alpha channel.
+pub(super) fn encode(image: &ImageData) -> Vec<u8> {
+    let (width, height) = (image.width, image.height);
+    assert!(width > 0 && image.data.len() == 4 * width * height);
+    let opaque = image
+        .data
+        .iter()
+        .skip(3)
+        .step_by(4)
+        .all(|&alpha| alpha == 255);
+    let step = if opaque { 3 } else { 4 };
+
+    let mut rows = Vec::with_capacity((step * width + 1) * height);
+    let mut above = vec![0; step * width];
+    for row in image.data.chunks_exact(4 * width) {
+        let pixels = row
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|pixel| &pixel[..step]);
+        let row: Vec<u8> = pixels.copied().collect();
+        let filtered = |filter: u8| -> Vec<u8> {
+            let byte = |i: usize| {
+                let (left, corner) = if i < step {
+                    (0, 0)
+                } else {
+                    (row[i - step], above[i - step])
+                };
+                row[i].wrapping_sub(match filter {
+                    0 => 0,
+                    1 => left,
+                    2 => above[i],
+                    3 => left.midpoint(above[i]),
+                    _ => paeth(left, above[i], corner),
+                })
+            };
+            std::iter::once(filter)
+                .chain((0..row.len()).map(byte))
+                .collect()
+        };
+        // Small differences, up or down, are a good sign that the row packs well.
+        let cost = |row: &Vec<u8>| -> u32 {
+            row[1..]
+                .iter()
+                .map(|&byte| u32::from((byte as i8).unsigned_abs()))
+                .sum()
+        };
+        rows.extend((0..5).map(filtered).min_by_key(cost).unwrap_or_default());
+        above = row;
+    }
+
+    let mut header = [width as u32, height as u32].map(u32::to_be_bytes).concat();
+    header.extend([8, if opaque { RGB } else { RGBA }, 0, 0, 0]);
+    let mut file = START.to_vec();
+    write_chunk(&mut file, *b"IHDR", &header);
+    write_chunk(&mut file, *b"IDAT", &deflate::encode_zlib(&rows));
+    write_chunk(&mut file, *b"IEND", &[]);
+    file
+}
+
+fn write_chunk(file: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+    file.extend((data.len() as u32).to_be_bytes());
+    let start = file.len();
+    file.extend(kind);
+    file.extend(data);
+    file.extend(crc32(&file[start..]).to_be_bytes());
 }
 
 /// Reads the next chunk. The checksum counts only for chunks that every image needs.
@@ -173,7 +243,7 @@ impl Format {
         if size / BEST_RATIO > packed.len() {
             return Err(damaged("png: too little data for this size"));
         }
-        let mut raw = zlib(packed, size)?;
+        let mut raw = deflate::decode_zlib(packed, size)?;
         if raw.len() != size {
             return Err(ParseError::Eof);
         }

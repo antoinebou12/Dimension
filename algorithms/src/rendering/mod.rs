@@ -4,6 +4,7 @@ pub mod compute;
 pub mod decals;
 pub mod edge_shader;
 pub mod gaussian_splatting;
+pub mod lettering;
 pub mod line;
 pub mod microfacet;
 pub mod path_tracing;

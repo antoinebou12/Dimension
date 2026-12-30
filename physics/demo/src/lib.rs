@@ -1,7 +1,7 @@
 //! physics-demo — rigid bodies, jelly and water in 3D, in a window (winit) or on a canvas (WASM).
 //!
 //! **Controls:** drag to orbit, Ctrl+drag to pan, wheel to zoom. Keys: S ball, B box, C capsule,
-//! J jelly, W water, R reset, Esc quits the native demo. The buttons also switch the solvers.
+//! J jelly, W water, R reset, Esc quits the native demo. The keys 1 to 6 switch the solvers. The web page has buttons.
 //!
 //! Native: `cargo run -p physics-demo --example physics_native`.
 //! Web: `just wasm-physics-demo`.
@@ -9,7 +9,7 @@
 mod scene;
 mod wasm_debug;
 
-pub use scene::{Action, PhysicsScene, BODIES_TREE_WINDOW_ID, SPAWN_WINDOW_ID};
+pub use scene::{Action, PhysicsScene};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;

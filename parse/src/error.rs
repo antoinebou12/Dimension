@@ -47,3 +47,13 @@ impl fmt::Display for ParseError {
 }
 
 impl std::error::Error for ParseError {}
+
+#[cfg(any(feature = "image", feature = "archive"))]
+impl From<algorithms::structures::compression::DecodeError> for ParseError {
+    fn from(error: algorithms::structures::compression::DecodeError) -> Self {
+        match error {
+            algorithms::structures::compression::DecodeError::TooShort => Self::Eof,
+            _ => Self::Io(format!("deflate: {error}")),
+        }
+    }
+}

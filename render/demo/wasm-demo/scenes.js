@@ -107,7 +107,10 @@ if (demo) {
     return id === none || id === 0 ? null : id;
   };
   const markHandles = connectChoice(at("handles"), (mode) => demo.set_gizmo_mode(mode));
-  at("add").addEventListener("click", () => demo.add_entity(at("shape").value));
+  at("add").addEventListener("click", ({ target }) => {
+    const button = target.closest("button");
+    if (button) demo.add_entity(button.value);
+  });
   at("remove").addEventListener("click", () => demo.remove_selected_entity());
   at("material").addEventListener("change", () => {
     if (selected() !== null) demo.set_entity_material(selected(), at("material").value);

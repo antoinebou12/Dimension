@@ -1,14 +1,16 @@
 //! Vertex format for GPU rendering.
 
-use bytemuck::{Pod, Zeroable};
+use crate::pod;
 use wgpu::VertexAttribute;
 use wgpu::VertexFormat;
 use wgpu::VertexStepMode;
 
 /// Vertex for colored primitives. Position (vec3), UV (vec2), color (vec4).
 /// For UI quads, rect_min/rect_max and corner_radius enable rounded-rect rendering; use 0 radius otherwise.
+/// A UI quad with a letter has its place in the letter texture as `uv`, and half of the pen's width and
+/// the pixels per unit in `rect_min`. Solid UI quads have a negative `uv`.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+#[derive(Copy, Clone, Debug)]
 pub struct Vertex {
     /// Position (x, y, z); use z=0 for 2D.
     pub position: [f32; 3],
@@ -23,6 +25,7 @@ pub struct Vertex {
     /// Corner radius in pixels (0 = sharp corners).
     pub corner_radius: f32,
 }
+pod!(Vertex: position, uv, color, rect_min, rect_max, corner_radius);
 
 const VERTEX_OFFSET_0: u64 = 0;
 const VERTEX_OFFSET_1: u64 = std::mem::size_of::<[f32; 3]>() as u64;
@@ -108,7 +111,7 @@ impl Vertex {
 
 /// Vertex for gizmo rotation rings. Position, normal, color (RGB), component (axis id), texcoord for ring cross-section.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+#[derive(Copy, Clone, Debug)]
 pub struct GizmoVertex {
     /// Position (x, y, z).
     pub position: [f32; 3],
@@ -121,14 +124,16 @@ pub struct GizmoVertex {
     /// Texcoord for ring alpha: used as (pointRad, 0) or 2D cross-section.
     pub texcoord: [f32; 2],
 }
+pod!(GizmoVertex: position, normal, color, component, texcoord);
 
 /// Vertex for slice plane quad: position in local plane space (vec4, homogeneous).
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+#[derive(Copy, Clone, Debug)]
 pub struct SlicePlaneVertex {
     /// Position (x, y, z, w); use z = 0, w = 1 for a 2D quad in the plane.
     pub position: [f32; 4],
 }
+pod!(SlicePlaneVertex: position);
 
 impl SlicePlaneVertex {
     /// Vertex buffer layout for wgpu (slice plane pipeline).
@@ -148,13 +153,14 @@ impl SlicePlaneVertex {
 
 /// Vertex for batched 3D points (position and color per vertex; 6 vertices per point quad).
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+#[derive(Copy, Clone, Debug)]
 pub struct PointVertex {
     /// Position (x, y, z) in world space.
     pub position: [f32; 3],
     /// RGBA color.
     pub color: [f32; 4],
 }
+pod!(PointVertex: position, color);
 
 impl PointVertex {
     /// Vertex buffer layout for the points overlay pipeline.
@@ -181,10 +187,11 @@ impl PointVertex {
 
 /// Unit-cube vertex for grid cube (position only, in [-1, 1]^3).
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+#[derive(Copy, Clone, Debug)]
 pub struct GridCubeVertex {
     pub position: [f32; 3],
 }
+pod!(GridCubeVertex: position);
 
 impl GridCubeVertex {
     #[must_use]
@@ -204,7 +211,7 @@ impl GridCubeVertex {
 /// Per-instance data for scene primitives (replaces per-draw object uniform when instancing).
 /// Layout matches WGSL: mvp (64) + model_view (64) + material_selected (16) + entity_color (16) = 160 bytes.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+#[derive(Copy, Clone, Debug)]
 pub struct SceneInstance {
     /// MVP matrix (column-major).
     pub mvp: [[f32; 4]; 4],
@@ -215,6 +222,7 @@ pub struct SceneInstance {
     /// Entity color (RGBA).
     pub entity_color: [f32; 4],
 }
+pod!(SceneInstance: mvp, model_view, material_selected, entity_color);
 
 impl SceneInstance {
     /// Vertex buffer layout for wgpu (instance step mode). Uses locations 6..=15 so they do not
@@ -285,13 +293,14 @@ impl SceneInstance {
 
 /// Per-instance data for grid cube (cell center position and cell index).
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+#[derive(Copy, Clone, Debug)]
 pub struct GridCubeInstance {
     pub cell_position: [f32; 3],
     pub _pad: f32,
     pub cell_index: [u32; 3],
     pub _pad2: u32,
 }
+pod!(GridCubeInstance: cell_position, _pad, cell_index, _pad2);
 
 impl GridCubeInstance {
     #[must_use]

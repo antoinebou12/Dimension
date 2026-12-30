@@ -33,6 +33,35 @@ fn png_filters_and_interlacing_give_the_exact_pixels() {
 }
 
 #[test]
+fn a_written_png_has_the_same_pixels() {
+    // Slopes, stripes and noise in one picture, with and without transparent pixels.
+    let pixel = |i: usize, alpha: bool| {
+        let (x, y) = (i % 97, i / 97);
+        let noise = (i as u32).wrapping_mul(2_654_435_761) >> 24;
+        let blue = if y < 20 { noise as u8 } else { (x + y) as u8 };
+        [
+            x as u8,
+            if x % 7 == 0 { 200 } else { y as u8 },
+            blue,
+            if alpha { blue } else { 255 },
+        ]
+    };
+    for alpha in [false, true] {
+        let data = (0..97 * 61).flat_map(|i| pixel(i, alpha)).collect();
+        let picture = parse::image::ImageData {
+            width: 97,
+            height: 61,
+            data,
+        };
+        let file = picture.to_png();
+        assert!(file.len() < picture.data.len() / 2, "{} bytes", file.len());
+        let back = parse::image::parse_png(&file).unwrap();
+        assert_eq!((back.width, back.height), (97, 61));
+        assert!(back.data == picture.data);
+    }
+}
+
+#[test]
 fn a_changed_png_is_an_error() {
     let mut file = include_bytes!("fixtures/slope.png").to_vec();
     let middle = file.len() / 2;

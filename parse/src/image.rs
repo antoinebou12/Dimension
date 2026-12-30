@@ -1,4 +1,4 @@
-//! PNG and JPEG decoders.
+//! Reads PNG and JPEG, and writes PNG.
 //!
 //! Returns raw RGBA u8 pixels (row-major). An image may have up to 16384 × 16384 pixels.
 
@@ -28,6 +28,25 @@ impl ImageData {
             data[i] = b as f32 / 255.0;
         }
         cube
+    }
+
+    /// The picture as a PNG file with 8 bits per channel.
+    ///
+    /// ```
+    /// use parse::image::{ImageData, parse_png};
+    ///
+    /// let data = [[255, 0, 0, 255], [0, 0, 255, 128]].concat();
+    /// let picture = ImageData { width: 2, height: 1, data };
+    /// assert_eq!(parse_png(&picture.to_png())?.data, picture.data);
+    /// # Ok::<(), parse::ParseError>(())
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If there are no pixels, or if `data` does not have 4 bytes for each one.
+    #[must_use]
+    pub fn to_png(&self) -> Vec<u8> {
+        png::encode(self)
     }
 }
 

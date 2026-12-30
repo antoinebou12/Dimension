@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
+use super::bytes::{bytes_of, cast_slice};
 use super::camera::Camera3d;
 use super::framebuffer;
 use super::framebuffer::Framebuffer;
@@ -25,6 +26,7 @@ use crate::material::{
     MaterialKind, MaterialRegistry, MaterialViews, MATERIAL_MODE_BLENDABLE, MATERIAL_MODE_STATIC,
     MATERIAL_MODE_UV_DIFFUSE, MATERIAL_MODE_VERTEX_COLOR,
 };
+use crate::pod;
 use crate::scene::{EntityId, Primitive, World};
 use crate::slice_plane::SlicePlane;
 use crate::ui::UiLayer;
@@ -58,7 +60,7 @@ enum GizmoCacheEntry {
 
 /// Gizmo shader uniforms (must match gizmo.wgsl layout).
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy)]
 struct GizmoUniforms {
     model_view: [[f32; 4]; 4],
     proj_matrix: [[f32; 4]; 4],
@@ -67,10 +69,11 @@ struct GizmoUniforms {
     active_axes: [f32; 3],
     _pad2: f32,
 }
+pod!(GizmoUniforms: model_view, proj_matrix, disk_width_rel, _pad, active_axes, _pad2);
 
 /// Slice plane uniforms (must match slice_plane.wgsl: view, proj, object, length_scale, transparency, color, grid_line_color).
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy)]
 struct SlicePlaneUniforms {
     view_matrix: [[f32; 4]; 4],
     proj_matrix: [[f32; 4]; 4],
@@ -83,12 +86,13 @@ struct SlicePlaneUniforms {
     grid_line_color: [f32; 3],
     _pad3: f32,
 }
+pod!(SlicePlaneUniforms: view_matrix, proj_matrix, object_matrix, length_scale, transparency, _pad, color, _pad2, grid_line_color, _pad3);
 
 const SLICE_PLANE_UNIFORM_SIZE: usize = std::mem::size_of::<SlicePlaneUniforms>();
 
 /// Grid cube uniforms (model_view, proj, grid_spacing, cube_size_factor).
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy)]
 struct GridCubeUniforms {
     model_view: [[f32; 4]; 4],
     proj_matrix: [[f32; 4]; 4],
@@ -97,6 +101,7 @@ struct GridCubeUniforms {
     cube_size_factor: f32,
     _pad2: [f32; 3],
 }
+pod!(GridCubeUniforms: model_view, proj_matrix, grid_spacing, _pad, cube_size_factor, _pad2);
 
 /// Rust struct size (160); buffer and layout use [`GRID_CUBE_UNIFORM_SIZE_WGSL`].
 #[allow(dead_code)]
@@ -292,10 +297,8 @@ pub struct GpuRenderer {
     timestamp_query_set: Option<wgpu::QuerySet>,
     /// Buffer for resolving timestamp queries (2 × u64).
     timestamp_resolve_buffer: Option<wgpu::Buffer>,
-    /// Staging buffers for timestamp readback (double-buffered); only present when timestamp queries are enabled.
-    timestamp_staging_buffers: Option<[Arc<wgpu::Buffer>; 2]>,
-    /// Index of the staging buffer to use for the next frame (alternates 0 and 1).
-    timestamp_staging_index: u8,
+    /// Staging buffers for timestamp readback that no frame uses right now. Empty without timestamp queries.
+    timestamp_staging_pool: Arc<Mutex<Vec<wgpu::Buffer>>>,
     /// Last completed GPU time in ms; updated when a timestamp readback completes.
     gpu_time_ms: Arc<Mutex<Option<f32>>>,
     /// Pool of staging buffers for async pixel readback (COPY_DST | MAP_READ). Buffers are
@@ -854,7 +857,7 @@ impl GpuRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        queue.write_buffer(&gizmo_uniform_buffer, 0, bytemuck::bytes_of(&init_gizmo));
+        queue.write_buffer(&gizmo_uniform_buffer, 0, bytes_of(&init_gizmo));
         let gizmo_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Gizmo bind group layout"),
@@ -942,13 +945,13 @@ impl GpuRenderer {
         let slice_plane_vertex_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Slice plane quad vertex buffer"),
-                contents: bytemuck::cast_slice(&slice_plane_quad),
+                contents: cast_slice(&slice_plane_quad),
                 usage: wgpu::BufferUsages::VERTEX,
             });
         let slice_plane_index_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Slice plane quad index buffer"),
-                contents: bytemuck::cast_slice(&slice_plane_indices),
+                contents: cast_slice(&slice_plane_indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
         let slice_plane_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -987,7 +990,7 @@ impl GpuRenderer {
         let slice_plane_uniform_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Slice plane uniform buffer"),
-                contents: bytemuck::bytes_of(&init_slice),
+                contents: bytes_of(&init_slice),
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             });
         let slice_plane_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -1149,13 +1152,13 @@ impl GpuRenderer {
         let grid_unit_cube_vertex_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Grid unit cube vertex buffer"),
-                contents: bytemuck::cast_slice(&unit_cube_vertices),
+                contents: cast_slice(&unit_cube_vertices),
                 usage: wgpu::BufferUsages::VERTEX,
             });
         let grid_unit_cube_index_buffer =
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Grid unit cube index buffer"),
-                contents: bytemuck::cast_slice(&unit_cube_indices),
+                contents: cast_slice(&unit_cube_indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
         let grid_unit_cube_index_count = unit_cube_indices.len() as u32;
@@ -1189,7 +1192,7 @@ impl GpuRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        queue.write_buffer(&grid_cube_uniform_buffer, 0, bytemuck::bytes_of(&init_grid));
+        queue.write_buffer(&grid_cube_uniform_buffer, 0, bytes_of(&init_grid));
         let grid_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Grid cube bind group layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -1259,9 +1262,7 @@ impl GpuRenderer {
         let depth_texture = create_depth_texture(&device, &config);
         let readback_texture = create_readback_texture(&device, &config);
 
-        // Timestamp query + staging buffers are disabled on WASM to avoid "Buffer is already mapped"
-        // (map_async callbacks are deferred, so staging buffers can be reused before unmapped).
-        let (timestamp_query_set, timestamp_resolve_buffer, timestamp_staging_buffers, gpu_time_ms) =
+        let (timestamp_query_set, timestamp_resolve_buffer, timestamp_staging) =
             if cfg!(not(target_arch = "wasm32"))
                 && device.features().contains(wgpu::Features::TIMESTAMP_QUERY)
             {
@@ -1276,26 +1277,21 @@ impl GpuRenderer {
                     usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
                     mapped_at_creation: false,
                 });
-                let staging_buf_0 = Arc::new(device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Timestamp staging 0"),
-                    size: 2 * 8,
-                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                    mapped_at_creation: false,
-                }));
-                let staging_buf_1 = Arc::new(device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Timestamp staging 1"),
-                    size: 2 * 8,
-                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                    mapped_at_creation: false,
-                }));
+                let staging = std::iter::repeat_with(|| {
+                    device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("Timestamp staging"),
+                        size: 2 * 8,
+                        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                        mapped_at_creation: false,
+                    })
+                });
                 (
                     Some(query_set),
                     Some(resolve_buffer),
-                    Some([staging_buf_0, staging_buf_1]),
-                    Arc::new(Mutex::new(None)),
+                    staging.take(3).collect(),
                 )
             } else {
-                (None, None, None, Arc::new(Mutex::new(None)))
+                (None, None, Vec::new())
             };
 
         Ok(Self {
@@ -1347,9 +1343,8 @@ impl GpuRenderer {
             grid_instance_buffer: None,
             timestamp_query_set,
             timestamp_resolve_buffer,
-            timestamp_staging_buffers,
-            timestamp_staging_index: 0,
-            gpu_time_ms,
+            timestamp_staging_pool: Arc::new(Mutex::new(timestamp_staging)),
+            gpu_time_ms: Arc::new(Mutex::new(None)),
             readback_staging_pool: Arc::new(Mutex::new(Vec::new())),
         })
     }
@@ -1721,14 +1716,14 @@ impl GpuRenderer {
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Mesh vertex buffer"),
-                contents: bytemuck::cast_slice(&vertices),
+                contents: cast_slice(&vertices),
                 usage: wgpu::BufferUsages::VERTEX,
             });
         let index_buffer = self
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Mesh index buffer"),
-                contents: bytemuck::cast_slice(&indices),
+                contents: cast_slice(&indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
         let index_count = indices.len() as u32;
@@ -1759,14 +1754,14 @@ impl GpuRenderer {
                     .device
                     .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Gizmo arrows vertex buffer"),
-                        contents: bytemuck::cast_slice(&vertices),
+                        contents: cast_slice(&vertices),
                         usage: wgpu::BufferUsages::VERTEX,
                     });
                 let ib = self
                     .device
                     .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Gizmo arrows index buffer"),
-                        contents: bytemuck::cast_slice(&indices),
+                        contents: cast_slice(&indices),
                         usage: wgpu::BufferUsages::INDEX,
                     });
                 GizmoCacheEntry::Arrows(vb, ib, indices.len() as u32)
@@ -1776,14 +1771,14 @@ impl GpuRenderer {
                     .device
                     .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Gizmo rings vertex buffer"),
-                        contents: bytemuck::cast_slice(&vertices),
+                        contents: cast_slice(&vertices),
                         usage: wgpu::BufferUsages::VERTEX,
                     });
                 let ib = self
                     .device
                     .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Gizmo rings index buffer"),
-                        contents: bytemuck::cast_slice(&indices),
+                        contents: cast_slice(&indices),
                         usage: wgpu::BufferUsages::INDEX,
                     });
                 GizmoCacheEntry::Rings(vb, ib, indices.len() as u32)
@@ -2132,7 +2127,7 @@ impl GpuRenderer {
             queue.write_buffer(
                 &self.points_overlay_uniform_buffer,
                 0,
-                bytemuck::cast_slice(&points_uniform),
+                cast_slice(&points_uniform),
             );
             let needed = points_overlay_vertices.len();
             if needed > self.points_overlay_vertex_capacity {
@@ -2149,7 +2144,7 @@ impl GpuRenderer {
             queue.write_buffer(
                 &self.points_overlay_vertex_buffer,
                 0,
-                bytemuck::cast_slice(&points_overlay_vertices),
+                cast_slice(&points_overlay_vertices),
             );
         }
 
@@ -2256,7 +2251,7 @@ impl GpuRenderer {
                 queue.write_buffer(
                     &self.scene_instance_buffer,
                     offset_bytes,
-                    bytemuck::cast_slice(&instances),
+                    cast_slice(&instances),
                 );
                 let (vb, ib, index_count, vertex_count) = cache.get(prim).expect("mesh cached");
                 render_pass.set_vertex_buffer(0, vb.slice(..));
@@ -2333,7 +2328,7 @@ impl GpuRenderer {
             queue.write_buffer(
                 &self.slice_plane_uniform_buffer,
                 0,
-                bytemuck::bytes_of(&slice_uniform),
+                bytes_of(&slice_uniform),
             );
             let mut slice_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Slice plane pass"),
@@ -2380,13 +2375,13 @@ impl GpuRenderer {
                     .device
                     .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Grid instance buffer"),
-                        contents: bytemuck::cast_slice(&instances),
+                        contents: cast_slice(&instances),
                         usage: wgpu::BufferUsages::VERTEX,
                     });
                 self.grid_instance_buffer = Some((buf, instance_count));
             } else if !instances.is_empty() {
                 if let Some((ref buf, _)) = self.grid_instance_buffer {
-                    queue.write_buffer(buf, 0, bytemuck::cast_slice(&instances));
+                    queue.write_buffer(buf, 0, cast_slice(&instances));
                 }
             }
             if let Some((ref inst_buf, count)) = self.grid_instance_buffer {
@@ -2411,11 +2406,7 @@ impl GpuRenderer {
                         cube_size_factor: descriptor.cube_size_factor,
                         _pad2: [0.0; 3],
                     };
-                    queue.write_buffer(
-                        &self.grid_cube_uniform_buffer,
-                        0,
-                        bytemuck::bytes_of(&grid_uniform),
-                    );
+                    queue.write_buffer(&self.grid_cube_uniform_buffer, 0, bytes_of(&grid_uniform));
                     let mut grid_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("Grid cube pass"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2502,7 +2493,7 @@ impl GpuRenderer {
                             queue.write_buffer(
                                 &self.scene_instance_buffer,
                                 gizmo_offset,
-                                bytemuck::bytes_of(&gizmo_instance),
+                                bytes_of(&gizmo_instance),
                             );
                             gizmo_pass.set_pipeline(&self.pipeline);
                             gizmo_pass.set_bind_group(0, &self.bind_group, &[]);
@@ -2537,7 +2528,7 @@ impl GpuRenderer {
                             queue.write_buffer(
                                 &self.gizmo_uniform_buffer,
                                 0,
-                                bytemuck::bytes_of(&gizmo_uniform),
+                                bytes_of(&gizmo_uniform),
                             );
                             gizmo_pass.set_pipeline(&self.pipeline_gizmo_rotate);
                             gizmo_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
@@ -2572,20 +2563,16 @@ impl GpuRenderer {
             ui_layer.encode_into_pass(&mut ui_pass);
         }
 
-        let timestamp_buf_ix =
-            if let (Some(ref qs), Some(ref resolve_buf), Some(ref staging_buffers)) = (
-                &self.timestamp_query_set,
-                &self.timestamp_resolve_buffer,
-                &self.timestamp_staging_buffers,
-            ) {
-                let buf_ix = self.timestamp_staging_index as usize;
-                encoder.resolve_query_set(qs, 0..2, resolve_buf, 0);
-                encoder.copy_buffer_to_buffer(resolve_buf, 0, &staging_buffers[buf_ix], 0, 16);
-                self.timestamp_staging_index = 1 - self.timestamp_staging_index;
-                Some((Arc::clone(&staging_buffers[buf_ix]), buf_ix))
-            } else {
-                None
-            };
+        // While all buffers wait for the GPU, frames go without a measurement.
+        let timestamp_staging = self.timestamp_staging_pool.lock().unwrap().pop();
+        if let (Some(qs), Some(resolve_buf), Some(staging)) = (
+            &self.timestamp_query_set,
+            &self.timestamp_resolve_buffer,
+            &timestamp_staging,
+        ) {
+            encoder.resolve_query_set(qs, 0..2, resolve_buf, 0);
+            encoder.copy_buffer_to_buffer(resolve_buf, 0, staging, 0, 16);
+        }
 
         // Copy frame to readback texture for screenshot capture (surface only).
         if let (Some(ref readback), Some(src_texture)) = (
@@ -2622,25 +2609,24 @@ impl GpuRenderer {
             output.present();
         }
 
-        if let Some((staging_buf, _)) = timestamp_buf_ix {
+        if let Some(staging) = timestamp_staging {
             let gpu_time = Arc::clone(&self.gpu_time_ms);
+            let pool = Arc::clone(&self.timestamp_staging_pool);
             let period = self.queue.get_timestamp_period();
-            let staging_buf_clone = Arc::clone(&staging_buf);
-            staging_buf
-                .slice(..)
-                .map_async(wgpu::MapMode::Read, move |result| {
-                    if result.is_ok() {
-                        let mapped = staging_buf_clone.slice(..).get_mapped_range();
-                        let bytes = mapped.as_ref();
-                        if bytes.len() >= 16 {
-                            let start = u64::from_ne_bytes(bytes[0..8].try_into().unwrap());
-                            let end = u64::from_ne_bytes(bytes[8..16].try_into().unwrap());
-                            let ns = (end - start) as f64 * period as f64;
-                            let ms = (ns / 1e6) as f32;
-                            *gpu_time.lock().unwrap() = Some(ms);
-                        }
-                    }
-                });
+            let slice = staging.slice(..);
+            let buffer = staging.clone();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                if result.is_ok() {
+                    let mapped = buffer.slice(..).get_mapped_range();
+                    let time =
+                        |at: usize| u64::from_ne_bytes(mapped[at..at + 8].try_into().unwrap());
+                    let ns = time(8).saturating_sub(time(0)) as f64 * f64::from(period);
+                    *gpu_time.lock().unwrap() = Some((ns / 1e6) as f32);
+                    drop(mapped);
+                    buffer.unmap();
+                    pool.lock().unwrap().push(buffer);
+                }
+            });
         }
 
         Ok(())

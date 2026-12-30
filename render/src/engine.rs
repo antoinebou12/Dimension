@@ -432,7 +432,8 @@ impl Engine {
         let camera =
             Camera::new_perspective(width as f32, height as f32, std::f32::consts::FRAC_PI_4);
 
-        let engine = Self {
+        #[allow(unused_mut)]
+        let mut engine = Self {
             surface,
             renderer,
             worlds: vec![World::new()],
@@ -794,33 +795,30 @@ impl Engine {
         self.renderer.read_pixels(out, x, y, width, height);
     }
 
-    /// Captures the current framebuffer as an image.
-    ///
-    /// Returns an [`ImageBuffer`] containing the current screen content.
-    /// The image is automatically flipped vertically to match the expected orientation
-    /// (wgpu's top-left origin is converted to top-left image layout; the raw readback
-    /// uses bottom-to-top rows for OpenGL-style compatibility).
+    /// Captures the current framebuffer as a picture. Unlike in [`Self::snap`], the first row is at the top.
     ///
     /// Requires the `screenshot` feature.
     ///
-    /// # Returns
-    /// An [`image::ImageBuffer`]`<`[`image::Rgb`]`<u8>, Vec<u8>>` containing the screen pixels.
-    ///
     /// # Example
     /// ```ignore
-    /// let image = engine.snap_image();
-    /// image.save("screenshot.png").unwrap();
+    /// std::fs::write("screenshot.png", engine.snap_image().to_png())?;
     /// ```
     #[cfg(feature = "screenshot")]
     #[must_use]
-    pub fn snap_image(&self) -> image::ImageBuffer<image::Rgb<u8>, Vec<u8>> {
-        use image::imageops;
-        let (width, height) = (self.config.width, self.config.height);
-        let mut buf = Vec::new();
-        self.snap(&mut buf);
-        let img = image::ImageBuffer::from_vec(width, height, buf)
-            .expect("buffer size must match width×height×3 for image");
-        imageops::flip_vertical(&img)
+    pub fn snap_image(&self) -> parse::image::ImageData {
+        let [width, height] = [self.config.width, self.config.height].map(|side| side as usize);
+        let mut pixels = Vec::new();
+        self.snap(&mut pixels);
+        let rows = pixels.chunks_exact(3 * width).rev();
+        let opaque = |pixel: &[u8]| [pixel[0], pixel[1], pixel[2], 255];
+        let data = rows
+            .flat_map(|row| row.chunks_exact(3).flat_map(opaque))
+            .collect();
+        parse::image::ImageData {
+            width,
+            height,
+            data,
+        }
     }
 
     /// Reference to the active world.

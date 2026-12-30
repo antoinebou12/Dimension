@@ -3,6 +3,27 @@
 const SVG = "http://www.w3.org/2000/svg";
 /** Lines on a grid of 20 × 20. */
 const LINES = {
+  add: "M10 4v12M4 10h12",
+  bezier: "M4 15C5 2 15 18 16 5M4 15v.1M16 5v.1",
+  box: "M10 2.8 16.3 6.3v7.4L10 17.2l-6.3-3.5V6.3zM3.7 6.3 10 9.8l6.3-3.5M10 9.8v7.4",
+  capsule: "M10 2.5a3.8 3.8 0 0 1 3.8 3.8v7.4a3.8 3.8 0 0 1-7.6 0V6.3A3.8 3.8 0 0 1 10 2.5zM6.2 7c0 1 1.7 1.8 3.8 1.8S13.8 8 13.8 7",
+  cone: "M10 2.8 4 14.2c0 1.5 2.7 2.7 6 2.7s6-1.2 6-2.7zM4 14.2c0-1.4 2.7-2.6 6-2.6s6 1.2 6 2.6",
+  corners: "M10 2.3a.7.7 0 1 0 .1 0M16.3 5.6a.7.7 0 1 0 .1 0M3.7 5.6a.7.7 0 1 0 .1 0M10 9.1a.7.7 0 1 0 .1 0M16.3 13a.7.7 0 1 0 .1 0M3.7 13a.7.7 0 1 0 .1 0M10 16.3a.7.7 0 1 0 .1 0",
+  cylinder: "M4.5 5.5C4.5 4 7 2.9 10 2.9s5.5 1.1 5.5 2.6S13 8.1 10 8.1 4.5 7 4.5 5.5zM4.5 5.5v9c0 1.5 2.5 2.6 5.5 2.6s5.5-1.1 5.5-2.6v-9",
+  directions: "M3 15c3.5-4.5 10.5-4.5 14 0M10 11.4V3.5M7.8 5.7 10 3.5l2.2 2.2M5.6 12.6 3 7.5M14.4 12.6 17 7.5",
+  hermite: "M4 14C5 4 15 4 16 14M4 14l1-5M16 14l-1-5M4 14v.1M16 14v.1",
+  home: "M3 9.7 10 3.5l7 6.2M5.2 8v8.3h9.6V8M8.3 16v-4.4h3.4V16",
+  jelly: "M4.6 7.2C4.6 5 6.6 4 10 4s5.4 1 5.4 3.2l1 7c.3 1.9-.9 2.5-2.7 2.1-2.4-.5-5-.5-7.4 0-1.8.4-3-.2-2.7-2.1zM7.8 9v.1M12.2 9v.1M8.2 12.2c1 .8 2.6.8 3.6 0",
+  limits: "M10 17 3.5 5.6M10 17l6.5-11.4M3.5 5.6C3.5 4.2 6.4 3 10 3s6.5 1.2 6.5 2.6S13.6 8.2 10 8.2 3.5 7 3.5 5.6z",
+  line: "M4 15.5 16 4.5M4 15.5v.1M16 4.5v.1",
+  move: "M10 2.5v15M2.5 10h15M7.8 4.7 10 2.5l2.2 2.2M7.8 15.3l2.2 2.2 2.2-2.2M4.7 7.8 2.5 10l2.2 2.2M15.3 7.8l2.2 2.2-2.2 2.2",
+  resize: "M11 3.5h5.5V9M16.5 3.5 10.2 9.8M3.5 9.5h7v7h-7z",
+  sphere: "M10 3.3a6.7 6.7 0 1 0 .1 0M3.3 10c0 1.5 3 2.6 6.7 2.6s6.7-1.1 6.7-2.6",
+  spline: "M3 13.5c2.4-7 4.7-6.4 7-3.5s4.6 3.5 7-3.5M3 6.5v.1M17 13.5v.1",
+  target: "M10 4.6a5.4 5.4 0 1 0 .1 0M10 2v4.5M10 13.5V18M2 10h4.5M13.5 10H18",
+  tetrahedron: "M10 3 3.3 14l7.4 3 6-5zM10 3l.7 14",
+  trash: "M4 5.5h12M8 5.5V3.4h4v2.1M5.6 5.5l.8 11.1h7.2l.8-11.1M8.6 8.6v5M11.4 8.6v5",
+  water: "M10 2.6c3.3 4.1 5 6.5 5 9a5 5 0 0 1-10 0c0-2.5 1.7-4.9 5-9zM7.6 12.2a2.5 2.5 0 0 0 2.2 2.2",
   again: "M4.2 11a6 6 0 1 0 1.4-5.1M5 2.6v3.6h3.6",
   back: "M13 4.5 6.5 10l6.5 5.5zM4.5 4.5v11",
   ball: "M10 4a6 6 0 1 0 .1 0M4.5 17.5h11",
@@ -38,6 +59,16 @@ export function icon(name) {
   svg.append(document.createElementNS(SVG, "path"));
   svg.firstChild.setAttribute("d", LINES[name]);
   return svg;
+}
+
+/** Gives every button with `data-tool="name"` its icon. Its text stays as the name and the tooltip. */
+export function drawIcons(root = document) {
+  for (const button of root.querySelectorAll("[data-tool]")) {
+    const label = button.textContent.trim();
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.replaceChildren(icon(button.dataset.tool));
+  }
 }
 
 /** A button with an icon in a row of `controls`. */

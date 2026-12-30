@@ -26,7 +26,7 @@ pub struct Theme {
     pub checkbox_off: Color,
     /// Checkbox checked.
     pub checkbox_on: Color,
-    /// Label text color (bitmap glyph text via wgpu_text).
+    /// Label text color.
     pub label_text: Color,
     /// Corner radius in pixels for panels and controls (0 = sharp corners).
     pub corner_radius: f32,

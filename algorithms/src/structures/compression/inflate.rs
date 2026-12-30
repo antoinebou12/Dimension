@@ -1,53 +1,15 @@
-//! Unpacks DEFLATE data (RFC 1951), which PNG and ZIP files hold, also in its zlib wrapper
-//! (RFC 1950).
-//!
-//! The data is a row of blocks. A block has plain bytes, or Huffman codes that stand for a byte or
-//! for "go back 23 bytes and copy 11".
+//! The way back from DEFLATE.
 
-use crate::bytes::damaged;
-#[cfg(feature = "image")]
-use crate::bytes::take;
-use crate::error::ParseError;
+use super::DecodeError;
+use super::deflate::{DISTANCES, LENGTHS, LONGEST, ORDER, fixed_lengths};
 
 /// Codes up to this length need only one look into a table.
 const FAST_BITS: u32 = 9;
-const LONGEST: usize = 15;
-
-/// Unpacks a zlib stream and tests its checksum. More than `limit` bytes are an error.
-#[cfg(feature = "image")]
-pub(crate) fn zlib(data: &[u8], limit: usize) -> Result<Vec<u8>, ParseError> {
-    let [method, flags] = take(data, 0)?;
-    let needs_dictionary = flags & 0x20 != 0;
-    if method & 15 != 8 || u16::from_be_bytes([method, flags]) % 31 != 0 || needs_dictionary {
-        return Err(damaged("zlib: unknown header"));
-    }
-    let (bytes, used) = inflate(&data[2..], limit)?;
-    if take(data, 2 + used)? != adler32(&bytes).to_be_bytes() {
-        return Err(damaged("zlib: wrong checksum"));
-    }
-    Ok(bytes)
-}
-
-/// Two sums: one over the bytes, and one over the first sum so that the order counts too.
-#[cfg(feature = "image")]
-fn adler32(bytes: &[u8]) -> u32 {
-    let (mut a, mut b) = (1_u32, 0_u32);
-    // So many bytes fit into 32 bits before the remainder is needed.
-    for part in bytes.chunks(5552) {
-        for &byte in part {
-            a += u32::from(byte);
-            b += a;
-        }
-        a %= 65521;
-        b %= 65521;
-    }
-    (b << 16) | a
-}
 
 /// Unpacks DEFLATE data. Returns the bytes and how much of `data` they needed.
 ///
 /// More than `limit` bytes are an error. Memory is taken only for bytes that really come out.
-pub(crate) fn inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), ParseError> {
+pub(super) fn inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), DecodeError> {
     let mut bits = Bits::new(data, 0);
     let mut out = Vec::with_capacity(limit.min(data.len().saturating_mul(4)));
     // Many blocks may use these, so they are made only once.
@@ -68,7 +30,7 @@ pub(crate) fn inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), Par
                 let codes = read_codes(&mut bits)?;
                 unpack_block(&mut bits, &codes, &mut out, limit)?;
             }
-            _ => return Err(damaged("deflate: unknown block type")),
+            _ => return Err(DecodeError::BadBlock),
         }
         if last {
             return Ok((out, bits.position()));
@@ -106,9 +68,9 @@ impl<'a> Bits<'a> {
         }
     }
 
-    fn skip(&mut self, count: u32) -> Result<(), ParseError> {
+    fn skip(&mut self, count: u32) -> Result<(), DecodeError> {
         if count > self.count {
-            return Err(ParseError::Eof);
+            return Err(DecodeError::TooShort);
         }
         self.buffer >>= count;
         self.count -= count;
@@ -116,7 +78,7 @@ impl<'a> Bits<'a> {
     }
 
     /// Reads up to 16 bits.
-    fn read(&mut self, count: u32) -> Result<usize, ParseError> {
+    fn read(&mut self, count: u32) -> Result<usize, DecodeError> {
         if self.count < count {
             self.fill();
         }
@@ -141,7 +103,7 @@ struct Codes {
 }
 
 impl Codes {
-    fn new(lengths: &[u8]) -> Result<Self, ParseError> {
+    fn new(lengths: &[u8]) -> Result<Self, DecodeError> {
         let mut counts = [0_u16; LONGEST + 1];
         for &length in lengths {
             counts[usize::from(length)] += 1;
@@ -155,7 +117,7 @@ impl Codes {
             codes[length] = (codes[length - 1] + u32::from(before)) << 1;
             places[length] = places[length - 1] + usize::from(before);
             if codes[length] + u32::from(counts[length]) > 1 << length {
-                return Err(damaged("deflate: too many short codes"));
+                return Err(DecodeError::BadCode);
             }
         }
 
@@ -184,7 +146,7 @@ impl Codes {
         })
     }
 
-    fn read(&self, bits: &mut Bits<'_>) -> Result<usize, ParseError> {
+    fn read(&self, bits: &mut Bits<'_>) -> Result<usize, DecodeError> {
         if bits.count < LONGEST as u32 {
             bits.fill();
         }
@@ -206,27 +168,21 @@ impl Codes {
             first = (first + count) << 1;
             code <<= 1;
         }
-        Err(damaged("deflate: unknown code"))
+        Err(DecodeError::BadCode)
     }
 }
 
 /// The codes of block type 1, for bytes and lengths and for distances.
-fn fixed_codes() -> Result<(Codes, Codes), ParseError> {
-    let mut lengths = [8; 288];
-    lengths[144..256].fill(9);
-    lengths[256..280].fill(7);
-    Ok((Codes::new(&lengths)?, Codes::new(&[5; 30])?))
+fn fixed_codes() -> Result<(Codes, Codes), DecodeError> {
+    Ok((Codes::new(&fixed_lengths())?, Codes::new(&[5; 30])?))
 }
 
 /// Reads the codes at the start of a block of type 2. Their lengths are Huffman codes as well.
-fn read_codes(bits: &mut Bits<'_>) -> Result<(Codes, Codes), ParseError> {
-    const ORDER: [usize; 19] = [
-        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
-    ];
+fn read_codes(bits: &mut Bits<'_>) -> Result<(Codes, Codes), DecodeError> {
     let symbols = bits.read(5)? + 257;
     let distances = bits.read(5)? + 1;
     if symbols > 286 || distances > 30 {
-        return Err(damaged("deflate: too many codes"));
+        return Err(DecodeError::BadCode);
     }
     let mut lengths = [0; 19];
     let count = bits.read(4)? + 4;
@@ -240,7 +196,7 @@ fn read_codes(bits: &mut Bits<'_>) -> Result<(Codes, Codes), ParseError> {
         let (length, repeat) = match codes.read(bits)? {
             16 => match lengths.last() {
                 Some(&before) => (before, bits.read(2)? + 3),
-                None => return Err(damaged("deflate: nothing to repeat")),
+                None => return Err(DecodeError::BadCode),
             },
             17 => (0, bits.read(3)? + 3),
             18 => (0, bits.read(7)? + 11),
@@ -249,54 +205,28 @@ fn read_codes(bits: &mut Bits<'_>) -> Result<(Codes, Codes), ParseError> {
         lengths.resize(lengths.len() + repeat, length);
     }
     if lengths.len() > symbols + distances {
-        return Err(damaged("deflate: too many code lengths"));
+        return Err(DecodeError::BadCode);
     }
     let (symbols, distances) = lengths.split_at(symbols);
     Ok((Codes::new(symbols)?, Codes::new(distances)?))
 }
 
-fn too_long() -> ParseError {
-    damaged("deflate: more data than expected")
-}
-
 /// Block type 0: a length, the length again with all bits flipped, and the bytes.
-fn copy_plain(bits: &mut Bits<'_>, out: &mut Vec<u8>, limit: usize) -> Result<(), ParseError> {
+fn copy_plain(bits: &mut Bits<'_>, out: &mut Vec<u8>, limit: usize) -> Result<(), DecodeError> {
     bits.skip(bits.count % 8)?;
     let length = bits.read(16)?;
     if bits.read(16)? != length ^ 0xffff {
-        return Err(damaged("deflate: wrong length of a plain block"));
+        return Err(DecodeError::BadBlock);
     }
     let start = bits.position();
     let bytes = bits.data.get(start..start + length);
-    let bytes = bytes.ok_or(ParseError::Eof)?;
+    let bytes = bytes.ok_or(DecodeError::TooShort)?;
     if length > limit - out.len() {
-        return Err(too_long());
+        return Err(DecodeError::TooLong);
     }
     out.extend_from_slice(bytes);
     *bits = Bits::new(bits.data, start + length);
     Ok(())
-}
-
-/// The shortest length for each symbol from 257 on, and how many bits get added to it.
-const LENGTHS: [(u16, u8); 28] = steps(3, 8, 4);
-/// The same for the distances.
-const DISTANCES: [(u16, u8); 30] = steps(1, 4, 2);
-
-/// Counts up: `plain` steps without extra bits, then one bit more for each `group` of steps.
-const fn steps<const N: usize>(first: u16, plain: usize, group: usize) -> [(u16, u8); N] {
-    let mut table = [(first, 0); N];
-    let mut i = 1;
-    while i < N {
-        let (base, bits) = table[i - 1];
-        let more = if i < plain {
-            0
-        } else {
-            (i - plain) / group + 1
-        };
-        table[i] = (base + (1 << bits), more as u8);
-        i += 1;
-    }
-    table
 }
 
 fn unpack_block(
@@ -304,12 +234,12 @@ fn unpack_block(
     (codes, distances): &(Codes, Codes),
     out: &mut Vec<u8>,
     limit: usize,
-) -> Result<(), ParseError> {
+) -> Result<(), DecodeError> {
     loop {
         let symbol = codes.read(bits)?;
         if symbol < 256 {
             if out.len() == limit {
-                return Err(too_long());
+                return Err(DecodeError::TooLong);
             }
             out.push(symbol as u8);
             continue;
@@ -319,17 +249,17 @@ fn unpack_block(
             285 => 258,
             _ => {
                 let step = LENGTHS.get(symbol - 257);
-                let &(base, extra) = step.ok_or_else(|| damaged("deflate: unknown length"))?;
+                let &(base, extra) = step.ok_or(DecodeError::BadCode)?;
                 usize::from(base) + bits.read(extra.into())?
             }
         };
         let (base, extra) = DISTANCES[distances.read(bits)?];
         let distance = usize::from(base) + bits.read(extra.into())?;
         if distance > out.len() {
-            return Err(damaged("deflate: copy from before the start"));
+            return Err(DecodeError::BadCopy);
         }
         if length > limit - out.len() {
-            return Err(too_long());
+            return Err(DecodeError::TooLong);
         }
         // A copy may read bytes that it has just written, so it goes in pieces.
         let start = out.len() - distance;
