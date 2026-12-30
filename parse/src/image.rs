@@ -2,6 +2,7 @@
 //!
 //! Returns raw RGBA u8 pixels (row-major). An image may have up to 16384 × 16384 pixels.
 
+mod hdr;
 mod jpeg;
 mod png;
 
@@ -73,6 +74,30 @@ pub fn parse_png(data: &[u8]) -> Result<ImageData, ParseError> {
 /// browsers cannot show either: lossless, arithmetic coding, 12 bits.
 pub fn parse_jpeg(data: &[u8]) -> Result<ImageData, ParseError> {
     jpeg::decode(data)
+}
+
+/// A picture with real amounts of light, which can be far above 1.
+#[derive(Clone, Debug)]
+pub struct HdrImage {
+    /// Width in pixels.
+    pub width: usize,
+    /// Height in pixels.
+    pub height: usize,
+    /// Red, green and blue of each pixel, row by row from the top.
+    pub rgb: Vec<f32>,
+}
+
+/// Joins two JPEG files to a picture with real amounts of light. Together they are about 15 times
+/// smaller than a `.hdr` file.
+///
+/// The second file is gray and can be smaller. Its brightness `b` from 0 to 1 says that the light is
+/// `2^(16·b)` times as strong as the color in the first file.
+///
+/// # Errors
+///
+/// Returns [`ParseError`](crate::ParseError) if one of the files is no JPEG.
+pub fn parse_jpeg_with_range(picture: &[u8], range: &[u8]) -> Result<HdrImage, ParseError> {
+    hdr::join(picture, range)
 }
 
 /// The most pixels of an image: 16384 × 16384, which take 1 GiB of memory.

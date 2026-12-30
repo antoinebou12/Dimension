@@ -70,6 +70,18 @@ fn a_changed_png_is_an_error() {
 }
 
 #[test]
+fn a_second_jpeg_says_how_bright_the_first_one_is() {
+    let image = parse::image::parse_jpeg_with_range(FIELDS, FIELDS).unwrap();
+    // The gray field has the byte 120 in both files.
+    let expected = (120.0_f32 / 255.0).powf(2.2) * (16.0 * 120.0 / 255.0_f32).exp2();
+    let pixel = &image.rgb[3 * (42 * 40 + 20)..][..3];
+    assert!(
+        pixel.iter().all(|c| (c / expected - 1.0).abs() < 0.3),
+        "{pixel:?}"
+    );
+}
+
+#[test]
 fn jpeg_shows_the_colors_of_the_picture() {
     let image = parse::image::parse_jpeg(FIELDS).unwrap();
     assert_eq!((image.width, image.height), (40, 48));
