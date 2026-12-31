@@ -184,6 +184,7 @@ diffusion: { wait: 4000 },
     act: async (demo) => demo.getByRole("button", { name: "Gears and screw" }).click(),
     wait: 1500, zoom: 1.15,
   },
+  "joint-system": { count: 2, wait: 2600, zoom: 1.7 },
   "self-collision": {
     act: async (demo) => {
       await slide("Pull", 0)(demo);
