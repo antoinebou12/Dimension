@@ -57,9 +57,22 @@
     <div class="demo" data-demo="muscles-flesh"></div>
   </section>
 
+  <section id="pennate" class="section graph-section">
+    <div class="section-title">Fibers</div>
+    <h2><span class="badge">6</span> Strong or fast</h2>
+    <p>Both muscles here have the same amount of flesh. On the left, as in the biceps, the fibers run from one end to the other. On the right, as in the calf or in the triceps, they are short and run at an angle between two sheets of tendon, like the threads of a feather. This is called <dfn>pennate</dfn>, from the Latin word for feather.</p>
+    <p>Each fiber pulls equally hard, no matter how long it is. Short fibers leave space for more of them, so the slanted muscle is stronger. But it can not get as short, and it is slower. A part of the pull also goes to the side. Look at the angle while it pulls: the sheets keep their distance, so shorter fibers have to stand up more steeply.</p>
+    <div class="demo" data-demo="muscles-pennate"></div>
+    <div class="formulas explained">
+      <div class="formula">F = F<sub>fibers</sub> · cos α</div><div>only the part of the pull along the muscle moves the bone</div>
+      <div class="formula">l · sin α = h</div><div>the distance h of both sheets stays the same, because the flesh between them keeps its volume. A shorter fiber l needs a larger angle α</div>
+      <div class="formula">A = V / l</div><div>the area of all fibers side by side. The same volume V with half as long fibers has twice as many of them, and is twice as strong</div>
+    </div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">6</span> From a goal to a motion</h2>
+    <h2><span class="badge">7</span> From a goal to a motion</h2>
     <p>The program knows the bones, the places where the muscles are tied to them, and where the hand should go. It repeats these steps 1000 times per second:</p>
     <ol class="algorithm">
       <li style="--in: 0"><code>find the angles that put the hand into the ring</code><span>see <a href="../ik/">inverse kinematics</a></span></li>
@@ -118,6 +131,7 @@
       <li>Crowninshield, Brand, <a href="https://doi.org/10.1016/0021-9290(81)90035-x">A physiologically based criterion of muscle force prediction in locomotion</a>, 1981, for sharing the work</li>
       <li>Holzbaur, Murray, Delp, <a href="https://doi.org/10.1007/s10439-005-3320-7">A model of the upper extremity for simulating musculoskeletal surgery and analyzing neuromuscular control</a>, 2005, a full arm with 50 muscles</li>
       <li>Baraff, Witkin, <a href="https://doi.org/10.1145/280814.280821">Large steps in cloth simulation</a>, 1998, for the steps of the soft muscle</li>
+      <li>Azizi, Brainerd, Roberts, <a href="https://doi.org/10.1073/pnas.0709212105">Variable gearing in pennate muscles</a>, 2008, for slanted fibers whose angle changes while they pull</li>
       <li>Lee, Glueck, Khan, Fiume, Jackson, <a href="https://doi.org/10.1561/0600000036">Modeling and simulation of skeletal muscle for computer graphics: a survey</a>, 2012, for everything else</li>
     </ul>
   </section>

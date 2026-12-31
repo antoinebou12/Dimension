@@ -21,6 +21,7 @@ mod mechanics {
     mod ogc;
     mod ogc_3d;
     mod orbits;
+    mod pennate;
     mod pile;
     mod restitution;
     mod rigid_body;

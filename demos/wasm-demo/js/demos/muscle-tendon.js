@@ -5,17 +5,24 @@ import { caption, choice, controls, h, legend, readouts, stage } from "../ui.js"
 import { percent, split } from "../mesh.js";
 import { add, cross, dot, normalize, scale, sub, vectors } from "../math.js";
 import { Plot } from "../plot.js";
-import { Skin, Solids } from "../solids.js";
-import { Skeleton, Tube, even, flesh, tendon } from "../muscle-arm.js";
+import { MUSCLE } from "../anatomy.js";
+import { Arm, SoftBody, follow } from "../arm.js";
 import { iconButton } from "../icons.js";
 
 const [BICEPS, TRICEPS] = [0, 1];
 const NAMES = ["Biceps", "Triceps"];
 const COLORS = ["s1", "s2"];
-/** Radius of the round end of the upper arm bone, and the points in each slice of a belly. */
+/** Radius of the round end of the upper arm bone. */
 const PULLEY = 0.018;
-const [SLICE, INSIDE] = [17, 9];
-const RADIUS = 0.0045;
+const { SLICE } = SoftBody;
+/** Where the belly turns into tendon, and the groove between both heads of the biceps. */
+const LOOKS = [
+  { white: (part, front) => Math.max(0, 1 - part / 0.13, (part - 0.82 + 0.08 * Math.max(0, front)) / 0.1), dent: (part, front, side) => 1 - (front > 0 ? 0.09 * (1 - part) * Math.exp(-((side / 0.22) ** 2)) : 0) },
+  // The triceps has a flat white tendon that reaches far up at its back.
+  { white: (part, front) => Math.max(0, 1 - part / 0.1, (part - 0.9 + 0.42 * Math.max(0, -front) ** 6) / 0.09) },
+];
+/** How many times faster than real ones the muscles get tired. */
+const HURRY = 30;
 const MOST = 143;
 /** A blow against the hand in newtons, and how long it takes. */
 const [BLOW, BLOW_TIME] = [-120, 0.06];
@@ -26,9 +33,9 @@ const PAST = 3;
 const radians = (degrees) => (degrees * Math.PI) / 180;
 const degrees = (v) => `${v}°`;
 
-export function mount(root, { MuscleElbow, muscleCurves }) {
+export function mount(root, { MuscleElbow, muscleCurves, muscleEndurance, tendonPull }) {
   const { left, right } = split(root);
-  const view = new View(stage(left, "An arm with bones, a biceps and a triceps. Drag to look from another side.", "tall"), { target: [0.1, -0.32, 0], fit: [0.33, 0.42], yaw: -0.35, pitch: 0.1 });
+  const view = new View(stage(left, "An arm with bones, a biceps and a triceps. Drag to look from another side.", "figure"), { target: [0.1, -0.29, 0], fit: [0.28, 0.42], yaw: -0.4, pitch: 0.1 });
   const say = caption(left);
   const who = choice(right, "Who decides", [["hold", "Hold an angle"], ["signals", "You are the nerve"]], "hold", () => change());
   const bar = controls(right);
@@ -37,7 +44,8 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
   const tension = bar.slider("Both muscles pull", { min: 0, max: 60, step: 5, value: 0, format: (v) => `${v} %` }, () => set());
   const signals = NAMES.map((name, i) => bar.slider(`Signal to the ${name.toLowerCase()}`, { min: 0, max: 100, value: i ? 0 : 20, format: (v) => `${v} %` }, () => set()));
   const shoulder = bar.slider("Lift the upper arm", { min: 0, max: 165, step: 5, value: 0, format: degrees }, () => set());
-  const lines = bar.toggle("Show the fibers", true);
+  const skin = bar.slider("Skin", { min: 0, max: 100, step: 5, value: 25, format: (v) => `${v} %` });
+  const tires = bar.toggle(`They get tired, ${HURRY} times faster than real ones`, false, () => arm.tire(tires.checked ? HURRY : 0));
   iconButton(bar, "hit", "Hit the hand", () => (blow = BLOW_TIME));
   iconButton(bar, "exercise", "Exercise", () => {
     who.value = "hold";
@@ -45,7 +53,7 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
     playing = true;
     clock = 0;
   });
-  const numbers = readouts(right, { angle: "Elbow", biceps: "Pull of the biceps", triceps: "Pull of the triceps", thick: "Thickness of the biceps", volume: "Volume of both", tendon: "Its tendon is longer by" });
+  const numbers = readouts(right, { angle: "Elbow", biceps: "Pull of the biceps", triceps: "Pull of the triceps", thick: "Thickness of the biceps", volume: "Volume of both", tendon: "Its tendon is longer by", left: "Biceps that is not tired" });
 
   // The same moment, as the program sees it.
   const grid = h("div", { class: "pair" });
@@ -63,19 +71,17 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
   const byLength = panel("Force for each length", "The force of a muscle for each length of its fibers, with both muscles as points");
   const bySpeed = panel("Force for each speed", "The force of a muscle for each speed of its fibers, with both muscles as points");
 
+  const stretch = panel("Stretch of the tendons", "The pull of a tendon for each stretch, with both tendons as points");
+  const holds = panel("How long can it hold?", "How long a fresh muscle can hold each part of its strength, with both muscles as points");
+
   const arm = new MuscleElbow();
-  const solids = new Solids(view);
-  const skeleton = new Skeleton();
-  const triangles = arm.surface();
-  const fibers = arm.fibers();
-  const last = fibers.length / SLICE - 1;
-  // The skin at both ends, where the tendons start, gets their color.
-  const slice = (i) => Math.floor(triangles[3 * i] / SLICE);
-  const ends = Array.from({ length: triangles.length / 3 }, (_, i) => slice(i) < 2 || slice(i) >= last - 2);
-  const skins = [BICEPS, TRICEPS].map((m) => new Skin(triangles, ends, arm.points(m)));
-  const cords = [BICEPS, TRICEPS].map((m) => tendons(m, arm.points(m)).map((rings) => new Tube(rings, 12)));
+  const picture = new Arm(view);
+  const last = arm.points(BICEPS).length / 3 / SLICE - 1;
+  const bodies = [BICEPS, TRICEPS].map(() => new SoftBody(last + 1));
   const curve = [BICEPS, TRICEPS].map((m) => arm.momentArms(m, 60));
   const curveLength = Array.from({ length: 61 }, (_, i) => 0.4 + i / 50).map((x) => [x, ...muscleCurves(x, 0)]);
+  const curveTendon = Array.from({ length: 61 }, (_, i) => i / 1000).map((x) => [x, tendonPull(x)]);
+  const curveHold = Array.from({ length: 96 }, (_, i) => 0.05 + i / 100).map((x) => [x, Math.min(3600, muscleEndurance(x))]);
   const curveSpeed = Array.from({ length: 81 }, (_, i) => -1 + i / 40).map((x) => [x, muscleCurves(1, x)[1]]);
   let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let [clock, time, blow, failing] = [0, 0, 0, 0];
@@ -101,12 +107,9 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
     set();
   }
 
-  /** Rings for the upper and the lower tendon, outside of the belly. */
-  function tendons(m, points) {
-    const at = (i) => [points[3 * i], points[3 * i + 1], points[3 * i + 2]];
+  /** The way of the lower tendon, from the end of the belly to the bone. */
+  function lower(m, end) {
     const line = vectors(arm.cord(m));
-    const [top, end] = [at(0), at(last * SLICE)];
-    const thick = Math.hypot(...sub(at(SLICE - 1), top));
     // The belly ends on a straight piece of the line. Go on from there.
     let [best, from] = [Infinity, 1];
     for (let i = 1; i < line.length; i++) {
@@ -115,61 +118,42 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
       const off = Math.hypot(...sub(end, add(a, scale(way, part))));
       if (off < best - 1e-6) [best, from] = [off, i];
     }
-    const ring = (at, i) => ({ at, radius: Math.max(RADIUS, thick * (1 - 0.12 * i)) });
-    return [even([top, line[0]], 6).points.map(ring), even([end, ...line.slice(from)], 24).points.map(ring)];
+    return [end, ...line.slice(from)];
   }
 
-  function draw3d(state) {
+  /** Both bellies and their tendons, for a picture of the arm. */
+  function muscles(picture, state) {
+    return [BICEPS, TRICEPS].flatMap((m) => {
+      const points = arm.points(m);
+      const at = (i) => [points[3 * i], points[3 * i + 1], points[3 * i + 2]];
+      const [top, end] = [at(0), at(last * SLICE)];
+      const place = (...p) => picture.at(p);
+      const heads = m === BICEPS
+        ? [[top, place("u", 0.018, 0.0275, 0.007), place("u", -0.012, 0.0245, 0.004), place("s", -0.006, 0.022, -0.017)], [top, place("u", 0.02, 0.031, -0.01), place("s", 0.034, 0.011, -0.019)]]
+        : [[top, place("u", 0.035, -0.024, -0.006), place("s", -0.013, -0.019, -0.024)], [top, place("u", 0.055, -0.022, 0.012), place("u", 0.03, -0.017, 0.012)]];
+      return [
+        { kind: MUSCLE, loft: bodies[m].move(points, LOOKS[m]), active: state[m][1], bundles: m ? 26 : 20, slant: m ? 3 : 0 },
+        ...heads.map((line, i) => picture.tendon(`head${m}${i}`, line, (t) => 0.0036 - 0.0008 * t, m ? 1.6 : 1.2)),
+        picture.tendon(`end${m}`, lower(m, end), (t) => (m ? 0.0042 : 0.0046) - 0.001 * t, m ? 3 - 1.2 * 0.5 : 1.2),
+      ];
+    });
+  }
+
+  function draw3d(state, dt) {
     const [elbow, hand] = vectors(arm.joints());
-    const low = hand[1] - 2 * Skeleton.size(weight.value);
-    view.target = [0, 1, 2].map((k) => (Math.min(0, elbow[k], k === 1 ? low : hand[k]) + Math.max(0, elbow[k], hand[k])) / 2);
+    follow(view, elbow, hand, weight.value, dt);
     view.clear();
-    const items = skeleton.parts(elbow, hand, { load: weight.value, iron: colors.s3 });
-    const eye = view.fromView([0, 0, 1]);
+    picture.draw(elbow, hand, { load: weight.value, iron: colors.s3, cover: skin.value / 100, muscles: (self) => muscles(self, state) });
     for (const m of [BICEPS, TRICEPS]) {
       const points = arm.points(m);
-      const active = state[m][1];
-      skins[m].move(points);
-      items.push({ mesh: skins[m], color: flesh(active), core: tendon() });
-      tendons(m, points).forEach((rings, i) => {
-        cords[m][i].move(rings);
-        items.push({ mesh: cords[m][i], color: tendon() });
-      });
-      const at = (i) => [points[3 * i], points[3 * i + 1], points[3 * i + 2]];
-      if (lines.checked) drawFibers(at, eye, active);
-      view.text(at(7 * SLICE), NAMES[m], { dx: m ? -46 : 46, dy: 4, align: m ? "right" : "left", color: colors[COLORS[m]] });
+      const i = 7 * SLICE;
+      view.text([points[3 * i], points[3 * i + 1], points[3 * i + 2]], NAMES[m], { dx: m ? -52 : 52, dy: 4, align: m ? "right" : "left", color: colors[COLORS[m]] });
     }
-    solids.draw(items);
     if (blow > 0) {
       const way = normalize(cross(sub(hand, elbow), [0, 0, 1]));
       view.arrow(add(hand, scale(way, -0.2)), scale(way, 0.16), colors.s2, 4, 1e3);
     }
     view.flush();
-  }
-
-  /** A point between two others on a round slice around a middle. */
-  function between(a, b, middle, part) {
-    const [u, v] = [sub(a, middle), sub(b, middle)];
-    const mean = add(scale(u, 1 - part), scale(v, part));
-    const far = (1 - part) * Math.hypot(...u) + part * Math.hypot(...v);
-    return add(middle, scale(normalize(mean), 1.01 * far));
-  }
-
-  /** The fibers on the side of the belly that you see. */
-  function drawFibers(at, eye, active) {
-    const color = mix(flesh(Math.max(0.35, active)), "#000000", 0.35);
-    for (let k = INSIDE; k < SLICE; k++) {
-      const line = Array.from(fibers.subarray(k * (last + 1), (k + 1) * (last + 1)), at);
-      const next = Array.from(fibers.subarray(((k - INSIDE + 1) % (SLICE - INSIDE) + INSIDE) * (last + 1)).subarray(0, last + 1), at);
-      for (let i = 2; i < last - 1; i++) {
-        const [p, middle] = [line[i], at(i * SLICE)];
-        // Two more lines between this one and the next, on the round surface.
-        for (const part of [0, 1 / 3, 2 / 3]) {
-          const [from, to] = [i - 1, i].map((j) => between(line[j], next[j], at(j * SLICE), part));
-          if (dot(normalize(sub(to, middle)), eye) > 0.12) view.line(from, to, color, 1.1, { lift: 100 });
-        }
-      }
-    }
   }
 
   /** Strings, levers and forces around the elbow, from the side. */
@@ -265,6 +249,27 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
       const at = Math.min(0.6, Math.max(-0.6, speed));
       plot.dot([at, muscleCurves(1, at)[1]], 5, colors[COLORS[m]]);
     }
+
+    stretch.clear();
+    plot = new Plot(stretch, { x: [0, 0.06], y: [0, 1.6], box: [44, 14, -16, -36] });
+    plot.axes({ x: "Longer than at rest by", formatX: percent, formatY: percent });
+    plot.clip(() => plot.line(curveTendon, colors.muted, 2));
+    for (const m of [TRICEPS, BICEPS]) {
+      const strain = Math.min(0.06, state[m][6]);
+      plot.line([[strain, 0], [strain, tendonPull(strain)]], fade(colors[COLORS[m]], 0.4), 2);
+      plot.dot([strain, tendonPull(strain)], 5, colors[COLORS[m]]);
+    }
+
+    holds.clear();
+    plot = new Plot(holds, { x: [0, 1], y: [0, 640], box: [44, 26, -22, -36] });
+    plot.axes({ x: "Activation", ys: [0, 120, 240, 360, 480, 600], y: "Minutes", formatX: percent, formatY: (v) => String(v / 60) });
+    plot.clip(() => plot.line(curveHold, colors.muted, 2));
+    for (const m of [TRICEPS, BICEPS]) {
+      const active = state[m][1];
+      const time = Math.min(600, muscleEndurance(active));
+      plot.dot([active, time], 5, colors[COLORS[m]]);
+      if (m === BICEPS && time < 600) plot.label(plot.px(active) + 10, plot.py(time) - 8, time < 100 ? `${Math.round(time)} s` : `${(time / 60).toFixed(1)} min`, { color: colors[COLORS[m]] });
+    }
   }
 
   function explain(state) {
@@ -275,6 +280,11 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
         ? "Both muscles pull, and only the difference of their torques moves the arm. Hit the hand, and it hardly gives way."
         : "Now you send the signals. Try to hold the arm at a right angle. It is not easy, because a fixed signal knows nothing about the weight.";
     }
+    if (tires.checked && Math.min(state[BICEPS][7], state[TRICEPS][7]) < 0.97) {
+      return failing > 0.4
+        ? "Too many fibers are tired now. The ones that are left cannot hold the weight, and the arm goes down. Give it a rest with a weight of 0 kg."
+        : "The fibers get tired one after the other, and the rest has to pull harder. So the signal grows, although the weight stays the same.";
+    }
     if (failing > 0.6 && tension.value >= 15) return "One muscle gives all that it has, but a large part of it only works against the other one. What is left is not enough to bring the arm to this angle. Let both pull less, or take a lighter weight.";
     if (failing > 0.6) return "Too heavy here. One muscle gives all that it has, and the weight still wins. Our arm has only two muscles, and a real one has more that help.";
     if (tension.value >= 15) return "Both muscles pull all the time. The biceps works harder than the weight needs, but the elbow is stiff: hit the hand, and it gives way less.";
@@ -283,9 +293,9 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
     return "The arm holds still, because the torque of the biceps is as large as the one of gravity. The lever of the biceps is about ten times shorter, so it pulls about ten times harder.";
   }
 
-  function draw() {
+  function draw(dt = 0) {
     const state = [BICEPS, TRICEPS].map((m) => arm.state(m));
-    draw3d(state);
+    draw3d(state, dt);
     drawLevers(state);
     drawTorques(state);
     drawPlots(state);
@@ -294,7 +304,7 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
     numbers.set({
       angle: degrees(Math.round((arm.angle() * 180) / Math.PI)),
       biceps: `${Math.round(state[0][4])} N`, triceps: `${Math.round(state[1][4])} N`,
-      thick: percent(one[2]), volume: `${(100 * (1 - off)).toFixed(1)} %`, tendon: `${(148 * state[0][6]).toFixed(1)} mm`,
+      thick: percent(one[2]), volume: `${(100 * (1 - off)).toFixed(1)} %`, tendon: `${(148 * state[0][6]).toFixed(1)} mm`, left: percent(state[0][7]),
     });
     say(explain(state));
     return state;
@@ -315,12 +325,13 @@ export function mount(root, { MuscleElbow, muscleCurves }) {
       blow -= dt;
       arm.advance(dt);
       time += dt;
-      const state = draw();
+      const state = draw(dt);
       history.push([time, state[0][0], state[0][1], state[1][0], state[1][1]]);
       history = history.filter((h) => time - h[0] < PAST);
       const strongest = Math.max(state[0][1], state[1][1]);
       const off = Math.abs(arm.angle() - radians(angle.value));
-      failing = strongest > 0.99 && off > 0.1 ? failing + dt : Math.max(0, Math.min(1, failing) - dt);
+      const least = Math.min(state[0][7], state[1][7]);
+      failing = strongest > 0.99 * least && off > 0.1 ? failing + dt : Math.max(0, Math.min(1, failing) - dt);
     },
   };
 }

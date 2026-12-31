@@ -112,8 +112,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Finite elements: a rubber bar out of triangles | [`fem`](src/mechanics/fem.rs) | [fem](https://antoinebou12.github.io/Dimension/demos/fem/) |
 | Grains in a funnel (discrete element method) | [`dem`](src/mechanics/dem.rs) | [dem](https://antoinebou12.github.io/Dimension/demos/dem/) |
 | Grains in 3D: heaps, an hourglass and a shaken box | [`dem_3d`](src/mechanics/dem_3d.rs) | [dem-3d](https://antoinebou12.github.io/Dimension/demos/dem-3d/) |
-| Muscles on a skeleton: an arm that lifts weights, and a soft muscle that bulges | [`muscle`](src/mechanics/muscle.rs), [`arm`](src/mechanics/muscle/arm.rs), [`flesh`](src/mechanics/muscle/flesh.rs) | [muscles](https://antoinebou12.github.io/Dimension/demos/muscles/) |
-| Muscles with elastic tendons: a biceps against a triceps in space | [`tendon`](src/mechanics/muscle/tendon.rs), [`elbow`](src/mechanics/muscle/elbow.rs) | [muscle-tendon](https://antoinebou12.github.io/Dimension/demos/muscle-tendon/) |
+| Muscles on a skeleton: an arm that lifts weights, a soft muscle that bulges, and slanted fibers | [`muscle`](src/mechanics/muscle.rs), [`arm`](src/mechanics/muscle/arm.rs), [`flesh`](src/mechanics/muscle/flesh.rs), [`pennate`](src/mechanics/muscle/pennate.rs) | [muscles](https://antoinebou12.github.io/Dimension/demos/muscles/) |
+| Muscles with elastic tendons: a biceps against a triceps in space, and how they get tired | [`tendon`](src/mechanics/muscle/tendon.rs), [`elbow`](src/mechanics/muscle/elbow.rs), [`fatigue`](src/mechanics/muscle/fatigue.rs) | [muscle-tendon](https://antoinebou12.github.io/Dimension/demos/muscle-tendon/) |
 | Constraints of rigid bodies: joints, contacts with friction, rounds and the exact forces | [`constraints`](src/mechanics/constraints.rs) | [constraints](https://antoinebou12.github.io/Dimension/demos/constraints/) |
 | Size of grains: mixtures, packing, flow out of a hole and the price | [`grain_size`](src/mechanics/grain_size.rs) | [grain-size](https://antoinebou12.github.io/Dimension/demos/grain-size/) |
 

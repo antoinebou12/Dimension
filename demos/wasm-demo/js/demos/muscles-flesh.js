@@ -1,11 +1,12 @@
 // A soft muscle that hangs from a bone and holds a weight. It bulges by itself.
 
-import { View, colors, mix } from "../view.js";
+import { View, colors } from "../view.js";
 import { caption, controls, legend, readouts, stage } from "../ui.js";
 import { percent, split } from "../mesh.js";
-import { cross, dot, normalize, sub } from "../math.js";
-import { Skin, Solids } from "../solids.js";
-import { ArmPicture, Tube, ball, bone, flesh, tendon } from "../muscle-arm.js";
+import { sub } from "../math.js";
+import { Anatomy, BONE, Loft, MUSCLE, PLAIN, TENDON } from "../anatomy.js";
+import { SoftBody, ironBall } from "../arm.js";
+import { ball } from "../muscle-arm.js";
 import { iconButton } from "../icons.js";
 
 const LENGTH = 0.2;
@@ -31,17 +32,21 @@ export function mount(root, { MuscleFlesh, exciteMuscle }) {
   const numbers = readouts(right, { length: "Length", thick: "Thickness", volume: "Volume" });
   const say = caption(right);
 
-  const view = new View(canvas, { target: [0, -0.14, 0], fit: [0.12, 0.185], yaw: 0.5, pitch: 0.08 });
-  const solids = new Solids(view);
+  const view = new View(canvas, { target: [0, -0.146, 0], fit: [0.12, 0.196], yaw: 0.5, pitch: 0.08 });
+  const anatomy = new Anatomy(view);
   const muscle = new MuscleFlesh(LENGTH, RADIUS, SLICES);
-  const triangles = muscle.surface();
-  // The skin at both ends, where the tendons start, gets their color.
-  const slice = (i) => Math.floor(triangles[3 * i] / SLICE);
-  const ends = Array.from({ length: triangles.length / 3 }, (_, i) => slice(i) < 2 || slice(i) >= SLICES - 2);
-  const skin = new Skin(triangles, ends, muscle.points());
-  const fibers = muscle.fibers();
-  const beam = new Tube([[-0.09, 1e-5], [-0.088, 0.012], [-0.08, 0.016], [0.08, 0.016], [0.088, 0.012], [0.09, 1e-5]].map(([x, radius]) => ({ at: [x, 0.012, 0], radius })));
-  const iron = new Tube(ball(1, 0, 14).map(([y, radius]) => ({ at: [0, y, 0], radius })), 24);
+  const body = new SoftBody(SLICES + 1);
+  const white = (part) => Math.max(0, 1 - part / 0.13, 1 - (1 - part) / 0.13);
+  /** Rings around a vertical line, or around one along x for the bone. */
+  const turned = (loft, profile, x = false) => loft.rings(profile.map(([far, radius]) => (x
+    ? { at: [far, 0.014, 0], front: [0, 0, 1], side: [0, 1, 0], a: radius, b: radius }
+    : { at: [0, far, 0], front: [0, 0, 1], side: [1, 0, 0], a: radius, b: radius })));
+  const shape = Array.from({ length: 41 }, (_, i) => {
+    const x = (i - 20) / 20;
+    return [0.095 * x, Math.max(1e-5, (0.0135 + 0.009 * Math.abs(x) ** 5) * Math.sqrt(Math.max(0, 1 - Math.abs(x) ** 18)))];
+  });
+  const beam = turned(new Loft(41, 24), shape, true);
+  const [iron, cord] = [new Loft(25, 32), new Loft(6, 14)];
   let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let clock = 0;
   let now = 0;
@@ -51,28 +56,16 @@ export function mount(root, { MuscleFlesh, exciteMuscle }) {
     const at = (i) => [points[3 * i], points[3 * i + 1], points[3 * i + 2]];
     const [length, thick, volume] = muscle.sizes();
     view.clear();
-    skin.move(points);
-    const items = [{ mesh: beam, color: bone() }, { mesh: skin, color: flesh(now), core: tendon() }];
+    const items = [{ kind: BONE, loft: beam }, { kind: MUSCLE, loft: body.move(points, { white }), active: now, bundles: 18 }];
     if (weight.value) {
-      const radius = ArmPicture.size(weight.value);
+      const radius = ironBall(weight.value);
       const top = at(SLICES * SLICE)[1];
-      iron.move(ball(radius, 0, 14).map(([y, r]) => ({ at: [0, top - radius + 0.002 + y, 0], radius: r })));
-      items.push({ mesh: iron, color: colors.s1 });
+      const wide = Math.hypot(...sub(at(SLICES * SLICE + INSIDE), at(SLICES * SLICE)));
+      turned(cord, [0.004, 0, -0.004, -0.008, -0.013, -0.018].map((y, i) => [top + y, wide * (1 - 0.06 * i)]));
+      turned(iron, ball(radius, top - radius - 0.014, 24).reverse());
+      items.push({ kind: TENDON, loft: cord, bundles: 7 }, { kind: PLAIN, loft: iron, color: colors.s1 });
     }
-    solids.draw(items);
-    if (lines.checked) {
-      // Only those on the side that you see.
-      const eye = view.fromView([0, 0, 1]);
-      for (let k = INSIDE; k < SLICE; k++) {
-        const line = Array.from(fibers.subarray(k * (SLICES + 1), (k + 1) * (SLICES + 1)), at);
-        line.forEach((p, i) => {
-          if (!i) return;
-          const middle = at(i * SLICE);
-          const out = normalize(cross(cross(sub(p, line[i - 1]), sub(p, middle)), sub(p, line[i - 1])));
-          if (Math.abs(dot(out, eye)) > 0.12 && dot(sub(p, middle), eye) > 0) view.line(line[i - 1], p, mix(flesh(1), "#000000", 0.3), 1.5, { lift: 100 });
-        });
-      }
-    }
+    anatomy.draw(items, { lines: lines.checked ? 1 : 0 });
     view.flush();
     numbers.set({ length: percent(length), thick: percent(thick), volume: percent(volume) });
     say(!water.checked
