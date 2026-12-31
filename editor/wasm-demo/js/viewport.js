@@ -5,6 +5,7 @@ import { flyWheel, holdFly } from "./camera.js";
 import { $, errorText, h, isPhone, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { showMenu } from "./menu.js";
+import { canBeSharp, drew, forget, resolution } from "./pace.js";
 import { closeAll } from "./popover.js";
 import { showQuick } from "./quick.js";
 import { toast } from "./toast.js";
@@ -42,6 +43,7 @@ export async function attach(wanted) {
     failed = null;
     ready = true;
     broken = false;
+    forget();
     resize();
     studio.draw();
   } catch (error) {
@@ -82,15 +84,30 @@ function showFailure(why) {
 
 /** Also before the first picture, because the view of a scene depends on it. */
 export function resize() {
-  const { clientWidth: w, clientHeight: ht } = $("view");
   redraw();
-  if (w && ht) studio.resize(w, ht, Math.min(devicePixelRatio, isPhone() ? 2 : 3));
+  setPixels(resolution());
+}
+let pixels = 1;
+function setPixels(share) {
+  const { clientWidth: w, clientHeight: ht } = $("view");
+  pixels = share;
+  if (w && ht) studio.resize(w, ht, share * Math.min(devicePixelRatio, isPhone() ? 2 : 3));
 }
 let broken = false;
 let stale = 2;
 /** A picture that shows everything already is not drawn again, which saves the battery. */
 export const redraw = () => { stale = 2; };
-export const drawIfNew = () => { if (stale > 0 && draw()) stale -= 1; };
+export function drawIfNew(now) {
+  if (stale > 0) {
+    if (pixels !== resolution()) setPixels(resolution());
+    if (!draw()) return;
+    stale -= 1;
+    drew(now);
+  } else if (pixels < 1 && canBeSharp(now)) {
+    setPixels(1);
+    draw();
+  }
+}
 export function draw() {
   if (!ready || busy || broken) return false;
   try {

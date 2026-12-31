@@ -3,6 +3,9 @@ import { demos, drawn, number, openDemo, set } from '../pages';
 
 demos({ 'edge-shader': 'edge-shader', 'edge-shader-column': 'edge-shader', 'edge-shader-photo': 'edge-shader' });
 
+// Without a graphics card, the turning picture leaves no time for the tests.
+test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
+
 test('edge-shader: the graphics card finds the same lines as Rust, and each buffer adds some', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'edge-shader');
   const compare = demo.getByRole('button', { name: 'Compare with the Rust code' });

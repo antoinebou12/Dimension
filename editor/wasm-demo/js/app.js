@@ -56,7 +56,7 @@ async function start() {
     try {
       if (frame(ms)) redraw();
       paintCamera(stats().time);
-      drawIfNew();
+      drawIfNew(now);
       failed = 0;
     } catch (error) {
       console.error(error);
