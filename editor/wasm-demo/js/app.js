@@ -51,7 +51,7 @@ async function start() {
     last = now;
     try {
       if (frame(ms)) redraw();
-      drawIfNew();
+      drawIfNew(now);
       failed = 0;
     } catch (error) {
       console.error(error);

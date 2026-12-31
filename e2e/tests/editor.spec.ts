@@ -1,12 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect as soon, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 // Whole flows of Dimension Studio. The page has a small interface for tests: `DimensionStudio`.
 type Node = { id: number; name: string; group: string; kind: string; parent: number | null };
 type State = { space: string; name: string; tool: string; playing: boolean; selection: number[]; tree: Node[]; timeline: { mode: string; frame: number; frames: number; replays: number; markers: { kind: string }[] } };
 
-// Without a graphics card, a picture of the scene can take half a second.
+// Without a graphics card, a picture of the scene can take half a second, and the first ones much longer.
 test.describe.configure({ timeout: 120_000 });
+const expect = soon.configure({ timeout: 20_000 });
 
 let problems: string[] = [];
 test.beforeEach(({ page }) => {
