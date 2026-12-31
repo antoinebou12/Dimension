@@ -107,6 +107,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | A pad on a film of oil, in 2D and in 3D (Reynolds, Stribeck) | [`lubrication`](src/mechanics/lubrication.rs) | [lubrication](https://antoinebou12.github.io/Dimension/demos/lubrication/) |
 | Balls on a floor with a map of its bounciness | [`restitution`](src/mechanics/restitution.rs) | [restitution](https://antoinebou12.github.io/Dimension/demos/restitution/) |
 | Wind that pushes a flag and tips over boxes | [`wind`](src/mechanics/wind.rs) | [wind](https://antoinebou12.github.io/Dimension/demos/wind/) |
+| Air around any shape on a grid, with drag, lift and a vortex street (CFD) | [`wind_tunnel`](src/simulation/wind_tunnel.rs) | [wind-tunnel](https://antoinebou12.github.io/Dimension/demos/wind-tunnel/) |
 | A suction cup that leaks and opens from one side | [`suction_cup`](src/mechanics/suction_cup.rs) | [suction-cup](https://antoinebou12.github.io/Dimension/demos/suction-cup/) |
 | Finite elements: a rubber bar out of triangles | [`fem`](src/mechanics/fem.rs) | [fem](https://antoinebou12.github.io/Dimension/demos/fem/) |
 | Grains in a funnel (discrete element method) | [`dem`](src/mechanics/dem.rs) | [dem](https://antoinebou12.github.io/Dimension/demos/dem/) |
@@ -140,6 +141,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Soft flesh between bone and skin | [`flesh`](src/simulation/flesh.rs) | [soft-skin](https://antoinebou12.github.io/Dimension/demos/soft-skin/) |
 | One beam with points, a grid, energies and constraints | [`methods`](src/simulation/methods.rs), [`points`](src/simulation/methods/points.rs), [`hybrid`](src/simulation/methods/hybrid.rs), [`energy`](src/simulation/methods/energy.rs), [`constraints`](src/simulation/methods/constraints.rs) | [simulation-methods](https://antoinebou12.github.io/Dimension/demos/simulation-methods/) |
 | Sand as a map of heights, with heaps, tracks and a rake | [`sand_map`](src/simulation/sand_map.rs) | [sand-height-map](https://antoinebou12.github.io/Dimension/demos/sand-height-map/) |
+| Mud from dry sand to slurry: yield stress, viscosity, slopes, wheels and boots | [`mud`](src/simulation/mud.rs), [`mud_map`](src/simulation/mud_map.rs) | [mud](https://antoinebou12.github.io/Dimension/demos/mud/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/demos/height-field/) |
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |
@@ -260,6 +262,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Morton and Hilbert codes | [`morton`](src/structures/morton.rs) | [morton](https://antoinebou12.github.io/Dimension/demos/morton/) |
+| Quadtree with moving boxes, and a loose one | [`quadtree`](src/structures/quadtree.rs) | [quadtree](https://antoinebou12.github.io/Dimension/demos/quadtree/) |
 | Sorting: from insertion sort to radix sort | [`sorting`](src/structures/sorting.rs) | [sorting](https://antoinebou12.github.io/Dimension/demos/sorting/) |
 | Balanced search tree (AVL) | [`search_tree`](src/structures/search_tree.rs) | [balanced-tree](https://antoinebou12.github.io/Dimension/demos/balanced-tree/) |
 | B+ tree in pages, like a database index | [`b_plus_tree`](src/structures/b_plus_tree.rs) | [b-tree](https://antoinebou12.github.io/Dimension/demos/b-tree/) |

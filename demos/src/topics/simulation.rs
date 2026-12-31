@@ -12,6 +12,7 @@ mod joints;
 mod methods;
 mod mpm;
 mod mpm3;
+mod mud;
 mod particles;
 mod rod;
 mod rope;
@@ -26,6 +27,7 @@ mod trampoline;
 mod verlet;
 mod viscosity;
 mod wet_cloth;
+mod wind_tunnel;
 
 /// Answers with an error if a number from the page is outside of what the simulation can handle.
 fn check(name: &str, value: f64, range: std::ops::RangeInclusive<f64>) -> Result<f64, String> {

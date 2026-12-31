@@ -54,6 +54,10 @@ impl Solver {
         }
     }
 
+    pub fn joint_factor(&self) -> (&[usize], &[f64]) {
+        self.rigid.joint_factor()
+    }
+
     pub fn particles_were_cut(
         &mut self,
         body: usize,

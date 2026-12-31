@@ -272,6 +272,112 @@ fn a_pendulum_keeps_its_length_and_energy(kind: SolverKind) {
     }
 }
 
+/// A ball of 300 kg swings on links of 0.3 kg each. The chain keeps its length, and the swing
+/// gains nothing.
+fn a_heavy_ball_does_not_stretch_a_light_chain(kind: SolverKind) {
+    const LINKS: usize = 12;
+    let mut w = world(kind);
+    let pivot = w.add_sphere([0.0; 3], 0.05, 0.0);
+    let (sin, cos) = 0.9_f32.sin_cos();
+    let along = |d: f32| [d * sin, -d * cos, 0.0];
+    let mut last = pivot;
+    for i in 0..LINKS {
+        let link = RigidBody::new(
+            along(0.2 * i as f32 + 0.1),
+            0.3,
+            CollisionShape::Capsule {
+                radius: 0.04,
+                half_height: 0.06,
+            },
+        );
+        let turn = [(0.45_f32).cos(), 0.0, 0.0, (0.45_f32).sin()];
+        let link = w.add_body(link.with_orientation(turn));
+        w.add_ball_joint(last, link, along(0.2 * i as f32));
+        last = link;
+    }
+    let long = 0.2 * LINKS as f32;
+    let ball = w.add_sphere(along(long + 0.4), 0.4, 300.0);
+    w.add_ball_joint(last, ball, along(long));
+    let energy = |w: &PhysicsWorld| w.state.kinetic_energy() + w.state.potential_energy();
+    let start = energy(&w);
+    for step in 0..900 {
+        w.step(DT);
+        let far = length(w.state.rigid_bodies[ball].x);
+        assert!(far < 1.01 * (long + 0.4), "{far} m long at step {step}");
+        let gap = w.joint_error();
+        assert!(gap < 0.01, "a joint is open by {gap} m at step {step}");
+        let gain = (energy(&w) - start) / (300.0 * 9.81 * long);
+        assert!(gain < 0.01, "energy grew by {gain} at step {step}");
+    }
+}
+
+/// A fixed body in the middle of a chain is let go. From then on, its two joints act on each other,
+/// and the upper ones carry the ball.
+fn a_chain_holds_when_its_fixed_middle_is_let_go(kind: SolverKind) {
+    let mut w = world(kind);
+    let link = |w: &mut PhysicsWorld, i: usize, mass: f32| {
+        w.add_capsule([0.0, -0.4 * i as f32 - 0.2, 0.0], 0.04, 0.16, mass)
+    };
+    let mut links = vec![w.add_sphere([0.0, 0.1, 0.0], 0.05, 0.0)];
+    links.extend(
+        [0.3, 0.0, 0.3]
+            .iter()
+            .enumerate()
+            .map(|(i, &m)| link(&mut w, i, m)),
+    );
+    links.push(w.add_sphere([0.0, -1.6, 0.0], 0.4, 300.0));
+    for (i, pair) in links.windows(2).enumerate() {
+        w.add_ball_joint(pair[0], pair[1], [0.0, -0.4 * i as f32, 0.0]);
+    }
+    for _ in 0..10 {
+        w.step(DT);
+    }
+    let free = w.state.rigid_bodies[links[1]].clone();
+    let middle = &mut w.state.rigid_bodies[links[2]];
+    (middle.inv_mass, middle.inv_inertia) = (free.inv_mass, free.inv_inertia);
+    middle.wake();
+    for step in 0..120 {
+        w.step(DT);
+        let gap = w.joint_error();
+        assert!(gap < 0.002, "a joint is open by {gap} m at step {step}");
+    }
+}
+
+/// Four rods in a closed loop. In a plane, some of their equations repeat each other.
+fn a_closed_loop_of_hinges_swings_in_its_plane(kind: SolverKind) {
+    let mut w = world(kind);
+    w.state.config.sleep_threshold = 0.0;
+    let base = w.add_box([0.0; 3], [0.5, 0.05, 0.05], 0.0);
+    let left = w.add_box([-0.5, -0.5, 0.0], [0.05, 0.5, 0.05], 1.0);
+    let right = w.add_box([0.5, -0.5, 0.0], [0.05, 0.5, 0.05], 1.0);
+    let low = w.add_box([0.0, -1.0, 0.0], [0.5, 0.05, 0.05], 1.0);
+    for (a, b, at) in [
+        (base, left, [-0.5, 0.0, 0.0]),
+        (base, right, [0.5, 0.0, 0.0]),
+        (left, low, [-0.5, -1.0, 0.0]),
+        (right, low, [0.5, -1.0, 0.0]),
+    ] {
+        w.add_hinge(a, b, at, [0.0, 0.0, 1.0]);
+    }
+    w.state.rigid_bodies[low].v = [2.0, 0.0, 0.0];
+    let mut widest = 0.0_f32;
+    for step in 0..600 {
+        w.step(DT);
+        let gap = w.joint_error();
+        assert!(gap < 0.01, "a joint is open by {gap} m at step {step}");
+        for b in &w.state.rigid_bodies[1..] {
+            assert!(
+                b.x[2].abs() < 0.01 && length(b.v) < 4.0,
+                "{:?} {:?}",
+                b.x,
+                b.v
+            );
+        }
+        widest = widest.max(w.state.rigid_bodies[low].x[0]);
+    }
+    assert!((0.2..0.7).contains(&widest), "swung by {widest} m");
+}
+
 fn a_hinge_turns_only_about_its_axis(kind: SolverKind) {
     let mut w = world(kind);
     w.state.config.gravity = [3.0, -9.81, 5.0];
@@ -583,6 +689,9 @@ with_every_solver! {
     a_moving_platform_wakes_and_pushes_a_sleeping_box,
     a_fast_ball_does_not_tunnel_through_a_thin_wall,
     a_pendulum_keeps_its_length_and_energy,
+    a_heavy_ball_does_not_stretch_a_light_chain,
+    a_chain_holds_when_its_fixed_middle_is_let_go,
+    a_closed_loop_of_hinges_swings_in_its_plane,
     a_hinge_turns_only_about_its_axis,
     hinge_limits_and_welds_hold,
     a_motor_reaches_its_speed_and_respects_its_torque,

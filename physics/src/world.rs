@@ -388,6 +388,14 @@ impl PhysicsWorld {
             .fold(0.0, f32::max)
     }
 
+    /// The Cholesky factor of all joints in the last step, with
+    /// [`RigidBilateralSolver::Direct`](crate::RigidBilateralSolver::Direct): the first column of
+    /// each row that is stored, and the rows up to the diagonal, one after the other.
+    #[must_use]
+    pub fn joint_factor(&self) -> (&[usize], &[f64]) {
+        self.integrator.joint_factor()
+    }
+
     /// Deepest overlap between two rigid bodies that may collide, in meters.
     ///
     /// Only pairs that the last step found close to each other count, so it is 0 before the first

@@ -1078,7 +1078,9 @@ impl Kind {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
 #[json(rename_all = "snake_case")]
 pub enum JointSolver {
+    /// All joints at once, exactly.
     #[default]
+    Direct,
     Pgs,
     Cg,
 }
@@ -1123,7 +1125,7 @@ impl Default for World {
             rate: 60.0,
             solver: "soft-step".into(),
             soft_solver: "vbd".into(),
-            joint_solver: JointSolver::Pgs,
+            joint_solver: JointSolver::Direct,
             substeps: 4,
             iterations: 2,
             relax: 1,
@@ -1188,6 +1190,7 @@ impl World {
             contact_restitution: self.bounce,
             contact_rolling_friction: self.rolling,
             rigid_bilateral_solver: match self.joint_solver {
+                JointSolver::Direct => physics::RigidBilateralSolver::Direct,
                 JointSolver::Pgs => physics::RigidBilateralSolver::Pgs,
                 JointSolver::Cg => physics::RigidBilateralSolver::ConjugateGradient,
             },

@@ -186,7 +186,7 @@ export function player(root, { label, onChange, interval = 0.7 }) {
   };
 }
 
-/** Labeled numbers next to a stage. `set` updates them by name. */
+/** Labeled numbers next to a stage. `set` updates them by name, and `rename` changes a label. */
 export function readouts(root, entries) {
   const list = h("dl", { class: "readouts" });
   const cells = {};
@@ -201,6 +201,10 @@ export function readouts(root, entries) {
         const text = String(value);
         if (cells[name].textContent !== text) cells[name].textContent = text;
       }
+    },
+    rename(name, label) {
+      const cell = cells[name].previousElementSibling;
+      if (cell.textContent !== label) cell.textContent = label;
     },
   };
 }
