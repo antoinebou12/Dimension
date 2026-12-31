@@ -23,9 +23,9 @@ pub struct TraceMaterial {
     pub transmission: f32,
     /// Index of refraction, from 1.01 to 4. Glass and plastic have 1.5, water 1.33.
     pub ior: f32,
-    /// Way in meters after which light inside of a clear body has the color `base_color`, so that
-    /// thick parts are darker (the law of Beer and Lambert). 0 colors the surface instead.
-    pub depth: f32,
+    /// Way in meters after which light inside has taken on the color, as in water or honey. With 0,
+    /// the surface colors the light instead. Needs a closed mesh and transmission.
+    pub clear: f32,
     /// Strength of the normal map.
     pub normal_strength: f32,
     /// Repeats of the textures along u and v.
@@ -51,13 +51,37 @@ impl Default for TraceMaterial {
             clearcoat_roughness: 0.1,
             transmission: 0.0,
             ior: 1.5,
-            depth: 0.0,
+            clear: 0.0,
             normal_strength: 1.0,
             uv_scale: [1.0; 2],
             base_map: None,
             normal_map: None,
             orm_map: None,
         }
+    }
+}
+
+impl TraceMaterial {
+    /// Nothing lies behind it. The alpha of a corner then belongs to the glow or to the glass.
+    pub(super) fn is_solid(&self) -> bool {
+        self.base_color[3] >= 1.0
+    }
+
+    /// Strength of the glow of a triangle whose corners have these alphas.
+    pub(super) fn glow(&self, alphas: [f32; 3]) -> f32 {
+        if self.is_solid() {
+            alphas.iter().sum::<f32>() / 3.0
+        } else {
+            1.0
+        }
+    }
+
+    /// The transmission at a corner with this alpha.
+    pub(super) fn clearness(&self, alpha: f32) -> f32 {
+        if self.transmission <= 0.0 {
+            return 0.0;
+        }
+        1.0 - ((1.0 - self.transmission) * alpha).clamp(0.0, 1.0)
     }
 }
 
@@ -78,7 +102,8 @@ pub struct TraceMesh<'a> {
     pub normals: &'a [[f32; 3]],
     /// Texture coordinates, with (0, 0) at the top left.
     pub uvs: &'a [[f32; 2]],
-    /// Linear colors with opacity that multiply the one of the material.
+    /// Linear colors that multiply the one of the material. The alpha scales the opacity of clear
+    /// materials and of glass, and the glow of the others.
     pub colors: &'a [[f32; 4]],
     /// Three corners each, counterclockwise from outside.
     pub triangles: &'a [[u32; 3]],
@@ -318,7 +343,7 @@ impl TraceScene {
             "the light of a material",
         )?;
         check((1.01..=4.0).contains(&m.ior), "the index of refraction")?;
-        check((0.0..=1e9).contains(&m.depth), "the depth of a material")?;
+        check((0.0..=1e9).contains(&m.clear), "the clearness")?;
         check(
             m.normal_strength.is_finite() && m.uv_scale.iter().all(|v| v.is_finite()),
             "the maps of a material",

@@ -170,6 +170,11 @@ impl Studio {
         self.solid.revision() + self.flat.revision() + self.turns
     }
 
+    /// Stays the same as long as the path tracer would draw the same picture.
+    pub fn picture_key(&self) -> String {
+        on!(self, desk => format!("{} {}", self.turns, desk.picture_key()))
+    }
+
     pub fn inspect(&self, tab: &str, id: Option<u32>) -> Result<Value, String> {
         on!(self, desk => desk.inspect(tab, id)).map(|panel| json!(panel))
     }
@@ -458,7 +463,13 @@ impl Studio {
             eye.height.to_degrees()
         };
         let moment = Moment {
-            camera: Some((eye.position, eye.target, height, eye.orthographic)),
+            // The camera of the scene can move, and the program looks through it by itself.
+            camera: (frames.is_none() || !desk.view.is_camera()).then_some((
+                eye.position,
+                eye.target,
+                height,
+                eye.orthographic,
+            )),
             time: if frames.is_some() { 0.0 } else { desk.time() },
             frames: frames.map(|count| 0..count.max(1)),
             fps,

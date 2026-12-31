@@ -20,6 +20,8 @@ dimension-render scene.dimension.json -o out.png --size 1920x1080 --samples 256 
 
 The scene file has the settings of the tab "Offline" too, and options on the command line win over them. So `dimension-render scene.dimension.json -o out.png` is enough. The camera of the view is only in the command.
 
+If you look through a camera of the scene, an animation does so too, and moves with it.
+
 ## Animations
 
 ```bash
@@ -59,8 +61,15 @@ The program simulates the scene and renders each frame. 240 is not part of the r
 
 A path can find a lamp by looking at it, or by bumping into it. The first is better for small lamps, and the second for smooth metal below large ones. `--mixing` says how the two share the work: `power` and `balance` weigh both by how likely they were (multiple importance sampling), and `lights` and `surfaces` use only one of them.
 
+### Glass and water
+
+Glass and liquids take their color from `material.clear`, the way in meters after which light has the color of the material.
+
+Lamps shine straight through them, which is not exact but free of noise. `--caustics` bends this light too, and then it gathers in bright patterns on the floor. A path finds a small lamp behind glass only by luck, so this takes thousands of samples. `--integrator photons` always bends it and needs far fewer.
+
 ### Less noise
 
+- `--quality draft`, `good`, `fine` or `glass` sets samples, bounces and caustics like the tab "Offline". Single options win over it.
 - `--samples` is the number of paths per pixel. Four times as many give half the noise.
 - `--noise 0.01` lets parts of the picture rest when their noise is below 1 %, and only the difficult parts go on until `--samples`.
 - The denoiser takes the rest of the noise out, along the edges of things. `--no-denoise` leaves it in.
@@ -68,9 +77,7 @@ A path can find a lamp by looking at it, or by bumping into it. The first is bet
 
 ### Camera and motion
 
-`--aperture 0.05 --focus 4` blurs what is not 4 m away. `--shutter 1/60` blurs what moves in that time: bodies, cloth and water, but not the camera. In animations, half the time between two frames looks like film: `--fps 24 --shutter 1/48`.
-
-Glass takes its color from its thickness. A body has exactly the color of its material where the light goes through its smallest side, and gets darker where it is thicker.
+`--aperture 0.05 --focus 4` blurs what is not 4 m away. `--shutter 1/60` blurs what moves in that time: bodies and cloth, but not liquids and not the camera. In animations, half the time between two frames looks like film: `--fps 24 --shutter 1/48`.
 
 ## Speed
 
@@ -95,7 +102,7 @@ The code is in `algorithms/src/rendering/mesh_tracing.rs` (the renderer, which k
 ## Limits
 
 - 2D scenes cannot be rendered.
-- Water is drawn as balls, not as a smooth surface.
+- A liquid has a new surface at each step of the simulation, so it is never blurred. Between two steps it stays as it was, which shows when the frame rate does not divide the 60 steps of a second.
 - There is no bidirectional path tracing.
 - Motion blur follows straight lines between the start and the end of the exposure, also for things that turn.
 - The browser traces on one core, away from the page.

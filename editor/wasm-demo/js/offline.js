@@ -9,7 +9,7 @@ import { dialog } from "./popover.js";
 import { toast } from "./toast.js";
 
 /** The settings as the path tracer wants them: the last part of each path is the name. */
-const settings = () => Object.fromEntries(fieldsOf("offline").filter((f) => f.type !== "button" && f.type !== "info").map((f) => [f.path.split(".").at(-1), f.value]));
+export const settings = () => Object.fromEntries(fieldsOf("offline").filter((f) => f.type !== "button" && f.type !== "info" && f.path !== "offline.quality").map((f) => [f.path.split(".").at(-1), f.value]));
 
 /** Same messages as the worker, but in slices on the page. Only if a worker cannot start. */
 function renderHere(options, listen) {

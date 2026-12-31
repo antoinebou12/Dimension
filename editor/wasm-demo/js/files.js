@@ -24,9 +24,9 @@ export function openRecent(entry) {
   return act({ type: "load", json: JSON.parse(entry.json) });
 }
 
-function pickFiles(accept, multiple) {
+function pickFiles(accept, multiple, then = read) {
   const input = h("input", { type: "file", accept, multiple, hidden: true, testid: "file-input" });
-  input.addEventListener("change", () => { read([...input.files]); input.remove(); });
+  input.addEventListener("change", () => { then([...input.files]); input.remove(); });
   input.addEventListener("cancel", () => input.remove());
   document.body.append(input);
   input.click();
@@ -34,6 +34,27 @@ function pickFiles(accept, multiple) {
 const MODELS = ".glb,.gltf,.usda,.urdf,.obj,.stl,.ecs.json,.hdr";
 export const openFile = () => pickFiles(`.json,${MODELS}`, false);
 export const importFiles = () => pickFiles(MODELS, true);
+
+/** Bright places of a picture become high ones, in the selected terrain or in a new one. */
+export const importHeights = () => pickFiles("image/*", false, async ([file]) => {
+  const [most, relief, wide] = [257, 4, 24];
+  try {
+    const picture = await createImageBitmap(file);
+    const shrink = Math.min(1, most / Math.max(picture.width, picture.height));
+    const count = [picture.width, picture.height].map((n) => Math.max(2, Math.round(n * shrink)));
+    const context = new OffscreenCanvas(...count).getContext("2d");
+    context.drawImage(picture, 0, 0, ...count);
+    const { data } = context.getImageData(0, 0, ...count);
+    const light = (i) => (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+    const heights = Array.from({ length: count[0] * count[1] }, (_, i) => relief * light(4 * i));
+    const land = selected().find((n) => n.kind === "terrain");
+    const size = [wide, relief, (wide * count[1]) / count[0]];
+    const fresh = [{ type: "add", kind: "terrain", set: { "shape.size": size } }];
+    act({ type: "batch", label: "Terrain from picture", commands: [...(land ? [] : fresh), { type: "heights", id: land?.id ?? null, count, heights }] });
+  } catch (error) {
+    toast(`${file.name}: ${errorText(error)}`, "bad");
+  }
+});
 
 /** Reads files one after the other, and says what came in and how long it took. */
 export async function read(files) {

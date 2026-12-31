@@ -3,7 +3,7 @@
 use super::bvh::{Bvh, Hit, Ray};
 use super::lights::{Dome, Lamp, Lights, Way};
 use super::scene::{Texture, TraceMaterial, TraceScene};
-use super::surface::{FOCUSED, Recipe, Surface};
+use super::surface::{FOCUSED, Recipe, Surface, faded, fading, fresnel};
 use crate::rendering::float3::{F3, f3};
 use crate::rendering::tone::from_srgb;
 
@@ -21,6 +21,8 @@ pub(super) struct World {
     linear: [f32; 256],
     /// Some surface lets light through without bending it.
     holes: bool,
+    /// Some surface is glass.
+    glass: bool,
     bvh: Bvh,
     pub lights: Lights,
 }
@@ -96,14 +98,15 @@ impl World {
             });
         let mut lights = Lights::new(dome, lamps);
         for (corners, owner) in scene.corners.iter().zip(&scene.owners) {
-            let light = F3::from(scene.materials[*owner as usize].emissive);
+            let material = &scene.materials[*owner as usize];
+            let alphas = corners.map(|i| scene.colors[i as usize][3]);
+            let light = F3::from(material.emissive) * material.glow(alphas);
             if light.largest() > 0.0 {
                 lights.add_glow(corners.map(|i| scene.points[i as usize]), light);
             }
         }
-        let clear = |m: &TraceMaterial| m.base_color[3] < 1.0;
-        let holes = scene.materials.iter().any(clear)
-            || scene.colors.iter().any(|c| c[3] < 1.0)
+        let glass = scene.materials.iter().any(|m| m.transmission > 0.0);
+        let holes = scene.materials.iter().any(|m| !m.is_solid())
             || scene
                 .materials
                 .iter()
@@ -122,6 +125,7 @@ impl World {
             textures: scene.textures,
             linear: std::array::from_fn(|i| from_srgb(i as f32 / 255.0)),
             holes,
+            glass,
             lights,
         }
     }
@@ -194,7 +198,10 @@ impl World {
         let weights = [1.0 - hit.u - hit.v, hit.u, hit.v];
         let own = corners.map(|i| self.colors[i as usize][3]);
         let mixed = own[0] * weights[0] + own[1] * weights[1] + own[2] * weights[2];
-        let mut opacity = material.base_color[3] * mixed;
+        let mut opacity = material.base_color[3];
+        if !material.is_solid() {
+            opacity *= mixed;
+        }
         if let Some(map) = material.base_map {
             opacity *=
                 self.textures[map].at(self.uv(corners, weights, material.uv_scale), plain)[3];
@@ -202,21 +209,62 @@ impl World {
         opacity
     }
 
-    /// Share of the light that arrives along a ray to a lamp.
+    /// Share of the light that arrives along a ray to a lamp. With `through`, glass lets it pass
+    /// without a bend.
     #[inline]
-    pub fn free(&self, ray: &Ray, way: &Way) -> f32 {
+    pub fn free(&self, ray: &Ray, way: &Way, through: bool) -> F3 {
         if !way.casts_shadow {
-            return 1.0;
+            return F3::ONE;
         }
-        let mut left = 1.0;
+        let through = through && self.glass;
+        let mut left = F3::ONE;
+        // Rate times the way inside, which is the sum of all exits minus all entries.
+        let mut faded_by = F3::ZERO;
         let blocked = self.bvh.blocked(ray, way.distance, |hit| {
-            if !self.holes {
+            if !self.holes && !through {
                 return true;
             }
-            left *= 1.0 - self.opacity(&hit);
-            left < 1e-3
+            let opacity = self.opacity(&hit);
+            let glass = if through { self.clearness(&hit) } else { 0.0 };
+            if glass <= 0.0 {
+                left = left * (1.0 - opacity);
+                return left.largest() < 1e-3;
+            }
+            let triangle = hit.triangle as usize;
+            let material = &self.materials[self.owners[triangle] as usize];
+            let [a, b, c] = self.corners[triangle].map(|i| self.points[i as usize]);
+            let cos = (b - a)
+                .cross(c - a)
+                .unit_or(ray.direction)
+                .dot(ray.direction);
+            let [r, g, b, _] = material.base_color;
+            let mut passes = F3::ONE * (glass * (1.0 - fresnel(cos.abs(), 1.0 / material.ior)));
+            if material.clear > 0.0 {
+                let way = hit.distance.copysign(cos);
+                faded_by += fading(f3(r, g, b), material.clear) * way;
+            } else {
+                passes = passes * f3(r.sqrt(), g.sqrt(), b.sqrt());
+            }
+            left = left * (F3::ONE * (1.0 - opacity) + passes * opacity);
+            left.largest() < 1e-3
         });
-        if blocked { 0.0 } else { left }
+        if blocked {
+            F3::ZERO
+        } else {
+            left * faded(faded_by, 1.0)
+        }
+    }
+
+    /// Share of the light below the surface that goes through.
+    fn clearness(&self, hit: &Hit) -> f32 {
+        let material = &self.materials[self.owners[hit.triangle as usize] as usize];
+        let own = self.alphas(self.corners[hit.triangle as usize]);
+        let mixed = own[0] * (1.0 - hit.u - hit.v) + own[1] * hit.u + own[2] * hit.v;
+        material.clearness(mixed) * (1.0 - material.metallic)
+    }
+
+    fn alphas(&self, corners: [u32; 3]) -> [f32; 3] {
+        corners.map(|i| self.colors[i as usize][3])
     }
 
     /// Whether something is closer than `limit`.
@@ -266,6 +314,10 @@ impl World {
                 *sum += part * weight;
             }
         }
+        let own = color[3];
+        if material.is_solid() {
+            color[3] = 1.0;
+        }
         for (color, own) in color.iter_mut().zip(material.base_color) {
             *color *= own;
         }
@@ -299,17 +351,6 @@ impl World {
                 normal = bent.unit_or(normal);
             }
         }
-        // Light that crossed the body to get here lost some of its color on the way.
-        let veil = if inside && material.depth > 0.0 && material.transmission > 0.0 {
-            let part = hit.distance / material.depth;
-            f3(
-                color[0].powf(part),
-                color[1].powf(part),
-                color[2].powf(part),
-            )
-        } else {
-            F3::ONE
-        };
         let mut flat = outside;
         if inside {
             (flat, normal) = (-flat, -normal);
@@ -327,16 +368,15 @@ impl World {
             toward,
             color: f3(color[0], color[1], color[2]).min(F3::ONE),
             opacity: color[3],
-            emission: material.emissive.into(),
+            emission: F3::from(material.emissive) * material.glow(self.alphas(corners)),
             metallic,
             roughness,
             occlusion,
             coat: material.clearcoat,
             coat_roughness: material.clearcoat_roughness,
-            transmission: material.transmission,
-            tints: material.depth <= 0.0,
-            veil,
+            transmission: material.clearness(own),
             ior: material.ior,
+            clear: material.clear,
             inside,
         })
     }

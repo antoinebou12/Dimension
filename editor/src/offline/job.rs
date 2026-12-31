@@ -113,6 +113,7 @@ pub struct Options {
     seed: u32,
     pub denoise: bool,
     pub transparent: bool,
+    pub caustics: bool,
     pub aperture: f32,
     pub focus: f32,
     /// Seconds that the shutter is open.
@@ -143,6 +144,7 @@ impl Default for Options {
             seed: 1,
             denoise: true,
             transparent: false,
+            caustics: false,
             aperture: 0.0,
             focus: 0.0,
             shutter: 0.0,
@@ -246,6 +248,7 @@ impl Options {
             clamp: self.clamp,
             seed: self.seed,
             reach: self.reach,
+            caustics: self.caustics,
             ..TraceSettings::default()
         })
     }

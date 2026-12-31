@@ -137,7 +137,7 @@ impl Mirrors {
 
 /// Share of the light that the border of two clear materials reflects (Fresnel's equations).
 #[inline]
-fn fresnel(cos: f32, ratio: f32) -> f32 {
+pub(super) fn fresnel(cos: f32, ratio: f32) -> f32 {
     let sin_square = (1.0 - cos * cos) * ratio * ratio;
     if sin_square >= 1.0 {
         return 1.0;
@@ -146,6 +146,17 @@ fn fresnel(cos: f32, ratio: f32) -> f32 {
     let a = (ratio * cos - inside) / (ratio * cos + inside);
     let b = (cos - ratio * inside) / (cos + ratio * inside);
     0.5 * (a * a + b * b)
+}
+
+/// Light with the color 1 fades to `color` within `clear` meters: Beer and Lambert's law.
+pub(super) fn fading(color: F3, clear: f32) -> F3 {
+    let rate = |c: f32| -c.clamp(1e-4, 1.0).ln() / clear;
+    f3(rate(color.x), rate(color.y), rate(color.z))
+}
+
+pub(super) fn faded(rate: F3, way: f32) -> F3 {
+    let left = |r: f32| (-r * way).min(0.0).exp();
+    f3(left(rate.x), left(rate.y), left(rate.z))
 }
 
 /// A material at one point, for light that leaves to one direction.
@@ -170,10 +181,9 @@ pub(super) struct Surface {
     /// Share that behaves like clear glass.
     glass: f32,
     tint: F3,
-    /// Share of the light that is left after its way through the body.
-    pub veil: F3,
     /// Index of refraction on the side of the viewer, divided by the other one.
     ratio: f32,
+    clear: f32,
     pub roughness: f32,
     focuses: bool,
 }
@@ -195,10 +205,8 @@ pub(super) struct Recipe {
     pub coat: f32,
     pub coat_roughness: f32,
     pub transmission: f32,
-    /// Clear parts color the light at the surface, and not on the way through the body.
-    pub tints: bool,
-    pub veil: F3,
     pub ior: f32,
+    pub clear: f32,
     /// The viewer is inside of the body.
     pub inside: bool,
 }
@@ -210,6 +218,8 @@ pub(super) struct Turn {
     pub weight: F3,
     /// Chance per solid angle. It is infinite for a perfect mirror.
     pub chance: f32,
+    /// The way goes through glass.
+    pub through: bool,
 }
 
 impl Surface {
@@ -242,13 +252,13 @@ impl Surface {
             coat_strength: r.coat,
             glass,
             // Light passes a body twice, so each time takes the root of its color.
-            tint: if r.tints {
+            tint: if r.clear <= 0.0 {
                 f3(r.color.x.sqrt(), r.color.y.sqrt(), r.color.z.sqrt())
             } else {
                 F3::ONE
             },
-            veil: r.veil,
             ratio: if r.inside { r.ior } else { 1.0 / r.ior },
+            clear: r.clear,
             roughness: r.roughness,
             focuses: r.roughness <= FOCUSED && r.metallic.max(glass) > 0.5,
         }
@@ -399,6 +409,29 @@ impl Surface {
         density * turn * (1.0 - fresnel(seen, self.ratio)) / (1.0 + self.base.hidden(self.view))
     }
 
+    pub fn is_glass(&self) -> bool {
+        self.glass > 0.0
+    }
+
+    /// The viewer is inside of the body.
+    pub fn is_inside(&self) -> bool {
+        self.ratio > 1.0
+    }
+
+    /// What takes light away on the way that starts here, after `now` on the way to here.
+    pub fn next_fading(&self, direction: F3, now: Option<F3>) -> Option<F3> {
+        if self.glass > 0.0 && direction.dot(self.normal) < 0.0 {
+            self.fading().filter(|_| !self.is_inside())
+        } else {
+            now
+        }
+    }
+
+    /// How strongly the inside takes light away, per meter, if the way through it counts.
+    pub fn fading(&self) -> Option<F3> {
+        (self.glass > 0.0 && self.clear > 0.0).then(|| fading(self.color, self.clear))
+    }
+
     /// The direction behind the surface after a mirror along `half`, or nothing.
     #[inline]
     fn bend(&self, half: F3) -> Option<F3> {
@@ -458,6 +491,7 @@ impl Surface {
                     direction: self.to_world(light),
                     weight: if back { F3::ONE } else { self.tint },
                     chance: f32::INFINITY,
+                    through: !back,
                 });
             }
             light
@@ -492,6 +526,7 @@ impl Surface {
             direction,
             weight: color * (1.0 / chance),
             chance,
+            through: choice < self.glass && light.z < 0.0,
         })
     }
 }

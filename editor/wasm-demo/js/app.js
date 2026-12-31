@@ -16,6 +16,7 @@ import { buildTopbar } from "./topbar.js";
 import { inviteToTour } from "./tour.js";
 import { buildTree } from "./tree.js";
 import { buildViewbar } from "./viewbar.js";
+import { traceView } from "./traced.js";
 import { attach, buildViewport, drawIfNew, redraw, resize } from "./viewport.js";
 import { showWelcome } from "./welcome.js";
 
@@ -57,6 +58,7 @@ async function start() {
       if (frame(ms)) redraw();
       paintCamera(stats().time);
       drawIfNew(now);
+      traceView(now);
       failed = 0;
     } catch (error) {
       console.error(error);

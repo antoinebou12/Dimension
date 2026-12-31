@@ -1,12 +1,12 @@
 //! The desk around a space: selection, tools, undo, and the clock with its recording.
 
 use crate::clock;
-use crate::command::{Command, SelectMode, Tool};
+use crate::command::{Brush, Command, SelectMode, Tool};
 use crate::space::{Choice, Drawing, Field, Panel, Section, Space, TreeNode};
 use crate::texture;
 use crate::timeline::{Mode, Tail, Timeline};
 use crate::viewport::{Context, Pointer, PointerKind, Response, ToolOptions, Viewport};
-use parse::json::{Map, Value, json};
+use parse::json::{FromJson, Map, Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -24,6 +24,14 @@ struct Entry<D> {
 }
 
 type Keys = Vec<(Option<u32>, String)>;
+/// Properties that change others, so they come first.
+const WHOLE: [&str; 5] = [
+    "material.preset",
+    "material.texture",
+    "shape.land",
+    "water.liquid",
+    "offline.quality",
+];
 
 pub struct Desk<S: Space> {
     pub space: S,
@@ -49,6 +57,8 @@ pub struct Desk<S: Space> {
     /// Number of the objects that are shown.
     objects: u64,
     revision: u64,
+    /// How many of the revisions left the picture as it was.
+    quiet: u64,
     dirty: bool,
     /// Grows with each change of the document.
     edits: u64,
@@ -79,6 +89,7 @@ impl<S: Space> Desk<S> {
             steps: 0,
             step_ms: 0.0,
             revision: 0,
+            quiet: 0,
             dirty: false,
             edits: 0,
             fixed: None,
@@ -95,10 +106,19 @@ impl<S: Space> Desk<S> {
         self.revision
     }
 
+    /// Changes whenever a picture without marks would look different.
+    pub fn picture_key(&self) -> String {
+        let eye = self.view.eye();
+        let changes = self.revision - self.quiet;
+        let frame = self.timeline.shown;
+        format!("{} {changes} {} {frame} {eye:?}", S::NAME, self.steps)
+    }
+
     /// The present state is in a file now.
     pub fn saved(&mut self) {
         self.dirty = false;
         self.revision += 1;
+        self.quiet += 1;
     }
 
     /// Opens a scene that was open before, without a step of undo.
@@ -128,6 +148,7 @@ impl<S: Space> Desk<S> {
     pub fn run(&mut self, command: Command) -> Result<Value, String> {
         if self.control(&command)? {
             self.revision += 1;
+            self.quiet += u64::from(only_marks(&command));
             return Ok(Value::Null);
         }
         match command {
@@ -368,7 +389,7 @@ impl<S: Space> Desk<S> {
         let low = |space: &S| Some(space.extent(id)?[0][1]);
         let before = low(&self.space);
         // A finish or a texture replaces the color, so it comes before a color of its own.
-        let whole = |path: &str| ["material.preset", "material.texture"].contains(&path);
+        let whole = |path: &str| WHOLE.contains(&path);
         let (first, rest): (Vec<_>, Vec<_>) = set.iter().partition(|(path, _)| whole(path));
         for (path, value) in first.into_iter().chain(rest) {
             self.space.set(Some(id), path, value)?;
@@ -1069,6 +1090,48 @@ impl<S: Space> Desk<S> {
                 );
                 ("Decal", "decal", vec![picture, size])
             }
+            Tool::Sculpt => {
+                let choice = |value: Brush, label: &str, icon| Choice {
+                    value: json!(value).as_str().unwrap_or_default().into(),
+                    label: label.into(),
+                    icon,
+                };
+                let brush = Field {
+                    path: "tool.sculpt.brush".into(),
+                    label: "Brush",
+                    kind: "choice",
+                    value: json!(o.brush),
+                    default: Some(json!(first.brush)),
+                    icon: "sculpt",
+                    hint: "Control digs instead of raising, shift makes it smooth",
+                    options: vec![
+                        choice(Brush::Raise, "Raise", "mountain"),
+                        choice(Brush::Lower, "Dig", "canyon"),
+                        choice(Brush::Smooth, "Smooth", "smooth"),
+                        choice(Brush::Flatten, "Flatten", "ground"),
+                    ],
+                    ..Field::default()
+                };
+                let radius = slider(
+                    "sculpt.radius",
+                    "Radius",
+                    "ruler",
+                    o.brush_radius,
+                    first.brush_radius,
+                    [0.1, 20.0, 0.1],
+                    "m",
+                );
+                let strength = slider(
+                    "sculpt.strength",
+                    "Strength",
+                    "force",
+                    o.brush_strength,
+                    first.brush_strength,
+                    [0.05, 1.0, 0.05],
+                    "",
+                );
+                ("Sculpt", "sculpt", vec![brush, radius, strength])
+            }
             Tool::Path => ("Path", "path", Vec::new()),
             Tool::Select => ("Select", "select", Vec::new()),
         };
@@ -1105,6 +1168,12 @@ impl<S: Space> Desk<S> {
             "tool.snap.angle" => o.snap_angle = number(1.0, 90.0)?,
             "tool.grab.stiffness" => o.grab_stiffness = number(0.05, 1.0)?,
             "tool.decal.size" => o.decal_size = number(0.05, 5.0)?,
+            "tool.sculpt.radius" => o.brush_radius = number(0.1, 20.0)?,
+            "tool.sculpt.strength" => o.brush_strength = number(0.05, 1.0)?,
+            "tool.sculpt.brush" => {
+                o.brush = FromJson::from_json(value.clone())
+                    .map_err(|e| format!("{path}: {value}: {e}"))?;
+            }
             "tool.snap.on" => {
                 o.snap = value
                     .as_bool()
@@ -1139,6 +1208,7 @@ fn decal_pictures() -> Vec<Choice> {
 fn keys_of(commands: &[Command]) -> Keys {
     let key = |command: &Command| match command {
         Command::Set { id, path, .. } => Some((*id, path.clone())),
+        Command::Sculpt { id, .. } => Some((*id, "sculpt".into())),
         _ => None,
     };
     commands
@@ -1195,6 +1265,14 @@ fn moves_things(command: &Command) -> bool {
     }
 }
 
+/// Commands that change what is marked, but nothing in the scene.
+fn only_marks(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Select { .. } | Command::SelectAll | Command::Tool { .. }
+    )
+}
+
 fn opens_scene(command: &Command) -> bool {
     matches!(
         command,
@@ -1236,6 +1314,8 @@ fn label_of(command: &Command) -> &'static str {
         Command::Cut { .. } => "Cut",
         Command::Joint { .. } => "Join",
         Command::Path { .. } => "Draw path",
+        Command::Sculpt { .. } => "Sculpt",
+        Command::Heights { .. } => "Set heights",
         Command::Boolean { .. } => "Boolean",
         Command::Fracture { .. } => "Fracture",
         Command::Unwrap { .. } => "Unwrap",

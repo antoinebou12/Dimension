@@ -107,6 +107,22 @@ fn the_studio_shows_the_command_for_its_settings() {
         };
         assert!(same, "{key} in {text}");
     }
+    // The four qualities are those of the Studio.
+    for quality in ["draft", "good", "fine", "glass"] {
+        let set = json!({"type": "set", "path": "offline.quality", "value": quality});
+        command(&mut studio, set);
+        let text = studio.offline_command("a.json", "a.png", None, 24.0);
+        let [shown, named] = [
+            arguments(text.trim_start_matches("dimension-render ")),
+            arguments(&format!("a.json -o a.png --quality {quality}")),
+        ];
+        for (key, value) in named.options.as_object().unwrap() {
+            let usual = matches!((key.as_str(), value.as_f64()), ("bounces", Some(8.0)))
+                || *value == json!(false);
+            let own = &shown.options[key.as_str()];
+            assert!(own == value || usual && own.is_null(), "{key} in {text}");
+        }
+    }
     let eye = &read.options["camera"]["eye"];
     assert!(eye.as_array().is_some_and(|eye| eye.len() == 3), "{text}");
     // Names from a strange scene cannot start other programs.
@@ -117,6 +133,14 @@ fn the_studio_shows_the_command_for_its_settings() {
     let text = editor::offline::arguments::command("a", "b", &options, &Default::default());
     let end = "--size 1280x720 --samples \"1(b)\" --integrator c";
     assert_eq!(text, format!("dimension-render a -o b {end}"));
+
+    // The camera of this scene rides along. A film looks through it, but not after the view turned.
+    let scene = json!({"type": "load_preset", "name": "railway"});
+    command(&mut studio, scene);
+    let film = |studio: &Studio| studio.offline_command("a.json", "a/", Some(60), 30.0);
+    assert!(!film(&studio).contains("--eye"), "{}", film(&studio));
+    command(&mut studio, json!({"type": "view", "name": "home"}));
+    assert!(film(&studio).contains("--eye"), "{}", film(&studio));
 }
 
 #[test]
@@ -197,6 +221,13 @@ fn a_scene_file_becomes_a_picture_and_its_layers() {
     let exr = folder.read("b.exr");
     let names = exr[..400].windows(3);
     assert!(exr.starts_with(&[0x76, 0x2f, 0x31, 0x01]) && names.into_iter().any(|w| w == b"id\0"));
+
+    // Sensors and the thoughts of a robot have no shape.
+    let robot = folder.path("robot.png");
+    render(&format!(
+        "--preset slam-rooms --time 0.1 {SMALL} -o {robot}"
+    ))
+    .unwrap();
 
     // Errors name the file and the value.
     let wrong = String::from_utf8(scene).unwrap();

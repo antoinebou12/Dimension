@@ -42,12 +42,25 @@ struct Surface {
     roughness: f32,
     emissive: [f32; 3],
     clearcoat: [f32; 2],
+    glass: Glass,
     normal_strength: f32,
-    /// Index of clear materials, or 1.
-    refraction: f32,
     uv_scale: [f32; 2],
     maps: [Option<usize>; 3],
 }
+
+/// Without transmission, the opacity leaves holes that bend no light.
+#[derive(Clone, Copy, Debug, ToJson, FromJson)]
+struct Glass {
+    transmission: f32,
+    ior: f32,
+    clear: f32,
+}
+
+const NO_GLASS: Glass = Glass {
+    transmission: 0.0,
+    ior: 1.5,
+    clear: 0.0,
+};
 
 #[derive(Clone, Debug, ToJson, FromJson)]
 struct Thing {
@@ -224,13 +237,14 @@ impl Shot {
             later: None,
             lift: 0.0,
             surface: Surface {
-                base_color: [1.0; 4],
+                // A little less than all, so that the drops keep their own opacity.
+                base_color: [1.0, 1.0, 1.0, 0.9999],
+                glass: NO_GLASS,
                 metallic: 0.0,
                 roughness: 0.25,
                 emissive: [0.0; 3],
                 clearcoat: [0.0, 0.1],
                 normal_strength: 1.0,
-                refraction: 1.0,
                 uv_scale: [1.0; 2],
                 maps: [None; 3],
             },
@@ -239,11 +253,13 @@ impl Shot {
 
     // ---- Motion
 
-    /// The same things in another shot, if they have as many corners there.
+    /// The same things in another shot, if their triangles have the same corners there. The surface
+    /// of a liquid is a new one at each step.
     fn partners(&self, other: &Self) -> Vec<Option<usize>> {
-        let size = |shot: &Self, thing: &Thing| {
-            let mesh = shot.meshes.get(thing.mesh)?;
-            Some((mesh.vertices.len(), mesh.indices.len()))
+        let alike = |thing: &Thing, end: &Thing| {
+            let (a, b) = (&self.meshes[thing.mesh], &other.meshes[end.mesh]);
+            let same = || a.vertices.len() == b.vertices.len() && a.indices == b.indices;
+            Arc::ptr_eq(a, b) || same()
         };
         // An object may have several parts, which always come in the same order.
         let numbered = |shot: &Self| {
@@ -259,7 +275,7 @@ impl Shot {
         let mine = self.frame.things.iter().zip(numbered(self));
         mine.map(|(thing, key)| {
             let place: usize = *there.get(&key)?;
-            (size(self, thing) == size(other, &other.frame.things[place])).then_some(place)
+            alike(thing, &other.frame.things[place]).then_some(place)
         })
         .collect()
     }
@@ -488,7 +504,7 @@ impl Shot {
         }
         for thing in &self.frame.things {
             let mesh = &self.meshes[thing.mesh];
-            let material = material(&thing.surface, thickness(mesh, &thing.transform));
+            let material = material(&thing.surface);
             let material = scene.add_material(material).map_err(text)?;
             let later = thing.later.as_ref();
             let later = later.map(|(mesh, place)| (&*self.meshes[*mesh], *place));
@@ -530,6 +546,13 @@ fn thing(item: &Item, meshes: &mut Shared<MeshData>, textures: &mut Shared<Textu
     let mut map = |image: &Option<Image>| Some(textures.number(&image.as_ref()?.texture));
     let maps = [&item.base_map, &item.normal_map, &item.orm_map].map(&mut map);
     let m = &item.material;
+    let [r, g, b, opacity] = m.base_color;
+    let bends = m.refraction > 1.005 && opacity < 1.0 && !item.decal;
+    let glass = Glass {
+        transmission: 1.0 - opacity,
+        ior: m.refraction,
+        clear: m.clear,
+    };
     Thing {
         id: item.id,
         mesh: meshes.number(&item.mesh),
@@ -537,58 +560,31 @@ fn thing(item: &Item, meshes: &mut Shared<MeshData>, textures: &mut Shared<Textu
         later: None,
         lift: if item.decal { LIFT } else { 0.0 },
         surface: Surface {
-            base_color: m.base_color,
+            base_color: [r, g, b, if bends { 1.0 } else { opacity }],
+            glass: if bends { glass } else { NO_GLASS },
             metallic: m.metallic,
             roughness: m.roughness,
             emissive: m.emissive,
             clearcoat: [m.clearcoat, m.clearcoat_roughness],
             normal_strength: m.normal_strength,
-            refraction: if item.decal { 1.0 } else { m.refraction },
             uv_scale: m.uv_scale,
             maps,
         },
     }
 }
 
-/// The smallest side of a body.
-fn thickness(mesh: &MeshData, transform: &Matrix) -> f32 {
-    let corners = mesh.vertices.iter().map(|v| v.position);
-    let start = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
-    let [low, high] = corners.fold(start, |[low, high], p| {
-        let pick = |of: fn(f32, f32) -> f32, a: Vec3| [0, 1, 2].map(|k| of(a[k], p[k]));
-        [pick(f32::min, low), pick(f32::max, high)]
-    });
-    let side = |k: usize| {
-        let [x, y, z, _] = transform[k];
-        (high[k] - low[k]) * length([x, y, z])
-    };
-    side(0).min(side(1)).min(side(2)).max(0.0)
-}
-
-/// The renderer of the viewport shows glass by its opacity. Here, light really passes through it,
-/// and a body as thick as `thickness` has the color of its material.
-fn material(s: &Surface, thickness: f32) -> TraceMaterial {
-    let mut base_color = s.base_color.map(|v| v.clamp(0.0, 1.0));
-    let mut transmission = 0.0;
-    if s.refraction > 1.0 {
-        transmission = ((1.0 - base_color[3]) / 0.95).min(1.0);
-        base_color[3] = 1.0;
-    }
+/// Bent light and opacity do not mix: glass is solid, and lets light through instead.
+fn material(s: &Surface) -> TraceMaterial {
     TraceMaterial {
-        base_color,
+        base_color: s.base_color.map(|v| v.clamp(0.0, 1.0)),
         metallic: s.metallic.clamp(0.0, 1.0),
         roughness: s.roughness.clamp(0.0, 1.0),
         emissive: s.emissive,
         clearcoat: s.clearcoat[0].clamp(0.0, 1.0),
         clearcoat_roughness: s.clearcoat[1].clamp(0.0, 1.0),
-        transmission,
-        ior: if transmission > 0.0 {
-            s.refraction.clamp(1.01, 4.0)
-        } else {
-            1.5
-        },
-        // Sheets have no inside.
-        depth: if thickness > 1e-3 { thickness } else { 0.0 },
+        transmission: s.glass.transmission.clamp(0.0, 1.0),
+        ior: s.glass.ior.clamp(1.01, 4.0),
+        clear: s.glass.clear.max(0.0),
         normal_strength: s.normal_strength,
         uv_scale: s.uv_scale,
         base_map: s.maps[0],

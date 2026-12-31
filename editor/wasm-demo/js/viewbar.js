@@ -6,6 +6,7 @@ import { $, count, h, iconButton, paint, setAttr, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { togglePopover } from "./popover.js";
 import { sphere } from "./spheres.js";
+import { onTraced } from "./traced.js";
 
 const OVERLAYS = ["grid", "wireframe", "shadow"];
 const switches = (tab, names) => (names ? byIcon(tab, ...names) : fieldsOf(tab)).filter((f) => f.type === "toggle");
@@ -31,6 +32,9 @@ export function buildViewbar() {
   const sky = button("sky", "Sky", pickSky);
   const overlays = button("overlays", "Overlays", (el) => toggles(el, "Overlays", "render", OVERLAYS), icon("layers"));
   const debug = button("debug", "Debug view", (el) => toggles(el, "Debug view", "debug"), icon("debug"), h("b", { class: "num", hidden: true }));
+  const traced = iconButton("light-path", COMMANDS.traced.label, () => invoke("traced"), { class: "vb only-3d", keys: COMMANDS.traced.keys, testid: "trace-view" });
+  setAttr(traced, "aria-pressed", false);
+  onTraced((on) => { setAttr(traced, "aria-pressed", on); traced.classList.toggle("on", on); });
   const views = ["home", "focus", "front", "right", "top"].map((name) => iconButton(name, COMMANDS[name].label, () => invoke(name), { class: `vb ${["front", "right", "top"].includes(name) ? "only-3d" : ""}`, keys: COMMANDS[name].keys, testid: `view-${name}` }));
   let parallel = false;
   const lens = iconButton("perspective", "Perspective / orthographic", () => {
@@ -40,7 +44,7 @@ export function buildViewbar() {
   }, { class: "vb only-3d", testid: "lens" });
   const switches3d = [["camera", "Camera view"], ["camera-picture", "Camera picture"], ["fly", "Fly"]].map(([name, label]) => h("button", { type: "button", class: "vb only-3d", "aria-label": label, tip: label, keys: COMMANDS[name].keys, "aria-pressed": "false", testid: `view-${name}`, onclick: () => invoke(name) }, icon(COMMANDS[name].icon), name === "camera" && h("span", { text: "Camera" })));
   const hint = h("p", { class: "hint", testid: "hint" });
-  $("view").append(h("div", { class: "viewbar left", role: "toolbar", "aria-label": "Look of the viewport" }, shade, sky, overlays, debug),
+  $("view").append(h("div", { class: "viewbar left", role: "toolbar", "aria-label": "Look of the viewport" }, shade, traced, sky, overlays, debug),
     h("div", { class: "viewbar right", role: "toolbar", "aria-label": "View" }, ...switches3d, h("i", { class: "bar-line only-3d" }), ...views, lens), hint);
   const showSwitches = () => {
     [state().camera_view, pictureOn(), isFlying()].forEach((on, i) => { setAttr(switches3d[i], "aria-pressed", on); switches3d[i].classList.toggle("on", on); });
@@ -78,6 +82,7 @@ export const HINTS = {
   grab: [["grab", "Pull a body while the simulation runs"]],
   cut: [["cut", "Drag a line across a body"], ["minus", "End inside it for a partial cut"]],
   decal: [["decal", "Click a surface to stick a picture on it"]],
+  sculpt: [["sculpt", "Drag over a terrain to raise it"], ["canyon", "Control digs"], ["smooth", "Shift makes it smooth"]],
   path: [["path", "Click point after point, or drag to draw"], ["loop", "Click the first point to close it"], ["check", "Double click to end it"]],
 };
 function setHint(el, s) {

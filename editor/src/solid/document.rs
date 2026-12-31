@@ -1,5 +1,6 @@
 //! The scene file of the 3D space, `dimension.studio.scene/v3`.
 
+use super::land::{Cover, Hand, Land};
 use super::shape::{Shape, Tets};
 use crate::texture::Recipe;
 use crate::viewport::math::{Quat, Vec3, angles};
@@ -290,6 +291,12 @@ pub fn quat(degrees: Vec3) -> Quat {
 pub struct Color(pub [u8; 3]);
 
 impl Color {
+    /// From `0xrrggbb`.
+    pub fn of(number: u32) -> Self {
+        let [_, r, g, b] = number.to_be_bytes();
+        Self([r, g, b])
+    }
+
     pub fn parse(text: &str) -> Option<Self> {
         let digits = text
             .strip_prefix('#')
@@ -354,6 +361,8 @@ pub struct Material {
     /// Share of the light that goes through.
     pub glass: f32,
     pub ior: f32,
+    /// Way in meters after which light inside has taken on the color, or 0.
+    pub clear: f32,
     pub bump: f32,
     #[json(skip_if = Option::is_none)]
     pub texture: Option<Recipe>,
@@ -372,6 +381,7 @@ impl Default for Material {
             opacity: 1.0,
             glass: 0.0,
             ior: 1.5,
+            clear: 0.0,
             bump: 1.0,
             texture: None,
         }
@@ -608,6 +618,22 @@ pub enum Kind {
     Ground {
         size: f32,
     },
+    Terrain {
+        /// Width, height between the lowest and the highest place, and depth.
+        size: Vec3,
+        /// Along the longer side.
+        cells: u32,
+        land: Land,
+        seed: u32,
+        /// How many fit along the longer side.
+        hills: f32,
+        rough: f32,
+        /// From 0 to 1.
+        rain: f32,
+        cover: Cover,
+        #[json(default, skip_if = Hand::is_empty)]
+        hand: Hand,
+    },
     Box {
         size: Vec3,
     },
@@ -675,7 +701,30 @@ pub enum Kind {
         count: [u32; 3],
         spacing: f32,
         density: f32,
+        /// Share of the whirls that calm down in each substep.
         viscosity: f32,
+        /// In Pa·s, at a shear rate of 1/s.
+        #[json(default)]
+        thickness: f32,
+        /// In Pa. Below this stress it stands still.
+        #[json(default)]
+        yield_stress: f32,
+        /// How the stress grows with the shear rate.
+        #[json(default = one)]
+        power: f32,
+        #[json(default)]
+        grip: f32,
+        /// In °C, at the start.
+        #[json(default = room)]
+        temperature: f32,
+        /// So many degrees less make it ten times as thick. 0 for never.
+        #[json(default)]
+        decade: f32,
+        #[json(default)]
+        cooling: f32,
+        /// Drops instead of a surface.
+        #[json(default)]
+        drops: bool,
     },
     Spring {
         length: f32,
@@ -752,6 +801,14 @@ pub enum Kind {
     },
 }
 
+fn one() -> f32 {
+    1.0
+}
+
+fn room() -> f32 {
+    20.0
+}
+
 /// Where a sheet is held.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
 #[json(rename_all = "snake_case")]
@@ -821,6 +878,7 @@ impl Kind {
         match self {
             Self::Group => ["group", "group", "empty"],
             Self::Ground { .. } => ["ground", "ground", "environment"],
+            Self::Terrain { .. } => ["terrain", "terrain", "environment"],
             Self::Box { .. } => ["box", "cube", "rigid"],
             Self::Sphere { .. } => ["sphere", "sphere", "rigid"],
             Self::Capsule { .. } => ["capsule", "capsule", "rigid"],
@@ -1182,6 +1240,8 @@ pub struct Offline {
     pub seed: u32,
     pub denoise: bool,
     pub transparent: bool,
+    /// Light that glass and water gather on a floor.
+    pub caustics: bool,
     pub aperture: f32,
     pub focus: f32,
     pub shutter: f32,
@@ -1206,12 +1266,24 @@ impl Default for Offline {
             seed: 1,
             denoise: true,
             transparent: false,
+            caustics: false,
             aperture: 0.0,
             focus: 0.0,
             shutter: 0.0,
             reach: 1.0,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum FluidView {
+    #[default]
+    Off,
+    Speed,
+    Crowding,
+    Thickness,
+    Heat,
 }
 
 #[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
@@ -1229,6 +1301,8 @@ pub struct Debug {
     pub tets: bool,
     pub colliders: bool,
     pub seams: bool,
+    /// What the drops of liquids show.
+    pub fluid: FluidView,
     /// Length of an arrow for 1 m/s, and for 100 N, in meters.
     pub arrows: f32,
 }
@@ -1248,6 +1322,7 @@ impl Default for Debug {
             tets: false,
             colliders: false,
             seams: false,
+            fluid: FluidView::Off,
             arrows: 0.2,
         }
     }

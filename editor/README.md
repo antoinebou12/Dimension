@@ -12,10 +12,12 @@ Build a scene, let it run, cut it, render it, and take it to Blender. The Studio
 | **Objects** | Bodies, soft bodies, water, ropes, joints, lights, decals and whole models from the menu "Add". |
 | **Cuts** | Partial and complete, through rigid and soft bodies, ropes and springs. |
 | **Breaking** | A hard hit breaks glass, stone or anything else to pieces that collide with everything. |
+| **Liquids** | Water, oil, honey, ketchup, toothpaste, starch, concrete and lava, with a real surface. |
+| **Terrain** | Seven kinds of land, a brush to dig and raise, or the heights of a picture. |
 | **Paths** | Draw a curve on the floor, and bodies, lamps or the camera follow it. |
 | **Timeline** | Records while it runs. Replay it, jump to any moment, and go on from there. |
 | **Light** | HDR skies as presets or from a file, and lights that you can take and move. |
-| **Rendering** | Several shadings for the live picture, and a path tracer for the final one, also as a [program for all cores](../docs/offline-rendering.md). |
+| **Rendering** | Several shadings for the live picture, and a path tracer for the final one: right in the viewport, or as a [program for all cores](../docs/offline-rendering.md). |
 | **Textures** | 16 materials from noise, UV maps with an editor view, decals, and wear where bodies really rub. |
 | **Debug view** | Contacts, islands, boxes, joints and velocities. |
 | **Files** | Opens glTF, USD, URDF, OBJ, STL and `.hdr`. Writes glTF and USD with the recording as animation, OBJ, STL, CSV, PNG and [tables of entities](../docs/ecs-format.md). |
@@ -36,21 +38,11 @@ All options and the methods behind them: [docs/offline-rendering.md](../docs/off
 
 ## MCP server
 
-With the program `dimension-studio-mcp`, an AI assistant builds a scene, runs it, looks at it and writes it to a file. It talks over stdin and stdout and needs nothing but Rust:
+With the program `dimension-studio-mcp`, an AI assistant builds a scene, runs it, looks at it and writes it to a file. It talks over stdin and stdout and needs nothing but Rust.
 
-```bash
-cargo build --release -p editor --bin dimension-studio-mcp
-```
-
-A client starts it with a configuration such as:
-
-```json
-{
-  "mcpServers": {
-    "dimension-studio": { "command": "/path/to/Dimension/target/release/dimension-studio-mcp" }
-  }
-}
-```
+1. Build it once with `just build-mcp`. The first build takes some minutes, and most clients do not wait that long.
+2. Open the repository with a client that reads [`.mcp.json`](../.mcp.json), and allow the server `dimension-studio`. For any other client, `just mcp-settings` prints what to paste.
+3. Ask for a scene, such as "Dig a valley, let lava run into it and show me a picture after five seconds".
 
 | | |
 |---|---|
@@ -59,13 +51,15 @@ A client starts it with a configuration such as:
 | **Simulate** | `step_simulation`, `reset_simulation`, `inspect_physics` |
 | **Take out** | `render_screenshot` (3D only), `export_scene` with a file and a link |
 
+Try `load_preset` with `lava-valley` first. [Its calls](src/mcp/calls/lava-valley.json) show how to dig in a terrain and how to pour two liquids.
+
 `edit_scene` takes a list of [commands of the Studio](../docs/studio.md#one-command-for-everything). They count together or not at all. How the server works: [docs/studio.md](../docs/studio.md#mcp-server).
 
 ## Scenes
 
 The page lists its scenes under "File". Four of them are files in [scenarios/](scenarios/), made through the MCP server by an older version of the Studio. They still open, and a test makes sure of it.
 
-The other six files there are for `load_preset` of the server. The calls in [src/mcp/calls/](src/mcp/calls/) build them, and tests check that they still do and that the physics is right.
+The other seven files there are for `load_preset` of the server. The calls in [src/mcp/calls/](src/mcp/calls/) build them, and tests check that they still do and that the physics is right.
 
 ## Build and test
 

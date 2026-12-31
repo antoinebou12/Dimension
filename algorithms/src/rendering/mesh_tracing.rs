@@ -104,6 +104,9 @@ pub struct TraceSettings {
     pub sky_by_brightness: bool,
     /// Distance in meters at which [`Integrator::Occlusion`] stops to look.
     pub reach: f32,
+    /// Finds the light that glass and water gather on a floor, which takes many samples. Without
+    /// it, lamps and the sky shine through glass as if it did not bend their light.
+    pub caustics: bool,
 }
 
 impl Default for TraceSettings {
@@ -124,6 +127,7 @@ impl Default for TraceSettings {
             denoise: false,
             sky_by_brightness: true,
             reach: 1.0,
+            caustics: true,
         }
     }
 }
@@ -473,6 +477,8 @@ impl Tracer {
                         settings.mixing
                     },
                     hide_sky: settings.transparent,
+                    // Photons bring the light that glass bends, so it must not come straight too.
+                    caustics: settings.caustics || settings.integrator == Integrator::Photons,
                     reach: settings.reach,
                     ambient,
                 },
@@ -530,18 +536,19 @@ impl Tracer {
             };
             self.shoot(threads);
             let (studio, photons) = (&self.studio, self.photons.as_ref());
-            let queue = Mutex::new(self.tiles.iter_mut().filter(|tile| !tile.rests));
-            let rays = together(threads, || {
-                let mut rays = 0;
-                loop {
-                    let next = queue.lock().ok().and_then(|mut queue| queue.next());
-                    let Some(tile) = next else { return rays };
-                    for _ in 0..some {
-                        studio.add_round(tile, photons, &mut rays);
+            let rays: Vec<u64> = {
+                let queue = Mutex::new(self.tiles.iter_mut().filter(|tile| !tile.rests));
+                together(threads, || {
+                    let mut rays = 0;
+                    loop {
+                        let next = queue.lock().ok().and_then(|mut queue| queue.next());
+                        let Some(tile) = next else { return rays };
+                        for _ in 0..some {
+                            studio.add_round(tile, photons, &mut rays);
+                        }
                     }
-                }
-            });
-            drop(queue);
+                })
+            };
             self.rays += rays.into_iter().sum::<u64>();
             self.rounds += some;
             left -= some;

@@ -12,7 +12,7 @@ use super::bvh::{Hit, Ray};
 use super::lights::Way;
 use super::paths::{LAYERS, Rules, start};
 use super::samples::{Samples, Source};
-use super::surface::Surface;
+use super::surface::{Surface, faded};
 use super::threads::in_order;
 use super::world::{World, off};
 use crate::rendering::float3::{F3, f3};
@@ -159,17 +159,19 @@ impl Caster {
                 casts_shadow: true,
                 ..way
             },
+            false,
         );
         // Light per area that faces the lamp, times the area that this place stands for.
-        let strength = groups * free * surface.opacity * area * self.area() / own;
+        let strength = groups * surface.opacity * area * self.area() / own;
         let strength = if way.chance.is_infinite() {
             strength
         } else {
             strength / way.chance
         };
-        let mut light = way.light * strength;
+        let mut light = way.light * free * strength;
         let brightest = light.largest();
         let mut turns = 1;
+        let mut fades = None;
         while light.largest() > 0.0 && turns <= rules.bounces {
             let Some((direction, part)) = bounce(world, &ray, &hit, &surface, samples) else {
                 return;
@@ -181,7 +183,9 @@ impl Caster {
                 return;
             }
             light = light * (1.0 / stays);
-            let mut from = start(&surface, direction);
+            fades = surface.next_fading(direction, fades);
+            let begin = start(&surface, direction);
+            let mut from = begin;
             let mut layers = 0;
             loop {
                 ray = Ray::new(from, direction, time);
@@ -191,7 +195,6 @@ impl Caster {
                 };
                 hit = next;
                 surface = world.surface(&ray, &hit);
-                light = light * surface.veil;
                 if surface.opacity >= 1.0 || samples.one() < surface.opacity {
                     break;
                 }
@@ -200,6 +203,9 @@ impl Caster {
                     return;
                 }
                 from = off(surface.point, -surface.flat);
+            }
+            if let Some(rate) = fades {
+                light = light * faded(rate, (surface.point - begin).length());
             }
             if !surface.focuses() {
                 found.push(Photon {

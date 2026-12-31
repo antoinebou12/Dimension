@@ -249,7 +249,8 @@ fn photons_and_paths_agree_on_patterns_of_light() {
         transmission: 1.0,
         roughness: 0.0,
         ior: 1.5,
-        base_color: [1.0; 4],
+        base_color: [0.4, 0.7, 0.9, 1.0],
+        clear: 0.5,
         ..Default::default()
     };
     let frosted = TraceMaterial {
@@ -276,6 +277,8 @@ fn photons_and_paths_agree_on_patterns_of_light() {
                 clamp: 0.0,
                 photons: 5000,
                 gather: 0.05,
+                // Photons bend the light in any case.
+                caustics: integrator == Integrator::Path,
                 ..Default::default()
             };
             mean(&traced(pattern(material), settings, 24).film())
@@ -362,38 +365,68 @@ fn an_open_shutter_blurs_what_moves() {
     }
 }
 
+/// Water takes light away with the length of the way, on the way to the floor and on the way back.
 #[test]
-fn thick_glass_is_darker_than_thin_glass() {
+fn deep_water_takes_light_away() {
+    let water = |ior| TraceMaterial {
+        base_color: [0.5, 0.5, 0.5, 1.0],
+        roughness: 0.0,
+        transmission: 1.0,
+        ior,
+        clear: 1.0,
+        ..Default::default()
+    };
+    let settings = TraceSettings {
+        samples: 1024,
+        clamp: 0.0,
+        caustics: false,
+        ..Default::default()
+    };
+
     let sky = Sky::preset("white", 64).unwrap();
-    let light = sky.look([0.0, 0.0, -1.0])[1];
-    for thickness in [0.5_f32, 1.0, 2.0] {
-        let glass = TraceMaterial {
-            base_color: [0.5, 0.5, 0.5, 1.0],
-            roughness: 0.0,
-            transmission: 1.0,
-            ior: 1.01,
-            depth: 1.0,
-            ..Default::default()
-        };
-        let mut scene = TraceScene::new();
-        add_square(&mut scene, glass);
-        // The back looks away from the camera.
-        let mut back = shift([0.0, 0.0, -thickness]);
-        (back[0][0], back[2][2]) = (-1.0, -1.0);
-        place_square(&mut scene, glass, back, None);
-        scene.set_sky(&sky, 1.0, 0.0).unwrap();
-        let settings = TraceSettings {
-            samples: 64,
-            clamp: 0.0,
-            ..Default::default()
-        };
-        let film = traced(scene, settings, 9).film();
-        let (seen, exact) = (film[3 * 40] / light, 0.5_f32.powf(thickness));
-        assert!(
-            (seen / exact - 1.0).abs() < 0.03,
-            "{seen} instead of {exact}"
-        );
-    }
+    let mut scene = ball(water(1.01));
+    scene.set_sky(&sky, 1.0, 0.0).unwrap();
+    let seen = traced(scene, settings, 9).film()[3 * 40] / sky.look([0.0, 1.0, 0.0])[1];
+    assert!((seen - 0.25).abs() < 0.01, "{seen} is left after 2 m");
+
+    // A matte floor under a box of water that is 0.5 m deep, in the sun.
+    let mut scene = TraceScene::new();
+    add_square(&mut scene, matte(0.2));
+    let material = scene.add_material(water(1.33)).unwrap();
+    let corner = |i: u32| {
+        let side = |bit: u32| if i & bit == 0 { -1.0 } else { 1.0 };
+        [side(1), side(2), if i & 4 == 0 { 0.1 } else { 0.6 }]
+    };
+    let faces = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
+    let points: Vec<_> = faces.iter().flatten().map(|&i| corner(i)).collect();
+    let triangles: Vec<_> = (0..6)
+        .flat_map(|f| [[4 * f, 4 * f + 1, 4 * f + 2], [4 * f, 4 * f + 2, 4 * f + 3]])
+        .collect();
+    let mesh = TraceMesh {
+        positions: &points,
+        triangles: &triangles,
+        ..Default::default()
+    };
+    scene.add_mesh(&mesh, material).unwrap();
+    let sun = TraceLight {
+        kind: TraceLightKind::Sun,
+        direction: [0.0, 0.0, -1.0],
+        intensity: 3.0,
+        ..Default::default()
+    };
+    scene.add_light(sun).unwrap();
+    let seen = traced(scene, settings, 9).film()[3 * 40];
+    let mirrored = (0.33_f32 / 2.33).powi(2);
+    let once = (1.0 - mirrored).powi(2) * 0.5_f32.sqrt();
+    let wanted = 0.2 / PI * 3.0 * once * once;
+    assert!((seen / wanted - 1.0).abs() < 0.03, "{seen}, not {wanted}");
 }
 
 #[test]

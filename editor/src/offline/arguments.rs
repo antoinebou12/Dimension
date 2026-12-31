@@ -3,6 +3,7 @@
 
 use super::job::{FILTERS, INTEGRATORS, MIXINGS, Options, SAMPLERS, VIEWS};
 use crate::solid::document::TONE_MAPS;
+use crate::solid::props::QUALITIES;
 use algorithms::language::edit_distance::suggestions;
 use parse::json::{Map, ToJson, Value, json};
 use std::fmt::Write;
@@ -57,11 +58,14 @@ Camera
   --shutter SECONDS      Blurs what moves while the shutter is open, for example 1/60
 
 Light
+  --quality NAME         {qualities}: samples, bounces and caustics like in the Studio
   --integrator NAME      {integrators}
   --mixing NAME          How paths find lights: {mixings}
   --samples N            Paths per pixel
   --noise SHARE          Stops where the noise is this small, for example 0.01 for 1 %
   --bounces N            Turns of a path
+  --caustics             Finds the light that glass and water gather, which needs many samples.
+                         Without it, lamps shine straight through glass. Photons always find it
   --photons N            Photons of a round. 0 is automatic
   --gather METERS        First radius around a photon. 0 is automatic
   --clamp LIGHT          Limit for single bright paths. 0 is no limit
@@ -140,6 +144,7 @@ pub fn help() -> String {
     }
     HELP.replace("{tones}", &names(&TONE_MAPS.map(|(id, _, _)| (id, ()))))
         .replace("{views}", &names(&VIEWS))
+        .replace("{qualities}", &names(&QUALITIES.map(|q| (q.0, ()))))
         .replace("{integrators}", &names(&INTEGRATORS))
         .replace("{mixings}", &names(&MIXINGS))
         .replace("{samplers}", &names(&SAMPLERS))
@@ -182,12 +187,15 @@ const SETTINGS: [(&str, &str, Kind); 24] = [
     ("size", "size", Kind::Name),
     ("crop", "crop", Kind::Name),
 ];
-const SWITCHES: [(&str, &str, bool); 3] = [
+const SWITCHES: [(&str, &str, bool); 5] = [
+    ("caustics", "caustics", true),
+    ("no-caustics", "caustics", false),
     ("denoise", "denoise", true),
     ("no-denoise", "denoise", false),
     ("transparent", "transparent", true),
 ];
-const OTHERS: [&str; 14] = [
+const OTHERS: [&str; 15] = [
+    "quality",
     "output",
     "preset",
     "time",
@@ -269,6 +277,7 @@ impl Request {
         let mut words = words.into_iter().peekable();
         let mut options = Map::new();
         let mut source: Option<Source> = None;
+        let mut quality = Map::new();
         let mut a = Arguments {
             source: Source::Preset(String::new()),
             outputs: Vec::new(),
@@ -329,6 +338,10 @@ impl Request {
                     }
                     let text = own.take().or_else(|| words.next());
                     let text = text.ok_or_else(|| format!("--{name} needs a value. See --help"))?;
+                    if name == "quality" {
+                        quality = settings_of(&text)?;
+                        continue;
+                    }
                     a.read(name, &text, &mut source, &mut options)?;
                 }
             }
@@ -337,10 +350,26 @@ impl Request {
         if a.outputs.is_empty() {
             return Err("Where to? Give a file, for example -o out.png".into());
         }
-        a.options = options.into();
+        // Single settings win over a quality, whatever comes first.
+        quality.extend(options);
+        a.options = quality.into();
         a.check()?;
         Ok(Self::Render(Box::new(a)))
     }
+}
+
+/// Samples, bounces and caustics of a quality of the Studio.
+fn settings_of(quality: &str) -> Result<Map, String> {
+    let found = QUALITIES.iter().find(|q| q.0 == quality);
+    let Some((_, _, _, [samples, bounces], caustics)) = found else {
+        let all = QUALITIES.map(|q| q.0).join(", ");
+        return Err(format!("--quality: \"{quality}\" is not one of {all}"));
+    };
+    let mut settings = Map::new();
+    settings.insert("samples".into(), (*samples).into());
+    settings.insert("bounces".into(), (*bounces).into());
+    settings.insert("caustics".into(), (*caustics).into());
+    Ok(settings)
 }
 
 fn unknown(name: &str) -> String {

@@ -191,23 +191,42 @@ impl Triangle {
     }
 }
 
+/// A box around each triangle, large enough for its way while the shutter is open.
+fn boxes(points: &[F3], corners: &[[u32; 3]], moves: &[[F3; 2]]) -> Vec<Bounds> {
+    let around = |[a, b, c]: [F3; 3]| Bounds {
+        low: a.min(b).min(c),
+        high: a.max(b).max(c),
+    };
+    let still = corners
+        .iter()
+        .map(|t| around(t.map(|i| points[i as usize])));
+    if moves.is_empty() {
+        return still.collect();
+    }
+    let end = |i: u32| points[i as usize] + moves[i as usize][0];
+    let both = still.zip(corners).map(|(mut all, t)| {
+        all.add(around(t.map(end)));
+        all
+    });
+    both.collect()
+}
+
+/// How the corner and the sides of each triangle change, in the order of the tree.
+fn ways(corners: &[[u32; 3]], moves: &[[F3; 2]], order: &[u32]) -> Vec<[F3; 3]> {
+    if moves.is_empty() {
+        return Vec::new();
+    }
+    let way = |i: &u32| {
+        let [a, b, c] = corners[*i as usize].map(|i| moves[i as usize][0]);
+        [a, b - a, c - a]
+    };
+    order.iter().map(way).collect()
+}
+
 impl Bvh {
     /// `moves` has the way of each point while the shutter is open, or nothing.
     pub fn new(points: &[F3], corners: &[[u32; 3]], moves: &[[F3; 2]]) -> Self {
-        let bounds: Vec<Bounds> = corners
-            .iter()
-            .map(|t| {
-                let around = |[a, b, c]: [F3; 3]| Bounds {
-                    low: a.min(b).min(c),
-                    high: a.max(b).max(c),
-                };
-                let mut all = around(t.map(|i| points[i as usize]));
-                if !moves.is_empty() {
-                    all.add(around(t.map(|i| points[i as usize] + moves[i as usize][0])));
-                }
-                all
-            })
-            .collect();
+        let bounds = boxes(points, corners, moves);
         let mut order: Vec<u32> = (0..corners.len() as u32).collect();
         let empty = Branch {
             bounds: Bounds::EMPTY,
@@ -251,17 +270,9 @@ impl Bvh {
                 }
             })
             .collect();
-        let sides = |i: &u32| {
-            let [a, b, c] = corners[*i as usize].map(|i| moves[i as usize][0]);
-            [a, b - a, c - a]
-        };
         let all = branches[0].bounds;
         Self {
-            moves: if moves.is_empty() {
-                Vec::new()
-            } else {
-                order.iter().map(sides).collect()
-            },
+            moves: ways(corners, moves, &order),
             bounds: if corners.is_empty() {
                 [F3::ZERO; 2]
             } else {

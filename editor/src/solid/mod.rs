@@ -10,14 +10,16 @@ mod draw;
 mod edit;
 mod figure;
 mod import;
+mod land;
 mod legacy;
 mod lines;
+mod liquid;
 mod live;
 mod look;
 mod now;
 mod panel;
 mod primitives;
-mod props;
+pub(crate) mod props;
 mod robot;
 mod route;
 mod rubbing;
@@ -111,6 +113,7 @@ impl Solid {
     fn form_of(&self, node: &Node) -> Option<Shape> {
         match node.kind {
             Kind::Mesh => node.shape.clone(),
+            Kind::Terrain { .. } => self.store.borrow_mut().form(&node.kind),
             _ if node.kind.is_body() => self.store.borrow_mut().form(&node.kind),
             _ => None,
         }
@@ -164,6 +167,7 @@ impl Solid {
             "visible" => node.visible = flag()?,
             "locked" => node.locked = flag()?,
             "material.preset" => panel::set_finish(&mut node.material, value)?,
+            "water.liquid" => liquid::choose(node, value)?,
             "material.texture" => {
                 catalog::set_texture(&mut node.material, props::recipe(path, value)?);
             }
@@ -288,7 +292,17 @@ impl Space for Solid {
     }
 
     fn to_json(&self) -> Value {
-        self.doc.to_json()
+        let mut json = self.doc.to_json();
+        // Newer settings are only in a file that uses them, so that the older ones stay as they are.
+        let usual = document::Offline::default().to_json();
+        if let Some(offline) = json["offline"].as_object_mut() {
+            for key in ["mixing", "noise", "photons", "gather", "shutter"] {
+                if offline.get(key) == Some(&usual[key]) {
+                    offline.remove(key);
+                }
+            }
+        }
+        json
     }
 
     fn load_json(&mut self, json: &Value) -> Result<(), String> {

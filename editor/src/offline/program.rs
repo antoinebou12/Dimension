@@ -186,7 +186,7 @@ enum Film {
     Live {
         studio: Box<Studio>,
         step: u64,
-        shots: [Option<(u64, Shot)>; 2],
+        shots: Box<[Option<(u64, Shot)>; 2]>,
     },
     Recorded(Vec<Shot>),
 }
@@ -246,7 +246,7 @@ impl Film {
         Ok(Self::Live {
             studio,
             step: 0,
-            shots: [None, None],
+            shots: Box::new([None, None]),
         })
     }
 
