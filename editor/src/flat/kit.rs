@@ -401,6 +401,7 @@ pub fn groups() -> Vec<CatalogGroup> {
                 item("gear", "Gear", "gear", "Teeth that fit into each other"),
                 item("car", "Car", "speed", "Two motors on springs"),
                 item("windmill", "Windmill", "wind", "Turns slowly"),
+                item("group", "Group", "group", "Holds other objects"),
             ],
         ),
         group(
@@ -430,6 +431,7 @@ pub fn object(kind: &str, number: usize) -> Option<Kit> {
         kit.put(node(label, kind).at(0.0, y).painted(paint).with(change));
     };
     match kind {
+        "group" => simple(Kind::Group, 0.0, &|_| {}),
         "rectangle" => simple(Kind::Rectangle { size: [0.8, 0.8] }, 0.4, &|_| {}),
         "circle" => simple(Kind::Circle { radius: 0.4 }, 0.4, &|n| {
             n.physics.bounce = 0.4

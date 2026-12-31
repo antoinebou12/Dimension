@@ -401,3 +401,224 @@ test('everything can be reached on a phone', async ({ page }) => {
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(375);
 });
+
+type Field = { path: string; label: string; value: unknown };
+const field = (page: Page, tab: string, path: string, of?: number): Promise<Field> =>
+  page.evaluate(([t, p, i]) => JSON.parse((window as any).DimensionStudio.studio.inspect(t, i ?? undefined)).sections.flatMap((s: any) => s.fields).find((f: any) => f.path === p), [tab, path, of] as const);
+const stats = (page: Page) => page.evaluate(() => (window as any).DimensionStudio.stats());
+
+test('the physics panel changes solver, gravity and quality while the simulation runs', async ({ page }) => {
+  await openStack(page);
+  await page.getByTestId('play').click();
+  await page.getByTestId('bar-physics').click();
+  const panel = page.getByTestId('physics');
+  await expect(panel).toBeVisible();
+  const steps = async () => (await stats(page)).steps as number;
+  const goesOn = async () => { const now = await steps(); expect(now).toBeGreaterThan(10); await expect.poll(steps).toBeGreaterThan(now); };
+
+  await expect.poll(steps).toBeGreaterThan(10);
+  const solver = (await field(page, 'world', 'world.solver')).value;
+  await panel.getByTestId('physics-solver').getByRole('button').first().click();
+  await page.getByRole('option', { selected: false }).first().click();
+  await expect.poll(async () => (await field(page, 'world', 'world.solver')).value).not.toBe(solver);
+  await goesOn();
+  await panel.getByTestId('planets').getByRole('radio', { name: 'Moon' }).click();
+  await expect.poll(async () => (await field(page, 'world', 'world.gravity')).value).toEqual([0, expect.closeTo(-1.62, 2), 0]);
+  await panel.getByTestId('quality').getByRole('radio', { name: 'Precise' }).click();
+  await expect(panel.getByTestId('quality').getByRole('radio', { name: 'Precise' })).toHaveAttribute('aria-checked', 'true');
+  await goesOn();
+  await panel.getByTestId('mark-contacts').click();
+  await expect(panel.getByTestId('mark-contacts')).toHaveAttribute('aria-pressed', 'true');
+
+  // It stays open, also in the other space, with what that space has.
+  await page.getByTestId('space-2d').click();
+  await expect(panel.getByTestId('planets').getByRole('radio', { name: 'Earth' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('m');
+  await expect(panel).toBeHidden();
+});
+
+test('goes back to the page one came from, and both scenes are there on return', async ({ page }) => {
+  await page.goto('/editor/../index.html');
+  await page.evaluate(() => { location.href = '/editor/?backend=webgl2&tutorial=0&start=3d'; });
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  await run(page, { type: 'add', kind: 'torus', name: 'Kept ring' });
+  await run(page, { type: 'space', space: '2d' });
+  await run(page, { type: 'add', kind: 'circle', name: 'Kept disc' });
+  await page.getByTestId('way-back').click();
+  await expect(page).toHaveURL(/index\.html$/);
+
+  await open(page, 'tutorial=0');
+  const names = async () => (await state(page)).tree.map((n) => n.name);
+  expect((await state(page)).space).toBe('2d');
+  expect(await names()).toContain('Kept disc');
+  await run(page, { type: 'space', space: '3d' });
+  expect(await names()).toContain('Kept ring');
+  await page.keyboard.press('Shift+N');
+  await expect.poll(names).not.toContain('Kept ring');
+  await page.keyboard.press('Control+z');
+  await expect.poll(names).toContain('Kept ring');
+});
+
+test('the recording can be switched off, and the track is scrubbed by pointer and keys', async ({ page }) => {
+  await openStack(page);
+  const record = page.getByTestId('time-record');
+  await expect(record).toHaveAttribute('aria-checked', 'true');
+  await record.click();
+  await run(page, { type: 'step', count: 20 });
+  expect(await stats(page)).toMatchObject({ frames: 0, recording_bytes: 0 });
+  // The choice holds for the other space and for the next visit.
+  await page.getByTestId('space-2d').click();
+  await expect(record).toHaveAttribute('aria-checked', 'false');
+  await open(page, 'start=3d&tutorial=0');
+  await expect(record).toHaveAttribute('aria-checked', 'false');
+  await record.click();
+  await expect(record).toHaveAttribute('aria-checked', 'true');
+
+  await run(page, { type: 'add', kind: 'box', at: [0, 3, 0] });
+  await run(page, { type: 'step', count: 240 });
+  await expect(page.getByTestId('recording-bytes')).toContainText('192 MB');
+  const box = (await page.getByTestId('track').boundingBox())!;
+  const at = (part: number) => [box.x + box.width * part, box.y + box.height / 2] as const;
+  await page.mouse.move(...at(0.5));
+  await expect(page.getByTestId('track-time')).toHaveText(/^(1\.9|2\.0)\d s$/);
+  await page.mouse.down();
+  await page.mouse.move(...at(0.25), { steps: 5 });
+  await expect.poll(async () => Math.abs((await state(page)).timeline.frame - 60)).toBeLessThan(3);
+  await page.mouse.up();
+  const { frame } = (await state(page)).timeline;
+  await page.getByTestId('canvas').first().focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await state(page)).timeline.frame).toBe(frame - 1);
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(async () => (await state(page)).timeline.frame).toBe(frame + 9);
+
+  // Looks leave the past alone. A new body goes on from the shown moment.
+  const { tree } = await state(page);
+  await run(page, { type: 'show', id: tree.at(-1)!.id, value: false });
+  expect((await state(page)).timeline).toMatchObject({ mode: 'replay', frame: frame + 9 });
+  await run(page, { type: 'add', kind: 'sphere', at: [2, 3, 0] });
+  const { timeline } = await state(page);
+  expect(timeline.mode).toBe('live');
+  expect(timeline.frames).toBeLessThan(frame + 12);
+});
+
+test('looks through the camera, shows its picture, and flies', async ({ page }) => {
+  await openStack(page);
+  await page.getByTestId('view-camera-picture').click();
+  const picture = page.getByTestId('camera-picture');
+  await expect(picture).toBeVisible();
+  await page.getByTestId('camera-here').click();
+  await expect.poll(async () => (await state(page)).tree.filter((n) => n.kind === 'camera').length).toBe(1);
+  const colors = () => picture.locator('canvas').evaluate((c: HTMLCanvasElement) => new Set(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data).size);
+  await expect.poll(colors, { timeout: 20_000 }).toBeGreaterThan(20);
+  await page.getByTestId('view-camera').click();
+  await expect(page.getByTestId('view-camera')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('view-camera').click();
+  await expect(page.getByTestId('view-camera')).toHaveAttribute('aria-pressed', 'false');
+
+  const { body } = await oneBody(page);
+  const where = () => page.evaluate((i) => [...(window as any).DimensionStudio.studio.project(i)] as number[], body.id);
+  const before = await where();
+  const view = (await page.getByTestId('canvas').first().boundingBox())!;
+  await page.mouse.move(view.x + 200, view.y + 300);
+  await page.mouse.down({ button: 'right' });
+  await page.keyboard.down('d');
+  await expect.poll(async () => (await where())[0]).toBeLessThan(before[0] - 20);
+  await page.keyboard.up('d');
+  await page.mouse.up({ button: 'right' });
+  // The key flew, it did not choose a tool, and no menu opens.
+  expect((await state(page)).tool).toBe('select');
+  await expect(page.getByTestId('context-menu')).toHaveCount(0);
+  await page.getByTestId('view-fly').click();
+  await expect(page.getByTestId('hint')).toContainText('Flying');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('hint')).not.toContainText('Flying');
+});
+
+test('groups, hides and deletes many objects at once, and the tree stays small', async ({ page }) => {
+  await open(page, 'start=3d&tutorial=0');
+  const before = await nodes(page);
+  await page.evaluate(() => (window as any).DimensionStudio.run({ type: 'batch', commands: Array.from({ length: 300 }, (_, i) => ({ type: 'add', kind: 'box', at: [(i % 20) * 1.2, 0, Math.floor(i / 20) * 1.2] })) }));
+  await expect(page.getByTestId('tree-count')).toHaveText(String(before + 300));
+  const rows = page.getByRole('treeitem');
+  expect(await rows.count()).toBeLessThan(90);
+  // Rows come and go while the tree scrolls, so they are found by name.
+  await page.getByTestId('tree').evaluate((tree) => { tree.scrollTop = 0; });
+  const names = (await state(page)).tree.filter((n) => n.name.startsWith('Box')).map((n) => n.name);
+  const row = (i: number) => page.getByRole('treeitem', { name: names[i], exact: true });
+  await row(0).click();
+  await row(5).click({ modifiers: ['Shift'] });
+  await row(2).click({ modifiers: ['Control'] });
+  await expect.poll(async () => (await state(page)).selection.length).toBe(5);
+  await page.keyboard.press('Control+g');
+  const group = async () => (await state(page)).tree.find((n) => n.kind === 'group');
+  await expect.poll(async () => !!(await group())).toBe(true);
+  const { id: made } = (await group())!;
+  expect((await state(page)).tree.filter((n) => n.parent === made)).toHaveLength(5);
+  await page.keyboard.press('Control+Shift+G');
+  await expect.poll(async () => !!(await group())).toBe(false);
+  expect((await state(page)).selection).toHaveLength(5);
+
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await state(page)).selection.length).toBe(0);
+  const all = (await state(page)).tree.filter((n) => n.name.startsWith('Box')).map((n) => n.id);
+  await run(page, { type: 'select', ids: all });
+  await page.keyboard.press('Shift+H');
+  await expect.poll(async () => (await state(page) as any).tree.filter((n: any) => !n.visible).length).toBe(300);
+  await page.keyboard.press('Delete');
+  await expect.poll(() => nodes(page)).toBe(before);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => nodes(page)).toBe(before + 300);
+});
+
+test('the window of shortcuts knows every command and opens from a link', async ({ page }) => {
+  await page.goto('/editor/?backend=webgl2&start=3d&tutorial=0#shortcuts');
+  const window = page.getByTestId('shortcuts');
+  await expect(window).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('shortcut-search').fill('ctrl+g');
+  await expect(window.locator('li:visible')).toHaveCount(1);
+  await expect(window.locator('li:visible')).toContainText('Group');
+  await page.getByTestId('shortcut-search').fill('fracture');
+  await expect(window.locator('li:visible')).toContainText(['Fracture']);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page).not.toHaveURL(/#shortcuts/);
+  await page.keyboard.press('?');
+  await expect(window).toBeVisible();
+});
+
+test('shows the time of each part of a frame, and the UV map next to the material', async ({ page }) => {
+  await openStack(page);
+  await page.getByTestId('perf').click();
+  await expect(page.getByTestId('cost-step')).toContainText(/\d ms/);
+  await expect(page.getByTestId('cost-draw')).toContainText(/\d ms/);
+  await page.keyboard.press('Escape');
+  const { tree } = await state(page);
+  await run(page, { type: 'select', ids: [tree.find((n) => n.name.startsWith('Box'))!.id] });
+  await page.getByTestId('tab-material').click();
+  const map = page.getByTestId('uv-map');
+  await map.scrollIntoViewIfNeeded();
+  const picture = () => map.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const before = await picture();
+  await map.hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(picture).not.toBe(before);
+  await page.getByTestId('uv-fit').click();
+  await expect.poll(picture).toBe(before);
+});
+
+test('several rows are dragged into a group and out again', async ({ page }) => {
+  await openStack(page);
+  const boxes = (await state(page)).tree.filter((n) => n.name.startsWith('Box'));
+  await run(page, { type: 'group', ids: boxes.slice(0, 2).map((n) => n.id) });
+  const group = (await state(page)).tree.find((n) => n.kind === 'group')!;
+  const held = async () => (await state(page)).tree.filter((n) => n.parent === group.id).length;
+  const row = (n: Node) => page.getByRole('treeitem', { name: n.name, exact: true });
+  await row(boxes[3]).click();
+  await row(boxes[4]).click({ modifiers: ['Control'] });
+  await row(boxes[3]).dragTo(row(group));
+  await expect.poll(held).toBe(4);
+  await row(boxes[4]).dragTo(row(boxes[5]));
+  await expect.poll(held).toBe(2);
+  await page.keyboard.press('Control+z');
+  await expect.poll(held).toBe(4);
+});
