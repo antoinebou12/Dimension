@@ -16,6 +16,8 @@ const FIRST: usize = 256;
 const MIDDLE: usize = 1024;
 const OPEN: usize = 2048;
 const LARGEST: usize = 4096;
+/// In exported files, where a larger one needs more room than most scenes.
+const IN_FILES: usize = 512;
 /// Radius of the sun as an angle.
 const SUN: f32 = 0.00465;
 
@@ -177,6 +179,22 @@ impl Painted {
                 backdrop,
                 ..picture(first.unwrap_or_else(gray))
             },
+        }
+    }
+
+    /// The picture for exports.
+    pub fn for_files(&self) -> Sky {
+        let is_small = (self.sky.width as usize) < IN_FILES;
+        let sharp = self.sky.sharp.as_deref().filter(|_| is_small);
+        let picture = sharp.unwrap_or(&self.sky);
+        let whole = Sky {
+            width: picture.width as usize,
+            height: picture.height as usize,
+            rgb: picture.rgb.to_vec(),
+        };
+        match sharp {
+            Some(_) => whole.smaller(whole.width.div_ceil(IN_FILES)),
+            None => whole,
         }
     }
 

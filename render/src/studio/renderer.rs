@@ -78,11 +78,14 @@ pub(super) struct Streams {
     pub triangles_on_top: Stream,
 }
 
+/// The view of a tile in the shadow atlas, its corner and its side.
+type CastTile = ([[f32; 4]; 4], [u32; 2], u32);
+
 /// The tiles of the shadow atlas with their places, and the batches in them.
 #[derive(PartialEq)]
 pub(super) struct Cast {
     pub atlas: [u32; 2],
-    pub tiles: [Option<([[f32; 4]; 4], [u32; 2], u32)>; TILES],
+    pub tiles: [Option<CastTile>; TILES],
     pub batches: [Vec<Batch>; TILES],
 }
 

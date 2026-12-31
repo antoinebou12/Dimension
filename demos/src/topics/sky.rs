@@ -1,6 +1,6 @@
 //! Bindings of `algorithms::rendering::sky` for the page about the colors of the sky.
 
-use algorithms::rendering::sky::{Sky, SkyPainter, Weather, sunlight};
+use algorithms::rendering::sky::{SkyPainter, Weather, sunlight};
 use algorithms::rendering::tone::ToneCurve;
 use wasm_bindgen::prelude::*;
 
@@ -8,7 +8,8 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct SkyLab {
     painter: SkyPainter,
-    sky: Option<Sky>,
+    /// Whether `view` has a picture to show.
+    shows: bool,
     finished: bool,
 }
 
@@ -21,7 +22,7 @@ impl SkyLab {
         let weather = Weather { sun, haze, cover };
         Self {
             painter: SkyPainter::weather(&weather, width),
-            sky: None,
+            shows: false,
             finished: false,
         }
     }
@@ -29,7 +30,7 @@ impl SkyLab {
     /// Paints some rows and says whether the picture is finished.
     pub fn paint(&mut self, rows: usize) -> bool {
         if !self.finished && self.painter.paint(rows) {
-            self.sky = self.painter.sky();
+            self.shows = self.painter.sky().is_some();
             self.finished = true;
         }
         self.finished
@@ -44,9 +45,9 @@ impl SkyLab {
     /// The finished picture as RGBA with `width` × `height` pixels, seen toward the sun with this
     /// width of view in degrees. `exposure` counts in stops.
     pub fn view(&self, width: usize, height: usize, wide: f32, exposure: f32) -> Vec<u8> {
-        let Some(sky) = &self.sky else {
+        if !self.shows {
             return Vec::new();
-        };
+        }
         let (width, height) = (width.clamp(1, 1024), height.clamp(1, 1024));
         let half = (0.5 * wide.clamp(10.0, 150.0)).to_radians().tan();
         let disk = self.painter.disk();
