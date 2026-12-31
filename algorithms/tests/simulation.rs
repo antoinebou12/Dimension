@@ -21,6 +21,8 @@ mod simulation {
     mod methods;
     mod mpm;
     mod mpm3;
+    mod mud;
+    mod mud_map;
     mod particle_fluid;
     mod pbd;
     mod rod;

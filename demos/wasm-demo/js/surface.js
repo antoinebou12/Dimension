@@ -128,9 +128,8 @@ export function program(gl, sources, inputs) {
 
 /** Starts to use a program whose first shader has `PROJECT`, with the projection of a view. */
 export function look(gl, { program, at }, view) {
-  const [sy, cy, sp, cp] = [Math.sin(view.yaw), Math.cos(view.yaw), Math.sin(view.pitch), Math.cos(view.pitch)];
   gl.useProgram(program);
-  gl.uniformMatrix3fv(at.look, false, [cy, -sp * sy, cp * sy, 0, cp, sp, -sy, -sp * cy, cp * cy]);
+  gl.uniformMatrix3fv(at.look, false, view.matrix());
   gl.uniform3fv(at.middle, view.target);
   gl.uniform3f(at.frame, (2 * view.scale) / view.width, (2 * view.scale) / view.height, view.far);
 }

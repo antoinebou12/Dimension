@@ -1,7 +1,7 @@
-// A map of heights that looks like sand, and solid things that stand in it. WebGL reads the heights
+// A map of heights that looks like sand or mud, and solid things that stand in it. WebGL reads the heights
 // from a texture, so a new map costs one upload for each picture.
 
-import { colors, mix, rgb } from "./view.js";
+import { colors, lean, mix, rgb } from "./view.js";
 import { normalize, rotate } from "./math.js";
 import { PROJECT, look, program } from "./surface.js";
 
@@ -26,7 +26,8 @@ void main() {
   gl_Position = project(place);
 }`, `#version 300 es
 precision highp float;
-uniform vec3 sun, steep;
+uniform vec3 sun, steep, eye;
+uniform vec3 mud;          // how brown and how shiny it is, and if the floor shows where nothing lies
 uniform vec4 thing, axle;  // the middle and radius, and the axis and width of a wheel, or 0 for a ball
 uniform vec2 limit;        // the tangent of the steepest angle, and how much of the color to show
 in vec3 place, facing;
@@ -35,6 +36,13 @@ float random(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
   return fract((q.x + q.y) * q.z);
+}
+// Soft bumps with a size of one, and their slope.
+vec3 bumps(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f);
+  float a = random(i), b = random(i + vec2(1, 0)), c = random(i + vec2(0, 1)), e = random(i + 1.0);
+  float k = a - b - c + e;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, d * (vec2(b - a, c - a) + k * u.yx));
 }
 // 1 where the thing hides the sun.
 float shadow() {
@@ -58,13 +66,35 @@ void main() {
   vec2 grain = floor(place.xz * 2000.0);
   float near = clamp(1.4 - 700.0 * fwidth(place.x) - 700.0 * fwidth(place.z), 0.25, 1.0);
   float a = random(grain), b = random(grain + 57.0), c = random(floor(place.xz * 330.0));
-  vec3 n = normalize(facing + 0.3 * near * vec3(a - 0.5, 0.0, b - 0.5));
+  float rough = near * (1.0 - 0.85 * mud.y);
+  vec3 n = normalize(facing + 0.3 * rough * vec3(a - 0.5, 0.0, b - 0.5));
   vec3 color = mix(vec3(0.80, 0.66, 0.45), vec3(0.93, 0.82, 0.62), 0.55 * a * near + 0.25 + 0.2 * c);
   color *= a > 0.965 ? 1.0 - 0.45 * near : 1.0;
+  // Mud has lumps of all sizes, and water that stands between them.
+  vec3 large = bumps(place.xz * 32.0), small = bumps(place.xz * 95.0 + 9.0), tiny = bumps(place.xz * 260.0 + 4.0);
+  vec2 lumps = 0.10 * large.yz + 0.10 * small.yz + 0.07 * near * tiny.yz;
+  float pool = smoothstep(0.62, 0.35, 0.6 * large.x + 0.4 * small.x);
+  n = normalize(n - mud.x * (1.0 - 0.55 * mud.y * pool) * vec3(lumps.x, 0.0, lumps.y));
+  vec3 brown = mix(vec3(0.43, 0.30, 0.19), vec3(0.50, 0.37, 0.25), mud.y) * (0.94 + 0.1 * c * (1.0 - mud.y) + 0.12 * (a - 0.5) * rough);
+  brown *= 0.86 + 0.24 * large.x + 0.12 * small.x;
+  color = mix(color, brown, mud.x);
+  float bare = mud.z * (1.0 - smoothstep(0.0003, 0.0016, place.y));
+  color = mix(color, vec3(0.62, 0.52, 0.40), bare);
   float slope = length(facing.xz) / facing.y;
   color = mix(color, steep, 0.85 * limit.y * smoothstep(0.72, 0.98, slope / limit.x));
   float lit = max(0.0, dot(n, sun)) * (1.0 - 0.8 * shadow());
-  pixel = vec4(color * (vec3(0.33, 0.36, 0.43) + vec3(0.92, 0.86, 0.74) * lit), 1.0);
+  vec3 shade = mix(vec3(0.33, 0.36, 0.43), vec3(0.50, 0.49, 0.50) * (0.72 + 0.28 * n.y), mud.x);
+  color *= shade + vec3(0.92, 0.86, 0.74) * lit;
+  // Water on top reflects the sky, a window and the sun.
+  float wet = mud.y * (1.0 - bare);
+  vec3 s = normalize(facing - (0.75 - 0.5 * pool) * vec3(lumps.x, 0.0, lumps.y));
+  vec3 back = reflect(-eye, s);
+  float edge = 0.04 + 0.7 * pow(1.0 - max(0.0, dot(s, eye)), 4.0);
+  vec3 sky = mix(vec3(0.42, 0.44, 0.47), vec3(0.86, 0.92, 1.0), smoothstep(-0.1, 0.9, back.y));
+  float window = smoothstep(0.80, 0.985, dot(back, normalize(vec3(0.35, 0.8, -0.55))));
+  float glint = pow(max(0.0, dot(back, sun)), 70.0) * (1.0 - shadow());
+  color = mix(color, sky, wet * edge * (0.7 + 0.6 * pool)) + wet * ((0.10 + 0.14 * pool) * window * vec3(0.95, 0.98, 1.0) + 0.6 * glint * vec3(1.0, 0.95, 0.85));
+  pixel = vec4(min(color, 1.0), 1.0);
 }`];
 
 const SOLID = [`${PROJECT}
@@ -123,11 +153,15 @@ export class SandSurface {
 
   /**
    * Draws the sand and `items` as for `Solids`. The item `thing`, `{ place, radius, axis, width }`, casts a
-   * shadow. `limit` is the steepest angle in degrees, or 0 to leave the color of steep places out.
+   * shadow. `limit` is the steepest angle in degrees, or 0 to leave the color of steep places out. `mud`
+   * says how brown and how shiny it is, from 0 to 1.
    */
-  draw(heights, items, { thing, limit = 0 } = {}) {
+  draw(heights, items, { thing, limit = 0, mud } = {}) {
     const { view, gl, canvas } = this;
-    if (!gl) return this.paint(heights);
+    if (!gl) return this.paint(heights, mud);
+    // The box may be tilted, and the sun is not.
+    const sun = view.tilt ? [...lean(SUN[0], SUN[1], view.tilt), SUN[2]] : SUN;
+    const eye = view.matrix().filter((_, i) => i % 3 === 2);
     if (canvas.width !== view.canvas.width || canvas.height !== view.canvas.height) {
       canvas.width = view.canvas.width;
       canvas.height = view.canvas.height;
@@ -142,7 +176,9 @@ export class SandSurface {
     gl.uniform1f(at.spacing, this.spacing);
     gl.uniform1f(at.rim, this.rim);
     gl.uniform1f(at.lift, 0);
-    gl.uniform3fv(at.sun, SUN);
+    gl.uniform3fv(at.sun, sun);
+    gl.uniform3fv(at.eye, eye);
+    gl.uniform3f(at.mud, ...(mud ?? [0, 0]), Number(!!mud));
     gl.uniform3fv(at.steep, unit(colors.s2));
     gl.uniform2f(at.limit, Math.tan((Math.max(1, limit) * Math.PI) / 180), Number(limit > 0));
     gl.uniform4f(at.thing, ...(thing ? [...thing.place, thing.radius] : [0, 0, 0, 0]));
@@ -153,7 +189,7 @@ export class SandSurface {
 
     look(gl, this.solid, view);
     gl.uniform1f(this.solid.at.lift, 0);
-    gl.uniform3fv(this.solid.at.sun, SUN);
+    gl.uniform3fv(this.solid.at.sun, sun);
     for (const item of items) this.put(item);
     view.push(-1e3, (c) => c.drawImage(canvas, 0, 0, view.width, view.height));
   }
@@ -179,7 +215,8 @@ export class SandSurface {
   }
 
   /** Without WebGL: larger squares, sorted by the view. */
-  paint(heights) {
+  paint(heights, [brown] = [0]) {
+    const [dark, light] = [mix("#8a6f48", "#4a3423", brown), mix("#f3dcae", "#94704f", brown)];
     const { view, columns, rows, spacing } = this;
     const step = 4;
     const corner = (i, j) => [i * spacing, heights[j * columns + i], j * spacing];
@@ -187,7 +224,7 @@ export class SandSurface {
       for (let i = 0; i + step < columns; i += step) {
         const points = [corner(i, j), corner(i, j + step), corner(i + step, j + step), corner(i + step, j)];
         const bright = 0.5 + 12 * (points[2][1] - points[0][1]);
-        view.polygon(points, { fill: mix("#8a6f48", "#f3dcae", Math.max(0, Math.min(1, bright))) });
+        view.polygon(points, { fill: mix(dark, light, Math.max(0, Math.min(1, bright))) });
       }
     }
   }

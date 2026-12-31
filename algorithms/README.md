@@ -140,6 +140,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Soft flesh between bone and skin | [`flesh`](src/simulation/flesh.rs) | [soft-skin](https://antoinebou12.github.io/Dimension/demos/soft-skin/) |
 | One beam with points, a grid, energies and constraints | [`methods`](src/simulation/methods.rs), [`points`](src/simulation/methods/points.rs), [`hybrid`](src/simulation/methods/hybrid.rs), [`energy`](src/simulation/methods/energy.rs), [`constraints`](src/simulation/methods/constraints.rs) | [simulation-methods](https://antoinebou12.github.io/Dimension/demos/simulation-methods/) |
 | Sand as a map of heights, with heaps, tracks and a rake | [`sand_map`](src/simulation/sand_map.rs) | [sand-height-map](https://antoinebou12.github.io/Dimension/demos/sand-height-map/) |
+| Mud from dry sand to slurry: yield stress, viscosity, slopes, wheels and boots | [`mud`](src/simulation/mud.rs), [`mud_map`](src/simulation/mud_map.rs) | [mud](https://antoinebou12.github.io/Dimension/demos/mud/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/demos/height-field/) |
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |

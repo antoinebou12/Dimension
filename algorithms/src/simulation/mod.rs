@@ -17,6 +17,8 @@ pub mod kernels;
 pub mod methods;
 pub mod mpm;
 pub mod mpm3;
+pub mod mud;
+pub mod mud_map;
 pub mod particle_fluid;
 pub mod pbd;
 pub mod rod;

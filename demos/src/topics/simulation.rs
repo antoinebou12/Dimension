@@ -12,6 +12,7 @@ mod joints;
 mod methods;
 mod mpm;
 mod mpm3;
+mod mud;
 mod particles;
 mod rod;
 mod rope;

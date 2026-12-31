@@ -58,13 +58,42 @@ pub enum Shape {
         /// How far it has turned, in radians.
         turn: f64,
     },
+    /// The flat sole of a boot with bars across. Its place is the lower side of the sole.
+    Sole {
+        /// From the heel to the toes in meters.
+        length: f64,
+        /// Across the widest part in meters.
+        width: f64,
+        /// Where the toes point to, like the heading of a wheel.
+        heading: f64,
+    },
+}
+
+/// Half of the width of a sole compared to its length and width of 1, from the heel at -0.5 to the
+/// toes at 0.5: a circle for the heel, a larger one for the ball of the foot, and a narrow part
+/// between them.
+#[must_use]
+pub fn sole(along: f64) -> f64 {
+    let round = |middle: f64, reach: f64, half: f64| {
+        let t = (along - middle) / reach;
+        half * (1.0 - t * t).max(0.0).sqrt()
+    };
+    let heel = round(-0.3, 0.2, 0.36);
+    let front = round(0.18, 0.32, 0.5);
+    let waist = if (-0.3..=0.18).contains(&along) {
+        0.31
+    } else {
+        0.0
+    };
+    heel.max(front).max(waist)
 }
 
 impl Shape {
     /// Half of its size.
-    const fn radius(&self) -> f64 {
+    pub(super) const fn radius(&self) -> f64 {
         match *self {
             Self::Ball { radius } | Self::Wheel { radius, .. } => radius,
+            Self::Sole { length, .. } => 0.5 * length,
         }
     }
 
@@ -97,6 +126,20 @@ impl Shape {
                 let deep = (radius * radius - along * along).sqrt();
                 (deep > 0.0).then_some((deep, [-along / deep * cosine, -along / deep * sine]))
             }
+            Self::Sole {
+                length,
+                width,
+                heading,
+            } => {
+                let (sine, cosine) = heading.sin_cos();
+                let along = (x * cosine + z * sine) / length;
+                let across = (z * cosine - x * sine) / width;
+                // Bars that are 2.5 mm higher than the gaps, except below the arch of the foot.
+                let arch = (-0.12..0.0).contains(&along);
+                let gap = arch || (along * length / 0.012).rem_euclid(1.0) > 0.5;
+                let up = if gap { -0.0025 } else { 0.0 };
+                (across.abs() < sole(along)).then_some((up, [0.0; 2]))
+            }
         }
     }
 }
@@ -115,19 +158,27 @@ impl Shape {
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct SandMap {
-    columns: usize,
-    rows: usize,
-    spacing: f64,
-    heights: Vec<f64>,
+    pub(super) columns: usize,
+    pub(super) rows: usize,
+    pub(super) spacing: f64,
+    pub(super) heights: Vec<f64>,
     /// Where sand stops and where it starts to slide, in degrees and as the tangent.
     angles: [f64; 2],
-    slopes: [f64; 2],
+    pub(super) slopes: [f64; 2],
+    /// Pressure in pascals that carries a thing for each meter below the surface.
+    pub(super) carries: f64,
+    /// If it flows back over a thing that is deep enough.
+    pub(super) closes: bool,
+    /// The height around the thing that is pressed in.
+    level: f64,
+    /// Volume of the part of a ball that the ground closed over.
+    pub(super) sunk: f64,
     /// Where something has changed: the first and the last column and row.
     busy: Option<[usize; 4]>,
     rounds: usize,
     /// The columns below the thing that is pressed in, and how far away the next free one is.
-    covered: Vec<usize>,
-    rings: Vec<u8>,
+    pub(super) covered: Vec<usize>,
+    pub(super) rings: Vec<u8>,
 }
 
 impl SandMap {
@@ -146,6 +197,10 @@ impl SandMap {
             heights: vec![depth; columns * rows],
             angles: [0.0; 2],
             slopes: [0.0; 2],
+            carries: 0.0,
+            closes: false,
+            level: f64::NEG_INFINITY,
+            sunk: 0.0,
             busy: None,
             rounds: 0,
             covered: Vec::new(),
@@ -160,6 +215,7 @@ impl SandMap {
         self.angles = [rest, rest + 2.0];
         // A bit less than the angle, so that rounding never leaves anything above it.
         self.slopes = self.angles.map(|a| a.to_radians().tan() * (1.0 - 1e-9));
+        self.carries = bearing(rest) * DENSITY * GRAVITY;
         self.busy = Some([0, self.columns - 1, 0, self.rows - 1]);
     }
 
@@ -316,7 +372,7 @@ impl SandMap {
     fn under(&self, shape: &Shape, [x, y, z]: [f64; 3]) -> Vec<(usize, f64, [f64; 2])> {
         let reach = shape.radius().hypot(match *shape {
             Shape::Ball { .. } => 0.0,
-            Shape::Wheel { width, .. } => 0.5 * width,
+            Shape::Wheel { width, .. } | Shape::Sole { width, .. } => 0.5 * width,
         });
         let range = |at: f64, end: usize| {
             let from = ((at - reach) / self.spacing).max(0.0) as usize;
@@ -343,8 +399,28 @@ impl SandMap {
     pub fn press(&mut self, shape: &Shape, place: [f64; 3]) -> [f64; 3] {
         self.release();
         let mut inside = self.under(shape, place);
-        inside.retain(|&(k, low, _)| self.heights[k] > low - TOUCH);
+        let swims = self.closes && matches!(shape, Shape::Ball { .. });
+        // A liquid follows a ball that goes up a little.
+        let touch = if swims { 0.5 * self.spacing } else { TOUCH };
+        inside.retain(|&(k, low, _)| self.heights[k] > low - touch);
+        self.sunk = 0.0;
+        if swims {
+            let below: Vec<_> = inside
+                .extract_if(.., |&mut (_, low, _)| 2.0 * place[1] - low <= self.level)
+                .collect();
+            let high: f64 = below
+                .iter()
+                .map(|&(_, low, _)| 2.0 * (place[1] - low))
+                .sum();
+            self.sunk = high * self.spacing * self.spacing;
+            if inside.is_empty() && !below.is_empty() {
+                let heights = below.iter().map(|&(k, ..)| self.heights[k]);
+                self.level = heights.sum::<f64>() / below.len() as f64;
+                return [0.0; 3];
+            }
+        }
         if inside.is_empty() {
+            self.level = f64::NEG_INFINITY;
             return [0.0; 3];
         }
         for &(k, ..) in &inside {
@@ -395,6 +471,11 @@ impl SandMap {
         force
     }
 
+    /// The height around the thing that is pressed in, or minus infinity without one.
+    pub(super) const fn level(&self) -> f64 {
+        self.level
+    }
+
     /// Takes the thing away that was pressed in.
     pub fn release(&mut self) {
         for k in std::mem::take(&mut self.covered) {
@@ -404,7 +485,12 @@ impl SandMap {
     }
 
     /// The pressure below a thing grows with the depth below the sand around it.
-    fn support(&self, inside: &[(usize, f64, [f64; 2])], rim: &[usize], at: [f64; 3]) -> [f64; 3] {
+    fn support(
+        &mut self,
+        inside: &[(usize, f64, [f64; 2])],
+        rim: &[usize],
+        at: [f64; 3],
+    ) -> [f64; 3] {
         if rim.is_empty() {
             return [0.0; 3];
         }
@@ -424,18 +510,32 @@ impl SandMap {
                 0.0
             };
         }
-        let heavy = bearing(self.angles[0]) * DENSITY * GRAVITY * self.spacing * self.spacing;
+        let heavy = self.carries * self.spacing * self.spacing;
         let mut force = [0.0; 3];
         for &(k, bottom, [slope_x, slope_z]) in inside {
             let [x, z] = from(k);
             let push = heavy * (level + tilt[0] * x + tilt[1] * z - bottom).max(0.0);
             force = add(force, [-slope_x * push, push, -slope_z * push]);
         }
+        self.level = level;
         force
     }
 
     /// Draws a line with a row of round tips, `gap` apart, across the way.
     pub fn rake(&mut self, from: [f64; 2], to: [f64; 2], rake: &Rake) {
+        self.draw(from, to, rake, |sand| {
+            sand.slide();
+        });
+    }
+
+    /// Draws a line, and calls `after` for each short piece of it.
+    pub(super) fn draw(
+        &mut self,
+        from: [f64; 2],
+        to: [f64; 2],
+        rake: &Rake,
+        after: impl Fn(&mut Self),
+    ) {
         let Rake {
             tip,
             height,
@@ -456,7 +556,7 @@ impl SandMap {
                 let z = from[1] + share * way[1] + off * way[0];
                 self.press(&Shape::Ball { radius: tip }, [x, height + tip, z]);
             }
-            self.slide();
+            after(self);
         }
         self.release();
     }
@@ -473,6 +573,32 @@ pub struct Rake {
     pub count: usize,
     /// From one tip to the next.
     pub gap: f64,
+}
+
+/// How the ground holds what moves on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Grip {
+    /// Friction for each newton that presses.
+    pub friction: f64,
+    /// Newtons of friction without any pressure.
+    pub stick: f64,
+    /// Newtons for each meter per second into the ground.
+    pub drag: f64,
+}
+
+impl Grip {
+    const fn dry(friction: f64) -> Self {
+        Self {
+            friction,
+            stick: 0.0,
+            drag: 0.0,
+        }
+    }
+}
+
+/// What is left of a speed after a push and a drag for a moment. It never turns around.
+pub(super) fn slowed(speed: f64, push: f64, drag: f64, mass: f64) -> f64 {
+    ((mass * speed - push) / (mass + drag)).max(0.0)
 }
 
 /// The ways to all 8 neighbors.
@@ -553,7 +679,12 @@ impl Roller {
     pub fn step(&mut self, sand: &mut SandMap, time: f64) {
         self.velocity[1] -= GRAVITY * time;
         let force = sand.press(&self.shape, self.place);
-        self.brake(force, sand.slopes[0], time);
+        self.brake(force, Grip::dry(sand.slopes[0]), time);
+        self.advance(sand, time);
+    }
+
+    /// Moves with its velocity, inside of the walls.
+    pub(super) fn advance(&mut self, sand: &SandMap, time: f64) {
         self.place = add(self.place, scaled(self.velocity, time));
         if let Shape::Wheel {
             radius,
@@ -569,7 +700,12 @@ impl Roller {
     }
 
     /// The sand stops the motion as far as its force can do that.
-    fn brake(&mut self, force: [f64; 3], friction: f64, time: f64) {
+    pub(super) fn brake(&mut self, force: [f64; 3], grip: Grip, time: f64) {
+        let Grip {
+            friction,
+            stick,
+            drag,
+        } = grip;
         let size = dot(force, force).sqrt();
         if size <= 0.0 {
             return;
@@ -578,13 +714,13 @@ impl Roller {
         let radius = self.shape.radius();
         self.velocity[1] *= (-2.0 * (4.0 * GRAVITY / radius).sqrt() * time).exp();
         if matches!(self.shape, Shape::Wheel { .. }) {
-            let stop = (-self.velocity[1]).max(0.0);
-            self.velocity[1] += (force[1] * time / self.mass).min(stop);
+            let into = (-self.velocity[1]).max(0.0);
+            self.velocity[1] += into - slowed(into, force[1] * time, drag * time, self.mass);
             return;
         }
         let normal = scaled(force, 1.0 / size);
         let into = (-dot(self.velocity, normal)).max(0.0);
-        let push = (size * time).min(into * self.mass);
+        let push = self.mass * (into - slowed(into, size * time, drag * time, self.mass));
         self.velocity = add(self.velocity, scaled(normal, push / self.mass));
         // Friction with the sand turns the ball, until it rolls.
         let arm = scaled(normal, -radius);
@@ -592,7 +728,7 @@ impl Roller {
         let slip = add(slip, scaled(normal, -dot(slip, normal)));
         let fast = dot(slip, slip).sqrt();
         if fast > 1e-9 {
-            let rub = (2.0 / 7.0 * self.mass * fast).min(friction * push);
+            let rub = (2.0 / 7.0 * self.mass * fast).min(friction * push + stick * time);
             let rub = scaled(slip, -rub / fast);
             self.velocity = add(self.velocity, scaled(rub, 1.0 / self.mass));
             let turning = 0.4 * self.mass * radius * radius;
