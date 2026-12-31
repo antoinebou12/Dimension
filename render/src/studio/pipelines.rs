@@ -5,7 +5,7 @@ use wgpu::{BlendState, ColorWrites, CompareFunction, Face, PrimitiveTopology, Te
 use super::batches::{Caster, InstanceData};
 use super::gpu::{Gpu, DEPTH, HDR, PICTURE};
 use super::shaders::Modules;
-use super::types::{MeshVertex, OverlayVertex, Particle};
+use super::types::{Corner, MeshVertex, OverlayVertex, Particle};
 
 /// Covered part of a pixel, and the part of it that skips the tone map.
 pub(super) const COVERAGE: TextureFormat = TextureFormat::Rg8Unorm;
@@ -22,7 +22,7 @@ const BALL_ATTRIBUTES: [wgpu::VertexAttribute; 3] =
 const LINE_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4, 2 => Float32x3, 3 => Float32x4];
 const FLAT_ATTRIBUTES: [wgpu::VertexAttribute; 2] =
-    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4];
 
 fn layout_of<T>(
     attributes: &[wgpu::VertexAttribute],
@@ -343,7 +343,7 @@ impl ScenePipelines {
             wgpu::VertexStepMode::Instance,
             2,
         )];
-        let flat = [layout_of::<OverlayVertex>(
+        let flat = [layout_of::<Corner>(
             &FLAT_ATTRIBUTES,
             wgpu::VertexStepMode::Vertex,
             1,
