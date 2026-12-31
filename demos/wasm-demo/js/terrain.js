@@ -3,6 +3,7 @@
 
 import { colors, mix, rgb } from "./view.js";
 import { normalize } from "./math.js";
+import { fitTo } from "./pace.js";
 import { PROJECT, look, program } from "./surface.js";
 
 /** A low sun, so that hills and walls throw shadows. */
@@ -121,8 +122,8 @@ void main() {
   }
   // Foam with holes in it, and a thin edge where the water runs up the land.
   float lace = mix(layers(0.9 * first), layers(0.9 * second), share);
-  float edge = 0.75 * smoothstep(0.35, 0.05, depth) * smoothstep(0.2, 1.2, speed);
-  float foam = clamp(max(water.y, edge), 0.0, 1.0);
+  float edge = 0.6 * smoothstep(0.14, 0.03, depth) * smoothstep(0.5, 2.5, speed);
+  float foam = clamp(max(water.y, edge), 0.0, 0.66);  // more would close all holes
   float cover = smoothstep(1.02 - foam, 1.3 - foam, lace + 0.12) * smoothstep(0.0, 0.1, foam);
   color = mix(color, vec3(0.96, 0.98, 1.0) * (0.55 + 0.45 * shade), 0.92 * cover);
   float alpha = smoothstep(0.0, 0.07, depth);
@@ -402,8 +403,9 @@ export class Terrain {
           const slope = (one, other) => (depths[one] > 0.05 && depths[other] > 0.05 ? Math.abs(levels[one] - levels[other]) / (2 * spacing) : 0);
           const steep = Math.max(slope(l, r), slope(u, d));
           const speed = Math.hypot(flows[2 * k], flows[2 * k + 1]);
-          const source = 1.6 * clamp(together - 0.25, 0, 1.2) + 2.2 * clamp(steep - 0.16, 0, 0.6) + 0.35 * clamp(speed / Math.sqrt(9.81 * h) - 1.15);
-          now += source * time * clamp(speed);
+          const source = 1.6 * clamp(together - 0.25, 0, 1.2) + 2.2 * clamp(steep - 0.16, 0, 0.6) + 0.12 * clamp(speed / Math.sqrt(9.81 * h) - 1.15);
+          // A thin film runs clear.
+          now += source * time * clamp(speed) * clamp(h / 0.6);
         }
         spare[k] = Math.min(1, now);
       }
@@ -447,10 +449,7 @@ export class Terrain {
       maps.marks[4 * k] = 255 * this.moved[k];
       maps.marks[4 * k + 1] = 255 * this.wet[k];
     }
-    if (canvas.width !== view.canvas.width || canvas.height !== view.canvas.height) {
-      canvas.width = view.canvas.width;
-      canvas.height = view.canvas.height;
-    }
+    fitTo(canvas, view);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

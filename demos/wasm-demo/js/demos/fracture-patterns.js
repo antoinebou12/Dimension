@@ -12,8 +12,52 @@ const [LONG, HIGH] = [8, 4];
 const NOTES = {
   glass: "A stone hits the middle and pushes the glass away on all sides. Glass has no weak direction, so the cracks run out like the rays of a star, as far from each other as they can.",
   wood: "Wood is a bundle of fibers. The fibers are strong, but the glue between them is weak. So the crack goes around the fibers and not through them.",
-  bricks: "The ground sinks below the right half. The mortar is weaker than the bricks, so the crack climbs along the joints like a staircase. You can see such cracks at old houses.",
+  bricks: "The ground sinks below the right half and takes the end of the wall with it. The mortar is weaker than the bricks, so the cracks climb along the joints like a staircase. You can see such cracks at old houses.",
 };
+
+/**
+ * Lines along the cracks. Each broken spring only knows its own short piece, so this connects the middles of
+ * pieces that touch, and of those with one whole spring in between.
+ */
+function joined(cracks) {
+  const middles = cracks.map(([ax, ay, bx, by]) => [(ax + bx) / 2, (ay + by) / 2]);
+  const corners = new Map();
+  cracks.forEach(([ax, ay, bx, by], i) => {
+    for (const at of [[ax, ay], [bx, by]]) {
+      const key = at.map((v) => v.toFixed(3)).join();
+      if (!corners.has(key)) corners.set(key, { at, all: [] });
+      corners.get(key).all.push(i);
+    }
+  });
+  const lines = [];
+  const loose = [];
+  for (const { at, all } of corners.values()) {
+    if (all.length === 2) lines.push([middles[all[0]], middles[all[1]], all[0]]);
+    else if (all.length > 2) for (const i of all) lines.push([middles[i], at, i]);
+    else loose.push({ at, i: all[0], free: true });
+  }
+  const cells = new Map();
+  const cell = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
+  for (const end of loose) {
+    const key = cell(...end.at);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(end);
+  }
+  for (const end of loose) {
+    if (!end.free) continue;
+    let [best, near] = [null, 0.95];
+    for (let k = 0; k < 9; k++) {
+      for (const other of cells.get(cell(end.at[0] + (k % 3) - 1, end.at[1] + Math.floor(k / 3) - 1)) ?? []) {
+        const far = Math.hypot(other.at[0] - end.at[0], other.at[1] - end.at[1]);
+        if (other.free && other.i !== end.i && far < near) [best, near] = [other, far];
+      }
+    }
+    end.free = false;
+    if (best) best.free = false;
+    lines.push([middles[end.i], best ? middles[best.i] : end.at, end.i]);
+  }
+  return lines;
+}
 
 /** The same picture each time for a number. */
 const random = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -25,7 +69,7 @@ export function mount(root, { CrackSheet }) {
   canvas.style.height = "auto";
   const say = caption(root);
   const bar = controls(root);
-  const grain = bar.slider("Angle between the grain and the pull", { min: 0, max: 90, step: 5, value: 30, format: (v) => `${v}°` }, () => start());
+  const grain = bar.slider("Angle between the grain and the pull", { min: 0, max: 90, step: 5, value: 60, format: (v) => `${v}°` }, () => start());
   const mortar = bar.slider("Strength of the mortar", { min: 5, max: 200, step: 5, value: 20, format: (v) => `${v} % of a brick` }, () => start());
   const force = bar.toggle("Show the forces", false, () => {
     marks.hidden = !force.checked;
@@ -45,6 +89,7 @@ export function mount(root, { CrackSheet }) {
   let sheet = null;
   let seed = 3;
   let cracks = [];
+  let lines = [];
   let most = 0;
   let across = 0;
   let done = false;
@@ -55,7 +100,7 @@ export function mount(root, { CrackSheet }) {
   function start() {
     sheet?.free();
     sheet = make(grain.value);
-    [cracks, most, done] = [[], 0, false];
+    [cracks, lines, most, done] = [[], [], 0, false];
     grain.input.parentElement.hidden = kind.value !== "wood";
     mortar.input.parentElement.hidden = kind.value !== "bricks";
     across = 0;
@@ -154,13 +199,13 @@ export function mount(root, { CrackSheet }) {
       const count = cracks.length;
       for (const [color, more] of [[bright ? "#ffffff" : "#00000055", 2.2], [bright ? "#33505c" : "#1c110b", 0]]) {
         c.strokeStyle = color;
-        cracks.forEach(([ax, ay, bx, by], i) => {
+        for (const [a, b, i] of lines) {
           c.beginPath();
-          c.moveTo(...view.project([ax, ay, 0]).slice(0, 2));
-          c.lineTo(...view.project([bx, by, 0]).slice(0, 2));
+          c.moveTo(...view.project([...a, 0]).slice(0, 2));
+          c.lineTo(...view.project([...b, 0]).slice(0, 2));
           c.lineWidth = Math.max(1, (view.scale / 9) * (bright ? 0.9 : 1.1 + 1.7 * (1 - i / count))) + more;
           c.stroke();
-        });
+        }
       }
     });
     if (kind.value === "glass") {
@@ -197,6 +242,7 @@ export function mount(root, { CrackSheet }) {
           else done = true;
         }
         cracks = groups(sheet.cracks(), 5);
+        lines = joined(cracks);
         view.dirty = true;
       }
       if (!view.dirty) return;

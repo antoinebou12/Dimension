@@ -214,13 +214,14 @@ impl Film {
             let along = 0.5 * (k as f64 + 0.5) / ALONG as f64;
             std::array::from_fn(|wave| (number(wave) * PI * along).sin())
         });
-        for i in 0..AROUND {
+        let sum = |waves: &[f64; WAVES], sines: &[f64; WAVES]| -> f64 {
+            waves.iter().zip(sines).map(|(p, sine)| p * sine).sum()
+        };
+        let [slides, xs, ys] = &self.parts;
+        for (i, ((slide, x), y)) in slides.iter().zip(xs).zip(ys).enumerate() {
             let way = direction(i);
             for sines in &sines {
-                let [slide, x, y] = [0, 1, 2].map(|part| -> f64 {
-                    let waves: &[f64; WAVES] = &self.parts[part][i];
-                    waves.iter().zip(sines).map(|(p, sine)| p * sine).sum()
-                });
+                let [slide, x, y] = [slide, x, y].map(|waves| sum(waves, sines));
                 let pressure = slide + speed[0] * x + speed[1] * y;
                 if pressure <= 0.0 {
                     continue;

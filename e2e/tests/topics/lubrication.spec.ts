@@ -32,10 +32,11 @@ test('journal: a slow shaft touches the wall, and a fast one swims', async ({ pa
   const { demo, read } = await openDemo(page, 'lubrication', 'journal');
   await expect(read('regime')).toHaveText('Full film');
   const thin = number(await read('gap').textContent());
-  await set(demo.getByLabel('Speed'), '4');
+  await set(demo.getByRole('slider', { name: 'Speed' }), '4');
   await expect.poll(async () => number(await read('gap').textContent()), { timeout: 20_000 }).toBeGreaterThan(1.3 * thin);
-  await set(demo.getByLabel('Speed'), '0.3');
+  await set(demo.getByRole('slider', { name: 'Speed' }), '0.3');
   await expect(read('regime')).toHaveText('Boundary', { timeout: 30_000 });
-  expect(number(await read('bumps').textContent())).toBeGreaterThan(50);
+  // It sinks further until the bumps carry most of the load.
+  await expect.poll(async () => number(await read('bumps').textContent()), { timeout: 20_000 }).toBeGreaterThan(50);
   expect(number(await read('friction').textContent())).toBeGreaterThan(0.05);
 });

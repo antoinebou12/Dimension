@@ -45,7 +45,7 @@ export function mount(root, { MuscleFlesh, exciteMuscle }) {
     const x = (i - 20) / 20;
     return [0.095 * x, Math.max(1e-5, (0.0135 + 0.009 * Math.abs(x) ** 5) * Math.sqrt(Math.max(0, 1 - Math.abs(x) ** 18)))];
   });
-  const beam = turned(new Loft(41, 24), shape, true);
+  const beam = turned(new Loft(41, 24), shape.reverse(), true);
   const [iron, cord] = [new Loft(25, 32), new Loft(6, 14)];
   let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let clock = 0;
@@ -61,8 +61,8 @@ export function mount(root, { MuscleFlesh, exciteMuscle }) {
       const radius = ironBall(weight.value);
       const top = at(SLICES * SLICE)[1];
       const wide = Math.hypot(...sub(at(SLICES * SLICE + INSIDE), at(SLICES * SLICE)));
-      turned(cord, [0.004, 0, -0.004, -0.008, -0.013, -0.018].map((y, i) => [top + y, wide * (1 - 0.06 * i)]));
-      turned(iron, ball(radius, top - radius - 0.014, 24).reverse());
+      turned(cord, [0.004, 0, -0.004, -0.008, -0.013, -0.018].map((y, i) => [top + y, wide * (1 - 0.06 * i)]).reverse());
+      turned(iron, ball(radius, top - radius - 0.014, 24));
       items.push({ kind: TENDON, loft: cord, bundles: 7 }, { kind: PLAIN, loft: iron, color: colors.s1 });
     }
     anatomy.draw(items, { lines: lines.checked ? 1 : 0 });

@@ -49,7 +49,11 @@ pub struct Sheet {
     shifts: Vec<[f64; 2]>,
     size: [f64; 2],
     highest: f64,
-    cracks: usize,
+    /// The broken springs, the oldest one first.
+    order: Vec<usize>,
+    /// The sheet counts as broken when it only has this part of its first stiffness.
+    end: f64,
+    first: f64,
 }
 
 /// A brick in units of the points: its length and height.
@@ -71,11 +75,11 @@ fn brick([x, y]: [f64; 2]) -> [i64; 2] {
 }
 
 impl Sheet {
-    /// A net of triangles. `limits` gives the stiffness, the strength and whether it is a joint for a
-    /// spring between two places.
+    /// A net of triangles, whose rows have the angle `turn` to the x axis. `limits` gives the stiffness,
+    /// the strength and whether it is a joint for a spring between two places.
     fn net(
-        columns: usize,
-        rows: usize,
+        [columns, rows]: [usize; 2],
+        turn: f64,
         seed: u64,
         spread: f64,
         limits: impl Fn([f64; 2], [f64; 2]) -> (f64, f64, bool),
@@ -85,23 +89,38 @@ impl Sheet {
         for _ in 0..4 {
             random(&mut seed);
         }
-        let mut points = Vec::with_capacity(columns * rows);
-        for j in 0..rows {
-            for i in 0..columns {
-                let inside = i > 0 && j > 0 && i + 1 < columns && j + 1 < rows;
-                let mut near = || {
-                    let noise = 0.36 * (random(&mut seed) - 0.5);
-                    if inside { noise } else { 0.0 }
-                };
-                let x = i as f64 + 0.5 * (j % 2) as f64 + near();
-                points.push([x, ROW * j as f64 + near()]);
+        let size = [columns as f64 - 0.5, ROW * (rows - 1) as f64];
+        // A turned net starts so large that it covers the sheet, and what sticks out is cut off.
+        let far = size[0].hypot(size[1]) as usize + 3;
+        let [across, up] = if turn == 0.0 {
+            [columns, rows]
+        } else {
+            [far, far * 6 / 5]
+        };
+        let middle = [0.5 * (across as f64 - 0.5), 0.5 * ROW * (up - 1) as f64];
+        let (sin, cos) = turn.sin_cos();
+        let within = |[x, y]: [f64; 2], edge: f64| {
+            x > edge && x < size[0] - edge && y > edge && y < size[1] - edge
+        };
+        let mut points = Vec::with_capacity(across * up);
+        for j in 0..up {
+            for i in 0..across {
+                let x = i as f64 + 0.5 * (j % 2) as f64 - middle[0];
+                let y = ROW * j as f64 - middle[1];
+                let place = [
+                    0.5 * size[0] + cos * x - sin * y,
+                    0.5 * size[1] + sin * x + cos * y,
+                ];
+                let noise = [0, 1].map(|_| 0.36 * (random(&mut seed) - 0.5));
+                let inside = within(place, 0.75);
+                points.push([0, 1].map(|k| place[k] + if inside { noise[k] } else { 0.0 }));
             }
         }
         // The triangles, and for each spring those beside it.
-        let at = |i: usize, j: usize| j * columns + i;
+        let at = |i: usize, j: usize| j * across + i;
         let mut sides: std::collections::BTreeMap<[usize; 2], Vec<[f64; 2]>> = Default::default();
-        for j in 0..rows - 1 {
-            for i in 0..columns - 1 {
+        for j in 0..up - 1 {
+            for i in 0..across - 1 {
                 let (a, b) = (at(i, j), at(i + 1, j));
                 let (c, d) = (at(i, j + 1), at(i + 1, j + 1));
                 let both = if j % 2 == 0 {
@@ -110,6 +129,9 @@ impl Sheet {
                     [[a, d, c], [a, b, d]]
                 };
                 for corners in both {
+                    if corners.iter().any(|&p| !within(points[p], -1e-6)) {
+                        continue;
+                    }
                     let middle =
                         [0, 1].map(|k| corners.iter().map(|&p| points[p][k]).sum::<f64>() / 3.0);
                     for k in 0..3 {
@@ -119,9 +141,14 @@ impl Sheet {
                 }
             }
         }
+        let mut used: Vec<usize> = sides.keys().flatten().copied().collect();
+        used.sort_unstable();
+        used.dedup();
+        let points: Vec<[f64; 2]> = used.iter().map(|&p| points[p]).collect();
         let springs = sides
             .into_iter()
             .map(|(ends, beside)| {
+                let ends = ends.map(|end| used.partition_point(|&p| p < end));
                 let [p, q] = ends.map(|end| points[end]);
                 let long = (q[0] - p[0]).hypot(q[1] - p[1]);
                 let middle = [0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])];
@@ -139,13 +166,15 @@ impl Sheet {
             .collect();
         let count = points.len();
         Self {
-            size: [columns as f64 - 0.5, ROW * (rows - 1) as f64],
+            size,
             points,
             springs,
             held: vec![None; count],
             shifts: vec![[0.0; 2]; count],
             highest: 0.0,
-            cracks: 0,
+            order: Vec::new(),
+            end: 0.0,
+            first: 0.0,
         }
     }
 
@@ -158,7 +187,7 @@ impl Sheet {
     /// A pane of glass. Something small was hit into its middle, and pushes the glass away on all sides.
     #[must_use]
     pub fn glass(columns: usize, rows: usize, seed: u64) -> Self {
-        let mut sheet = Self::net(columns, rows, seed, 0.25, |_, _| (1.0, 1.0, false));
+        let mut sheet = Self::net([columns, rows], 0.0, seed, 0.25, |_, _| (1.0, 1.0, false));
         let middle = sheet.size.map(|s| 0.5 * s);
         sheet.hold(|[x, y]| {
             let away = [x - middle[0], y - middle[1]];
@@ -172,7 +201,9 @@ impl Sheet {
     #[must_use]
     pub fn wood(columns: usize, rows: usize, grain: f64, seed: u64) -> Self {
         let fiber = [grain.sin(), grain.cos()];
-        let mut sheet = Self::net(columns, rows, seed, 0.5, |p, q| {
+        // The rows of the net are the fibers, or the crack would follow the net and not the grain.
+        let turn = 0.5 * PI - grain;
+        let mut sheet = Self::net([columns, rows], turn, seed, 0.2, |p, q| {
             let way = [q[0] - p[0], q[1] - p[1]];
             let along =
                 (way[0] * fiber[0] + way[1] * fiber[1]).powi(2) / (way[0].powi(2) + way[1].powi(2));
@@ -180,15 +211,21 @@ impl Sheet {
             let share = along * along;
             (0.12 + 0.88 * share, 0.05 + 0.95 * share, false)
         });
-        sheet.pull();
+        let high = sheet.size[1];
+        sheet.hold(|[_, y]| match y {
+            y if y < 0.7 => Some([0.0, -0.5]),
+            y if y > high - 0.7 => Some([0.0, 0.5]),
+            _ => None,
+        });
+        sheet.end = 0.1;
         sheet
     }
 
-    /// A wall of bricks, whose ground sinks on the right side. `mortar` is the strength of the joints,
-    /// compared with the bricks.
+    /// A wall of bricks between two others. The ground sinks on the right side, and the wall there goes
+    /// down with it. `mortar` is the strength of the joints, compared with the bricks.
     #[must_use]
     pub fn bricks(columns: usize, rows: usize, mortar: f64, seed: u64) -> Self {
-        let mut sheet = Self::net(columns, rows, seed, 0.3, |p, q| {
+        let mut sheet = Self::net([columns, rows], 0.0, seed, 0.3, |p, q| {
             if brick(p) == brick(q) {
                 (1.0, 1.0, false)
             } else {
@@ -199,18 +236,11 @@ impl Sheet {
         sheet.hold(|[x, y]| {
             // The ground takes whole bricks with it.
             let middle = (brick([x, 0.0])[0] as f64 + 0.5) * BRICK[0];
-            (y < 0.1).then_some([0.0, if middle > 0.5 * wide { -1.0 } else { 0.0 }])
+            let edge = y < 0.1 || x < 0.6 || x > wide - 0.6;
+            edge.then_some([0.0, if middle > 0.5 * wide { -1.0 } else { 0.0 }])
         });
+        sheet.end = 0.1;
         sheet
-    }
-
-    fn pull(&mut self) {
-        let high = self.size[1];
-        self.hold(|[_, y]| match y {
-            y if y < 0.1 => Some([0.0, -0.5]),
-            y if y > high - 0.1 => Some([0.0, 0.5]),
-            _ => None,
-        });
     }
 
     /// The points without a load.
@@ -229,6 +259,11 @@ impl Sheet {
     #[must_use]
     pub fn springs(&self) -> &[Spring] {
         &self.springs
+    }
+
+    /// The broken springs in the order in which they broke.
+    pub fn broken(&self) -> impl Iterator<Item = &Spring> {
+        self.order.iter().map(|&spring| &self.springs[spring])
     }
 
     /// Width and height.
@@ -335,13 +370,17 @@ impl Sheet {
             .map(|(i, spring)| (i, Self::pull_of(spring, &self.shifts) / spring.strong))
             .max_by(|a, b| a.1.total_cmp(&b.1))?;
         self.highest = self.highest.max(share);
+        let force = self.force();
+        self.first = self.first.max(force);
         // Less than a fiftieth of the force at the start.
-        if share < 0.02 * self.highest || self.cracks > self.springs.len() / 4 {
+        if share < 0.02 * self.highest
+            || force < self.end * self.first
+            || self.order.len() > self.springs.len() / 4
+        {
             return None;
         }
-        let force = self.force();
         self.springs[weakest].broken = true;
-        self.cracks += 1;
+        self.order.push(weakest);
         Some(force / share)
     }
 
@@ -363,15 +402,5 @@ impl Sheet {
         } else {
             Self::pull_of(spring, &self.shifts) / spring.strong
         }
-    }
-
-    /// Angle of each crack to the vertical direction in radians, from 0 to π/2.
-    pub fn directions(&self) -> impl Iterator<Item = f64> + '_ {
-        let broken = self.springs.iter().filter(|spring| spring.broken);
-        broken.map(|spring| {
-            let [a, b] = spring.crack;
-            let angle = (b[0] - a[0]).atan2(b[1] - a[1]).abs();
-            angle.min(PI - angle)
-        })
     }
 }

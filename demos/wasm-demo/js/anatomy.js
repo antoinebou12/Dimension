@@ -2,6 +2,7 @@
 
 import { LIGHT, colors, mix, rgb } from "./view.js";
 import { cross, normalize } from "./math.js";
+import { fitTo } from "./pace.js";
 import { PROJECT, look, program } from "./surface.js";
 
 const TURN = 2 * Math.PI;
@@ -206,10 +207,7 @@ export class Anatomy {
   draw(items, { lines = 1, cover = 0 } = {}) {
     const { view, gl, canvas } = this;
     if (!gl) return this.paint(items);
-    if (canvas.width !== view.canvas.width || canvas.height !== view.canvas.height) {
-      canvas.width = view.canvas.width;
-      canvas.height = view.canvas.height;
-    }
+    fitTo(canvas, view);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

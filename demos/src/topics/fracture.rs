@@ -447,9 +447,10 @@ impl CrackSheet {
             .collect()
     }
 
-    /// For each broken spring the two ends of the crack, and whether it goes through mortar.
+    /// For each broken spring the two ends of the crack, and whether it goes through mortar. The oldest
+    /// one is first.
     pub fn cracks(&self) -> Vec<f64> {
-        let broken = self.sheet.springs().iter().filter(|spring| spring.broken);
+        let broken = self.sheet.broken();
         broken
             .flat_map(|spring| {
                 let [a, b] = spring.crack;

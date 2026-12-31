@@ -261,7 +261,7 @@ fn glass_cracks_like_a_star_wood_along_its_grain_and_a_wall_at_its_joints() {
     break_sheet(&mut glass);
     let [wide, high] = glass.size();
     let mut sides = [false; 8];
-    for spring in glass.springs().iter().filter(|spring| spring.broken) {
+    for spring in glass.broken() {
         let [x, y] = [
             spring.crack[0][0] - 0.5 * wide,
             spring.crack[0][1] - 0.5 * high,
@@ -280,19 +280,26 @@ fn glass_cracks_like_a_star_wood_along_its_grain_and_a_wall_at_its_joints() {
     let [along, _, across] = [0.0, 45.0, 90.0].map(|degrees| wood(degrees).0);
     assert!(along > 4.0 * across, "{along} and {across}");
     // At an angle, the crack follows the grain and not the shortest way, which is flat.
-    let (_, tilted) = wood(35.0);
-    let steep = tilted
-        .directions()
-        .filter(|angle| angle.to_degrees() < 60.0)
-        .count();
-    assert!(steep as f64 > 0.6 * tilted.directions().count() as f64);
+    let (_, tilted) = wood(60.0);
+    let cracks: Vec<[f64; 2]> = tilted.broken().map(|spring| spring.crack[0]).collect();
+    let mean =
+        |of: &dyn Fn(&[f64; 2]) -> f64| cracks.iter().map(of).sum::<f64>() / cracks.len() as f64;
+    let [x, y] = [mean(&|p| p[0]), mean(&|p| p[1])];
+    let wide = mean(&|p| (p[0] - x).powi(2)) - mean(&|p| (p[1] - y).powi(2));
+    let rises = (0.5 * (2.0 * mean(&|p| (p[0] - x) * (p[1] - y))).atan2(wide)).to_degrees();
+    println!("wood: {along} along, {across} across, the crack rises by {rises} degrees");
+    assert!((rises - 30.0).abs() < 12.0, "{rises}");
 
     // Weak mortar breaks, and with mortar that is as strong as the bricks the crack goes through them.
     let joints = |mortar: f64| {
         let mut wall = Sheet::bricks(32, 24, mortar, 2);
         break_sheet(&mut wall);
-        let broken = wall.springs().iter().filter(|spring| spring.broken);
+        let broken = wall.broken();
         let (joints, all) = broken.fold((0, 0), |(j, n), s| (j + i32::from(s.joint), n + 1));
+        // The steps lead up to the top.
+        let highest = wall.broken().map(|s| s.crack[0][1]).fold(0.0, f64::max);
+        println!("mortar {mortar}: {joints} of {all} in joints, up to {highest}");
+        assert!(highest > 0.75 * wall.size()[1], "{mortar}: {highest}");
         f64::from(joints) / f64::from(all)
     };
     let [weak, strong] = [0.15, 1.5].map(joints);

@@ -39,8 +39,7 @@ test('shallow-water: a ball of water falls into your own land', async ({ page })
   const volume = async () => number((await read('volume').textContent())!.replaceAll(',', ''));
   const before = await volume();
   await demo.getByRole('button', { name: 'Drop a ball of water' }).click();
-  const box = (await demo.locator('canvas').boundingBox())!;
-  await page.mouse.click(box.x + 0.5 * box.width, box.y + 0.5 * box.height);
+  await demo.locator('canvas').click();
   // A ball with a radius of 7 meters.
   await expect.poll(volume, { timeout: 20_000 }).toBeGreaterThan(before + 1400);
   await expect(read('fastest')).toHaveText(/m\/s/);

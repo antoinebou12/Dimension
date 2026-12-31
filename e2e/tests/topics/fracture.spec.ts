@@ -54,12 +54,12 @@ test('fracture-hit: only a hard hit breaks the solid', async ({ page }) => {
 
 test('fracture-modes: enough load makes the crack run, and sliding makes it turn', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'fracture', 'fracture-modes');
-  await set(demo.getByLabel('Opening'), '100');
-  await set(demo.getByLabel('Sliding'), '0');
+  await set(demo.getByRole('slider', { name: 'Opening' }), '100');
+  await set(demo.getByRole('slider', { name: 'Sliding' }), '0');
   await expect(read('runs')).toHaveText('runs');
   await expect(read('turn')).toHaveText('0°');
-  await set(demo.getByLabel('Opening'), '0');
-  await set(demo.getByLabel('Sliding'), '80');
+  await set(demo.getByRole('slider', { name: 'Opening' }), '0');
+  await set(demo.getByRole('slider', { name: 'Sliding' }), '80');
   await expect(read('turn')).toHaveText('71°');
   await expect(read('runs')).toHaveText('holds');
 });
@@ -67,11 +67,11 @@ test('fracture-modes: enough load makes the crack run, and sliding makes it turn
 test('fracture-griffith: glass breaks from a scratch, and steel does not', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'fracture', 'fracture-griffith');
   await expect(read('critical')).toHaveText(/µm/);
-  await set(demo.getByLabel('Length of the crack'), '1.2');
+  await set(demo.getByRole('slider', { name: 'Length of the crack' }), '1.2');
   await expect(demo.locator('.caption')).toContainText('nothing stops it');
   await demo.getByRole('button', { name: 'Steel' }).click();
   await expect(read('critical')).toHaveText(/cm/);
-  await set(demo.getByLabel('Pull'), '320');
+  await set(demo.getByRole('slider', { name: 'Pull' }), '320');
   await expect(read('kind')).toHaveText('not, it flows');
 });
 

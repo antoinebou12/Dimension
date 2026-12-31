@@ -277,7 +277,7 @@ export function mount(root, { OilBearing }) {
     c.lineTo(end[0] - 15 * ux - 8 * uy, end[1] - 15 * uy + 8 * ux);
     c.fillStyle = colors.low;
     c.fill();
-    label(c, end[0] + 12, end[1] + 4, `${digits(state.size / 1000, 2)} kN`, { color: colors.low });
+    label(c, end[0] + 12, end[1] + 4, `${digits(state.size / 1000, 2)} kN`);
     place = { mx, my, shaft, end };
 
     const [lens, edge] = narrow ? [34, 44] : [54, 74];

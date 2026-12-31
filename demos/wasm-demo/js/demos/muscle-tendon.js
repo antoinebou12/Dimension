@@ -147,7 +147,9 @@ export function mount(root, { MuscleElbow, muscleCurves, muscleEndurance, tendon
     for (const m of [BICEPS, TRICEPS]) {
       const points = arm.points(m);
       const i = 7 * SLICE;
-      view.text([points[3 * i], points[3 * i + 1], points[3 * i + 2]], NAMES[m], { dx: m ? -52 : 52, dy: 4, align: m ? "right" : "left", color: colors[COLORS[m]] });
+      const at = [points[3 * i], points[3 * i + 1], points[3 * i + 2]];
+      // On a phone there is little room on the left.
+      view.text(at, NAMES[m], { dx: m ? Math.max(-52, 54 - view.project(at)[0]) : 52, dy: 4, align: m ? "right" : "left", color: colors[COLORS[m]] });
     }
     if (blow > 0) {
       const way = normalize(cross(sub(hand, elbow), [0, 0, 1]));
