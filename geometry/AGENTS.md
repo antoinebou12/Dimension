@@ -7,6 +7,7 @@ Meshes: make them, cut them, join them, smooth them. All of it works on `TriMesh
 | Simple shapes and sample models | `shapes.rs`, `models.rs` |
 | Cut, join, break | `split.rs` (plane), `csg.rs` and `exact.rs` (booleans, fast and without rounding), `shatter.rs` |
 | Better triangles | `remesh.rs`, `smooth.rs`, `quality.rs` |
+| Convex pieces for collisions | `convex.rs` |
 | Volume | `voxel.rs`, `tet.rs`, `inside.rs` |
 | Surfaces out of points | `reconstruct.rs` (scans), `liquid.rs` (drops of a liquid) |
 | Texture coordinates and decals | `uv.rs`, `decal.rs` |

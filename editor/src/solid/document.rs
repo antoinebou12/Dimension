@@ -67,19 +67,18 @@ impl Document {
         self.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1
     }
 
+    /// New objects get the highest number and the last place, so this is mostly quick.
     pub fn index(&self, id: u32) -> Option<usize> {
-        self.nodes.iter().position(|n| n.id == id)
+        let quick = self.nodes.binary_search_by_key(&id, |n| n.id).ok();
+        quick.or_else(|| self.nodes.iter().position(|n| n.id == id))
     }
 
     pub fn node(&self, id: u32) -> Option<&Arc<Node>> {
-        self.nodes.iter().find(|n| n.id == id)
+        self.index(id).map(|i| &self.nodes[i])
     }
 
     pub fn node_mut(&mut self, id: u32) -> Option<&mut Node> {
-        self.nodes
-            .iter_mut()
-            .find(|n| n.id == id)
-            .map(Arc::make_mut)
+        self.index(id).map(|i| Arc::make_mut(&mut self.nodes[i]))
     }
 
     pub fn get(&self, id: u32) -> Result<&Arc<Node>, String> {
@@ -364,6 +363,8 @@ pub struct Material {
     /// Way in meters after which light inside has taken on the color, or 0.
     pub clear: f32,
     pub bump: f32,
+    /// One of [`SHADINGS`], or [`AS_SCENE`].
+    pub shading: String,
     #[json(skip_if = Option::is_none)]
     pub texture: Option<Recipe>,
 }
@@ -383,6 +384,7 @@ impl Default for Material {
             ior: 1.5,
             clear: 0.0,
             bump: 1.0,
+            shading: AS_SCENE.into(),
             texture: None,
         }
     }
@@ -614,6 +616,15 @@ pub enum Lamp {
     Spot,
 }
 
+/// What fills the box of a [`Kind::Cloud`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Haze {
+    #[default]
+    Cloud,
+    Fog,
+}
+
 /// Serde keeps the fields flat, so the path `shape.radius` is the key `radius` in here.
 #[derive(Clone, Debug, Default, PartialEq, ToJson, FromJson)]
 #[json(tag = "type", rename_all = "snake_case")]
@@ -686,6 +697,54 @@ pub enum Kind {
     Bracket {
         size: Vec3,
         thickness: f32,
+    },
+    /// A prism, or a pyramid if the radius at the top is 0.
+    Prism {
+        radius: f32,
+        top: f32,
+        height: f32,
+        sides: u32,
+    },
+    Tube {
+        radius: f32,
+        hole: f32,
+        height: f32,
+    },
+    Rounded {
+        size: Vec3,
+        corner: f32,
+    },
+    /// An ellipsoid, or anything between a box, a ball and a double pyramid.
+    Superquad {
+        size: Vec3,
+        up: f32,
+        around: f32,
+    },
+    /// With 4, 6, 8, 12 or 20 equal faces.
+    Platonic {
+        radius: f32,
+        faces: String,
+    },
+    Helix {
+        radius: f32,
+        tube: f32,
+        height: f32,
+        turns: f32,
+    },
+    /// A tube that goes `p` times around the axis and `q` times through the hole.
+    Knot {
+        radius: f32,
+        tube: f32,
+        p: u32,
+        q: u32,
+    },
+    /// A line of letters. `height` is that of a capital letter.
+    Text {
+        text: String,
+        height: f32,
+        depth: f32,
+        /// Width of the strokes as a share of the height.
+        bold: f32,
     },
     Voxel {
         op: String,
@@ -785,10 +844,35 @@ pub enum Kind {
         #[json(default)]
         depth: f32,
     },
+    /// A box with a cloud or with fog.
+    Cloud {
+        #[json(rename = "kind")]
+        style: Haze,
+        size: Vec3,
+        color: Color,
+        /// Light that is lost per meter.
+        density: f32,
+        /// Width of the pattern.
+        scale: f32,
+        cover: f32,
+        softness: f32,
+        /// How much more light goes on than back.
+        forward: f32,
+        /// In meters per second.
+        wind: Vec3,
+        /// Along each ray.
+        steps: u32,
+    },
     Decal {
         picture: Recipe,
         size: f32,
         depth: f32,
+        /// Also lies on the other bodies that its box touches.
+        #[json(default)]
+        wide: bool,
+        /// Higher ones cover lower ones.
+        #[json(default)]
+        layer: u32,
     },
     Figure {
         arm: f32,
@@ -1022,6 +1106,14 @@ impl Kind {
             Self::Gear { .. } => ["gear", "gear", "rigid"],
             Self::Table { .. } => ["table", "table", "rigid"],
             Self::Bracket { .. } => ["bracket", "bracket", "rigid"],
+            Self::Prism { .. } => ["prism", "prism", "rigid"],
+            Self::Tube { .. } => ["tube", "tube", "rigid"],
+            Self::Rounded { .. } => ["rounded", "rounded", "rigid"],
+            Self::Superquad { .. } => ["superquad", "superquad", "rigid"],
+            Self::Platonic { .. } => ["platonic", "platonic", "rigid"],
+            Self::Helix { .. } => ["helix", "helix", "rigid"],
+            Self::Knot { .. } => ["knot", "knot", "rigid"],
+            Self::Text { .. } => ["text", "text", "rigid"],
             Self::Voxel { .. } => ["voxel", "difference", "mesh"],
             Self::Mesh => ["mesh", "mesh", "mesh"],
             Self::Sheet { .. } => ["sheet", "sheet", "soft"],
@@ -1045,6 +1137,10 @@ impl Kind {
                 Lamp::Spot => ["spot", "spot", "light"],
             },
             Self::Camera { .. } => ["camera", "camera", "empty"],
+            Self::Cloud { style, .. } => match style {
+                Haze::Cloud => ["cloud", "cloud", "environment"],
+                Haze::Fog => ["fog", "fog", "environment"],
+            },
             Self::Decal { .. } => ["decal", "decal", "decal"],
             Self::Figure { .. } => ["figure", "robot", "rigid"],
             Self::Robot { .. } => ["robot", "robot", "empty"],
@@ -1074,6 +1170,14 @@ impl Kind {
                 | Self::Gear { .. }
                 | Self::Table { .. }
                 | Self::Bracket { .. }
+                | Self::Prism { .. }
+                | Self::Tube { .. }
+                | Self::Rounded { .. }
+                | Self::Superquad { .. }
+                | Self::Platonic { .. }
+                | Self::Helix { .. }
+                | Self::Knot { .. }
+                | Self::Text { .. }
                 | Self::Voxel { .. }
                 | Self::Mesh
         )
@@ -1241,7 +1345,7 @@ impl Default for SkyPart {
             turn: 0.0,
             sun: true,
             background: true,
-            blur: 0.35,
+            blur: 0.0,
             top: Color([0x2a, 0x2d, 0x3b]),
             bottom: Color([0x12, 0x13, 0x1a]),
             picture: None,
@@ -1264,6 +1368,8 @@ pub struct Render {
     pub bloom: f32,
     pub multisample: bool,
     pub fxaa: bool,
+    /// Pixels of the screen per pixel of the picture, or 0.
+    pub pixel_art: f32,
 }
 
 impl Default for Render {
@@ -1281,12 +1387,22 @@ impl Default for Render {
             bloom: 0.15,
             multisample: true,
             fxaa: false,
+            pixel_art: 0.0,
         }
     }
 }
 
 /// Id, label and hint of each way to shade, in the order of [`Shading`].
-pub const SHADINGS: [(&str, &str, &str, Shading); 14] = [
+/// The shading of a material that has none of its own.
+pub const AS_SCENE: &str = "scene";
+
+/// Nothing for [`AS_SCENE`].
+pub fn shading_named(id: &str) -> Option<Shading> {
+    SHADINGS.iter().find(|s| s.0 == id).map(|s| s.3)
+}
+
+/// Id, label, hint and what the renderer calls it.
+pub const SHADINGS: [(&str, &str, &str, Shading); 20] = [
     (
         "pbr",
         "Realistic",
@@ -1301,6 +1417,32 @@ pub const SHADINGS: [(&str, &str, &str, Shading); 14] = [
         "A few steps of light and an outline",
         Shading::Toon,
     ),
+    (
+        "gooch",
+        "Gooch",
+        "Warm in the light and cool in the shade, for drawings of machines",
+        Shading::Gooch,
+    ),
+    (
+        "hatching",
+        "Hatching",
+        "Strokes of a pen",
+        Shading::Hatching,
+    ),
+    (
+        "ink",
+        "Watercolor",
+        "Washes of color with ink borders",
+        Shading::Ink,
+    ),
+    ("halftone", "Halftone", "Printed dots", Shading::Halftone),
+    (
+        "blueprint",
+        "Blueprint",
+        "White lines on blue paper",
+        Shading::Blueprint,
+    ),
+    ("xray", "X-ray", "Clear with bright edges", Shading::XRay),
     (
         "clay",
         "Clay",
@@ -1344,10 +1486,7 @@ pub const TONE_MAPS: [(&str, &str, ToneMap); 5] = [
 impl Document {
     pub fn view(&self) -> ViewSettings {
         let r = &self.render;
-        let shading = SHADINGS
-            .iter()
-            .find(|s| s.0 == r.shading)
-            .map_or(Shading::Pbr, |s| s.3);
+        let shading = shading_named(&r.shading).unwrap_or(Shading::Pbr);
         let tone_map = TONE_MAPS
             .iter()
             .find(|t| t.0 == r.tone_map)
@@ -1370,6 +1509,8 @@ impl Document {
             bloom: r.bloom,
             samples: if r.multisample { 4 } else { 1 },
             fxaa: r.fxaa,
+            pixel_art: r.pixel_art,
+            ..ViewSettings::default()
         }
     }
 }

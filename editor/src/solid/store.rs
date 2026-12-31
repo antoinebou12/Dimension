@@ -198,6 +198,10 @@ impl Store {
         }
         self.sky.get_or_insert_with(|| Painted::new(part))
     }
+
+    pub fn polish_sky(&mut self, ms: f64) -> bool {
+        self.sky.as_mut().is_none_or(|sky| sky.polish(ms))
+    }
 }
 
 fn ground(size: f32) -> Surface {

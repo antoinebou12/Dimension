@@ -2,7 +2,7 @@
 
 import { EXAMPLES, TreePanel, flatten } from "../field-tree.js";
 import { FieldPicture } from "../field-picture.js";
-import { count, unpack } from "../mesh.js";
+import { unpack } from "../mesh.js";
 import { Pixels } from "../pixels.js";
 import { caption, choice, controls, digits, h, legend, readouts, stage } from "../ui.js";
 import { View, colors, draggable, fade, rgb } from "../view.js";
@@ -140,7 +140,7 @@ export function mount(root, { FieldModel }) {
   function triangulate() {
     const start = performance.now();
     mesh = unpack(model.mesh(cells.value, 0, ROOM));
-    numbers.set({ mesh: `${(performance.now() - start).toFixed(1)} ms`, triangles: count(mesh.triangles.length / 3) });
+    numbers.set({ mesh: `${(performance.now() - start).toFixed(1)} ms`, triangles: (mesh.triangles.length / 3).toLocaleString("en") });
     solid.dirty = true;
   }
 

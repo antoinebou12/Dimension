@@ -2,8 +2,8 @@
 
 use super::build::{Place, extent, turned_bounds};
 use super::document::{
-    Chassis, Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle,
-    SHEET_DRAG, quat,
+    Chassis, Color, Curve, Document, Haze, Joined, Kind, Lamp, Material, Motion, Node, Pins,
+    RopeStyle, SHEET_DRAG, quat,
 };
 use super::draw::union;
 use super::land::{self, Land};
@@ -22,14 +22,32 @@ const fn item(
     CatalogItem::new(id, label, icon, hint)
 }
 
-const SHAPES: [CatalogItem; 15] = [
+const SHAPES: [CatalogItem; 23] = [
     item("box", "Box", "cube", "A box of one meter"),
     item("sphere", "Ball", "sphere", ""),
     item("capsule", "Capsule", "capsule", ""),
     item("cylinder", "Cylinder", "cylinder", ""),
     item("cone", "Cone", "cone", ""),
     item("torus", "Ring", "torus", "Things can go through it"),
-    item("ramp", "Ramp", "ramp", ""),
+    item("rounded", "Rounded box", "rounded", ""),
+    item(
+        "superquad",
+        "Superquadric",
+        "superquad",
+        "An egg, a pillow or anything between box and ball",
+    ),
+    item("prism", "Prism", "prism", "3 to 64 sides, also a pyramid"),
+    item(
+        "platonic",
+        "Platonic solid",
+        "platonic",
+        "4 to 20 equal faces",
+    ),
+    item("tube", "Tube", "tube", ""),
+    item("helix", "Helix", "helix", "A tube like a screw"),
+    item("knot", "Knot", "knot", "A closed tube around a ring"),
+    item("text", "Text", "text", "A line of letters"),
+    item("ramp", "Ramp", "ramp", "A wedge"),
     item("stairs", "Stairs", "stairs", ""),
     item("arch", "Arch", "arch", ""),
     item("gear", "Gear", "gear", ""),
@@ -116,10 +134,12 @@ const ROBOTS: [CatalogItem; 4] = [
     ),
 ];
 
-const OTHERS: [CatalogItem; 4] = [
+const OTHERS: [CatalogItem; 6] = [
     item("path", "Path", "path", "A curve that objects can follow"),
     item("loop", "Round path", "loop", "A closed curve"),
     item("decal", "Decal", "decal", "A picture on a surface"),
+    item("cloud", "Cloud", "cloud", "Noise that scatters light"),
+    item("fog", "Fog", "fog", "Fills a box and shows beams of light"),
     item("group", "Group", "group", "Holds other objects"),
 ];
 
@@ -355,6 +375,80 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
             steel(),
             5.0,
         ),
+        "rounded" => body(
+            Kind::Rounded {
+                size: [1.0; 3],
+                corner: 0.15,
+            },
+            paint,
+            1.0,
+        ),
+        "superquad" => body(
+            Kind::Superquad {
+                size: [1.0, 0.7, 1.0],
+                up: 1.0,
+                around: 0.5,
+            },
+            paint,
+            1.0,
+        ),
+        "prism" => body(
+            Kind::Prism {
+                radius: 0.5,
+                top: 0.5,
+                height: 0.8,
+                sides: 6,
+            },
+            paint,
+            1.0,
+        ),
+        "platonic" => body(
+            Kind::Platonic {
+                radius: 0.6,
+                faces: "20".into(),
+            },
+            paint,
+            1.0,
+        ),
+        "tube" => body(
+            Kind::Tube {
+                radius: 0.45,
+                hole: 0.34,
+                height: 1.0,
+            },
+            paint,
+            1.0,
+        ),
+        "helix" => body(
+            Kind::Helix {
+                radius: 0.4,
+                tube: 0.08,
+                height: 1.1,
+                turns: 3.0,
+            },
+            steel(),
+            2.0,
+        ),
+        "knot" => body(
+            Kind::Knot {
+                radius: 0.45,
+                tube: 0.11,
+                p: 2,
+                q: 3,
+            },
+            paint,
+            1.0,
+        ),
+        "text" => body(
+            Kind::Text {
+                text: "Dimension".into(),
+                height: 0.6,
+                depth: 0.2,
+                bold: 0.16,
+            },
+            paint,
+            1.0,
+        ),
         "voxel" => body(Kind::voxel(), paint, 2.0),
         "ramp" | "stairs" | "arch" => {
             let (kind, material) = match kind {
@@ -490,12 +584,36 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
             };
             m.add(name, camera, |n| n.transform.position = [0.0, 1.5, 0.0]);
         }
+        "cloud" | "fog" => {
+            let is_cloud = kind == "cloud";
+            let cloud = Kind::Cloud {
+                style: if is_cloud { Haze::Cloud } else { Haze::Fog },
+                size: if is_cloud {
+                    [5.0, 2.2, 4.0]
+                } else {
+                    [12.0, 1.6, 12.0]
+                },
+                color: Color([255; 3]),
+                density: if is_cloud { 6.0 } else { 0.25 },
+                scale: if is_cloud { 4.0 } else { 9.0 },
+                cover: if is_cloud { 0.7 } else { 0.8 },
+                softness: 0.5,
+                forward: if is_cloud { 0.6 } else { 0.35 },
+                wind: [0.3, 0.0, 0.0],
+                steps: if is_cloud { 48 } else { 32 },
+            };
+            m.add(name, cloud, |n| {
+                n.transform.position[1] = if is_cloud { 4.0 } else { 0.8 };
+            });
+        }
         "decal" => {
             let picture = Recipe::preset("star").or_else(|| Recipe::preset("arrow"))?;
             let decal = Kind::Decal {
                 picture,
                 size: 0.5,
                 depth: 0.5,
+                wide: false,
+                layer: 0,
             };
             m.add(name, decal, |_| {});
         }

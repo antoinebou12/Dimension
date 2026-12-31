@@ -501,7 +501,17 @@ impl Space for Solid {
     }
 
     fn view(&self) -> ViewSettings {
-        self.doc.view()
+        let store = &mut *self.store.borrow_mut();
+        let painted = store.sky(&self.doc.sky);
+        ViewSettings {
+            sky_disk: painted.disk,
+            stars: painted.stars,
+            ..self.doc.view()
+        }
+    }
+
+    fn polish_sky(&self, ms: f64) -> bool {
+        self.store.borrow_mut().polish_sky(ms)
     }
 
     fn sky(&self) -> Sky {

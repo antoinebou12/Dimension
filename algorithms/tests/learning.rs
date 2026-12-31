@@ -8,4 +8,5 @@ mod learning {
     mod q_learning;
     mod rag;
     mod recommender;
+    mod shape_model;
 }

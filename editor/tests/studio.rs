@@ -551,7 +551,8 @@ fn a_picture_is_taken_from_the_camera_that_was_asked_for() {
         studio.offline_pixels().unwrap()[pixel..pixel + 3].to_vec()
     };
     let above = middle(json!({"eye": [0, 9, 0], "target": [0, 0, 0], "fov": 20}));
-    let front = middle(json!({"eye": [0, 0.5, 9], "target": [0, 0.5, 0], "fov": 20}));
+    // The ball stands on the point where it was added.
+    let front = middle(json!({"eye": [0, 1, 9], "target": [0, 1, 0], "fov": 20}));
     assert!(above[0] > above[1] / 2 * 3, "{above:?} from above");
     assert!(front[1] > front[0] / 2 * 3, "{front:?} from the front");
     for wrong in [

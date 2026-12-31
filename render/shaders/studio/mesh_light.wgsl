@@ -64,12 +64,6 @@ fn deep_light(s: Surface, index: f32, clear: f32, shine: vec3f, pixel: vec2f) ->
     return picture * left + shine * (1.0 - exp(-depth));
 }
 
-// How a pixel moves in the texture, for the right level of detail after a jump.
-struct Pixel {
-    across: vec2f,
-    down: vec2f,
-}
-
 struct Dent {
     uv: vec2f,
     height: f32,
@@ -110,6 +104,7 @@ fn dark_share(start: Dent, way: vec2f, pixel: Pixel) -> f32 {
 
 @fragment
 fn fs_mesh(p: Point, @builtin(front_facing) front: bool) -> Painted {
+    own_shading = i32(shading_of(p.relief));
     let across = dpdx(p.world);
     let up = -dpdy(p.world);
     let uv_across = dpdx(p.uv);
@@ -178,9 +173,21 @@ fn fs_mesh(p: Point, @builtin(front_facing) front: bool) -> Painted {
     s.dark = dark;
 
     let decal = has_flag(p.tint, DECAL);
+    // Where the floor turns into what is behind it.
+    var gone = 0.0;
+    if is_endless(p.relief) {
+        gone = floor_gone(p.world);
+    }
     if shows_data() {
-        let alpha = select(1.0, base.a, decal);
-        return Painted(vec4f(data_color(s, p.uv, p.tint.rgb), 1.0) * alpha, vec4f(alpha));
+        let alpha = select(1.0, base.a, decal) * (1.0 - gone);
+        return painted_as_seen(data_color(s, p.uv, p.tint.rgb), alpha);
+    }
+    if is_drawn() {
+        s.base = vec3f(1.0);
+        s.metallic = 0.0;
+        s.roughness = 1.0;
+        s.emissive = vec3f(0.0);
+        s.normal = normalize(mix(smooth_normal, normal, 0.5));
     }
     s.roughness = max(s.roughness, 0.03);
     s.roughness = sqrt(sqrt(min(pow(s.roughness, 4.0) + spread, 1.0)));
@@ -199,22 +206,34 @@ fn fs_mesh(p: Point, @builtin(front_facing) front: bool) -> Painted {
     s.open = min(orm.r, open_share(p.position.xy, distance_along_view(p.world)));
 
     let lit = light_surface(s);
+    if is_drawn() {
+        let drawn = drawn_color(s, base.rgb, lit.diffuse, p.uv, pixel, p.position.xy);
+        let opacity = drawn.opacity * select(1.0, base.a, decal) * (1.0 - gone);
+        return painted_as_seen(drawn.color, opacity);
+    }
     if decal {
-        return Painted(vec4f(finite(lit.diffuse + lit.specular), 1.0) * base.a, vec4f(base.a));
+        return painted(lit.diffuse + lit.specular, base.a);
+    }
+    if gone > 0.0 {
+        let color = lit.diffuse + lit.specular;
+        if scene.fade.z > 0.5 {
+            return painted(mix(color, light_behind(-to_eye), gone), 1.0);
+        }
+        return painted(color, 1.0 - gone);
     }
     // Glass keeps its highlights.
     let alpha = mix(base.a, 1.0, 0.5 * clamp(strongest(lit.specular), 0.0, 1.0));
     var out = lit.diffuse * base.a + lit.specular;
     let glass = glass_of(p.tint);
-    if p.relief.y > 0.0 {
-        out += deep_light(s, glass.x, p.relief.y, 0.6 * lit.diffuse, p.position.xy) * (1.0 - alpha);
+    if p.relief.z > 0.0 {
+        out += deep_light(s, glass.x, p.relief.z, 0.6 * lit.diffuse, p.position.xy) * (1.0 - alpha);
         return Painted(vec4f(finite(out), 1.0), vec4f(1.0));
     }
     if glass.x > 1.005 && front {
         let bent = bent_light(s, glass, p.position.xy);
         out += bent.light * bent.share * (1.0 - alpha);
         let covered = mix(alpha, 1.0, bent.share);
-        return Painted(vec4f(finite(out), covered), vec4f(covered));
+        return Painted(vec4f(finite(out), covered), vec4f(covered, 0.0, 0.0, covered));
     }
-    return Painted(vec4f(finite(out), alpha), vec4f(alpha));
+    return Painted(vec4f(finite(out), alpha), vec4f(alpha, 0.0, 0.0, alpha));
 }

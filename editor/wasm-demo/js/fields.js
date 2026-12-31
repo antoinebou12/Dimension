@@ -4,6 +4,7 @@ import { icon } from "./icons.js";
 import { openColors } from "./color.js";
 import { act, setField } from "./bridge.js";
 import { togglePopover } from "./popover.js";
+import { sphere } from "./spheres.js";
 import { textureField } from "./textures.js";
 
 const AXES = ["x", "y", "z", "w"];
@@ -135,8 +136,9 @@ function choice(field, set) {
     return { el: seg.el, update: (f) => seg.set(f.value) };
   }
   let current = field;
+  const picture = field.path?.endsWith(".shading") ? (o) => sphere(o.value, o.icon) : undefined;
   const text = h("span");
-  const el = h("button", { type: "button", class: "select", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": field.label, onclick: () => openList(el, { items: current.options, value: current.value, label: field.label, onchange: set }) }, icon("cube", "s"), text, icon("chevron-down", "s"));
+  const el = h("button", { type: "button", class: "select", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": field.label, onclick: () => openList(el, { items: current.options, value: current.value, label: field.label, onchange: set, picture }) }, icon("cube", "s"), text, icon("chevron-down", "s"));
   const update = (f) => {
     current = f;
     const option = f.options.find((o) => o.value === f.value);

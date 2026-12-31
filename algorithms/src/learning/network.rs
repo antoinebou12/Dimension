@@ -19,6 +19,18 @@ pub struct Trace {
     slopes: Vec<f32>,
 }
 
+impl Trace {
+    /// After [`back`](Network::back): how the result changes with each of the first `count` inputs.
+    ///
+    /// # Panics
+    ///
+    /// If there are not so many numbers.
+    #[must_use]
+    pub fn input_slopes(&self, count: usize) -> &[f32] {
+        &self.slopes[..count]
+    }
+}
+
 /// Layers of numbers, where each number depends on all numbers of the layer before.
 ///
 /// # Examples
@@ -107,6 +119,45 @@ impl Network {
         &values[first..]
     }
 
+    /// Computes the outputs for `N` inputs at once: `input[i][k]` is number `i` of input `k`.
+    ///
+    /// The processor can work on such rows of numbers with one instruction. So this is several times
+    /// as fast as [`run`](Self::run), but it uses a formula for tanh that is off by up to 0.0001.
+    ///
+    /// # Panics
+    ///
+    /// If the input has the wrong size.
+    pub fn run_many<'a, const N: usize>(
+        &self,
+        input: &[[f32; N]],
+        values: &'a mut Vec<[f32; N]>,
+    ) -> &'a [[f32; N]] {
+        assert_eq!(input.len(), self.sizes[0], "one row for each input");
+        values.clear();
+        values.extend_from_slice(input);
+        let mut first = 0;
+        let mut weights = self.weights.as_slice();
+        for (layer, pair) in self.sizes.windows(2).enumerate() {
+            let inputs = pair[0];
+            let (now, later) = weights.split_at(pair[1] * (inputs + 1));
+            for row in now.chunks_exact(inputs + 1) {
+                let mut sum = [row[inputs]; N];
+                for (weight, value) in row.iter().zip(&values[first..first + inputs]) {
+                    for k in 0..N {
+                        sum[k] += weight * value[k];
+                    }
+                }
+                if layer + 2 < self.sizes.len() {
+                    sum = sum.map(fast_tanh);
+                }
+                values.push(sum);
+            }
+            weights = later;
+            first += inputs;
+        }
+        &values[first..]
+    }
+
     /// Backpropagation: adds to `gradient` how the result changes with each weight.
     ///
     /// `trace` comes from [`run`](Self::run). `slope` says how the result changes with each output.
@@ -147,4 +198,14 @@ impl Network {
             (place, end) = (place - inputs, start);
         }
     }
+}
+
+/// The start of the continued fraction of tanh. It needs no jumps, so rows of numbers are fast.
+#[inline]
+fn fast_tanh(x: f32) -> f32 {
+    let x = x.clamp(-4.97, 4.97);
+    let s = x * x;
+    let above = x * (135_135.0 + s * (17_325.0 + s * (378.0 + s)));
+    let below = 135_135.0 + s * (62_370.0 + s * (3_150.0 + 28.0 * s));
+    above / below
 }

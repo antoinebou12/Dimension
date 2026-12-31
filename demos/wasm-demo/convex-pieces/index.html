@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Convex pieces</title>
+  <meta name="description" content="Take a mug apart into pieces without dents, so that balls can fall into it.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Convex pieces</h1>
+  <p class="subtitle">A mug has a hollow. Pieces without dents can copy it, and then things fall in. <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Why pieces?</div>
+    <h2><span class="badge">1</span> A lid that you do not see</h2>
+    <p>A shape is <dfn>convex</dfn> if it has no dents: a straight line between two of its points never leaves it. Two such shapes are quick to test. If they do not touch, there is always a flat plane between them, and a program can look for it.</p>
+    <p>So a physics engine often puts the smallest convex shape around a solid, its <dfn>convex hull</dfn>. For a mug, that closes the top. The other way is to build the mug from several convex pieces that move as one body. Turn on “Show what collides” to see the difference.</p>
+    <div class="demo" data-demo="convex-pieces-drop"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">2</span> Cut, and join again</h2>
+    <p>The space in a hull that is not in the solid is <dfn>air</dfn>. The more air, the worse the hull. The program takes the hull with the most air, cuts it with a flat plane and puts a new hull around each side. It goes on until no hull has too much air, or until there are twice as many pieces as you want. Then it joins the pairs that fit together best. This is better than to stop at the first few cuts, because an early cut often gets in the way later.</p>
+    <div class="demo" data-demo="convex-pieces"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The best plane</div>
+    <h2><span class="badge">3</span> Where to cut</h2>
+    <p>Move the plane. A good cut makes both hulls small together. In the corner, there are two perfect places. In the ring, no first cut helps at all: two half rings fill the same space as the whole one. The program must cut anyway, because the second cut does help. That is why an uneven cut costs a little extra. It leads the plane to the middle.</p>
+    <div class="demo" data-demo="convex-pieces-cut"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">How many?</div>
+    <h2><span class="badge">4</span> Few pieces or many</h2>
+    <p>More pieces are closer to the solid, but each one is more work for the physics in every step. The first few pieces bring the most. Pick two numbers and compare.</p>
+    <div class="demo" data-demo="convex-pieces-count"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">5</span> Voxels count, triangles measure</h2>
+    <p>First, the solid is filled with small cubes, as on the page about <a href="../voxels/">voxels</a>. A cube counts as air if its middle is in the hull, but not in the solid. The planes between the layers of cubes are the places to cut. For each of them, the program adds up</p>
+    <div class="formulas">
+      <div class="formula">cost = <var>V</var><sub>1</sub> + <var>V</var><sub>2</sub> + 0.05 · |<var>S</var><sub>1</sub> − <var>S</var><sub>2</sub>| + 0.05 · (1 − <var>l</var> / <var>L</var>) · (<var>S</var><sub>1</sub> + <var>S</var><sub>2</sub>)</div>
+    </div>
+    <p><var>V</var> is the volume of the hull on each side and <var>S</var> the volume of the solid there. The last part prefers cuts across the longest side <var>L</var> over cuts across a shorter side <var>l</var>. To save time, the program tries a few planes on each axis first, and then all planes around the best one.</p>
+    <p>The hulls do not come from the cubes, but from the triangles, cut along the plane. So a ball stays one round piece, and an L becomes two exact boxes if a layer of cubes ends at its inner corner. If not, one box is a little too large, by less than a cube. Together, the pieces always cover the whole solid.</p>
+
+    <h3>When you need it</h3>
+    <p>You need it for solids that move and have a hollow, a hole or a hook: mugs, chairs, gears, chain links. Things that never move, such as a landscape, do not need it, because an engine can test their triangles directly. For a box or a stone, one hull is enough. Engines do this work once, before the game starts, and store the pieces.</p>
+
+    <h3>What is left out</h3>
+    <p>The program only looks one cut ahead, so it does not always find the fewest pieces. It cuts along x, y and z only, so a slanted dent needs more pieces than it should. A dent that is narrower than a cube can be missed. Newer methods such as CoACD try several cuts ahead and measure how deep a dent is, so that a thin hollow does not get lost.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Learn more</div>
+    <ul class="sources">
+      <li>Khaled Mamou, <a href="https://github.com/kmamou/v-hacd">V-HACD</a>, the method that this page follows: voxels, flat cuts, and joining at the end</li>
+      <li>Wei, Liu, Ling, Su: <a href="https://arxiv.org/abs/2205.02961">Approximate Convex Decomposition for 3D Meshes with Collision-Aware Concavity and Tree Search</a>, SIGGRAPH 2022, which looks several cuts ahead</li>
+      <li>Lien, Amato: <a href="https://doi.org/10.1145/1236246.1236265">Approximate Convex Decomposition of Polyhedra</a>, 2007, about allowing small dents</li>
+      <li>Bernard Chazelle: <a href="https://doi.org/10.1137/0213031">Convex Partitions of Polyhedra</a>, 1984, on why exact pieces can be very many</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>geometry::convex_pieces</code>, <code>geometry::convex::ConvexDecomposition</code> for single steps, <code>collision::Polyhedron</code> for the hulls, and <code>physics::Compound</code> for a body made of pieces</p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../partial-cutting/">← Partial cuts</a>
+    <a href="../topology/">Topology →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

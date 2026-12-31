@@ -2,18 +2,19 @@
 
 use std::collections::HashMap;
 
-use super::batches::{ball_bounds, Batch, InstanceData};
+use super::batches::{ball_bounds, Batch, Caster, InstanceData};
 use super::gpu::Stream;
 use super::lens::Lens;
-use super::math::Frustum;
+use super::math::{length, sub};
 use super::meshes::Mesh;
 use super::passes::{color, fixed_depth, fresh_depth, same_depth, screen_pass};
-use super::renderer::{shadow_atlas, Groups, StudioRenderer};
+use super::renderer::{shadow_atlas, Cast, Groups, StudioRenderer};
 use super::shadows::ShadowPlan;
 use super::targets::{Extras, Targets};
 use super::textures::Textures;
-use super::types::{Frame, FrameReport, MeshId, OverlayVertex, Particle, Shading};
-use super::uniforms::{shows_data, FinishData, OverlayData, SceneData, ViewData, MAX_LIGHTS};
+use super::types::{Frame, FrameReport, MeshId, OverlayVertex, Particle, Shading, Volume};
+use super::uniforms::{shows_sky, FinishData, OverlayData, SceneData, ViewData, MAX_LIGHTS};
+use super::volumes::MOST;
 use crate::error::RenderError;
 
 /// Share of the wider level when the levels of the glow are put together again.
@@ -47,22 +48,24 @@ impl StudioRenderer {
         }
         let settings = &frame.settings;
         let lens = Lens::new(&frame.eye, width as f32, height as f32);
-        let data = shows_data(settings.shading);
         let samples = if settings.samples >= 4 && self.gpu.smooth {
             4
         } else {
             1
         };
 
-        self.plan.place(frame.instances, &self.meshes, &lens);
+        self.plan
+            .place(frame.instances, &self.meshes, &lens, settings.shading);
+        let data = !self.plan.lit;
         self.plan.sort(frame.instances, frame.selected);
         let clear_from = self.sort_balls(frame.particles, &lens);
         let shadows = self.plan_shadows(frame, &lens, data);
 
         let extras = Extras {
             sharp: settings.fxaa,
-            geometry: settings.shading == Shading::Toon
-                || ((settings.occlusion > 0.0 || self.plan.deep) && !data),
+            geometry: self.plan.borders
+                || ((settings.occlusion > 0.0 || self.plan.deep) && !data)
+                || !frame.volumes.is_empty(),
             occlusion: settings.occlusion > 0.0 && !data,
             glow: settings.bloom > 0.0 && !data,
             mask: !self.plan.selected.is_empty(),
@@ -70,7 +73,7 @@ impl StudioRenderer {
             thickness: self.plan.deep && !data,
         };
         self.provide_targets(samples, extras);
-        self.prepare_scene(samples, !frame.particles.is_empty());
+        self.prepare_scene(samples, frame);
         if settings.wireframe {
             for batch in self.plan.solid.iter().chain(&self.plan.glass) {
                 if let Some(mesh) = self.meshes.get_mut(&batch.mesh) {
@@ -85,7 +88,7 @@ impl StudioRenderer {
             self.textures
                 .prepare(&self.gpu, &self.layouts.maps, &batch.maps);
         }
-        self.write_data(frame, &lens, &shadows, extras.occlusion);
+        self.write_data(frame, &lens, &shadows, extras);
 
         let texture = match &self.screen {
             Some(screen) => screen.next(&self.gpu)?,
@@ -114,6 +117,7 @@ impl StudioRenderer {
             timer.resolve(&mut encoder);
         }
         self.gpu.queue.submit([encoder.finish()]);
+        self.old_shadows = false;
         if let Some(timer) = &mut self.timer {
             timer.finish();
         }
@@ -170,8 +174,7 @@ impl StudioRenderer {
         );
         for (index, tile) in plan.tiles.iter().enumerate() {
             if let Some(tile) = tile {
-                let frustum = Frustum::new(&tile.lens.view_projection);
-                self.plan.sort_casters(frame.instances, index, &frustum);
+                self.plan.sort_casters(frame.instances, index, &tile.lens);
                 self.lamps[index]
                     .data
                     .write(&self.gpu, &ViewData::new(&tile.lens));
@@ -211,24 +214,47 @@ impl StudioRenderer {
         }
     }
 
-    fn write_data(&mut self, frame: &Frame<'_>, lens: &Lens, shadows: &ShadowPlan, open: bool) {
+    fn write_data(&mut self, frame: &Frame<'_>, lens: &Lens, shadows: &ShadowPlan, extras: Extras) {
         let gpu = &self.gpu;
         let settings = &frame.settings;
-        self.view.data.write(gpu, &ViewData::new(lens));
+        self.view.data.write(
+            gpu,
+            &ViewData::of_eye(lens, settings.shading, self.pixel_ratio),
+        );
         self.scene_data.write(
             gpu,
-            &SceneData::new(settings, frame.lights, shadows, &self.environment, open),
+            &SceneData::new(
+                settings,
+                frame.lights,
+                shadows,
+                &self.environment,
+                extras.occlusion,
+                floor_fades(self.plan.fades, lens),
+            ),
         );
-        self.finish_data.write(gpu, &FinishData::new(settings));
+        self.finish_data.write(
+            gpu,
+            &FinishData::new(settings, self.plan.borders, extras.glow, self.pixel_ratio),
+        );
         self.overlay_data
             .write(gpu, &OverlayData::new(lens, settings, self.pixel_ratio));
         self.streams.instances.write(gpu, &self.plan.data);
+        let cast = Some(Cast {
+            atlas: shadows.atlas,
+            tiles: std::array::from_fn(|i| {
+                let tile = shadows.tiles[i].as_ref()?;
+                Some((tile.lens.view_projection, tile.corner, tile.side))
+            }),
+            batches: self.plan.casters.clone(),
+        });
+        self.old_shadows |= self.streams.casters.write(gpu, &self.plan.cast) || self.cast != cast;
+        self.cast = cast;
         let balls = if self.sorted_balls.is_empty() {
             frame.particles
         } else {
             &self.sorted_balls
         };
-        self.streams.balls.write(gpu, balls);
+        self.old_shadows |= self.streams.balls.write(gpu, balls);
         self.streams.lines.write(gpu, frame.lines);
         self.streams.lines_on_top.write(gpu, frame.lines_on_top);
         self.streams
@@ -259,11 +285,17 @@ impl StudioRenderer {
         let shapes = Shapes {
             meshes: &self.meshes,
             instances: &self.streams.instances,
-            balls: &self.streams.balls,
+            stride: size_of::<InstanceData>(),
         };
+        let casters = Shapes {
+            instances: &self.streams.casters,
+            stride: size_of::<Caster>(),
+            ..shapes
+        };
+        let balls_of = &self.streams.balls;
         let mut start = self.timer.as_ref().and_then(|timer| timer.first());
 
-        if shadows.tiles.iter().any(Option::is_some) {
+        if self.old_shadows && shadows.tiles.iter().any(Option::is_some) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shadows"),
                 depth_stencil_attachment: Some(fresh_depth(
@@ -280,9 +312,9 @@ impl StudioRenderer {
                 pass.set_viewport(x, y, side, side, 0.0, 1.0);
                 pass.set_bind_group(0, &self.lamps[index].group, &[]);
                 pass.set_pipeline(&self.shape.shadow_mesh);
-                shapes.draw(&mut pass, &self.plan.casters[index], None, &mut count);
+                casters.draw(&mut pass, &self.plan.casters[index], None, &mut count);
                 pass.set_pipeline(&self.shape.shadow_ball);
-                shapes.draw_balls(&mut pass, 0..all_balls, &mut count);
+                draw_balls(&mut pass, balls_of, 0..all_balls, &mut count);
             }
         }
 
@@ -307,7 +339,7 @@ impl StudioRenderer {
             pass.set_pipeline(&self.shape.geometry_mesh);
             shapes.draw(&mut pass, &self.plan.solid, None, &mut count);
             pass.set_pipeline(&self.shape.geometry_ball);
-            shapes.draw_balls(&mut pass, 0..clear_from, &mut count);
+            draw_balls(&mut pass, balls_of, 0..clear_from, &mut count);
         }
 
         if let (true, Some(thickness)) = (extras.thickness, &targets.thickness) {
@@ -332,10 +364,16 @@ impl StudioRenderer {
             count.add(3, 3);
         }
 
+        let volumes = self
+            .volumes
+            .as_ref()
+            .filter(|_| !frame.volumes.is_empty() && self.plan.lit);
+        // One more pass goes on with the samples of the first one.
+        let more = !self.plan.glass.is_empty() || volumes.is_some();
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
-                color_attachments: &if extras.behind {
+                color_attachments: &if more {
                     [
                         Some(targets.light.attach_first()),
                         Some(targets.coverage.attach_first()),
@@ -359,9 +397,9 @@ impl StudioRenderer {
             shapes.draw(&mut pass, &self.plan.solid, maps, &mut count);
             if let Some(balls) = balls {
                 pass.set_pipeline(&balls.solid);
-                shapes.draw_balls(&mut pass, 0..clear_from, &mut count);
+                draw_balls(&mut pass, balls_of, 0..clear_from, &mut count);
             }
-            if settings.background && !shows_data(settings.shading) {
+            if shows_sky(settings) {
                 pass.set_pipeline(&scene.background);
                 pass.draw(0..3, 0..1);
                 count.add(1, 1);
@@ -370,40 +408,48 @@ impl StudioRenderer {
             shapes.draw(&mut pass, &self.plan.decals, maps, &mut count);
             if let Some(balls) = balls {
                 pass.set_pipeline(&balls.clear);
-                shapes.draw_balls(&mut pass, clear_from..all_balls, &mut count);
+                draw_balls(&mut pass, balls_of, clear_from..all_balls, &mut count);
             }
-            let mut draw_glass = |pass: &mut wgpu::RenderPass<'_>| {
-                for batch in &self.plan.glass {
-                    let sides = [&scene.glass_back, &scene.glass_front];
-                    let nearest = [&scene.deep_glass];
-                    let deep = batch.deep && extras.behind;
-                    let pipelines: &[_] = if deep { &nearest } else { &sides };
-                    for pipeline in pipelines {
-                        pass.set_pipeline(pipeline);
-                        shapes.draw(pass, std::slice::from_ref(batch), maps, &mut count);
-                    }
-                }
-            };
-            match targets.behind.as_ref().filter(|_| extras.behind) {
-                None => draw_glass(&mut pass),
-                Some(behind) => {
-                    drop(pass);
-                    encoder.copy_texture_to_texture(
-                        targets.light.mean.raw.as_image_copy(),
-                        behind.raw.as_image_copy(),
-                        behind.raw.size(),
+        }
+
+        if more {
+            if let (true, Some(behind)) = (self.plan.bends, &targets.behind) {
+                encoder.copy_texture_to_texture(
+                    targets.light.mean.raw.as_image_copy(),
+                    behind.raw.as_image_copy(),
+                    behind.raw.size(),
+                );
+            }
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("glass"),
+                color_attachments: &[
+                    Some(targets.light.attach_again()),
+                    Some(targets.coverage.attach_again()),
+                ],
+                depth_stencil_attachment: Some(same_depth(&targets.depth.view)),
+                ..Default::default()
+            });
+            pass.set_bind_group(0, scene_group, &[]);
+            for batch in &self.plan.glass {
+                let sides = [&scene.glass_back, &scene.glass_front];
+                let nearest = [&scene.deep_glass];
+                let pipelines: &[_] = if batch.deep { &nearest } else { &sides };
+                for pipeline in pipelines {
+                    pass.set_pipeline(pipeline);
+                    shapes.draw(
+                        &mut pass,
+                        std::slice::from_ref(batch),
+                        Some(&self.textures),
+                        &mut count,
                     );
-                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("glass"),
-                        color_attachments: &[
-                            Some(targets.light.attach_again()),
-                            Some(targets.coverage.attach_again()),
-                        ],
-                        depth_stencil_attachment: Some(same_depth(&targets.depth.view)),
-                        ..Default::default()
-                    });
-                    pass.set_bind_group(0, scene_group, &[]);
-                    draw_glass(&mut pass);
+                }
+            }
+            if let Some(volumes) = volumes {
+                pass.set_pipeline(&volumes.pipeline);
+                for index in far_to_near(frame.volumes, frame.eye.position) {
+                    pass.set_bind_group(1, volumes.group(index), &[]);
+                    pass.draw(0..36, 0..1);
+                    count.add(1, 12);
                 }
             }
         }
@@ -545,10 +591,12 @@ impl Count {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Shapes<'a> {
     meshes: &'a HashMap<MeshId, Mesh>,
     instances: &'a Stream,
-    balls: &'a Stream,
+    /// Bytes of an instance.
+    stride: usize,
 }
 
 impl Shapes<'_> {
@@ -556,7 +604,7 @@ impl Shapes<'_> {
     fn mesh_of(&self, pass: &mut wgpu::RenderPass<'_>, batch: &Batch) -> Option<&Mesh> {
         let mesh = self.meshes.get(&batch.mesh)?;
         // An offset instead of a first instance, which WebGL2 does not know.
-        let offset = u64::from(batch.first) * size_of::<InstanceData>() as u64;
+        let offset = u64::from(batch.first) * self.stride as u64;
         pass.set_vertex_buffer(0, mesh.vertices.raw.slice(..));
         pass.set_vertex_buffer(1, self.instances.from(offset)?);
         Some(mesh)
@@ -597,24 +645,38 @@ impl Shapes<'_> {
             }
         }
     }
+}
 
-    fn draw_balls(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        range: std::ops::Range<u32>,
-        count: &mut Count,
-    ) {
-        // An empty range can start at the end of the buffer, where there is nothing to take.
-        if range.is_empty() {
-            return;
-        }
-        let offset = u64::from(range.start) * size_of::<Particle>() as u64;
-        if let Some(buffer) = self.balls.from(offset) {
-            pass.set_vertex_buffer(0, buffer);
-            pass.draw(0..6, 0..range.end - range.start);
-            count.add(1, 2 * (range.end - range.start));
-        }
+fn draw_balls(
+    pass: &mut wgpu::RenderPass<'_>,
+    balls: &Stream,
+    range: std::ops::Range<u32>,
+    count: &mut Count,
+) {
+    // An empty range can start at the end of the buffer, where there is nothing to take.
+    if range.is_empty() {
+        return;
     }
+    let offset = u64::from(range.start) * size_of::<Particle>() as u64;
+    if let Some(buffer) = balls.from(offset) {
+        pass.set_vertex_buffer(0, buffer);
+        pass.draw(0..6, 0..range.end - range.start);
+        count.add(1, 2 * (range.end - range.start));
+    }
+}
+
+/// The volumes that are drawn, the last ones in front of the others.
+fn far_to_near(volumes: &[Volume], eye: [f32; 3]) -> Vec<usize> {
+    let away = |index: &usize| length(sub(volumes[*index].center, eye));
+    let mut order: Vec<usize> = (0..volumes.len().min(MOST)).collect();
+    order.sort_by(|a, b| away(b).total_cmp(&away(a)));
+    order
+}
+
+/// Where an endless floor begins to fade, and where it is gone. An eye far away sees more of it.
+fn floor_fades(fades: f32, lens: &Lens) -> [f32; 2] {
+    let start = fades.max(2.5 * lens.focus).min(0.2 * lens.far);
+    [start, (4.0 * start).min(0.95 * lens.far)]
 }
 
 fn draw_lines(

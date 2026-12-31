@@ -98,6 +98,7 @@ impl Painter {
             instances: &self.instances,
             lights: stage.lights,
             particles: &self.particles,
+            volumes: &[],
             lines: &self.lines,
             lines_on_top: &[],
             triangles_on_top: &self.triangles,
