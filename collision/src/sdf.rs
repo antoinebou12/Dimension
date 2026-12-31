@@ -13,6 +13,8 @@
 use crate::vec3::{closest_on_segment, len, len_sq, mul_add, normalize_or, scale, sub, V3};
 use crate::{Aabb, Capsule, HalfSpace, Manifold, Obb, Sphere};
 
+const UP: V3 = [0.0, 1.0, 0.0];
+
 /// A signed distance field.
 pub trait Sdf {
     /// Signed distance from `p` to the surface: negative inside.
@@ -37,7 +39,13 @@ pub trait Sdf {
 
     /// Unit outward normal at `p`.
     fn normal(&self, p: [f32; 3]) -> [f32; 3] {
-        normalize_or(self.gradient(p), [0.0, 1.0, 0.0])
+        normalize_or(self.gradient(p), UP)
+    }
+
+    /// [`distance`](Self::distance) and [`normal`](Self::normal) at once. Shapes with a formula for
+    /// both do not sample the field for it.
+    fn closest(&self, p: [f32; 3]) -> (f32, [f32; 3]) {
+        (self.distance(p), self.normal(p))
     }
 
     /// Marches a ray to the surface. `dir` must be a unit vector.
@@ -126,11 +134,28 @@ impl Sdf for Sphere {
     fn distance(&self, p: V3) -> f32 {
         len(sub(p, self.center)) - self.radius
     }
+
+    fn gradient(&self, p: V3) -> V3 {
+        self.closest(p).1
+    }
+
+    fn closest(&self, p: V3) -> (f32, V3) {
+        ball_closest(sub(p, self.center), self.radius)
+    }
 }
 
 impl Sdf for Capsule {
     fn distance(&self, p: V3) -> f32 {
         len(sub(p, closest_on_segment(p, self.a, self.b).0)) - self.radius
+    }
+
+    fn gradient(&self, p: V3) -> V3 {
+        self.closest(p).1
+    }
+
+    fn closest(&self, p: V3) -> (f32, V3) {
+        let middle = closest_on_segment(p, self.a, self.b).0;
+        ball_closest(sub(p, middle), self.radius)
     }
 }
 
@@ -138,11 +163,24 @@ impl Sdf for HalfSpace {
     fn distance(&self, p: V3) -> f32 {
         self.signed_distance(p)
     }
+
+    fn gradient(&self, _: V3) -> V3 {
+        self.normal
+    }
 }
 
 impl Sdf for Obb {
     fn distance(&self, p: V3) -> f32 {
         box_distance(self.to_local(p), self.half_extents)
+    }
+
+    fn gradient(&self, p: V3) -> V3 {
+        self.closest(p).1
+    }
+
+    fn closest(&self, p: V3) -> (f32, V3) {
+        let (distance, normal) = box_closest(self.to_local(p), self.half_extents);
+        (distance, self.rotate(normal))
     }
 }
 
@@ -150,6 +188,19 @@ impl Sdf for Aabb {
     fn distance(&self, p: V3) -> f32 {
         box_distance(sub(p, self.center()), self.half_extents())
     }
+
+    fn gradient(&self, p: V3) -> V3 {
+        self.closest(p).1
+    }
+
+    fn closest(&self, p: V3) -> (f32, V3) {
+        box_closest(sub(p, self.center()), self.half_extents())
+    }
+}
+
+fn ball_closest(from_center: V3, radius: f32) -> (f32, V3) {
+    let far = len(from_center);
+    (far - radius, normalize_or(from_center, UP))
 }
 
 /// Signed distance from `p` to the box `|x_i| <= h_i`.
@@ -157,6 +208,24 @@ fn box_distance(p: V3, h: V3) -> f32 {
     let q: V3 = std::array::from_fn(|i| p[i].abs() - h[i]);
     let outside = len(q.map(|x| x.max(0.0)));
     outside + q[0].max(q[1]).max(q[2]).min(0.0)
+}
+
+/// The distance of [`box_distance`] and the direction in which it grows: away from the closest
+/// point, or inside of the box to the closest side.
+fn box_closest(p: V3, h: V3) -> (f32, V3) {
+    let q: V3 = std::array::from_fn(|i| p[i].abs() - h[i]);
+    let outside = q.map(|x| x.max(0.0));
+    let far = len(outside);
+    let (distance, way) = if far > 0.0 {
+        (far, scale(outside, 1.0 / far))
+    } else {
+        let side = (1..3).fold(0, |a, b| if q[b] > q[a] { b } else { a });
+        (q[side], std::array::from_fn(|i| f32::from(i == side)))
+    };
+    (
+        distance,
+        std::array::from_fn(|i| if p[i] < 0.0 { -way[i] } else { way[i] }),
+    )
 }
 
 /// Torus around the Y axis through `center`.
