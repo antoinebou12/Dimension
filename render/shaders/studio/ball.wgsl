@@ -65,7 +65,7 @@ fn fs_ball_geometry(b: Ball) -> GeometryAndDepth {
     if hit.off > 1.0 {
         discard;
     }
-    return GeometryAndDepth(pack_geometry(hit.world, hit.normal), depth_of(hit.world));
+    return GeometryAndDepth(pack_geometry(hit.world, hit.normal, view.up.w), depth_of(hit.world));
 }
 
 @fragment

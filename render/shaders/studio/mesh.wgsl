@@ -19,7 +19,8 @@ struct Corner {
     @location(11) uv_scale: vec4f,
     // Color, and the flags.
     @location(12) tint: vec4f,
-    @location(13) relief: f32,
+    // Depth of the relief, and the shading, plus 32 for a floor without an end.
+    @location(13) relief: vec2f,
 }
 
 struct Point {
@@ -32,7 +33,7 @@ struct Point {
     @location(5) @interpolate(flat) surface: vec4f,
     @location(6) @interpolate(flat) emissive: vec4f,
     @location(7) @interpolate(flat) tint: vec4f,
-    @location(8) @interpolate(flat) relief: f32,
+    @location(8) @interpolate(flat) relief: vec2f,
 }
 
 fn placed(c: Corner) -> vec3f {
@@ -47,6 +48,14 @@ fn turned_normal(c: Corner, n: vec3f) -> vec3f {
         dot(cross(c.row2.xyz, c.row0.xyz), n),
         dot(cross(c.row0.xyz, c.row1.xyz), n));
     return v / max(length(v), 1e-20);
+}
+
+fn shading_of(relief: vec2f) -> u32 {
+    return u32(relief.y + 0.5) & 31u;
+}
+
+fn is_endless(relief: vec2f) -> bool {
+    return relief.y > 31.5;
 }
 
 fn has_flag(tint: vec4f, flag: u32) -> bool {
@@ -87,6 +96,17 @@ fn vs_depth(c: Corner) -> @builtin(position) vec4f {
 }
 
 @vertex
+fn vs_shadow(
+    @location(0) position: vec3f,
+    @location(5) row0: vec4f,
+    @location(6) row1: vec4f,
+    @location(7) row2: vec4f,
+) -> @builtin(position) vec4f {
+    let p = vec4f(position, 1.0);
+    return view.view_projection * vec4f(dot(row0, p), dot(row1, p), dot(row2, p), 1.0);
+}
+
+@vertex
 fn vs_wire(c: Corner) -> @builtin(position) vec4f {
     return view.view_projection * vec4f(pulled(placed(c), 0.0012), 1.0);
 }
@@ -118,5 +138,6 @@ fn facing_normal(p: Point, front: bool) -> vec3f {
 
 @fragment
 fn fs_geometry(p: Point, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    return pack_geometry(p.world, facing_normal(p, front));
+    let border = select(border_for(shading_of(p.relief)), 0.0, is_endless(p.relief));
+    return pack_geometry(p.world, facing_normal(p, front), border);
 }

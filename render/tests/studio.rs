@@ -4,7 +4,8 @@
 
 use render::studio::{
     shader_modules, Eye, Frame, Instance, Light, LightKind, Material, MeshData, MeshId, MeshVertex,
-    OverlayVertex, Particle, Picture, Shading, StudioRenderer, ToneMap, ViewSettings,
+    OverlayVertex, Particle, Picture, Shading, StudioRenderer, ToneMap, ViewSettings, Volume,
+    VolumeKind,
 };
 use std::f32::consts::{PI, TAU};
 
@@ -95,6 +96,21 @@ const SUN: Light = Light {
     casts_shadow: true,
 };
 
+const CLOUD: Volume = Volume {
+    kind: VolumeKind::Cloud,
+    center: [0.0, 1.0, -2.0],
+    axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    half: [2.0, 1.0, 1.0],
+    color: [1.0; 3],
+    density: 4.0,
+    scale: 1.0,
+    cover: 0.8,
+    softness: 0.4,
+    forward: 0.5,
+    drift: [0.0; 3],
+    steps: 24,
+};
+
 fn from_front(orthographic: bool) -> Eye {
     Eye {
         position: [0.0, 0.0, 6.0],
@@ -125,6 +141,8 @@ fn empty(eye: Eye, settings: ViewSettings) -> Frame<'static> {
         instances: &[],
         lights: &[],
         particles: &[],
+        fluid: &[],
+        volumes: &[],
         lines: &[],
         lines_on_top: &[],
         triangles_on_top: &[],
@@ -323,6 +341,118 @@ fn glass_bends_what_is_behind_it() {
     }
 }
 
+#[test]
+fn an_object_can_have_its_own_shading() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ball = renderer.add_mesh(&ball());
+    let own = Material {
+        shading: Some(Shading::Normals),
+        ..Material::default()
+    };
+    let instances = [
+        at(ball, [-1.0, 0.0, 0.0], own),
+        at(ball, [1.0, 0.0, 0.0], Material::default()),
+    ];
+    let mut draw = |shading| {
+        let settings = ViewSettings { shading, ..bare() };
+        let frame = Frame {
+            instances: &instances,
+            lights: &[SUN],
+            ..empty(from_front(true), settings)
+        };
+        let calls = renderer.draw(&frame).unwrap().draw_calls;
+        (picture(&mut renderer, &frame), calls)
+    };
+    let ((lit, calls), (clay, _)) = (draw(Shading::Pbr), draw(Shading::Clay));
+    let (left, right) = ([50, 90], [150, 90]);
+    let at = |picture: &Picture, [x, y]: [u32; 2]| light(picture, x, y);
+    assert_eq!(at(&lit, left), at(&clay, left));
+    assert_ne!(at(&lit, right), at(&clay, right));
+    // Both objects share a draw call, in the picture as well as in the shadows.
+    assert!(calls <= 5, "{calls} draw calls");
+}
+
+#[test]
+fn shadows_follow_what_moves_and_stay_when_nothing_does() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ball = renderer.add_mesh(&ball());
+    let floor = renderer.add_mesh(&floor());
+    let settings = ViewSettings {
+        environment: 0.0,
+        ..bare()
+    };
+    let eye = Eye {
+        position: [0.0, 1.5, 6.0],
+        ..from_front(true)
+    };
+    let mut draw = |x: f32| {
+        let gray = Material::default();
+        let instances = [at(floor, [0.0; 3], gray), at(ball, [x, 3.0, 0.0], gray)];
+        let frame = Frame {
+            instances: &instances,
+            lights: &[SUN],
+            ..empty(eye, settings)
+        };
+        let report = renderer.draw(&frame).unwrap();
+        let seen = picture(&mut renderer, &frame);
+        ([25, 175].map(|x| light(&seen, x, 100)), report.triangles)
+    };
+    let ([left, right], _) = draw(-1.5);
+    assert!(left < 0.02 && right > 0.05, "{left} {right}");
+    let ([left, right], moved) = draw(1.5);
+    assert!(right < 0.02 && left > 0.05, "{left} {right}");
+    let (same, still) = draw(1.5);
+    assert_eq!(same, [left, right]);
+    assert!(
+        still < moved,
+        "the shadows are not drawn again: {still} of {moved}"
+    );
+}
+
+#[test]
+fn particles_of_a_liquid_are_one_smooth_surface() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    // A wall of balls in front of the eye, with gaps between them that a surface closes.
+    let mut particles = Vec::new();
+    for x in -12..=12 {
+        for y in -12..=12 {
+            particles.push(Particle {
+                center: [0.2 * x as f32, 0.2 * y as f32, 0.0],
+                radius: 0.13,
+                color: [0.1, 0.5, 0.8, 0.0],
+            });
+        }
+    }
+    let rough = |picture: &Picture| {
+        let row: Vec<f32> = (70..130).map(|x| light(picture, x, 93)).collect();
+        row.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f32>()
+    };
+    let lights = [Light {
+        direction: [0.5, -0.5, -0.7],
+        ..SUN
+    }];
+    let mut draw = |particles: &[Particle], fluid: &[Particle]| {
+        let frame = Frame {
+            particles,
+            fluid,
+            lights: &lights,
+            ..empty(from_front(false), bare())
+        };
+        picture(&mut renderer, &frame)
+    };
+    let (balls, surface) = (draw(&particles, &[]), draw(&[], &particles));
+    let nothing = draw(&[], &[]);
+    assert_ne!(light(&surface, 100, 100), light(&nothing, 100, 100));
+    let (before, after) = (rough(&balls), rough(&surface));
+    assert!(after < 0.25 * before, "{after} instead of {before}");
+}
+
 /// wgpu panics on a wrong use of the graphics card, so drawing is the test.
 #[test]
 fn all_settings_draw() {
@@ -383,6 +513,12 @@ fn all_settings_draw() {
         Shading::Uv,
         Shading::Id,
         Shading::Environment,
+        Shading::Gooch,
+        Shading::Hatching,
+        Shading::Ink,
+        Shading::Halftone,
+        Shading::XRay,
+        Shading::Blueprint,
     ];
     let tone_maps = [
         ToneMap::Linear,
@@ -399,12 +535,16 @@ fn all_settings_draw() {
             samples: if i % 2 == 0 { 4 } else { 1 },
             fxaa: i % 3 == 0,
             wireframe: i % 4 == 0,
+            pixel_art: if i % 7 == 6 { 4.0 } else { 0.0 },
+            fluid_detail: 1 + i as u32 % 2,
             ..ViewSettings::default()
         };
         let frame = Frame {
             instances: &instances,
             lights: &lights,
             particles: &particles,
+            fluid: &particles,
+            volumes: &[CLOUD],
             lines: &ends[..2],
             lines_on_top: &ends[..2],
             triangles_on_top: &ends,

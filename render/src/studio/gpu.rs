@@ -253,8 +253,9 @@ fn adapter_name(info: &wgpu::AdapterInfo) -> String {
 
 /// Format of all light before the tone map.
 pub(super) const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// Format of pictures for the screen. The shaders write sRGB values into it.
-/// Format of the finished picture.
+/// Light in four bytes, only for reading.
+pub(super) const SHARED_EXPONENT: wgpu::TextureFormat = wgpu::TextureFormat::Rgb9e5Ufloat;
+/// Format of the finished picture. The shaders write sRGB values into it.
 pub const PICTURE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub(super) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
@@ -280,6 +281,14 @@ impl Shape {
             samples: 1,
             format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        }
+    }
+
+    /// A picture that is uploaded and then only read.
+    pub fn picture(width: usize, height: usize, format: wgpu::TextureFormat) -> Self {
+        Self {
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            ..Self::target(width as u32, height as u32, format)
         }
     }
 
@@ -338,6 +347,8 @@ pub(super) struct Stream {
     label: &'static str,
     usage: wgpu::BufferUsages,
     buffer: Option<Buffer>,
+    /// What the card has.
+    sent: Vec<u8>,
 }
 
 impl Stream {
@@ -346,21 +357,44 @@ impl Stream {
             label,
             usage,
             buffer: None,
+            sent: Vec::new(),
         }
     }
 
-    pub fn write<T: Pod>(&mut self, gpu: &Gpu, data: &[T]) {
-        if data.is_empty() {
-            return;
-        }
+    /// Sends the blocks that differ from what the card has, and says whether anything changed.
+    pub fn write<T: Pod>(&mut self, gpu: &Gpu, data: &[T]) -> bool {
+        const BLOCK: usize = 1 << 14;
         let bytes: &[u8] = cast_slice(data);
+        let mut changed = self.sent.len() != bytes.len();
+        if bytes.is_empty() {
+            self.sent.clear();
+            return changed;
+        }
         let needed = bytes.len() as u64;
         let buffer = match self.buffer.take() {
             Some(buffer) if buffer.raw.size() >= needed => buffer,
-            _ => gpu.buffer(self.label, self.usage, needed + needed / 2),
+            _ => {
+                self.sent.clear();
+                gpu.buffer(self.label, self.usage, needed + needed / 2)
+            }
         };
-        gpu.queue.write_buffer(&buffer.raw, 0, bytes);
+        let mut first = None;
+        for start in (0..bytes.len()).step_by(BLOCK).chain([bytes.len()]) {
+            let end = bytes.len().min(start + BLOCK);
+            if start < end && self.sent.get(start..end) != Some(&bytes[start..end]) {
+                first.get_or_insert(start);
+            } else if let Some(first) = first.take() {
+                changed = true;
+                let part = &bytes[first..start];
+                gpu.queue.write_buffer(&buffer.raw, first as u64, part);
+            }
+        }
+        if changed {
+            self.sent.clear();
+            self.sent.extend_from_slice(bytes);
+        }
         self.buffer = Some(buffer);
+        changed
     }
 
     /// The part from `start` bytes on. Only after [`Self::write`] with data.

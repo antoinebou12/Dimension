@@ -36,11 +36,22 @@ impl ViewData {
             to_view: lens.view,
             eye: with(lens.position, f32::from(u8::from(lens.orthographic))),
             forward: with(lens.forward, lens.focus),
-            right: with(lens.right, 0.0),
+            right: with(lens.right, 1.0),
             up: with(lens.up, 0.0),
             size: [width, height, 1.0 / width, 1.0 / height],
             lens: [lens.half[0], lens.half[1], lens.near, lens.far],
         }
+    }
+
+    /// For the eye: the shading of things without one of their own, and the pixels per CSS pixel.
+    pub fn of_eye(lens: &Lens, shading: Shading, pixel_ratio: f32) -> Self {
+        let mut data = Self::new(lens);
+        data.right[3] = pixel_ratio;
+        data.up[3] = match shading {
+            Shading::Blueprint => 2.0,
+            _ => f32::from(u8::from(has_border(shading))),
+        };
+        data
     }
 }
 
@@ -87,23 +98,42 @@ pub(super) struct SceneData {
     shadow: [f32; 4],
     shadow_texels: [f32; 4],
     key: [f32; 4],
+    disk: [f32; 4],
+    disk_light: [f32; 4],
+    fade: [f32; 4],
     shadow_tiles: [[f32; 4]; TILES],
     shadow_sources: [[f32; 4]; TILES],
     shadow_matrices: [Mat4; TILES],
     harmonics: [[f32; 4]; 9],
+    land: [[f32; 4]; 4],
     lights: [LightData; MAX_LIGHTS],
 }
-pod!(SceneData: environment, style, shadow, shadow_texels, key, shadow_tiles, shadow_sources, shadow_matrices, harmonics, lights);
+pod!(SceneData: environment, style, shadow, shadow_texels, key, disk, disk_light, fade, shadow_tiles, shadow_sources, shadow_matrices, harmonics, land, lights);
+
+/// The brightest that a disk in the sky is drawn. More would only make its glow larger.
+const BRIGHTEST: f32 = 160.0;
 
 impl SceneData {
+    /// `fades` is the distance from which on an endless floor turns into the background.
     pub fn new(
         settings: &ViewSettings,
         lights: &[Light],
         shadows: &ShadowPlan,
         environment: &Environment,
         occlusion: bool,
+        fades: [f32; 2],
     ) -> Self {
         let (sine, cosine) = settings.environment_turn.sin_cos();
+        let stars = settings.stars.max(0.0);
+        let (disk, disk_light) = match settings.sky_disk.filter(|disk| disk.radius > 0.0) {
+            Some(disk) => {
+                let area = std::f32::consts::PI * disk.radius * disk.radius;
+                let most = disk.irradiance.iter().fold(1e-9_f32, |a, b| a.max(*b)) / area;
+                let light = scale(disk.irradiance, most.min(BRIGHTEST) / (most * area));
+                (with(disk.direction, disk.radius), with(light, stars))
+            }
+            None => ([0.0; 4], [0.0, 0.0, 0.0, stars]),
+        };
         let mut data = Self {
             environment: [
                 settings.environment.max(0.0),
@@ -131,8 +161,20 @@ impl SceneData {
                 Some(key) => with(scale(key.light, settings.environment.max(0.0)), 1.0),
                 None => [0.0; 4],
             },
+            disk,
+            disk_light,
+            fade: [
+                fades[0],
+                fades[1].max(fades[0] + 1e-3),
+                f32::from(u8::from(shows_sky(settings))),
+                0.0,
+            ],
             shadow_matrices: [IDENTITY; TILES],
             harmonics: environment.harmonics,
+            land: match &environment.scenery {
+                Some(scenery) => scenery.land,
+                None => [[0.0; 4], [0.0; 4], [0.0; 4], [0.0, 1.0, 0.0, 0.0]],
+            },
             ..Self::default()
         };
         for (i, tile) in shadows.tiles.iter().enumerate() {
@@ -168,6 +210,36 @@ pub(super) fn shows_data(shading: Shading) -> bool {
     )
 }
 
+/// Shadings that mark where the distance or the direction of the surface jumps.
+pub(super) fn has_border(shading: Shading) -> bool {
+    matches!(
+        shading,
+        Shading::Toon
+            | Shading::Gooch
+            | Shading::Hatching
+            | Shading::Ink
+            | Shading::Halftone
+            | Shading::Blueprint
+    )
+}
+
+/// sRGB colors of the paper behind a drawing, at the top and at the bottom.
+fn paper(shading: Shading) -> Option<[Vec3; 2]> {
+    let warm = [0.965, 0.955, 0.93];
+    match shading {
+        Shading::Gooch => Some([[0.90, 0.91, 0.93], [0.74, 0.76, 0.80]]),
+        Shading::Hatching | Shading::Ink | Shading::Halftone => Some([warm, warm]),
+        Shading::XRay => Some([[0.02, 0.05, 0.09], [0.01, 0.02, 0.05]]),
+        Shading::Blueprint => Some([[0.13, 0.29, 0.52], [0.11, 0.26, 0.48]]),
+        _ => None,
+    }
+}
+
+/// Pictures of data and drawings have a plain background.
+pub(super) fn shows_sky(settings: &ViewSettings) -> bool {
+    settings.background && !shows_data(settings.shading) && paper(settings.shading).is_none()
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(super) struct FinishData {
@@ -178,8 +250,8 @@ pub(super) struct FinishData {
 pod!(FinishData: curve, top, bottom);
 
 impl FinishData {
-    pub fn new(settings: &ViewSettings) -> Self {
-        let data = shows_data(settings.shading);
+    /// `borders` says whether something in the picture has them, and `glow` whether lights glow.
+    pub fn new(settings: &ViewSettings, borders: bool, glow: bool, pixel_ratio: f32) -> Self {
         let curve = match settings.tone_map {
             ToneMap::Linear => 0.0,
             ToneMap::Reinhard => 1.0,
@@ -187,20 +259,26 @@ impl FinishData {
             ToneMap::Agx => 3.0,
             ToneMap::Neutral => 4.0,
         };
-        let borders = settings.shading == Shading::Toon;
+        let paper = paper(settings.shading);
+        let backdrop = paper.unwrap_or(settings.backdrop);
+        let block = if settings.pixel_art > 0.0 {
+            (settings.pixel_art * pixel_ratio).round().clamp(2.0, 64.0)
+        } else {
+            0.0
+        };
         Self {
             curve: [
                 curve,
                 settings.exposure.clamp(-30.0, 30.0).exp2(),
-                if data {
-                    0.0
-                } else {
+                if glow {
                     settings.bloom.clamp(0.0, 1.0)
+                } else {
+                    0.0
                 },
-                f32::from(u8::from(data)),
+                block,
             ],
-            top: with(settings.backdrop[0], f32::from(u8::from(borders))),
-            bottom: with(settings.backdrop[1], 0.0),
+            top: with(backdrop[0], f32::from(u8::from(borders))),
+            bottom: with(backdrop[1], f32::from(u8::from(paper.is_some()))),
         }
     }
 }

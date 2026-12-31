@@ -4,11 +4,12 @@
 
 use std::f32::consts::PI;
 
-use crate::backend::bytes::cast_slice;
+use crate::backend::bytes::{cast_slice, Pod};
 use crate::pod;
+use algorithms::rendering::sky::{Backdrop, Ground};
 use wgpu::{BindingResource, TextureUsages};
 
-use super::gpu::{Gpu, Shape, Texture, HDR};
+use super::gpu::{Gpu, Shape, Texture, HDR, SHARED_EXPONENT};
 use super::math::{add, dot, scale, unit_or, Vec3};
 use super::passes::{color, screen_pass};
 use super::pipelines::screen_pipeline;
@@ -42,6 +43,74 @@ pub(super) struct Environment {
     pub harmonics: [[f32; 4]; 9],
     pub key: Option<KeyLight>,
     pub last_level: f32,
+    pub scenery: Option<Scenery>,
+}
+
+/// The sky as the eye sees it, with more detail than its light needs.
+pub(super) struct Scenery {
+    pub air: Texture,
+    pub ridges: Option<Texture>,
+    /// What the shader has to know about the land.
+    pub land: [[f32; 4]; 4],
+}
+
+impl Scenery {
+    pub fn new(gpu: &Gpu, backdrop: &Backdrop) -> Self {
+        let air = picture(
+            gpu,
+            "backdrop",
+            SHARED_EXPONENT,
+            &backdrop.texels,
+            backdrop.width,
+        );
+        let mut land = [[0.0; 4]; 4];
+        if let Some(ground) = &backdrop.ground {
+            let tops = ground.ridges.chunks_exact(ground.columns).step_by(2);
+            let tops = tops.take(ground.hills).flatten();
+            let highest = tops.fold(0.0_f32, |high, texel| high.max(texel[3]));
+            let with = |[r, g, b]: [f32; 3], last| [r, g, b, last];
+            land = [
+                with(ground.plain, ground.hills as f32),
+                with(ground.edge, ground.end),
+                with(ground.lost, highest),
+                [ground.eye, 0.0, 0.0, 0.0],
+            ];
+        }
+        land[3][1] = 2.0 * backdrop.height as f32 / backdrop.width as f32;
+        let ridges = |ground: &Ground| {
+            let half = |texel: &[f32; 4]| texel.map(signed_half_float);
+            let texels: Vec<[u16; 4]> = ground.ridges.iter().map(half).collect();
+            picture(gpu, "ridges", HDR, &texels, ground.columns)
+        };
+        Self {
+            air,
+            ridges: backdrop.ground.as_ref().map(ridges),
+            land,
+        }
+    }
+}
+
+/// Uploads rows of texels. A graphics card that cannot have that many in a row gets fewer.
+fn picture<T: Pod>(
+    gpu: &Gpu,
+    label: &str,
+    format: wgpu::TextureFormat,
+    texels: &[T],
+    width: usize,
+) -> Texture {
+    let skip = width.div_ceil(gpu.max_side as usize).next_power_of_two();
+    let fewer: Vec<T>;
+    let (texels, width) = if skip == 1 {
+        (texels, width)
+    } else {
+        let row = |row: &[T]| -> Vec<T> { row.iter().step_by(skip).copied().collect() };
+        fewer = texels.chunks_exact(width).flat_map(row).collect();
+        (fewer.as_slice(), width.div_ceil(skip))
+    };
+    let height = texels.len() / width;
+    let texture = gpu.texture(label, &Shape::picture(width, height, format));
+    gpu.upload(&texture, cast_slice(texels), width as u32, height as u32);
+    texture
 }
 
 /// The lamp in a sky that gives the floor most of its light, such as a softbox.
@@ -102,27 +171,17 @@ impl Baker {
             "{} numbers do not fit a sky of {width} x {height}",
             rgb.len()
         );
+        let sky = panorama(gpu, width, height, rgb);
+        // Large pictures take long to add up, and the smooth light has no use for their details.
         let mut size = [width, height];
         let mut smaller: Option<Vec<f32>> = None;
-        while size[0].max(size[1]) > gpu.max_side {
+        while size[0] > 1024 {
             smaller = Some(halved(smaller.as_deref().unwrap_or(rgb), &mut size));
         }
         let rgb = smaller.as_deref().unwrap_or(rgb);
         let [width, height] = size;
 
-        let sky = gpu.texture(
-            "sky",
-            &Shape::target(width, height, HDR).with_usage(TextureUsages::COPY_DST),
-        );
-        let texels: Vec<[u16; 4]> = rgb
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|c| [half_float(c[0]), half_float(c[1]), half_float(c[2]), 0x3C00])
-            .collect();
-        gpu.upload(&sky, cast_slice(&texels), width, height);
-
-        let side = (width / 4).next_power_of_two().clamp(32, 512);
+        let side = (width / 4).next_power_of_two().clamp(32, 256);
         let levels = side.ilog2() + 1;
         let last = levels - 1 - SMALLEST_FACE.ilog2();
         let source = cube(gpu, "sky cube", side, levels);
@@ -163,6 +222,7 @@ impl Baker {
             harmonics: harmonics(width as usize, height as usize, rgb),
             key: KeyLight::find(width as usize, height as usize, rgb),
             last_level: last as f32,
+            scenery: None,
         }
     }
 
@@ -198,6 +258,34 @@ impl Baker {
             screen_pass(encoder, &target.level(level, layer), pipeline, &group);
         }
     }
+}
+
+/// Uploads the picture of a sky. One that is too large for the graphics card is halved.
+pub(super) fn panorama(gpu: &Gpu, width: u32, height: u32, rgb: &[f32]) -> Texture {
+    assert!(
+        rgb.len() == width as usize * height as usize * 3,
+        "{} numbers do not fit a sky of {width} x {height}",
+        rgb.len()
+    );
+    let mut size = [width, height];
+    let mut smaller: Option<Vec<f32>> = None;
+    while size[0].max(size[1]) > gpu.max_side {
+        smaller = Some(halved(smaller.as_deref().unwrap_or(rgb), &mut size));
+    }
+    let rgb = smaller.as_deref().unwrap_or(rgb);
+    let [width, height] = size;
+    let sky = gpu.texture(
+        "sky",
+        &Shape::target(width, height, HDR).with_usage(TextureUsages::COPY_DST),
+    );
+    let texels: Vec<[u16; 4]> = rgb
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|c| [half_float(c[0]), half_float(c[1]), half_float(c[2]), 0x3C00])
+        .collect();
+    gpu.upload(&sky, cast_slice(&texels), width, height);
+    sky
 }
 
 fn cube(gpu: &Gpu, label: &str, side: u32, levels: u32) -> Texture {
@@ -353,6 +441,10 @@ fn half_float(v: f32) -> u16 {
     }
     let rounded = (v.to_bits() + 0x1000) >> 13;
     (rounded - (112 << 10)).min(0x7BFF) as u16
+}
+
+fn signed_half_float(v: f32) -> u16 {
+    half_float(v.abs()) | if v < 0.0 { 0x8000 } else { 0 }
 }
 
 fn halved(rgb: &[f32], size: &mut [u32; 2]) -> Vec<f32> {
