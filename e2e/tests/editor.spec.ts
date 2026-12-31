@@ -573,6 +573,45 @@ test('looks through the camera, shows its picture, and flies', async ({ page }) 
   await expect(page.getByTestId('hint')).not.toContainText('Flying');
 });
 
+test('the right button opens its menu at the release, whenever the system asks for it', async ({ page }) => {
+  await openStack(page);
+  const { body, x, y } = await oneBody(page);
+  // Linux and macOS send `contextmenu` at the press, Windows after the release. Here the test sends it.
+  await page.evaluate(() => addEventListener('contextmenu', (e) => { if (e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
+  const ask = () => page.getByTestId('canvas').first().evaluate((c, [clientX, clientY]) => { c.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY, button: 2 })); }, [x, y]);
+  const menu = page.getByTestId('context-menu');
+  const press = async (early: boolean, during = async () => {}) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: 'right' });
+    if (early) await ask();
+    await expect(menu).toHaveCount(0);
+    await during();
+    await page.mouse.up({ button: 'right' });
+    if (!early) await ask();
+  };
+  for (const early of [true, false]) {
+    await run(page, { type: 'select', ids: [] });
+    await press(early);
+    await expect(menu.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  }
+  const where = () => page.evaluate((i) => (window as any).DimensionStudio.studio.project(i)[0] as number, body.id);
+  for (const early of [true, false]) {
+    const before = await where();
+    await press(early, async () => {
+      await page.keyboard.down('d');
+      await expect.poll(where).toBeLessThan(before - 20);
+      await page.keyboard.up('d');
+    });
+    await page.waitForTimeout(200);
+    await expect(menu).toHaveCount(0);
+  }
+  // The menu key asks without any button.
+  await ask();
+  await expect(menu).toBeVisible();
+});
+
 test('groups, hides and deletes many objects at once, and the tree stays small', async ({ page }) => {
   await open(page, 'start=3d&tutorial=0');
   const before = await nodes(page);
@@ -642,6 +681,21 @@ test('shows the time of each part of a frame, and the UV map next to the materia
   await expect.poll(picture).not.toBe(before);
   await page.getByTestId('uv-fit').click();
   await expect.poll(picture).toBe(before);
+  // The texture has the color that it has on the object.
+  const redness = () => map.evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.reduce((sum, v, i) => sum + [v, 0, -v, 0][i % 4], 0) / (c.width * c.height));
+  await page.evaluate(() => { const { run, catalog } = (window as any).DimensionStudio; run({ type: 'texture', recipe: catalog().textures.find((t: any) => t.id === 'concrete').recipe }); });
+  await expect.poll(picture).not.toBe(before);
+  expect(await redness()).toBeLessThan(20);
+  await run(page, { type: 'set', id: (await state(page)).selection[0], path: 'material.color', value: '#e04020' });
+  await expect.poll(redness).toBeGreaterThan(40);
+});
+
+test('the card for new people makes room when an object is selected', async ({ page }) => {
+  await open(page, 'start=3d');
+  await expect(page.getByTestId('invite')).toBeVisible();
+  await run(page, { type: 'add', kind: 'box' });
+  await expect.poll(async () => (await state(page)).selection.length).toBe(1);
+  await expect(page.getByTestId('invite')).toHaveCount(0);
 });
 
 test('several rows are dragged into a group and out again', async ({ page }) => {
