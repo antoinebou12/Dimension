@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Rigid bodies on the GPU</title>
+  <meta name="description" content="Tens of thousands of balls and boxes on the graphics card: a grid that everybody builds together, and colors that keep workers apart.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Rigid bodies on the GPU</h1>
+  <p class="subtitle">How do thousands of workers push one pile? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Many</div>
+    <h2><span class="badge">1</span> A pile on the graphics card</h2>
+    <p>A processor has a few fast workers. A graphics card has thousands of slow ones. If all of them can work at the same time, the card wins by far. Here, it does the whole job: it finds out who touches whom, pushes things apart, and draws them. The rest of the page never sees the bodies, only a few numbers.</p>
+    <p>Throw a ball at the pyramid, or take 40,000 bodies. Drag the picture to look around.</p>
+    <div class="demo" data-demo="gpu-rigid"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Who is near?</div>
+    <h2><span class="badge">2</span> A grid that everybody builds together</h2>
+    <p>With 10,000 bodies there are 50 million pairs, and nearly all of them are far apart. So the bodies go into the cells of a grid, and everybody only looks at the cells around. But how do you put things into boxes when thousands of workers do it at once, and nobody knows how many things a box will get?</p>
+    <p>The answer is a <dfn>counting sort</dfn>. First count, then sum up, then hand out. The step in the middle looks like a job for one worker, because each sum needs the one before it. With doubled jumps, it only takes a few rounds.</p>
+    <div class="demo" data-demo="gpu-grid"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Who pushes?</div>
+    <h2><span class="badge">3</span> Colors keep workers apart</h2>
+    <p>Every contact has a worker that pushes its two bodies apart. But a box in a pile has many contacts. If all of its workers push at the same time, each one with all that is missing, the box flies away. There are two ways out:</p>
+    <ul>
+      <li>Every worker only gives a <dfn>share</dfn>. A box with six contacts gets a sixth from each. This is safe, but the pushes take many rounds to get through a pile.</li>
+      <li>The contacts get <dfn>colors</dfn>. Two contacts of the same color never have a body in common, so all workers of a color can push at once, with full power. Then comes the next color, and it already sees what the last one did.</li>
+    </ul>
+    <p>The pile above uses the colors.</p>
+    <div class="demo" data-demo="gpu-colors"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One step on the card</h2>
+    <p>Sixty times per second, the card runs these programs one after the other. Each one runs for all bodies, all pairs or all contacts at the same time.</p>
+    <ol>
+      <li><strong>Grid.</strong> Count, sum up, hand out. The space has no end, so far cells share the same place in the list. The few large things, like the floor, are not in the grid. Everybody looks at them.</li>
+      <li><strong>Pairs.</strong> Each body looks around and writes down who is close. A counter that nobody can interrupt gives each pair its place in the list.</li>
+      <li><strong>Contacts.</strong> Two balls touch in one point. A box on a box needs up to four, or it would tip over. The card also looks up the push of the step before.</li>
+      <li><strong>Colors.</strong> Most contacts keep their color. The new ones play a short game: each contact makes an offer to its two bodies, and whoever has the best offer at both takes the first color that is free. After a few rounds, all have one.</li>
+      <li><strong>Push.</strong> The step is cut into six small ones. In each of them, the bodies fall a bit, the contacts repeat their last push, and then they correct it, color by color.</li>
+    </ol>
+    <p>To repeat the last push is called <dfn>warm starting</dfn>. In a pile at rest, the pushes of now are nearly those of a moment ago. Without them, every step would have to find out again how heavy the pile is.</p>
+    <p>A contact works like a stiff spring with a damper. With its overlap <var>d</var> and the closing speed <var>v</var>, the workers look for a push <var>p</var> such that</p>
+    <div class="formulas">
+      <div class="formula"><var>v</var> + <var>b</var> · <var>d</var> + <var>s</var> · <var>p</var> = 0, &nbsp; <var>p</var> ≥ 0</div>
+    </div>
+    <p>The numbers <var>b</var> and <var>s</var> say how fast the overlap may go away and how soft the contact is. They come from the spring and the length of a small step. After the bodies have moved, a last round without the spring takes out the speed that it added. Otherwise, a pile would never stop to shake. The friction may be as large as 0.6 times the push.</p>
+
+    <h3>Why this solver</h3>
+    <p>The shares are easier to build, because they need no colors. But look at the curves above: for a tall pile, they need many more rounds. The colors cost a bit of extra work for the new contacts, and they need one start of the card for each color. For ten thousand bodies that is a small price. Box2D uses the same idea on the processor, see <a href="../solvers/">Rigid solvers</a>, and there it is what makes the wide instructions of a processor useful.</p>
+
+    <h3>When you need it</h3>
+    <p>Take the card for rubble, grain, balls in a drum, or for a thousand robots that learn at the same time. For a game with 200 boxes, the processor is usually faster, because each start of the card costs time, no matter how little there is to do. And if the game has to know at once where a box is, it must wait for the card to send it back.</p>
+
+    <h3>What is left out</h3>
+    <ul>
+      <li>There are only balls and boxes, and no joints. Nothing bounces.</li>
+      <li>Bodies do not sleep. A pile at rest costs as much as one that moves.</li>
+      <li>Fast bodies are slowed down to 20 meters per second. A very fast one could still get through a thin plate, see <a href="../ccd/">Fast collisions</a>.</li>
+      <li>A tower of 15 boxes, one on the other, stands. With 20, it slowly leans over and falls.</li>
+      <li>Two runs are never quite the same. The workers do not always finish in the same order, so the lists have another order, too.</li>
+      <li>There are 32 colors. Contacts that find none wait for the next step. This can happen where a large ball digs through many small things.</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p>The solver is <code>physics::gpu::GpuRigid</code>. It is plain Rust and says what goes into the memory of the card and which shader runs when. The shaders are next to it: <code>GRID</code>, <code>RIGID_PAIRS</code>, <code>RIGID_CONTACTS</code>, <code>RIGID_COLORS</code> and <code>RIGID_SOLVE</code>. The page only runs that list in <code>js/gpu/runner.js</code>, and draws.</p>
+    <ul class="sources">
+      <li>E. Catto, <a href="https://box2d.org/posts/2024/02/solver2d/">Solver2D</a>, 2024, about the small steps with soft contacts</li>
+      <li>E. Catto, <a href="https://box2d.org/posts/2024/08/simd-matters/">SIMD Matters</a>, 2024, about colors for contacts</li>
+      <li>R. Tonge and others, <a href="https://doi.org/10.1145/2185520.2185601">Mass splitting for jitter-free parallel rigid body simulation</a>, 2012, about the shares</li>
+      <li>M. Macklin and others, <a href="https://doi.org/10.1145/3309486.3340247">Small steps in physics simulation</a>, 2019</li>
+      <li>G. E. Blelloch, <a href="https://www.cs.cmu.edu/~guyb/papers/Ble93.pdf">Prefix Sums and Their Applications</a>, 1990, about sums with many workers</li>
+      <li>Dimforge, <a href="https://github.com/dimforge/nexus">Nexus</a>, a physics engine in Rust for the graphics card, which gave the idea for this page</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

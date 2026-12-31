@@ -1,7 +1,7 @@
 //! Bodies on a height field.
 
 use collision::HeightField;
-use physics::{CollisionShape, PhysicsWorld, RigidBody};
+use physics::{Character, CollisionShape, Controls, PhysicsWorld, RigidBody, Vehicle};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -137,4 +137,69 @@ fn a_box_slides_over_flat_cells_as_over_a_floor() {
         (cells[1] - 0.2).abs() < 0.01 && cells[2].abs() < 0.01,
         "{cells:?}"
     );
+}
+
+#[test]
+fn a_barrel_rolls_over_flat_cells_as_over_a_floor() {
+    let roll = |terrain: bool| {
+        let mut w = PhysicsWorld::new();
+        if terrain {
+            let flat = HeightField::from_fn([61, 13], [0.17, 0.23], |_, _| 0.0).unwrap();
+            w.add_terrain([0.0; 3], flat);
+        } else {
+            w.add_ground(0.0);
+        }
+        let shape = CollisionShape::Cylinder {
+            half_height: 0.4,
+            bottom: 0.25,
+            top: 0.25,
+        };
+        let mut barrel = RigidBody::new([-4.0, 0.25, 0.0], 30.0, shape);
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        barrel.q = [half, half, 0.0, 0.0];
+        barrel.v = [2.0, 0.0, 0.0];
+        barrel.omega = [0.0, 0.0, -8.0];
+        let barrel = w.add_body(barrel);
+        (0..180).for_each(|_| w.step(DT));
+        w.state.rigid_bodies[barrel].x
+    };
+    let (ground, cells) = (roll(false), roll(true));
+    for k in 0..3 {
+        assert!(
+            (ground[k] - cells[k]).abs() < 0.02,
+            "{ground:?} and {cells:?}"
+        );
+    }
+}
+
+#[test]
+fn walkers_and_cars_follow_the_hills() {
+    let hills = |x: f32, z: f32| 0.6 * (0.5 * x).sin() * (0.4 * z).cos();
+    let field = HeightField::from_fn([81, 321], [0.25, 0.25], hills).unwrap();
+    let mut w = PhysicsWorld::new();
+    w.add_terrain([0.0; 3], field.clone());
+    let high = |x: f32, z: f32| field.height([x, z]).unwrap();
+
+    let mut walker = Character::new([-6.0, high(-6.0, 3.0) + 1.0, 3.0], 0.3, 0.5);
+    let mut car = Vehicle::car(&mut w, [6.0, high(6.0, -14.0) + 1.0, -14.0]);
+    let gas = Controls {
+        throttle: 0.4,
+        ..Controls::default()
+    };
+    let mut in_the_air = 0;
+    for step in 0..360 {
+        walker.walk(&mut w, [1.5, 0.0, 0.0], None, DT);
+        car.drive(&mut w, gas, DT);
+        w.step(DT);
+        let [x, y, z] = walker.position;
+        let feet = y - 0.8 - high(x, z);
+        assert!(feet > -0.02 && feet < 0.25, "step {step}: feet at {feet}");
+        in_the_air += usize::from(step > 30 && walker.ground.is_none());
+        let [x, y, z] = w.state.rigid_bodies[car.body].x;
+        let body = y - high(x, z);
+        assert!(body > 0.2 && body < 1.6, "step {step}: car at {body}");
+    }
+    assert!(walker.position[0] > 1.0, "{:?}", walker.position);
+    assert!(in_the_air < 10, "{in_the_air} steps without ground");
+    assert!(w.state.rigid_bodies[car.body].x[2] > 0.0);
 }

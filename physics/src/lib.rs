@@ -25,26 +25,37 @@
 
 pub mod body;
 pub mod body_constraint;
+pub mod buoyancy;
+pub mod character;
 pub mod constraint;
 pub mod contact;
+pub mod events;
 pub mod flat;
 pub mod fluid;
+pub mod gpu;
+pub mod hair;
 pub mod hooks;
 pub mod inspect;
 pub mod integration;
 pub mod islands;
+pub mod joint;
 mod joint_system;
 mod math_util;
 pub mod nedo;
 pub mod neohookean;
 pub mod particle;
 mod particle_solver;
+pub mod path;
 pub mod pipeline;
 mod position_solver;
+pub mod query;
+pub mod ragdoll;
 mod rescue;
 pub mod rigid;
 mod rigid_solver;
 mod schur_cg;
+pub mod shapes;
+mod skin;
 mod sleep;
 pub mod snapshot;
 pub mod soft_contact;
@@ -56,6 +67,7 @@ pub mod spatial;
 pub mod state;
 pub mod tet;
 pub mod vbd;
+pub mod vehicle;
 pub mod world;
 
 #[cfg(feature = "serde")]
@@ -69,19 +81,28 @@ pub use body_constraint::{
     PositionalConstraint, RevoluteConstraint, RigidContactConstraint, RigidMotorConstraint,
     RigidSpringConstraint,
 };
+pub use buoyancy::{Water, Wave, WetPatch};
+pub use character::{BodyCharacter, Bump, Character, Footing};
 pub use constraint::{Constraint, DistanceConstraint, PinConstraint, PlaneConstraint};
 pub use contact::ContactConstraint;
+pub use events::{Events, Hit};
 pub use fluid::{Flow, Fluid, Heat, LIQUIDS, Liquid};
+pub use hair::{Followers, Hair, HairConfig, HairStyle, Hold, scalp};
 pub use hooks::SubstepHooks;
 pub use integration::{
     ExplicitEulerIntegrator, Integrator, PbdIntegrator, VbdIntegrator, XpbdIntegrator,
 };
+pub use joint::{Axis, Drive, Frame, Freedom, Joint, JointKind, PoseDrive, Rail, Spring};
 pub use neohookean::TetSolveResult;
 pub use particle::Particle;
 pub use particle_solver::ParticleContact;
+pub use path::Path;
 pub use pipeline::{CollisionPipeline, collide};
+pub use query::{Filter, QueryHit, SoftHit};
+pub use ragdoll::{Bone, Pose, Ragdoll, Skeleton, SkeletonMap};
 pub use rescue::Rescued;
 pub use rigid::ShapeMatchingConstraint;
+pub use shapes::{Group, Part};
 pub use snapshot::Snapshot;
 pub use soft_contact::SoftContact;
 pub use soft_cut::{Blade, CutVertex, SoftCut, SoftCutError, TetPiece, Wound};
@@ -89,6 +110,7 @@ pub use soft_step::SoftStep;
 pub use softbody::SoftBody;
 pub use state::{PhysicsConfig, PhysicsState, RigidBilateralSolver, SoftSolverKind, SolverKind};
 pub use tet::TetMesh;
+pub use vehicle::{Axle, Controls, Engine, Steering, Vehicle, Wheel};
 pub use world::{PhysicsWorld, RayHit};
 
 /// Compiles the examples in the README.

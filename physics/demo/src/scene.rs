@@ -277,9 +277,9 @@ impl PhysicsScene {
                 CollisionShape::Sphere { .. } => "ball",
                 CollisionShape::Box { .. } => "box",
                 CollisionShape::Capsule { .. } => "capsule",
-                CollisionShape::Polyhedron(_) | CollisionShape::Compound(_) => "solid",
                 CollisionShape::HalfSpace => "plane",
                 CollisionShape::HeightField(_) => "terrain",
+                _ => "solid",
             };
             let state = if body.sleeping { " asleep" } else { "" };
             format!("{i} {shape} at {}{state}", point(body.x))
@@ -321,11 +321,8 @@ fn look(shape: &CollisionShape) -> Option<(Primitive3D, [f32; 3])> {
             let length = (half_height + radius) / 0.9;
             Some((Primitive3D::Capsule, [2.0 * radius, 2.0 * radius, length]))
         }
-        // This demo has none of these, and there is no primitive for them.
-        CollisionShape::Polyhedron(_)
-        | CollisionShape::Compound(_)
-        | CollisionShape::HeightField(_)
-        | CollisionShape::HalfSpace => None,
+        // This demo has no solids, and there is no primitive for them.
+        _ => None,
     }
 }
 

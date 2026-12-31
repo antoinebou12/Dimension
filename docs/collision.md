@@ -22,6 +22,10 @@ The short version is [collision/AGENTS.md](../collision/AGENTS.md).
 | `collision/src/obb_obb.rs` | `obb_obb`: 15 separating axes, then clipping. `obb_sat_axes` lists each axis with its gap. |
 | `collision/src/polyhedron.rs` | `Polyhedron`: a convex solid, for example `from_points` (the convex hull with a limit for the number of corners); `cut` keeps the side of it behind a plane; mass properties. `PlacedPolyhedron` puts it somewhere; contacts with balls, capsules, half-spaces and other solids. |
 | `collision/src/gjk.rs` | `gjk_distance`, `convex_contact` (GJK + EPA) for anything that implements `Support`; `gjk_trace` and `epa_trace` return every step. |
+| `collision/src/cast.rs` | `shape_cast` slides a shape until it touches another one, and `sweep` does the same for one that also turns. `sweep_steps` returns every safe jump. |
+| `collision/src/patch.rs` | `patch_contact`: the full contact patch of any two convex shapes with flat sides. |
+| `collision/src/tapered.rs` | `Cylinder` (also as a cone) and `TaperedCapsule`: distance, ray, mass and contacts with a plane. |
+| `collision/src/triangle_mesh.rs` | `TriangleMesh`: ground with dents and holes. Inner edges do not catch a sliding body. Contacts, casts, sweeps and rays. |
 | `collision/src/kdop.rs` | `KDop`: bounds with 6, 14, 18 or 26 sides; union, overlap, ray, faces, volume. |
 | `collision/src/sdf.rs` | `Sdf` trait, `union`, `difference`, `smooth_union`, `rounded`, `Torus`, `Ellipsoid`, `RoundCylinder`, `march` (every step of a ray), `SdfGrid`, `sdf_sphere_contact`. |
 | `collision/src/half_space.rs` | `HalfSpace`: ground and walls. |

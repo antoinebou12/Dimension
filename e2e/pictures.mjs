@@ -14,7 +14,7 @@ const OUT = fileURLToPath(new URL("../website/pictures/", import.meta.url));
 const [WIDTH, HEIGHT] = [640, 360];
 
 // Demos of demos/: which canvases to put side by side, what to do first, how long to wait, and how
-// much to enlarge the middle.
+// much to enlarge the middle. `card` needs a browser that can reach the graphics card.
 const slide = (name, value) => async (demo) => {
   const slider = demo.getByRole("slider", { name }).first();
   await slider.fill(String(Math.min(value, Number(await slider.getAttribute("max")))));
@@ -141,6 +141,17 @@ integrators: { demo: "integrators-comet", act: slide("Step", 101) },
   "contact-reduction": { demo: "contact-reduction-pile", act: throwBall, wait: 900, zoom: 1.3 },
   "contact-clustering": { demo: "contact-clustering-3d", wait: 2500, zoom: 1.25 },
   islands: { demo: "islands-3d", act: throwBall, wait: 1100, zoom: 1.15 },
+  sweeps: { act: slide("Step", 3), zoom: 1.12 },
+  "sweep-prune": { act: slide("Stop", 4), zoom: 1.5 },
+  motors: { demo: "motors-machine", act: press("Rail"), wait: 2300, zoom: 1.25 },
+  character: { wait: 6500, zoom: 1.25 },
+  vehicle: { wait: 7000, zoom: 1.5 },
+  ragdoll: { act: press("Limp"), wait: 1300, zoom: 1.4 },
+  buoyancy: { act: press("Ship"), wait: 4500, zoom: 1.35 },
+  events: { wait: 7000, zoom: 1.05 },
+  hair: { act: press("Wavy"), wait: 2500, zoom: 1.3 },
+  "gpu-rigid": { card: true, act: press("Drum"), wait: 7000 },
+  "gpu-fluid": { card: true, wait: 2600 },
   bdf2: { act: slide("Part", 11), wait: 400 },
 "electric-field": {},
 "magnetic-field": { wait: 1500 },
@@ -191,6 +202,7 @@ diffusion: { wait: 4000 },
   springs: { page: "springs/#net", demo: "springs-net", wait: 900, zoom: 1.2 },
   damping: { act: slide("Time", 2.2) },
   cloth: { wait: 2500, zoom: 1.45 },
+  balloon: { act: slide("Height of the plate", 12), wait: 2500, zoom: 1.3 },
   trampoline: { act: slide("Time", 0.36), zoom: 1.25 },
   joints: {
     page: "joints/#machine", demo: "joints-machine",
@@ -227,6 +239,7 @@ diffusion: { wait: 4000 },
   "shallow-water": { act: async (demo) => demo.getByRole("button", { name: "Break the dam" }).click(), wait: 4500, zoom: 1.3 },
   "stable-fluids": { wait: 14000 },
   kernels: { page: "kernels/#dam", demo: "kernels-dam", wait: 700 },
+  "firm-water": { canvas: 3, act: choose("Colors", "speed", frames(118)), wait: 0, zoom: 1.15 },
   flip: { wait: 1500 },
   drops: { act: async (demo) => demo.getByRole("button", { name: "Thin tubes" }).click(), wait: 14000 },
   tearing: { act: async (demo) => demo.getByRole("button", { name: "Throw a ball" }).click(), wait: 2000, zoom: 1.15 },
@@ -490,11 +503,11 @@ async function withGraphics() {
 }
 
 /** Runs `work` for all items, a few at a time. One broken page does not stop the others. */
-async function each(items, work) {
+async function each(items, work, from = browser) {
   const queue = [...items];
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
-      const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+      const page = await from.newPage({ viewport: { width: 1100, height: 900 } });
       page.on("pageerror", (e) => console.error(item[0], e.message));
       // This browser has no graphics card, and the pages would draw coarser because of that.
       await page.route("**/js/pace.js", async (route) => {
@@ -561,7 +574,7 @@ try {
     }
     await page.close();
   };
-  await each(chosen(DEMOS), async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
+  const saveDemo = async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
     await page.goto(`http://localhost:${PORT}/demos/${path}`);
     const root = page.locator(`[data-demo="${demo}"]`);
     // A demo starts when it scrolls into view.
@@ -574,7 +587,8 @@ try {
     await page.waitForTimeout(wait);
     const stages = root.locator("canvas.stage");
     await save(name, count > 1 ? stages : stages.nth(canvas), { cover: true, zoom });
-  });
+  };
+  await each(chosen(DEMOS).filter(([, { card }]) => !card), saveDemo);
   await each(chosen(ICP), async (page, name) => {
     await page.goto(`http://localhost:${PORT}/pointsetregistration/`);
     await page.locator('#icp[data-state="ready"]').waitFor({ timeout: 30_000 });
@@ -598,11 +612,13 @@ try {
     else await saveOutput(page, name, page.locator(`#${output}`));
   });
   const scenes = chosen(SCENES);
-  const gpu = scenes.length ? await withGraphics() : null;
+  const onCard = chosen(DEMOS).filter(([, { card }]) => card);
+  const gpu = scenes.length + onCard.length ? await withGraphics() : null;
   if (gpu) {
+    await each(onCard, saveDemo, gpu);
     await Promise.all(scenes.map(([name, scene]) => saveScene(gpu, name, scene)));
     await gpu.close();
-  } else if (scenes.length) {
+  } else if (scenes.length + onCard.length) {
     console.log("No browser with a graphics card (Edge or Chrome): the pictures of the 3D demos stay as they are.");
   }
 } finally {

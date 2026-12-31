@@ -7,7 +7,7 @@
 //! length gives the force the constraint applies.
 
 use crate::body::{CollisionShape, RigidBody};
-use crate::math_util::{V3, cross, dot, mul_add, normalize_or, scale};
+use crate::math_util::{V3, cross, dot, mul_add, normalize_or, rotate_inv, scale};
 use collision::Manifold;
 
 fn unit_axis(axis: V3) -> V3 {
@@ -329,12 +329,31 @@ pub fn tangents_from_normal(normal: &[f32; 3]) -> ([f32; 3], [f32; 3]) {
     (t1, cross(*normal, t1))
 }
 
-fn rounding(shape: &CollisionShape) -> f32 {
+/// Radius of the shape at the local surface point `p` with the outward normal `n`.
+fn rounding(shape: &CollisionShape, p: V3, n: V3) -> f32 {
     match *shape {
         CollisionShape::Sphere { radius } | CollisionShape::Capsule { radius, .. } => radius,
+        // The caps are round too.
+        CollisionShape::TaperedCapsule { bottom, top, .. } => {
+            let side = n[0].hypot(n[2]);
+            if side > 0.2 {
+                (p[0].hypot(p[2]) / side).clamp(bottom.min(top), bottom.max(top))
+            } else if n[1] > 0.0 {
+                top
+            } else {
+                bottom
+            }
+        }
+        // A cylinder rolls on its side and stands flat on its ends.
+        CollisionShape::Cylinder { .. } => {
+            let side = n[0].hypot(n[2]);
+            if side > 0.5 { p[0].hypot(p[2]) } else { 0.0 }
+        }
         CollisionShape::Box { .. }
         | CollisionShape::Polyhedron(_)
         | CollisionShape::Compound(_)
+        | CollisionShape::Group(_)
+        | CollisionShape::Mesh(_)
         | CollisionShape::HalfSpace
         | CollisionShape::HeightField(_) => 0.0,
     }
@@ -378,17 +397,15 @@ impl RigidContactConstraint {
         manifold: &'a Manifold,
     ) -> impl Iterator<Item = Self> + 'a {
         let normal = scale(manifold.normal, -1.0);
-        manifold.points().iter().map(move |p| Self {
-            round_a: rounding(&a.shape),
-            round_b: rounding(&b.shape),
-            ..Self::new(
-                index_a,
-                index_b,
-                a.to_local(p.on_a),
-                b.to_local(p.on_b),
-                normal,
-                -p.separation,
-            )
+        let out_a = rotate_inv(&a.q, manifold.normal);
+        let out_b = rotate_inv(&b.q, normal);
+        manifold.points().iter().map(move |p| {
+            let (r_a, r_b) = (a.to_local(p.on_a), b.to_local(p.on_b));
+            Self {
+                round_a: rounding(&a.shape, r_a, out_a),
+                round_b: rounding(&b.shape, r_b, out_b),
+                ..Self::new(index_a, index_b, r_a, r_b, normal, -p.separation)
+            }
         })
     }
 

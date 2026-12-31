@@ -6,6 +6,7 @@ use crate::body_constraint::{
 };
 use crate::constraint::Constraint;
 use crate::hooks::SubstepHooks;
+use crate::joint::Joint;
 use crate::particle_solver::{ParticleConstraints, ParticleContact};
 use crate::rigid_solver::RigidConstraints;
 use crate::soft_contact::SoftContact;
@@ -58,6 +59,7 @@ impl Integrator for PbdIntegrator {
             hinges: &mut [],
             springs: &mut [],
             motors: &mut [],
+            joints: &mut [],
             contacts: &mut [],
         };
         self.solver
@@ -81,6 +83,8 @@ pub struct XpbdIntegrator {
     pub rigid_springs: Vec<RigidSpringConstraint>,
     /// Rigid body motor constraints.
     pub rigid_motors: Vec<RigidMotorConstraint>,
+    /// Joints with six axes, ropes, pulleys and gears.
+    pub joints: Vec<Joint>,
     /// Rigid body contact constraints.
     pub rigid_contacts: Vec<RigidContactConstraint>,
     /// Particles that may touch a rigid body.
@@ -149,6 +153,9 @@ impl XpbdIntegrator {
         for c in &mut self.rigid_motors {
             (c.lambda_accum, c.penalty) = (0.0, 0.0);
         }
+        for j in &mut self.joints {
+            (j.lambda, j.penalty) = ([0.0; 12], [0.0; 12]);
+        }
         self.solver = Solver::default();
     }
 
@@ -191,6 +198,7 @@ impl Integrator for XpbdIntegrator {
             hinges: &mut self.revolute_constraints,
             springs: &mut self.rigid_springs,
             motors: &mut self.rigid_motors,
+            joints: &mut self.joints,
             contacts: &mut self.rigid_contacts,
         };
         self.solver

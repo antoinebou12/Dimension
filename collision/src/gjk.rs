@@ -178,7 +178,10 @@ impl Simplex {
 
     /// Drops every vertex that does not support the point closest to the origin.
     /// Returns `true` if the simplex is a tetrahedron that encloses the origin.
-    fn reduce(&mut self) -> bool {
+    ///
+    /// With `apart`, the origin is known to be outside. The sides of a sliver are rounding noise,
+    /// so then every face is tried.
+    fn reduce(&mut self, apart: bool) -> bool {
         let v = self.v;
         match self.n {
             1 => self.weight[0] = 1.0,
@@ -193,7 +196,7 @@ impl Simplex {
                     let side_inner = dot(sub(v[opposite].w, v[i].w), n);
                     // A flat tetrahedron has no inside, so treat every face as visible.
                     let flat = side_inner.abs() < 1e-9;
-                    if !flat && side_origin * side_inner >= 0.0 {
+                    if !apart && !flat && side_origin * side_inner >= 0.0 {
                         continue;
                     }
                     let mut face = Simplex::default();
@@ -310,7 +313,8 @@ fn run_gjk(a: &impl Support, b: &impl Support, mut observe: impl FnMut(&Simplex)
         let before = s;
         s.v[s.n] = p;
         s.n += 1;
-        if s.reduce() {
+        // A plane across `v` separates the shapes if even the farthest point is in front of it.
+        if s.reduce(dot(v, p.w) > 0.0) {
             observe(&s);
             return GjkRun {
                 simplex: s,

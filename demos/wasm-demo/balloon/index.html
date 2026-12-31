@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Balloon</title>
+  <meta name="description" content="Gas in a skin of rubber: how a program measures the volume, how pressure becomes a force, and why a small balloon blows up a large one.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Balloon</h1>
+  <p class="subtitle">Why is it so hard to start? <a href="../../index.html#soft">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Air and rubber</div>
+    <h2><span class="badge">1</span> The air pushes, the skin pulls</h2>
+    <p>The air inside pushes the skin straight out, everywhere with the same pressure. The skin is a net of triangles that want to be small again. Give the balloon more air, press it with the plate, or pull at it.</p>
+    <div class="demo" data-demo="balloon"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> One number for all of the air</h2>
+    <p>The program does not simulate the air. Sound crosses a balloon much faster than anything else happens in it, so the pressure is the same everywhere. All it needs is the volume.</p>
+    <p>To measure it, take any point and connect it with each triangle of the skin. This gives long pyramids with three sides. Triangles that look away from the point count as plus, and those that look toward it as minus. All that is outside of the balloon cancels, and the volume remains:</p>
+    <div class="formulas">
+      <div class="formula"><var>V</var> = ∑ <strong>a</strong> · (<strong>b</strong> × <strong>c</strong>) / 6</div>
+    </div>
+    <p>Half of the space means twice the pressure. The air outside pushes against it with <var>p</var><sub>0</sub>, so only the difference counts. It pushes each triangle, and each corner gets a third of this force:</p>
+    <div class="formulas">
+      <div class="formula"><var>p</var> = <var>p</var><sub>0</sub> (<var>V</var><sub>air</sub> / <var>V</var> − 1)</div>
+      <div class="formula"><strong>force</strong> = <var>p</var> · area · <strong>normal</strong></div>
+    </div>
+    <p>In a closed skin, all of these forces add up to zero. So the air can not move the balloon by itself, until somebody opens it.</p>
+    <p>The rubber keeps its own volume: if it gets twice as wide and twice as long, it has only a quarter of its thickness. The <dfn>neo-Hookean</dfn> law knows this. It gives each triangle the energy</p>
+    <div class="formulas">
+      <div class="formula"><var>E</var> = ½ <var>μ</var> · volume of the rubber · (<var>x</var>² + <var>y</var>² + <var>z</var>² − 3), with <var>z</var> = 1 / (<var>x</var> <var>y</var>)</div>
+    </div>
+    <p>where <var>x</var> and <var>y</var> tell how much longer the triangle is in two directions, and <var>z</var> how much thinner. The forces pull toward less energy.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Two balloons</div>
+    <h2><span class="badge">3</span> The small one blows up the large one</h2>
+    <p>A tube connects two equal balloons. One of them has more air. You may expect that both become equal, but look at the curve.</p>
+    <div class="demo" data-demo="balloon-pair"></div>
+    <p>For a round balloon with the radius <var>r</var> and the thickness <var>t</var> at rest, the curve is</p>
+    <div class="formulas">
+      <div class="formula"><var>p</var> = 2 <var>μ</var> <var>t</var> / <var>r</var> · (1 / <var>s</var> − 1 / <var>s</var>⁷)</div>
+    </div>
+    <p>and its hill is at <var>s</var> = 7<sup>1/6</sup> ≈ 1.38 times the radius. The net of triangles above follows this curve within 3 %.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Good to know</div>
+    <h2><span class="badge">4</span> Balloons in programs</h2>
+    <h3>Many tiny steps</h3>
+    <p>Rubber is light and strong, so a pull runs through it at about 27 meters per second. A step must end before the pull has crossed a triangle, or the forces come too late and the balloon explodes. One picture needs more than a hundred steps. Each one is cheap, because it only adds forces.</p>
+    <p><a href="../cloth/">Cloth</a> is so stiff that it would need far more. There, the program corrects lengths instead of adding forces.</p>
+
+    <h3>When you need it</h3>
+    <p>For balls, tires, air mattresses, airbags and cells. If the body is solid inside, like jelly, use <a href="../soft/">tetrahedra</a>.</p>
+
+    <h3>What is left out</h3>
+    <p>Real rubber gets stiff again when it is stretched very far, so real balloons end with a second rise of the pressure, and then they burst. This one does not. The skin also does not feel itself, and the air has no weight of its own, so even helium would not let it fly.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::balloon</code> with <code>Balloon</code>, <code>Rubber</code> and <code>Pair</code></p>
+    <ul class="sources">
+      <li>I. Müller, P. Strehlow, <a href="https://doi.org/10.1007/b93853">Rubber and Rubber Balloons</a>, 2004, about the two balloons</li>
+      <li>M. Beatty, <a href="https://doi.org/10.1115/1.3149545">Topics in Finite Elasticity</a>, 1987, about the pressure in a ball of rubber</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

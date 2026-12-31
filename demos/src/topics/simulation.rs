@@ -1,8 +1,10 @@
 //! Simulation: springs, cloth, joints, water and smoke. One file for each page.
 
+mod balloon;
 mod cellular;
 mod cloth;
 mod damping;
+mod firm_water;
 mod flip;
 mod flip3;
 mod fluid;
