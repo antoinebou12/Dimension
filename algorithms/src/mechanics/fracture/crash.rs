@@ -31,6 +31,8 @@ const SURFACE: Surface = Surface {
     friction: 0.45,
     bounce: 0.15,
 };
+/// How fast a part that touches something stops to turn, in 1/s. A splinter on its tip has no other brake.
+const ROLLING: f64 = 5.0;
 
 /// What goes on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -520,7 +522,35 @@ impl Crash {
             }
         }
         let touches = self.touches(&bodies);
-        let pushes = resolve(&mut bodies, &touches, SURFACE, step, 8);
+        // Overlaps are taken away by a motion of their own. As a part of the speed, it would make
+        // everything that lies on the floor hop again and again.
+        let mut apart = bodies.clone();
+        for body in &mut apart {
+            (body.velocity, body.spin) = ([0.0; 3], [0.0; 3]);
+        }
+        let smooth = Surface {
+            friction: 0.0,
+            bounce: 0.0,
+        };
+        resolve(&mut apart, &touches, smooth, step, 8);
+        let flat: Vec<_> = touches.iter().map(|t| Touch { depth: 0.0, ..*t }).collect();
+        let pushes = resolve(&mut bodies, &flat, SURFACE, step, 8);
+        for (body, apart) in bodies.iter_mut().zip(&mut apart) {
+            apart.advance(step);
+            body.position = apart.position;
+            body.set_orientation(apart.orientation());
+        }
+        let slower = (-ROLLING * step).exp();
+        let mut touched = vec![false; bodies.len()];
+        for touch in &touches {
+            for k in [Some(touch.body), touch.other].into_iter().flatten() {
+                touched[k] = true;
+            }
+        }
+        let parts = bodies.iter_mut().zip(touched).take(self.parts.len());
+        for (body, _) in parts.filter(|(_, touched)| *touched) {
+            body.spin = scaled(body.spin, slower);
+        }
         for (touch, push) in touches.iter().zip(pushes) {
             for k in [Some(touch.body), touch.other].into_iter().flatten() {
                 if let Some(part) = self.parts.get_mut(k)
@@ -536,7 +566,12 @@ impl Crash {
             }
             part.body = *body;
             let fast = length(body.velocity) + part.reach * length(body.spin);
-            part.rest = if fast < 0.05 { part.rest + step } else { 0.0 };
+            part.rest = match fast {
+                ..0.05 => part.rest + step,
+                // One slip does not wake a part that has been calm for long.
+                ..0.1 => (part.rest - 2.0 * step).max(0.0),
+                _ => 0.0,
+            };
             if part.rest > 0.15 {
                 part.body.velocity = [0.0; 3];
                 part.body.spin = [0.0; 3];
