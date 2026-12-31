@@ -6,9 +6,12 @@
 #app.no-side > .side { display: none; }
 .slab { background: var(--slab); border-radius: var(--r); min-width: 0; min-height: 0; }
 
-.top { grid-area: top; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
-.top > div { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.top > div:last-child { justify-content: flex-end; }
+/* Only the name gives way when there is too little room. With enough of it, the switch is in the middle of the page: 143px are half of its group and the gap. */
+.top { grid-area: top; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.top > div { display: flex; flex: none; align-items: center; gap: 4px; }
+.top > div:first-child { flex: 0 1 auto; min-width: calc(50% - 143px); }
+.top > div:last-child { flex: 1 0 auto; justify-content: flex-end; }
+.top > div > * { flex: none; }
 .way-back { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--r-s); color: var(--ink-2); font-weight: 500; text-decoration: none; flex: none; }
 .way-back:hover { background: var(--slab-3); color: var(--ink); }
 .logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-s); flex: none; }
@@ -18,8 +21,9 @@
 .menubar > button { height: 32px; padding: 0 8px; border-radius: var(--r-s); color: var(--ink-2); transition: background var(--quick), color var(--quick); }
 .menubar > button:hover, .menubar > button[aria-expanded="true"] { background: var(--slab-3); color: var(--ink); }
 .menubar > button[aria-pressed="true"] { background: color-mix(in srgb, var(--space) 16%, transparent); color: var(--space); }
-.scene-name { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 8px; }
-.scene-name input { min-width: 60px; max-width: 190px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-s); background: none; font: 600 var(--t3) var(--font); field-sizing: content; text-overflow: ellipsis; }
+/* As wide for every name, so that the switch stays where it is when the space or the name changes. */
+.top .scene-name { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; width: 208px; min-width: 48px; margin-left: 8px; }
+.scene-name input { min-width: 0; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-s); background: none; font: 600 var(--t3) var(--font); field-sizing: content; text-overflow: ellipsis; }
 .scene-name input:hover { background: var(--slab); }
 .scene-name input:focus { background: var(--well); border-color: var(--space); }
 .scene-name i { width: 6px; height: 6px; border-radius: 3px; background: var(--space); opacity: 0; flex: none; }
@@ -68,13 +72,10 @@
 .scrim, .drawer-close { display: none; }
 
 @media (max-width: 1420px) {
-  .top { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .top > div:nth-child(2) { justify-content: center; }
   .top .sep, .top [data-testid="export"] span { display: none; }
-  .scene-name input { max-width: 130px; }
+  .menubar > button { padding: 0 6px; }
 }
-@media (max-width: 1180px) {
-  .top { grid-template-columns: auto auto minmax(0, 1fr); }
+@media (max-width: 1279px) {
   .menubar { display: none; }
   .top :is(.burger, .physics-button) { display: grid; }
 }
@@ -82,9 +83,11 @@
   :root { --gap: 4px; }
   #app, #app.no-side { grid-template: "top" 48px "view" minmax(0, 1fr) "time" auto "shelf" 48px / minmax(0, 1fr); padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
   .status { display: none; }
-  .top { gap: 8px; grid-template-columns: auto minmax(0, 1fr) auto; }
-  .top > div:nth-child(2) { justify-content: center; }
-  .top .logo, .way-back span, .scene-name, .top .backends, .top .wide, .transport .ib:not(.play):not(.keep) { display: none; }
+  .top { gap: 8px; }
+  .top > div:first-child { min-width: 0; }
+  .top > div:nth-child(2) { margin: 0 auto; }
+  .top > div:last-child { flex: none; }
+  .top .logo, .way-back span, .top .scene-name, .top .backends, .top .wide, .transport .ib:not(.play):not(.keep) { display: none; }
   .top .play { width: 40px; }
   .way-back { padding: 0 6px; }
   .spaces button { padding: 0 8px; }
