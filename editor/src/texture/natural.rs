@@ -21,8 +21,8 @@ pub fn surface(r: &Recipe, grain: Grain) -> Option<Surface<'_>> {
 }
 
 /// Moves a place by noise, to bend what is there.
-fn bender(r: &Recipe, grain: Grain, period: i32, salt: u32) -> impl Fn(f32, f32) -> (f32, f32) {
-    let ways = [salt, salt + 1].map(|salt| grain.layers([period; 2], 3, 0.5, salt));
+fn bender(r: &Recipe, grain: Grain, period: i32, slot: u32) -> impl Fn(f32, f32) -> (f32, f32) {
+    let ways = [slot, slot + 1].map(|slot| grain.layers([period; 2], 3, 0.5, slot));
     let reach = 0.35 * r.warp / period as f32;
     move |u, v| {
         if reach == 0.0 {
@@ -37,7 +37,7 @@ fn bender(r: &Recipe, grain: Grain, period: i32, salt: u32) -> impl Fn(f32, f32)
 
 /// Noise in the style of the recipe, from about −1 to 1. The formulas are on the page `noise-kinds`.
 fn pattern(r: &Recipe, grain: Grain, n: i32) -> Box<dyn Fn(f32, f32) -> f32> {
-    let smooth = |salt| grain.layers([n; 2], r.detail, r.gain, salt);
+    let smooth = |slot| grain.layers([n; 2], r.detail, r.gain, slot);
     // Each layer by itself, to fold it before they are added.
     let folded = |fold: fn(f32) -> f32| {
         let gain = r.gain;
@@ -63,7 +63,7 @@ fn pattern(r: &Recipe, grain: Grain, n: i32) -> Box<dyn Fn(f32, f32) -> f32> {
         "ridged" => folded(|height| (1.0 - height) * (1.0 - height)),
         "billow" => folded(|height| 1.6 * height),
         "warped" => {
-            let ways = [21, 22, 23, 24].map(|salt| grain.layers([n; 2], 3, 0.5, salt));
+            let ways = [21, 22, 23, 24].map(|slot| grain.layers([n; 2], 3, 0.5, slot));
             let last = smooth(3);
             let reach = 0.55 / n as f32;
             Box::new(move |u, v| {
@@ -83,14 +83,14 @@ fn pattern(r: &Recipe, grain: Grain, n: i32) -> Box<dyn Fn(f32, f32) -> f32> {
         }
         "sparse" => {
             // One small piece of a wave around each point, all in about the same direction.
-            let seed = grain.salted(3);
+            let seed = grain.seed_of(3);
             Box::new(move |u, v| {
                 let ((i, x), (j, y)) = (split(u * n as f32), split(v * n as f32));
                 let mut sum = 0.0;
                 for (a, b) in (-1..=1).flat_map(|b| (-1..=1).map(move |a| (a, b))) {
-                    let own = |salt: i32| {
+                    let own = |slot: i32| {
                         let (column, row) = ((i + a).rem_euclid(n), (j + b).rem_euclid(n));
-                        random(column, 8 * row + salt, seed)
+                        random(column, 8 * row + slot, seed)
                     };
                     for k in [0, 4] {
                         let (dx, dy) = (x - a as f32 - own(k), y - b as f32 - own(k + 1));
@@ -217,7 +217,7 @@ fn wood(r: &Recipe, grain: Grain) -> Surface<'_> {
     Box::new(move |u, v| {
         let (row, across) = split(v * rows as f32);
         // One or two boards per row, with the ends at random places.
-        let pick = |salt: i32| random(row, salt, grain.salted(9));
+        let pick = |slot: i32| random(row, slot, grain.seed_of(9));
         let turned = u + pick(0);
         let cut = 0.35 + 0.3 * pick(1);
         let (_, along) = split(turned);
@@ -228,7 +228,7 @@ fn wood(r: &Recipe, grain: Grain) -> Surface<'_> {
         } else {
             (1, (along - cut).min(1.0 - along))
         };
-        let own = |salt: i32| random(row * 2 + part, salt, grain.salted(10));
+        let own = |slot: i32| random(row * 2 + part, slot, grain.seed_of(10));
         let border = if boards {
             end.min(across.min(1.0 - across) / rows as f32)
         } else {
@@ -288,8 +288,8 @@ fn concrete(r: &Recipe, grain: Grain) -> Surface<'_> {
     let sand = grain.layers([96; 2], 2, 0.8, 3);
     // Air bubbles, large and small.
     let sizes = [(13, 0.5, 5), (17, 0.35, 6), (41, 0.55, 7), (57, 0.4, 8)];
-    let holes = sizes.map(|(period, share, salt)| {
-        grain.dots(period, salt, share * r.wear, |t| 0.05 + 0.2 * t * t * t)
+    let holes = sizes.map(|(period, share, slot)| {
+        grain.dots(period, slot, share * r.wear, |t| 0.05 + 0.2 * t * t * t)
     });
     Box::new(move |u, v| {
         let stain = stains.around(u, v);
@@ -373,7 +373,7 @@ fn camouflage(r: &Recipe, grain: Grain) -> Surface<'_> {
     let colors: [Rgb; 4] = r.rgb();
     let n = r.count();
     let bend = bender(r, grain, 2 * n, 1);
-    let spots = [3, 4, 5].map(|salt| grain.layers([n; 2], r.detail, r.gain, salt));
+    let spots = [3, 4, 5].map(|slot| grain.layers([n; 2], r.detail, r.gain, slot));
     let threads = 128.min(grain.size as i32 / 4) as f32;
     Box::new(move |u, v| {
         let (x, y) = bend(u, v);

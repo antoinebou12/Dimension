@@ -54,8 +54,8 @@ impl Splash {
         let seen =
             |x: f32, up: f32, back: f32| [x, FLOOR - up - 0.38 * back, 60.0 + back - 0.3 * up];
         self.particles.clear();
-        let shake = |i: usize, salt: u32| {
-            let own = perlin_noise(0.37 * i as f64, 0.4 * f64::from(time) + 0.5, salt);
+        let shake = |i: usize, slot: u32| {
+            let own = perlin_noise(0.37 * i as f64, 0.4 * f64::from(time) + 0.5, slot);
             0.5 * spacing * own as f32
         };
         let (columns, rows) = ((280.0 / spacing) as usize, (130.0 / spacing) as usize);

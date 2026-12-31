@@ -5,9 +5,9 @@ const RADIUS: f32 = 6.0;
 
 /// A sheet of particles, and one drop far in front of its middle.
 fn scene() -> Front {
-    let row = |i: usize| i as f32 * 5.0;
-    let mut particles: Vec<_> = (0..17 * 17)
-        .map(|i| [row(i % 17), row(i / 17), 200.0])
+    let row = |i: usize| i as f32 * 8.0;
+    let mut particles: Vec<_> = (0..11 * 11)
+        .map(|i| [row(i % 11), row(i / 11), 200.0])
         .collect();
     particles.push([40.0, 40.0, 100.0]);
     Front::new(SIZE, SIZE, &particles, RADIUS)
@@ -15,7 +15,7 @@ fn scene() -> Front {
 
 /// How much the sheet goes up and down next to the drop.
 fn bumps(front: &Front) -> f32 {
-    let depths = || (16..64).filter_map(|x| front.depth(x, 20));
+    let depths = || (16..64).filter_map(|x| front.depth(x, 16));
     depths().fold(f32::MIN, f32::max) - depths().fold(f32::MAX, f32::min)
 }
 

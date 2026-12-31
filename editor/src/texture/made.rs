@@ -56,7 +56,7 @@ fn brick(r: &Recipe, grain: Grain) -> Surface<'_> {
     let n = r.count();
     let rows = even(3 * n);
     let shift = if r.style == "running" { 0.5 } else { 0.0 };
-    let edges = [1, 2].map(|salt| grain.layers([6 * n; 2], 4, 0.6, salt));
+    let edges = [1, 2].map(|slot| grain.layers([6 * n; 2], 4, 0.6, slot));
     let dirt = grain.layers([2 * n; 2], r.detail + 1, r.gain, 3);
     let sand = grain.layers([80; 2], 2, 0.8, 4);
     let pits = grain.layers([20 * n; 2], 2, 0.6, 5);
@@ -70,10 +70,10 @@ fn brick(r: &Recipe, grain: Grain) -> Surface<'_> {
         );
         let (row, up) = split(y * rows as f32);
         let (column, along) = split(x * n as f32 + shift * (row & 1) as f32);
-        let own = |salt: i32| {
+        let own = |slot: i32| {
             random(
                 column.rem_euclid(n) + n * row.rem_euclid(rows),
-                salt,
+                slot,
                 grain.seed,
             )
         };
@@ -128,7 +128,7 @@ fn tiles(r: &Recipe, grain: Grain) -> Surface<'_> {
     Box::new(move |u, v| {
         let (row, up) = split(v * rows as f32);
         let (column, along) = split(u * n as f32 + shift * (row & 1) as f32);
-        let own = |salt: i32| random(column.rem_euclid(n), row * 8 + salt, grain.seed);
+        let own = |slot: i32| random(column.rem_euclid(n), row * 8 + slot, grain.seed);
         let (dx, dy) = ((along - 0.5) * wide, (up - 0.5) * tall);
         let half = [0.5 * (wide - joint), 0.5 * (tall - joint)];
         let distance = round_box(dx, dy, half, 0.05 * tall);
@@ -259,10 +259,10 @@ fn hexagons(r: &Recipe, grain: Grain) -> Surface<'_> {
         let (_, dx, dy, column, row) = if a.0 < b.0 { a } else { b };
         let to_side = dx.abs().max(0.5 * dx.abs() + TALL * dy.abs());
         let border = 0.5 - to_side;
-        let own = |salt: i32| {
+        let own = |slot: i32| {
             random(
                 column.rem_euclid(n),
-                row.rem_euclid(rows) * 8 + salt,
+                row.rem_euclid(rows) * 8 + slot,
                 grain.seed,
             )
         };
@@ -291,7 +291,7 @@ fn draw_scratches(r: &Recipe, grain: Grain) -> Vec<f32> {
     let count = (12.0 + 420.0 * r.wear) as i32;
     let thin = size as f32 / 512.0;
     for i in 0..count {
-        let own = |salt: i32| random(i, salt, grain.salted(1));
+        let own = |slot: i32| random(i, slot, grain.seed_of(1));
         let turn = if r.style == "one-way" {
             0.25 + 0.16 * (own(2) - 0.5)
         } else {

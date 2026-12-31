@@ -284,13 +284,13 @@ fn logo(r: &Recipe, grain: Grain) -> Surface<'_> {
 fn grunge(r: &Recipe, grain: Grain) -> Surface<'_> {
     let [dirt, dust] = r.rgb();
     let n = r.count();
-    let bends = [1, 2].map(|salt| grain.layers([n; 2], 3, 0.5, salt));
+    let bends = [1, 2].map(|slot| grain.layers([n; 2], 3, 0.5, slot));
     let spread = grain.layers([n; 2], r.detail, r.gain, 3);
     let grit = grain.layers([48; 2], 3, 0.8, 4);
     let reach = 0.3 * r.warp / n as f32;
     let limit = mix(0.85, 0.05, r.wear);
     let drops = [(11, 5), (23, 6), (37, 7)]
-        .map(|(period, salt)| grain.dots(period, salt, 0.7 * r.wear, |t| 0.03 + 0.2 * t.powi(5)));
+        .map(|(period, slot)| grain.dots(period, slot, 0.7 * r.wear, |t| 0.03 + 0.2 * t.powi(5)));
     Box::new(move |u, v| {
         let (x, y) = (
             u + reach * bends[0].around(u, v),
