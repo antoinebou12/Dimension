@@ -44,6 +44,15 @@ pub struct Item {
     pub node: Arc<Node>,
     pub part: Part,
     pub mesh: Option<Arc<Mesh>>,
+    /// The body that it was a part of before a hit broke it. The document still has only that one.
+    pub whole: Option<Arc<Whole>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Whole {
+    pub node: Arc<Node>,
+    /// Its origin, seen from the frame of the body, which all pieces share.
+    pub origin: Vec2,
 }
 
 /// Everything that stays the same between two cuts. Poses share it.
@@ -51,6 +60,8 @@ pub struct Item {
 pub struct Base {
     pub world: Arc<World>,
     pub items: Vec<Item>,
+    /// How often something broke so far.
+    pub breaks: u32,
 }
 
 impl Base {
@@ -91,6 +102,8 @@ pub struct Sim {
     pub problem: Option<String>,
     /// The joint that pulls a body, or nothing for a soft body.
     hold: Option<Option<usize>>,
+    /// Bodies that can break, with the numbers of their items. Read again after changes.
+    pub(super) fragile: Option<Arc<HashMap<usize, usize>>>,
 }
 
 impl Pose {
@@ -138,8 +151,9 @@ impl Sim {
             .collect();
         let mut world = self.world.clone();
         let mut items = self.base.items.clone();
-        let mut parts: HashMap<u32, Part> =
-            items.iter().map(|i| (i.node.id, i.part.clone())).collect();
+        // Of a broken body the first piece, like `item`.
+        let both = |i: &Item| (i.node.id, i.part.clone());
+        let mut parts: HashMap<u32, Part> = items.iter().rev().map(both).collect();
         for node in nodes {
             let at = |e: String| format!("{}: {e}", node.name);
             let part = if node.is_soft() {
@@ -193,6 +207,7 @@ impl Sim {
                 node: node.clone(),
                 part,
                 mesh,
+                whole: None,
             })
         }));
         world.refresh();
@@ -240,16 +255,58 @@ impl Sim {
         &self.base.items
     }
 
+    /// An object, or the first piece of a broken one.
     pub fn item(&self, id: u32) -> Option<&Item> {
         self.base.items.iter().find(|item| item.node.id == id)
     }
 
+    /// An object, or all pieces of a broken one.
+    pub fn all(&self, id: u32) -> impl Iterator<Item = &Item> {
+        self.base.items.iter().filter(move |i| i.node.id == id)
+    }
+
+    /// How many pieces a hit made of an object, or 0.
+    pub fn pieces(&self, id: u32) -> usize {
+        self.all(id).filter(|item| item.whole.is_some()).count()
+    }
+
     /// Makes the present state the start of the poses from now on, after a cut.
     pub fn rebase(&mut self, items: Vec<Item>) {
+        self.fragile = None;
+        let mut world = self.world.clone();
+        // Who pulls a body now does not belong to the start of the poses.
+        match self.hold {
+            Some(Some(joint)) if joint + 1 == world.joints.len() => {
+                world.joints.pop();
+            }
+            Some(None) => world.grains.take(None),
+            _ => {}
+        }
         self.base = Arc::new(Base {
-            world: Arc::new(self.world.clone()),
+            world: Arc::new(world),
             items,
+            breaks: self.base.breaks,
         });
+    }
+
+    /// Gives a body the present shapes of its node, where it is now. False if it has no body.
+    pub fn reshape(&mut self, node: &Arc<Node>, round: f32) -> bool {
+        let found = self.items().iter().position(|i| i.node.id == node.id);
+        let Some((i, Part::Body { body, origin })) =
+            found.map(|i| (i, self.items()[i].part.clone()))
+        else {
+            return false;
+        };
+        let shapes = shape::shapes(node);
+        let shapes = shapes.iter().map(|s| s.moved(origin)).collect();
+        if self.world.split(body, vec![shapes]).is_err() {
+            return false;
+        }
+        let mut items = self.base.items.clone();
+        items[i].mesh = Some(Arc::new(Mesh::new(node, round)));
+        items[i].node = node.clone();
+        self.rebase(items);
+        true
     }
 
     /// Paints objects again, for example with other corners. The world of the base stays, so that
@@ -267,6 +324,7 @@ impl Sim {
         self.base = Arc::new(Base {
             world: self.base.world.clone(),
             items,
+            breaks: self.base.breaks,
         });
     }
 
@@ -285,9 +343,11 @@ impl Sim {
     /// Takes over everything from the document that can change while the simulation runs.
     pub fn tune(&mut self, doc: &Document) {
         self.world.settings = doc.settings();
+        self.fragile = None;
         let base = self.base.clone();
+        let nodes: HashMap<u32, &Arc<Node>> = doc.nodes.iter().map(|n| (n.id, n)).collect();
         for item in &base.items {
-            let Some(node) = doc.node(item.node.id) else {
+            let Some(node) = nodes.get(&item.node.id) else {
                 continue;
             };
             let p = &node.physics;
@@ -295,7 +355,10 @@ impl Sim {
                 Part::Body { body, .. } => {
                     let own = &mut self.world.bodies[*body];
                     own.group = p.layer;
-                    own.kind = kind_of(p.motion);
+                    own.kind = match item.whole {
+                        Some(_) => flat::Kind::Dynamic,
+                        None => kind_of(p.motion),
+                    };
                     if own.kind == flat::Kind::Static {
                         (own.velocity, own.spin) = (Vec2::ZERO, 0.0);
                     }
@@ -332,11 +395,14 @@ impl Sim {
     /// Gives a body the speed of the document, as if it started now.
     pub fn push(&mut self, node: &Node) {
         let p = &node.physics;
-        if let Some(Part::Body { body, .. }) = self.item(node.id).map(|item| item.part.clone())
-            && p.motion != Motion::Static
-        {
-            let own = &mut self.world.bodies[body];
-            (own.velocity, own.spin) = (p.velocity.into(), p.spin.to_radians());
+        let base = self.base.clone();
+        for item in base.items.iter().filter(|i| i.node.id == node.id) {
+            if let Part::Body { body, .. } = item.part
+                && p.motion != Motion::Static
+            {
+                let own = &mut self.world.bodies[body];
+                (own.velocity, own.spin) = (p.velocity.into(), p.spin.to_radians());
+            }
         }
     }
 
@@ -394,6 +460,7 @@ impl Sim {
         if !Arc::ptr_eq(&self.base, &pose.base) {
             self.world = (*pose.base.world).clone();
             self.base = pose.base.clone();
+            self.fragile = None;
         }
         for (body, m) in self.world.bodies.iter_mut().zip(&*pose.bodies) {
             (body.position, body.angle) = (m.position, m.angle);
@@ -427,7 +494,7 @@ impl Sim {
             }
             return;
         }
-        let body = match self.item(grab.id).map(|item| &item.part) {
+        let body = match self.piece_at(grab.id, from).map(|item| &item.part) {
             Some(Part::Body { body, .. }) => *body,
             Some(Part::Chain(chain)) => {
                 let far = |b: &usize| (self.world.bodies[*b].position - from).length();
@@ -516,6 +583,15 @@ impl Sim {
         Some(self.world.anchors(joint))
     }
 
+    /// The piece of a broken object that is at a point, or else the first one.
+    pub fn piece_at(&self, id: u32, p: Vec2) -> Option<&Item> {
+        let at = |item: &&Item| match item.part {
+            Part::Body { body, .. } => self.world.bodies[body].contains(p),
+            _ => false,
+        };
+        self.all(id).find(at).or_else(|| self.item(id))
+    }
+
     /// Mass in kilograms, also of all parts of a rope or of all drops.
     pub fn mass(&self, item: &Item) -> Option<f32> {
         let world = &self.world;
@@ -535,7 +611,6 @@ impl Sim {
         }
     }
 
-    /// Position and angle of an object now. At the start it is the place in the document.
     /// Everything that can move, as it is at this step.
     pub fn moving(&self, doc: &Document) -> Vec<Moving> {
         let deep = |v: Vec2| [v.x, v.y, 0.0];
@@ -597,17 +672,24 @@ impl Sim {
         out
     }
 
-    pub fn placement(&self, doc: &Document, node: &Node) -> (Vec2, f32) {
+    /// Position and angle of an object now. At the start it is the place in the document.
+    /// Of a broken object it is the place of the piece with the body `picked`, or of the first one.
+    pub fn placement(&self, doc: &Document, node: &Node, picked: Option<usize>) -> (Vec2, f32) {
         let start = Vec2::from(node.transform.position);
         let angle = node.transform.rotation.to_radians();
         if let Kind::Group = node.kind {
             let below = doc.family(node.id);
             let members = below.iter().skip(1).filter_map(|&id| doc.node(id));
             let solid = members.filter(|n| n.kind.is_solid() || n.is_soft());
-            let moved = solid.map(|n| self.placement(doc, n).0 - n.transform.position.into());
+            let moved = solid.map(|n| self.placement(doc, n, None).0 - n.transform.position.into());
             return (start + mean(moved), angle);
         }
-        match self.item(node.id).map(|item| &item.part) {
+        let meant = |item: &&Item| match item.part {
+            Part::Body { body, .. } => Some(body) == picked,
+            _ => false,
+        };
+        let item = self.all(node.id).find(meant);
+        match item.or_else(|| self.item(node.id)).map(|item| &item.part) {
             Some(Part::Body { body, origin }) => (
                 self.place(*body, *origin).position,
                 self.world.bodies[*body].angle,

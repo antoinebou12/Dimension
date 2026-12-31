@@ -22,6 +22,7 @@ const any = () => state().selection.length > 0;
 const two = () => state().selection.length === 2;
 const first = () => selected()[0];
 const solid = () => state().space === "3d";
+const flat = () => !solid();
 const live = () => state().timeline;
 const recorded = () => live().frames > 1;
 const send = (type, more = {}) => () => act({ type, ...more });
@@ -73,13 +74,14 @@ function toggleCollision() {
   act({ type: "batch", label: value === "none" ? "Collision off" : "Collision on", commands: ids.map((id) => ({ type: "set", id, path: COLLIDES, value })) });
 }
 
-const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"], ["sculpt", "Sculpt", "B"]];
+const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["draw", "Draw", "E"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"], ["sculpt", "Sculpt", "B"]];
 const onlySolid = ["path", "sculpt"];
-export const TOOLS = tools.map(([name, label, keys]) => ({ name, label, keys, solid: onlySolid.includes(name) }));
+const onlyFlat = ["draw"];
+export const TOOLS = tools.map(([name, label, keys]) => ({ name, label, keys, space: onlySolid.includes(name) ? "3d" : onlyFlat.includes(name) ? "2d" : null }));
 
-/** By part. `enabled` and `checked` are asked at each opening. `solid` marks what only the 3D space has. */
+/** By part. `enabled` and `checked` are asked at each opening. `solid` marks what only one of the spaces has, and tells whether it is open. */
 const PARTS = {
-  Tools: Object.fromEntries(tools.map(([name, label, keys]) => [`tool-${name}`, { label, icon: name, keys, checked: () => state().tool === name, run: tool(name), ...(onlySolid.includes(name) && { solid }) }])),
+  Tools: Object.fromEntries(tools.map(([name, label, keys]) => [`tool-${name}`, { label, icon: name, keys, checked: () => state().tool === name, run: tool(name), ...(onlySolid.includes(name) && { solid }), ...(onlyFlat.includes(name) && { solid: flat }) }])),
   Simulation: {
     play: { label: "Play / pause", name: () => (state().playing ? "Pause" : "Play"), icon: "play", keys: "Space", run: togglePlay },
     step: { label: "Step", icon: "step", keys: ".", run: send("step") },
@@ -118,7 +120,7 @@ const PARTS = {
     intersection: { label: "Intersect", icon: "intersection", solid, enabled: two, run: () => combine("intersection") },
     follow: { label: "Follow path", icon: "path", solid, enabled: () => paths().length === 1 && state().selection.length > 1, run: followPath },
     heights: { label: "Terrain from picture…", icon: "terrain", solid, run: () => importHeights() },
-    fracture: { label: "Fracture", icon: "fracture", solid, enabled: any, run: send("fracture", { pieces: 8 }) },
+    fracture: { label: "Fracture", icon: "fracture", enabled: any, run: send("fracture", { pieces: 8 }) },
     smooth: { label: "Smooth", icon: "smooth", solid, enabled: any, run: send("smooth") },
     subdivide: { label: "Subdivide", icon: "subdivide", solid, enabled: any, run: send("subdivide") },
     decimate: { label: "Simplify", icon: "decimate", solid, enabled: any, run: send("decimate") },

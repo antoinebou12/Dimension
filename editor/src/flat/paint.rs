@@ -1,13 +1,14 @@
 //! What a shape looks like in its own frame: rounded outlines, triangles inside, and its pattern.
 
 use super::document::{Kind, Node, Pattern};
+use super::matter::marks;
 use super::shape::{extent, rounded, shapes};
-use physics::flat::{Shape, Vec2, convex_parts, sin_cos, vec2};
+use physics::flat::{Shape, Vec2, region_parts, sin_cos, vec2};
 use std::f32::consts::{PI, TAU};
 
 pub type Triangle = [Vec2; 3];
 
-/// A closed line around a part, counterclockwise.
+/// A closed line around a part, counterclockwise, or around a hole, clockwise.
 #[derive(Clone, Debug, Default)]
 pub struct Ring {
     pub points: Vec<Vec2>,
@@ -36,13 +37,14 @@ impl Mesh {
         let mut mesh = Self::default();
         let mut parts: Vec<Vec<Vec2>> = Vec::new();
         for shape in shapes(node) {
-            let points = outline(&shape, round);
+            let rings = borders(&shape, round);
+            let points = rings.concat();
             parts.extend(
-                convex_parts(&points)
+                region_parts(&rings)
                     .iter()
                     .map(|part| part.iter().map(|&i| points[i]).collect()),
             );
-            mesh.rings.push(Ring::new(points));
+            mesh.rings.extend(rings.into_iter().map(Ring::new));
         }
         mesh.fill = parts.iter().flat_map(|part| fan(part)).collect();
         for (tint, polygon) in pattern(node) {
@@ -81,8 +83,8 @@ impl Ring {
     }
 }
 
-fn outline(shape: &Shape, round: f32) -> Vec<Vec2> {
-    match shape {
+fn borders(shape: &Shape, round: f32) -> Vec<Vec<Vec2>> {
+    let one = match shape {
         Shape::Circle { center, radius } => disc(*center, *radius, sides(*radius)),
         Shape::Capsule { a, b, radius } => {
             let half = sides(*radius) / 2;
@@ -96,8 +98,12 @@ fn outline(shape: &Shape, round: f32) -> Vec<Vec2> {
             };
             cap(*b, -0.5 * PI).chain(cap(*a, 0.5 * PI)).collect()
         }
-        Shape::Polygon { points } => rounded(points, round),
-    }
+        Shape::Polygon { .. } | Shape::Region { .. } => {
+            let rings = shape.rings();
+            return rings.iter().map(|ring| rounded(ring, round)).collect();
+        }
+    };
+    vec![one]
 }
 
 /// Corners that a circle needs to look round.
@@ -303,6 +309,7 @@ fn pattern(node: &Node) -> Vec<(Tint, Vec<Vec2>)> {
                 out.push((dark, bar(on(k), on(k + 1), 0.07 * radius)));
             }
         }
+        other => return marks(other, middle, half),
     }
     out
 }

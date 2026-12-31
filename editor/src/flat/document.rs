@@ -1,6 +1,8 @@
 //! The scene file of the 2D space, `dimension.studio.flat/v1`.
 
+use super::matter::Matter;
 use super::shape;
+use crate::outline::Ring;
 use parse::json::{FromJson, JsonError, ToJson, Value};
 use physics::flat::{Place, Vec2, vec2};
 use std::collections::HashSet;
@@ -468,6 +470,13 @@ pub enum Pattern {
     Citrus,
     Kiwi,
     Face,
+    Steel,
+    Ice,
+    Rubber,
+    Glass,
+    Stone,
+    Foam,
+    Paper,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, ToJson, FromJson)]
@@ -518,6 +527,8 @@ pub enum Motion {
 #[json(default)]
 pub struct Physics {
     pub motion: Motion,
+    /// Where the numbers and the look came from. Each of them may be another one by now.
+    pub material: Matter,
     /// Kilograms per square meter.
     pub density: f32,
     pub friction: f32,
@@ -536,12 +547,19 @@ pub struct Physics {
     pub spin: f32,
     /// Bodies with the same number other than 0 pass through each other.
     pub layer: u32,
+    /// Whether a hard hit breaks it.
+    pub breaks: bool,
+    /// Speed of a hit that it withstands.
+    pub strength: f32,
+    /// What it breaks into.
+    pub pieces: u32,
 }
 
 impl Default for Physics {
     fn default() -> Self {
         Self {
             motion: Motion::Dynamic,
+            material: Matter::Plain,
             density: 1000.0,
             friction: 0.6,
             directional: false,
@@ -555,6 +573,9 @@ impl Default for Physics {
             velocity: [0.0; 2],
             spin: 0.0,
             layer: 0,
+            breaks: false,
+            strength: 4.0,
+            pieces: 10,
         }
     }
 }
@@ -767,9 +788,12 @@ pub enum Kind {
         radius: f32,
         thickness: f32,
     },
-    /// Free outlines, counterclockwise. Several of them are one body.
+    /// Free outlines, straight or curved. Several of them are one body.
     Polygon {
-        outlines: Vec<Vec<[f32; 2]>>,
+        outlines: Vec<Ring>,
+        /// Each one is in the outline around it.
+        #[json(default, skip_if = Vec::is_empty)]
+        holes: Vec<Ring>,
     },
     /// A soft body with its own triangles.
     Jelly {
@@ -787,6 +811,14 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// One outline with corners.
+    pub fn polygon(points: &[[f32; 2]]) -> Self {
+        Self::Polygon {
+            outlines: vec![points.iter().map(|&p| p.into()).collect()],
+            holes: Vec::new(),
+        }
+    }
+
     /// Whether it has an outline of its own.
     pub fn is_solid(&self) -> bool {
         !matches!(

@@ -417,3 +417,97 @@ fn the_camera_stands_where_the_view_is() {
         .count();
     assert_eq!(cameras, 1, "it is one camera, also the second time");
 }
+
+#[test]
+fn shapes_are_drawn_with_the_pointer() {
+    use editor::viewport::{Pointer, PointerKind};
+    let mut studio = open("2d");
+    studio.resize(800.0, 600.0, 1.0);
+    let send = |studio: &mut Studio, kind: PointerKind, [x, y]: [f32; 2]| {
+        let (button, buttons) = (0, u32::from(kind != PointerKind::Up));
+        let input = Pointer {
+            kind,
+            x,
+            y,
+            button,
+            buttons,
+            keys: 0,
+        };
+        studio.pointer(input).unwrap()
+    };
+    let drag = |studio: &mut Studio, way: &[[f32; 2]]| {
+        send(studio, PointerKind::Down, way[0]);
+        for p in way {
+            send(studio, PointerKind::Move, *p);
+        }
+        send(studio, PointerKind::Up, way[way.len() - 1])
+    };
+    let bodies = |studio: &Studio| studio.bodies().as_array().unwrap().len();
+    let option = |name: &str, value: &str| json!({ "type": "set", "path": format!("tool.draw.{name}"), "value": value });
+    let before = bodies(&studio);
+    run(&mut studio, json!({ "type": "tool", "name": "draw" }));
+
+    // By hand, around a circle and a little too far.
+    let circle: Vec<[f32; 2]> = (0..70)
+        .map(|k| {
+            let (sin, cos) = (k as f32 * 0.093).sin_cos();
+            [300.0 + 80.0 * cos, 200.0 + 80.0 * sin]
+        })
+        .collect();
+    drag(&mut studio, &circle);
+    assert_eq!(bodies(&studio), before + 1);
+    let state = studio.state();
+    let drawn = state["selection"][0].as_u64().unwrap() as u32;
+
+    // A click on nothing selects nothing, and four clicks and the first point make a polygon.
+    drag(&mut studio, &[[600.0, 100.0]]);
+    run(&mut studio, option("shape", "polygon"));
+    run(&mut studio, option("material", "glass"));
+    let corners = [
+        [500.0, 100.0],
+        [640.0, 100.0],
+        [560.0, 160.0],
+        [520.0, 260.0],
+    ];
+    for p in corners {
+        drag(&mut studio, &[p]);
+    }
+    assert_eq!(studio.state()["sketching"], true);
+    // Undo takes back the last point, not the last shape.
+    run(&mut studio, json!({ "type": "undo" }));
+    assert_eq!(bodies(&studio), before + 1);
+    drag(&mut studio, &[[540.0, 300.0]]);
+    drag(&mut studio, &[corners[0]]);
+    assert_eq!(bodies(&studio), before + 2);
+    let state = studio.state();
+    let glass = state["selection"][0].as_u64().unwrap() as u32;
+    let panel = studio.inspect("material", Some(glass)).unwrap();
+    assert!(panel.to_string().contains("\"value\":\"glass\""), "{panel}");
+
+    // A point of the selected outline moves with the pointer, in one step of undo.
+    let wide = |studio: &Studio| studio.bounds(glass).unwrap()[1][0];
+    let was = wide(&studio);
+    drag(&mut studio, &[corners[1], [660.0, 90.0], [700.0, 80.0]]);
+    assert!(wide(&studio) > 1.2 * was);
+    run(&mut studio, json!({ "type": "undo" }));
+    assert!((wide(&studio) - was).abs() < 1e-3);
+
+    // One material for both, in one step.
+    let both = json!([drawn, glass]);
+    run(
+        &mut studio,
+        json!({ "type": "set_all", "ids": both, "path": "physics.material", "value": "ice" }),
+    );
+    for id in [drawn, glass] {
+        let panel = studio.inspect("physics", Some(id)).unwrap().to_string();
+        assert!(panel.contains("917"), "{panel}");
+    }
+    run(&mut studio, json!({ "type": "undo" }));
+    let panel = studio.inspect("physics", Some(glass)).unwrap().to_string();
+    assert!(panel.contains("2500"), "{panel}");
+
+    // The tool belongs to the 2D space.
+    run(&mut studio, json!({ "type": "space", "space": "3d" }));
+    let error = studio.run_json(r#"{ "type": "tool", "name": "draw" }"#);
+    assert!(error.unwrap_err().contains("2D"));
+}

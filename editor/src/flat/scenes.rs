@@ -2,6 +2,7 @@
 
 use super::document::{Document, Kind, Link, Pattern, Pinned, Theme};
 use super::kit::{Hold, Kit, PALETTE, circle, color, node, rectangle};
+use super::matter_scenes;
 use crate::space::CatalogItem;
 
 pub const SCENES: &[CatalogItem] = &[
@@ -63,8 +64,14 @@ pub const SCENES: &[CatalogItem] = &[
     ),
 ];
 
+/// The first scene is the one that a new visitor sees.
+pub fn all() -> impl Iterator<Item = &'static CatalogItem> {
+    let (first, rest) = SCENES.split_at(1);
+    first.iter().chain(matter_scenes::SCENES).chain(rest)
+}
+
 pub fn scene(id: &str) -> Option<Document> {
-    let item = SCENES.iter().find(|s| s.id == id)?;
+    let item = all().find(|s| s.id == id)?;
     let mut kit = Kit::scene(item.label, item.hint);
     match id {
         "slice" => slice(&mut kit),
@@ -78,6 +85,7 @@ pub fn scene(id: &str) -> Option<Document> {
         "dominoes" => dominoes(&mut kit),
         "springs-and-rods" => springs_and_rods(&mut kit),
         "2d-playground" => friction_lab(&mut kit),
+        _ if matter_scenes::scene(id, &mut kit) => {}
         _ => return None,
     }
     Some(kit.doc)
@@ -163,16 +171,11 @@ fn harbor(kit: &mut Kit) {
         } else {
             [[1.2, 3.4], [-0.9, 3.0]]
         };
-        let outline = vec![[-1.2, 0.0], [1.2, 0.0], top[0], top[1]];
-        node(
-            "Quay",
-            Kind::Polygon {
-                outlines: vec![outline],
-            },
-        )
-        .at(x, 0.0)
-        .fixed()
-        .painted("#6d7f99")
+        let outline = [[-1.2, 0.0], [1.2, 0.0], top[0], top[1]];
+        node("Quay", Kind::polygon(&outline))
+            .at(x, 0.0)
+            .fixed()
+            .painted("#6d7f99")
     };
     kit.put(rock(-6.2));
     kit.put(rock(6.2));
@@ -182,18 +185,16 @@ fn harbor(kit: &mut Kit) {
             .at(0.0, 1.0)
             .painted("#3a94fa"),
     );
-    let hull = Kind::Polygon {
-        outlines: vec![vec![
-            [-1.1, -0.35],
-            [1.0, -0.35],
-            [1.6, 0.5],
-            [1.35, 0.5],
-            [0.85, -0.1],
-            [-1.15, -0.1],
-            [-1.3, 0.5],
-            [-1.55, 0.5],
-        ]],
-    };
+    let hull = Kind::polygon(&[
+        [-1.1, -0.35],
+        [1.0, -0.35],
+        [1.6, 0.5],
+        [1.35, 0.5],
+        [0.85, -0.1],
+        [-1.15, -0.1],
+        [-1.3, 0.5],
+        [-1.55, 0.5],
+    ]);
     let boat = kit.put(
         node("Boat", hull)
             .at(-1.6, 2.75)
@@ -213,9 +214,7 @@ fn harbor(kit: &mut Kit) {
         Hold::Body(mast, -1.6, 2.68),
         |_| {},
     );
-    let sail = Kind::Polygon {
-        outlines: vec![vec![[0.0, -0.5], [0.85, -0.5], [0.0, 0.6]]],
-    };
+    let sail = Kind::polygon(&[[0.0, -0.5], [0.85, -0.5], [0.0, 0.6]]);
     let sail = kit.put(
         node("Sail", sail)
             .at(-1.5, 3.55)
@@ -751,9 +750,7 @@ fn friction_lab(kit: &mut Kit) {
                 .painted(["#bfe3ff", "#c98d54", "#39415a"][k]),
         );
     }
-    let slope = Kind::Polygon {
-        outlines: vec![vec![[-2.5, -1.113], [2.5, -1.113], [2.5, 1.113]]],
-    };
+    let slope = Kind::polygon(&[[-2.5, -1.113], [2.5, -1.113], [2.5, 1.113]]);
     kit.put(
         node("Slope", slope)
             .at(8.4, 1.113)

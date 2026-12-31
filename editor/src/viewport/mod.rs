@@ -7,6 +7,7 @@ mod handles;
 mod lamps;
 pub(crate) mod math;
 mod pen;
+mod sketch;
 mod stroke;
 mod trail;
 
@@ -19,6 +20,7 @@ use math::{Quat, Vec3, Y, add, angles, inverse, meet, scale, sub, turn, up_to};
 use parse::json::{Map, Value, json};
 use pen::Pen;
 use render::studio::{Eye, Lens, Light};
+use sketch::{DrawOptions, Sketch};
 use std::f32::consts::FRAC_PI_2;
 use stroke::Stroke;
 use trail::Knot;
@@ -44,6 +46,7 @@ pub struct ToolOptions {
     pub brush_radius: f32,
     /// From 0 to 1.
     pub brush_strength: f32,
+    pub draw: DrawOptions,
 }
 
 impl Default for ToolOptions {
@@ -60,6 +63,7 @@ impl Default for ToolOptions {
             brush: Brush::Raise,
             brush_radius: 1.5,
             brush_strength: 0.5,
+            draw: DrawOptions::default(),
         }
     }
 }
@@ -186,6 +190,7 @@ pub struct Viewport {
     follows: Option<(Vec3, Vec3, f32)>,
     /// The lights of the last picture, to pick their symbols.
     lights: Vec<Light>,
+    sketch: Sketch,
 }
 
 impl Viewport {
@@ -204,6 +209,7 @@ impl Viewport {
             free: None,
             follows: None,
             lights: Vec::new(),
+            sketch: Sketch::default(),
         }
     }
 
@@ -331,6 +337,10 @@ impl Viewport {
 
     pub fn pointer<S: Space>(&mut self, space: &S, context: &Context, input: Pointer) -> Response {
         let lens = self.camera.lens();
+        if self.sketches(context, &input) {
+            self.last = [input.x, input.y];
+            return self.sketch(space, context, &lens, input);
+        }
         let mut response = match input.kind {
             PointerKind::Down => self.down(space, context, &lens, input),
             PointerKind::Move => self.drag(space, context, &lens, input),
@@ -351,6 +361,7 @@ impl Viewport {
         self.lights.clone_from(&out.lights);
         lamps::draw(&self.lights, context.selection, &lens, out);
         self.draw_paths(space, context, &lens, out);
+        self.draw_sketch(space, context, &lens, out);
         let (part, dragged) = match &self.gesture {
             Gesture::Handle { drag, .. } => (Some(drag.part), true),
             _ => (self.hover, false),

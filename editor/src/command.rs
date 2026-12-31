@@ -1,5 +1,6 @@
 //! Everything that a menu, a key, a test or an AI assistant can ask for. See `docs/studio.md`.
 
+use crate::outline::Ring;
 use parse::json::{FromJson, Map, ToJson, Value};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
@@ -26,6 +27,8 @@ pub enum Tool {
     Path,
     /// Raises and digs a terrain.
     Sculpt,
+    /// Draws shapes in 2D.
+    Draw,
 }
 
 /// What a brush does to the ground.
@@ -117,6 +120,13 @@ pub enum Command {
         path: String,
         value: Value,
     },
+    /// Sets a property of several objects, as far as they have it: of these, or of the selected ones.
+    SetAll {
+        #[json(default)]
+        ids: Option<Vec<u32>>,
+        path: String,
+        value: Value,
+    },
     /// 3D uses `origin` and `normal`, 2D uses `from` and `to`.
     Cut {
         origin: Option<[f32; 3]>,
@@ -140,6 +150,27 @@ pub enum Command {
         anchor: Option<[f32; 3]>,
         axis: Option<[f32; 3]>,
         limits: Option<[f32; 2]>,
+    },
+    /// 2D: makes a body of an outline in the world. A point is `[x, y]` for a corner, or
+    /// `[x, y, ahead x, ahead y]` where the line is round, with the handle seen from the point.
+    Draw {
+        points: Ring,
+        #[json(default)]
+        holes: Vec<Ring>,
+        /// Leads a round line through all points.
+        #[json(default)]
+        smooth: bool,
+        /// This body gets the outline, in place of a new one.
+        #[json(default)]
+        id: Option<u32>,
+        /// Takes the outline out of `id`, or of what it touches: the selected bodies first.
+        #[json(default)]
+        cut: bool,
+        /// One of the materials of `physics.material`.
+        #[json(default)]
+        material: Option<String>,
+        #[json(default)]
+        name: Option<String>,
     },
     /// 3D: adds points to the end of a path, or makes a new path.
     Path {

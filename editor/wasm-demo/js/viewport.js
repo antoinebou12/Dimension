@@ -188,6 +188,7 @@ function listen(el) {
    * press, when nobody knows yet whether it becomes a click, a drag or a flight. So the menu waits. */
   let right = null;
   const openMenu = (event) => {
+    if (state().sketching) return endSketch();
     pick(event);
     showMenu(objectMenu(), { x: event.clientX, y: event.clientY }, { label: "Object", testid: "context-menu" });
   };
@@ -286,6 +287,9 @@ function pick(event) {
   if (id !== undefined && selection.includes(id) && selection.length > 1) act({ type: "select", ids: selection });
   if (tool !== "select") act({ type: "tool", name: tool });
 }
+
+/** Closes the outline that is being drawn, like a double click. */
+export const endSketch = () => send("double", { clientX: 0, clientY: 0 }, 0, 0, 0);
 
 export function buildViewport() {
   new ResizeObserver(resize).observe($("view"));

@@ -25,7 +25,8 @@ struct Entry<D> {
 
 type Keys = Vec<(Option<u32>, String)>;
 /// Properties that change others, so they come first.
-const WHOLE: [&str; 5] = [
+const WHOLE: [&str; 6] = [
+    "physics.material",
     "material.preset",
     "material.texture",
     "shape.land",
@@ -153,6 +154,10 @@ impl<S: Space> Desk<S> {
             return Ok(Value::Null);
         }
         match command {
+            Command::Undo if self.view.undo_sketch() => {
+                self.revision += 1;
+                Ok(json!({ "label": "Point" }))
+            }
             Command::Undo => self.travel(true),
             Command::Redo => self.travel(false),
             Command::Step { count, budget_ms } => self.advance(count, budget_ms),
@@ -245,7 +250,13 @@ impl<S: Space> Desk<S> {
                 self.go_live();
                 self.playing = true;
             }
-            Command::Tool { name } => self.tool = *name,
+            Command::Tool { name: Tool::Draw } if S::NAME != "2d" => {
+                return Err("draw is a tool of the 2D space".into());
+            }
+            Command::Tool { name } => {
+                self.tool = *name;
+                self.view.drop_sketch();
+            }
             Command::View { name } => self.view.view(&self.space, &self.selection, name)?,
             _ => return Ok(false),
         }
@@ -292,7 +303,8 @@ impl<S: Space> Desk<S> {
         // One property is checked before it changes anything.
         let checked = matches!(commands, [Command::Set { .. }]);
         let pose = (self.steps > 0 && !checked).then(|| self.space.capture());
-        let gathers = commands.len() > 1 && commands.iter().all(is_property);
+        let many = commands.len() > 1 || matches!(commands, [Command::SetAll { .. }]);
+        let gathers = many && commands.iter().all(is_property);
         let mut results = Vec::with_capacity(commands.len());
         self.space.gather(gathers);
         for (i, command) in commands.iter().enumerate() {
@@ -334,6 +346,7 @@ impl<S: Space> Desk<S> {
             self.edits += 1;
             self.notice_restart();
             if commands.iter().any(opens_scene) {
+                self.view.drop_sketch();
                 self.look_home();
             }
             if let Some((kind, label)) = commands.iter().find_map(marker_of)
@@ -437,6 +450,20 @@ impl<S: Space> Desk<S> {
                 return Ok(json!({ "ids": ids }));
             }
             Command::Set { id, path, value } => self.space.set(*id, path, value)?,
+            Command::SetAll { ids, path, value } => {
+                let ids = ids.as_ref().unwrap_or(&self.selection);
+                let (mut count, mut failed) = (0, None);
+                for id in ids {
+                    match self.space.set(Some(*id), path, value) {
+                        Ok(()) => count += 1,
+                        Err(e) => failed = failed.or(Some(e)),
+                    }
+                }
+                if count == 0 {
+                    return Err(failed.unwrap_or_else(|| "Select objects first".into()));
+                }
+                return Ok(json!({ "changed": count }));
+            }
             Command::Group { ids } => return self.group(ids.as_deref()),
             Command::Ungroup { ids } => return self.ungroup(ids.as_deref()),
             Command::Batch { .. }
@@ -853,6 +880,7 @@ impl<S: Space> Desk<S> {
             locked: &locked,
             scenery: &scenery,
         };
+        let sketching = self.view.is_sketching();
         let Response {
             commands,
             grab,
@@ -863,6 +891,10 @@ impl<S: Space> Desk<S> {
             mut message,
             readout,
         } = self.view.pointer(&self.space, &context, input);
+        // An open outline changes what Enter and Escape do.
+        if self.view.is_sketching() != sketching {
+            self.revision += 1;
+        }
         let changed = changed || !commands.is_empty() || grab.is_some();
         for command in commands {
             match self.run(command) {
@@ -921,7 +953,8 @@ impl<S: Space> Desk<S> {
             "name": self.space.title(),
             "revision": self.revision,
             "dirty": self.dirty,
-            "can_undo": !self.undo.is_empty(),
+            "can_undo": !self.undo.is_empty() || self.view.is_sketching(),
+            "sketching": self.view.is_sketching(),
             "can_redo": !self.redo.is_empty(),
             "undo_label": self.undo.back().map(|e| &e.label),
             "redo_label": self.redo.last().map(|e| &e.label),
@@ -1133,6 +1166,7 @@ impl<S: Space> Desk<S> {
                 );
                 ("Sculpt", "sculpt", vec![brush, radius, strength])
             }
+            Tool::Draw => ("Draw", "draw", o.draw.fields()),
             Tool::Path => ("Path", "path", Vec::new()),
             Tool::Select => ("Select", "select", Vec::new()),
         };
@@ -1163,6 +1197,12 @@ impl<S: Space> Desk<S> {
         };
         let o = &mut self.options;
         match path {
+            _ if path.starts_with("tool.draw.") => {
+                o.draw.set(path, value)?;
+                if path == "tool.draw.shape" {
+                    self.view.drop_sketch();
+                }
+            }
             "tool.cut.depth" => o.cut_depth = number(0.05, 1.0)?,
             "tool.cut.kerf" => o.cut_kerf = number(0.002, 0.2)?,
             "tool.snap.move" => o.snap_move = number(0.01, 5.0)?,
@@ -1209,6 +1249,12 @@ fn decal_pictures() -> Vec<Choice> {
 fn keys_of(commands: &[Command]) -> Keys {
     let key = |command: &Command| match command {
         Command::Set { id, path, .. } => Some((*id, path.clone())),
+        Command::SetAll { ids, path, .. } => Some((None, format!("{path} of {ids:?}"))),
+        Command::Draw {
+            id: id @ Some(_),
+            cut: false,
+            ..
+        } => Some((*id, "draw".into())),
         Command::Sculpt { id, .. } => Some((*id, "sculpt".into())),
         _ => None,
     };
@@ -1234,7 +1280,7 @@ fn key_of(tree: &[TreeNode]) -> u64 {
 fn is_property(command: &Command) -> bool {
     matches!(
         command,
-        Command::Set { .. } | Command::Show { .. } | Command::Lock { .. }
+        Command::Set { .. } | Command::SetAll { .. } | Command::Show { .. } | Command::Lock { .. }
     )
 }
 
@@ -1257,7 +1303,9 @@ fn moves_things(command: &Command) -> bool {
         "decal.",
     ];
     match command {
-        Command::Set { path, .. } => !LOOKS.iter().any(|look| path.starts_with(look)),
+        Command::Set { path, .. } | Command::SetAll { path, .. } => {
+            !LOOKS.iter().any(|look| path.starts_with(look))
+        }
         Command::Rename { .. }
         | Command::Lock { .. }
         | Command::Show { .. }
@@ -1283,7 +1331,8 @@ fn opens_scene(command: &Command) -> bool {
 
 fn marker_of(command: &Command) -> Option<(&'static str, &'static str)> {
     match command {
-        Command::Cut { .. } => Some(("cut", "Cut")),
+        Command::Cut { .. } | Command::Draw { cut: true, .. } => Some(("cut", "Cut")),
+        Command::Draw { id: None, .. } => Some(("add", "Added")),
         Command::Fracture { .. } => Some(("fracture", "Fracture")),
         Command::Add { .. } => Some(("add", "Added")),
         Command::Delete { .. } => Some(("delete", "Deleted")),
@@ -1313,6 +1362,9 @@ fn label_of(command: &Command) -> &'static str {
             _ => "Change",
         },
         Command::Cut { .. } => "Cut",
+        Command::Draw { cut: true, .. } => "Cut out",
+        Command::Draw { id: Some(_), .. } => "Change outline",
+        Command::Draw { .. } => "Draw",
         Command::Joint { .. } => "Join",
         Command::Path { .. } => "Draw path",
         Command::Sculpt { .. } => "Sculpt",

@@ -164,6 +164,28 @@ const COMMANDS: &[Form] = &[
         ]],
     },
     Form {
+        name: "draw",
+        about: "2D: makes a body of any outline, also with corners that point inside, round sides and holes. With id it changes the outline of a body, with cut it takes the outline out of bodies. All of it works while the simulation runs.",
+        takes: &[&[
+            must("points", Any, "The outline in m in the world, 3 or more points in order: [x, y] is a corner. [x, y, hx, hy] is a round point, where the line leaves along (hx, hy) and arrives from the other side, a third of the way to the next point is usual."),
+            may("holes", Any, "Outlines inside of the first one, each a list of points like it."),
+            may("smooth", Flag, "Leads a round line through all points, so that they need no handles."),
+            may("material", Choice(adapter::materials), "Sets density, friction, bounce, strength and look. Change it later with physics.material."),
+            may("name", Text(200), "Name in the tree."),
+            may("id", ID, "This body gets the outline, instead of a new one."),
+            may("cut", Flag, "Takes the outline out of id, or else out of all bodies that it touches."),
+        ]],
+    },
+    Form {
+        name: "set_all",
+        about: "Changes one property of several objects, as far as they have it.",
+        takes: &[&[
+            may("ids", Ids(10_000), "Normally what the command before in this list made."),
+            must("path", Text(100), "Such as physics.material, physics.friction or material.color."),
+            must("value", Any, "As for set."),
+        ]],
+    },
+    Form {
         name: "path",
         about: "3D: draws a curve that objects can follow. Set follow.path of a body, group, light or camera to its id, then follow.speed (m/s), follow.start (0 to 1), follow.height, follow.turn and follow.back.",
         takes: &[&[

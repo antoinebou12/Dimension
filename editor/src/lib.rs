@@ -10,6 +10,7 @@ pub mod export;
 pub mod flat;
 pub mod mcp;
 pub mod offline;
+pub mod outline;
 pub mod screen;
 pub mod solid;
 pub mod space;
