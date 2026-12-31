@@ -19,5 +19,6 @@ mod rendering {
     mod sky;
     mod splat_fitting;
     mod stencil;
+    mod styles;
     mod surface_maps;
 }

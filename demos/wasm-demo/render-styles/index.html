@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Styles of drawing</title>
+  <meta name="description" content="The same scene as a cartoon, with pen strokes, as printed dots, in oil paint and with large pixels, and the simple rule behind each one.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Styles of drawing</h1>
+  <p class="subtitle">Not every picture wants to be a photo. How does a program draw like a person? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Six pens</div>
+    <h2><span class="badge">1</span> One scene, many rules</h2>
+    <p>First, a ray for each pixel writes down some notes: which thing is there, where it is, which way it faces, its color, and how much light it gets. Then a style turns the notes into marks. The scene is computed only once, and only the rule changes.</p>
+    <p>Pick a style and drag the line to compare it with the photo. Drag the picture to turn the table.</p>
+    <div class="demo" data-demo="render-styles"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Dark and bright</div>
+    <h2><span class="badge">2</span> How to say “darker”</h2>
+    <p>A photo has as many shades as it needs. Ink has only one. So most styles say “darker” in another way: with more marks, thicker marks, or another color. Each strip gets brighter from the left to the right by the same amount.</p>
+    <div class="demo" data-demo="render-styles-tones"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The rules</h2>
+    <p><var>light</var> is the light of a pixel, from 0 to 1.</p>
+    <div class="formulas explained">
+      <div class="formula">cartoon: ⌊<var>light</var> · <var>n</var>⌋ / (<var>n</var> − 1)</div>
+      <div>The brackets round down, so only <var>n</var> steps are left. The color of the thing is multiplied with the step.</div>
+      <div class="formula">warm and cold: <var>t</var> · <var>warm</var> + (1 − <var>t</var>) · <var>cold</var>, with <var>t</var> = <span class="fraction"><span>1 + cos <var>θ</var></span><i>/</i><span>2</span></span></div>
+      <div><var>θ</var> is the angle between the surface and the lamp. Usual light stops at 90° and leaves the back black. Here, the color goes on to change up to 180°.</div>
+      <div class="formula">strokes: |<var>u</var> − round(<var>u</var>)| &lt; <var>w</var>, with <var>u</var> = <span class="fraction"><span><var>place</var> · <var>axis</var></span><i>/</i><span><var>space</var></span></span></div>
+      <div>All places with a whole number <var>u</var> form planes in space, and a plane cuts a ball in a circle. That is the stroke. Because it only depends on the place, it sticks to the thing. The width <var>w</var> grows where it is dark.</div>
+      <div class="formula">dots: <var>r</var> = <var>space</var> · √(<var>ink</var> / π)</div>
+      <div>With this radius, the dot covers exactly the part <var>ink</var> of its cell. Your eye mixes ink and paper from afar.</div>
+      <div class="formula">oil: the mean of the square with the smallest spread</div>
+      <div>At an edge, at least one of the four squares lies completely on your side of it. It is even, so it wins, and no color from the other side gets in. A usual blur would mix both. This is the filter of Kuwahara, made for pictures of the heart.</div>
+      <div class="formula">large pixels: ⌊4 · <var>color</var> + <var>order</var>⌋ / 4</div>
+      <div><var>order</var> is a number from 0 to 1 that changes from pixel to pixel in a fixed pattern of 4 × 4. See <a href="../dithering/">dithering</a>.</div>
+    </div>
+    <h3>The lines around things</h3>
+    <p>A pixel gets ink if its neighbor belongs to another thing or faces another way. The page about the <a href="../edge-shader/">edge shader</a> shows how to do that well, and on the graphics card.</p>
+    <h3>When the picture moves</h3>
+    <p>Marks have to belong either to the thing or to the screen, and both have a price. Strokes on the thing get denser far away. Dots on the screen stay even, but the things slide below them, as if you look through a shower door. Oil paint flickers, because the best square can jump from one frame to the next.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::styles</code> with <code>Notes::still_life</code>, <code>Notes::draw</code> and <code>Style</code></p>
+    <ul class="sources">
+      <li>A. Gooch, B. Gooch, P. Shirley and E. Cohen, <a href="https://doi.org/10.1145/280814.280950">A Non-Photorealistic Lighting Model for Automatic Technical Illustration</a>, 1998</li>
+      <li>E. Praun, H. Hoppe, M. Webb and A. Finkelstein, <a href="https://doi.org/10.1145/383259.383328">Real-Time Hatching</a>, 2001, with strokes in textures instead of planes</li>
+      <li>M. Kuwahara and others, <a href="https://doi.org/10.1007/978-1-4684-0769-3_13">Processing of RI-Angiocardiographic Images</a>, 1976</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

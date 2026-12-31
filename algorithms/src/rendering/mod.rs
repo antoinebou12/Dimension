@@ -20,6 +20,7 @@ pub mod sky;
 pub mod splat_fitting;
 pub mod splat_scene;
 pub mod stencil;
+pub mod styles;
 pub mod surface_maps;
 pub mod tone;
 pub mod vector;

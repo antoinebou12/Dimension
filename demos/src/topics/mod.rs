@@ -88,6 +88,7 @@ pub mod quasi_newton;
 pub mod rag;
 pub mod reaction_diffusion;
 pub mod recommender;
+pub mod render_styles;
 pub mod rendering;
 pub mod resin_slicing;
 pub mod restitution;

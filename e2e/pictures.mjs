@@ -59,6 +59,7 @@ const DEMOS = {
   mis: { wait: 4000 },
   "photon-mapping": { wait: 4000 },
   particles: { wait: 3500 },
+  "render-styles": { wait: 600 },
   clouds: { wait: 1500 },
   "sdf-modeling": { wait: 1500 },
   smoothing: { act: slide("Step", 0), zoom: 1.05 },
