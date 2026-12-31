@@ -254,6 +254,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Morton and Hilbert codes | [`morton`](src/structures/morton.rs) | [morton](https://antoinebou12.github.io/Dimension/demos/morton/) |
+| Quadtree with moving boxes, and a loose one | [`quadtree`](src/structures/quadtree.rs) | [quadtree](https://antoinebou12.github.io/Dimension/demos/quadtree/) |
 | Sorting: from insertion sort to radix sort | [`sorting`](src/structures/sorting.rs) | [sorting](https://antoinebou12.github.io/Dimension/demos/sorting/) |
 | Balanced search tree (AVL) | [`search_tree`](src/structures/search_tree.rs) | [balanced-tree](https://antoinebou12.github.io/Dimension/demos/balanced-tree/) |
 | B+ tree in pages, like a database index | [`b_plus_tree`](src/structures/b_plus_tree.rs) | [b-tree](https://antoinebou12.github.io/Dimension/demos/b-tree/) |
