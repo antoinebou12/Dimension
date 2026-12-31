@@ -158,6 +158,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |
 | Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/demos/kernels/) |
+| Water that is not squeezed: plain SPH, and the pressure solvers IISPH and DFSPH | [`sph`](src/simulation/sph.rs), [`iisph`](src/simulation/iisph.rs), [`dfsph`](src/simulation/dfsph.rs) | [firm-water](https://antoinebou12.github.io/Dimension/demos/firm-water/) |
 | FLIP: water from particles and a grid | [`flip`](src/simulation/flip.rs) | [flip](https://antoinebou12.github.io/Dimension/demos/flip/) |
 | Jelly, snow, sand, paste and water with the material point method (MPM) | [`mpm`](src/simulation/mpm.rs) | [mpm](https://antoinebou12.github.io/Dimension/demos/mpm/) |
 | The same in 3D, with hard balls that sink, float or bounce | [`mpm3`](src/simulation/mpm3.rs) | [mpm](https://antoinebou12.github.io/Dimension/demos/mpm/) |

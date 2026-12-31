@@ -4,6 +4,7 @@ mod balloon;
 mod cellular;
 mod cloth;
 mod damping;
+mod firm_water;
 mod flip;
 mod flip3;
 mod fluid;

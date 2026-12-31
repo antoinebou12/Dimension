@@ -51,6 +51,7 @@ Strang = "Strang"     # author of the book about wavelets
 sur = "sur"           # French title of the paper about Cholesky
 normales = "normales"
 paeth = "paeth"       # filter of PNG files, named after its inventor
+SPlisHSPlasH = "SPlisHSPlasH" # name of a program for water
 textureLod = "textureLod" # GLSL function
 
 # Case insensitive, matches inside word.

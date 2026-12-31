@@ -130,6 +130,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `geometry::exact`: boolean operations on meshes with whole numbers, without any rounding between the cuts
 - `geometry::topology`: holes, borders and sides of a mesh, the shortest loops around its holes, curvature by missing angles, and rubber bands on a surface
 - `algorithms::simulation::shallow_water`: water that flows over uneven ground, with dry land, dams that break, rivers that jump and lakes that stay calm
+- `algorithms::simulation::{sph, iisph, dfsph}`: water from particles that keeps its density. IISPH solves for the pressures of all particles together, and DFSPH also makes the flow free of divergence. Both manage steps about six times as long as plain SPH
 - `algorithms::mechanics::muscle`: muscles that move a skeleton, with an arm that lifts weights, the split of the work between its six muscles, and a soft muscle that bulges
 - `algorithms::structures::quadtree`: boxes that move, with searches in a box, the nearest item and all pairs that touch
 - `algorithms::simulation::mud` and `mud_map`: soil from dry sand to slurry, with a limit for its stress and a viscosity, for layers, maps of heights and material points

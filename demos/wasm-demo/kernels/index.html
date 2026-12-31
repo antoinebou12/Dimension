@@ -62,7 +62,7 @@ correction   Δpᵢ = 1/ρ₀ · Σⱼ (λᵢ + λⱼ + sᵢⱼ) · m · ∇W(p�
         <p>At the end of a small step, each particle takes over a little of the average speed around it. This is called <dfn>XSPH</dfn>. Neighbors then move together, as in a real liquid.</p>
       </div>
     </div>
-    <p>The classic method, <dfn>smoothed particle hydrodynamics</dfn> (SPH), uses the same density, but turns the error into a pressure and the pressure into a force. A stiff force needs very small time steps, just like a stiff <a href="../springs/">spring</a>. Position Based Fluids moves the particles directly, so it stays calm with larger steps.</p>
+    <p>The classic method, <dfn>smoothed particle hydrodynamics</dfn> (SPH), uses the same density, but turns the error into a pressure and the pressure into a force. A stiff force needs very small time steps, just like a stiff <a href="../springs/">spring</a>. Position Based Fluids moves the particles directly, so it stays calm with larger steps. The page <a href="../firm-water/">Firm water</a> compares both with two solvers that hardly let the water get squeezed.</p>
     <p>Each particle only has about 20 neighbors here. The program finds them with the table of the page <a href="../cloth/">Cloth</a>, and sorts the particles by cell, so that neighbors are also close in memory. The page <a href="../fluid/">Water</a> shows the same method in 3D, and <a href="../stable-fluids/">Stable fluids</a> does without particles.</p>
   </section>
 

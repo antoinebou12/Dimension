@@ -33,6 +33,7 @@ mod simulation {
     mod shell;
     mod skinning;
     mod skinning_ways;
+    mod sph;
     mod springs;
     mod stable_fluids;
     mod tearing;
