@@ -37,14 +37,18 @@
   --y: #8fd36a;
   --z: #6fa9ff;
 
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", Roboto, sans-serif;
-  /* DIN, the lettering of technical drawings, where the system has it. */
-  --draft: Bahnschrift, "DIN Alternate", "Segoe UI Variable Text", system-ui, sans-serif;
+  /* The family of the demo pages, in five sizes. Spaces are steps of 4 px. */
+  --font: "DM Sans", system-ui, -apple-system, sans-serif;
+  --t1: 11px;
+  --t2: 12px;
+  --t3: 13px;
+  --t4: 15px;
+  --t5: 18px;
   --r: 8px;
-  --r-s: 5px;
-  --cut: 9px;
-  --gap: 5px;
-  --row: 26px;
+  --r-s: 6px;
+  --cut: 10px;
+  --gap: 4px;
+  --row: 28px;
   --quick: 140ms cubic-bezier(.2, .7, .3, 1);
 }
 

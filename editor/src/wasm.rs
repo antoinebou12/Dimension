@@ -50,8 +50,10 @@ impl Studio {
         self.inner.borrow().catalog().to_string()
     }
 
-    pub fn state(&self) -> String {
-        self.inner.borrow().state().to_string()
+    /// With the `tree_key` of the last answer, the tree is only in it if it changed.
+    pub fn state(&self, known: Option<f64>) -> String {
+        let known = known.map(|key| key as u64);
+        self.inner.borrow().state_since(known).to_string()
     }
 
     pub fn revision(&self) -> f64 {
@@ -71,8 +73,16 @@ impl Studio {
         self.inner.borrow().bodies().to_string()
     }
 
-    pub fn document(&self) -> String {
-        self.inner.borrow().document()
+    pub fn document(&self, space: Option<String>) -> Result<String, JsError> {
+        let studio = self.inner.borrow();
+        match space {
+            Some(space) => studio.document_of(&space).map_err(error),
+            None => Ok(studio.document()),
+        }
+    }
+
+    pub fn restore(&self, json: &str) -> Result<(), JsError> {
+        self.inner.borrow_mut().restore(json).map_err(error)
     }
 
     pub fn tick(&self, ms: f32) -> bool {
@@ -105,6 +115,20 @@ impl Studio {
 
     pub fn draw(&self) -> Result<(), JsError> {
         self.inner.borrow_mut().draw().map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = drawCamera)]
+    pub fn draw_camera(&self) -> Result<bool, JsError> {
+        self.inner.borrow_mut().draw_camera().map_err(error)
+    }
+
+    #[wasm_bindgen(js_name = setFlying)]
+    pub fn set_flying(&self, on: bool) {
+        self.inner.borrow_mut().set_flying(on);
+    }
+
+    pub fn fly(&self, right: f32, up: f32, ahead: f32) {
+        self.inner.borrow_mut().fly([right, up, ahead]);
     }
 
     pub fn pointer(

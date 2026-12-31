@@ -1172,9 +1172,9 @@ pub const WORLD: &[Section] = &[
             ),
             prop(
                 "world.penalty",
-                "Penalty",
+                "Stiffness",
                 "spring",
-                "First stiffness of AVBD",
+                "Of contacts, where AVBD starts",
                 Num(1.0, 1e9, 1000.0, "N/m"),
             ),
         ],

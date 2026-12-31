@@ -71,6 +71,8 @@ pub struct Solid {
     key: RefCell<Option<Arc<KeyFrame>>>,
     /// A recorded pose that is only looked at.
     shown: Option<Pose>,
+    /// Collects changes: whether there is one, and whether shapes are among them.
+    gathers: Option<Option<bool>>,
 }
 
 impl Solid {
@@ -94,6 +96,7 @@ impl Solid {
             pulls: Vec::new(),
             key: RefCell::new(None),
             shown: None,
+            gathers: None,
         };
         solid.start_robots();
         solid
@@ -261,9 +264,21 @@ impl Space for Solid {
         &self.doc
     }
 
+    fn moves_like(&self, document: &Document) -> bool {
+        self.doc.world == document.world && panel::same_nodes(&self.doc, document)
+    }
+
     fn set_document(&mut self, document: Document) {
-        if !panel::same_nodes(&self.doc, &document) || self.shown_is_older() {
+        if self.moves_like(&document) {
+            self.doc = document;
+            return;
+        }
+        if self.shown_is_older() || !panel::same_forms(&self.doc, &document) {
             return self.open(document);
+        }
+        if !panel::same_nodes(&self.doc, &document) {
+            self.doc = document;
+            return self.rebuild(&Carry::default(), true);
         }
         let same_world = self.doc.world == document.world;
         self.doc = document;
@@ -373,6 +388,17 @@ impl Space for Solid {
 
     fn pose_bytes(pose: &Pose) -> usize {
         pose.bytes()
+    }
+
+    fn shared_bytes(pose: &Pose) -> (usize, usize) {
+        pose.shared_bytes()
+    }
+
+    fn gather(&mut self, on: bool) {
+        let late = std::mem::replace(&mut self.gathers, on.then_some(None));
+        if let (false, Some(Some(reshaped))) = (on, late) {
+            self.rebuild(&Carry::default(), reshaped);
+        }
     }
 
     fn objects(&self) -> u64 {
