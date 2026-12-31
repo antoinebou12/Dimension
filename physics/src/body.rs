@@ -208,9 +208,9 @@ impl WorldShape {
     #[must_use]
     pub fn closest(&self, p: [f32; 3]) -> (f32, [f32; 3]) {
         match self {
-            Self::Sphere(s) => (s.distance(p), s.normal(p)),
-            Self::Box(b) => (b.distance(p), b.normal(p)),
-            Self::Capsule(c) => (c.distance(p), c.normal(p)),
+            Self::Sphere(s) => s.closest(p),
+            Self::Box(b) => b.closest(p),
+            Self::Capsule(c) => c.closest(p),
             Self::Polyhedron(solid) => solid.closest(p),
             Self::Compound(parts) => parts
                 .iter()
