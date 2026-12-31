@@ -21,7 +21,7 @@
     <div class="section-title">The same time for all</div>
     <h2><span class="badge">1</span> Four methods, four scenes</h2>
     <p>All four methods compute the same light, and with endless time all four give the same picture. They only differ in how they search for the lamps. So the fair question is: who is closest after the same time?</p>
-    <p>Change the scene and watch the winner change. The error is the typical difference to a finished picture, which took more than three minutes of work in advance. It contains both noise and blur.</p>
+    <p>Change the scene and look which one wins, and by how much. The error is the typical difference to a finished picture, which took more than three minutes of work in advance. It contains both noise and blur.</p>
     <div class="demo" data-demo="offline-rendering"></div>
   </section>
 
@@ -65,7 +65,9 @@
       </div>
     </div>
     <h3>Noise and blur</h3>
-    <p>The first three are <dfn>unbiased</dfn>: each picture is right on average and only noisy. For half of the noise they need four times as many paths. In the chart, that is a line that falls by half when the time grows four times. Photon mapping is <dfn>consistent</dfn>: a picture after a short time is a little wrong, not only noisy, but the mistake goes to zero.</p>
+    <p>The first three are <dfn>unbiased</dfn>: each picture is right on average and only noisy. For half of the noise they need four times as many paths. In the chart, that is a line that falls by half when the time grows four times. Photon mapping is <dfn>consistent</dfn>: a picture after a short time is a little wrong, not only noisy, but the mistake goes to zero. It does so more slowly: after four times the time, about two thirds of it are left. So with enough time, the paths overtake the photons, even in the room.</p>
+    <h3>Why can an error grow?</h3>
+    <p>Look at glass and gold. Light from the ring reaches the eye on very few paths, but these carry very much of it. At first, almost no pixel has found one, and all of them are only a little too dark. Then each new find turns one more pixel into a dot that is far too bright. A screen shows such a dot as white, however bright it is, so it stays white for a long time, although its average already falls. The line goes down only when most pixels have found some of this light.</p>
     <h3>What is left out</h3>
     <p>Paths can also start at both ends and meet in the middle, which is called bidirectional path tracing. Metropolis light transport changes a good path a little to find more like it. Films also remove the last noise with a filter, and that often saves more time than a better method.</p>
   </section>
@@ -73,6 +75,7 @@
   <section class="section">
     <div class="section-title">In the code</div>
     <p><code>algorithms::rendering::light_methods</code> with <code>Method</code> and <code>Painting</code>, and <code>demos/examples/light_references.rs</code> for the finished pictures</p>
+    <p>For your own scenes from the Studio, the program <code>dimension-render</code> has path tracing and photon mapping on all cores. <a href="https://github.com/antoinebou12/Dimension/blob/main/docs/offline-rendering.md">How to use it</a>.</p>
     <ul class="sources">
       <li>J. T. Kajiya, <a href="https://doi.org/10.1145/15922.15902">The Rendering Equation</a>, 1986, with path tracing</li>
       <li>E. Veach and L. J. Guibas, <a href="https://doi.org/10.1145/218380.218498">Optimally Combining Sampling Techniques for Monte Carlo Rendering</a>, 1995</li>

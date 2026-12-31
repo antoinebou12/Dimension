@@ -16,10 +16,10 @@ const WAYS = [
 ];
 /** The options of each scene, and the first radius for its photons. */
 const SCENES = {
-  room: [[], 0.12, "A room with one large lamp. Asking the lamp helps a lot, and the weights hardly change anything. Photon mapping is smooth early, but blurs the corners at first."],
-  plates: [[1, 1], 0.5, "Shiny metal and lamps of all sizes. Plain paths miss the small lamps, and asking the lamps fails in the smooth plates. Only the two with weights are good everywhere."],
-  caustics: [[0.87], 0.07, "Light through glass and from a ring. A ray to the lamp cannot find this light, and paths meet the tiny lamp only by luck. Photons find it at once."],
-  hidden: [[], 0.12, "The lamp shines only at the ceiling. From most places, nobody can see it, so asking it rarely helps. Photons come from the lamp, so they know the way."],
+  room: [[], 0.12, "A room with one large lamp. Asking the lamp helps a lot, and the weights hardly change anything. Photon mapping is ahead here: the soft light from the walls is smooth at once, and only the corners are blurred."],
+  plates: [[1, 1], 0.5, "Shiny metal and lamps of all sizes. Plain paths miss the small lamps, and asking the lamps fails in the smooth plates. With weights, all of it works. Photon mapping is close behind, because it uses the same weights for light that comes straight from a lamp."],
+  caustics: [[0.87], 0.07, "Light through glass and from a ring. A ray to the lamp cannot find this light, and paths meet the tiny lamp only by luck. Each lucky path leaves a dot that is far too bright, so the error of two methods even grows. Photons find the light at once."],
+  hidden: [[], 0.12, "The lamp shines only at the ceiling. From most places, nobody can see it, so a path has to get to the ceiling before asking helps. Photons come from the lamp, so they know the way."],
 };
 const NAMES = [["room", "A room"], ["plates", "Lamps and metal"], ["caustics", "Glass and gold"], ["hidden", "Hidden lamp"]];
 
