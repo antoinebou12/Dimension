@@ -206,15 +206,17 @@ export function mount(root, { WasmArmature, WasmFollower }) {
     }
     const names = methods.map(nameOf);
     const late = both.map((b) => b.mean > 5 * NEAR);
+    const place = (worst) => (worst <= 2 * NEAR ? "at the target" : `within ${size(worst)} of the target`);
+    const together = `Both stay ${place(Math.max(both[0].worst, both[1].worst))}`;
     if (methods[0] === methods[1]) say("Both arms use the same method, so they do exactly the same. Pick another one for one of them.");
-    else if (late[0] !== late[1]) say(`${names[late[0] ? 1 : 0]} stays at the target. ${names[late[0] ? 0 : 1]} does not: it gets stuck, or runs out of iterations.`);
+    else if (late[0] !== late[1]) say(`${names[late[0] ? 1 : 0]} stays ${place(both[late[0] ? 1 : 0].worst)}. ${names[late[0] ? 0 : 1]} does not: it gets stuck, or runs out of iterations.`);
     else if (late[0]) say("Neither of them stays at the target. It may be out of reach, or they need more iterations.");
     else {
       const calm = both[0].jolt < both[1].jolt ? 0 : 1;
       const ratio = both[1 - calm].jolt / both[calm].jolt;
       say(ratio > 1.3
-        ? `Both stay at the target, but with different poses. The joints of ${names[calm]} move more evenly: the jolts of ${names[1 - calm]} are ${digits(ratio, 2)} times as large.`
-        : "Both stay at the target, and the joints of both move about equally evenly.");
+        ? `${together}. The joints of ${names[calm]} move more evenly: the jolts of ${names[1 - calm]} are ${digits(ratio, 2)} times as large.`
+        : `${together}, and the joints of both move about equally evenly.`);
     }
   }
 

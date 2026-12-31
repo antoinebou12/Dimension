@@ -125,21 +125,38 @@ fn shifts(chain: &Chain, positions: &[f64]) -> Vec<[f64; 3]> {
     columns.iter().map(|c| [c[0], c[1], c[2]]).collect()
 }
 
-/// Walks with the hand to a point, in `rounds` damped steps. If the point is out of reach, the hand
-/// ends close to it.
+/// Walks with the hand to a point, in at most `rounds` damped steps. If the point is out of reach, the
+/// arm ends as close to it as it can. A step that would lead away from the point is not taken, and the
+/// next one is damped more. Without that, a stretched arm would swing back and forth.
 #[must_use]
 pub fn reach(chain: &Chain, positions: &[f64], to: [f64; 3], rounds: usize) -> Vec<f64> {
     /// The largest turn of a joint in one round, in radians.
     const MOST: f64 = 0.2;
+    /// The least damping, and the one where nothing moves any more.
+    const DAMPING: [f64; 2] = [0.01, 1e3];
+    let miss = |at: &[f64]| add(to, scaled(chain.hand(at).place, -1.0));
+    let size = |miss: [f64; 3]| miss.iter().map(|m| m * m).sum::<f64>();
     let mut positions = positions.to_vec();
+    let mut left = miss(&positions);
+    let mut damping = DAMPING[0];
     for _ in 0..rounds {
-        let miss = add(to, scaled(chain.hand(&positions).place, -1.0));
-        let Some(step) = joint_speeds(&shifts(chain, &positions), miss, 0.01) else {
+        let Some(step) = joint_speeds(&shifts(chain, &positions), left, damping) else {
             break;
         };
         let largest = step.iter().fold(MOST, |m, s| m.max(s.abs()));
-        for (position, step) in positions.iter_mut().zip(step) {
-            *position += step * MOST / largest;
+        let next: Vec<f64> = positions
+            .iter()
+            .zip(step)
+            .map(|(position, step)| position + step * MOST / largest)
+            .collect();
+        let then = miss(&next);
+        if size(then) < size(left) {
+            (positions, left) = (next, then);
+            damping = (0.5 * damping).max(DAMPING[0]);
+        } else if damping < DAMPING[1] {
+            damping *= 3.0;
+        } else {
+            break;
         }
     }
     positions

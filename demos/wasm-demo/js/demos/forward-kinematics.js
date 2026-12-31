@@ -9,7 +9,7 @@ import { mulAdd } from "../math.js";
 const DEG = 180 / Math.PI;
 
 const ARMS = {
-  scara: { name: "SCARA, puts parts on a table", start: [0.7, -1.1, 0.12, 0.9], target: [0.25, 0.22, 0], fit: [0.62, 0.42], size: 0.04 },
+  scara: { name: "SCARA, puts parts on a table", start: [0.7, -1.1, 0.12, 0.9], target: [0.25, 0.25, 0], fit: [0.62, 0.47], size: 0.04 },
   puma: { name: "Puma 560, a classic", start: [0.5, 0.9, -2.6, 0.7, 0.8, 0.4], target: [0.12, 0.2, 0], fit: [0.85, 0.62], size: 0.05 },
   ur5: { name: "UR5", start: [0.4, -1.2, 1.3, -1.2, -1.4, 0.5], target: [-0.15, 0.3, 0], fit: [0.85, 0.62], size: 0.045 },
   flat: { name: "Flat, two hinges", start: [0.6, 0.9], target: [0.3, 0.02, -0.25], fit: [0.75, 0.5], size: 0.045 },
@@ -48,14 +48,15 @@ export function mount(root, { SerialArm }) {
     arm?.free();
     arm = new SerialArm(kind.value);
     rows = rowsOf(arm);
-    positions = [...ARMS[kind.value].start];
+    positions = ARMS[kind.value].start.map((at, i) => (rows[i].slides ? at : Math.round(at * DEG) / DEG));
     sliders.replaceChildren();
     const bar = controls(sliders);
     bar.row.classList.add("joint-sliders");
-    rows.forEach((row, i) => bar.slider(`Joint ${i + 1}`, {
-      min: row.low, max: row.high, step: 0.01, value: positions[i], format: row.slides ? meters : (v) => `${Math.round(v * DEG)}°`,
-    }, (v) => {
-      positions[i] = v;
+    rows.forEach((row, i) => bar.slider(`Joint ${i + 1}`, row.slides
+      ? { min: row.low, max: row.high, step: 0.01, value: positions[i], format: meters }
+      : { min: Math.round(row.low * DEG), max: Math.round(row.high * DEG), value: Math.round(positions[i] * DEG), format: (v) => `${v}°` },
+    (v) => {
+      positions[i] = row.slides ? v : v / DEG;
       phase = 4;
       dirty = true;
       write();

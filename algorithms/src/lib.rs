@@ -23,7 +23,7 @@
 //! | [`distributed`] | SHA-256, Merkle trees, a blockchain, Raft |
 //! | [`circuits`] | Circuit simulation, programmable controllers, technical drawings |
 //! | [`learning`] | Learning from reward: Q-learning, Sarsa, policy gradients and PPO, a pole on a cart |
-//! | [`robots`] | Robots as text (URDF), forward kinematics, reach, singular poses, redundant arms, a platform on six legs, dynamics, a simulator, finding a way for an arm |
+//! | [`robots`] | Robots as text (URDF), forward and inverse dynamics, a simulator, finding a way for an arm |
 //! | [`gradients`] | Slopes of whole programs: simulations that can be steered, pictures traced back to their scene |
 //! | [`linear`] | A small solver for the modules above |
 //!

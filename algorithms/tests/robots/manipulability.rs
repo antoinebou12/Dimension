@@ -36,6 +36,28 @@ fn the_ellipsoid_has_the_volume_of_the_formula_and_holds_all_speeds() {
 }
 
 #[test]
+fn an_arm_stretches_toward_a_point_that_is_too_far_away() {
+    let chain = Chain::elbow(0.3, 0.5, 0.4);
+    let mut at = vec![0.5, 1.0, -1.35];
+    for to in [[2.0, 0.0, 0.3], [0.9, 1.2, 1.1], [0.3, -0.2, 2.5]] {
+        at = reach(&chain, &at, to, 60);
+        // The shoulder is 0.3 above the ground. The straight arm points from there to the target.
+        let away = [to[0], to[1], to[2] - 0.3];
+        let far = away.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let hand = chain.hand(&at).place;
+        for k in 0..3 {
+            let best = away[k] / far * 0.9 + [0.0, 0.0, 0.3][k];
+            assert!((hand[k] - best).abs() < 1e-3, "{to:?}: {hand:?}");
+        }
+        assert!(Ellipsoid::of_speeds(&columns(&chain, &at)).sizes[2] < 0.02);
+        // A point within reach still works from there.
+        at = reach(&chain, &at, [0.4, 0.3, 0.5], 60);
+        let hand = chain.hand(&at).place;
+        assert!((hand[0] - 0.4).hypot(hand[1] - 0.3).hypot(hand[2] - 0.5) < 1e-6);
+    }
+}
+
+#[test]
 fn a_hand_that_passes_the_waist_needs_damping() {
     let chain = Chain::elbow(0.3, 0.5, 0.4);
     // 2 cm beside the axis of the waist with 0.4 m/s.

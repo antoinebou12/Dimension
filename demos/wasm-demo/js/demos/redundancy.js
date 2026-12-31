@@ -151,7 +151,9 @@ export function mount(root, { RedundantArm, SerialArm }) {
     const tint = positions.map((at, i) => Math.max(0, (Math.abs(at) / ranges[i] - 0.75) / 0.25));
     const parts = partsOf(frames, rows, positions);
     const body = mix(colors.shape, colors.ink, 0.12);
-    parts.joints.forEach((joint, i) => (joint.color = mix(mix(colors.shape, colors.ink, 0.4), colors.bad, Math.min(1, tint[i]))));
+    // Joints in one place cross each other in the picture, so they share the color of the reddest one.
+    const reddest = ({ at }) => Math.max(...tint.filter((_, i) => length(sub(at, parts.joints[i].at)) < 1e-3));
+    parts.joints.forEach((joint) => (joint.color = mix(mix(colors.shape, colors.ink, 0.4), colors.bad, Math.min(1, reddest(joint)))));
     drawArm(view, parts, body, { size: 0.046 });
     view.dot(up(frames[3].slice(0, 3)), 6, colors.s2, { lift: 0.5 });
     drawFrame(view, frames.at(-1), 0.14, { width: 3, lift: 0.6 });

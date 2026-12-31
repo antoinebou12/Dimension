@@ -38,7 +38,7 @@ export function tube(view, center, axis, radius, size, color, { alpha = 1, lift 
  */
 export function drawArm(view, { bones, joints }, color, { size = 0.06, alpha = 1, lift = 0, tint } = {}) {
   bones.forEach(([a, b], i) => {
-    if (length(sub(b, a)) > 1e-6) view.capsule(a, b, 0.55 * size, tint?.(i) ?? color, { alpha });
+    if (length(sub(b, a)) > 1e-6) view.capsule(a, b, 0.55 * size, tint?.(i) ?? color, { alpha, lift });
   });
   joints.forEach(({ at, axis, slides, color: own }, i) => {
     const shade = own ?? tint?.(i) ?? mix(color, colors.ink, 0.3);

@@ -208,13 +208,13 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
-| Robots as text: a small XML reader, links, joints and checks | [`urdf`](src/robots/urdf.rs), [`xml`](src/robots/xml.rs), [`pose`](src/robots/pose.rs) | [urdf](https://antoinebou12.github.io/Dimension/demos/urdf/) |
-| Robot simulator: dynamics of a tree of joints, motors, friction, and a model that fits the real robot | [`dynamics`](src/robots/dynamics.rs), [`simulator`](src/robots/simulator.rs), [`sim_to_real`](src/robots/sim_to_real.rs) | [robot-sim](https://antoinebou12.github.io/Dimension/demos/robot-sim/) |
 | Forward kinematics: Denavit and Hartenberg, and the product of exponentials | [`chain`](src/robots/chain.rs) | [forward-kinematics](https://antoinebou12.github.io/Dimension/demos/forward-kinematics/) |
 | What an arm can reach, and from which sides | [`workspace`](src/robots/workspace.rs) | [workspace](https://antoinebou12.github.io/Dimension/demos/workspace/) |
 | Ellipsoids of speed and force, and damping near singular poses | [`manipulability`](src/robots/manipulability.rs) | [manipulability](https://antoinebou12.github.io/Dimension/demos/manipulability/) |
 | Seven joints: a second task that the hand does not feel | [`redundancy`](src/robots/redundancy.rs) | [redundancy](https://antoinebou12.github.io/Dimension/demos/redundancy/) |
 | A plate on six legs: lengths from the pose, and all poses from the lengths | [`parallel`](src/robots/parallel.rs) | [parallel-robot](https://antoinebou12.github.io/Dimension/demos/parallel-robot/) |
+| Robots as text: a small XML reader, links, joints and checks | [`urdf`](src/robots/urdf.rs), [`xml`](src/robots/xml.rs), [`pose`](src/robots/pose.rs) | [urdf](https://antoinebou12.github.io/Dimension/demos/urdf/) |
+| Robot simulator: dynamics of a tree of joints, motors, friction, and a model that fits the real robot | [`dynamics`](src/robots/dynamics.rs), [`simulator`](src/robots/simulator.rs), [`sim_to_real`](src/robots/sim_to_real.rs) | [robot-sim](https://antoinebou12.github.io/Dimension/demos/robot-sim/) |
 | A way for an arm around obstacles: RRT-Connect, shortcuts, and planning on a rule | [`planning`](src/robots/planning.rs) | [config-space](https://antoinebou12.github.io/Dimension/demos/config-space/) |
 
 **Learning from reward** (`learning`)

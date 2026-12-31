@@ -45,7 +45,7 @@ test('ik-compare: two methods from the address follow one target, and one drag m
 
   await demo.getByRole('button', { name: 'Over each other' }).click();
   await expect(right).toBeHidden();
-  await demo.getByLabel('Blue arm').selectOption('jacobian');
+  await demo.getByLabel('Blue arm', { exact: true }).selectOption('jacobian');
   await expect(demo.locator('.caption').first()).toContainText('exactly the same');
   expect(new URL(page.url()).hash).toBe('#jacobian,jacobian');
 });
@@ -68,10 +68,10 @@ test('forward-kinematics: both ways end at the same hand', async ({ page }) => {
     expect(Number((await read('difference').textContent())!.replace('−', '-'))).toBeLessThan(1e-12);
   }
   await set(demo.getByLabel('Arm', { exact: true }), 'flat');
-  for (const joint of ['Joint 1', 'Joint 2']) await set(demo.getByRole('slider', { name: new RegExp(`^${joint} `) }).last(), '0');
+  for (const joint of ['Joint 1', 'Joint 2']) await set(demo.getByRole('slider', { name: joint, exact: true }), '0');
   await expect(read('hand')).toHaveText('0.850, 0.000, 0.000 m');
   await demo.getByRole('button', { name: 'Around fixed axes' }).click();
-  await demo.getByRole('slider', { name: /^Joint \d of/ }).press('End');
+  await demo.getByRole('slider', { name: 'Joint', exact: true }).press('End');
   await expect(demo.locator('.caption')).toContainText('Now the arm has its pose');
   await expect(read('hand')).toHaveText('0.850, 0.000, 0.000 m');
 });
@@ -137,8 +137,8 @@ test('parallel-robot: legs that are too short or too long are marked', async ({ 
   await drawn(page);
   const lengths = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => read(`leg-${i}`).textContent()));
   expect(new Set(lengths).size).toBe(1);
-  await set(demo.getByRole('slider', { name: /^z / }), '1.3');
-  await set(demo.getByRole('slider', { name: /^x / }), '0.4');
+  await set(demo.getByRole('slider', { name: 'z', exact: true }), '1.3');
+  await set(demo.getByRole('slider', { name: 'x', exact: true }), '0.4');
   await expect(demo.locator('.caption')).toContainText('out of reach');
 });
 

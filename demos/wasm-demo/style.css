@@ -396,7 +396,7 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 /* Shaders: a program with the numbers of its lines on the left and their values on the right. */
 .shader-lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 0.5rem 1.25rem; align-items: start; margin-bottom: 0.9rem; }
 .shader-lab .caption { margin-top: 0; min-height: 3.6em; }
-.control:has(> input[size]), .control input[size] { min-width: 0; max-width: 100%; }
+.control:has(> input[size]), .control input[size], .control:has(> select), .control select { min-width: 0; max-width: 100%; }
 .code-box { --row: 1.3rem; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) 10.2rem; font: 0.8rem/1.3rem ui-monospace, "Cascadia Code", Menlo, monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .code-lines, .code-values { list-style: none; margin: 0; padding: 0.4rem 0; }
 .code-lines li, .code-values li { height: var(--row); margin: 0; padding: 0; }
