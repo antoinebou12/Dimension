@@ -20,6 +20,8 @@ pub struct Marker {
     #[json(skip)]
     pub step: u64,
     pub frame: usize,
+    /// Time of that frame.
+    pub time: f32,
     pub kind: &'static str,
     pub label: String,
 }
@@ -30,6 +32,14 @@ pub struct Frame<P> {
     pub time: f32,
     pub pose: P,
     bytes: usize,
+    /// What it shares with its neighbors: a number, and the memory.
+    shared: (usize, usize),
+}
+
+/// The end of a recording, which was cut off.
+pub struct Tail<P> {
+    frames: Vec<Frame<P>>,
+    markers: Vec<Marker>,
 }
 
 #[derive(Clone, Debug)]
@@ -76,8 +86,33 @@ impl<P> Timeline<P> {
         self.bytes
     }
 
+    /// It keeps one of so many steps.
+    pub fn stride(&self) -> u64 {
+        self.stride
+    }
+
+    /// The memory that it may take.
+    pub fn limit(&self) -> usize {
+        self.most_bytes
+    }
+
+    /// Time of the first frame. Not 0 if the recording was switched on later.
+    pub fn start(&self) -> f32 {
+        self.frames.first().map_or(0.0, |f| f.time)
+    }
+
+    /// Time of the last frame.
     pub fn duration(&self) -> f32 {
         self.frames.last().map_or(0.0, |f| f.time)
+    }
+
+    fn count_bytes(&mut self) {
+        let mut last = 0;
+        let cost = |frame: &Frame<P>| {
+            let new = std::mem::replace(&mut last, frame.shared.0) != frame.shared.0;
+            frame.bytes + if new { frame.shared.1 } else { 0 }
+        };
+        self.bytes = self.frames.iter().map(cost).sum();
     }
 
     /// Number of the frame that is shown, live or in a replay.
@@ -92,20 +127,22 @@ impl<P> Timeline<P> {
         self.enabled && step.is_multiple_of(self.stride)
     }
 
-    pub fn record(&mut self, step: u64, time: f32, pose: P, bytes: usize) {
+    pub fn record(&mut self, step: u64, time: f32, pose: P, bytes: usize, shared: (usize, usize)) {
         let bytes = bytes + FRAME_BYTES;
-        self.bytes += bytes;
+        let known = self.frames.last().is_some_and(|f| f.shared.0 == shared.0);
+        self.bytes += bytes + if known { 0 } else { shared.1 };
         self.frames.push(Frame {
             step,
             time,
             pose,
             bytes,
+            shared,
         });
-        if self.bytes > self.most_bytes && self.frames.len() > 2 {
+        while self.bytes > self.most_bytes && self.frames.len() > 2 {
             self.stride *= 2;
             let stride = self.stride;
             self.frames.retain(|f| f.step.is_multiple_of(stride));
-            self.bytes = self.frames.iter().map(|f| f.bytes).sum();
+            self.count_bytes();
         }
     }
 
@@ -119,6 +156,7 @@ impl<P> Timeline<P> {
             self.markers.push(Marker {
                 step,
                 frame: 0,
+                time: 0.0,
                 kind,
                 label,
             });
@@ -127,12 +165,14 @@ impl<P> Timeline<P> {
 
     /// The markers with the numbers of the frames that are there now.
     pub fn markers(&self) -> Vec<Marker> {
-        let place = |marker: &Marker| Marker {
-            frame: self
-                .frames
-                .partition_point(|f| f.step < marker.step)
-                .min(self.frames.len().saturating_sub(1)),
-            ..marker.clone()
+        let place = |marker: &Marker| {
+            let frame = self.frames.partition_point(|f| f.step < marker.step);
+            let frame = frame.min(self.frames.len().saturating_sub(1));
+            Marker {
+                frame,
+                time: self.frames.get(frame).map_or(0.0, |f| f.time),
+                ..marker.clone()
+            }
         };
         self.markers.iter().map(place).collect()
     }
@@ -161,13 +201,28 @@ impl<P> Timeline<P> {
             .collect()
     }
 
-    /// Forgets everything after a frame, because the simulation goes on from there.
-    pub fn cut_after(&mut self, frame: usize) {
-        self.frames.truncate(frame + 1);
-        self.bytes = self.frames.iter().map(|f| f.bytes).sum();
+    /// Takes away everything after a frame, because the simulation goes on from there.
+    pub fn cut_after(&mut self, frame: usize) -> Tail<P> {
+        let frames = self.frames.split_off((frame + 1).min(self.frames.len()));
+        self.count_bytes();
         let last = self.frames.last().map_or(0, |f| f.step);
-        self.markers.retain(|m| m.step <= last);
+        let (kept, markers) = std::mem::take(&mut self.markers)
+            .into_iter()
+            .partition(|m| m.step <= last);
+        self.markers = kept;
         self.mode = Mode::Live;
+        Tail { frames, markers }
+    }
+
+    /// Takes a cut back, if the part before it is still as it was.
+    pub fn join(&mut self, tail: Tail<P>) -> bool {
+        let fits = self.frames.len() == self.shown + 1;
+        if fits {
+            self.frames.extend(tail.frames);
+            self.markers.extend(tail.markers);
+            self.count_bytes();
+        }
+        fits
     }
 
     pub fn clear(&mut self) {
@@ -193,7 +248,7 @@ mod tests {
         timeline.mark(500, "cut", "Cut".into());
         for step in 0..=1000 {
             if timeline.wants(step) {
-                timeline.record(step, step as f32 / 60.0, step, 8);
+                timeline.record(step, step as f32 / 60.0, step, 8, (1, 0));
             }
         }
         let frames = timeline.frames();
@@ -203,5 +258,22 @@ mod tests {
         let marked = &frames[timeline.markers()[0].frame];
         assert!(marked.step.abs_diff(500) < 20);
         assert_eq!(timeline.at(5.0), timeline.at(5.001));
+    }
+
+    #[test]
+    fn what_frames_share_counts_once_also_when_some_of_them_go() {
+        let mut timeline = Timeline::<u64> {
+            most_bytes: 4000,
+            ..Timeline::default()
+        };
+        for step in 0..400 {
+            if timeline.wants(step) {
+                let key = step as usize / 30 + 1;
+                timeline.record(step, step as f32, step, 0, (key, 900));
+            }
+            assert!(timeline.bytes() <= 4000, "{} at {step}", timeline.bytes());
+        }
+        timeline.cut_after(0);
+        assert_eq!(timeline.bytes(), 900 + FRAME_BYTES);
     }
 }
