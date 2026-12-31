@@ -23,6 +23,9 @@ pub struct TraceMaterial {
     pub transmission: f32,
     /// Index of refraction, from 1.01 to 4. Glass and plastic have 1.5, water 1.33.
     pub ior: f32,
+    /// Way in meters after which light inside of a clear body has the color `base_color`, so that
+    /// thick parts are darker (the law of Beer and Lambert). 0 colors the surface instead.
+    pub depth: f32,
     /// Strength of the normal map.
     pub normal_strength: f32,
     /// Repeats of the textures along u and v.
@@ -48,6 +51,7 @@ impl Default for TraceMaterial {
             clearcoat_roughness: 0.1,
             transmission: 0.0,
             ior: 1.5,
+            depth: 0.0,
             normal_strength: 1.0,
             uv_scale: [1.0; 2],
             base_map: None,
@@ -80,6 +84,31 @@ pub struct TraceMesh<'a> {
     pub triangles: &'a [[u32; 3]],
     /// Columns of the matrix from the space of the mesh to the world.
     pub transform: [[f32; 4]; 4],
+    /// Where the mesh is when the shutter closes, for motion blur.
+    pub later: Option<TraceLater<'a>>,
+}
+
+/// A mesh at the end of the exposure. Until then, its corners move along straight lines.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TraceLater<'a> {
+    /// Corners. An empty list means that only the matrix is another one.
+    pub positions: &'a [[f32; 3]],
+    /// Unit normals of these corners.
+    pub normals: &'a [[f32; 3]],
+    /// Columns of the matrix.
+    pub transform: [[f32; 4]; 4],
+}
+
+impl<'a> TraceLater<'a> {
+    fn of(&self, mesh: &TraceMesh<'a>) -> TraceMesh<'a> {
+        let same = self.positions.is_empty();
+        TraceMesh {
+            positions: if same { mesh.positions } else { self.positions },
+            normals: if same { mesh.normals } else { self.normals },
+            transform: self.transform,
+            ..*mesh
+        }
+    }
 }
 
 impl Default for TraceMesh<'_> {
@@ -91,6 +120,7 @@ impl Default for TraceMesh<'_> {
             colors: &[],
             triangles: &[],
             transform: HERE,
+            later: None,
         }
     }
 }
@@ -200,6 +230,9 @@ pub struct TraceScene {
     pub(super) materials: Vec<TraceMaterial>,
     pub(super) points: Vec<F3>,
     pub(super) normals: Vec<F3>,
+    /// How far each corner and its normal move while the shutter is open. The list may end early,
+    /// because the other corners stay where they are.
+    pub(super) moves: Vec<[F3; 2]>,
     pub(super) uvs: Vec<[f32; 2]>,
     pub(super) colors: Vec<[f32; 4]>,
     pub(super) corners: Vec<[u32; 3]>,
@@ -207,6 +240,25 @@ pub struct TraceScene {
     pub(super) owners: Vec<u32>,
     pub(super) lights: Vec<TraceLight>,
     pub(super) surroundings: Option<Surroundings>,
+}
+
+/// Puts the corners and the normals of a mesh into the world. True if its matrix mirrors.
+fn place(mesh: &TraceMesh<'_>, points: &mut Vec<F3>, normals: &mut Vec<F3>) -> bool {
+    let [x, y, z, place] = mesh.transform.map(|[x, y, z, _]| F3 { x, y, z });
+    // Normals need the cofactors, which stay right when the scale differs along the axes.
+    let (nx, ny, nz) = (y.cross(z), z.cross(x), x.cross(y));
+    let flips = x.dot(nx) < 0.0;
+    let there = |[a, b, c]: &[f32; 3]| x * *a + y * *b + z * *c + place;
+    points.extend(mesh.positions.iter().map(there));
+    if mesh.normals.is_empty() {
+        normals.resize(points.len(), F3::ZERO);
+    } else {
+        let sign = if flips { -1.0 } else { 1.0 };
+        let turned =
+            |[a, b, c]: &[f32; 3]| ((nx * *a + ny * *b + nz * *c) * sign).unit_or(F3::ZERO);
+        normals.extend(mesh.normals.iter().map(turned));
+    }
+    flips
 }
 
 fn check(good: bool, what: &'static str) -> Result<(), TraceError> {
@@ -266,6 +318,7 @@ impl TraceScene {
             "the light of a material",
         )?;
         check((1.01..=4.0).contains(&m.ior), "the index of refraction")?;
+        check((0.0..=1e9).contains(&m.depth), "the depth of a material")?;
         check(
             m.normal_strength.is_finite() && m.uv_scale.iter().all(|v| v.is_finite()),
             "the maps of a material",
@@ -294,6 +347,13 @@ impl TraceScene {
                 return Err(TraceError::Mesh(what));
             }
         }
+        let end = mesh.later.map(|later| later.of(mesh));
+        if end.is_some_and(|e| e.positions.len() != count || ![0, count].contains(&e.normals.len()))
+        {
+            return Err(TraceError::Mesh(
+                "as many corners when the shutter closes as when it opens",
+            ));
+        }
         if mesh
             .triangles
             .iter()
@@ -307,29 +367,24 @@ impl TraceScene {
         let first = u32::try_from(self.points.len() + count)
             .map(|end| end - count as u32)
             .map_err(|_| TraceError::Mesh("too many corners"))?;
-        let [x, y, z, place] = mesh.transform.map(|[x, y, z, _]| F3 { x, y, z });
-        // Normals need the cofactors, which stay right when the scale differs along the axes.
-        let (nx, ny, nz) = (y.cross(z), z.cross(x), x.cross(y));
-        let flips = x.dot(nx) < 0.0;
-        let points = mesh
-            .positions
-            .iter()
-            .map(|[a, b, c]| x * *a + y * *b + z * *c + place);
         let start = self.points.len();
-        self.points.extend(points);
-        if !self.points[start..].iter().all(|p| p.is_finite()) {
-            self.points.truncate(start);
-            return Err(TraceError::Number("the place of a corner"));
+        let flips = place(mesh, &mut self.points, &mut self.normals);
+        let mut good = self.points[start..].iter().all(|p| p.is_finite());
+        if let Some(end) = end {
+            let (mut points, mut normals) = (Vec::new(), Vec::new());
+            place(&end, &mut points, &mut normals);
+            good &= points.iter().all(|p| p.is_finite());
+            let old = self.points[start..].iter().zip(&self.normals[start..]);
+            let new = points.into_iter().zip(normals);
+            self.moves.resize(start, [F3::ZERO; 2]);
+            let way = |((p, n), (q, m)): ((&F3, &F3), (F3, F3))| [q - *p, m - *n];
+            self.moves.extend(old.zip(new).map(way));
         }
-        if mesh.normals.is_empty() {
-            self.normals.resize(start + count, F3::ZERO);
-        } else {
-            let sign = if flips { -1.0 } else { 1.0 };
-            self.normals.extend(
-                mesh.normals
-                    .iter()
-                    .map(|[a, b, c]| ((nx * *a + ny * *b + nz * *c) * sign).unit_or(F3::ZERO)),
-            );
+        if !good {
+            self.points.truncate(start);
+            self.normals.truncate(start);
+            self.moves.truncate(start);
+            return Err(TraceError::Number("the place of a corner"));
         }
         self.uvs.extend(
             mesh.uvs

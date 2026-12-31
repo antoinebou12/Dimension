@@ -4,9 +4,12 @@
 //! Filtering*, 2010; C. Schied and others, *Spatiotemporal Variance-Guided Filtering*, 2017.
 
 use super::Pixel;
+use super::threads::in_order;
 use crate::rendering::float3::F3;
 
 const PASSES: usize = 5;
+/// Pixels that a thread takes at once.
+const PART: usize = 8192;
 const KERNEL: [f32; 5] = [1.0 / 16.0, 0.25, 0.375, 0.25, 1.0 / 16.0];
 
 struct Guide {
@@ -51,7 +54,7 @@ fn around(
     }
 }
 
-pub(super) fn denoise(pixels: &[Pixel], counts: &[f32], width: usize) -> Vec<F3> {
+pub(super) fn denoise(pixels: &[Pixel], counts: &[f32], width: usize, threads: usize) -> Vec<F3> {
     let height = pixels.len() / width;
     let mut guides: Vec<Guide> = pixels
         .iter()
@@ -94,61 +97,61 @@ pub(super) fn denoise(pixels: &[Pixel], counts: &[f32], width: usize) -> Vec<F3>
             square / (n - 1.0).max(1.0) / (g.color.brightness() + 0.02).powi(2)
         })
         .collect();
-    let mut noise: Vec<f32> = (0..light.len())
-        .map(|at| {
-            let (mut sum, mut mean, mut square, mut parts) = (0.0, 0.0, 0.0, 0.0);
-            around(at, width, height, 1, |other, part, _| {
-                let bright = light[other].brightness();
-                sum += part * own[other];
-                mean += part * bright;
-                square += part * bright * bright;
-                parts += part;
-            });
-            let spread = (square / parts - (mean / parts).powi(2)).max(0.0);
-            // With more samples, the pixels know better than their neighbors.
-            let trust = (counts[at] / 8.0).min(1.0);
-            (sum / parts) * trust + spread * (1.0 - trust)
-        })
-        .collect();
+    let first = |at: usize| {
+        let (mut sum, mut mean, mut square, mut parts) = (0.0, 0.0, 0.0, 0.0);
+        around(at, width, height, 1, |other, part, _| {
+            let bright = light[other].brightness();
+            sum += part * own[other];
+            mean += part * bright;
+            square += part * bright * bright;
+            parts += part;
+        });
+        let spread = (square / parts - (mean / parts).powi(2)).max(0.0);
+        // With more samples, the pixels know better than their neighbors.
+        let trust = (counts[at] / 8.0).min(1.0);
+        (sum / parts) * trust + spread * (1.0 - trust)
+    };
+    let mut noise = in_order(threads, light.len(), PART, |part| part.map(first).collect());
 
     for pass in 0..PASSES {
         let step = 1 << pass;
-        let results: Vec<(F3, f32)> = (0..light.len())
-            .map(|at| {
-                let guide = &guides[at];
-                let bright = light[at].brightness();
-                if guide.distance <= 0.0 || noise[at] <= 1e-10 {
-                    return (light[at], noise[at]);
+        let blurred = |at: usize| {
+            let guide = &guides[at];
+            let bright = light[at].brightness();
+            if guide.distance <= 0.0 || noise[at] <= 1e-10 {
+                return (light[at], noise[at]);
+            }
+            let edge = 1.0 / (4.0 * noise[at].sqrt() + 1e-4);
+            let (mut sum, mut square, mut parts) = (F3::ZERO, 0.0, 0.0);
+            around(at, width, height, step, |other, part, steps| {
+                let there = &guides[other];
+                if there.distance <= 0.0 {
+                    return;
                 }
-                let edge = 1.0 / (4.0 * noise[at].sqrt() + 1e-4);
-                let (mut sum, mut square, mut parts) = (F3::ZERO, 0.0, 0.0);
-                around(at, width, height, step, |other, part, steps| {
-                    let there = &guides[other];
-                    if there.distance <= 0.0 {
-                        return;
-                    }
-                    let turn = guide.normal.dot(there.normal).max(0.0);
-                    let turn = turn * turn;
-                    let turn = turn * turn;
-                    let turn = turn * turn;
-                    let turn = turn * turn;
-                    let depth = (guide.distance - there.distance).abs()
-                        / (guide.slope * steps * 1.5 + 0.004 * guide.distance);
-                    let color = guide.color - there.color;
-                    let away = depth
-                        + (bright - light[other].brightness()).abs() * edge
-                        + 12.0 * color.dot(color);
-                    let weight = part * turn * turn * (-away).exp();
-                    sum += light[other] * weight;
-                    square += weight * weight * noise[other];
-                    parts += weight;
-                });
-                if parts <= 0.0 {
-                    return (light[at], noise[at]);
-                }
-                (sum * (1.0 / parts), square / (parts * parts))
-            })
-            .collect();
+                let turn = guide.normal.dot(there.normal).max(0.0);
+                let turn = turn * turn;
+                let turn = turn * turn;
+                let turn = turn * turn;
+                let turn = turn * turn;
+                let depth = (guide.distance - there.distance).abs()
+                    / (guide.slope * steps * 1.5 + 0.004 * guide.distance);
+                let color = guide.color - there.color;
+                let away = depth
+                    + (bright - light[other].brightness()).abs() * edge
+                    + 12.0 * color.dot(color);
+                let weight = part * turn * turn * (-away).exp();
+                sum += light[other] * weight;
+                square += weight * weight * noise[other];
+                parts += weight;
+            });
+            if parts <= 0.0 {
+                return (light[at], noise[at]);
+            }
+            (sum * (1.0 / parts), square / (parts * parts))
+        };
+        let results = in_order(threads, light.len(), PART, |part| {
+            part.map(blurred).collect()
+        });
         for (at, (value, left)) in results.into_iter().enumerate() {
             light[at] = value;
             noise[at] = left;

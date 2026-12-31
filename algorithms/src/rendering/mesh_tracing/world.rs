@@ -3,13 +3,15 @@
 use super::bvh::{Bvh, Hit, Ray};
 use super::lights::{Dome, Lamp, Lights, Way};
 use super::scene::{Texture, TraceMaterial, TraceScene};
-use super::surface::{Recipe, Surface};
+use super::surface::{FOCUSED, Recipe, Surface};
 use crate::rendering::float3::{F3, f3};
 use crate::rendering::tone::from_srgb;
 
 pub(super) struct World {
     points: Vec<F3>,
     normals: Vec<F3>,
+    /// How points and normals move while the shutter is open, or nothing.
+    moves: Vec<[F3; 2]>,
     uvs: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
     corners: Vec<[u32; 3]>,
@@ -78,7 +80,10 @@ pub(super) fn off(point: F3, normal: F3) -> F3 {
 }
 
 impl World {
-    pub fn new(scene: TraceScene, sky_by_brightness: bool) -> Self {
+    pub fn new(mut scene: TraceScene, sky_by_brightness: bool) -> Self {
+        if !scene.moves.is_empty() {
+            scene.moves.resize(scene.points.len(), [F3::ZERO; 2]);
+        }
         let shining = scene.lights.iter().filter(|l| l.intensity > 0.0);
         let mut lamps: Vec<Lamp> = shining.map(Lamp::new).collect();
         let dome = scene
@@ -105,7 +110,8 @@ impl World {
                 .filter_map(|m| m.base_map)
                 .any(|map| scene.textures[map].texels.iter().any(|t| t[3] < 255));
         Self {
-            bvh: Bvh::new(&scene.points, &scene.corners),
+            bvh: Bvh::new(&scene.points, &scene.corners, &scene.moves),
+            moves: scene.moves,
             points: scene.points,
             normals: scene.normals,
             uvs: scene.uvs,
@@ -126,9 +132,54 @@ impl World {
         0.5 * (high - low).length()
     }
 
+    pub fn is_moving(&self) -> bool {
+        !self.moves.is_empty()
+    }
+
+    /// Material of a triangle.
+    pub fn owner(&self, hit: &Hit) -> u32 {
+        self.owners[hit.triangle as usize]
+    }
+
+    /// Triangles that may bend light into patterns, with their areas.
+    pub fn focusing(&self) -> impl Iterator<Item = (u32, f32)> {
+        // A texture only lowers the numbers of a material.
+        let bends = |m: &TraceMaterial| {
+            (m.roughness <= FOCUSED || m.orm_map.is_some())
+                && (m.metallic > 0.5 || m.transmission > 0.0)
+        };
+        let owners = self.owners.iter().enumerate();
+        let mine = owners.filter(move |(_, owner)| bends(&self.materials[**owner as usize]));
+        mine.map(|(i, _)| {
+            let [a, b, c] = self.corners_at(self.corners[i], 0.0);
+            (i as u32, 0.5 * (b - a).cross(c - a).length())
+        })
+    }
+
+    /// The point of a hit, and the area of its triangle.
+    pub fn spot(&self, hit: &Hit, time: f32) -> (F3, f32) {
+        let [a, b, c] = self.corners_at(self.corners[hit.triangle as usize], time);
+        let sides = [b - a, c - a];
+        (
+            a + sides[0] * hit.u + sides[1] * hit.v,
+            0.5 * sides[0].cross(sides[1]).length(),
+        )
+    }
+
     #[inline]
     pub fn closest(&self, ray: &Ray, limit: f32) -> Option<Hit> {
         self.bvh.closest(ray, limit)
+    }
+
+    #[inline]
+    fn corners_at(&self, corners: [u32; 3], time: f32) -> [F3; 3] {
+        corners.map(|i| {
+            let point = self.points[i as usize];
+            match self.moves.get(i as usize) {
+                Some([way, _]) => point + *way * time,
+                None => point,
+            }
+        })
     }
 
     #[inline]
@@ -180,14 +231,19 @@ impl World {
         let corners = self.corners[triangle];
         let material = &self.materials[self.owners[triangle] as usize];
         let weights = [1.0 - hit.u - hit.v, hit.u, hit.v];
-        let points = corners.map(|i| self.points[i as usize]);
+        let points = self.corners_at(corners, ray.time);
         let sides = [points[1] - points[0], points[2] - points[0]];
         let point = points[0] + sides[0] * hit.u + sides[1] * hit.v;
         let toward = -ray.direction;
         let outside = sides[0].cross(sides[1]).unit_or(toward);
         let inside = outside.dot(toward) < 0.0;
 
-        let normals = corners.map(|i| self.normals[i as usize]);
+        let mut normals = corners.map(|i| self.normals[i as usize]);
+        if !self.moves.is_empty() {
+            for (normal, i) in normals.iter_mut().zip(corners) {
+                *normal = (*normal + self.moves[i as usize][1] * ray.time).unit_or(*normal);
+            }
+        }
         let smooth = normals[0] * weights[0] + normals[1] * weights[1] + normals[2] * weights[2];
         let mut normal = smooth.unit_or(outside);
         if normal.dot(outside) < 0.0 {
@@ -243,6 +299,17 @@ impl World {
                 normal = bent.unit_or(normal);
             }
         }
+        // Light that crossed the body to get here lost some of its color on the way.
+        let veil = if inside && material.depth > 0.0 && material.transmission > 0.0 {
+            let part = hit.distance / material.depth;
+            f3(
+                color[0].powf(part),
+                color[1].powf(part),
+                color[2].powf(part),
+            )
+        } else {
+            F3::ONE
+        };
         let mut flat = outside;
         if inside {
             (flat, normal) = (-flat, -normal);
@@ -267,6 +334,8 @@ impl World {
             coat: material.clearcoat,
             coat_roughness: material.clearcoat_roughness,
             transmission: material.transmission,
+            tints: material.depth <= 0.0,
+            veil,
             ior: material.ior,
             inside,
         })

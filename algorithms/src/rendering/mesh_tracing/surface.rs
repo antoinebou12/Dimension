@@ -16,6 +16,9 @@ const NARROW: f32 = 1e-3;
 /// Glass that is smoother than this is treated as perfect.
 const PERFECT: f32 = 0.0025;
 
+/// Rougher metal and glass blur the light so much that paths find it well.
+pub(super) const FOCUSED: f32 = 0.3;
+
 const TABLE: usize = 32;
 
 /// Light that a rough mirror sends back in total: `straight_on · a + b`, by roughness and angle.
@@ -166,9 +169,13 @@ pub(super) struct Surface {
     coat_strength: f32,
     /// Share that behaves like clear glass.
     glass: f32,
+    tint: F3,
+    /// Share of the light that is left after its way through the body.
+    pub veil: F3,
     /// Index of refraction on the side of the viewer, divided by the other one.
     ratio: f32,
     pub roughness: f32,
+    focuses: bool,
 }
 
 /// The numbers that a surface is made of, after all textures.
@@ -188,6 +195,9 @@ pub(super) struct Recipe {
     pub coat: f32,
     pub coat_roughness: f32,
     pub transmission: f32,
+    /// Clear parts color the light at the surface, and not on the way through the body.
+    pub tints: bool,
+    pub veil: F3,
     pub ior: f32,
     /// The viewer is inside of the body.
     pub inside: bool,
@@ -231,8 +241,16 @@ impl Surface {
             coat,
             coat_strength: r.coat,
             glass,
+            // Light passes a body twice, so each time takes the root of its color.
+            tint: if r.tints {
+                f3(r.color.x.sqrt(), r.color.y.sqrt(), r.color.z.sqrt())
+            } else {
+                F3::ONE
+            },
+            veil: r.veil,
             ratio: if r.inside { r.ior } else { 1.0 / r.ior },
             roughness: r.roughness,
+            focuses: r.roughness <= FOCUSED && r.metallic.max(glass) > 0.5,
         }
     }
 
@@ -260,6 +278,25 @@ impl Surface {
     #[inline]
     pub fn is_sharp(&self) -> bool {
         self.base.width < 0.06 || self.coat_strength > 0.0 && self.coat.width < 0.06
+    }
+
+    /// Whether light keeps together here, so that it makes bright patterns elsewhere: polished
+    /// metal and clear glass.
+    #[inline]
+    pub fn focuses(&self) -> bool {
+        self.focuses
+    }
+
+    /// How much closer together the light is after a perfect turn from the viewer to `direction`,
+    /// where the numbers of glass count the square of its index.
+    pub fn squeeze(&self, direction: F3) -> f32 {
+        let cos = direction.dot(self.normal);
+        let bend = if cos < 0.0 {
+            self.ratio * self.ratio
+        } else {
+            1.0
+        };
+        bend * self.view.z / cos.abs().max(1e-6)
     }
 
     /// Light below the coat that reaches the eye.
@@ -331,7 +368,7 @@ impl Surface {
         if light.z > 0.0 {
             (F3::ONE, self.bounced(light) + self.bounced(folded))
         } else {
-            (self.tint(), self.bent(light) + self.bent(folded))
+            (self.tint, self.bent(light) + self.bent(folded))
         }
     }
 
@@ -362,16 +399,6 @@ impl Surface {
         density * turn * (1.0 - fresnel(seen, self.ratio)) / (1.0 + self.base.hidden(self.view))
     }
 
-    /// Light passes a body twice, so each time takes the root of its color.
-    #[inline]
-    fn tint(&self) -> F3 {
-        f3(
-            self.color.x.sqrt(),
-            self.color.y.sqrt(),
-            self.color.z.sqrt(),
-        )
-    }
-
     /// The direction behind the surface after a mirror along `half`, or nothing.
     #[inline]
     fn bend(&self, half: F3) -> Option<F3> {
@@ -394,10 +421,7 @@ impl Surface {
         let bent = self.bend(up).unwrap_or(back);
         Some([
             (self.to_world(back), F3::ONE * (part * self.glass)),
-            (
-                self.to_world(bent),
-                self.tint() * ((1.0 - part) * self.glass),
-            ),
+            (self.to_world(bent), self.tint * ((1.0 - part) * self.glass)),
         ])
     }
 
@@ -432,7 +456,7 @@ impl Surface {
             if perfect {
                 return Some(Turn {
                     direction: self.to_world(light),
-                    weight: if back { F3::ONE } else { self.tint() },
+                    weight: if back { F3::ONE } else { self.tint },
                     chance: f32::INFINITY,
                 });
             }
