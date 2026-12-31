@@ -3,6 +3,7 @@
 
 import { colors, lean, mix, rgb } from "./view.js";
 import { normalize, rotate } from "./math.js";
+import { fitTo } from "./pace.js";
 import { PROJECT, look, program } from "./surface.js";
 
 /** Low enough to show every line in the sand. Sand is never as steep, so it casts no shadow on itself. */
@@ -170,10 +171,7 @@ export class SandSurface {
     // The box may be tilted, and the sun is not.
     const sun = view.tilt ? [...lean(SUN[0], SUN[1], view.tilt), SUN[2]] : SUN;
     const eye = view.matrix().filter((_, i) => i % 3 === 2);
-    if (canvas.width !== view.canvas.width || canvas.height !== view.canvas.height) {
-      canvas.width = view.canvas.width;
-      canvas.height = view.canvas.height;
-    }
+    fitTo(canvas, view);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

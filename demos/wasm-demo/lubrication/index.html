@@ -18,8 +18,16 @@
   <p class="subtitle">How can a film of oil, thinner than a hair, carry a heavy machine? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
+    <div class="section-title">In an engine</div>
+    <h2><span class="badge">1</span> A shaft that swims</h2>
+    <p>In a car engine, the shaft turns in simple round holes. No balls, no rollers, only oil. The hole is a little wider than the shaft, by about the thickness of a hair. The turning shaft drags the oil into the narrow side of the gap, and the pressure there holds it up. This is called a <dfn>journal bearing</dfn>.</p>
+    <p>Drag the red arrow to push the shaft harder or from another side, and change the speed. The colors show the pressure of the oil at this moment. Make the shaft slower and slower: at some point the oil can not carry it any more, the bumps of both metals touch, and the wall lights up red.</p>
+    <div class="demo" data-demo="journal"></div>
+  </section>
+
+  <section class="section graph-section">
     <div class="section-title">In 3D</div>
-    <h2><span class="badge">1</span> A hill of pressure</h2>
+    <h2><span class="badge">2</span> A hill of pressure</h2>
     <p>The runner slides to the right below a steel pad that is tilted a tiny bit. It takes oil with it into a gap that gets narrower, and there the oil gets under pressure. The hill on the pad shows this pressure at each place. The volume of the hill is the load that the oil carries. The blue drops are oil that found a way out at the sides.</p>
     <p>Make the pad narrow. The load stays the same, so the hill gets steep, and the pad has to come down to build it. Drag the picture to look at it from another side.</p>
     <div class="demo" data-demo="lubrication-3d"></div>
@@ -27,7 +35,7 @@
 
   <section class="section graph-section">
     <div class="section-title">A cut through the oil</div>
-    <h2><span class="badge">2</span> Why it floats</h2>
+    <h2><span class="badge">3</span> Why it floats</h2>
     <p>Here you look at the pad from the side, and it has no ends across the picture. The gap is drawn much higher than it is. Oil sticks to the lower plate, the <dfn>runner</dfn>, and goes with it into the wedge. There is less and less room for it, so a pressure builds up that slows it down in front and pushes it out behind. This pressure carries the pad. The blue shapes show how fast the oil moves, from the runner up to the pad.</p>
     <p>Make the runner slower. The pad sinks, because a slow runner needs a smaller gap for the same pressure. At some point the bumps of both surfaces touch, as you see through the magnifier. The lower plot is the <dfn>Stribeck curve</dfn>: friction falls while the oil lifts the bumps apart, and then it rises again, because fast oil is hard to shear. You can also drag the dot.</p>
     <div class="demo" data-demo="lubrication"></div>
@@ -35,7 +43,7 @@
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> The equation of Reynolds</h2>
+    <h2><span class="badge">4</span> The equation of Reynolds</h2>
     <p>In a film this thin, the oil has almost no inertia, and the pressure is the same from the runner to the pad. So the equations of flow become a single one for the pressure p at each place of the film. Osborne Reynolds found it in 1886:</p>
     <div class="math-box"><math display="block"><mfrac><mo>∂</mo><mrow><mo>∂</mo><mi>x</mi></mrow></mfrac><mrow><mo>(</mo><msup><mi>h</mi><mn>3</mn></msup><mfrac><mrow><mo>∂</mo><mi>p</mi></mrow><mrow><mo>∂</mo><mi>x</mi></mrow></mfrac><mo>)</mo></mrow><mo>+</mo><mfrac><mo>∂</mo><mrow><mo>∂</mo><mi>z</mi></mrow></mfrac><mrow><mo>(</mo><msup><mi>h</mi><mn>3</mn></msup><mfrac><mrow><mo>∂</mo><mi>p</mi></mrow><mrow><mo>∂</mo><mi>z</mi></mrow></mfrac><mo>)</mo></mrow><mo>=</mo><mn>6</mn><mi>η</mi><mi>U</mi><mfrac><mrow><mo>∂</mo><mi>h</mi></mrow><mrow><mo>∂</mo><mi>x</mi></mrow></mfrac><mo>+</mo><mn>12</mn><mi>η</mi><mfrac><mrow><mo>∂</mo><mi>h</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac></math></div>
     <div class="formulas explained">
@@ -65,11 +73,18 @@
     <h3>The height of the pad</h3>
     <p>For a given gap, the program asks how fast the pad must sink so that oil and bumps together carry the load. This speed gives the height a moment later, and so on. In balance the speed is zero. You see this in the first moments after each change, ten times faster than in truth.</p>
 
+    <h3>The shaft in the hole</h3>
+    <p>For the bearing, the film is bent into a ring, and <var>x</var> goes around the shaft. If the middle of the shaft is off by <var>e</var>, the gap at the angle <var>θ</var> from this shift is</p>
+    <div class="formulas explained">
+      <div class="formula"><var>h</var> = <var>c</var> − <var>e</var> cos <var>θ</var></div><div>the clearance <var>c</var> all around, less on the side to which the shaft has moved. In front of the narrowest place the gap closes, which makes pressure. Behind it the gap opens, and there is none</div>
+    </div>
+    <p>So the oil pushes from one side and not straight against the load, and the shaft swims off to the side until both are in balance. The program finds the two speeds, along <var>x</var> and <var>y</var>, for which oil and bumps carry the load, and moves the shaft with them. The rows of the grid are closed into rings now. That adds one entry in two corners of the equations, and a formula by Sherman and Morrison removes it again.</p>
+
     <h3>When bumps touch</h3>
     <p>The state of the film depends on the gap divided by the roughness of both surfaces. Below 1, engineers call it <dfn>boundary</dfn> lubrication, from 1 to 3 <dfn>mixed</dfn>, and above it, a <dfn>full film</dfn> separates the surfaces. How hard the bumps push follows from the model of Greenwood and Tripp for ground steel. Where they rub, the friction coefficient is 0.12. Nothing else was chosen to get the curve: each of its points is a pad that has found its height.</p>
 
     <h3>Checked against known results</h3>
-    <p>For a pad without sides, there is an exact formula. The tests compare the load and the friction with it, and the difference is below 0.1 %. The best tilt has a gap that is 2.2 times as high at the entry as at the exit. A square pad with it carries only 44 % of the same piece of an endless one, as in the textbooks. A pad a hundred times as wide as long carries more than 99 %, and for a very narrow one the pressure is a parabola from side to side.</p>
+    <p>For a pad without sides, there is an exact formula. The tests compare the load and the friction with it, and the difference is below 0.1 %. For a short bearing, the formula of Ocvirk from 1953 says where the shaft swims, and the program finds the same place within 4 % of the clearance. The best tilt has a gap that is 2.2 times as high at the entry as at the exit. A square pad with it carries only 44 % of the same piece of an endless one, as in the textbooks. A pad a hundred times as wide as long carries more than 99 %, and for a very narrow one the pressure is a parabola from side to side.</p>
 
     <h3>What is left out</h3>
     <p>Real oil gets warm when it is sheared, and warm oil is thinner, so a real pad floats lower at high speeds. The pad here keeps its tilt, while many real ones can turn on a pivot and find the best tilt by themselves. The surfaces do not bend, which matters between the teeth of gears. The bumps carry a load, but they do not get in the way of the oil.</p>
@@ -77,10 +92,11 @@
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::lubrication</code> with <code>Pad</code>, <code>Film</code> for the pressure at one height, <code>FloatingPad</code> for the motion, <code>stribeck_curve</code> and <code>width_curve</code></p>
+    <p><code>algorithms::mechanics::lubrication</code> with <code>Pad</code>, <code>Film</code> for the pressure at one height, <code>FloatingPad</code> for the motion, <code>stribeck_curve</code> and <code>width_curve</code>, and <code>algorithms::mechanics::journal</code> with <code>Bearing</code> for the shaft</p>
     <ul class="sources">
       <li>O. Reynolds, <a href="https://doi.org/10.1098/rstl.1886.0005">On the theory of lubrication</a>, 1886</li>
       <li>B. J. Hamrock, S. R. Schmid and B. O. Jacobson, <a href="https://doi.org/10.1201/9780203021187">Fundamentals of Fluid Film Lubrication</a>, 2004, with the exact solutions for pads</li>
+      <li>G. B. DuBois and F. W. Ocvirk, <a href="https://ntrs.nasa.gov/citations/19930092184">Analytical derivation and experimental evaluation of short-bearing approximation for full journal bearings</a>, 1953</li>
       <li>J. A. Greenwood and J. H. Tripp, <a href="https://doi.org/10.1243/PIME_PROC_1970_185_069_02">The contact of two nominally flat rough surfaces</a>, 1970</li>
       <li>Y. Hu and others, <a href="https://doi.org/10.1115/1.2928867">Numerical simulation of piston ring in mixed lubrication</a>, 1994, with the short formula for the bumps</li>
     </ul>
