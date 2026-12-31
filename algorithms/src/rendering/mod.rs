@@ -1,5 +1,6 @@
 //! From a scene to pixels.
 
+pub mod clouds;
 pub mod compute;
 pub mod decals;
 pub mod edge_shader;

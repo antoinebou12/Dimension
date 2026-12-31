@@ -13,6 +13,7 @@ pub mod bdf2;
 pub mod blue_noise;
 pub mod ccd;
 pub mod circuits;
+pub mod clouds;
 pub mod clustering;
 pub mod compute;
 pub mod config_space;

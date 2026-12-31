@@ -1,6 +1,7 @@
 //! Renderers against formulas that have an exact answer.
 
 mod rendering {
+    mod clouds;
     mod compute;
     mod decals;
     mod edge_shader;
