@@ -118,6 +118,9 @@ fn a_photon_map_measures_even_light() {
     assert_eq!(map.light_at(place, down), Vec3::ZERO);
 }
 
+/// A scene, how to build it, and how many paths each pixel needs.
+type Case = (&'static str, fn() -> (Scene, Camera), usize);
+
 /// Two methods without anything in common have to give the same picture.
 #[test]
 fn photons_and_paths_agree_on_every_scene() {
@@ -129,7 +132,7 @@ fn photons_and_paths_agree_on_every_scene() {
         progressive: true,
     };
     let paths = Method::paths(Search::Both(Heuristic::Power));
-    let scenes: [(&str, fn() -> (Scene, Camera), usize); 4] = [
+    let scenes: [Case; 4] = [
         ("room", cornell_box, 1500),
         ("hidden lamp", hidden_lamp, 6000),
         ("plates", || plates(2.5, 1.6), 3000),

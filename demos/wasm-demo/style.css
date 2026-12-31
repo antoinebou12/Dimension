@@ -602,7 +602,12 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 .icon-row button { padding: 0.25rem 0.4rem; min-height: 2rem; line-height: 0; }
 .icon-row + .tree { margin: 0.6rem 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.3rem; }
 .node-numbers .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.4rem 1rem; }
-.node-numbers input { width: 100%; }
+.node-numbers input { width: 100%; margin: 0; }
+.icon-row + .tree .tree-line { display: flex; align-items: center; gap: 0.45rem; }
+.tree-line svg { width: 1.05rem; height: 1.05rem; flex: none; }
+/* Four pictures to compare: in a row, or two by two. */
+.picture-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+@media (max-width: 62rem) { .picture-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .layers { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; list-style: none; margin: 0.75rem 0; padding: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .layers li { display: flex; align-items: center; gap: 0.45rem; }
 .layers i { width: 2.2rem; height: 1.4rem; border-radius: 4px; border: 1px solid var(--border); }

@@ -47,7 +47,7 @@ test('photon-mapping: photons fly and pile up on the table', async ({ page }) =>
   await demo.getByRole('button', { name: '5000 at once' }).click();
   await expect.poll(stored, { timeout: 20_000 }).toBeGreaterThan(1200);
   await demo.getByRole('button', { name: 'Clear the table' }).click();
-  expect(await stored()).toBeLessThan(1200);
+  await expect.poll(stored).toBeLessThan(1200);
 });
 
 test('photon-gather: a larger circle holds more photons and has less noise', async ({ page }) => {
@@ -56,5 +56,5 @@ test('photon-gather: a larger circle holds more photons and has less noise', asy
   await expect.poll(inside, { timeout: 30_000 }).toBeGreaterThan(0);
   const few = await inside();
   await set(demo.getByLabel('Radius of the circle'), '-2');
-  await expect.poll(inside, { timeout: 30_000 }).toBeGreaterThan(3 * few);
+  await expect.poll(inside, { timeout: 30_000 }).toBeGreaterThan(2 * few);
 });

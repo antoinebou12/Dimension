@@ -102,8 +102,9 @@ void main() {
     float clear = exp(-0.055 * start) * smoothstep(0.012, 0.06, way.y);
     color = mix(color, light + color * left, clear);
   }
-  color = color * (1.0 + color * 0.12) / (1.0 + color * 0.62);
-  pixel = vec4(pow(max(color, 0.0), vec3(1.0 / 2.2)), 1.0);
+  // As on film, no light is ever completely white, so the bright clouds keep their shapes.
+  color = 1.0 - exp(-max(color, 0.0));
+  pixel = vec4(pow(color, vec3(1.0 / 2.2)), 1.0);
 }`;
 
 /** Places along each side of the cube. */

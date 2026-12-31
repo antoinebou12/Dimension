@@ -20,7 +20,7 @@ export function mount(root, { CloudNoise }) {
   const switches = controls(root);
   const boxes = Object.fromEntries(PARTS.map(([id, name, without]) => [id, switches.toggle(name, true, (on) => say(on ? TEXT : without))]));
   const bar = controls(root);
-  const cover = bar.slider("Clouds in the sky", { min: 0, max: 1, step: 0.01, value: 0.5, format: (v) => `${Math.round(100 * v)}%` });
+  const cover = bar.slider("Clouds in the sky", { min: 0, max: 1, step: 0.01, value: 0.44, format: (v) => `${Math.round(100 * v)}%` });
   const thick = bar.slider("Water in them", { min: 2, max: 40, step: 1, value: 16 });
   const detail = bar.slider("Torn edges", { min: 0, max: 1, step: 0.01, value: 0.42, format: (v) => v.toFixed(2) });
   const height = bar.slider("Height of the sun", { min: 0, max: 80, step: 1, value: 24, format: (v) => `${v}°` });
@@ -30,7 +30,8 @@ export function mount(root, { CloudNoise }) {
   const TEXT = "Drag to look around. Take away one part after another to see what it does.";
   const picture = new CloudPicture(view);
   const watch = new Stopwatch();
-  let eye = [0, 0.34];
+  // With the sun on the right, the light comes from the side and shows the shapes.
+  let eye = [-0.3, 0.34];
   let drift = [0, 0, 0];
 
   const { noise, time } = noiseOf(CloudNoise);

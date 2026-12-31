@@ -5,7 +5,8 @@ import { caption, controls, digits, h, readouts } from "../ui.js";
 import { colors, fade } from "../view.js";
 
 const SIZE = [420, 280];
-const START = [-0.36, -0.12];
+/** On the bright heart in the ring. */
+const START = [-0.69, -0.03];
 /** Rounds only smooth the edges of things, because the map stays the same. */
 const ROUNDS = 12;
 
@@ -93,11 +94,13 @@ export function mount(root) {
     }
     c.fill();
     numbers.set({ inside: n, noise: n ? percent(1 / Math.sqrt(n)) : "–", light: digits(seen[0], 2) });
-    say(n < 12
-      ? "Only a few photons are in the circle, so chance decides how bright this place is. The picture gets spots."
-      : n > 900
-        ? "So many photons give a steady result, but they come from far around. Sharp edges of light are washed out."
-        : "Many photons in a small circle mean bright light. The dots near the edge are smaller because they count less, so no hard steps show up.");
+    say(!n
+      ? "No photon is in the circle, so the map adds nothing here. Light that comes straight from the lamp needs no map, because a ray to the lamp finds it."
+      : n < 12
+        ? "Only a few photons are in the circle, so chance decides how bright this place is. The picture gets spots."
+        : n > 900
+          ? "So many photons give a steady result, but they come from far around. Sharp edges of light are washed out."
+          : "Many photons in a small circle mean bright light. The dots near the edge are smaller because they count less, so no hard steps show up.");
   }
 
   start();

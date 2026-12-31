@@ -5,8 +5,10 @@ import { STYLES } from "../styles.js";
 import { Stopwatch, caption, choice, controls, readouts, stage } from "../ui.js";
 import { View, colors, draggable } from "../view.js";
 
-/** Pixels of the picture. While something moves, half as many along each side have to do. */
+/** Pixels of the picture at rest. */
 const [WIDE, HIGH] = [800, 450];
+/** While something moves, it gets from 5 to 12 parts of 25 along each side, as many as fit into the time in milliseconds. */
+const [FEWEST, MOST, TIME] = [5, 12, 12];
 const REST = 0.15;
 
 export function mount(root, { StillLife }) {
@@ -25,7 +27,8 @@ export function mount(root, { StillLife }) {
   const lamp = bar.slider("Place of the lamp", { min: -180, max: 180, step: 5, value: -40, format: (v) => `${v}°` }, () => touch());
   const ink = bar.toggle("Lines around things", true, () => touch());
   const numbers = readouts(root, { look: "Look at the scene", draw: "Draw in this style", size: "Pixels" });
-  const watches = { look: new Stopwatch(), draw: new Stopwatch() };
+  // One for the picture at rest, and one while something moves.
+  const watches = [0, 1].map(() => ({ look: new Stopwatch(), draw: new Stopwatch() }));
 
   let split = 0.42;
   let moved = 0;
@@ -34,6 +37,7 @@ export function mount(root, { StillLife }) {
   const pictures = new Map();
   let pair = null;
   let small = false;
+  let parts = 10;
 
   function touch() {
     seen = "";
@@ -45,7 +49,7 @@ export function mount(root, { StillLife }) {
     for (const [id, { row }] of Object.entries(rows)) row.hidden = id !== now.id;
     ink.checked = now.ink;
     say(now.text);
-    for (const watch of Object.values(watches)) watch.value = 0;
+    for (const watch of watches.flatMap(Object.values)) watch.value = 0;
     touch();
   }
 
@@ -55,20 +59,25 @@ export function mount(root, { StillLife }) {
     return pictures.get(key);
   }
 
-  function paint(half) {
-    const part = half ? 0.5 : 1;
-    const [width, height] = [WIDE * part, HIGH * part];
+  function paint(fast) {
+    const start = performance.now();
+    const part = (fast ? parts : 25) / 25;
+    const [width, height] = [WIDE, HIGH].map((v) => Math.round(v * part));
+    const watch = watches[Number(fast)];
     life?.free();
-    life = watches.look.run(() => new StillLife(width, height, view.yaw, view.pitch, (lamp.value * Math.PI) / 180));
+    life = watch.look.run(() => new StillLife(width, height, view.yaw, view.pitch, (lamp.value * Math.PI) / 180));
     const { id, marks } = STYLES.find((one) => one.id === style.value);
     const size = rows[id].slider.value * (marks.pixels ? part : 1);
     const photo = sheet("photo", width, height);
     const drawn = sheet("drawn", width, height);
-    drawn.rgb(watches.draw.run(() => life.draw(id, size, ink.checked)));
+    drawn.rgb(watch.draw.run(() => life.draw(id, size, ink.checked)));
     photo.rgb(life.draw("photo", 1, false));
     pair = [photo, drawn];
-    small = half;
-    numbers.set({ look: `${watches.look.value.toFixed(1)} ms`, draw: `${watches.draw.value.toFixed(1)} ms`, size: `${width} × ${height}` });
+    small = fast;
+    const spent = performance.now() - start;
+    if (fast && spent > TIME) parts = Math.max(FEWEST, Math.floor(parts * Math.sqrt(TIME / spent)));
+    else if (fast && spent < 0.6 * TIME) parts = Math.min(MOST, parts + 1);
+    numbers.set({ look: `${watch.look.value.toFixed(1)} ms`, draw: `${watch.draw.value.toFixed(1)} ms`, size: `${width} × ${height}` });
     view.dirty = true;
   }
 

@@ -196,7 +196,7 @@ export class TreePanel {
           if (OPS[node.op].text) this.onSay(OPS[node.op].text);
           this.onSelect?.();
         },
-      }, icon(OPS[node.op].icon), ` ${OPS[node.op].name} `, swatch);
+      }, icon(OPS[node.op].icon), OPS[node.op].name, swatch);
     }));
     this.paintButton.disabled = !isShape(selected);
     this.trash.disabled = selected === this.tree && selected.children.length !== 1;

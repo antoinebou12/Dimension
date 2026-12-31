@@ -87,7 +87,7 @@ export function frameOf(root, name, about, [width, height], swatch) {
 
 /** Pictures side by side, each with a thread of its own. An entry is `[name, about, swatch]`. */
 export function gallery(root, entries, size, name = "LightPainter") {
-  const row = h("div", { class: "pair" });
+  const row = h("div", { class: entries.length === 4 ? "picture-row" : "pair" });
   root.append(row);
   return entries.map(([title, about, swatch]) => {
     const frame = frameOf(row, title, about, size, swatch);

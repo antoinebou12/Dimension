@@ -7,10 +7,10 @@ import { controls, h, legend } from "../ui.js";
 
 const SIZE = [300, 200];
 const WAYS = [
-  ["lamp", "Rays to the lamps", "noisy where a large lamp is mirrored in polished metal", "s1"],
-  ["surface", "Rays along the reflection", "noisy where a small lamp lights rough things", "s2"],
-  ["balance", "Both, balance heuristic", "little noise everywhere", "s3"],
-  ["power", "Both, power heuristic", "trusts the better way even more", "ink"],
+  ["lamp", "Rays to the lamps", "noisy where a large lamp is mirrored in polished metal", "s1", "Lamps"],
+  ["surface", "Rays along the reflection", "noisy where a small lamp lights rough things", "s2", "Reflection"],
+  ["balance", "Both, balance heuristic", "little noise everywhere", "s3", "Balance"],
+  ["power", "Both, power heuristic", "trusts the better way even more", "ink", "Power"],
 ];
 const MOST = 10;
 const times = (v) => `× ${v.toFixed(2)}`;
@@ -46,7 +46,7 @@ export function mount(root) {
 
   function tell() {
     bars.update(WAYS.map(([, name, , color], i) => ({ name: name.replace("heuristic", "").replace(", ", ": "), color, value: history[i].at(-1)?.[1] ?? NaN })));
-    chart.update({ series: WAYS.map(([, name, , color], i) => ({ name: name.replace(" heuristic", ""), color, points: history[i] })).filter(({ points }) => points.length) });
+    chart.update({ series: WAYS.map(([, , , color, name], i) => ({ name, color, points: history[i] })).filter(({ points }) => points.length) });
   }
 
   start();

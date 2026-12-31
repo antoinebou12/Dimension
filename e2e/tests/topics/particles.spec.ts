@@ -27,11 +27,14 @@ test('particles-layers: the order of see-through cards matters, unless they add 
     await demo.getByRole('button', { name }).click();
     await drawn(page);
   };
-  const far = await snapshot(demo);
+  // The first canvas shows the cards from the side, where the order changes nothing.
+  const eye = demo.locator('div:has(> canvas[aria-label^="What the eye sees"])');
+  const far = await snapshot(eye);
   await order('Near ones first');
-  expect(await snapshot(demo)).not.toBe(far);
+  expect(await snapshot(eye)).not.toBe(far);
   await demo.getByLabel('Glow: add the light').check();
-  const near = await snapshot(demo);
+  await drawn(page);
+  const near = await snapshot(eye);
   await order('Far ones first');
-  expect(await snapshot(demo)).toBe(near);
+  expect(await snapshot(eye)).toBe(near);
 });

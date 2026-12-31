@@ -7,7 +7,7 @@ import { Plot } from "../plot.js";
 import { caption, choice, controls, digits, h, legend, readouts, stage } from "../ui.js";
 import { View, colors, draggable, fade, mix } from "../view.js";
 
-const WAYS = [["lamp", "Only to the lamp", "s1"], ["surface", "Only along the reflection", "s2"], ["balance", "Both, balance", "s3"], ["power", "Both, power", "ink"]];
+const WAYS = [["lamp", "Only to the lamp", "s1", "Lamp"], ["surface", "Only along the reflection", "s2", "Reflection"], ["balance", "Both, balance", "s3", "Balance"], ["power", "Both, power", "ink", "Power"]];
 /** The order of the numbers from Rust. */
 const ORDER = ["surface", "lamp", "balance", "power"];
 const PAIRS = 8;
@@ -71,7 +71,7 @@ export function mount(root, { MetalPoint }) {
       return out;
     });
     sweep.update({
-      series: WAYS.map(([id, name, color]) => ({ name, color, points: steps.map((rough, i) => [rough, all[i][ORDER.indexOf(id)]]) })),
+      series: WAYS.map(([id, , color, name]) => ({ name, color, points: steps.map((rough, i) => [rough, all[i][ORDER.indexOf(id)]]) })),
       marker: roughness.value,
     });
     say(SAY[how.value]);
