@@ -184,8 +184,26 @@ impl Studio {
     }
 
     #[wasm_bindgen(js_name = offlineScene)]
-    pub fn offline_scene(&self) -> Vec<u8> {
-        self.inner.borrow().offline_scene()
+    pub fn offline_scene(&self) -> Result<Vec<u8>, JsError> {
+        self.inner.borrow_mut().offline_scene().map_err(error)
+    }
+
+    /// The recording for the program `dimension-render`.
+    #[wasm_bindgen(js_name = offlineFilm)]
+    pub fn offline_film(&self) -> Result<Vec<u8>, JsError> {
+        self.inner.borrow_mut().offline_film().map_err(error)
+    }
+
+    /// The command that renders `file` like the path tracer here.
+    #[wasm_bindgen(js_name = offlineCommand)]
+    pub fn offline_command(
+        &self,
+        file: &str,
+        output: &str,
+        frames: Option<u32>,
+        fps: f32,
+    ) -> String {
+        (self.inner.borrow()).offline_command(file, output, frames, fps)
     }
 
     /// `options` is an object, or JSON.

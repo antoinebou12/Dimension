@@ -5,7 +5,7 @@ mod build;
 mod catalog;
 mod convex;
 mod cut;
-mod document;
+pub(crate) mod document;
 mod draw;
 mod edit;
 mod figure;

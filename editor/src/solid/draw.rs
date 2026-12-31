@@ -236,7 +236,7 @@ impl Solid {
             color: color.linear(),
             intensity,
             range,
-            casts_shadow: shadow && lamp != Lamp::Point,
+            casts_shadow: shadow,
         })
     }
 
