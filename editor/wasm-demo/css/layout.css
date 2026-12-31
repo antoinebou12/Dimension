@@ -75,7 +75,7 @@
   .top .sep, .top [data-testid="export"] span { display: none; }
   .menubar > button { padding: 0 6px; }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1279px) {
   .menubar { display: none; }
   .top :is(.burger, .physics-button) { display: grid; }
 }
