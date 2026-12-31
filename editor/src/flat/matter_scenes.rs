@@ -15,8 +15,8 @@ pub const SCENES: &[CatalogItem] = &[
         "The same steel ball falls on eight materials. Some break",
     ),
     CatalogItem::new(
-        "catapult",
-        "Catapult",
+        "castle-siege",
+        "Castle siege",
         "force",
         "A weight throws a stone at a castle of stone, wood and glass",
     ),
@@ -43,7 +43,7 @@ pub const SCENES: &[CatalogItem] = &[
 pub fn scene(id: &str, kit: &mut Kit) -> bool {
     match id {
         "materials" => materials(kit),
-        "catapult" => catapult(kit),
+        "castle-siege" => catapult(kit),
         "stairs" => stairs(kit),
         "marbles" => marbles(kit),
         "hourglass" => hourglass(kit),
