@@ -157,6 +157,13 @@ impl Contact {
             .any(|p| p.normal_impulse > 0.0 || p.separation < 0.0)
     }
 
+    /// Impulse of the hit in this step, in newton seconds. It is 0 for bodies that only rest on
+    /// each other.
+    pub fn blow(&self) -> f32 {
+        let met = self.points().iter().filter(|p| p.most > 0.0);
+        met.map(|p| p.normal_mass * (-p.approach).max(0.0)).sum()
+    }
+
     /// Takes over the impulses of the same points in the last step.
     pub(super) fn continue_from(&mut self, old: &Self) {
         self.rolling_impulse = old.rolling_impulse;

@@ -161,6 +161,65 @@ fn a_cut_keeps_area_and_momentum() {
 }
 
 #[test]
+fn a_body_with_holes_holds_what_is_inside_and_can_be_cut() {
+    let ring = |x: f32, r: f32| -> Vec<Vec2> {
+        let corner = |i: usize| {
+            let (sin, cos) = sin_cos(i as f32 / 12.0 * std::f32::consts::TAU);
+            vec2(x + r * cos, r * sin)
+        };
+        (0..12).map(corner).collect()
+    };
+    let disc = moments(&ring(0.0, 1.0)).area;
+    let plate = Shape::rectangle(vec2(3.0, 1.5));
+    let one = plate.without(&ring(-1.5, 1.0)).unwrap();
+    let two = one[0].without(&ring(1.5, 1.0)).unwrap();
+    let whole = 18.0 - 2.0 * disc;
+    assert!((two[0].moments().area - whole).abs() < 1e-3);
+    assert!(two[0].distance(vec2(1.5, 0.0)) > 0.9);
+    assert!(two[0].distance(vec2(0.0, 0.0)) < -0.4);
+    // A hole that reaches over the border leaves an open shape.
+    let open = one[0].without(&ring(-1.5, 2.5)).unwrap();
+    assert!(matches!(&open[..], [Shape::Polygon { .. }]), "{open:?}");
+    assert!(plate.without(&ring(0.0, 9.0)).unwrap().is_empty());
+
+    let mut world = world();
+    floor(&mut world);
+    let frame = world.add(free(two[0].clone(), vec2(0.0, 1.5))).unwrap();
+    let parts = &world.bodies[frame].geometry.parts;
+    let sum: f32 = parts.iter().map(|p| moments(&p.points).area).sum();
+    assert!((sum - whole).abs() < 1e-3, "{sum}");
+    assert!((world.bodies[frame].inertia() - 1000.0 * two[0].moments().second).abs() < 1.0);
+    let ball = Shape::Circle {
+        center: Vec2::ZERO,
+        radius: 0.3,
+    };
+    let ball = world.add(free(ball, vec2(1.6, 1.6))).unwrap();
+    run(&mut world, 3.0);
+    let at = world.bodies[ball].position;
+    assert!((at - vec2(1.5, 0.5 + 0.3)).length() < 0.06, "{at:?}");
+
+    // A cut through the first hole leaves the second one as it is.
+    let blade = Blade::through(vec2(-1.5, 4.0), vec2(-1.5, -1.0));
+    let only = Targets {
+        bodies: vec![frame],
+        ..Targets::default()
+    };
+    let cut = world.cut(&blade, Some(&only)).unwrap();
+    assert_eq!(cut.bodies[0].pieces.len(), 2);
+    let holes = |i: &usize| match &world.bodies[*i].geometry.shapes[..] {
+        [Shape::Region { holes, .. }] => holes.len(),
+        _ => 0,
+    };
+    assert_eq!(cut.bodies[0].pieces.iter().map(holes).sum::<usize>(), 1);
+    let areas = cut.bodies[0].pieces.iter();
+    let sum: f32 = areas.map(|&i| world.bodies[i].geometry.area).sum();
+    assert!((sum - whole).abs() < 0.01, "{sum} of {whole}");
+    run(&mut world, 3.0);
+    let at = world.bodies[ball].position;
+    assert!((at.y - 0.8).abs() < 0.1, "{at:?}");
+}
+
+#[test]
 fn two_partial_cuts_that_meet_separate_a_body() {
     let mut world = world();
     world.add(free(square(1.0), Vec2::ZERO)).unwrap();

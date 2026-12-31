@@ -2,7 +2,8 @@
 
 use super::FlatError;
 use super::math::{Bounds, Place, Vec2, sin_cos, vec2};
-use super::polygon::{Moments, convex_parts, moments, outline};
+use super::polygon::{Moments, moments, outline};
+use super::region::{checked, region_parts, shape_of};
 use std::f32::consts::{PI, TAU};
 
 /// Corners of the polygon that takes the place of a circle or a capsule after a cut.
@@ -31,6 +32,13 @@ pub enum Shape {
     Polygon {
         /// Corners in order.
         points: Vec<Vec2>,
+    },
+    /// A simple polygon with holes that do not touch each other.
+    Region {
+        /// Corners in order.
+        points: Vec<Vec2>,
+        /// Corners of each hole in order.
+        holes: Vec<Vec<Vec2>>,
     },
 }
 
@@ -73,6 +81,7 @@ impl Shape {
             Self::Polygon { points } => Ok(Self::Polygon {
                 points: outline(&points)?,
             }),
+            Self::Region { points, holes } => Ok(shape_of(checked(&points, &holes)?)),
         }
     }
 
@@ -102,15 +111,37 @@ impl Shape {
                 }
             }
             Self::Polygon { ref points } => moments(points),
+            Self::Region {
+                ref points,
+                ref holes,
+            } => {
+                let whole = moments(points);
+                let (mut area, mut second, mut shift) = (whole.area, whole.second, Vec2::ZERO);
+                for own in holes.iter().map(|hole| moments(hole)) {
+                    let (d, size) = (own.center - whole.center, own.area.abs());
+                    area -= size;
+                    second -= own.second.abs() + size * d.dot(d);
+                    shift += d * -size;
+                }
+                shift = shift * (1.0 / area);
+                Moments {
+                    area,
+                    center: whole.center + shift,
+                    second: second - area * shift.dot(shift),
+                }
+            }
         }
     }
 
-    /// Border as a polygon. A round shape gets [`ROUND_CORNERS`] corners and keeps its area.
+    /// Border as a polygon, without holes. A round shape gets [`ROUND_CORNERS`] corners and keeps
+    /// its area.
     pub fn outline(&self) -> Vec<Vec2> {
         let (a, b) = match *self {
             Self::Circle { center, .. } => (center, center),
             Self::Capsule { a, b, .. } => (a, b),
-            Self::Polygon { ref points } => return points.clone(),
+            Self::Polygon { ref points } | Self::Region { ref points, .. } => {
+                return points.clone();
+            }
         };
         let length = (b - a).length();
         let n = ROUND_CORNERS as f32;
@@ -152,6 +183,13 @@ impl Shape {
             Self::Polygon { points } => Self::Polygon {
                 points: points.iter().map(|&p| p + by).collect(),
             },
+            Self::Region { points, holes } => {
+                let moved = |ring: &Vec<Vec2>| ring.iter().map(|&p| p + by).collect();
+                Self::Region {
+                    points: moved(points),
+                    holes: holes.iter().map(moved).collect(),
+                }
+            }
         }
     }
 
@@ -165,9 +203,15 @@ impl Shape {
         match self {
             Self::Circle { center, radius } => (p - *center).length() - radius,
             Self::Capsule { a, b, radius } => to_segment(*a, *b) - radius,
-            Self::Polygon { points } => {
-                let edges =
-                    || (0..points.len()).map(|i| (points[i], points[(i + 1) % points.len()]));
+            Self::Polygon { points } | Self::Region { points, .. } => {
+                let holes: &[Vec<Vec2>] = match self {
+                    Self::Region { holes, .. } => holes,
+                    _ => &[],
+                };
+                let edges = || {
+                    let rings = std::iter::once(points).chain(holes);
+                    rings.flat_map(|r| (0..r.len()).map(|i| (r[i], r[(i + 1) % r.len()])))
+                };
                 let near = edges()
                     .map(|(a, b)| to_segment(a, b))
                     .fold(f32::INFINITY, f32::min);
@@ -189,26 +233,31 @@ impl Shape {
             Self::Capsule { a, b, radius } => {
                 vec![Part::round(vec![*a - center, *b - center], *radius)]
             }
-            Self::Polygon { points } => {
-                let n = points.len();
-                let normal = |i: usize| (points[(i + 1) % n] - points[i % n]).right().unit();
-                convex_parts(points)
+            Self::Polygon { .. } | Self::Region { .. } => {
+                let rings = self.rings();
+                // The corners before and after each corner on its own ring.
+                let mut points: Vec<Vec2> = Vec::new();
+                let mut beside: Vec<[usize; 2]> = Vec::new();
+                for ring in &rings {
+                    let (first, n) = (points.len(), ring.len());
+                    beside.extend((0..n).map(|i| [first + (i + n - 1) % n, first + (i + 1) % n]));
+                    points.extend(ring);
+                }
+                let normal = |i: usize, j: usize| (points[j] - points[i]).right().unit();
+                region_parts(&rings)
                     .into_iter()
                     .map(|part| {
                         let m = part.len();
-                        let corner = |k: usize| part[k % m];
+                        let sides = || (0..m).map(|k| (part[k], part[(k + 1) % m]));
+                        let corner = |&i: &usize| {
+                            let [before, after] = beside[i];
+                            [normal(before, i), normal(i, after)]
+                        };
                         Part {
                             points: part.iter().map(|&i| points[i] - center).collect(),
-                            normals: (0..m)
-                                .map(|k| (points[corner(k + 1)] - points[corner(k)]).right().unit())
-                                .collect(),
-                            inner: (0..m)
-                                .map(|k| corner(k + 1) != (corner(k) + 1) % n)
-                                .collect(),
-                            corners: part
-                                .iter()
-                                .map(|&i| [normal(i + n - 1), normal(i)])
-                                .collect(),
+                            normals: sides().map(|(i, j)| normal(i, j)).collect(),
+                            inner: sides().map(|(i, j)| beside[i][1] != j).collect(),
+                            corners: part.iter().map(corner).collect(),
                             radius: 0.0,
                         }
                     })

@@ -28,6 +28,7 @@ export function mount(root, { FlatWorld }) {
   });
   const say = caption(root);
   const row = controls(root);
+  row.toggle("Convex parts", false, (on) => (world.parts = on));
   row.toggle("Contacts", false, (on) => (world.contacts = on));
   row.button("Start again", load);
   const pause = row.button("Pause", () => {
