@@ -167,7 +167,7 @@ Settings, looks, names and the tree change nothing about the past, so the record
 
 `js/bridge.js` is the only file that talks to Rust. `COMMANDS` in `js/commands.js` has every action once, with its icon, its key and the part it belongs to: menus, keys, the palette (`Ctrl+K`) and the window of shortcuts read it, so a new entry shows up in all of them. `editor/#shortcuts` opens that window from a link.
 
-The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`.
+The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`. Setting `world.solver` also sets the substeps and iterations that suit the new solver, for the same quality.
 
 The page keeps the scene of each space in the browser (`js/store.js`), and brings both back at the next visit.
 

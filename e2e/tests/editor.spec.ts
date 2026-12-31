@@ -427,6 +427,15 @@ test('the physics panel changes solver, gravity and quality while the simulation
   await panel.getByTestId('quality').getByRole('radio', { name: 'Precise' }).click();
   await expect(panel.getByTestId('quality').getByRole('radio', { name: 'Precise' })).toHaveAttribute('aria-checked', 'true');
   await goesOn();
+  // The properties on the right follow, although the simulation runs. So does the quality for another solver.
+  await page.getByTestId('tab-world').click();
+  const rate = page.getByTestId('inspector').getByTestId('field-world.rate').locator('input').last();
+  await expect(rate).toHaveValue('120');
+  await run(page, { type: 'set', path: 'world.solver', value: solver });
+  await expect(panel.getByTestId('quality').getByRole('radio', { name: 'Precise' })).toHaveAttribute('aria-checked', 'true');
+  await run(page, { type: 'set', path: 'world.rate', value: 90 });
+  await expect(rate).toHaveValue('90');
+  await goesOn();
   await panel.getByTestId('mark-contacts').click();
   await expect(panel.getByTestId('mark-contacts')).toHaveAttribute('aria-pressed', 'true');
 

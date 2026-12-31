@@ -958,13 +958,26 @@ impl Default for World {
 }
 
 impl World {
-    /// Takes over the numbers of substeps and iterations that suit the solver.
-    pub fn use_solver(&mut self, name: &str) {
-        let solver = SolverKind::from_name(name).unwrap_or_default();
+    /// Substeps and iterations that suit a solver, for a share of the usual work.
+    pub fn effort(solver: &str, share: f32) -> [u32; 2] {
+        let solver = SolverKind::from_name(solver).unwrap_or_default();
         let config = PhysicsConfig::default().with_solver(solver);
-        self.solver = solver.name().into();
-        self.substeps = config.substeps;
-        self.iterations = config.solver_iterations;
+        [(config.substeps, 60.0), (config.solver_iterations, 100.0)]
+            .map(|(count, most)| (count as f32 * share).round().clamp(1.0, most) as u32)
+    }
+
+    /// Takes over the numbers of substeps and iterations that suit the solver. If they were half or
+    /// twice of what suited the last one, they are again.
+    pub fn use_solver(&mut self, name: &str) {
+        let now = [self.substeps, self.iterations];
+        let share = [1.0, 0.5, 2.0]
+            .into_iter()
+            .find(|share| Self::effort(&self.solver, *share) == now);
+        self.solver = SolverKind::from_name(name)
+            .unwrap_or_default()
+            .name()
+            .into();
+        [self.substeps, self.iterations] = Self::effort(&self.solver, share.unwrap_or(1.0));
     }
 
     pub fn dt(&self) -> f32 {

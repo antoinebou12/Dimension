@@ -413,17 +413,15 @@ impl Solid {
     }
 
     fn quality(&self) -> Vec<Field> {
-        let mut best = super::document::World::default();
-        best.use_solver(&self.doc.world.solver);
-        let part = |count: u32, share: f32, most: f32| {
-            json!((count as f32 * share).round().clamp(1.0, most) as u32)
-        };
+        let relax = super::document::World::default().relax;
         quality_presets(|share, rate| {
+            let [substeps, iterations] =
+                super::document::World::effort(&self.doc.world.solver, share);
             vec![
                 ("world.rate", json!(rate)),
-                ("world.substeps", part(best.substeps, share, 60.0)),
-                ("world.iterations", part(best.iterations, share, 100.0)),
-                ("world.relax", json!(best.relax)),
+                ("world.substeps", json!(substeps)),
+                ("world.iterations", json!(iterations)),
+                ("world.relax", json!(relax)),
             ]
         })
         .into()
