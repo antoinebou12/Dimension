@@ -2,7 +2,10 @@
 
 use super::Solid;
 use super::catalog::textured;
-use super::document::{Color, Document, Kind, Material, Motion, Node, SHADINGS, UvMethod};
+use super::document::{
+    Color, Document, FluidView, Kind, Material, Motion, Node, SHADINGS, UvMethod,
+};
+use super::liquid;
 use super::props::{self, Prop, Reader};
 use super::route;
 
@@ -181,6 +184,25 @@ fn finish_field(node: &Node) -> Field {
     }
 }
 
+fn liquid_field(node: &Node) -> Field {
+    let all = liquid::NAMES
+        .iter()
+        .map(|(id, label, icon)| choice(id, label, icon));
+    Field {
+        path: "water.liquid".into(),
+        id: Some(node.id),
+        label: "Kind",
+        hint: "Sets the flow, the heat and the look",
+        kind: "choice",
+        value: liquid::name_of(&node.kind).unwrap_or("custom").into(),
+        icon: "water",
+        options: all
+            .chain([choice("custom", "Custom", "settings")])
+            .collect(),
+        ..Field::default()
+    }
+}
+
 fn choice(value: &str, label: &str, icon: &'static str) -> Choice {
     Choice {
         value: value.into(),
@@ -277,7 +299,7 @@ fn can_follow(node: &Node) -> bool {
 }
 
 fn has_uv(kind: &Kind) -> bool {
-    kind.is_body() || matches!(kind, Kind::Ground { .. })
+    kind.is_body() || matches!(kind, Kind::Ground { .. } | Kind::Terrain { .. })
 }
 
 impl Solid {
@@ -388,11 +410,19 @@ impl Solid {
                 return sheets.sections;
             }
         };
+        if tab == "offline" {
+            sheets.push("quality", "Quality", "star", vec![self.quality_field()]);
+        }
         if tab == "world" {
             sheets.push("quality", "Quality", "speed", self.quality());
         }
         for (id, label, icon, table) in tables {
             sheets.add(id, label, icon, table);
+        }
+        let view = self.doc.debug.fluid;
+        if tab == "debug" && view != FluidView::Off {
+            let scale = info("Blue to red", "ruler", view.scale());
+            sheets.push("scale", "Scale", "ruler", vec![scale]);
         }
         if tab == "world" {
             let pulls = gravity_presets(|g| json!([0.0, -g, 0.0]));
@@ -410,6 +440,22 @@ impl Solid {
             sheets.push("scene", "Scene", "world", vec![name]);
         }
         sheets.sections
+    }
+
+    fn quality_field(&self) -> Field {
+        let all = props::QUALITIES.iter().map(|q| choice(q.0, q.1, q.2));
+        Field {
+            path: "offline.quality".into(),
+            label: "Quality",
+            hint: "Sets samples, bounces and caustics",
+            kind: "choice",
+            icon: "star",
+            value: props::quality_of(&self.doc).into(),
+            options: all
+                .chain([choice("custom", "Custom", "settings")])
+                .collect(),
+            ..Field::default()
+        }
     }
 
     fn quality(&self) -> Vec<Field> {
@@ -497,7 +543,20 @@ impl Solid {
         }
         sheets.push("transform", "Transform", "move", fields);
         let words = node.kind.words();
-        if !matches!(node.kind, Kind::Light { .. } | Kind::Decal { .. }) {
+        if matches!(node.kind, Kind::Water { .. }) {
+            let [shape, flow, heat] = props::LIQUID;
+            let mut fields = vec![liquid_field(node)];
+            fields.extend(sheets.reader.fields(shape));
+            sheets.push("shape", "Liquid", "water", fields);
+            sheets.add("flow", "Flow", "damping", flow);
+            sheets.add("heat", "Heat", "lava", heat);
+        } else if matches!(node.kind, Kind::Terrain { .. }) {
+            let mut fields = sheets.reader.fields(props::of_kind(&node.kind));
+            let sculpt = json!({ "type": "tool", "name": "sculpt" });
+            let hint = "Raise, dig, smooth and flatten with a brush";
+            fields.push(button("Sculpt", "sculpt", hint, sculpt));
+            sheets.push("shape", "Land", "terrain", fields);
+        } else if !matches!(node.kind, Kind::Light { .. } | Kind::Decal { .. }) {
             sheets.add("shape", "Shape", words[1], props::of_kind(&node.kind));
         }
         let paths = |doc: &Document| {
@@ -551,7 +610,10 @@ impl Solid {
     fn physics_sections(&self, sheets: &mut Sheets<'_>, node: &Node) {
         let p = &node.physics;
         let kind = &node.kind;
-        let fixed = matches!(kind, Kind::Ground { .. } | Kind::Figure { .. });
+        let fixed = matches!(
+            kind,
+            Kind::Ground { .. } | Kind::Terrain { .. } | Kind::Figure { .. }
+        );
         let soft = node.is_soft();
         if kind.is_body() {
             let mut fields = sheets.reader.fields(&[props::MOTION]);
@@ -742,7 +804,7 @@ pub fn shading_items() -> Vec<crate::space::CatalogItem> {
 
 /// Paths that change only what one sees.
 pub fn is_look(path: &str) -> bool {
-    const LOOKS: [&str; 4] = ["material.", "uv.", "camera.", "light."];
+    const LOOKS: [&str; 5] = ["material.", "uv.", "camera.", "light.", "water.drops"];
     LOOKS.iter().any(|start| path.starts_with(start)) || path.starts_with("decal.")
 }
 

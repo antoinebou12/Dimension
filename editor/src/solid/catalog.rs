@@ -5,6 +5,8 @@ use super::document::{
     Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle, quat,
 };
 use super::draw::union;
+use super::land::{self, Land};
+use super::liquid;
 use super::store::Store;
 use crate::space::{CatalogGroup, CatalogItem};
 use crate::texture::Recipe;
@@ -19,7 +21,7 @@ const fn item(
     CatalogItem::new(id, label, icon, hint)
 }
 
-const SHAPES: [CatalogItem; 14] = [
+const SHAPES: [CatalogItem; 15] = [
     item("box", "Box", "cube", "A box of one meter"),
     item("sphere", "Ball", "sphere", ""),
     item("capsule", "Capsule", "capsule", ""),
@@ -39,6 +41,12 @@ const SHAPES: [CatalogItem; 14] = [
         "Two shapes joined or cut in a grid",
     ),
     item("ground", "Ground", "ground", "Holds everything"),
+    item(
+        "terrain",
+        "Terrain",
+        "terrain",
+        "Hills, dunes or a volcano, and a brush to change them",
+    ),
 ];
 
 const SETS: [CatalogItem; 7] = [
@@ -61,12 +69,14 @@ const SETS: [CatalogItem; 7] = [
     item("figure", "Stick figure", "robot", "Muscles move its limbs"),
 ];
 
-const SOFT: [CatalogItem; 5] = [
+const SOFT: [CatalogItem; 7] = [
     item("jelly", "Jelly", "jelly", "A soft block"),
     item("soft-ball", "Soft ball", "soft", ""),
     item("cloth", "Cloth", "cloth", "Thin, and held along one edge"),
     item("sheet", "Sheet", "sheet", "A thin soft plate"),
-    item("water", "Water", "water", "Particles that flow"),
+    item("water", "Water", "water", "It can become any other liquid"),
+    item("honey", "Honey", "honey", "Thick, and it sticks"),
+    item("lava", "Lava", "lava", "It gets stiff while it cools"),
 ];
 
 const LINKS: [CatalogItem; 4] = [
@@ -357,6 +367,13 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
                 n.physics.motion = Motion::Static;
             });
         }
+        "terrain" => {
+            m.add(name, land::usual(Land::Hills), |n| {
+                n.material = plain([0xff; 3], 0.95);
+                n.physics.motion = Motion::Static;
+                n.physics.friction = 0.8;
+            });
+        }
         "jelly" | "soft-ball" => {
             let kind = if kind == "jelly" {
                 Kind::Box {
@@ -392,13 +409,13 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
             });
         }
         "water" => {
-            let water = Kind::Water {
-                count: [10, 10, 10],
-                spacing: 0.1,
-                density: 1000.0,
-                viscosity: 0.02,
-            };
-            m.add(name, water, |n| n.material = plain([0x2f, 0x8f, 0xe8], 0.1));
+            let pool = liquid::pool(&physics::LIQUIDS[0], [10, 10, 10], 0.1);
+            m.add(name, pool, |n| n.material = liquid::material(kind));
+        }
+        "honey" | "lava" => {
+            let known = liquid::named(kind).unwrap_or(&physics::LIQUIDS[0]);
+            let pool = liquid::pool(known, [10, 10, 10], 0.05);
+            m.add(name, pool, |n| n.material = liquid::material(kind));
         }
         "spring" => {
             let spring = Kind::Spring {

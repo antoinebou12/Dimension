@@ -70,7 +70,7 @@ pub use body_constraint::{
 };
 pub use constraint::{Constraint, DistanceConstraint, PinConstraint, PlaneConstraint};
 pub use contact::ContactConstraint;
-pub use fluid::Fluid;
+pub use fluid::{Flow, Fluid, Heat, LIQUIDS, Liquid};
 pub use hooks::SubstepHooks;
 pub use integration::{
     ExplicitEulerIntegrator, Integrator, PbdIntegrator, VbdIntegrator, XpbdIntegrator,

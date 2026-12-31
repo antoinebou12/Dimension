@@ -39,6 +39,7 @@ struct Scene {
 @group(0) @binding(9) var occlusion: texture_2d<f32>;
 @group(0) @binding(10) var geometry: texture_2d<f32>;
 @group(0) @binding(11) var behind: texture_2d<f32>;
+@group(0) @binding(12) var thickness: texture_2d<f32>;
 
 const SHADING_MATTE: u32 = 1u;
 const SHADING_PHONG: u32 = 2u;

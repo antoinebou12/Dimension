@@ -13,7 +13,7 @@ pub(super) const COVERAGE: TextureFormat = TextureFormat::R8Unorm;
 const MESH_ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x4, 3 => Float32x2, 4 => Float32x4];
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
     5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4,
-    9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4, 13 => Float32
+    9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4, 13 => Float32x2
 ];
 const BALL_ATTRIBUTES: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Float32x4];
@@ -91,6 +91,7 @@ impl Layouts {
                     flat,
                     filtering,
                     filtering,
+                    flat,
                     flat,
                     flat,
                     flat,
@@ -224,6 +225,7 @@ pub(super) struct ShapePipelines {
     pub shadow_ball: wgpu::RenderPipeline,
     pub geometry_mesh: wgpu::RenderPipeline,
     pub geometry_ball: wgpu::RenderPipeline,
+    pub thickness: wgpu::RenderPipeline,
 }
 
 impl ShapePipelines {
@@ -242,6 +244,15 @@ impl ShapePipelines {
         let module = &modules.shape;
         let depth = Some((CompareFunction::GreaterEqual, true));
         let geometry = [(HDR, None, ColorWrites::ALL)];
+        let add = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let sum = BlendState {
+            color: add,
+            alpha: add,
+        };
         Self {
             shadow_mesh: Recipe {
                 layout: Some(&layout),
@@ -277,6 +288,14 @@ impl ShapePipelines {
                 ..Recipe::new("geometry of a ball", module, "vs_ball")
             }
             .build(device),
+            thickness: Recipe {
+                fragment: Some("fs_thickness"),
+                layout: Some(&layout),
+                buffers: &mesh,
+                targets: &[(TextureFormat::R16Float, Some(sum), ColorWrites::ALL)],
+                ..Recipe::new("thickness", module, "vs_place")
+            }
+            .build(device),
         }
     }
 }
@@ -287,6 +306,8 @@ pub(super) struct ScenePipelines {
     pub decal: wgpu::RenderPipeline,
     pub glass_back: wgpu::RenderPipeline,
     pub glass_front: wgpu::RenderPipeline,
+    /// Only what is nearest, because its shader looks at what lies behind.
+    pub deep_glass: wgpu::RenderPipeline,
     pub background: wgpu::RenderPipeline,
     pub mask_whole: wgpu::RenderPipeline,
     pub mask_seen: wgpu::RenderPipeline,
@@ -388,6 +409,11 @@ impl ScenePipelines {
             .build(device),
             glass_back: glass("glass, back", Face::Front).build(device),
             glass_front: glass("glass, front", Face::Back).build(device),
+            deep_glass: Recipe {
+                depth: Some((near, true)),
+                ..glass("deep glass", Face::Back)
+            }
+            .build(device),
             background: Recipe {
                 depth: Some((near, false)),
                 ..scene("background", "vs_screen", "fs_background")

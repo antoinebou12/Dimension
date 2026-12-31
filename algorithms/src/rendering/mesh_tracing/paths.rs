@@ -7,7 +7,7 @@
 use super::bvh::Ray;
 use super::lights::share;
 use super::samples::Samples;
-use super::surface::Surface;
+use super::surface::{Surface, faded};
 use super::world::{World, off};
 use crate::rendering::float3::{F3, circle, f3};
 use crate::rendering::sky::irradiance_from;
@@ -30,6 +30,9 @@ pub(super) struct Rules {
     pub clamp: f32,
     /// Send rays to the lights, and do not only wait for a path to meet them.
     pub ask: bool,
+    /// Light that glass has bent onto a rough surface. It takes many samples. Without it, lamps
+    /// shine straight through glass.
+    pub caustics: bool,
     pub hide_sky: bool,
     /// Distance at which corners stop being dark.
     pub reach: f32,
@@ -95,6 +98,9 @@ pub(super) fn path(
     let mut depth = 0;
     let mut layers = 0;
     let mut sharp = true;
+    // The last surface has asked its lamps straight through glass, and not only around it.
+    let mut straight = false;
+    let mut fades: Option<F3> = None;
     loop {
         *rays += 1;
         let hit = world.closest(&ray, f32::INFINITY);
@@ -127,6 +133,9 @@ pub(super) fn path(
             continue;
         }
         let distance = (surface.point - from).length();
+        if let Some(rate) = fades {
+            weight = weight * faded(rate, distance);
+        }
         if depth == 0 {
             found.see(&surface, distance);
         }
@@ -143,6 +152,8 @@ pub(super) fn path(
 
         sharp = surface.is_sharp();
         let groups = world.lights.groups();
+        let before = asked;
+        let glass = surface.is_glass();
         asked = 0.0;
         if rules.ask && groups > 0 && surface.asks_lamps() {
             let most = if depth > 0 { rules.clamp } else { 0.0 };
@@ -162,13 +173,14 @@ pub(super) fn path(
                     continue;
                 };
                 let (color, likely) = surface.reflect(way.direction);
-                if color.largest() <= 0.0 {
+                let was_asked = straight && glass && way.direction.dot(surface.normal) < 0.0;
+                if color.largest() <= 0.0 || was_asked {
                     continue;
                 }
                 *rays += 1;
                 let shadow = Ray::new(start(&surface, way.direction), way.direction);
-                let free = world.free(&shadow, &way);
-                if free <= 0.0 {
+                let free = world.free(&shadow, &way, !rules.caustics && !glass);
+                if free.largest() <= 0.0 {
                     continue;
                 }
                 let strength = if way.chance.is_infinite() {
@@ -177,7 +189,7 @@ pub(super) fn path(
                     let own = way.chance * asked;
                     share(own, likely) / own
                 };
-                let light = weight * color * way.light * (strength * free);
+                let light = weight * color * way.light * free * strength;
                 found.light += limited(light, most);
             }
         }
@@ -187,7 +199,16 @@ pub(super) fn path(
             return found;
         };
         weight = weight * turn.weight;
-        chance = turn.chance;
+        if turn.through {
+            let enters = !surface.is_inside();
+            fades = surface.fading().filter(|_| enters);
+        }
+        if turn.through && straight {
+            asked = before;
+        } else {
+            chance = turn.chance;
+            straight = asked > 0.0 && !rules.caustics && !glass;
+        }
         // Russian roulette: weak paths end, and the others get stronger.
         if depth > 1 {
             let stays = weight.largest().min(1.0);
@@ -249,7 +270,7 @@ fn whitted_light(
             if color.largest() > 0.0 && way.light.largest() > 0.0 {
                 *rays += 1;
                 let shadow = Ray::new(start(&surface, way.direction), way.direction);
-                light += color * way.light * world.free(&shadow, &way);
+                light += color * way.light * world.free(&shadow, &way, !rules.caustics);
             }
         }
         let mut look = |direction: F3, part: F3| {

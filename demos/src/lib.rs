@@ -19,6 +19,7 @@ pub mod paths;
 pub mod soft;
 pub mod stats;
 pub mod surfaces;
+pub mod terrain;
 pub mod topics;
 pub mod topology;
 pub mod winding;
