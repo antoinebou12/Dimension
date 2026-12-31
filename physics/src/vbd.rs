@@ -11,13 +11,21 @@
 //! where the sums run over the tetrahedra around the vertex, `y` is where the vertex would go
 //! without elastic forces, `g = ∂F/∂x`, `J = det F`, `c = cof(F) g` and `a = 1 + μ/λ`. `J` is
 //! linear in the position of a single vertex, so `H` has no other terms and is always positive definite.
-//! That is why the energy can only go down, whatever the stiffness or time step.
+//! That is why the energy can only go down when one vertex moves, whatever the stiffness or time step.
 //!
 //! In a thin sheet, a vertex and the one right behind it hold each other in place. One at a time,
 //! they would need hundreds of sweeps to get anywhere, and what a few sweeps leave unsolved acts
-//! like a force that adds energy. So such a pair solves one 6×6 system together.
+//! like a force that adds energy. So such a pair solves one 6×6 system together:
+//!
+//! ```text
+//! H' = Σ V (μ g·g' I + λ c c'ᵀ)
+//! ```
+//!
+//! ties the two. `J` is not linear in both of them, so this is not the whole second derivative. It
+//! keeps the system positive definite, but far from the rest shape, the step may raise the energy.
+//! Then the two move one after the other, and the energy still only goes down.
 
-use crate::math_util::{V3, add, dot, len_sq, mul_add, scale, solve3, sub};
+use crate::math_util::{V3, add, cross, dot, len_sq, mul_add, scale, solve3, sub};
 use crate::particle::Particle;
 use crate::softbody::SoftBody;
 use mathlib::cpu::x4::f32x4;
@@ -83,6 +91,12 @@ impl Pair {
             })
             .collect()
     }
+}
+
+/// `m · v` for a matrix that is given by its columns.
+fn mix(m: [f32x4; 3], v: V3) -> f32x4 {
+    let [x, y, z] = v.map(f32x4::splat);
+    m[0] * x + m[1] * y + m[2] * z
 }
 
 /// A vector in the first three numbers.
@@ -188,29 +202,85 @@ impl SoftSolver {
         self.measure_deformation(body, x);
         let material = Material::of(body);
         let free = |v: usize| particles[v].inv_mass > 0.0;
+        let way = |v: usize, x: &[V3]| {
+            let inertia = 1.0 / (particles[v].inv_mass * h * h);
+            (sub(goal[v], x[v]), inertia)
+        };
         for v in (0..body.num_vertices).filter(|v| free(*v)) {
-            let system = |v: usize| {
-                let inertia = 1.0 / (particles[v].inv_mass * h * h);
-                let (elastic, mut hessian) = self.elastic_forces(&material, v);
-                for i in 0..3 {
-                    hessian[4 * i] += inertia;
-                }
-                (mul_add(elastic, sub(goal[v], x[v]), inertia), hessian)
-            };
-            let pair = self.pair_of[v].map(|k| &self.pairs[k]);
-            if let Some(pair) = pair.filter(|p| p.vertices.iter().all(|v| free(*v))) {
-                let [first, second] = pair.vertices;
-                if v == first {
-                    let tie = self.coupling(&material, pair);
-                    let steps = solve_pair(system(first), system(second), &tie);
-                    self.displace(x, first, steps[0]);
-                    self.displace(x, second, steps[1]);
-                }
-            } else {
-                let (force, hessian) = system(v);
+            let k = self.pair_of[v].filter(|k| self.pairs[*k].vertices.iter().all(|v| free(*v)));
+            let Some(k) = k else {
+                let (force, hessian) = self.system(&material, v, way(v, x));
                 self.displace(x, v, solve_spd(&hessian, force));
+                continue;
+            };
+            let both = self.pairs[k].vertices;
+            if v == both[1] {
+                continue;
+            }
+            let systems = both.map(|v| self.system(&material, v, way(v, x)));
+            if let Some(steps) = self.steps_together(&material, k, systems) {
+                self.displace(x, both[0], steps[0]);
+                self.displace(x, both[1], steps[1]);
+            } else {
+                for v in both {
+                    let (force, hessian) = self.system(&material, v, way(v, x));
+                    self.displace(x, v, solve_spd(&hessian, force));
+                }
             }
         }
+    }
+
+    /// Force on a vertex and its stiffness. `way` leads to where it wants to be without elastic
+    /// forces, and `inertia` pulls it there.
+    fn system(&self, material: &Material, v: usize, (way, inertia): (V3, f32)) -> (V3, [f32; 9]) {
+        let (elastic, mut hessian) = self.elastic_forces(material, v);
+        for i in 0..3 {
+            hessian[4 * i] += inertia;
+        }
+        (mul_add(elastic, way, inertia), hessian)
+    }
+
+    /// The steps of a pair, or none if they would raise the energy.
+    ///
+    /// For steps `p` and `q`, `J` has one more term than the system knows, `(p × q)·F(g × g')`.
+    /// With it, the change of the energy is exact.
+    fn steps_together(
+        &self,
+        material: &Material,
+        pair: usize,
+        [a, b]: [(V3, [f32; 9]); 2],
+    ) -> Option<[V3; 2]> {
+        let shared = &self.pairs[pair].shared;
+        // Volume of a tetrahedron and its slopes for both vertices, as a share of the volume at rest.
+        let bulge = |corner: &Corner, other: V3| {
+            let [f0, f1, f2] = self.deformation[corner.tet];
+            let sides = [f1.cross(f2), f2.cross(f0), f0.cross(f1)];
+            let slopes = [corner.gradient, other].map(|g| narrow(mix(sides, g)));
+            ((f0 * sides[0]).reduce_add(), slopes)
+        };
+        let mut tie = [0.0; 9];
+        for (corner, other) in shared {
+            let (_, [ca, cb]) = bulge(corner, *other);
+            let shear = corner.volume * material.mu * dot(corner.gradient, *other);
+            for i in 0..3 {
+                tie[4 * i] += shear;
+                for j in 0..3 {
+                    tie[3 * i + j] += corner.volume * material.lambda * ca[i] * cb[j];
+                }
+            }
+        }
+        let (force_a, force_b) = (a.0, b.0);
+        let [p, q] = solve_pair(a, b, &tie);
+        let turn = cross(p, q);
+        let mut change = -0.5 * (dot(force_a, p) + dot(force_b, q));
+        for (corner, other) in shared {
+            let across = mix(self.deformation[corner.tet], cross(corner.gradient, *other));
+            let extra = dot(narrow(across), turn);
+            let (volume, [ca, cb]) = bulge(corner, *other);
+            let known = volume - material.rest + dot(ca, p) + dot(cb, q);
+            change += corner.volume * material.lambda * extra * (known + 0.5 * extra);
+        }
+        (change <= 0.0).then_some([p, q])
     }
 
     fn displace(&mut self, x: &mut [V3], v: usize, step: V3) {
@@ -222,29 +292,6 @@ impl SoftSolver {
                 *column = *column + step * f32x4::splat(g);
             }
         }
-    }
-
-    /// The block of the 6×6 system that ties two vertices together, `Σ V (μ g·g' I + λ c c'ᵀ)`.
-    /// It leaves out how `c` changes, so that the system stays positive definite.
-    fn coupling(&self, material: &Material, pair: &Pair) -> [f32; 9] {
-        let mut tie = [0.0; 9];
-        for (corner, other) in &pair.shared {
-            let [f0, f1, f2] = self.deformation[corner.tet];
-            let sides = [f1.cross(f2), f2.cross(f0), f0.cross(f1)];
-            let cofactor = |[g0, g1, g2]: V3| {
-                let four = f32x4::splat;
-                narrow(sides[0] * four(g0) + sides[1] * four(g1) + sides[2] * four(g2))
-            };
-            let (a, b) = (cofactor(corner.gradient), cofactor(*other));
-            let shear = corner.volume * material.mu * dot(corner.gradient, *other);
-            for i in 0..3 {
-                tie[4 * i] += shear;
-                for j in 0..3 {
-                    tie[3 * i + j] += corner.volume * material.lambda * a[i] * b[j];
-                }
-            }
-        }
-        tie
     }
 
     /// Elastic force on vertex `v` and its stiffness, from the current deformation gradients.
