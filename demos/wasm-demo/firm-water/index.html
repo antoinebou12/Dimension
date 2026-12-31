@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Firm water</title>
+  <meta name="description" content="Water hardly gets smaller when you press it. The same dam breaks with plain SPH, position based fluids, IISPH and DFSPH, with the density error, the rounds and the longest stable step of each.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Firm water</h1>
+  <p class="subtitle">You cannot squeeze water into a smaller glass. How do particles learn that? <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Side by side</div>
+    <h2><span class="badge">1</span> One dam, four methods</h2>
+    <p>Each particle measures its <dfn>density</dfn> with a <a href="../kernels/">kernel</a>. Where the density is too high, pressure pushes the particles apart. The methods only differ in how they find this pressure. Plain SPH uses a stiff spring, and explodes if a step is too long. Position based fluids (PBF), IISPH and DFSPH try a pressure, look at what is still wrong, and improve it in <dfn>rounds</dfn>.</p>
+    <div class="demo" data-demo="firm-water"></div>
+    <p>The water runs at half speed. Make the step 1 ms short, and plain SPH stays calm, too.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Long steps</div>
+    <h2><span class="badge">2</span> How long can a step be?</h2>
+    <p>Here, the dam breaks with 13 lengths of a step for each method, a little more than a second of water each. A step counts as <dfn>stable</dfn> if the energy of the water never grows by more than a tenth. Choose how much the water may be squeezed, and the table shows the longest step that is good enough.</p>
+    <div class="demo" data-demo="firm-water-step"></div>
+    <p>Longer steps need more rounds, so they save less and less time. PBF never explodes, but with only three rounds, the water stays a little soft. In this small tank, IISPH and DFSPH manage about the same steps if 1 % is good enough. With a limit of 0.1 %, DFSPH manages steps twice as long.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Density and flow</div>
+    <h2><span class="badge">3</span> Why DFSPH solves twice</h2>
+    <p>After the first solver, every particle has enough room. But the picture on the left shows that they still rush toward each other. The density is right now, and wrong a moment later, so the next step has to repair it again. The second solver changes the speeds until nothing gets squeezed any more. Such a flow is <dfn>free of divergence</dfn>.</p>
+    <div class="demo" data-demo="firm-water-twice"></div>
+    <p>The second solver has rounds of its own, but then the first one needs fewer. After a second or two, both sides have done about the same work, and the right side has the smaller error.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two questions, one kind of round</h2>
+    <div class="formulas explained">
+      <div class="formula"><math><msub><mi>ρ</mi><mi>i</mi></msub><mo>=</mo><munder><mo>∑</mo><mi>j</mi></munder><mi>m</mi><mspace width="0.15em"/><msub><mi>W</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></math></div><div>the density: each neighbor adds a bit, and near ones add more</div>
+      <div class="formula"><math><msub><mover><mi>ρ</mi><mo>˙</mo></mover><mi>i</mi></msub><mo>=</mo><munder><mo>∑</mo><mi>j</mi></munder><mi>m</mi><mspace width="0.15em"/><mo>(</mo><msub><mi>v</mi><mi>i</mi></msub><mo>−</mo><msub><mi>v</mi><mi>j</mi></msub><mo>)</mo><mo>·</mo><mo>∇</mo><msub><mi>W</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></math></div><div>how fast it grows while the particles move</div>
+      <div class="formula"><math><msub><mi>ρ</mi><mi>i</mi></msub><mo>+</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mspace width="0.15em"/><msub><mover><mi>ρ</mi><mo>˙</mo></mover><mi>i</mi></msub><mo>=</mo><msub><mi>ρ</mi><mn>0</mn></msub></math></div><div>the density solver of IISPH and DFSPH: right at the end of the step</div>
+      <div class="formula"><math><msub><mover><mi>ρ</mi><mo>˙</mo></mover><mi>i</mi></msub><mo>=</mo><mn>0</mn></math></div><div>the flow solver, only in DFSPH: nothing gets squeezed</div>
+      <div class="formula"><math><msub><mi>p</mi><mi>i</mi></msub><mo>←</mo><mi>max</mi><mo>(</mo><mn>0</mn><mo>,</mo><mspace width="0.2em"/><msub><mi>p</mi><mi>i</mi></msub><mo>+</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mspace width="0.1em"/><mfrac><msub><mtext>error</mtext><mi>i</mi></msub><mrow><mi mathvariant="normal">Δ</mi><msup><mi>t</mi><mn>2</mn></msup><mspace width="0.1em"/><msub><mi>a</mi><mi>i</mi></msub></mrow></mfrac><mo>)</mo></math></div><div>one round, for all particles at once</div>
+    </div>
+    <dl class="symbols">
+      <div><dt><math><msub><mi>ρ</mi><mn>0</mn></msub></math></dt><dd>density of calm water</dd></div>
+      <div><dt><math><mi>v</mi></math></dt><dd>speed, with gravity and pressure</dd></div>
+      <div><dt><math><msub><mi>p</mi><mi>i</mi></msub></math></dt><dd>pressure, scaled</dd></div>
+      <div><dt><math><msub><mi>a</mi><mi>i</mi></msub></math></dt><dd>how much its own pressure helps particle <var>i</var></dd></div>
+    </dl>
+    <div class="columns">
+      <div>
+        <h3>Why rounds?</h3>
+        <p>A pressure also pushes the neighbors, so every answer depends on the others. Each particle repairs half of its own error, and then all look again. Half, because the neighbors help at the same time. Water does not pull, so no pressure is below zero.</p>
+      </div>
+      <div>
+        <h3>IISPH</h3>
+        <p>Gravity, density solver, move. It starts with half of the last pressures, because that worked best for its authors. Then it stops when the average error is below 0.1 %.</p>
+      </div>
+      <div>
+        <h3>DFSPH</h3>
+        <p>Gravity, density solver, move, flow solver. Both solvers use the same neighbors and the same <math><msub><mi>a</mi><mi>i</mi></msub></math>. Each one starts with its full last pressures. Without this start, the density solver needs about four times as many rounds.</p>
+      </div>
+    </div>
+
+    <h3>When you need it</h3>
+    <p>You need a firm solver when water stands deep, when it carries things, or when its volume must not change: a full glass, a lock for ships, a film. In deep water, the lowest particles carry all the others, and a soft method lets the water sink. For a splash in a game, PBF is quicker and never explodes. For thin water on a street, plain SPH with short steps is the shortest program.</p>
+
+    <h3>What is left out</h3>
+    <p>The page works in 2D and with a fixed step. The authors choose the step from the speed of the fastest particle. They also read the kernel from a table, which saves them about 30 % of the time. Surface tension is missing, and the viscosity is a simple one. Walls are two layers of resting particles that take the pressure of the water next to them.</p>
+    <p>In one thing, the program differs from the paper about DFSPH. There, a round repairs the whole error and never takes pressure back. Here, that let particles clump, so a round repairs half and can take back, as in IISPH. The program of the authors does that today, too. In the paper, with 125,000 particles and steps of 4 ms, DFSPH needed 4.5 and 2.8 rounds where IISPH needed 50.5. With so few particles as here, the difference is much smaller.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Learn more</div>
+    <ul class="sources">
+      <li>Bender, Koschier: <a href="https://animation.rwth-aachen.de/media/papers/2015-SCA-DFSPH.pdf">Divergence-Free Smoothed Particle Hydrodynamics</a>, SCA 2015, and the longer <a href="https://doi.org/10.1109/TVCG.2016.2578335">Divergence-Free SPH for Incompressible and Viscous Fluids</a>, 2017</li>
+      <li>Ihmsen, Cornelis, Solenthaler, Horvath, Teschner: <a href="https://cg.informatik.uni-freiburg.de/publications/2013_TVCG_IISPH.pdf">Implicit Incompressible SPH</a>, 2014</li>
+      <li>Koschier, Bender, Solenthaler, Teschner: <a href="https://arxiv.org/abs/2009.06944">Smoothed Particle Hydrodynamics Techniques for the Physics Based Simulation of Fluids and Solids</a>, 2019, which explains all of them together</li>
+      <li>Becker, Teschner: <a href="https://diglib.eg.org/handle/10.2312/SCA.SCA07.209-218">Weakly Compressible SPH for Free Surface Flows</a>, 2007, for the plain method</li>
+      <li>Macklin, Müller: <a href="https://mmacklin.com/pbf_sig_preprint.pdf">Position Based Fluids</a>, 2013</li>
+      <li><a href="https://splishsplash.readthedocs.io/">SPlisHSPlasH</a>, the program of the authors of DFSPH, and <a href="https://github.com/dimforge/salva">Salva</a>, a library in Rust with both solvers</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::sph</code> with <code>Water</code> for the particles and <code>PlainSph</code>, <code>algorithms::simulation::iisph</code> and <code>algorithms::simulation::dfsph</code>. Position based fluids are in <code>algorithms::simulation::particle_fluid</code>. No library is used.</p>
+    <p>More water: <a href="../fluid/">position based fluids in 3D</a>, <a href="../flip/">FLIP</a> with a grid that keeps the flow free of divergence, and <a href="../stable-fluids/">stable fluids</a> for smoke.</p>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../kernels/">← Smoothing kernels</a>
+    <a href="../flip/">FLIP water →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
