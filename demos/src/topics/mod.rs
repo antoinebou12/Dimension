@@ -93,6 +93,7 @@ pub mod rolling;
 pub mod rough_contact;
 pub mod shaders;
 pub mod simulation;
+pub mod slam;
 pub mod slicing;
 pub mod sound;
 pub mod sound_wavelet;

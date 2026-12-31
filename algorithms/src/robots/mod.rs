@@ -5,6 +5,7 @@ pub mod planning;
 pub mod pose;
 pub mod sim_to_real;
 pub mod simulator;
+pub mod slam;
 pub mod urdf;
 pub mod xml;
 

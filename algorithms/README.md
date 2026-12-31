@@ -210,6 +210,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Robots as text: a small XML reader, links, joints and checks | [`urdf`](src/robots/urdf.rs), [`xml`](src/robots/xml.rs), [`pose`](src/robots/pose.rs) | [urdf](https://antoinebou12.github.io/Dimension/demos/urdf/) |
 | Robot simulator: dynamics of a tree of joints, motors, friction, and a model that fits the real robot | [`dynamics`](src/robots/dynamics.rs), [`simulator`](src/robots/simulator.rs), [`sim_to_real`](src/robots/sim_to_real.rs) | [robot-sim](https://antoinebou12.github.io/Dimension/demos/robot-sim/) |
+| SLAM: a map of an unknown place from a laser and wheels that slip. Scan matching, an occupancy grid, a pose graph | [`slam`](src/robots/slam.rs), [`matching`](src/robots/slam/matching.rs), [`map`](src/robots/slam/map.rs), [`graph`](src/robots/slam/graph.rs) | [slam](https://antoinebou12.github.io/Dimension/demos/slam/) |
 | A way for an arm around obstacles: RRT-Connect, shortcuts, and planning on a rule | [`planning`](src/robots/planning.rs) | [config-space](https://antoinebou12.github.io/Dimension/demos/config-space/) |
 
 **Learning from reward** (`learning`)
