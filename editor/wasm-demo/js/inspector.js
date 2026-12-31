@@ -58,7 +58,7 @@ function renderTabs(s) {
   }, icon(t.icon, ABOUT.has(t.id) ? "" : "tint")))]).filter(Boolean));
 }
 
-const EXTRAS = { uv: uvMap, material: textureTiles };
+const EXTRAS = { uv: [uvMap("uv")], material: [textureTiles, uvMap("material")] };
 const takesTextures = (panel) => panel.sections.some((s) => s.fields.some((f) => f.type === "texture"));
 
 function renderPanel(fresh) {
@@ -82,11 +82,11 @@ function renderPanel(fresh) {
     section.fields(part.fields);
     next.set(key, section);
   }
-  if (EXTRAS[current] && (current !== "material" || takesTextures(panel))) {
-    const key = `${current}/+`;
-    next.set(key, sections.get(key) ?? EXTRAS[current]());
+  if (EXTRAS[current] && (current !== "material" || takesTextures(panel))) EXTRAS[current].forEach((make, i) => {
+    const key = `${current}/+${i}`;
+    next.set(key, sections.get(key) ?? make());
     next.get(key).update();
-  }
+  });
   if (next.size !== body.childElementCount || [...next].some(([key], i) => body.children[i]?.dataset.key !== key)) {
     const scroll = body.scrollTop;
     for (const [key, s] of next) s.el.dataset.key = key;

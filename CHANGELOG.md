@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
 - A timeline records the simulation, replays it, and goes on from any moment.
+- A physics panel stays open next to the running simulation: solvers, gravity, steps, contacts, three levels of quality, and what the debug view shows. Every setting acts at the next step.
+- The page goes back to where you came from, and the scene of each space is there again at the next visit.
+- The recording has a switch and a limit of memory. Hiding, locking or renaming something leaves it alone.
+- A live picture of what the camera sees, flying through the scene, groups, and a window with all shortcuts at `editor/#shortcuts`.
 - Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
 - **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).
 - **BREAKING**: scene files have the version 3. Files of the version 2 still open.
@@ -25,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `collision`: `Manifold` keeps the points that overlap before those that only come near. Solids with many corners, such as the pieces of something broken, rocked and sank on the floor for ever.
+- `algorithms`: `RigidBody::advance` keeps the energy of a body that turns fast, and overlapping parts in `fracture::crash` move apart without getting faster. Shards come to rest now.
 - `physics`: a body without mass that moves went through bodies that were asleep. It now wakes and pushes them.
 - `mathlib` did not compile with the feature `serde`, because `Vector` could not be saved. It is a list of numbers now.
 - `SparseMatrixBCRS`, `SparseMatrixJDS` and `SparseMatrixSKS` lost all entries and gave zeros. `SparseMatrixCDS` counted zeros as entries, kept only the last of several triplets at the same place, and gave wrong results or panicked for matrices that are not square. `SparseMatrixCDS::set` now adds a missing diagonal instead of dropping the number.
