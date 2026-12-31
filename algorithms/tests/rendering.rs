@@ -6,6 +6,7 @@ mod rendering {
     mod edge_shader;
     mod gaussian_splatting;
     mod lettering;
+    mod light_methods;
     mod line;
     mod materials;
     mod mesh_tracing;

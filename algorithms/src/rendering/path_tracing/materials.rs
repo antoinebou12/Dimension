@@ -2,10 +2,12 @@
 
 use super::rough::{over_glass, over_metal, turned};
 use super::{cosine_direction, polarized};
-use crate::rendering::microfacet::{schlick, width_of};
+use crate::rendering::microfacet::{
+    distribution, sample_mirror, schlick, visible_from, visible_from_both, width_of,
+};
 use crate::rendering::vector::{Vec3, vec3};
 use crate::statistic::Pcg32;
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 /// What a surface does with light.
 ///
@@ -339,7 +341,77 @@ fn through_coat(ray: Vec3, base: Base, index: f64, width: f64, random: &mut Pcg3
     (ray, light)
 }
 
+/// A reflection that is known for each pair of directions, and not only by picking one at random.
+///
+/// All directions are in the frame of the surface: they start there, and z is the normal.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Lobe {
+    /// A color that goes into all directions.
+    Matte(Vec3),
+    /// A layer of tiny mirrors.
+    Metal {
+        /// The part of the light that is reflected when you look straight at it.
+        color: Vec3,
+        /// The width of their distribution.
+        width: f64,
+    },
+}
+
+impl Lobe {
+    /// The part of the light from `light` that goes to `view`, already with the cosine, and the
+    /// chance per solid angle that [`Lobe::turn`] picks `light`.
+    #[inline]
+    pub(crate) fn reflect(&self, view: Vec3, light: Vec3) -> (Vec3, f64) {
+        if view.z <= 0.0 || light.z <= 0.0 {
+            return (Vec3::ZERO, 0.0);
+        }
+        match *self {
+            Self::Matte(color) => (color * (light.z / PI), light.z / PI),
+            Self::Metal { color, width } => {
+                let half = (view + light).unit();
+                let mirrors = distribution(half, width) / (4.0 * view.z);
+                (
+                    schlick(color, view.dot(half))
+                        * (mirrors * visible_from_both(view, light, width)),
+                    mirrors * visible_from(view, width),
+                )
+            }
+        }
+    }
+
+    /// A random direction for the light, the factor for its color, and the chance per solid angle.
+    /// Nothing if the light would go into the surface.
+    #[inline]
+    pub(crate) fn turn(&self, view: Vec3, random: &mut Pcg32) -> Option<(Vec3, Vec3, f64)> {
+        match *self {
+            Self::Matte(color) => {
+                let light = cosine_direction(vec3(0.0, 0.0, 1.0), random);
+                (light.z > 0.0).then_some((light, color, light.z / PI))
+            }
+            Self::Metal { width, .. } => {
+                let mirror = sample_mirror(view, width, [random.unit(), random.unit()]);
+                let light = (-view).reflect(mirror).unit();
+                let (part, chance) = self.reflect(view, light);
+                (chance > 0.0).then(|| (light, part * (1.0 / chance), chance))
+            }
+        }
+    }
+}
+
 impl Material {
+    /// The reflection as a [`Lobe`], or nothing for materials that only know random directions.
+    ///
+    /// Rough metal gives up on light that hits a second mirror here, so it is a little darker than
+    /// with [`Material::bounce`].
+    #[inline]
+    pub(crate) fn lobe_at(&self, point: Vec3) -> Option<Lobe> {
+        if let Self::RoughMetal { color, roughness } = *self {
+            let width = width_of(roughness);
+            return Some(Lobe::Metal { color, width });
+        }
+        self.paint_at(point).map(Lobe::Matte)
+    }
+
     /// The color of a surface that sends light into all directions, or nothing for others.
     #[inline]
     pub(super) fn paint_at(&self, point: Vec3) -> Option<Vec3> {
