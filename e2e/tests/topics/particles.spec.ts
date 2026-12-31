@@ -5,7 +5,7 @@ demos({ particles: 'particles', 'particles-layers': 'particles' });
 
 test('particles: each kind moves, and each stage changes the picture', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'particles');
-  await set(demo.getByLabel(/^Particles/), '12');
+  await set(demo.getByRole('slider', { name: /^Particles/ }), '12');
   const rate = () => read('rate').textContent().then((text) => number((text ?? '').replace(/[^\d.]/g, '')));
   const fire = await rate();
   expect(fire).toBeGreaterThan(100);

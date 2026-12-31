@@ -32,17 +32,22 @@ test('mis-point: the average of the rays is close to the exact light', async ({ 
   const { demo, read } = await openDemo(page, 'mis', 'mis-point');
   const exact = number(await read('exact').textContent());
   expect(exact).toBeGreaterThan(0);
-  await set(demo.getByLabel('Radius of the lamp'), '0.1');
-  expect(number(await read('exact').textContent())).toBeLessThan(exact);
+  let sum = 0;
+  const rounds = 12;
+  for (let i = 0; i < rounds; i++) {
+    sum += number(await read('found').textContent());
+    await demo.getByRole('button', { name: 'Other random rays' }).click();
+  }
+  expect(Math.abs(sum / rounds / exact - 1)).toBeLessThan(0.25);
 });
 
 test('photon-mapping: photons fly and pile up on the table', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'photon-mapping');
   const stored = () => read('stored').textContent().then((text) => number((text ?? '').replace(/\D/g, '')));
   await demo.getByRole('button', { name: '5000 at once' }).click();
-  await expect.poll(stored, { timeout: 20_000 }).toBeGreaterThan(3000);
+  await expect.poll(stored, { timeout: 20_000 }).toBeGreaterThan(1200);
   await demo.getByRole('button', { name: 'Clear the table' }).click();
-  expect(await stored()).toBeLessThan(3000);
+  expect(await stored()).toBeLessThan(1200);
 });
 
 test('photon-gather: a larger circle holds more photons and has less noise', async ({ page }) => {

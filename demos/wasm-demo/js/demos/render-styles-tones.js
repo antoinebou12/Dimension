@@ -10,9 +10,11 @@ export function mount(root, { styleRamp }) {
   const scale = bar.slider("Size of the marks", { min: -1, max: 1.5, step: 0.25, value: 0, format: (v) => `× ${(2 ** v).toFixed(1)}` }, () => (dirty = true));
   const table = h("div", { class: "triple" });
   root.append(table);
-  const strips = STYLES.map((style) => {
+  const photo = { id: "photo", name: "Photo", marks: { value: 0 }, tones: "All shades, to compare" };
+  const strips = [photo, ...STYLES].map((style) => {
     const part = h("div", {}, h("h3", {}, style.name));
-    table.append(part);
+    if (style === photo) table.before(part);
+    else table.append(part);
     const canvas = stage(part, `${style.name} from dark to bright`, "lane");
     canvas.style.height = "4.5rem";
     part.append(h("p", { class: "note" }, style.tones));

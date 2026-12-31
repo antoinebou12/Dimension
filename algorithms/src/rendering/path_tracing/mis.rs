@@ -40,10 +40,11 @@ impl Heuristic {
     /// ```
     /// use algorithms::rendering::path_tracing::mis::Heuristic::{Balance, Power};
     ///
-    /// assert_eq!(Balance.weight(3.0, 1.0), 0.75);
-    /// assert_eq!(Power.weight(3.0, 1.0), 0.9);
+    /// let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
+    /// assert!(near(Balance.weight(3.0, 1.0), 0.75));
+    /// assert!(near(Power.weight(3.0, 1.0), 0.9));
     /// // Both ways together count exactly once.
-    /// assert_eq!(Power.weight(3.0, 1.0) + Power.weight(1.0, 3.0), 1.0);
+    /// assert!(near(Power.weight(3.0, 1.0) + Power.weight(1.0, 3.0), 1.0));
     /// ```
     #[inline]
     #[must_use]

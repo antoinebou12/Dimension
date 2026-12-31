@@ -82,7 +82,7 @@ export function mount(root, { ParticlePool, particleSheet }) {
     paused = !paused;
     pause.classList.toggle("held", paused);
   });
-  const numbers = readouts(root, { move: "Move all", sort: "Sort all", draw: "Send and draw", card: "Graphics card", calls: "Calls for drawing", rate: "New ones per second" });
+  const numbers = readouts(root, { move: "Move all", sort: "Sort all", draw: "Send and draw", card: "Graphics card", size: "Pixels", calls: "Calls for drawing", rate: "New ones per second" });
   const watches = { move: new Stopwatch(), sort: new Stopwatch(), draw: new Stopwatch() };
   const sheets = {};
 
@@ -206,6 +206,7 @@ export function mount(root, { ParticlePool, particleSheet }) {
         sort: stages.sorted ? ms(watches.sort.value) : "not needed",
         draw: ms(watches.draw.value),
         card: ms(card.spent),
+        size: `${card.canvas.width} × ${card.canvas.height}`,
         calls: calls.toLocaleString("en"),
         rate: Math.round(pool.rate()).toLocaleString("en"),
       });

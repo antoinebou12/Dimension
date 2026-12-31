@@ -54,7 +54,7 @@
       <div>The soft edge with the width <var>w</var>. The distance of the thing comes from a picture of depths that was drawn before the particles.</div>
     </div>
     <h3>What costs the time</h3>
-    <p>Moving and sorting grow with the number of particles. But on the graphics card, the <em>area</em> counts: a hundred large puffs in front of the eye can cost more than a hundred thousand sparks, because each pixel is painted again and again. So on this page, more particles are smaller ones.</p>
+    <p>Moving and sorting grow with the number of particles. But on the graphics card, the <em>area</em> counts: a hundred large puffs in front of the eye can cost more than a hundred thousand sparks, because each pixel is painted again and again. So on this page, more particles are smaller ones. If your graphics card is slow, the page also draws fewer pixels and enlarges the picture.</p>
     <h3>What is left out</h3>
     <p>Games often move the particles on the graphics card itself with <a href="../compute-shaders/">compute shaders</a>, which allows millions of them. The particles here do not push each other. If they should, you need a simulation like the one for <a href="../fluid/">water</a> or <a href="../stable-fluids/">smoke</a>.</p>
   </section>

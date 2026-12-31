@@ -200,6 +200,22 @@ export class ParticleCard {
     this.waiting = [];
     /** Milliseconds on the graphics card, or null if the browser does not tell. */
     this.spent = null;
+    /** Pixels of the picture per pixel of the stage. Slow graphics cards get fewer. */
+    this.detail = 1;
+    this.rest = 0;
+  }
+
+  /**
+   * Takes the milliseconds of one picture, and changes the number of pixels if it was slow or very fast.
+   * `late` is the number of pictures that are still on their way with the old number.
+   */
+  judge(spent, late = 0) {
+    if (this.rest-- > 0 || (spent > 5 && spent < 22)) return;
+    // The time grows with the number of pixels, which is the square of this number.
+    const wanted = Math.max(0.2, Math.min(1, this.detail * Math.max(0.3, Math.min(1.2, Math.sqrt(12 / spent)))));
+    if (wanted === this.detail) return;
+    this.detail = wanted;
+    this.rest = late;
   }
 
   /** Takes a sheet of 4 × 4 pictures. */
@@ -216,7 +232,7 @@ export class ParticleCard {
 
   resize() {
     const { gl, canvas, view } = this;
-    const [width, height] = [view.canvas.width, view.canvas.height];
+    const [width, height] = [view.canvas.width, view.canvas.height].map((v) => Math.max(1, Math.round(this.detail * v)));
     if (canvas.width === width && canvas.height === height && this.ready) return;
     [canvas.width, canvas.height] = [width, height];
     this.ready = true;
@@ -251,6 +267,7 @@ export class ParticleCard {
   draw(kind, stages, scale) {
     this.resize();
     const { gl, canvas } = this;
+    const start = performance.now();
     this.startTimer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -286,6 +303,11 @@ export class ParticleCard {
     calls += this.drawCards(kind, stages, scale);
     gl.activeTexture(gl.TEXTURE0);
     this.stopTimer();
+    if (this.spent === null) {
+      // Without a timer, reading a pixel waits until the picture is ready.
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      this.judge(performance.now() - start);
+    }
     this.view.context.drawImage(canvas, 0, 0, this.view.width, this.view.height);
     return calls;
   }
@@ -369,6 +391,7 @@ export class ParticleCard {
       if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) {
         const now = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
         this.spent = this.spent === null ? now : this.spent + 0.08 * (now - this.spent);
+        this.judge(now, 8);
       }
       gl.deleteQuery(query);
     }
