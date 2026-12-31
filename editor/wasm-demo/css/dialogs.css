@@ -118,7 +118,7 @@
 .dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line); transition: width var(--quick), background var(--quick); }
 .dots .past { background: color-mix(in srgb, var(--space) 55%, var(--slab)); }
 .dots .now { width: 15px; background: var(--space); }
-.invite { position: absolute; z-index: 5; right: 8px; bottom: 44px; display: flex; gap: 12px; width: 288px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--slab-2); box-shadow: var(--shade); animation: rise 200ms; }
+.invite { position: absolute; z-index: 5; right: calc(var(--after) + 8px); bottom: 44px; display: flex; gap: 12px; width: 288px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--slab-2); box-shadow: var(--shade); animation: rise 200ms; }
 .invite > .icon { color: var(--space); }
 .invite p { padding: 2px 0 8px; color: var(--ink-2); }
 .invite div div { display: flex; gap: 4px; }
