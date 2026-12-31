@@ -13,6 +13,8 @@ use std::sync::Arc;
 /// Larger pictures look again only at the borders of the one before. Rooms have lines that are too thin
 /// for a picture of this width, so they start one step later.
 const SURE: usize = 1024;
+/// Pixels of a row with clouds that are drawn in one go. A whole one would take longer than a frame.
+const PART: usize = 256;
 /// Rows and columns in which the light of a clear sky is known.
 const CLEAR: [usize; 2] = [48, 256];
 
@@ -191,12 +193,13 @@ impl SkyPainter {
         self.borders = Vec::new();
     }
 
-    /// Draws up to this many rows and says whether the picture is finished.
-    pub fn paint(&mut self, rows: usize) -> bool {
+    /// Draws up to this many rows, or parts of rows with clouds, and says whether the picture is
+    /// finished.
+    pub fn paint(&mut self, parts: usize) -> bool {
         let is_finished = |painter: &Self| {
             painter.next.width == 0 && painter.rgb.len() == 3 * painter.width * painter.width / 2
         };
-        for _ in 0..rows {
+        for _ in 0..parts {
             if self.next.width > 0 {
                 self.paint_air();
             } else if !is_finished(self) {
@@ -240,11 +243,12 @@ impl SkyPainter {
             let size = [width, height];
             soft_row(&mut self.looks, self.soft, y, size, first, look, draw);
         } else {
-            if again && y.is_multiple_of(2) {
+            let start = texels.len() % width;
+            if again && y.is_multiple_of(2) && start == 0 {
                 self.borders = air.borders(y / 2);
             }
             let borders = &self.borders;
-            for x in 0..width {
+            for x in start..width.min(start + PART) {
                 let (u, v) = (x as f32 + 0.5, y as f32 + 0.5);
                 let (light, left) = if again && !borders[x / 2] {
                     let place = [u * around, 2.0 * v * around];
@@ -332,7 +336,7 @@ impl SkyPainter {
             add_stars(&mut sky, self.scene.stars);
         }
         if let Some(disk) = self.scene.disk {
-            add_disk(&mut sky, &disk);
+            sky.add_disk(&disk);
         }
         Some(sky)
     }
@@ -372,25 +376,30 @@ fn look_at(scene: &Scene, air: &Backdrop, scale: f32, place: [f32; 2], d: [f32; 
     }
 }
 
-/// Adds a round light. Small pictures get a larger disk of the same strength.
-fn add_disk(sky: &mut Sky, disk: &Disk) {
-    let pixel = PI / sky.height as f32;
-    let (center, radius) = (F3::from(disk.direction), disk.radius.max(0.75 * pixel));
-    let mut parts = Vec::new();
-    let mut total = 0.0;
-    sky.each_pixel(|index, direction, solid| {
-        // The chord is exact for small angles, where the cosine is not.
-        let angle = (direction - center).length();
-        let part = ((radius - angle) / pixel + 0.5).clamp(0.0, 1.0) * solid as f32;
-        if part > 0.0 {
-            total += part;
-            parts.push((index, part / solid as f32));
-        }
-    });
-    for (index, part) in parts {
-        let light = F3::from(disk.irradiance) * (part / total);
-        for (v, extra) in sky.rgb[3 * index..].iter_mut().zip(<[f32; 3]>::from(light)) {
-            *v += extra;
+impl Sky {
+    /// Adds a round light. Small pictures get a larger disk of the same strength.
+    pub fn add_disk(&mut self, disk: &Disk) {
+        let pixel = PI / self.height as f32;
+        let (center, radius) = (F3::from(disk.direction), disk.radius.max(0.75 * pixel));
+        let mut parts = Vec::new();
+        let mut total = 0.0;
+        self.each_pixel(|index, direction, solid| {
+            // The chord is exact for small angles, where the cosine is not.
+            let angle = (direction - center).length();
+            let part = ((radius - angle) / pixel + 0.5).clamp(0.0, 1.0) * solid as f32;
+            if part > 0.0 {
+                total += part;
+                parts.push((index, part / solid as f32));
+            }
+        });
+        for (index, part) in parts {
+            let light = F3::from(disk.irradiance) * (part / total);
+            for (v, extra) in self.rgb[3 * index..]
+                .iter_mut()
+                .zip(<[f32; 3]>::from(light))
+            {
+                *v += extra;
+            }
         }
     }
 }

@@ -4,7 +4,7 @@ use super::document::SkyPart;
 use super::shape::Key;
 use crate::viewport::math::{Vec3, Y, about, scale, turn};
 use crate::{clock, space};
-use algorithms::rendering::sky::{PRESETS, Sky, SkyPainter};
+use algorithms::rendering::sky::{Disk, PRESETS, Sky, SkyPainter};
 use exchange::base64;
 use parse::json::{FromJson, JsonError, ToJson, Value};
 use render::studio::{Light, LightKind, SkyDisk};
@@ -75,6 +75,8 @@ pub struct Painted {
     of: u64,
     pub sky: space::Sky,
     sun: Option<(Vec3, Vec3)>,
+    /// Whether the pictures have the sun in them, because it is no light of its own.
+    has_sun: bool,
     /// The sun or the moon to draw into the background.
     pub disk: Option<SkyDisk>,
     pub stars: f32,
@@ -132,6 +134,7 @@ impl Painted {
                 (full.width < wide).then(|| (SkyPainter::enlarge(&still, wide), Step::Mirrors));
             return Self {
                 of,
+                has_sun: !part.sun,
                 sun: sun.filter(|_| part.sun),
                 disk: sun.map(|(toward, light)| disk(toward, light, SUN)),
                 stars: 0.0,
@@ -142,6 +145,7 @@ impl Painted {
         let Some(mut painter) = SkyPainter::new(&part.preset, FIRST) else {
             return Self {
                 of,
+                has_sun: !part.sun,
                 sun: None,
                 disk: None,
                 stars: 0.0,
@@ -162,6 +166,7 @@ impl Painted {
         let is_plain = part.preset == "white";
         Self {
             of,
+            has_sun: !part.sun,
             sun: light
                 .filter(|_| part.sun)
                 .map(|disk| (disk.direction, disk.irradiance)),
@@ -199,7 +204,14 @@ impl Painted {
                 }
             }
             Step::Mirrors => {
-                if let Some(sky) = painter.sky() {
+                if let Some(mut sky) = painter.sky() {
+                    if let Some(disk) = self.disk.filter(|_| self.has_sun) {
+                        sky.add_disk(&Disk {
+                            direction: disk.direction,
+                            irradiance: disk.irradiance,
+                            radius: disk.radius,
+                        });
+                    }
                     self.sky.sharp = Some(Arc::new(space::Sky {
                         key: !self.of,
                         width: sky.width as u32,
