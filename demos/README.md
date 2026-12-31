@@ -13,7 +13,7 @@ just e2e-demos          # the pages in a browser
 | Collision | `bvh`, `kdop`, `sat`, `gjk` (with EPA), `contacts`, `sdf` |
 | Physics | `playground`, `solvers` (soft step, XPBD, AVBD), `iterations`, `soft` (VBD, XPBD, NeDO), `soft-cutting`, `nedo`, `fluid` |
 | Kinematics | `ik`, with one address per method: `ik/#fabrik`, `#fabrik-sqp`, `#ccd`, `#jacobian`, `#halley`, `#hessian`; `ik-compare` with two methods in the address, as in `ik-compare/#ccd,jacobian`; `forward-kinematics`, `workspace`, `manipulability`, `redundancy`, `parallel-robot` |
-| Meshes | `smoothing`, `remesh`, `voxels`, `marching-cubes`, `sdf-modeling`, `surface-reconstruction`, `tetrahedra`, `winding`, `csg`, `cutting`, `partial-cutting`, `exact-cutting`, `topology`, `geodesics`, `paths` |
+| Meshes | `smoothing`, `remesh`, `voxels`, `marching-cubes`, `sdf-modeling`, `surface-reconstruction`, `tetrahedra`, `winding`, `csg`, `cutting`, `partial-cutting`, `convex-pieces`, `exact-cutting`, `topology`, `geodesics`, `paths` |
 | Classics | One page for each algorithm of the crate `algorithms`. [Its README](../algorithms/README.md#what-is-inside) lists them by topic. |
 
 ## How it is built

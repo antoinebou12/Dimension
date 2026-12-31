@@ -21,6 +21,7 @@ pub mod config_space;
 pub mod conjugate_gradient;
 pub mod constraints;
 pub mod contact;
+pub mod convex_pieces;
 pub mod curl_noise;
 pub mod dag;
 pub mod decal_wear;
