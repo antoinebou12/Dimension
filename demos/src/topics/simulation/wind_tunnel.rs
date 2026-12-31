@@ -59,8 +59,7 @@ impl WindTunnel {
         if outline.iter().any(|x| !x.is_finite()) {
             return Err("a corner of the shape is no place".into());
         }
-        let points: Vec<_> = outline.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
-        self.tunnel.set_shape(&points);
+        self.tunnel.set_shape(outline.as_chunks().0);
         self.tunnel.viscosity = size / reynolds;
         self.size = size;
         self.beat = Beat::default();

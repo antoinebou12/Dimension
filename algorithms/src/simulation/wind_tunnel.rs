@@ -675,7 +675,7 @@ impl Beat {
             .iter()
             .zip(self.ups.iter().skip(1))
             .all(|(a, b)| ((b - a) / period - 1.0).abs() < 0.2);
-        (steady && self.time - last < 1.5 * period).then(|| 1.0 / period)
+        (steady && self.time - last < 1.5 * period).then_some(1.0 / period)
     }
 }
 

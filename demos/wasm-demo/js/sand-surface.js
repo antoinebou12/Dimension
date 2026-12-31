@@ -82,9 +82,12 @@ void main() {
   color = mix(color, vec3(0.62, 0.52, 0.40), bare);
   float slope = length(facing.xz) / facing.y;
   color = mix(color, steep, 0.85 * limit.y * smoothstep(0.72, 0.98, slope / limit.x));
-  float lit = max(0.0, dot(n, sun)) * (1.0 - 0.8 * shadow());
-  vec3 shade = mix(vec3(0.33, 0.36, 0.43), vec3(0.50, 0.49, 0.50) * (0.72 + 0.28 * n.y), mud.x);
-  color *= shade + vec3(0.92, 0.86, 0.74) * lit;
+  // Mud has steep walls, so it gets softer sunlight, and light from the other side that shows their shape.
+  float toSun = dot(n, sun);
+  float lit = max(0.0, mix(toSun, (toSun + 0.35) / 1.35, mud.x)) * (1.0 - 0.8 * shadow());
+  float other = max(0.0, dot(n, normalize(vec3(-sun.x, 0.6, -sun.z))));
+  vec3 shade = mix(vec3(0.33, 0.36, 0.43), vec3(0.62, 0.61, 0.62) * (0.76 + 0.24 * n.y) + 0.2 * vec3(1.0, 0.95, 0.88) * other, mud.x);
+  color *= shade + mix(vec3(0.92, 0.86, 0.74), vec3(0.62, 0.57, 0.48), mud.x) * lit;
   // Water on top reflects the sky, a window and the sun.
   float wet = mud.y * (1.0 - bare);
   vec3 s = normalize(facing - (0.75 - 0.5 * pool) * vec3(lumps.x, 0.0, lumps.y));

@@ -51,7 +51,7 @@ export function mount(root, { WindTunnel, measuredBeat }) {
     middle = [...MIDDLE];
     place();
     lab.restart();
-    past = [];
+    forget();
   });
   const canvas = stage(root, "Air flows from left to right around a shape. Drag the shape to turn it, or draw a new one next to it.", "paint");
   canvas.style.aspectRatio = `${COLUMNS} / ${ROWS}`;
@@ -64,13 +64,13 @@ export function mount(root, { WindTunnel, measuredBeat }) {
   const show = bar.select("Colors", [["swirl", "Swirl"], ["pressure", "Pressure"], ["speed", "Speed"]], "swirl", () => (hint = 0));
   const method = bar.select("Speeds come from", [["four", "Four cells"], ["one", "One cell"]], "four", () => {
     lab.setSimple(method.value === "one");
-    past = [];
+    forget();
   });
   const smokes = bar.toggle("Smoke", true);
   const along = bar.toggle("Streamlines", false);
   bar.button("Start again", () => {
     lab.restart();
-    past = [];
+    forget();
   });
   const numbers = readouts(root, { drag: "Drag coefficient", lift: "Lift coefficient", beat: "Strouhal number", known: "Measured for a rod", wire: "A wire of 1 mm in such a wind", time: "Computing time for a picture" });
   const pair = h("div", { class: "pair" });
@@ -90,9 +90,16 @@ export function mount(root, { WindTunnel, measuredBeat }) {
   /** The line that is being drawn, and the angle between the pointer and the shape while it is turned. */
   let [sketch, held] = [null, null];
   let past = [];
+  /** When the wind met this shape. Its first push is far larger than all that follows. */
+  let since = null;
   let found = new Map();
   let steps = STEPS;
   let hint = 0;
+
+  function forget() {
+    past = [];
+    since = null;
+  }
 
   /** Puts the shape into the tunnel with its size and direction. */
   function place() {
@@ -105,7 +112,7 @@ export function mount(root, { WindTunnel, measuredBeat }) {
     const { long } = SHAPES[pick.value];
     size = Math.max(4, long && !drawn ? long * SIZE : Math.max(...heights) - Math.min(...heights));
     lab.setShape(Float32Array.from(outline.flat()), size, REYNOLDS[reynolds.value]);
-    past = [];
+    forget();
   }
 
   const inside = ([x, y]) => outline.reduce((is, [ax, ay], i) => {
@@ -265,7 +272,8 @@ export function mount(root, { WindTunnel, measuredBeat }) {
       if (watch.value > MOST && steps > 1) steps -= 1;
       else if (watch.value < 0.6 * MOST && steps < STEPS) steps += 1;
       const time = lab.time() / size;
-      past.push([time, ...lab.force()]);
+      since ??= time;
+      if (time - since > 1.5) past.push([time, ...lab.force()]);
       past = past.filter((p) => time - p[0] < PAST);
       draw();
       numbers.set({ time: `${watch.value.toFixed(1)} ms for ${steps} steps` });
