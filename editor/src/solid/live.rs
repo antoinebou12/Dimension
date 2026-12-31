@@ -281,11 +281,34 @@ impl Solid {
             held.pull(&mut self.world, dt);
         }
         self.world.step(dt);
+        self.note_rescued();
         self.steps += 1;
         self.clock += dt;
         self.rub(dt);
         self.shatter();
         self.sense(dt);
+    }
+
+    /// Tells which objects the last step could not compute.
+    fn note_rescued(&mut self) {
+        let rescued = self.world.rescued();
+        if rescued.is_empty() {
+            return;
+        }
+        let cast = Arc::make_mut(&mut self.cast);
+        let mut ids: Vec<u32> = rescued.bodies.iter().map(|b| cast.owners[*b].0).collect();
+        for actor in &cast.actors {
+            let own = actor.particles.clone().unwrap_or_default();
+            if rescued.particles.iter().any(|p| own.contains(p)) {
+                ids.push(actor.id);
+            }
+        }
+        for id in ids {
+            if cast.note(id).is_none() {
+                let why = "It moved so wildly that it was stopped and put back";
+                cast.notes.push((id, why.into()));
+            }
+        }
     }
 
     /// Bodies of robots and figures, with the places where they should be at a time.
