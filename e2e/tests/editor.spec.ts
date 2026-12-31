@@ -431,10 +431,11 @@ test('renders a picture in the background and imports a dropped model', async ({
 });
 
 test('digs in a terrain with the brush, and shows the view path traced', async ({ page }) => {
-  // Small and coarse, because the browser of the tests draws and traces on the same few cores.
+  test.slow();
+  // Small, because the browser of the tests draws and traces on the same few cores.
   await page.setViewportSize({ width: 900, height: 420 });
   await open(page, 'start=3d&tutorial=0');
-  await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat', 'shape.cells': 48 } });
+  await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat' } });
   await run(page, { type: 'view', name: 'top' });
   await page.waitForTimeout(500);
   const box = (await id(page, 'canvas').boundingBox())!;
@@ -445,7 +446,7 @@ test('digs in a terrain with the brush, and shows the view path traced', async (
   const drag = async () => {
     await page.mouse.move(box.x + x - 30, box.y + y);
     await page.mouse.down();
-    await page.mouse.move(box.x + x + 30, box.y + y, { steps: 3 });
+    await page.mouse.move(box.x + x + 30, box.y + y, { steps: 6 });
     await page.mouse.up();
   };
   await drag();
