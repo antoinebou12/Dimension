@@ -244,6 +244,41 @@ fn stands_until_hit<S: Space>(scene: &str, bricks: &str, seconds: f32) {
     assert!(speed < 0.001, "{scene}: a brick still moves at {speed} m/s");
 }
 
+/// The ball pulls its chain straight again after the hits, so that the links do not rattle.
+fn chain_hangs_straight<S: Space>(scene: &str, along: [f32; 3]) {
+    let mut space = S::new();
+    space.load_preset(scene).unwrap();
+    space.reset();
+    let steps = |seconds: f32| (seconds / space.dt()) as usize;
+    let (from, to) = (steps(5.0), steps(20.0));
+    let mut most = 0.0_f32;
+    for step in 0..to {
+        space.step();
+        if step < from {
+            continue;
+        }
+        let links = space.bodies().into_iter().filter(|m| m.name == "Chain");
+        let ways: Vec<[f32; 3]> = links
+            .map(|m| [0, 1, 2].map(|k| at(&m, along)[k] - m.position[k]))
+            .collect();
+        for w in ways.windows(2) {
+            let cos: f32 = (0..3).map(|k| w[0][k] * w[1][k]).sum();
+            most = most.max(cos.clamp(-1.0, 1.0).acos().to_degrees());
+        }
+    }
+    println!("{scene}: neighboring links bend by {most} degrees");
+    assert!(
+        most > 0.0 && most < 10.0,
+        "{scene}: links bend by {most} degrees"
+    );
+}
+
+#[test]
+fn a_heavy_ball_keeps_its_chain_straight() {
+    chain_hangs_straight::<Solid>("wrecking-ball", [0.0, 1.0, 0.0]);
+    chain_hangs_straight::<Flat>("pyramid", [1.0, 0.0, 0.0]);
+}
+
 #[test]
 fn every_3d_scene_stays_sane() {
     all_are_sane::<Solid>(|name| match name {

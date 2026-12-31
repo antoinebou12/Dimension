@@ -452,7 +452,7 @@ fn pyramid(kit: &mut Kit) {
             );
         }
     }
-    // The joints of the chain are solved one after the other. Short steps, stiff joints and heavy
+    // The joints of the chain are solved one after the other. Short steps, stiff joints and few
     // links keep it from getting longer under the ball.
     let world = &mut kit.doc.world;
     (world.substeps, world.contact_hertz, world.joint_hertz) = (16, 120.0, 240.0);
@@ -468,13 +468,10 @@ fn pyramid(kit: &mut Kit) {
         Hold::World(x, y),
         Hold::Body(ball, x - 4.87, y - 1.04),
         |j| {
-            (j.parts, j.thickness) = (10, 0.16);
+            (j.parts, j.thickness, j.friction) = (12, 0.14, 800.0);
         },
     );
-    kit.change(rope, |n| {
-        n.material.color = color("#aab6d0");
-        n.physics.density = 3000.0;
-    });
+    kit.change(rope, |n| n.material.color = color("#aab6d0"));
 }
 
 fn cradle(kit: &mut Kit) {

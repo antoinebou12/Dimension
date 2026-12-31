@@ -94,8 +94,6 @@ Ball joints, hinges and welds, `PhysicsConfig::rigid_bilateral_solver`:
 | `Pgs` | One joint after the other. Cheaper for hundreds of joints in a dense net, and `Direct` falls back to it there. |
 | `ConjugateGradient` | Ball joints together, only with `SoftStep`. |
 
-The page [All joints at once](../demos/wasm-demo/joint-system/index.html) explains it.
-
 Soft bodies, `PhysicsConfig::soft_solver`:
 
 | `SoftSolverKind` | Method |
