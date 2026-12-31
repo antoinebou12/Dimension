@@ -11,21 +11,29 @@ mod bvh;
 mod denoise;
 mod lights;
 mod paths;
+mod photons;
 mod samples;
 mod scene;
 mod surface;
+mod threads;
 mod world;
 
 use super::float3::F3;
 use super::tone::ToneCurve;
 use bvh::Ray;
 use paths::{Found, Rules};
+use photons::{Caster, PhotonMap};
 use samples::Source;
 use std::f32::consts::TAU;
+use std::sync::Mutex;
+use threads::{in_order, together};
 use world::World;
 
+pub use lights::Mixing;
 pub use samples::Sampler;
-pub use scene::{TraceError, TraceLight, TraceLightKind, TraceMaterial, TraceMesh, TraceScene};
+pub use scene::{
+    TraceError, TraceLater, TraceLight, TraceLightKind, TraceMaterial, TraceMesh, TraceScene,
+};
 
 /// How to find the light of a pixel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -33,8 +41,12 @@ pub enum Integrator {
     /// Path tracing with rays to the lights at each turn: all light, with little noise.
     #[default]
     Path,
-    /// Path tracing that meets lights only by chance. Lights without a size stay dark.
+    /// Path tracing that meets lights only by chance, like [`Mixing::Surfaces`]. Lights without a
+    /// size stay dark.
     Naive,
+    /// Path tracing, with progressive photon mapping for the light that mirrors and glass throw on
+    /// other things. It finds the bright patterns that paths alone hardly ever find.
+    Photons,
     /// Only light that comes straight from a lamp or from the sky.
     Direct,
     /// Whitted's ray tracing of 1980: sharp shadows, perfect mirrors, even light from the sky, and
@@ -61,6 +73,8 @@ pub enum PixelFilter {
 pub struct TraceSettings {
     /// How to find light.
     pub integrator: Integrator,
+    /// How rays to the lights and random turns share the work.
+    pub mixing: Mixing,
     /// Paths per pixel until the picture is done.
     pub samples: u32,
     /// Most turns of a path after the first surface. 0 gives direct light only.
@@ -68,6 +82,14 @@ pub struct TraceSettings {
     /// Limit for one path of indirect light, against single bright dots. 0 for none. A limit makes
     /// the picture a little too dark.
     pub clamp: f32,
+    /// Relative noise at which a part of the picture is good enough and gets no more paths, for
+    /// example 0.01. 0 gives all parts the same number.
+    pub noise: f32,
+    /// Photons of each round, or 0 for as many as there are pixels, within limits.
+    pub photons: u32,
+    /// Radius in meters of the circles in which the first round collects its photons, or 0 for one
+    /// that fits the scene.
+    pub gather: f32,
     /// Where the random numbers come from.
     pub sampler: Sampler,
     /// Smoothing of edges.
@@ -91,9 +113,13 @@ impl Default for TraceSettings {
     fn default() -> Self {
         Self {
             integrator: Integrator::Path,
+            mixing: Mixing::Power,
             samples: 128,
             bounces: 6,
             clamp: 20.0,
+            noise: 0.0,
+            photons: 0,
+            gather: 0.0,
             sampler: Sampler::Sobol,
             filter: PixelFilter::Gaussian,
             seed: 0,
@@ -196,7 +222,7 @@ impl Lens {
     }
 
     /// The ray through a place, where `x` and `y` are 1 at the upper border in the middle.
-    fn ray(&self, x: f32, y: f32, random: [f32; 2]) -> Ray {
+    fn ray(&self, x: f32, y: f32, random: [f32; 2], time: f32) -> Ray {
         let aside = self.right * (x * self.half) + self.up * (y * self.half);
         let (mut origin, mut direction) = if self.orthographic {
             (self.position + aside, self.ahead)
@@ -210,7 +236,7 @@ impl Lens {
             origin += self.right * (radius * cos) + self.up * (radius * sin);
             direction = sharp - origin;
         }
-        Ray::new(origin, direction.unit())
+        Ray::new(origin, direction.unit(), time)
     }
 }
 
@@ -227,21 +253,145 @@ struct Pixel {
 }
 
 const TILE: usize = 16;
+/// Paths per pixel before a tile may rest, and between two looks at its noise.
+const LOOK: u32 = 16;
 
-/// A picture that gets better with each tile.
-pub struct Tracer {
+/// A square part of the picture.
+struct Tile {
+    left: usize,
+    top: usize,
+    width: usize,
+    pixels: Vec<Pixel>,
+    /// Paths that each of its pixels has.
+    rounds: u32,
+    rests: bool,
+}
+
+impl Tile {
+    /// Turns a sum over the paths into a mean.
+    fn part(&self) -> f32 {
+        1.0 / self.rounds.max(1) as f32
+    }
+
+    /// Mean standard error and mean brightness of the pixels.
+    fn noise(&self) -> [f32; 2] {
+        let n = self.rounds as f32;
+        let (mut errors, mut sum) = (0.0, 0.0);
+        for p in self.pixels.iter().filter(|_| self.rounds >= 2) {
+            let mean = p.light.brightness() / n;
+            errors += ((p.square / n - mean * mean).max(0.0) / (n - 1.0)).sqrt();
+            sum += mean;
+        }
+        [errors, sum].map(|v| v / self.pixels.len() as f32)
+    }
+}
+
+/// What all threads read.
+struct Studio {
     world: World,
     lens: Lens,
     settings: TraceSettings,
     rules: Rules,
     source: Source,
+    /// Size of the whole picture, and the corner of the part that is traced.
+    whole: [usize; 2],
+    corner: [usize; 2],
+    caster: Option<Caster>,
+}
+
+impl Studio {
+    /// Adds one path to each pixel of a tile.
+    fn add_round(&self, tile: &mut Tile, photons: Option<&PhotonMap>, rays: &mut u64) {
+        for (i, pixel) in tile.pixels.iter_mut().enumerate() {
+            let (x, y) = (tile.left + i % tile.width, tile.top + i / tile.width);
+            self.add_path([x, y], tile.rounds, photons, pixel, rays);
+        }
+        tile.rounds += 1;
+    }
+
+    fn add_path(
+        &self,
+        [x, y]: [usize; 2],
+        round: u32,
+        photons: Option<&PhotonMap>,
+        pixel: &mut Pixel,
+        rays: &mut u64,
+    ) {
+        let [x, y] = [x + self.corner[0], y + self.corner[1]];
+        let mut samples = self.source.start(x, y, self.whole[0], round);
+        let offset = self.settings.filter.offset(samples.pair());
+        let lens = samples.pair();
+        let time = match photons {
+            Some(photons) => photons.time,
+            None if self.world.is_moving() => samples.one(),
+            None => 0.0,
+        };
+        let ray = self.ray([x as f32 + 0.5, y as f32 + 0.5], offset, lens, time);
+        let (world, rules) = (&self.world, &self.rules);
+        let Found {
+            light,
+            cover,
+            color,
+            normal,
+            distance,
+        } = match self.settings.integrator {
+            Integrator::Path | Integrator::Naive | Integrator::Direct | Integrator::Photons => {
+                paths::path(world, rules, photons, ray, &mut samples, rays)
+            }
+            Integrator::Whitted => paths::whitted(world, rules, ray, rays),
+            Integrator::Occlusion => paths::occlusion(world, rules, ray, &mut samples, rays),
+        };
+        debug_assert!(light.is_finite(), "{light:?} at {x}, {y}");
+        pixel.light += light;
+        pixel.square += light.brightness() * light.brightness();
+        pixel.cover += cover;
+        pixel.color += color;
+        pixel.normal += normal;
+        pixel.distance += distance;
+    }
+
+    /// The ray through a point of the whole picture, in pixels.
+    fn ray(&self, [x, y]: [f32; 2], [dx, dy]: [f32; 2], lens: [f32; 2], time: f32) -> Ray {
+        let [width, height] = self.whole;
+        let scale = 2.0 / height as f32;
+        self.lens.ray(
+            (x + dx) * scale - width as f32 / height as f32,
+            1.0 - (y + dy) * scale,
+            lens,
+            time,
+        )
+    }
+
+    fn shoot(&self, round: u32, threads: usize) -> Option<PhotonMap> {
+        let caster = self.caster.as_ref()?;
+        let count = match self.settings.photons {
+            0 => (self.whole[0] * self.whole[1]).clamp(50_000, 500_000),
+            some => some as usize,
+        };
+        let size = (count, self.settings.gather, round);
+        Some(caster.round(&self.world, &self.rules, &self.source, size, threads))
+    }
+}
+
+/// What the camera sees through the middle of a pixel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Seen {
+    /// Distance from the camera in meters.
+    pub distance: f32,
+    /// Number of the material.
+    pub material: usize,
+}
+
+/// A picture that gets better with each tile.
+pub struct Tracer {
+    studio: Studio,
     size: [usize; 2],
-    pixels: Vec<Pixel>,
-    /// Corners of the tiles, from the middle of the picture to its border.
-    tiles: Vec<[usize; 2]>,
-    /// Tiles of the present round that are done.
+    /// The tiles, from the middle of the picture to its border.
+    tiles: Vec<Tile>,
+    /// The next tile of the present round.
     next: usize,
     rounds: u32,
+    photons: Option<PhotonMap>,
     rays: u64,
 }
 
@@ -254,10 +404,33 @@ impl Tracer {
         width: usize,
         height: usize,
     ) -> Result<Self, TraceError> {
-        if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
+        Self::part(
+            scene,
+            camera,
+            settings,
+            [width, height],
+            [0, 0, width, height],
+        )
+    }
+
+    /// Like [`new`](Self::new), but traces only a part of the picture: left, top, width and height
+    /// in pixels. It looks exactly like the same part of the whole.
+    pub fn part(
+        scene: TraceScene,
+        camera: TraceCamera,
+        settings: TraceSettings,
+        whole: [usize; 2],
+        [left, top, width, height]: [usize; 4],
+    ) -> Result<Self, TraceError> {
+        const MOST: usize = 16_384;
+        let fits = |start: usize, size: usize, whole: usize| {
+            size > 0 && whole <= MOST && start <= whole && size <= whole - start
+        };
+        if !fits(left, width, whole[0]) || !fits(top, height, whole[1]) {
             return Err(TraceError::Size);
         }
-        if !(settings.clamp >= 0.0 && settings.reach > 0.0) {
+        let numbers = [settings.clamp, settings.noise, settings.gather];
+        if !(numbers.iter().all(|v| *v >= 0.0) && settings.reach > 0.0) {
             return Err(TraceError::Number("a limit or a distance of the settings"));
         }
         let lens = Lens::new(&camera)?;
@@ -270,32 +443,56 @@ impl Tracer {
             Integrator::Whitted => settings.bounces.min(12),
             _ => settings.bounces,
         };
-        let mut tiles: Vec<[usize; 2]> = (0..height.div_ceil(TILE))
-            .flat_map(|y| (0..width.div_ceil(TILE)).map(move |x| [x * TILE, y * TILE]))
-            .collect();
-        tiles.sort_by_key(|[x, y]| {
+        let mut tiles = Vec::new();
+        for top in (0..height).step_by(TILE) {
+            for left in (0..width).step_by(TILE) {
+                let size = [width - left, height - top].map(|v| v.min(TILE));
+                tiles.push(Tile {
+                    left,
+                    top,
+                    width: size[0],
+                    pixels: vec![Pixel::default(); size[0] * size[1]],
+                    rounds: 0,
+                    rests: false,
+                });
+            }
+        }
+        tiles.sort_by_key(|tile| {
             let away = |at: usize, size: usize| (2 * at + TILE).abs_diff(size);
-            away(*x, width).pow(2) + away(*y, height).pow(2)
+            away(tile.left, width).pow(2) + away(tile.top, height).pow(2)
         });
+        let caster = (settings.integrator == Integrator::Photons)
+            .then(|| Caster::new(&world))
+            .flatten();
         Ok(Self {
-            world,
-            lens,
-            rules: Rules {
-                bounces,
-                clamp: settings.clamp,
-                ask: settings.integrator != Integrator::Naive,
-                hide_sky: settings.transparent,
-                reach: settings.reach,
-                caustics: settings.caustics,
-                ambient,
+            studio: Studio {
+                world,
+                lens,
+                rules: Rules {
+                    bounces,
+                    clamp: settings.clamp,
+                    mixing: if settings.integrator == Integrator::Naive {
+                        Mixing::Surfaces
+                    } else {
+                        settings.mixing
+                    },
+                    hide_sky: settings.transparent,
+                    // Photons bring the light that glass bends, so it must not come straight too.
+                    caustics: settings.caustics || settings.integrator == Integrator::Photons,
+                    reach: settings.reach,
+                    ambient,
+                },
+                source: Source::new(settings.sampler, settings.seed),
+                settings,
+                whole,
+                corner: [left, top],
+                caster,
             },
-            source: Source::new(settings.sampler, settings.seed),
-            settings,
             size: [width, height],
-            pixels: vec![Pixel::default(); width * height],
             tiles,
             next: 0,
             rounds: 0,
+            photons: None,
             rays: 0,
         })
     }
@@ -303,69 +500,136 @@ impl Tracer {
     /// Adds one path to each pixel of the next tile of 16 × 16 pixels, so that the caller can watch
     /// the clock. Returns false when all samples are done.
     pub fn tile(&mut self) -> bool {
-        if self.rounds >= self.settings.samples {
+        if self.is_done() {
             return false;
         }
-        let [left, top] = self.tiles[self.next];
-        let [width, height] = self.size;
-        for y in top..(top + TILE).min(height) {
-            for x in left..(left + TILE).min(width) {
-                self.add_path(x, y);
-            }
+        if self.next == 0 {
+            self.shoot(1);
         }
+        while self.tiles[self.next].rests {
+            self.next += 1;
+        }
+        let tile = &mut self.tiles[self.next];
+        (self.studio).add_round(tile, self.photons.as_ref(), &mut self.rays);
         self.next += 1;
-        if self.next == self.tiles.len() {
+        if self.tiles[self.next..].iter().all(|tile| tile.rests) {
             self.next = 0;
             self.rounds += 1;
+            self.look(1);
         }
-        self.rounds < self.settings.samples
+        !self.is_done()
     }
 
-    fn add_path(&mut self, x: usize, y: usize) {
-        let [width, height] = self.size;
-        let mut samples = self.source.start(x, y, width, self.rounds);
-        let [dx, dy] = self.settings.filter.offset(samples.pair());
-        let scale = 2.0 / height as f32;
-        let ray = self.lens.ray(
-            (x as f32 + 0.5 + dx) * scale - width as f32 / height as f32,
-            1.0 - (y as f32 + 0.5 + dy) * scale,
-            samples.pair(),
-        );
-        let (world, rules, rays) = (&self.world, &self.rules, &mut self.rays);
-        let Found {
-            light,
-            cover,
-            color,
-            normal,
-            distance,
-        } = match self.settings.integrator {
-            Integrator::Path | Integrator::Naive | Integrator::Direct => {
-                paths::path(world, rules, ray, &mut samples, rays)
-            }
-            Integrator::Whitted => paths::whitted(world, rules, ray, rays),
-            Integrator::Occlusion => paths::occlusion(world, rules, ray, &mut samples, rays),
-        };
-        debug_assert!(light.is_finite(), "{light:?} at {x}, {y}");
-        let pixel = &mut self.pixels[y * width + x];
-        pixel.light += light;
-        pixel.square += light.brightness() * light.brightness();
-        pixel.cover += cover;
-        pixel.color += color;
-        pixel.normal += normal;
-        pixel.distance += distance;
+    /// Adds `count` paths to each pixel, on this thread and `threads − 1` others. The picture is the
+    /// same for any number of threads, and the same as that of [`tile`](Self::tile). Returns false
+    /// when all samples are done.
+    pub fn rounds(&mut self, count: u32, threads: usize) -> bool {
+        while self.next > 0 {
+            self.tile();
+        }
+        let mut left = count;
+        while left > 0 && !self.is_done() {
+            let some = left.min(self.studio.settings.samples - self.rounds);
+            let some = match self.studio.caster {
+                Some(_) => 1,
+                None => some.min(LOOK - self.rounds % LOOK),
+            };
+            self.shoot(threads);
+            let (studio, photons) = (&self.studio, self.photons.as_ref());
+            let rays: Vec<u64> = {
+                let queue = Mutex::new(self.tiles.iter_mut().filter(|tile| !tile.rests));
+                together(threads, || {
+                    let mut rays = 0;
+                    loop {
+                        let next = queue.lock().ok().and_then(|mut queue| queue.next());
+                        let Some(tile) = next else { return rays };
+                        for _ in 0..some {
+                            studio.add_round(tile, photons, &mut rays);
+                        }
+                    }
+                })
+            };
+            self.rays += rays.into_iter().sum::<u64>();
+            self.rounds += some;
+            left -= some;
+            self.look(threads);
+        }
+        !self.is_done()
     }
 
-    /// Paths per pixel so far, in all parts of the picture.
+    /// Photons for the round that starts now.
+    fn shoot(&mut self, threads: usize) {
+        self.photons = self.studio.shoot(self.rounds, threads);
+        self.rays += self.photons.as_ref().map_or(0, |photons| photons.rays);
+    }
+
+    /// Whether all samples are done, or no part has more noise than it may have.
+    #[must_use]
+    pub fn is_done(&self) -> bool {
+        self.rounds >= self.studio.settings.samples || self.tiles.iter().all(|tile| tile.rests)
+    }
+
+    /// Lets the tiles rest that are good enough, if those around them are too.
+    ///
+    /// H. Dammertz and others, *A Hierarchical Automatic Stopping Condition for Monte Carlo Global
+    /// Illumination*, 2010, with squares of one size and the noise of the samples themselves.
+    fn look(&mut self, threads: usize) {
+        let most = self.studio.settings.noise;
+        if most <= 0.0 || !self.rounds.is_multiple_of(LOOK) {
+            return;
+        }
+        let tiles = &self.tiles;
+        let noise = in_order(threads, tiles.len(), 64, |part| {
+            part.map(|i| tiles[i].noise()).collect()
+        });
+        let mean = noise.iter().map(|[_, light]| light).sum::<f32>() / noise.len() as f32;
+        let columns = self.size[0].div_ceil(TILE);
+        let place = |tile: &Tile| [tile.left / TILE, tile.top / TILE];
+        let mut good = vec![true; columns * self.size[1].div_ceil(TILE)];
+        for (tile, [error, light]) in self.tiles.iter().zip(noise) {
+            let [x, y] = place(tile);
+            // Noise is easy to see in the dark, but not where nearly nothing is to be seen.
+            good[y * columns + x] = tile.rests || error <= most * 0.5 * (light + mean);
+        }
+        for tile in &mut self.tiles {
+            let [x, y] = place(tile);
+            tile.rests |= good
+                .chunks(columns)
+                .skip(y.saturating_sub(1))
+                .take(2 + y.min(1))
+                .all(|row| {
+                    row.iter()
+                        .skip(x.saturating_sub(1))
+                        .take(2 + x.min(1))
+                        .all(|good| *good)
+                });
+        }
+    }
+
+    /// Paths per pixel so far, in all parts of the picture that do not rest.
     #[must_use]
     pub fn samples(&self) -> u32 {
         self.rounds
     }
 
+    /// Paths per pixel so far, as a mean of all pixels.
+    #[must_use]
+    pub fn effort(&self) -> f32 {
+        let paths = |tile: &Tile| f64::from(tile.rounds) * tile.pixels.len() as f64;
+        let all: f64 = self.tiles.iter().map(paths).sum();
+        (all / (self.size[0] * self.size[1]) as f64) as f32
+    }
+
     /// Finished part of the picture, from 0 to 1.
     #[must_use]
     pub fn progress(&self) -> f32 {
-        let rounds = self.rounds as f32 + self.next as f32 / self.tiles.len() as f32;
-        (rounds / self.settings.samples.max(1) as f32).min(1.0)
+        if self.is_done() {
+            return 1.0;
+        }
+        let most = self.studio.settings.samples;
+        let done = |tile: &Tile| f64::from(if tile.rests { most } else { tile.rounds });
+        let all: f64 = self.tiles.iter().map(done).sum();
+        (all / (f64::from(most) * self.tiles.len() as f64)) as f32
     }
 
     /// Rays so far, with those to the lights.
@@ -383,52 +647,105 @@ impl Tracer {
     /// Distance from the middle to a corner of the box around all triangles.
     #[must_use]
     pub fn radius(&self) -> f32 {
-        self.world.radius()
+        self.studio.world.radius()
     }
 
     /// Switches the denoiser on or off. It works on a copy, so the samples stay as they are.
     pub fn set_denoise(&mut self, on: bool) {
-        self.settings.denoise = on;
+        self.studio.settings.denoise = on;
     }
 
-    /// Paths that each pixel has so far.
-    fn counts(&self) -> Vec<f32> {
+    /// One value for each pixel, row by row.
+    fn rows<T: Copy>(&self, empty: T, value: impl Fn(&Tile, &Pixel) -> T) -> Vec<T> {
         let [width, height] = self.size;
-        let mut counts = vec![self.rounds as f32; width * height];
-        for [left, top] in &self.tiles[..self.next] {
-            for y in *top..(top + TILE).min(height) {
-                counts[y * width + left..y * width + (left + TILE).min(width)]
-                    .fill(self.rounds as f32 + 1.0);
+        let mut all = vec![empty; width * height];
+        for tile in &self.tiles {
+            for (row, pixels) in tile.pixels.chunks(tile.width).enumerate() {
+                let start = (tile.top + row) * width + tile.left;
+                for (place, pixel) in all[start..].iter_mut().zip(pixels) {
+                    *place = value(tile, pixel);
+                }
             }
         }
-        counts
+        all
     }
 
-    fn mean(&self) -> Vec<F3> {
-        let counts = self.counts();
-        if self.settings.denoise {
-            return denoise::denoise(&self.pixels, &counts, self.size[0]);
+    fn mean(&self, threads: usize) -> Vec<F3> {
+        if self.studio.settings.denoise {
+            let pixels = self.rows(Pixel::default(), |_, pixel| *pixel);
+            let counts = self.rows(0.0, |tile, _| tile.rounds as f32);
+            return denoise::denoise(&pixels, &counts, self.size[0], threads);
         }
-        let mean = |(p, n): (&Pixel, &f32)| p.light * (1.0 / n.max(1.0));
-        self.pixels.iter().zip(&counts).map(mean).collect()
+        self.rows(F3::ZERO, |tile, p| p.light * tile.part())
     }
 
     /// The picture as linear RGB, row by row from the top. A hidden sky is black.
     #[must_use]
     pub fn film(&self) -> Vec<f32> {
-        self.mean().into_iter().flat_map(<[f32; 3]>::from).collect()
+        self.film_with(1)
+    }
+
+    /// Like [`film`](Self::film), with several threads for the denoiser.
+    #[must_use]
+    pub fn film_with(&self, threads: usize) -> Vec<f32> {
+        let mean = self.mean(threads).into_iter();
+        mean.flat_map(<[f32; 3]>::from).collect()
+    }
+
+    /// Share of each pixel that is not the hidden sky.
+    #[must_use]
+    pub fn cover(&self) -> Vec<f32> {
+        self.rows(1.0, |tile, p| p.cover * tile.part())
+    }
+
+    /// Mean color of the surfaces, without light. The background is white.
+    #[must_use]
+    pub fn colors(&self) -> Vec<[f32; 3]> {
+        self.rows([1.0; 3], |tile, p| (p.color * tile.part()).into())
+    }
+
+    /// Mean normal of the surfaces in the world. The background has none.
+    #[must_use]
+    pub fn normals(&self) -> Vec<[f32; 3]> {
+        self.rows([0.0; 3], |_, p| p.normal.unit_or(F3::ZERO).into())
+    }
+
+    /// The first surface behind the middle of each pixel when the shutter opens. See-through ones do
+    /// not count.
+    #[must_use]
+    pub fn seen(&self, threads: usize) -> Vec<Option<Seen>> {
+        let ([width, height], studio) = (self.size, &self.studio);
+        let look = |i: usize| {
+            let at = [i % width + studio.corner[0], i / width + studio.corner[1]];
+            let start = studio.ray(at.map(|v| v as f32 + 0.5), [0.0; 2], [0.0; 2], 0.0);
+            let mut ray = start;
+            for _ in 0..paths::LAYERS {
+                let hit = studio.world.closest(&ray, f32::INFINITY)?;
+                let surface = studio.world.surface(&ray, &hit);
+                if surface.opacity > 0.5 {
+                    return Some(Seen {
+                        distance: (surface.point - start.origin).length(),
+                        material: studio.world.owner(&hit) as usize,
+                    });
+                }
+                ray = Ray::new(world::off(surface.point, -surface.flat), ray.direction, 0.0);
+            }
+            None
+        };
+        in_order(threads, width * height, 4096, |part| {
+            part.map(look).collect()
+        })
     }
 
     /// Relative noise: the mean standard error of the pixels, divided by their mean brightness.
     #[must_use]
     pub fn noise(&self) -> f32 {
         let (mut errors, mut sum) = (0.0_f64, 0.0_f64);
-        for (p, n) in self.pixels.iter().zip(self.counts()) {
-            if n >= 2.0 {
-                let mean = p.light.brightness() / n;
-                errors += f64::from(((p.square / n - mean * mean).max(0.0) / (n - 1.0)).sqrt());
-                sum += f64::from(mean);
-            }
+        for tile in &self.tiles {
+            let [error, light] = tile.noise();
+            let share = tile.pixels.len() as f64;
+            errors += share * f64::from(error);
+            sum += share * f64::from(light);
         }
         if sum > 0.0 {
             (errors / sum) as f32
@@ -440,16 +757,26 @@ impl Tracer {
     /// RGBA for a screen, at an exposure in stops. A hidden sky is transparent.
     #[must_use]
     pub fn pixels(&self, exposure: f32, tone_map: ToneCurve) -> Vec<u8> {
-        let counts = self.counts();
-        let mean = self.mean();
+        self.show(&self.mean(1), exposure, tone_map)
+    }
+
+    /// Like [`pixels`](Self::pixels), from the light of [`film_with`](Self::film_with).
+    #[must_use]
+    pub fn developed(&self, film: &[f32], exposure: f32, tone_map: ToneCurve) -> Vec<u8> {
+        let light = film.as_chunks::<3>().0.iter();
+        self.show(
+            &light.map(|v| F3::from(*v)).collect::<Vec<_>>(),
+            exposure,
+            tone_map,
+        )
+    }
+
+    fn show(&self, mean: &[F3], exposure: f32, tone_map: ToneCurve) -> Vec<u8> {
+        let transparent = self.studio.settings.transparent;
         let mut bytes = Vec::with_capacity(4 * mean.len());
-        for ((light, pixel), count) in mean.into_iter().zip(&self.pixels).zip(counts) {
-            let cover = if self.settings.transparent {
-                pixel.cover / count.max(1.0)
-            } else {
-                1.0
-            };
-            let light = light * (1.0 / cover.max(1e-3));
+        for (light, cover) in mean.iter().zip(self.cover()) {
+            let cover = if transparent { cover } else { 1.0 };
+            let light = *light * (1.0 / cover.max(1e-3));
             bytes.extend(tone_map.bytes(light.into(), exposure));
             bytes.push((255.0 * cover + 0.5) as u8);
         }
