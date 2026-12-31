@@ -56,6 +56,8 @@ const DEMOS = {
   "ik-jacobian": { page: "ik/#jacobian", act: slide("Step", 2), zoom: 1.45 },
   "ik-halley": { page: "ik/#halley", act: slide("Step", 1), zoom: 1.45 },
   "ik-hessian": { page: "ik/#hessian", act: slide("Step", 3), zoom: 1.45 },
+  mis: { wait: 4000 },
+  "photon-mapping": { wait: 4000 },
   smoothing: { act: slide("Step", 0), zoom: 1.05 },
   remesh: { act: slide("Pass", 4), zoom: 1.05 },
   voxels: { act: slide("Step", 99), zoom: 1.05 },

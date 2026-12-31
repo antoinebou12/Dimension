@@ -56,6 +56,7 @@ pub mod kalman;
 pub mod kelly;
 pub mod language;
 pub mod lettering;
+pub mod light_methods;
 pub mod lubrication;
 pub mod manifolds;
 pub mod materials;

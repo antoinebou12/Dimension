@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Multiple importance sampling</title>
+  <meta name="description" content="A renderer can aim at the lamp or follow the reflection. Multiple importance sampling gives each ray a weight and takes the best of both.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Multiple importance sampling</h1>
+  <p class="subtitle">Two ways to look for light, and each one fails somewhere. How do you get the best of both? <a href="../../index.html#offline">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Four pictures</div>
+    <h2><span class="badge">1</span> The same rays, less noise</h2>
+    <p>Four lamps shine on four metal plates. The plate at the back is almost a mirror, and the one in front is rough. All lamps send out the same light, so the small one on the left is very bright. A <a href="../path-tracing/">path tracer</a> can look for this light in two ways: send a ray <b>to a random point of a lamp</b>, or send it <b>along the reflection</b> and hope that a lamp is there.</p>
+    <p>Look at the large blue lamp in the plate at the back: rays to the lamp make noise there. Then look at the small lamp in the front plate, where the reflection makes noise. The two pictures below use one ray of each kind and are good everywhere. Turn on “Color by finder” to see which kind of ray has found the light. The noise is the usual error of a pixel, as a part of the light around it. To measure it, the program uses each ray from the eye twice and looks at how much the two answers differ.</p>
+    <div class="demo" data-demo="mis"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One point</div>
+    <h2><span class="badge">2</span> Who would have picked this ray?</h2>
+    <p>Here is one point of the metal, cut from the side. The orange shape shows how much light the metal sends to the eye from each direction, and the blue cone is the lamp. Each way picks its rays with its own <dfn>chance</dfn>. If a ray goes where the other way would go more often, it was a lucky find, and it gets a small weight. The strip below the curves shows the weights: blue where the ray to the lamp counts, and orange where the other one does.</p>
+    <p>Make the metal smooth or the lamp small, and one way gets bad. The chart shows that both together always stay close to the better one.</p>
+    <div class="demo" data-demo="mis-point"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Weights that add up to one</h2>
+    <p>If a ray is picked with the chance <var>p</var>, the light that it finds is divided by <var>p</var>. Then the average is right, no matter how the rays are picked. But if <var>p</var> is tiny where a lot of light comes from, one ray in a thousand finds a thousand times too much. That is a white dot in the picture.</p>
+    <p>Say <var>p</var><sub>1</sub> is the chance of the way that has picked the ray, and <var>p</var><sub>2</sub> the chance that the other way would have picked the same direction. The <dfn>balance heuristic</dfn> gives the ray the weight</p>
+    <div class="formulas explained">
+      <div class="formula"><var>w</var> = <span class="fraction"><span><var>p</var><sub>1</sub></span><i>/</i><span><var>p</var><sub>1</sub> + <var>p</var><sub>2</sub></span></span></div>
+      <div>The share of its own chance in both. The weights of the two ways add up to 1 for each direction, so no light is counted twice and none is lost.</div>
+      <div class="formula"><var>w</var> · <span class="fraction"><span>light</span><i>/</i><span><var>p</var><sub>1</sub></span></span> = <span class="fraction"><span>light</span><i>/</i><span><var>p</var><sub>1</sub> + <var>p</var><sub>2</sub></span></span></div>
+      <div>What the ray brings. It can only get very large if both chances are tiny, and that hardly ever happens.</div>
+      <div class="formula"><var>w</var> = <span class="fraction"><span><var>p</var><sub>1</sub>²</span><i>/</i><span><var>p</var><sub>1</sub>² + <var>p</var><sub>2</sub>²</span></span></div>
+      <div>The <dfn>power heuristic</dfn>. The squares make the better way count more. It helps where one way is almost perfect, as in a clear mirror image.</div>
+    </div>
+    <p>For both weights, a program needs three things for any direction: how much light the surface reflects, the chance of its own way, and the chance of the other way. A perfect mirror has no choice of direction, so only the ray along the reflection makes sense, and it counts in full.</p>
+    <h3>When it does not help</h3>
+    <p>If both ways are bad, the mix is bad as well. A lamp behind glass or in another room is out of reach for both of them. <a href="../photon-mapping/">Photon mapping</a> finds such light. If one way is always perfect, the other half of the rays is wasted, so the noise can be up to √2 times as high as with the better way alone.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::path_tracing::mis</code> with <code>Heuristic::weight</code>, <code>Search</code>, <code>trace</code> and <code>FlatPoint</code>, the scene <code>plates</code>, and <code>microfacet</code> for the metal</p>
+    <ul class="sources">
+      <li>E. Veach and L. J. Guibas, <a href="https://doi.org/10.1145/218380.218498">Optimally Combining Sampling Techniques for Monte Carlo Rendering</a>, 1995, with the lamps and the plates</li>
+      <li>E. Veach, <a href="https://graphics.stanford.edu/papers/veach_thesis/">Robust Monte Carlo Methods for Light Transport Simulation</a>, 1997, chapter 9</li>
+      <li>M. Pharr, W. Jakob and G. Humphreys, <a href="https://pbr-book.org/4ed/Monte_Carlo_Integration/Improving_Efficiency#MultipleImportanceSampling">Physically Based Rendering</a>, chapter 2.2, free to read</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

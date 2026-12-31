@@ -41,6 +41,9 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Path tracing with direct light and Russian roulette | [`path_tracing`](src/rendering/path_tracing.rs) | [path-tracing](https://antoinebou12.github.io/Dimension/demos/path-tracing/) |
+| Multiple importance sampling: two ways to find light, with a weight for each | [`mis`](src/rendering/path_tracing/mis.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
+| Photon mapping, also with a radius that shrinks | [`photon_mapping`](src/rendering/photon_mapping.rs) | [photon-mapping](https://antoinebou12.github.io/Dimension/demos/photon-mapping/) |
+| Four ways to paint the same scene, in small steps | [`light_methods`](src/rendering/light_methods.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
 | What light does in metal, glass, milk, marble, skin, soap film and clear coat | [`path_tracing/materials`](src/rendering/path_tracing/materials.rs) | [materials](https://antoinebou12.github.io/Dimension/demos/materials/) |
 | Triangles, depth buffer, anti-aliasing, Bresenham lines | [`rasterizer`](src/rendering/rasterizer.rs), [`line`](src/rendering/line.rs) | [rasterizer](https://antoinebou12.github.io/Dimension/demos/rasterizer/) |
 | Light from a picture of the sky: HDR files, computed skies, spherical harmonics, the sun, rays by brightness, curves from light to screen | [`sky`](src/rendering/sky.rs), [`tone`](src/rendering/tone.rs) | [hdr-lighting](https://antoinebou12.github.io/Dimension/demos/hdr-lighting/), [3D scenes](https://antoinebou12.github.io/Dimension/render/) |
