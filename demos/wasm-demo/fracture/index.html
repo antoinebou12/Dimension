@@ -66,6 +66,10 @@
         <p>Sound runs through glass with 5 km in a second, and the program has to follow it from piece to piece. So the hit is computed in steps of about a tenth of a microsecond. Once it is over, all pieces that still hold together become one rigid body, and the steps are a thousand times longer. A part that falls on the floor hard enough gets a hit of its own.</p>
       </div>
       <div>
+        <h3>Come to rest</h3>
+        <p>Two pieces that overlap are moved apart, but this motion is not added to their speed. Otherwise every shard on the floor would hop for ever. A splinter can turn a hundred times in a second, so its turn is computed in small pieces, or it would gain energy out of nothing. A part that has been calm for a moment falls asleep until something hits it.</p>
+      </div>
+      <div>
         <h3>Where the energy goes</h3>
         <p>In a vase or a pane of glass, the cracks need only about a hundredth of what a fast ball brings. Nearly all the rest is motion. Aluminium flows a little where it is hit. Then it throws the ball back, and rings.</p>
       </div>
@@ -86,6 +90,7 @@
     <h3>Pieces in 3D</h3>
     <p>Random points are thrown into the solid, closer together near the hit. Each piece is everything that is nearer to its own point than to the others, a cell of a <a href="../delaunay/">Voronoi diagram</a>. The solid is cut along the planes halfway between two points, so the pieces are closed and fill it exactly, as the volume shows.</p>
     <p>The solid gave way when its strength was used up, so the rest of the push never happened. It is given back to the ball, which is why the ball flies on faster through a wall that breaks. A small part of it drives the pieces apart, without a push on all of them together.</p>
+    <p>A piece with many corners can touch the floor at more places than the four that the solver uses. The corners that carry its weight come first, and corners that hover above the floor only get a place that is left. If the four changed all the time, the piece would never stop rocking.</p>
   </section>
 
   <section class="section">

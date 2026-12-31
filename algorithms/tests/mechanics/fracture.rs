@@ -1,4 +1,4 @@
-use algorithms::mechanics::fracture::crash::{Phase, block, pane};
+use algorithms::mechanics::fracture::crash::{Crash, Phase, block, pane, vase};
 use algorithms::mechanics::fracture::pieces::{cells, seeds};
 use algorithms::mechanics::fracture::testing::{Load, Machine};
 use algorithms::mechanics::fracture::{Stuff, fracture_criterion};
@@ -112,4 +112,45 @@ fn all_parts_come_to_rest_on_the_floor() {
         assert!(lowest.fold(f64::MAX, f64::min) > -0.003);
         assert!(body.position[1] < 0.13);
     }
+}
+
+#[test]
+fn the_shards_of_a_vase_lie_still() {
+    let places = |crash: &Crash| -> Vec<_> {
+        let bodies = crash.solid.bodies.iter();
+        bodies.map(|b| b.position).collect()
+    };
+    let way = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+    // How far a shard goes from 2 s to 3 s without getting anywhere, in mm.
+    let shake = |seed| {
+        let mut crash = vase(Stuff::glass(), 120, seed, Some([0.0, 0.12, 0.06]));
+        crash.shoot([0.0, 0.12, 0.11], [0.0, 0.0, -14.0], 0.0125, 0.0638);
+        let mut time = 0.0;
+        while time < 2.0 {
+            time += crash.advance(0.01, 200);
+        }
+        assert!(crash.parts() > 20);
+        let start = places(&crash);
+        let (mut last, mut path) = (start.clone(), 0.0);
+        while time < 3.0 {
+            time += crash.advance(0.01, 200);
+            let next = places(&crash);
+            path += last
+                .iter()
+                .zip(&next)
+                .map(|(a, b)| way(*a, *b))
+                .sum::<f64>();
+            last = next;
+        }
+        let net: f64 = start.iter().zip(&last).map(|(a, b)| way(*a, *b)).sum();
+        1000.0 * (path - net) / last.len() as f64
+    };
+    let shakes: Vec<_> = std::thread::scope(|scope| {
+        let throws: Vec<_> = (0..4)
+            .map(|seed| scope.spawn(move || shake(seed)))
+            .collect();
+        throws.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let mean = shakes.iter().sum::<f64>() / 4.0;
+    assert!(mean < 1.5, "{shakes:?}");
 }

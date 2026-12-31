@@ -20,6 +20,8 @@ const SLOP: f64 = 1e-4;
 const NO_BOUNCE: f64 = 0.25;
 /// Two bodies that overlap move apart at most this fast, in meters per second.
 const PUSH_OUT: f64 = 0.3;
+/// The largest turn that `advance` makes at once, and the largest that needs no care, in radians.
+const TURN: [f64; 2] = [0.1, 1e-3];
 
 /// The difference of two vectors.
 #[inline]
@@ -226,12 +228,29 @@ impl RigidBody {
     }
 
     /// Moves and turns on for a time. Without contacts, the angular momentum stays the same, and the
-    /// spin changes with the turn as it does for a real body.
+    /// spin changes with the turn as it does for a real body. A fast turn is made in small pieces, each
+    /// with the spin in its middle. With the spin at its start, a splinter would turn faster and faster.
     pub fn advance(&mut self, time: f64) {
         self.position = add(self.position, scaled(self.velocity, time));
         let turning = self.angular_momentum();
+        let angle = length(self.spin) * time;
+        if angle < TURN[1] {
+            self.turn_on(self.orientation, time, turning);
+            return;
+        }
+        let pieces = (angle / TURN[0]).ceil().min(100.0);
+        let time = time / pieces;
+        for _ in 0..pieces as usize {
+            let start = self.orientation;
+            self.turn_on(start, 0.5 * time, turning);
+            self.turn_on(start, time, turning);
+        }
+    }
+
+    /// Turns from an orientation with the current spin, and finds the spin for the angular momentum there.
+    fn turn_on(&mut self, from: [f64; 4], time: f64, turning: [f64; 3]) {
         let [x, y, z] = scaled(self.spin, 0.5 * time);
-        let [w, a, b, c] = self.orientation;
+        let [w, a, b, c] = from;
         let turned = [
             w - x * a - y * b - z * c,
             a + x * w + y * c - z * b,
