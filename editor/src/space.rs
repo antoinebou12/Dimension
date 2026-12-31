@@ -84,10 +84,6 @@ pub trait Space: Sized {
     fn polish_sky(&self, _ms: f64) {}
     /// Also draws what the debug view shows: contacts, islands, boxes, joints, velocities.
     fn draw(&self, selection: &[u32], out: &mut Drawing);
-    /// Like [`Space::draw`], but with meshes for what the renderer draws in the space of the screen.
-    fn draw_still(&self, out: &mut Drawing) {
-        self.draw(&[], out);
-    }
     fn pick(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<Hit>;
     /// Center and half size of an object, or of everything without an id.
     fn bounds(&self, id: Option<u32>) -> Option<[[f32; 3]; 2]>;
@@ -393,8 +389,6 @@ pub struct Drawing {
     pub items: Vec<Item>,
     pub lights: Vec<Light>,
     pub particles: Vec<Particle>,
-    /// Particles of liquids, which become one surface. See [`render::studio::Frame::fluid`].
-    pub fluid: Vec<Particle>,
     pub volumes: Vec<Volume>,
     pub lines: Vec<OverlayVertex>,
     pub lines_on_top: Vec<OverlayVertex>,

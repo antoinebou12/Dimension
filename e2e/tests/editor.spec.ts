@@ -677,7 +677,7 @@ test('several rows are dragged into a group and out again', async ({ page }) => 
   await expect.poll(held).toBe(4);
 });
 
-test('an object gets its own shading, and water and clouds have settings', async ({ page }) => {
+test('an object gets its own shading, and clouds have settings', async ({ page }) => {
   await openStack(page);
   const canvas = async () => (await id(page, 'canvas').screenshot()).toString('base64');
   const body = (await state(page)).tree.find((n) => n.group === 'rigid')!;
@@ -692,9 +692,7 @@ test('an object gets its own shading, and water and clouds have settings', async
   expect((await field(page, 'render', 'render.shading')).value).toBe('pbr');
   await expect.poll(canvas).not.toBe(before);
 
-  for (const kind of ['water', 'cloud']) await run(page, { type: 'add', kind, at: [3, 0, 0] });
-  await run(page, { type: 'set', path: 'render.water', value: 'balls' });
-  expect((await field(page, 'render', 'render.water')).value).toBe('balls');
+  await run(page, { type: 'add', kind: 'cloud', at: [3, 0, 0] });
   await id(page, 'tab-object').click();
   await expect(page.getByTestId('inspector').getByText('Wind', { exact: true })).toBeVisible();
 });

@@ -282,8 +282,6 @@ pub struct ViewSettings {
     pub fxaa: bool,
     /// Pixels of the screen per pixel of the picture, in CSS pixels, with few colors. 0 for off.
     pub pixel_art: f32,
-    /// How fine the surface of liquids is: 1 for half of the pixels, 2 for all of them.
-    pub fluid_detail: u32,
 }
 
 impl Default for ViewSettings {
@@ -309,7 +307,6 @@ impl Default for ViewSettings {
             samples: 4,
             fxaa: false,
             pixel_art: 0.0,
-            fluid_detail: 2,
         }
     }
 }
@@ -409,9 +406,6 @@ pub struct Frame<'a> {
     pub lights: &'a [Light],
     /// Particles.
     pub particles: &'a [Particle],
-    /// Particles of liquids, drawn as one surface. The color is what one meter of the liquid lets
-    /// through, and its opacity is the foam.
-    pub fluid: &'a [Particle],
     /// Clouds and fog. The first 8 are drawn.
     pub volumes: &'a [Volume],
     /// Pairs of line ends, hidden behind surfaces.

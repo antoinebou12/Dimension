@@ -396,7 +396,7 @@ impl Studio {
     fn shot(&self) -> Shot {
         on!(self, desk => {
             let mut drawing = Drawing::default();
-            desk.space.draw_still(&mut drawing);
+            desk.space.draw(&[], &mut drawing);
             let (sky, eye, view) = (desk.space.sky(), desk.view.eye(), desk.space.view());
             let sky = sky.sharp.as_deref().unwrap_or(&sky);
             let bounds = desk.space.bounds(None);

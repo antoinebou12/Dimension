@@ -7,7 +7,7 @@ use super::gpu::Stream;
 use super::lens::Lens;
 use super::math::{length, sub};
 use super::meshes::Mesh;
-use super::passes::{color, fixed_depth, fresh_depth, kept_depth, screen_pass};
+use super::passes::{color, fixed_depth, fresh_depth, screen_pass};
 use super::renderer::{shadow_atlas, Cast, Groups, StudioRenderer};
 use super::shadows::ShadowPlan;
 use super::targets::{Extras, Targets};
@@ -19,8 +19,6 @@ use crate::error::RenderError;
 
 /// Share of the wider level when the levels of the glow are put together again.
 const GLOW_SPREAD: f64 = 0.62;
-/// How often the surface of liquids is smoothed.
-const FLUID_ROUNDS: usize = 2;
 
 impl StudioRenderer {
     /// Draws a picture, and shows it on the canvas if there is one.
@@ -67,17 +65,11 @@ impl StudioRenderer {
             sharp: settings.fxaa,
             geometry: self.plan.borders
                 || (settings.occlusion > 0.0 && !data)
-                || !frame.fluid.is_empty()
                 || !frame.volumes.is_empty(),
             occlusion: settings.occlusion > 0.0 && !data,
             glow: settings.bloom > 0.0 && !data,
             mask: !self.plan.selected.is_empty(),
-            behind: (self.plan.bends && !data) || !frame.fluid.is_empty(),
-            fluid: match (frame.fluid.is_empty(), settings.fluid_detail) {
-                (true, _) => 0,
-                (false, 2..) => 1,
-                (false, _) => 2,
-            },
+            behind: self.plan.bends && !data,
         };
         self.provide_targets(samples, extras);
         self.prepare_scene(samples, frame);
@@ -262,7 +254,6 @@ impl StudioRenderer {
             &self.sorted_balls
         };
         self.old_shadows |= self.streams.balls.write(gpu, balls);
-        self.streams.fluid.write(gpu, frame.fluid);
         self.streams.lines.write(gpu, frame.lines);
         self.streams.lines_on_top.write(gpu, frame.lines_on_top);
         self.streams
@@ -350,8 +341,6 @@ impl StudioRenderer {
             draw_balls(&mut pass, balls_of, 0..clear_from, &mut count);
         }
 
-        self.encode_fluid_maps(encoder, frame, targets, &mut count);
-
         if let (true, Some([first, second]), Some([find, across, down])) =
             (extras.occlusion, &targets.occlusion, &self.groups.occlusion)
         {
@@ -365,9 +354,8 @@ impl StudioRenderer {
             .volumes
             .as_ref()
             .filter(|_| !frame.volumes.is_empty() && self.plan.lit);
-        // Passes that go on with the samples of the first one.
-        let later = !self.plan.glass.is_empty() || volumes.is_some();
-        let more = later || !frame.fluid.is_empty();
+        // One more pass goes on with the samples of the first one.
+        let more = !self.plan.glass.is_empty() || volumes.is_some();
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
@@ -410,34 +398,16 @@ impl StudioRenderer {
             }
         }
 
-        // What bends light needs the picture behind it, so each of these starts with a copy.
-        let copy_behind = |encoder: &mut wgpu::CommandEncoder| {
-            if let Some(behind) = &targets.behind {
+        if more {
+            if let (true, Some(behind)) = (self.plan.bends, &targets.behind) {
                 encoder.copy_texture_to_texture(
                     targets.light.mean.raw.as_image_copy(),
                     behind.raw.as_image_copy(),
                     behind.raw.size(),
                 );
             }
-        };
-        if let (false, Some(fluid), Some([.., maps])) =
-            (frame.fluid.is_empty(), &self.fluid, &self.groups.fluid)
-        {
-            copy_behind(encoder);
-            let depth = kept_depth(&targets.depth.view);
-            let mut pass = again(encoder, targets, "liquid", depth, later);
-            pass.set_bind_group(0, scene_group, &[]);
-            pass.set_bind_group(1, maps, &[]);
-            pass.set_pipeline(&fluid.light);
-            pass.draw(0..3, 0..1);
-            count.add(1, 1);
-        }
-        if !self.plan.glass.is_empty() || volumes.is_some() {
-            if self.plan.bends {
-                copy_behind(encoder);
-            }
             let depth = fixed_depth(&targets.depth.view);
-            let mut pass = again(encoder, targets, "glass", depth, false);
+            let mut pass = again(encoder, targets, "glass", depth);
             pass.set_bind_group(0, scene_group, &[]);
             for batch in &self.plan.glass {
                 for pipeline in [&scene.glass_back, &scene.glass_front] {
@@ -542,55 +512,6 @@ impl StudioRenderer {
             count.add(1, 1);
         }
         count
-    }
-
-    /// Finds the surface of the liquids and smooths it.
-    fn encode_fluid_maps(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        frame: &Frame<'_>,
-        targets: &Targets,
-        count: &mut Count,
-    ) {
-        let (false, Some(fluid), Some(maps), Some([across, down, _])) = (
-            frame.fluid.is_empty(),
-            &self.fluid,
-            &targets.fluid,
-            &self.groups.fluid,
-        ) else {
-            return;
-        };
-        let all = 0..frame.fluid.len() as u32;
-        let clear = wgpu::Color::TRANSPARENT;
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("front of the liquid"),
-                color_attachments: &[Some(color(&maps.front[0].view, None, clear))],
-                depth_stencil_attachment: Some(fresh_depth(
-                    &maps.depth.view,
-                    wgpu::StoreOp::Discard,
-                )),
-                ..Default::default()
-            });
-            pass.set_bind_group(0, &self.view.group, &[]);
-            pass.set_pipeline(&fluid.front);
-            draw_balls(&mut pass, &self.streams.fluid, all.clone(), count);
-        }
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("inside of the liquid"),
-                color_attachments: &[Some(color(&maps.inside.view, None, clear))],
-                ..Default::default()
-            });
-            pass.set_bind_group(0, &self.view.group, &[]);
-            pass.set_pipeline(&fluid.inside);
-            draw_balls(&mut pass, &self.streams.fluid, all, count);
-        }
-        for _ in 0..FLUID_ROUNDS {
-            screen_pass(encoder, &maps.front[1].view, &fluid.across, across);
-            screen_pass(encoder, &maps.front[0].view, &fluid.down, down);
-            count.add(2, 2);
-        }
     }
 
     fn encode_glow(
@@ -722,13 +643,12 @@ fn again<'a>(
     targets: &Targets,
     label: &str,
     depth: wgpu::RenderPassDepthStencilAttachment<'_>,
-    more: bool,
 ) -> wgpu::RenderPass<'a> {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some(label),
         color_attachments: &[
-            Some(targets.light.attach_again(more)),
-            Some(targets.coverage.attach_again(more)),
+            Some(targets.light.attach_again()),
+            Some(targets.coverage.attach_again()),
         ],
         depth_stencil_attachment: Some(depth),
         ..Default::default()

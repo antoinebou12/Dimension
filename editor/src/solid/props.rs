@@ -1438,11 +1438,6 @@ const OWN_SHADINGS: Options = &[
     ("environment", "Reflection", "sky"),
 ];
 const SHADINGS: Options = OWN_SHADINGS.split_at(1).1;
-const WATERS: Options = &[
-    ("fine", "Fine surface", "water"),
-    ("fast", "Fast surface", "fluid"),
-    ("balls", "Particles", "particles"),
-];
 const TONES: Options = &[
     ("aces", "ACES", "film"),
     ("agx", "AgX", "film"),
@@ -1486,21 +1481,6 @@ pub const RENDER: &[Section] = &[
                 "Size of a pixel, 0 for off",
                 Slider(0.0, 16.0, 1.0, "px"),
             ),
-        ],
-    ),
-    (
-        "liquids",
-        "Liquids",
-        "water",
-        &[
-            prop(
-                "render.water",
-                "Drawn as",
-                "water",
-                "",
-                Control::Choice(WATERS),
-            ),
-            prop("render.foam", "Foam", "bounce", "Where it is fast", PART),
         ],
     ),
     (

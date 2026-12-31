@@ -1,4 +1,4 @@
-//! What the 3D space hands to the renderer: shadings, skies, liquids, clouds and decals.
+//! What the 3D space hands to the renderer: shadings, skies, clouds and decals.
 
 use editor::solid::Solid;
 use editor::space::{Drawing, Item, Space};
@@ -58,30 +58,10 @@ fn a_sky_lights_the_scene_at_once_and_gets_sharp_later() {
 
     // Hills are sharp from the start.
     solid.set(None, "sky.preset", &json!("night")).unwrap();
-    assert!(solid.sky().backdrop.unwrap().ground.unwrap().hills > 0);
+    let night = solid.sky().backdrop.unwrap();
+    assert!(night.ground.as_ref().unwrap().hills > 0);
     let view = solid.view();
     assert!(view.stars > 0.0 && view.sky_disk.is_some());
-}
-
-#[test]
-fn a_liquid_is_one_surface_or_balls() {
-    let mut solid = Solid::new();
-    let water = add(&mut solid, "water", [0.0; 3]);
-    (0..5).for_each(|_| solid.step());
-    let out = drawing(&solid);
-    assert!(out.fluid.len() > 100 && out.particles.is_empty() && items(&out, water).is_empty());
-
-    let mut still = Drawing::default();
-    Space::draw_still(&solid, &mut still);
-    let [mesh] = items(&still, water)[..] else {
-        panic!("one mesh for the water");
-    };
-    assert!(still.fluid.is_empty() && mesh.mesh.indices.len() > 300);
-
-    solid.set(None, "render.water", &json!("balls")).unwrap();
-    let balls = drawing(&solid);
-    assert_eq!(balls.particles.len(), out.fluid.len());
-    assert!(balls.fluid.is_empty());
 }
 
 #[test]

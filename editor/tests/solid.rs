@@ -44,7 +44,7 @@ fn everything_in_the_menu_rests_where_it_is_put_and_moves() {
                 "{}",
                 item.id
             );
-            let count = |out: &Drawing| out.items.len() + out.fluid.len() + out.volumes.len();
+            let count = |out: &Drawing| out.items.len() + out.particles.len() + out.volumes.len();
             let things = count(&drawing(&solid));
             steps(&mut solid, 60);
             let after = drawing(&solid);

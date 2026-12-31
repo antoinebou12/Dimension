@@ -462,10 +462,7 @@ impl Solid {
             "light" => sheets.add("light", "Light", "light", props::of_kind(&node.kind)),
             "decal" => sheets.add("decal", "Decal", "decal", props::of_kind(&node.kind)),
             "material" => {
-                if let Kind::Water { .. } = node.kind {
-                    let props = [props::SURFACE[0], props::SURFACE[5]];
-                    sheets.add("surface", "Liquid", "water", &props);
-                } else if !matches!(node.kind, Kind::Decal { .. }) {
+                if !matches!(node.kind, Kind::Decal { .. }) {
                     let mut fields = vec![finish_field(node)];
                     fields.extend(sheets.reader.fields(&[props::SHADING]));
                     fields.extend(sheets.reader.fields(props::SURFACE));

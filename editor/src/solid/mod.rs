@@ -27,7 +27,6 @@ mod sky;
 mod stage;
 mod store;
 mod tools;
-mod water;
 pub mod wear;
 
 pub use document::Document;
@@ -468,10 +467,6 @@ impl Space for Solid {
 
     fn draw(&self, selection: &[u32], out: &mut Drawing) {
         self.draw_all(selection, out);
-    }
-
-    fn draw_still(&self, out: &mut Drawing) {
-        Solid::draw_still(self, out);
     }
 
     fn pick(&self, origin: Vec3, direction: Vec3) -> Option<Hit> {

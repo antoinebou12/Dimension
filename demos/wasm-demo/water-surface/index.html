@@ -47,12 +47,12 @@
     </div>
 
     <h3>What is left out</h3>
-    <p>The method knows only the nearest surface. A second wave behind the first one is missing, and so is the inside of a drop. If the eye comes very close, the filter cannot reach across a whole particle, and the balls show up again. The <a href="../../studio/">Studio</a> draws its liquids in this way on the graphics card. For a still picture with exact light, it turns the particles into a mesh.</p>
+    <p>The method knows only the nearest surface. A second wave behind the first one is missing, and so is the inside of a drop. If the eye comes very close, the filter cannot reach across a whole particle, and the balls show up again. A mesh around the particles has none of these limits, but it takes longer to make.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::rendering::fluid_surface</code> with <code>Front::new</code>, <code>Front::smoothed</code>, <code>Front::normal</code> and <code>Filter</code>. The shaders of the Studio are in <code>render/shaders/studio/fluid.wgsl</code> and <code>fluid_light.wgsl</code></p>
+    <p><code>algorithms::rendering::fluid_surface</code> with <code>Front::new</code>, <code>Front::smoothed</code>, <code>Front::normal</code> and <code>Filter</code></p>
     <ul class="sources">
       <li>W. van der Laan, S. Green and M. Sainz, <a href="https://doi.org/10.1145/1507149.1507164">Screen Space Fluid Rendering with Curvature Flow</a>, 2009</li>
       <li>N. Truong and C. Yuksel, <a href="https://doi.org/10.1145/3203201">A Narrow-Range Filter for Screen-Space Fluid Rendering</a>, 2018</li>

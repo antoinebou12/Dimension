@@ -14,7 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bodies can break when something hits them hard enough, and the pieces collide with everything.
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
-- Liquids are one smooth surface that bends light and gets darker with depth, no longer separate balls.
 - The skies are new: air that scatters light, clouds that the sun lights, a sun, a moon and stars, a studio and a hall. The background gets sharp within some seconds.
 - An object can have another shading than the scene. New shadings: Gooch, hatching, ink, halftone, X-ray and blueprint, and pixel art for the whole picture.
 - Clouds and fog as objects, more primitives and noises, letters as solids, and decals that lie on several objects.

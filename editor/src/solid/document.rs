@@ -1159,10 +1159,6 @@ pub struct Render {
     pub fxaa: bool,
     /// Pixels of the screen per pixel of the picture, or 0.
     pub pixel_art: f32,
-    /// How liquids are drawn: `fine`, `fast` or `balls`.
-    pub water: String,
-    /// Foam on fast liquids.
-    pub foam: f32,
 }
 
 impl Default for Render {
@@ -1181,8 +1177,6 @@ impl Default for Render {
             multisample: true,
             fxaa: false,
             pixel_art: 0.0,
-            water: "fine".into(),
-            foam: 0.6,
         }
     }
 }
@@ -1305,7 +1299,6 @@ impl Document {
             samples: if r.multisample { 4 } else { 1 },
             fxaa: r.fxaa,
             pixel_art: r.pixel_art,
-            fluid_detail: if r.water == "fast" { 1 } else { 2 },
             ..ViewSettings::default()
         }
     }

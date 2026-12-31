@@ -18,7 +18,7 @@ use collision::ray_triangle;
 use exchange::stage::Texture;
 use geometry::TriMesh;
 use geometry::decal::{DecalMesh, Projector, project_decal};
-use render::studio::{Light, LightKind, MeshData, Volume, VolumeKind};
+use render::studio::{Light, LightKind, MeshData, Particle, Volume, VolumeKind};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -295,7 +295,14 @@ impl Solid {
         let material = &node.material;
         let state = &self.world.state;
         if let Some(fluid) = actor.fluid {
-            self.draw_liquid(material, fluid, out);
+            let fluid = &state.fluids[fluid];
+            let [r, g, b] = material.color.linear();
+            out.particles
+                .extend(state.particles[fluid.range()].iter().map(|p| Particle {
+                    center: p.x,
+                    radius: 0.55 * fluid.spacing,
+                    color: [r, g, b, material.opacity],
+                }));
             return;
         }
         let maps = store.images(material);

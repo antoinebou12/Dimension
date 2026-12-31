@@ -11,7 +11,7 @@ use super::environment::{Baker, Environment, Scenery};
 use super::gpu::{Gpu, Stream, Texture, Uniform, HDR, PICTURE};
 use super::meshes::Mesh;
 use super::pipelines::{
-    screen_pipeline, BallPipelines, FluidPipelines, Layouts, ScenePipelines, ShapePipelines, OPEN,
+    screen_pipeline, BallPipelines, Layouts, ScenePipelines, ShapePipelines, OPEN,
 };
 use super::readback::Reading;
 use super::shaders::Modules;
@@ -36,7 +36,6 @@ pub struct StudioRenderer {
     /// For one and for four samples per pixel.
     pub(super) scene: [Option<ScenePipelines>; 2],
     pub(super) balls: [Option<BallPipelines>; 2],
-    pub(super) fluid: Option<FluidPipelines>,
     pub(super) volumes: Option<Volumes>,
     pub(super) finish: FinishPipelines,
     baker: Baker,
@@ -73,7 +72,6 @@ pub(super) struct Streams {
     pub instances: Stream,
     pub casters: Stream,
     pub balls: Stream,
-    pub fluid: Stream,
     pub lines: Stream,
     pub lines_on_top: Stream,
     pub triangles_on_top: Stream,
@@ -111,8 +109,6 @@ pub(super) struct Groups {
     pub compose: Option<wgpu::BindGroup>,
     pub smooth: Option<wgpu::BindGroup>,
     pub show: Option<wgpu::BindGroup>,
-    /// The filter there and back, and the maps for the light.
-    pub fluid: Option<[wgpu::BindGroup; 3]>,
 }
 
 impl StudioRenderer {
@@ -203,7 +199,6 @@ impl StudioRenderer {
             shape: ShapePipelines::new(&gpu, &modules, &layouts),
             scene: [None, None],
             balls: [None, None],
-            fluid: None,
             volumes: None,
             finish: FinishPipelines {
                 occlusion: occlusion("fs_occlusion"),
@@ -244,7 +239,6 @@ impl StudioRenderer {
                 instances: vertices("instances"),
                 casters: vertices("casters"),
                 balls: vertices("balls"),
-                fluid: vertices("fluid"),
                 lines: vertices("lines"),
                 lines_on_top: vertices("lines on top"),
                 triangles_on_top: vertices("triangles on top"),
@@ -385,10 +379,6 @@ impl StudioRenderer {
     pub(super) fn prepare_scene(&mut self, samples: u32, frame: &Frame<'_>) {
         let with_balls = !frame.particles.is_empty();
         let (gpu, modules, layouts) = (&self.gpu, &self.modules, &self.layouts);
-        if !frame.fluid.is_empty() && self.fluid.as_ref().is_none_or(|f| f.samples != samples) {
-            self.fluid = Some(FluidPipelines::new(gpu, modules, layouts, samples));
-            self.groups.fluid = None;
-        }
         if !frame.volumes.is_empty() {
             let volumes = self
                 .volumes
@@ -446,29 +436,6 @@ impl StudioRenderer {
                     (13, ridges.read()),
                 ],
             ));
-        }
-        if let (None, Some(maps), Some(fluid)) = (&self.groups.fluid, &targets.fluid, &self.fluid) {
-            let filter = |pipeline: &wgpu::RenderPipeline, from: usize| {
-                self.gpu.bind(
-                    "filter",
-                    &pipeline.get_bind_group_layout(0),
-                    &[(0, self.view.data.read()), (1, maps.front[from].read())],
-                )
-            };
-            self.groups.fluid = Some([
-                filter(&fluid.across, 0),
-                filter(&fluid.down, 1),
-                self.gpu.bind(
-                    "liquid",
-                    &self.layouts.maps,
-                    &[
-                        (0, maps.front[0].read()),
-                        (1, maps.inside.read()),
-                        (2, white.read()),
-                        (3, sampler(&self.baker.sampler)),
-                    ],
-                ),
-            ]);
         }
         if self.groups.overlay.is_none() {
             let mask = targets.mask.as_ref().map_or(white, |mask| &mask.mean);
@@ -551,6 +518,7 @@ impl StudioRenderer {
             "compose",
             &finish.compose,
             &[
+                (0, self.view.data.read()),
                 (1, self.finish_data.read()),
                 (2, light.read()),
                 (3, smooth()),

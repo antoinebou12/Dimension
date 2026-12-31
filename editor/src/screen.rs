@@ -114,7 +114,6 @@ impl Screen {
             instances: &instances,
             lights: &drawing.lights,
             particles: &drawing.particles,
-            fluid: &drawing.fluid,
             volumes: &drawing.volumes,
             lines: &drawing.lines,
             lines_on_top: &drawing.lines_on_top,
