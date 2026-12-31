@@ -298,6 +298,9 @@ fn every_3d_scene_stays_sane() {
         "shatter" => driven(&[]),
         "wear-track" => driven(&["Painted block", "Rod", "Wheel"]),
         "railway" => driven(&[]),
+        // Each step gives a vehicle the speed that its wheels would give it.
+        "slam-city" => driven(&["Car"]),
+        "slam-rooms" => driven(&["Robot"]),
         _ => Lively::default(),
     });
 }
