@@ -33,7 +33,8 @@ export function buildInspector() {
     // Whoever selects something wants to see it. The last tab about an object comes back.
     if (changed("selection") && s.selection.length && ABOUT.has(current)) current = s.tabs.some((t) => t.id === lastOwn) ? lastOwn : "object";
     if (changed("tabs", "selection")) renderTabs(s);
-    if (!s.playing || changed("tabs", "selection", "space")) renderPanel();
+    // The simulation itself does not change the revision, but every setting does, wherever it is changed.
+    if (!s.playing || changed("revision", "tabs", "selection", "space")) renderPanel();
   });
   // While the simulation runs, values change at every step. Eight times a second is enough to read them.
   onFrame(() => { if (state().playing && !ABOUT.has(current) && performance.now() - last > 120) renderPanel(true); });

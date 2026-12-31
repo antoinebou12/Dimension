@@ -1,6 +1,7 @@
 //! The picture as a tool: camera, picking, handles, cuts and pulls. It changes nothing by itself. It
 //! turns the pointer into commands, so undo, tests and the MCP server see the same thing as a mouse.
 
+mod brush;
 pub(crate) mod camera;
 mod handles;
 mod lamps;
@@ -9,8 +10,9 @@ mod pen;
 mod stroke;
 mod trail;
 
-use crate::command::{Command, SelectMode, Tool};
+use crate::command::{Brush, Command, SelectMode, Tool};
 use crate::space::{Drawing, Grab, Hit, Space, TreeNode};
+use brush::Shaping;
 use camera::Camera;
 use handles::{Change, Drag, Handles, Part};
 use math::{Quat, Vec3, Y, add, angles, inverse, meet, scale, sub, turn, up_to};
@@ -37,6 +39,11 @@ pub struct ToolOptions {
     pub grab_stiffness: f32,
     pub decal_picture: String,
     pub decal_size: f32,
+    pub brush: Brush,
+    /// In meters.
+    pub brush_radius: f32,
+    /// From 0 to 1.
+    pub brush_strength: f32,
 }
 
 impl Default for ToolOptions {
@@ -50,6 +57,9 @@ impl Default for ToolOptions {
             grab_stiffness: 0.5,
             decal_picture: "warning".into(),
             decal_size: 0.5,
+            brush: Brush::Raise,
+            brush_radius: 1.5,
+            brush_strength: 0.5,
         }
     }
 }
@@ -153,6 +163,7 @@ enum Gesture {
     /// A path that is drawn by hand.
     Trail(Vec<Vec3>),
     Knot(Knot),
+    Shape(Shaping),
 }
 
 #[derive(Clone, Debug)]
@@ -165,6 +176,8 @@ pub struct Viewport {
     hover: Option<Part>,
     /// The point of the selected path under the pointer.
     knot: Option<usize>,
+    /// The ground under the brush.
+    brush: Option<Vec3>,
     /// A drag beside an object turns the head, not the scene.
     pub flying: bool,
     /// Where the view was before that of the camera.
@@ -186,6 +199,7 @@ impl Viewport {
             last: [0.0; 2],
             hover: None,
             knot: None,
+            brush: None,
             flying: false,
             free: None,
             follows: None,
@@ -366,6 +380,9 @@ impl Viewport {
             }
             _ => {}
         }
+        if let Some(at) = self.brush.filter(|_| context.tool == Tool::Sculpt) {
+            brush::ring(space, &lens, at, context.options.brush_radius, out);
+        }
     }
 
     fn handles<S: Space>(&self, space: &S, context: &Context) -> Option<Handles> {
@@ -477,6 +494,11 @@ impl Viewport {
         }
         response.changed = true;
         let options = context.options;
+        let ground = (context.tool == Tool::Sculpt)
+            .then(|| brush::ground(space, lens, [input.x, input.y]))
+            .flatten();
+        let ground = ground.map(|(_, at)| at);
+        let brush_moved = std::mem::replace(&mut self.brush, ground) != ground;
         let steps = [options.snap_move, options.snap_angle.to_radians(), 0.1];
         let snaps = options.snap != (input.keys & 2 != 0);
         let steps = snaps.then_some(steps);
@@ -492,6 +514,10 @@ impl Viewport {
                 {
                     trail.push(point);
                 }
+            }
+            Gesture::Shape(shaping) => {
+                let command = ground.and_then(|to| shaping.go(options, input.keys, to));
+                response.commands.extend(command);
             }
             Gesture::Knot(knot) => {
                 let changed = knot.change(space, lens, [input.x, input.y], steps);
@@ -523,11 +549,13 @@ impl Viewport {
                 let handles = self.handles(space, context);
                 let hover = handles.and_then(|h| h.hit(lens, input.x, input.y));
                 let knot = trail::knot(space, context, lens, [input.x, input.y]).map(|k| k.1);
-                response.changed = hover != self.hover || knot != self.knot;
+                response.changed = hover != self.hover || knot != self.knot || brush_moved;
                 (self.hover, self.knot) = (hover, knot);
                 if knot.is_some() {
                     response.cursor = "move";
-                } else if hover.is_none() && !matches!(context.tool, Tool::Cut | Tool::Path) {
+                } else if hover.is_none()
+                    && !matches!(context.tool, Tool::Cut | Tool::Path | Tool::Sculpt)
+                {
                     let ray = lens.ray(input.x, input.y);
                     let over = lamps::hit(&self.lights, lens, input.x, input.y)
                         .or_else(|| trail::curve(space, lens, [input.x, input.y]))
@@ -585,6 +613,11 @@ impl Viewport {
             && let Some(point) = self.camera_point(space, lens, self.start[0], self.start[1])
         {
             return Gesture::Trail(vec![point]);
+        }
+        if context.tool == Tool::Sculpt
+            && let Some(ground) = brush::ground(space, lens, self.start)
+        {
+            return Gesture::Shape(Shaping::new(ground));
         }
         let moving = |id: u32| space.bodies().iter().any(|body| body.id == id);
         if let Some(hit) = hit.filter(|h| context.running && context.is_free(h.id) && moving(h.id))
@@ -653,6 +686,15 @@ impl Viewport {
                         Err(message) => response.message = Some(message),
                     }
                     response.done = true;
+                } else if context.tool == Tool::Sculpt {
+                    match brush::ground(space, lens, [input.x, input.y]) {
+                        Some(ground) => {
+                            let dab = Shaping::new(ground).dab(context.options, input.keys);
+                            response.commands = vec![dab];
+                        }
+                        None => response.message = Some("Click on a terrain to shape it".into()),
+                    }
+                    response.done = true;
                 } else if knot.is_none() {
                     self.click(space, context, hit, lamp, input, &mut response);
                 }
@@ -661,7 +703,9 @@ impl Viewport {
                 response.commands = trail::finish(&trail, lens).into_iter().collect();
                 response.done = true;
             }
-            Gesture::Handle { .. } | Gesture::Knot(_) => response.done = true,
+            Gesture::Handle { .. } | Gesture::Knot(_) | Gesture::Shape(_) => {
+                response.done = true;
+            }
             Gesture::Pull { .. } => response.grab = Some(None),
             Gesture::Cut(stroke) => {
                 let flat = self.camera.is_flat();
@@ -773,9 +817,11 @@ impl Viewport {
                 response.commands = vec![knot.undo()];
                 response.done = true;
             }
+            Gesture::Shape(_) => response.done = true,
             _ => {}
         }
         self.hover = None;
+        self.brush = None;
         response
     }
 
@@ -785,7 +831,7 @@ impl Viewport {
             Gesture::Handle { .. } | Gesture::Knot(_) => "move",
             Gesture::Cut(_) | Gesture::Frame(_) | Gesture::Trail(_) => "crosshair",
             _ if self.hover.is_some() || self.knot.is_some() => "move",
-            _ if matches!(context.tool, Tool::Cut | Tool::Path) => "crosshair",
+            _ if matches!(context.tool, Tool::Cut | Tool::Path | Tool::Sculpt) => "crosshair",
             _ => "default",
         }
     }

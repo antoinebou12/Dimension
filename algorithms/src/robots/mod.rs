@@ -1,11 +1,17 @@
-//! Robots: how to describe them, how to simulate them, and how they find a way.
+//! Robots: how to describe them, how they move, how to simulate them, and how they find a way.
 
+pub mod chain;
 pub mod dynamics;
+pub mod manipulability;
+pub mod parallel;
 pub mod planning;
 pub mod pose;
+pub mod redundancy;
 pub mod sim_to_real;
 pub mod simulator;
+pub mod slam;
 pub mod urdf;
+pub mod workspace;
 pub mod xml;
 
 /// Robots to start with, as URDF files.

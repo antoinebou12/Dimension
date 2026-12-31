@@ -14,14 +14,13 @@ impl Solid {
                 .scene()
                 .node(actor.id)
                 .map_or(String::new(), |n| n.name.clone());
-            let bodies = actor.parts.iter().map(|part| part.body);
-            for i in bodies.filter(|i| state.rigid_bodies[*i].inv_mass > 0.0) {
+            let mut bodies: Vec<usize> = actor.parts.iter().map(|part| part.body).collect();
+            bodies.dedup();
+            let is_one = bodies.len() == 1;
+            let moves = |i: &usize| state.rigid_bodies[*i].inv_mass > 0.0;
+            for i in bodies.into_iter().filter(moves) {
                 let body = &state.rigid_bodies[i];
-                let own = if actor.parts.len() == 1 {
-                    self.place(actor.id)
-                } else {
-                    None
-                };
+                let own = if is_one { self.place(actor.id) } else { None };
                 let place = own.unwrap_or_else(|| Place::of_body(body));
                 out.push(Moving {
                     id: actor.id,

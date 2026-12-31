@@ -13,10 +13,11 @@ use std::path::PathBuf;
 type Point = [f64; 3];
 
 /// With the step that makes a good picture.
-const SCENARIOS: [(&str, u32); 6] = [
+const SCENARIOS: [(&str, u32); 7] = [
     ("arm-pick-path", 60),
     ("cans-and-balls", 36),
     ("domino-curve", 62),
+    ("lava-valley", 240),
     ("sheet-over-ball", 300),
     ("stairs-fall", 54),
     ("three-materials", 54),
@@ -243,6 +244,26 @@ fn the_sheet_hangs_over_the_ball() {
         "the sheet does not hover: {above} m"
     );
     assert!(low > 0.0 && low < 1.0, "the corners hang down: {low} m");
+}
+
+#[test]
+fn lava_and_water_meet_in_the_valley() {
+    let mut run = Run::open("lava-valley");
+    let bounds = |run: &mut Run, name: &str| {
+        let node = run.node(name);
+        ["low", "high"].map(|end| point(&node["box"][end]).unwrap())
+    };
+    let land = bounds(&mut run, "Land");
+    run.steps(300);
+    let (lava, water) = (bounds(&mut run, "Lava"), bounds(&mut run, "Water"));
+    assert!(lava[1][0] > 0.0, "the lava reaches the lake: {lava:?}");
+    assert!(water[0][0] < 0.5, "the water reaches the lake: {water:?}");
+    for (low, high) in [(lava[0], lava[1]), (water[0], water[1])] {
+        assert!(
+            low[0] > land[0][0] && high[0] < land[1][0] && low[1] > 0.0,
+            "both stay on the land: {low:?} {high:?}"
+        );
+    }
 }
 
 #[test]

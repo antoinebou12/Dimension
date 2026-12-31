@@ -7,7 +7,7 @@ use super::gpu::Stream;
 use super::lens::Lens;
 use super::math::{length, sub};
 use super::meshes::Mesh;
-use super::passes::{color, fixed_depth, fresh_depth, screen_pass};
+use super::passes::{color, fixed_depth, fresh_depth, same_depth, screen_pass};
 use super::renderer::{shadow_atlas, Cast, Groups, StudioRenderer};
 use super::shadows::ShadowPlan;
 use super::targets::{Extras, Targets};
@@ -64,12 +64,13 @@ impl StudioRenderer {
         let extras = Extras {
             sharp: settings.fxaa,
             geometry: self.plan.borders
-                || (settings.occlusion > 0.0 && !data)
+                || ((settings.occlusion > 0.0 || self.plan.deep) && !data)
                 || !frame.volumes.is_empty(),
             occlusion: settings.occlusion > 0.0 && !data,
             glow: settings.bloom > 0.0 && !data,
             mask: !self.plan.selected.is_empty(),
             behind: self.plan.bends && !data,
+            thickness: self.plan.deep && !data,
         };
         self.provide_targets(samples, extras);
         self.prepare_scene(samples, frame);
@@ -341,6 +342,19 @@ impl StudioRenderer {
             draw_balls(&mut pass, balls_of, 0..clear_from, &mut count);
         }
 
+        if let (true, Some(thickness)) = (extras.thickness, &targets.thickness) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("thickness"),
+                color_attachments: &[Some(color(&thickness.view, None, wgpu::Color::TRANSPARENT))],
+                ..Default::default()
+            });
+            pass.set_bind_group(0, &self.view.group, &[]);
+            pass.set_pipeline(&self.shape.thickness);
+            for batch in self.plan.glass.iter().filter(|batch| batch.deep) {
+                shapes.draw(&mut pass, std::slice::from_ref(batch), None, &mut count);
+            }
+        }
+
         if let (true, Some([first, second]), Some([find, across, down])) =
             (extras.occlusion, &targets.occlusion, &self.groups.occlusion)
         {
@@ -406,11 +420,21 @@ impl StudioRenderer {
                     behind.raw.size(),
                 );
             }
-            let depth = fixed_depth(&targets.depth.view);
-            let mut pass = again(encoder, targets, "glass", depth);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("glass"),
+                color_attachments: &[
+                    Some(targets.light.attach_again()),
+                    Some(targets.coverage.attach_again()),
+                ],
+                depth_stencil_attachment: Some(same_depth(&targets.depth.view)),
+                ..Default::default()
+            });
             pass.set_bind_group(0, scene_group, &[]);
             for batch in &self.plan.glass {
-                for pipeline in [&scene.glass_back, &scene.glass_front] {
+                let sides = [&scene.glass_back, &scene.glass_front];
+                let nearest = [&scene.deep_glass];
+                let pipelines: &[_] = if batch.deep { &nearest } else { &sides };
+                for pipeline in pipelines {
                     pass.set_pipeline(pipeline);
                     shapes.draw(
                         &mut pass,
@@ -629,30 +653,16 @@ fn draw_balls(
     range: std::ops::Range<u32>,
     count: &mut Count,
 ) {
+    // An empty range can start at the end of the buffer, where there is nothing to take.
+    if range.is_empty() {
+        return;
+    }
     let offset = u64::from(range.start) * size_of::<Particle>() as u64;
-    if let (false, Some(buffer)) = (range.is_empty(), balls.from(offset)) {
+    if let Some(buffer) = balls.from(offset) {
         pass.set_vertex_buffer(0, buffer);
         pass.draw(0..6, 0..range.end - range.start);
         count.add(1, 2 * (range.end - range.start));
     }
-}
-
-/// A pass that draws over the light so far. `more` keeps the samples for another one.
-fn again<'a>(
-    encoder: &'a mut wgpu::CommandEncoder,
-    targets: &Targets,
-    label: &str,
-    depth: wgpu::RenderPassDepthStencilAttachment<'_>,
-) -> wgpu::RenderPass<'a> {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &[
-            Some(targets.light.attach_again()),
-            Some(targets.coverage.attach_again()),
-        ],
-        depth_stencil_attachment: Some(depth),
-        ..Default::default()
-    })
 }
 
 /// The volumes that are drawn, the last ones in front of the others.

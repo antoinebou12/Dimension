@@ -49,10 +49,11 @@ struct Scene {
 @group(0) @binding(9) var occlusion: texture_2d<f32>;
 @group(0) @binding(10) var geometry: texture_2d<f32>;
 @group(0) @binding(11) var behind: texture_2d<f32>;
+@group(0) @binding(12) var thickness: texture_2d<f32>;
 // The air and the clouds, sharper than `sky`, and two rows per row of hills: light without the sun and
 // height of the top, light of the sun and slope of the top. The last row is the light of the haze.
-@group(0) @binding(12) var backdrop: texture_2d<f32>;
-@group(0) @binding(13) var ridges: texture_2d<f32>;
+@group(0) @binding(13) var backdrop: texture_2d<f32>;
+@group(0) @binding(14) var ridges: texture_2d<f32>;
 
 const SHADING_PBR: u32 = 0u;
 const SHADING_MATTE: u32 = 1u;

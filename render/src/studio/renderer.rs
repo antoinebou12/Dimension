@@ -413,6 +413,7 @@ impl StudioRenderer {
             let open = targets.occlusion.as_ref().map_or(white, |maps| &maps[0]);
             let geometry = targets.geometry.as_ref().map_or(white, |g| &g.map);
             let behind = targets.behind.as_ref().unwrap_or(white);
+            let thickness = targets.thickness.as_ref().unwrap_or(white);
             let sky = &self.environment.sky;
             let scenery = self.environment.scenery.as_ref();
             let ridges = scenery.and_then(|s| s.ridges.as_ref()).unwrap_or(white);
@@ -432,8 +433,9 @@ impl StudioRenderer {
                     (9, open.read()),
                     (10, geometry.read()),
                     (11, behind.read()),
-                    (12, scenery.map_or(sky, |s| &s.air).read()),
-                    (13, ridges.read()),
+                    (12, thickness.read()),
+                    (13, scenery.map_or(sky, |s| &s.air).read()),
+                    (14, ridges.read()),
                 ],
             ));
         }

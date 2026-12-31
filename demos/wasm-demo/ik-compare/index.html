@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematics: Compare two methods</title>
+  <meta name="description" content="Two robot arms follow the same target with two methods of inverse kinematics. Compare their error, iterations, time, and how smoothly the joints move.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Kinematics: Compare two methods</h1>
+  <p class="subtitle">Same start, same target: which arm does it better? <a href="../../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A duel</div>
+    <h2><span class="badge">1</span> Two arms, one target</h2>
+    <p>Both arms start in the same pose and get the same target 60 times per second. Each one finds its angles with its own method. Pick two methods, and drag the target in one of the pictures. The pale arm behind each arm is the other one, so you see at once where their poses differ.</p>
+    <div class="demo" data-demo="ik-compare"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">From far away</div>
+    <h2><span class="badge">2</span> All six, 200 targets</h2>
+    <p>A target that moves slowly is easy, because the last pose is almost right. Here the arm jumps back to the same pose before each target, and has to find the whole way at once.</p>
+    <div class="demo" data-demo="ik-compare-all"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How to read the numbers</div>
+    <h2><span class="badge">3</span> Close is not enough</h2>
+    <h3>Distance and iterations</h3>
+    <p>Every method stops as soon as the hand is closer than 1 mm to the target, or when it has used up its iterations. So below 1 mm, a smaller distance says little. The iterations tell more, but those of different methods are not the same amount of work. One pass of FABRIK moves each point twice. One iteration of the Hessian method builds a whole matrix and solves equations with it.</p>
+
+    <h3>Time</h3>
+    <p>That is why the time counts in the end. The clock of a browser is too coarse for one solve, so the page repeats the same solve many times and divides. The numbers depend on your computer, and other programs disturb them, but both arms suffer equally.</p>
+
+    <h3>Jolts</h3>
+    <p>An arm with five hinges can reach the same point with many poses. Nothing tells a method to stay close to the last one. The <dfn>jolt</dfn> is how much the turn of a joint changes from one step to the next:</p>
+    <div class="formulas explained">
+      <div class="formula">| (<var>q</var><sub>now</sub> − <var>q</var><sub>before</sub>) − (<var>q</var><sub>before</sub> − <var>q</var><sub>before that</sub>) |</div>
+      <div>for the joint where this is largest. It is 0 if every joint keeps its speed.</div>
+    </div>
+    <p>A motor feels this as a push. An animated figure trembles. If you see spikes in the chart of the fastest joint, the arm has just changed to another pose.</p>
+
+    <h3>What each method is good at</h3>
+    <dl class="methods">
+      <div><dt>FABRIK</dt><dd>Moves points instead of angles, so each pass is cheap. But its points know nothing about hinges and limits. On an arm whose hinges point in different directions, the angles only follow the points as well as they can, and with limits the arm can get stuck.</dd></div>
+      <div><dt>FABRIK + SQP</dt><dd>Starts like FABRIK. If the hinges or their limits do not allow that pose, a solver for least squares does the rest.</dd></div>
+      <div><dt>CCD</dt><dd>Always turns the hinge that is next, first at the hand. The hand curls up, and the joints near the base hardly help.</dd></div>
+      <div><dt>Jacobian</dt><dd>Shares the motion between all hinges and prefers small turns. That makes it calm.</dd></div>
+      <div><dt>Halley</dt><dd>Bends its step with the second derivative, and so needs fewer iterations.</dd></div>
+      <div><dt>Hessian</dt><dd>Newton’s method for the squared distance. It needs few iterations. But turns that hardly move the hand cost it nothing, so its step along them can be long, and the arm sometimes jumps to another pose while the hand stays on the target.</dd></div>
+    </dl>
+    <p>Step through each method alone on the page about <a href="../ik/">inverse kinematics</a>. Why damping keeps the Jacobian calm is the topic of <a href="../manipulability/">fast and stuck directions</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>kinematics::Follower</code>, <code>kinematics::Follow</code> and <code>kinematics::IkMethod::solve_to</code></p>
+    <ul class="sources">
+      <li>A. Aristidou and J. Lasenby, <a href="https://doi.org/10.1016/j.gmod.2011.05.003">FABRIK: a fast, iterative solver for the inverse kinematics problem</a>, 2011</li>
+      <li>A. Aristidou, J. Lasenby, Y. Chrysanthou and A. Shamir, <a href="https://doi.org/10.1111/cgf.13310">Inverse Kinematics Techniques in Computer Graphics: A Survey</a>, 2018, for a comparison of these families of methods</li>
+      <li>S. Buss, <a href="https://mathweb.ucsd.edu/~sbuss/ResearchWeb/ikmethods/iksurvey.pdf">Introduction to Inverse Kinematics with Jacobian Transpose, Pseudoinverse and Damped Least Squares Methods</a>, 2004</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

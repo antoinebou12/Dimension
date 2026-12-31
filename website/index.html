@@ -142,6 +142,7 @@
       <li><a href="demos/gjk/" class="box"><img src="pictures/gjk.webp" alt="" width="320" height="180" loading="lazy"><strong>GJK and EPA</strong><span>Distance and depth</span></a></li>
       <li><a href="demos/contacts/" class="box"><img src="pictures/contacts.webp" alt="" width="320" height="180" loading="lazy"><strong>Simple shapes</strong><span>Balls, capsules and boxes</span></a></li>
       <li><a href="demos/sdf/" class="box"><img src="pictures/sdf.webp" alt="" width="320" height="180" loading="lazy"><strong>Distance fields</strong><span>SDF and sphere tracing</span></a></li>
+      <li><a href="demos/terrain/" class="box"><img src="pictures/terrain.webp" alt="" width="320" height="180" loading="lazy"><strong>Terrain</strong><span>Bodies that roll over hills</span></a></li>
       <li><a href="render/#aabb2d" class="box"><img src="pictures/aabb2d.webp" alt="" width="320" height="180" loading="lazy"><strong>Boxes around circles</strong><span>AABB in 2D, in motion</span></a></li>
       <li><a href="demos/ccd/" class="box"><img src="pictures/ccd.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast collisions</strong><span>Why fast balls miss the wall</span></a></li>
     </ul>
@@ -230,6 +231,7 @@
       <li><a href="demos/flip/" class="box"><img src="pictures/flip.webp" alt="" width="320" height="180" loading="lazy"><strong>FLIP water</strong><span>Splashes from particles and a grid</span></a></li>
       <li><a href="demos/mpm/" class="box"><img src="pictures/mpm.webp" alt="" width="320" height="180" loading="lazy"><strong>Material points</strong><span>Jelly, snow and sand together</span></a></li>
       <li><a href="demos/viscosity/" class="box"><img src="pictures/viscosity.webp" alt="" width="320" height="180" loading="lazy"><strong>Viscosity</strong><span>Honey, ketchup and toothpaste</span></a></li>
+      <li><a href="demos/thick-fluids/" class="box"><img src="pictures/thick-fluids.webp" alt="" width="320" height="180" loading="lazy"><strong>Thick fluids</strong><span>Lava, honey and paste as drops</span></a></li>
       <li><a href="demos/drops/" class="box"><img src="pictures/drops.webp" alt="" width="320" height="180" loading="lazy"><strong>Small drops</strong><span>Water that climbs in thin tubes</span></a></li>
     </ul>
   </section>
@@ -271,7 +273,7 @@
 
   <section class="section topic" id="kinematics" aria-labelledby="kinematics-title">
     <h2 id="kinematics-title"><span data-icon="kinematics"></span>Kinematics</h2>
-    <p>Which joint angles put the hand on the target?</p>
+    <p>Where is the hand, and which joint angles put it on a target?</p>
     <ul class="boxes" role="list">
       <li><a href="demos/ik/#fabrik" class="box"><img src="pictures/ik-fabrik.webp" alt="" width="320" height="180" loading="lazy"><strong>FABRIK</strong><span>Drags points in and out</span></a></li>
       <li><a href="demos/ik/#fabrik-sqp" class="box"><img src="pictures/ik-fabrik-sqp.webp" alt="" width="320" height="180" loading="lazy"><strong>FABRIK + SQP</strong><span>Then exact joint limits</span></a></li>
@@ -279,7 +281,13 @@
       <li><a href="demos/ik/#jacobian" class="box"><img src="pictures/ik-jacobian.webp" alt="" width="320" height="180" loading="lazy"><strong>Jacobian</strong><span>All joints together</span></a></li>
       <li><a href="demos/ik/#halley" class="box"><img src="pictures/ik-halley.webp" alt="" width="320" height="180" loading="lazy"><strong>Halley</strong><span>Uses how the Jacobian changes</span></a></li>
       <li><a href="demos/ik/#hessian" class="box"><img src="pictures/ik-hessian.webp" alt="" width="320" height="180" loading="lazy"><strong>Hessian</strong><span>Newton with exact curvature</span></a></li>
+      <li><a href="demos/ik-compare/" class="box"><img src="pictures/ik-compare.webp" alt="" width="320" height="180" loading="lazy"><strong>Compare two methods</strong><span>Two arms, one target</span></a></li>
       <li><a href="kinematics/" class="box"><img src="pictures/kinematics.webp" alt="" width="320" height="180" loading="lazy"><strong>Robot arms</strong><span>Two arms in 3D</span></a></li>
+      <li><a href="demos/forward-kinematics/" class="box"><img src="pictures/forward-kinematics.webp" alt="" width="320" height="180" loading="lazy"><strong>Forward kinematics</strong><span>From the angles to the hand</span></a></li>
+      <li><a href="demos/workspace/" class="box"><img src="pictures/workspace.webp" alt="" width="320" height="180" loading="lazy"><strong>Workspace</strong><span>What an arm can reach</span></a></li>
+      <li><a href="demos/manipulability/" class="box"><img src="pictures/manipulability.webp" alt="" width="320" height="180" loading="lazy"><strong>Fast and stuck directions</strong><span>Ellipsoids and singular poses</span></a></li>
+      <li><a href="demos/redundancy/" class="box"><img src="pictures/redundancy.webp" alt="" width="320" height="180" loading="lazy"><strong>Seven joints</strong><span>The elbow moves, the hand stays</span></a></li>
+      <li><a href="demos/parallel-robot/" class="box"><img src="pictures/parallel-robot.webp" alt="" width="320" height="180" loading="lazy"><strong>Plate on six legs</strong><span>A Stewart platform</span></a></li>
     </ul>
   </section>
 
@@ -290,6 +298,7 @@
       <li><a href="demos/urdf/" class="box"><img src="pictures/urdf.webp" alt="" width="320" height="180" loading="lazy"><strong>URDF</strong><span>Describe a robot as text</span></a></li>
       <li><a href="demos/robot-sim/" class="box"><img src="pictures/robot-sim.webp" alt="" width="320" height="180" loading="lazy"><strong>Robot simulator</strong><span>From motor torque to motion</span></a></li>
       <li><a href="demos/config-space/" class="box"><img src="pictures/config-space.webp" alt="" width="320" height="180" loading="lazy"><strong>Space of angles</strong><span>Find a way around obstacles</span></a></li>
+      <li><a href="demos/slam/" class="box"><img src="pictures/slam.webp" alt="" width="320" height="180" loading="lazy"><strong>SLAM</strong><span>Draw a map while getting lost</span></a></li>
       <li><a href="demos/trajectory/" class="box"><img src="pictures/trajectory.webp" alt="" width="320" height="180" loading="lazy"><strong>Best motion</strong><span>Swing up with a weak motor</span></a></li>
       <li><a href="demos/learning-to-walk/" class="box"><img src="pictures/learning-to-walk.webp" alt="" width="320" height="180" loading="lazy"><strong>Learning to walk</strong><span>Springs find their gait by slopes</span></a></li>
     </ul>

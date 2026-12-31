@@ -120,11 +120,11 @@ export function draw() {
   }
 }
 
-/** Copies what the camera of the scene sees to a small canvas: the middle of the picture, 16 to 9. The
+/** Copies what a camera, or else the one of the scene, sees to a small canvas: the middle of the picture, 16 to 9. The
  * picture of the viewport has to follow in the same task. False if there is no camera, null if nothing draws now. */
-export function copyCamera(target) {
+export function copyCamera(target, id) {
   if (!ready || busy || broken) return null;
-  if (!studio.drawCamera()) return false;
+  if (!studio.drawCamera(id)) return false;
   const w = Math.min(canvas.width, (canvas.height * 16) / 9), ht = (w * 9) / 16;
   target.getContext("2d").drawImage(canvas, (canvas.width - w) / 2, (canvas.height - ht) / 2, w, ht, 0, 0, target.width, target.height);
   stale = Math.max(stale, 1);

@@ -26,7 +26,8 @@ pub struct MeshVertex {
     pub tangent: [f32; 4],
     /// Texture coordinates.
     pub uv: [f32; 2],
-    /// Linear color that multiplies the one of the material.
+    /// Linear color that multiplies the one of the material. The alpha scales the opacity of clear
+    /// materials, and the glow of the others.
     pub color: [f32; 4],
 }
 pod!(MeshVertex: position, normal, tangent, uv, color);
@@ -68,6 +69,9 @@ pub struct Material {
     /// How strongly light bends inside: 1 for not at all, 1.33 for water, 1.5 for glass. Only counts
     /// where the opacity is below 1.
     pub refraction: f32,
+    /// Way in meters after which light inside has taken on the color, as in water, honey or colored
+    /// glass. With 0, the way does not matter. Needs a closed mesh and an opacity below 1.
+    pub clear: f32,
     /// Repeats of the textures along u and v.
     pub uv_scale: [f32; 2],
     /// sRGB color map.
@@ -97,6 +101,7 @@ impl Default for Material {
             clearcoat_roughness: 0.1,
             normal_strength: 1.0,
             refraction: 1.0,
+            clear: 0.0,
             uv_scale: [1.0; 2],
             base_map: None,
             normal_map: None,

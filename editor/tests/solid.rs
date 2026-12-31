@@ -58,6 +58,87 @@ fn everything_in_the_menu_rests_where_it_is_put_and_moves() {
 }
 
 #[test]
+fn a_ball_rests_on_a_terrain_and_falls_into_a_ditch_below_it() {
+    let mut solid = Solid::new();
+    let land = add(&mut solid, "terrain", [0.0; 3]);
+    let down = |solid: &Solid, x: f32, z: f32| {
+        let hit = solid.pick([x, 50.0, z], [0.0, -1.0, 0.0]).unwrap();
+        (hit.id, hit.point[1])
+    };
+    for name in [
+        "mountains",
+        "dunes",
+        "volcano",
+        "island",
+        "canyon",
+        "hills",
+        "flat",
+    ] {
+        solid.set(Some(land), "shape.land", &json!(name)).unwrap();
+        let [low, high] = solid.extent(land).unwrap();
+        assert!(low[1].abs() < 0.02, "{name} starts at {}", low[1]);
+        assert!(high[1] > 1.9, "{name} is only {} m high", high[1]);
+    }
+    let ball = add(&mut solid, "sphere", [1.0, 2.5, 1.0]);
+    steps(&mut solid, 90);
+    let before = height(&solid, ball);
+    let level = down(&solid, 6.0, 1.0);
+    assert_eq!(level.0, land);
+    assert!((before - 0.5 - level.1).abs() < 0.03, "{before} {level:?}");
+
+    let dig = json!({
+        "type": "sculpt", "brush": "lower", "points": [[-3, 0, 1], [6, 0, 1]],
+        "radius": 2.0, "amount": 1.5,
+    });
+    run(&mut solid, dig).unwrap();
+    let ditch = down(&solid, 5.0, 1.0);
+    assert!(
+        (level.1 - ditch.1 - 1.5).abs() < 0.02,
+        "{level:?} {ditch:?}"
+    );
+    assert!((level.1 - down(&solid, 1.0, 6.0).1).abs() < 1e-4);
+    steps(&mut solid, 240);
+    let after = height(&solid, ball);
+    assert!((before - after - 1.5).abs() < 0.1, "{before} {after}");
+
+    // A file and other settings keep the ditch.
+    let mut other = Solid::new();
+    other.load_json(&solid.document().to_json()).unwrap();
+    other
+        .set(Some(land), "shape.land", &json!("dunes"))
+        .unwrap();
+    other.set(Some(land), "shape.land", &json!("flat")).unwrap();
+    assert!((down(&solid, 5.0, 1.5).1 - down(&other, 5.0, 1.5).1).abs() < 0.01);
+
+    let heights = json!({ "type": "heights", "count": [2, 3], "heights": [0, 4, 0, 4, 2, 6] });
+    run(&mut other, heights).unwrap();
+    assert!((down(&other, -6.0, -3.0).1 - 1.96).abs() < 0.02);
+}
+
+#[test]
+fn a_liquid_fills_the_room_between_walls_without_a_burst() {
+    let mut solid = Solid::new();
+    for x in [-0.6, 0.6] {
+        let wall = add(&mut solid, "box", [x, 0.0, 0.0]);
+        for (key, value) in [
+            ("shape.size", json!([0.9, 3.0, 3.0])),
+            ("physics.motion", json!("static")),
+        ] {
+            solid.set(Some(wall), key, &value).unwrap();
+        }
+    }
+    let water = add(&mut solid, "water", [0.0; 3]);
+    let mut top = 0.0_f32;
+    for _ in 0..60 {
+        solid.step();
+        top = top.max(solid.extent(water).unwrap()[1][1]);
+    }
+    solid.reset();
+    let start = solid.extent(water).unwrap()[1][1];
+    assert!(top < start + 0.2, "it went up from {start} to {top}");
+}
+
+#[test]
 fn a_ray_finds_what_is_drawn() {
     let mut solid = Solid::new();
     let boxed = add(&mut solid, "box", [0.0; 3]);

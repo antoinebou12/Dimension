@@ -2,7 +2,11 @@
 
 use super::Solid;
 use super::catalog::textured;
-use super::document::{Color, Document, Kind, Material, Motion, Node, SHADINGS, UvMethod};
+use super::crew::is_tuned;
+use super::document::{
+    Color, Document, Drive, FluidView, Kind, Material, Motion, Node, SHADINGS, UvMethod,
+};
+use super::liquid;
 use super::props::{self, Prop, Reader};
 use super::route;
 
@@ -181,6 +185,25 @@ fn finish_field(node: &Node) -> Field {
     }
 }
 
+fn liquid_field(node: &Node) -> Field {
+    let all = liquid::NAMES
+        .iter()
+        .map(|(id, label, icon)| choice(id, label, icon));
+    Field {
+        path: "water.liquid".into(),
+        id: Some(node.id),
+        label: "Kind",
+        hint: "Sets the flow, the heat and the look",
+        kind: "choice",
+        value: liquid::name_of(&node.kind).unwrap_or("custom").into(),
+        icon: "water",
+        options: all
+            .chain([choice("custom", "Custom", "settings")])
+            .collect(),
+        ..Field::default()
+    }
+}
+
 fn choice(value: &str, label: &str, icon: &'static str) -> Choice {
     Choice {
         value: value.into(),
@@ -262,23 +285,32 @@ fn has_material(kind: &Kind) -> bool {
             | Kind::Robot { .. }
             | Kind::Path { .. }
             | Kind::Cloud { .. }
+            | Kind::Slam { .. }
     )
 }
 
 fn has_physics(kind: &Kind) -> bool {
-    has_material(kind) && !matches!(kind, Kind::Joint { .. } | Kind::Decal { .. })
+    let bodiless = matches!(
+        kind,
+        Kind::Joint { .. } | Kind::Decal { .. } | Kind::Lidar { .. }
+    );
+    has_material(kind) && !bodiless
 }
 
 fn can_follow(node: &Node) -> bool {
     let free = matches!(
         node.kind,
-        Kind::Group | Kind::Light { .. } | Kind::Camera { .. } | Kind::Cloud { .. }
+        Kind::Group
+            | Kind::Light { .. }
+            | Kind::Camera { .. }
+            | Kind::Cloud { .. }
+            | Kind::Lidar { .. }
     );
     free || node.kind.is_body() && !node.is_soft()
 }
 
 fn has_uv(kind: &Kind) -> bool {
-    kind.is_body() || matches!(kind, Kind::Ground { .. })
+    kind.is_body() || matches!(kind, Kind::Ground { .. } | Kind::Terrain { .. })
 }
 
 impl Solid {
@@ -389,11 +421,19 @@ impl Solid {
                 return sheets.sections;
             }
         };
+        if tab == "offline" {
+            sheets.push("quality", "Quality", "star", vec![self.quality_field()]);
+        }
         if tab == "world" {
             sheets.push("quality", "Quality", "speed", self.quality());
         }
         for (id, label, icon, table) in tables {
             sheets.add(id, label, icon, table);
+        }
+        let view = self.doc.debug.fluid;
+        if tab == "debug" && view != FluidView::Off {
+            let scale = info("Blue to red", "ruler", view.scale());
+            sheets.push("scale", "Scale", "ruler", vec![scale]);
         }
         if tab == "world" {
             let pulls = gravity_presets(|g| json!([0.0, -g, 0.0]));
@@ -413,18 +453,32 @@ impl Solid {
         sheets.sections
     }
 
+    fn quality_field(&self) -> Field {
+        let all = props::QUALITIES.iter().map(|q| choice(q.0, q.1, q.2));
+        Field {
+            path: "offline.quality".into(),
+            label: "Quality",
+            hint: "Sets samples, bounces and caustics",
+            kind: "choice",
+            icon: "star",
+            value: props::quality_of(&self.doc).into(),
+            options: all
+                .chain([choice("custom", "Custom", "settings")])
+                .collect(),
+            ..Field::default()
+        }
+    }
+
     fn quality(&self) -> Vec<Field> {
-        let mut best = super::document::World::default();
-        best.use_solver(&self.doc.world.solver);
-        let part = |count: u32, share: f32, most: f32| {
-            json!((count as f32 * share).round().clamp(1.0, most) as u32)
-        };
+        let relax = super::document::World::default().relax;
         quality_presets(|share, rate| {
+            let [substeps, iterations] =
+                super::document::World::effort(&self.doc.world.solver, share);
             vec![
                 ("world.rate", json!(rate)),
-                ("world.substeps", part(best.substeps, share, 60.0)),
-                ("world.iterations", part(best.iterations, share, 100.0)),
-                ("world.relax", json!(best.relax)),
+                ("world.substeps", json!(substeps)),
+                ("world.iterations", json!(iterations)),
+                ("world.relax", json!(relax)),
             ]
         })
         .into()
@@ -493,14 +547,64 @@ impl Solid {
         }
         if matches!(
             node.kind,
-            Kind::Light { .. } | Kind::Camera { .. } | Kind::Joint { .. }
+            Kind::Light { .. }
+                | Kind::Camera { .. }
+                | Kind::Joint { .. }
+                | Kind::Lidar { .. }
+                | Kind::Slam { .. }
         ) {
             fields.pop();
         }
-        sheets.push("transform", "Transform", "move", fields);
+        // A brain has no place of its own.
+        if !matches!(node.kind, Kind::Slam { .. }) {
+            sheets.push("transform", "Transform", "move", fields);
+        }
+        if let Some(map) = self.map_reports().into_iter().find(|m| m.id == node.id) {
+            let facts = vec![
+                info("Is off by", "focus", with_unit(map.error, "m")),
+                info("Wheels alone", "circle", with_unit(map.wheel_error, "m")),
+                info("Remembers", "marker", format!("{} scans", map.key_frames)),
+                info("Loops", "loop", map.loops),
+            ];
+            sheets.push("result", "Result", "check", facts);
+        }
         let words = node.kind.words();
-        if !matches!(node.kind, Kind::Light { .. } | Kind::Decal { .. }) {
-            sheets.add("shape", "Shape", words[1], props::of_kind(&node.kind));
+        if matches!(node.kind, Kind::Water { .. }) {
+            let [shape, flow, heat] = props::LIQUID;
+            let mut fields = vec![liquid_field(node)];
+            fields.extend(sheets.reader.fields(shape));
+            sheets.push("shape", "Liquid", "water", fields);
+            sheets.add("flow", "Flow", "damping", flow);
+            sheets.add("heat", "Heat", "lava", heat);
+        } else if matches!(node.kind, Kind::Terrain { .. }) {
+            let mut fields = sheets.reader.fields(props::of_kind(&node.kind));
+            let sculpt = json!({ "type": "tool", "name": "sculpt" });
+            let hint = "Raise, dig, smooth and flatten with a brush";
+            fields.push(button("Sculpt", "sculpt", hint, sculpt));
+            sheets.push("shape", "Land", "terrain", fields);
+        } else if !matches!(node.kind, Kind::Light { .. } | Kind::Decal { .. }) {
+            let (id, label) = match node.kind {
+                Kind::Lidar { .. } => ("sensor", "Sensor"),
+                Kind::Slam { .. } => ("slam", "SLAM"),
+                _ => ("shape", "Shape"),
+            };
+            let mut fields = sheets.reader.fields(props::of_kind(&node.kind));
+            if let Some(aim) = self.aim(node)
+                && let Some(field) = fields.iter_mut().find(|f| f.path == "camera.target")
+            {
+                field.value = Value::from_iter(aim.map(Value::from));
+            }
+            sheets.push(id, label, words[1], fields);
+        }
+        if let Kind::Vehicle { drive, .. } = node.kind {
+            let mut fields = sheets.reader.fields(&[props::DRIVE]);
+            if drive == Drive::Path {
+                fields.extend(sheets.reader.fields(&[props::ROUTE]));
+            }
+            if drive != Drive::Stop {
+                fields.extend(sheets.reader.fields(props::PACE));
+            }
+            sheets.push("drive", "Driving", "speed", fields);
         }
         let paths = |doc: &Document| {
             doc.nodes
@@ -553,7 +657,10 @@ impl Solid {
     fn physics_sections(&self, sheets: &mut Sheets<'_>, node: &Node) {
         let p = &node.physics;
         let kind = &node.kind;
-        let fixed = matches!(kind, Kind::Ground { .. } | Kind::Figure { .. });
+        let fixed = matches!(
+            kind,
+            Kind::Ground { .. } | Kind::Terrain { .. } | Kind::Figure { .. }
+        );
         let soft = node.is_soft();
         if kind.is_body() {
             let mut fields = sheets.reader.fields(&[props::MOTION]);
@@ -570,12 +677,15 @@ impl Solid {
                 fields.push(info("Weighs", "mass", with_unit(mass, "kg")));
             }
             sheets.push("motion", "Motion", "physics", fields);
-        } else if matches!(kind, Kind::Rope { .. } | Kind::Spring { .. }) {
+        } else if matches!(
+            kind,
+            Kind::Rope { .. } | Kind::Spring { .. } | Kind::Vehicle { .. }
+        ) {
             sheets.add("motion", "Motion", "physics", &[props::MASS]);
         }
         if soft {
             sheets.add("soft", "Soft", "soft", props::SOFT);
-        } else if !matches!(kind, Kind::Water { .. }) {
+        } else if !matches!(kind, Kind::Water { .. } | Kind::Vehicle { .. }) {
             let mut fields = sheets.reader.fields(props::TOUCH);
             if kind.is_body() {
                 fields.extend(sheets.reader.fields(&[props::DIRECTIONAL]));
@@ -744,7 +854,14 @@ pub fn shading_items() -> Vec<crate::space::CatalogItem> {
 
 /// Paths that change only what one sees.
 pub fn is_look(path: &str) -> bool {
-    const LOOKS: [&str; 5] = ["material.", "uv.", "camera.", "light.", "cloud."];
+    const LOOKS: [&str; 6] = [
+        "material.",
+        "uv.",
+        "camera.",
+        "light.",
+        "cloud.",
+        "water.drops",
+    ];
     LOOKS.iter().any(|start| path.starts_with(start)) || path.starts_with("decal.")
 }
 
@@ -760,6 +877,12 @@ pub fn same_forms(a: &Document, b: &Document) -> bool {
     let same = |(a, b): (&std::sync::Arc<Node>, &std::sync::Arc<Node>)| {
         let mut own = Node::clone(a);
         own.physics.clone_from(&b.physics);
+        if is_tuned(&a.kind, &b.kind) {
+            own.kind = b.kind.clone();
+            if !matches!(b.kind, Kind::Vehicle { .. }) {
+                own.transform = b.transform;
+            }
+        }
         std::sync::Arc::ptr_eq(a, b) || same_node(&own, b)
     };
     a.nodes.len() == b.nodes.len() && a.nodes.iter().zip(&b.nodes).all(same)
@@ -767,6 +890,7 @@ pub fn same_forms(a: &Document, b: &Document) -> bool {
 
 fn same_node(a: &Node, b: &Node) -> bool {
     let kinds = match (&a.kind, &b.kind) {
+        (a, b) if a.measures() || b.measures() => a == b,
         (Kind::Light { .. }, Kind::Light { .. })
         | (Kind::Camera { .. }, Kind::Camera { .. })
         | (Kind::Cloud { .. }, Kind::Cloud { .. })

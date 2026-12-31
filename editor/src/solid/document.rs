@@ -1,5 +1,6 @@
 //! The scene file of the 3D space, `dimension.studio.scene/v3`.
 
+use super::land::{Cover, Hand, Land};
 use super::shape::{Shape, Tets};
 use crate::texture::Recipe;
 use crate::viewport::math::{Quat, Vec3, angles};
@@ -289,6 +290,12 @@ pub fn quat(degrees: Vec3) -> Quat {
 pub struct Color(pub [u8; 3]);
 
 impl Color {
+    /// From `0xrrggbb`.
+    pub fn of(number: u32) -> Self {
+        let [_, r, g, b] = number.to_be_bytes();
+        Self([r, g, b])
+    }
+
     pub fn parse(text: &str) -> Option<Self> {
         let digits = text
             .strip_prefix('#')
@@ -353,6 +360,8 @@ pub struct Material {
     /// Share of the light that goes through.
     pub glass: f32,
     pub ior: f32,
+    /// Way in meters after which light inside has taken on the color, or 0.
+    pub clear: f32,
     pub bump: f32,
     /// One of [`SHADINGS`], or [`AS_SCENE`].
     pub shading: String,
@@ -373,6 +382,7 @@ impl Default for Material {
             opacity: 1.0,
             glass: 0.0,
             ior: 1.5,
+            clear: 0.0,
             bump: 1.0,
             shading: AS_SCENE.into(),
             texture: None,
@@ -619,6 +629,22 @@ pub enum Kind {
     Ground {
         size: f32,
     },
+    Terrain {
+        /// Width, height between the lowest and the highest place, and depth.
+        size: Vec3,
+        /// Along the longer side.
+        cells: u32,
+        land: Land,
+        seed: u32,
+        /// How many fit along the longer side.
+        hills: f32,
+        rough: f32,
+        /// From 0 to 1.
+        rain: f32,
+        cover: Cover,
+        #[json(default, skip_if = Hand::is_empty)]
+        hand: Hand,
+    },
     Box {
         size: Vec3,
     },
@@ -734,7 +760,30 @@ pub enum Kind {
         count: [u32; 3],
         spacing: f32,
         density: f32,
+        /// Share of the whirls that calm down in each substep.
         viscosity: f32,
+        /// In Pa·s, at a shear rate of 1/s.
+        #[json(default)]
+        thickness: f32,
+        /// In Pa. Below this stress it stands still.
+        #[json(default)]
+        yield_stress: f32,
+        /// How the stress grows with the shear rate.
+        #[json(default = one)]
+        power: f32,
+        #[json(default)]
+        grip: f32,
+        /// In °C, at the start.
+        #[json(default = room)]
+        temperature: f32,
+        /// So many degrees less make it ten times as thick. 0 for never.
+        #[json(default)]
+        decade: f32,
+        #[json(default)]
+        cooling: f32,
+        /// Drops instead of a surface.
+        #[json(default)]
+        drops: bool,
     },
     Spring {
         length: f32,
@@ -786,6 +835,9 @@ pub enum Kind {
         fov: f32,
         target: Vec3,
         active: bool,
+        /// How far it measures distances, or 0.
+        #[json(default)]
+        depth: f32,
     },
     /// A box with a cloud or with fog.
     Cloud {
@@ -834,6 +886,86 @@ pub enum Kind {
         curve: Curve,
         closed: bool,
     },
+    /// Drives by itself. What is below it in the tree rides on it.
+    Vehicle {
+        chassis: Chassis,
+        /// Length, height and width.
+        size: Vec3,
+        /// Radius of the wheels.
+        wheel: f32,
+        drive: Drive,
+        path: Option<u32>,
+        speed: f32,
+        /// Degrees per second.
+        turning: f32,
+    },
+    /// A laser scanner. It turns about its Y axis and starts to look along X.
+    Lidar {
+        beams: u32,
+        channels: u32,
+        fov: f32,
+        vertical: f32,
+        range: f32,
+        rate: f32,
+        noise: f32,
+        points: bool,
+    },
+    /// The brain of the robot that it belongs to.
+    Slam {
+        sensor: Sensor,
+        method: Against,
+        /// Share of each motion that the wheels get wrong.
+        wheel_error: f32,
+        cell: f32,
+        key_distance: f32,
+        loop_radius: f32,
+        map: bool,
+        ways: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Chassis {
+    #[default]
+    Car,
+    Rover,
+}
+
+/// Who holds the steering wheel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Drive {
+    #[default]
+    Explore,
+    Path,
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Sensor {
+    #[default]
+    Lidar,
+    Camera,
+}
+
+/// What a robot does against the errors of its wheels. Each one also does what those before do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Against {
+    Wheels,
+    Matching,
+    #[default]
+    Loops,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn room() -> f32 {
+    20.0
 }
 
 /// Where a sheet is held.
@@ -890,6 +1022,57 @@ impl Kind {
         }
     }
 
+    pub fn vehicle(chassis: Chassis) -> Self {
+        let (size, wheel) = match chassis {
+            Chassis::Car => ([0.95, 0.42, 0.52], 0.12),
+            Chassis::Rover => ([0.46, 0.36, 0.46], 0.09),
+        };
+        Self::Vehicle {
+            chassis,
+            size,
+            wheel,
+            drive: Drive::Explore,
+            path: None,
+            speed: 1.2,
+            turning: 110.0,
+        }
+    }
+
+    pub fn lidar() -> Self {
+        Self::Lidar {
+            beams: 240,
+            channels: 1,
+            fov: 360.0,
+            vertical: 30.0,
+            range: 12.0,
+            rate: 10.0,
+            noise: 0.015,
+            points: true,
+        }
+    }
+
+    pub fn slam() -> Self {
+        Self::Slam {
+            sensor: Sensor::Lidar,
+            method: Against::Loops,
+            wheel_error: 0.08,
+            cell: 0.1,
+            key_distance: 0.6,
+            loop_radius: 2.5,
+            map: true,
+            ways: true,
+        }
+    }
+
+    /// Whether it measures distances.
+    pub fn measures(&self) -> bool {
+        match self {
+            Self::Lidar { .. } => true,
+            Self::Camera { depth, .. } => *depth > 0.0,
+            _ => false,
+        }
+    }
+
     pub fn voxel() -> Self {
         Self::Voxel {
             op: "subtract".into(),
@@ -905,6 +1088,7 @@ impl Kind {
         match self {
             Self::Group => ["group", "group", "empty"],
             Self::Ground { .. } => ["ground", "ground", "environment"],
+            Self::Terrain { .. } => ["terrain", "terrain", "environment"],
             Self::Box { .. } => ["box", "cube", "rigid"],
             Self::Sphere { .. } => ["sphere", "sphere", "rigid"],
             Self::Capsule { .. } => ["capsule", "capsule", "rigid"],
@@ -956,6 +1140,12 @@ impl Kind {
             Self::Figure { .. } => ["figure", "robot", "rigid"],
             Self::Robot { .. } => ["robot", "robot", "empty"],
             Self::Path { .. } => ["path", "path", "empty"],
+            Self::Vehicle { chassis, .. } => match chassis {
+                Chassis::Car => ["car", "car", "rigid"],
+                Chassis::Rover => ["rover", "rover", "rigid"],
+            },
+            Self::Lidar { .. } => ["lidar", "lidar", "sensor"],
+            Self::Slam { .. } => ["slam", "slam", "sensor"],
         }
     }
 
@@ -1062,13 +1252,26 @@ impl Default for World {
 }
 
 impl World {
-    /// Takes over the numbers of substeps and iterations that suit the solver.
-    pub fn use_solver(&mut self, name: &str) {
-        let solver = SolverKind::from_name(name).unwrap_or_default();
+    /// Substeps and iterations that suit a solver, for a share of the usual work.
+    pub fn effort(solver: &str, share: f32) -> [u32; 2] {
+        let solver = SolverKind::from_name(solver).unwrap_or_default();
         let config = PhysicsConfig::default().with_solver(solver);
-        self.solver = solver.name().into();
-        self.substeps = config.substeps;
-        self.iterations = config.solver_iterations;
+        [(config.substeps, 60.0), (config.solver_iterations, 100.0)]
+            .map(|(count, most)| (count as f32 * share).round().clamp(1.0, most) as u32)
+    }
+
+    /// Takes over the numbers of substeps and iterations that suit the solver. If they were half or
+    /// twice of what suited the last one, they are again.
+    pub fn use_solver(&mut self, name: &str) {
+        let now = [self.substeps, self.iterations];
+        let share = [1.0, 0.5, 2.0]
+            .into_iter()
+            .find(|share| Self::effort(&self.solver, *share) == now);
+        self.solver = SolverKind::from_name(name)
+            .unwrap_or_default()
+            .name()
+            .into();
+        [self.substeps, self.iterations] = Self::effort(&self.solver, share.unwrap_or(1.0));
     }
 
     pub fn dt(&self) -> f32 {
@@ -1318,6 +1521,8 @@ pub struct Offline {
     pub seed: u32,
     pub denoise: bool,
     pub transparent: bool,
+    /// Light that glass and water gather on a floor.
+    pub caustics: bool,
     pub aperture: f32,
     pub focus: f32,
     pub reach: f32,
@@ -1337,11 +1542,23 @@ impl Default for Offline {
             seed: 1,
             denoise: true,
             transparent: false,
+            caustics: false,
             aperture: 0.0,
             focus: 0.0,
             reach: 1.0,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum FluidView {
+    #[default]
+    Off,
+    Speed,
+    Crowding,
+    Thickness,
+    Heat,
 }
 
 #[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
@@ -1359,6 +1576,8 @@ pub struct Debug {
     pub tets: bool,
     pub colliders: bool,
     pub seams: bool,
+    /// What the drops of liquids show.
+    pub fluid: FluidView,
     /// Length of an arrow for 1 m/s, and for 100 N, in meters.
     pub arrows: f32,
 }
@@ -1378,6 +1597,7 @@ impl Default for Debug {
             tets: false,
             colliders: false,
             seams: false,
+            fluid: FluidView::Off,
             arrows: 0.2,
         }
     }

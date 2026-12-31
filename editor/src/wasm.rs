@@ -60,6 +60,11 @@ impl Studio {
         self.inner.borrow().revision() as f64
     }
 
+    #[wasm_bindgen(js_name = pictureKey)]
+    pub fn picture_key(&self) -> String {
+        self.inner.borrow().picture_key()
+    }
+
     pub fn inspect(&self, tab: &str, id: Option<u32>) -> Text {
         let panel = self.inner.borrow().inspect(tab, id);
         panel.map(|panel| panel.to_string()).map_err(error)
@@ -118,8 +123,8 @@ impl Studio {
     }
 
     #[wasm_bindgen(js_name = drawCamera)]
-    pub fn draw_camera(&self) -> Result<bool, JsError> {
-        self.inner.borrow_mut().draw_camera().map_err(error)
+    pub fn draw_camera(&self, id: Option<u32>) -> Result<bool, JsError> {
+        self.inner.borrow_mut().draw_camera(id).map_err(error)
     }
 
     #[wasm_bindgen(js_name = setFlying)]
@@ -200,6 +205,23 @@ impl Studio {
     #[wasm_bindgen(js_name = skyPixels)]
     pub fn sky_pixels(&self, name: &str, width: u32, height: u32) -> Result<Vec<u8>, JsError> {
         crate::studio::Studio::sky_pixels(name, width, height).map_err(error)
+    }
+
+    /// What the robots with SLAM know, as a list of reports.
+    pub fn maps(&self) -> String {
+        self.inner.borrow().maps().to_string()
+    }
+
+    /// The map of a robot as RGBA, row by row from the smallest Z.
+    #[wasm_bindgen(js_name = mapPicture)]
+    pub fn map_picture(&self, id: u32) -> Vec<u8> {
+        self.inner.borrow().map_picture(id)
+    }
+
+    /// Five numbers per line: X and Z of both ends, and what the line is.
+    #[wasm_bindgen(js_name = mapLines)]
+    pub fn map_lines(&self, id: u32) -> Vec<f32> {
+        self.inner.borrow().map_lines(id)
     }
 
     #[wasm_bindgen(js_name = uvLines)]

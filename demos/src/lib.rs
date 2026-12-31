@@ -19,13 +19,14 @@ pub mod paths;
 pub mod soft;
 pub mod stats;
 pub mod surfaces;
+pub mod terrain;
 pub mod topics;
 pub mod topology;
 pub mod winding;
 
 pub use collision::wasm::{Bvh, Dop, Shape};
 pub use geometry::wasm::{MeshCut, Tetrahedra, Voxels, WasmRemesher, WasmTriMesh};
-pub use kinematics::wasm::WasmArmature;
+pub use kinematics::wasm::{WasmArmature, WasmFollower};
 pub use physics::wasm::PhysicsWorld;
 
 use wasm_bindgen::JsError;

@@ -21,7 +21,7 @@ pub(super) struct InstanceData {
     emissive: [f32; 4],
     uv_scale: [f32; 4],
     tint: [f32; 4],
-    relief: [f32; 2],
+    relief: [f32; 3],
 }
 pod!(InstanceData: rows, base, surface, emissive, uv_scale, tint, relief);
 
@@ -62,6 +62,11 @@ impl InstanceData {
             relief: [
                 material.relief,
                 place.shading as u32 as f32 + if material.fades > 0.0 { 32.0 } else { 0.0 },
+                if is_deep(instance, place.shading) {
+                    material.clear
+                } else {
+                    0.0
+                },
             ],
         }
     }
@@ -79,6 +84,8 @@ fn rows_of(m: &[[f32; 4]; 4]) -> Caster {
 pub(super) struct Batch {
     pub mesh: MeshId,
     pub maps: Maps,
+    /// Its color depends on the way through it.
+    pub deep: bool,
     pub first: u32,
     pub count: u32,
 }
@@ -94,6 +101,8 @@ pub(super) struct Plan {
     pub selected: Vec<Batch>,
     /// Some glass in the picture bends the light.
     pub bends: bool,
+    /// The way through some glass counts.
+    pub deep: bool,
     /// One list per tile of the shadow atlas, and what is in them.
     pub casters: [Vec<Batch>; 4],
     pub cast: Vec<Caster>,
@@ -124,20 +133,20 @@ struct Placed {
     shading: Shading,
 }
 
-type Key = (u32, [u32; 3]);
+type Key = (u32, [u32; 3], bool);
 
 /// Later instances lie this share of their distance nearer to the eye than the one before. Without
 /// that, faces at the same place would show through each other in patches that change with the view.
 const NUDGE: f32 = 3e-5;
 const RANKS: usize = 16;
 
-fn mesh_and_maps(instance: &Instance) -> Key {
+fn mesh_and_maps(instance: &Instance, shading: Shading) -> Key {
     let maps = maps_of(&instance.material).map(|id| id.map_or(0, |id| id.0));
-    (instance.mesh.0, maps)
+    (instance.mesh.0, maps, is_deep(instance, shading))
 }
 
-fn mesh_only(instance: &Instance) -> Key {
-    (instance.mesh.0, [0; 3])
+fn mesh_only(instance: &Instance, _: Shading) -> Key {
+    (instance.mesh.0, [0; 3], false)
 }
 
 impl Plan {
@@ -215,6 +224,7 @@ impl Plan {
         });
         let mut seen = self.placed.iter().filter(|p| p.visible);
         self.bends = seen.any(|p| bends(&instances[p.index], p.shading));
+        self.deep = self.glass.iter().any(|batch| batch.deep);
     }
 
     /// Everything that throws a shadow of more than half a texel into one tile of the atlas. The
@@ -235,6 +245,7 @@ impl Plan {
             self.casters[tile].push(Batch {
                 mesh: MeshId(group[0].0),
                 maps: Maps::default(),
+                deep: false,
                 first: self.cast.len() as u32,
                 count: group.len() as u32,
             });
@@ -246,7 +257,7 @@ impl Plan {
     fn collect(
         &mut self,
         instances: &[Instance],
-        key: fn(&Instance) -> Key,
+        key: fn(&Instance, Shading) -> Key,
         any_order: bool,
         wanted: impl Fn(&Instance, &Placed) -> bool,
     ) -> Vec<Batch> {
@@ -257,13 +268,14 @@ impl Plan {
             .filter(|(instance, p)| wanted(instance, p))
             .collect();
         if any_order {
-            order.sort_by_key(|(instance, _)| key(instance));
+            order.sort_by_key(|(instance, p)| key(instance, p.shading));
         }
         let mut batches = Vec::new();
-        for group in order.chunk_by(|a, b| key(a.0) == key(b.0)) {
+        for group in order.chunk_by(|a, b| key(a.0, a.1.shading) == key(b.0, b.1.shading)) {
             batches.push(Batch {
                 mesh: group[0].0.mesh,
                 maps: maps_of(&group[0].0.material),
+                deep: is_deep(group[0].0, group[0].1.shading),
                 first: self.data.len() as u32,
                 count: group.len() as u32,
             });
@@ -295,6 +307,10 @@ fn bends(instance: &Instance, shading: Shading) -> bool {
         && is_clear(instance, shading)
         && !instance.decal
         && instance.material.refraction > 1.005
+}
+
+fn is_deep(instance: &Instance, shading: Shading) -> bool {
+    bends(instance, shading) && instance.material.clear > 0.0
 }
 
 fn dot3(column: [f32; 4]) -> f32 {

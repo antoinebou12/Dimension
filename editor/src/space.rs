@@ -40,6 +40,16 @@ pub trait Space: Sized {
         at: Option<[f32; 3]>,
         name: Option<&str>,
     ) -> Result<Vec<u32>, String>;
+    /// Like [`Space::add`], where a sensor goes on what is selected.
+    fn add_to(
+        &mut self,
+        _selection: &[u32],
+        kind: &str,
+        at: Option<[f32; 3]>,
+        name: Option<&str>,
+    ) -> Result<Vec<u32>, String> {
+        self.add(kind, at, name)
+    }
     /// All other commands that change the document or cut the running simulation.
     fn edit(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String>;
 
@@ -97,6 +107,22 @@ pub trait Space: Sized {
     /// Place, target and height in degrees of the camera in use.
     fn camera(&self) -> Option<([f32; 3], [f32; 3], f32)> {
         None
+    }
+    /// The same of a certain camera, in use or not.
+    fn camera_of(&self, _id: u32) -> Option<([f32; 3], [f32; 3], f32)> {
+        None
+    }
+    /// What the robots with SLAM know so far.
+    fn maps(&self) -> Value {
+        json!([])
+    }
+    /// The map of a robot as RGBA, row by row from the smallest Z.
+    fn map_picture(&self, _id: u32) -> Vec<u8> {
+        Vec::new()
+    }
+    /// The ways and links of a robot: X and Z of both ends, and what each line is.
+    fn map_lines(&self, _id: u32) -> Vec<f32> {
+        Vec::new()
     }
     /// Position, quaternion `[w, x, y, z]` and scale.
     fn placement(&self, id: u32) -> Option<([f32; 3], [f32; 4], [f32; 3])>;
@@ -390,6 +416,8 @@ pub struct Drawing {
     pub lights: Vec<Light>,
     pub particles: Vec<Particle>,
     pub volumes: Vec<Volume>,
+    /// Only things, without what sensors see and robots think.
+    pub bare: bool,
     pub lines: Vec<OverlayVertex>,
     pub lines_on_top: Vec<OverlayVertex>,
     pub triangles_on_top: Vec<OverlayVertex>,

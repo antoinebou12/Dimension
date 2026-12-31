@@ -23,7 +23,7 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [UV mapping](../demos/wasm-demo/uv-mapping/index.html) | `uv`: `project`, `unwrap`, `flatten_chart`, `UvMap` |
 | [Decals and wear](../demos/wasm-demo/decal-wear/index.html) | `decal`: `project_decal`, `DecalSurface`, `Projector` |
 
-They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. For project context see [AGENTS.md](../AGENTS.md).
+They are the topic "Meshes" on the start page of the website. Run `just website-dev` and open <http://localhost:3000/#meshes>. The short version is [geometry/AGENTS.md](../geometry/AGENTS.md).
 
 ## Usage
 

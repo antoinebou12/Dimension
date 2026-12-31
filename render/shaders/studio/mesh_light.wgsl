@@ -32,6 +32,38 @@ fn bent_light(s: Surface, glass: vec2f, pixel: vec2f) -> Bent {
     return Bent(sum / f32(BLUR_TAPS) * s.base, share);
 }
 
+fn distance_behind(uv: vec2f) -> f32 {
+    let last = vec2i(view.size.xy) - 1;
+    let there = textureLoad(geometry, clamp(vec2i(uv * view.size.xy), vec2i(0), last), 0);
+    return there.z + there.w;
+}
+
+// Light from behind and from inside of something with a depth, such as water. What comes from
+// behind takes on the color on its way (Beer and Lambert), and the inside of deep water shines in
+// its own color.
+fn deep_light(s: Surface, index: f32, clear: f32, shine: vec3f, pixel: vec2f) -> vec3f {
+    let front = distance_along_view(s.world);
+    // The length of the way, for each meter along the view.
+    let slant = 1.0 / max(dot(-s.to_eye, view.forward.xyz), 0.2);
+    let whole = max(textureLoad(thickness, vec2i(pixel), 0).r, 0.0);
+    let straight = pixel * view.size.zw;
+    var inside = clamp(distance_behind(straight) - front, 0.0, whole);
+    let way = refract(-s.to_eye, s.normal, 1.0 / index);
+    let there = view.view_projection * vec4f(s.world + way * inside * slant, 1.0);
+    var uv = clamp(there.xy / max(there.w, 1e-6) * vec2f(0.5, -0.5) + 0.5, vec2f(0.0), vec2f(1.0));
+    let reach = distance_behind(uv) - front;
+    if reach < 0.0 {
+        // That is something in front of the water.
+        uv = straight;
+    } else {
+        inside = min(reach, whole);
+    }
+    let picture = min(textureSampleLevel(behind, smooth_sampler, uv, 0.0).rgb, vec3f(64.0));
+    let depth = inside * slant / clear;
+    let left = pow(max(s.base, vec3f(1e-3)), vec3f(depth));
+    return picture * left + shine * (1.0 - exp(-depth));
+}
+
 struct Dent {
     uv: vec2f,
     height: f32,
@@ -193,6 +225,10 @@ fn fs_mesh(p: Point, @builtin(front_facing) front: bool) -> Painted {
     let alpha = mix(base.a, 1.0, 0.5 * clamp(strongest(lit.specular), 0.0, 1.0));
     var out = lit.diffuse * base.a + lit.specular;
     let glass = glass_of(p.tint);
+    if p.relief.z > 0.0 {
+        out += deep_light(s, glass.x, p.relief.z, 0.6 * lit.diffuse, p.position.xy) * (1.0 - alpha);
+        return Painted(vec4f(finite(out), 1.0), vec4f(1.0));
+    }
     if glass.x > 1.005 && front {
         let bent = bent_light(s, glass, p.position.xy);
         out += bent.light * bent.share * (1.0 - alpha);
