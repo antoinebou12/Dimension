@@ -11,6 +11,8 @@
 //! a scratch with a sixth of their size. Air, and heat at the tip of the crack, are missing.
 
 pub mod crash;
+pub mod modes;
+pub mod patterns;
 pub mod pieces;
 pub mod testing;
 

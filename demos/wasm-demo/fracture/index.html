@@ -31,29 +31,54 @@
     <div class="demo" data-demo="fracture-2d"></div>
   </section>
 
+  <section id="modes" class="section graph-section">
+    <div class="section-title">Three modes</div>
+    <h2><span class="badge">3</span> Three ways to open a crack</h2>
+    <p>Look at the end of a crack, its <dfn>tip</dfn>. There are only three ways to move its two sides, and every crack in the world is a mix of them. All stress that went through the cut now has to pass around the tip. So it gets very high there, always in the same pattern.</p>
+    <div class="demo" data-demo="fracture-modes"></div>
+  </section>
+
+  <section id="griffith" class="section graph-section">
+    <div class="section-title">Brittle or ductile</div>
+    <h2><span class="badge">4</span> How long may a crack be?</h2>
+    <p>A longer crack costs energy for its new sides. But the plate around it can relax, and gives some energy back. The first one grows with the length, the second one with its square. So there is a hill, and once a crack is over the top, it runs by itself. Glass is <dfn>brittle</dfn>: new sides cost next to nothing. Steel is <dfn>ductile</dfn>: it flows at the tip first, and that uses up thousands of times more energy.</p>
+    <div class="demo" data-demo="fracture-griffith"></div>
+  </section>
+
+  <section id="patterns" class="section graph-section">
+    <div class="section-title">Glass, wood and bricks</div>
+    <h2><span class="badge">5</span> Every material has its pattern</h2>
+    <p>Here a sheet is a net of about 2,700 points with springs between them. The program finds the balance of all forces, breaks the spring that is closest to its limit, and starts again. The rules are the same for all three materials. Only the weak places differ, and they make the pattern.</p>
+    <div class="demo" data-demo="fracture-patterns"></div>
+    <p>Make the mortar as strong as the bricks. Now the crack does not care about the joints any more, and goes straight through. This is why good mortar is a bit softer than the bricks: a crack in a joint is easy to repair.</p>
+  </section>
+
   <section class="section graph-section">
     <div class="section-title">The direction of a crack</div>
-    <h2><span class="badge">3</span> Mohr's circle</h2>
+    <h2><span class="badge">6</span> Mohr's circle</h2>
     <p>Brittle things crack at a right angle to the strongest pull. If you pull and shear at the same time, this direction turns. Otto Mohr found it with a circle: its rightmost point is the strongest pull. That is why chalk breaks along a spiral when you twist it.</p>
     <div class="demo" data-demo="fracture-shear"></div>
   </section>
 
   <section class="section graph-section">
     <div class="section-title">In 3D</div>
-    <h2><span class="badge">4</span> Broken by a collision</h2>
+    <h2><span class="badge">7</span> Broken by a collision</h2>
     <p>A steel ball flies into a solid. The solver for contacts tells how hard the hit was, as the change of speed that it forces on the solid. If this is more than the solid can take, it falls into pieces: small ones near the hit and large ones farther away. Turn the picture with the mouse, and pull the pieces apart to see their insides.</p>
     <div class="demo" data-demo="fracture-hit"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">5</span> A crack costs energy</h2>
+    <h2><span class="badge">8</span> A crack costs energy</h2>
     <div class="formulas explained">
       <div class="formula">½ · F² / k + ½ · M² / k<sub>bend</sub> ≥ G · A</div><div>a bond with the area A breaks when it holds as much energy as its new surface needs. F is its force, M its moment, and k how stiff it is</div>
       <div class="formula">G = K² / E</div><div>the <dfn>toughness</dfn>: 8 J for each square meter of glass, 43 J for ceramics, and 12&nbsp;000 J for aluminium</div>
       <div class="formula">σ = √(2 · E · G / d)</div><div>the stress that breaks a bond between two pieces with the distance d</div>
       <div class="formula">k = E · A / d</div><div>each bond is as stiff as the material between the middles of its two pieces</div>
       <div class="formula">√(σ² + 3 · τ²) ≤ σ<sub>y</sub></div><div>the rule of von Mises: above this limit, a metal bond flows and uses up energy before it breaks</div>
+      <div class="formula">σ = K / √(2 · π · r)</div><div>the stress at a distance r from a tip. K is the <dfn>stress intensity</dfn>, one number for each of the three modes. Closer to the tip there is no limit, so real material always breaks or flows there</div>
+      <div class="formula">G<sub>free</sub> = (1 − ν²) · (K<sub>I</sub>² + K<sub>II</sub>² + K<sub>III</sub>² / (1 − ν)) / E</div><div>the energy that a crack sets free for each square meter. It runs if this is more than G</div>
+      <div class="formula">L = 2 · E · G / (π · σ²)</div><div>Griffith's longest crack that holds. Twice the pull, and only a quarter of this length is safe</div>
       <div class="formula">σ<sub>1,2</sub> = σ/2 ± √((σ/2)² + τ²)</div><div>the strongest and the weakest pull, from Mohr's circle</div>
     </div>
     <div class="columns">
@@ -95,9 +120,12 @@
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::mechanics::fracture</code> with <code>Solid</code> and its bonds, <code>pieces::cells</code> for the cells, <code>crash::Crash</code> for the ball and the parts that fall, <code>testing::Machine</code> for the bar, and <code>fracture_criterion</code> for Mohr's circle. For the collision, <code>geometry::break_points</code> throws the points, <code>geometry::shatter</code> makes the pieces and <code>physics</code> moves them, as in the scene Shatter of <a href="../../editor/">Dimension Studio</a>.</p>
+    <p><code>algorithms::mechanics::fracture</code> with <code>Solid</code> and its bonds, <code>pieces::cells</code> for the cells, <code>crash::Crash</code> for the ball and the parts that fall, <code>testing::Machine</code> for the bar, <code>modes::Tip</code> and <code>modes::Plate</code> for the three modes and the energy, <code>patterns::Sheet</code> for glass, wood and bricks, and <code>fracture_criterion</code> for Mohr's circle. For the collision, <code>geometry::break_points</code> throws the points, <code>geometry::shatter</code> makes the pieces and <code>physics</code> moves them, as in the scene Shatter of <a href="../../editor/">Dimension Studio</a>.</p>
     <ul class="sources">
       <li>A. A. Griffith, <a href="https://doi.org/10.1098/rsta.1921.0006">The Phenomena of Rupture and Flow in Solids</a>, 1921, for the energy of a crack</li>
+      <li>G. R. Irwin, <a href="https://doi.org/10.1115/1.4011547">Analysis of stresses and strains near the end of a crack traversing a plate</a>, 1957, for the stress at a tip</li>
+      <li>F. Erdogan, G. C. Sih, <a href="https://doi.org/10.1115/1.3656897">On the crack extension in plates under plane loading and transverse shear</a>, 1963, for the way that a crack turns</li>
+      <li>H. J. Herrmann, A. Hansen, S. Roux, <a href="https://doi.org/10.1103/PhysRevB.39.637">Fracture of disordered, elastic lattices in two dimensions</a>, 1989, for sheets that break spring by spring</li>
       <li>D. O. Potyondy, P. A. Cundall, <a href="https://doi.org/10.1016/j.ijrmms.2004.09.011">A bonded-particle model for rock</a>, 2004, for the bonds</li>
       <li>J. F. O'Brien, J. K. Hodgins, <a href="https://doi.org/10.1145/311535.311550">Graphical Modeling and Animation of Brittle Fracture</a>, 1999, for the same question in films</li>
     </ul>

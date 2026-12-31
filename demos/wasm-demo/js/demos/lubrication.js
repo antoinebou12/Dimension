@@ -4,6 +4,7 @@ import { View, colors, draggable, fade, mix, sequential } from "../view.js";
 import { Plot, label } from "../plot.js";
 import { caption, controls, digits, legend, readouts, stage } from "../ui.js";
 import { groups } from "../fields.js";
+import { magnifier } from "../bumps.js";
 
 /** The pad reacts this much faster on the page than in truth. */
 const HURRY = 10;
@@ -16,9 +17,6 @@ const BANDS = [["Boundary", "low"], ["Mixed", "s2"], ["Full film", "s1"]];
 
 const microns = (x) => `${digits(1e6 * x, 2)} µm`;
 const speedOf = (v) => 10 ** v;
-
-/** Bumps of a rough surface at a place, as a sum of waves. Only for the picture. */
-const bumps = (x, seed) => [1.9, 3.1, 5.3, 8.7].reduce((sum, w, i) => sum + Math.sin(w * x + seed * (i + 1.3)) / (1.15 + 0.35 * i), 0) / 1.35;
 
 export function mount(root, { OilPad }) {
   const canvas = stage(root, "A cut through a tilted pad above a moving runner, with the oil between them and its pressure");
@@ -202,41 +200,7 @@ export function mount(root, { OilPad }) {
     label(c, narrow ? right + 6 : right + 16, ground - scale / 2 + 4, "50 µm", { light: true, align: narrow ? "right" : "left" });
     label(c, narrow ? 10 : left - 58, ground + 39, "The runner moves this way →", { light: true, color: colors.muted });
     if (!narrow) label(c, right + 58, ground + 39, `Time runs ${HURRY} times faster`, { light: true, color: colors.muted, align: "right" });
-    magnifier(c, narrow ? 62 : 86, narrow ? 54 : 68, narrow ? 40 : 54);
-  }
-
-  /** A look at the smallest gap, in a scale where the bumps are visible. */
-  function magnifier(c, cx, cy, radius) {
-    const pixel = radius / 7; // for one roughness
-    const half = Math.min(radius * 0.72, (pixel * state.ratio) / 2);
-    const surface = (seed, shift) => (px) => 0.7 * pixel * bumps((px + shift) / 11, seed);
-    const shift = way * 0.7;
-    const [upper, lower] = [surface(1, 0), surface(4, -shift)];
-    c.save();
-    c.beginPath();
-    c.arc(cx, cy, radius, 0, 7);
-    c.fillStyle = mix(colors.stage, colors.s2, 0.14);
-    c.fill();
-    c.clip();
-    for (const [side, bump, color] of [[-1, upper, mix(colors.shape, colors.stage, 0.1)], [1, lower, mix(colors.shape, colors.stage, 0.35)]]) {
-      c.beginPath();
-      c.moveTo(cx - radius, cy + side * 2 * radius);
-      for (let px = -radius; px <= radius; px += 2) c.lineTo(cx + px, cy + side * half + bump(px));
-      c.lineTo(cx + radius, cy + side * 2 * radius);
-      c.closePath();
-      c.fillStyle = color;
-      c.fill();
-      c.strokeStyle = colors.ink;
-      c.lineWidth = 1.2;
-      c.stroke();
-    }
-    c.restore();
-    c.beginPath();
-    c.arc(cx, cy, radius, 0, 7);
-    c.strokeStyle = colors.muted;
-    c.lineWidth = 2;
-    c.stroke();
-    label(c, cx, cy + radius + 15, "The smallest gap", { light: true, align: "center", color: colors.muted });
+    magnifier(c, [narrow ? 62 : 86, narrow ? 54 : 68], narrow ? 40 : 54, state.ratio, 0.7 * way);
   }
 
   function drawCurve() {

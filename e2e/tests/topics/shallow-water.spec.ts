@@ -32,6 +32,19 @@ test('shallow-water: the pointer pours water on dry land', async ({ page }) => {
   await page.mouse.up();
 });
 
+test('shallow-water: a ball of water falls into your own land', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'shallow-water');
+  await demo.getByRole('button', { name: 'Your own land' }).click();
+  await expect(read('fastest')).toHaveText('calm');
+  const volume = async () => number((await read('volume').textContent())!.replaceAll(',', ''));
+  const before = await volume();
+  await demo.getByRole('button', { name: 'Drop a ball of water' }).click();
+  await demo.locator('canvas').click();
+  // A ball with a radius of 7 meters.
+  await expect.poll(volume, { timeout: 20_000 }).toBeGreaterThan(before + 1400);
+  await expect(read('fastest')).toHaveText(/m\/s/);
+});
+
 test('shallow-water-dam: more cells and tilted lines come closer to the exact answer', async ({ page }) => {
   test.slow();
   const { demo, read } = await openDemo(page, 'shallow-water', 'shallow-water-dam');
