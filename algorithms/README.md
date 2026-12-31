@@ -233,6 +233,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 |---|---|---|
 | Q-learning, Sarsa and value iteration in worlds of square cells | [`q_learning`](src/learning/q_learning.rs), [`grid_world`](src/learning/grid_world.rs) | [q-learning](https://antoinebou12.github.io/Dimension/demos/q-learning/) |
 | Policy gradients: REINFORCE, a baseline, and PPO, for a pole on a cart | [`policy_gradient`](src/learning/policy_gradient.rs), [`network`](src/learning/network.rs), [`log_trick`](src/learning/log_trick.rs), [`cart_pole`](src/learning/cart_pole.rs) | [policy-gradient](https://antoinebou12.github.io/Dimension/demos/policy-gradient/) |
+| A toy model that makes 3D shapes from a word: codes, a decoder for distances, and a flow | [`shape_model`](src/learning/shape_model.rs) | [mesh-generation](https://antoinebou12.github.io/Dimension/demos/mesh-generation/) |
 
 **Slopes of programs** (`gradients`)
 
