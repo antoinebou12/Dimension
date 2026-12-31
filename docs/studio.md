@@ -8,6 +8,7 @@ A 2D and 3D editor for simulations that runs in the browser. Physics, geometry, 
 |---|---|
 | `editor/` | Documents, commands, undo, timeline, the inspector as data, WASM bindings. |
 | `editor/src/solid/` | The 3D space: bodies, soft bodies, fluids, lights, decals, cuts. |
+| `editor/src/solid/vehicle.rs`, `sensors.rs`, `mapping.rs`, `crew.rs` | Cars and robots, LiDAR and depth cameras, and SLAM from `algorithms::robots::slam`. |
 | `editor/src/flat/` | The 2D space, with documents, tools and a solver of its own. |
 | `editor/src/studio.rs` | `Studio`: a desk per space, the screen and the path tracer. `wasm.rs` wraps it for the page. |
 | `editor/src/desk.rs`, `timeline.rs` | Undo, selection, tools and clock around a space, and the recording. The same for 2D and 3D. |
@@ -37,7 +38,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `undo`, `redo` | | |
 | `select` | `ids`, `mode?: "replace" \| "add" \| "toggle"` | Not undone. |
 | `select_all` | | Not undone. |
-| `add` | `kind`, `at?`, `name?`, `set?: {path: value}` | Adds something from the catalog, resting on the point `at`, and selects it. `set` changes its properties in the same step. It still rests there with another size, and if one property is wrong, nothing is added. Returns `{ids}`. |
+| `add` | `kind`, `at?`, `name?`, `set?: {path: value}` | Adds something from the catalog, resting on the point `at`, and selects it. `set` changes its properties in the same step. It still rests there with another size, and if one property is wrong, nothing is added. A LiDAR, a camera or SLAM goes onto the selected vehicle or robot arm. Returns `{ids}`. |
 | `batch` | `commands: [...]`, `label?` | Runs a list as one step of undo. If one fails, none of them stays, the message names its number, and a running simulation goes on. Returns the list of results. |
 | `duplicate`, `delete` | `ids?` | The selection, if `ids` is missing. |
 | `rename` | `id`, `name` | |
@@ -94,7 +95,10 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `attach(canvas, backend)` | Promise. `backend` is `"auto"`, `"webgpu"` or `"webgl2"`. A canvas keeps its first kind of context, so changing the backend needs a new canvas. |
 | `resize(width, height, scale)` | CSS pixels and device pixel ratio. |
 | `draw()` | Draws the viewport. |
-| `drawCamera()` | Draws what the camera of the scene sees, for a small picture. `false` if there is no camera. Call `draw()` in the same task. |
+| `drawCamera(id?)` | Draws what a camera sees, for a small picture: the one of the scene, or the camera `id`. `false` if there is no camera. Call `draw()` in the same task. |
+| `maps()` | JSON list with a report for each SLAM: `{id, robot, sensor, name, error, wheel_error, key_frames, loops, version, corner, cell, size, places}`. Lengths are meters. `places` are the true one, the one of the wheels alone and the estimate, each as `[x, z, angle]`. |
+| `mapPicture(id)` | RGBA of a map from above, `size` cells wide and high. |
+| `mapLines(id)` | `Float32Array` of `x1, z1, x2, z2, kind`: 0 the true way, 1 the way of the wheels, 2 a link between key frames, 3 a link that closes a loop. |
 | `setFlying(on)`, `fly(right, up, ahead)` | While flying, dragging turns the head. `fly` moves the view by meters. |
 | `pointer(kind, x, y, button, buttons, keys)` | `kind` is `"down"`, `"move"`, `"up"`, `"double"` or `"leave"`; `keys` has the bits shift 1, control 2, alt 4. Returns JSON `{changed, cursor, popover, message, readout}`. `popover: {id, x, y}` asks for the window of a clicked object, `readout` is the size of the present drag, such as `1.25 m`, and what does not apply is `null`. |
 | `place(x, y)` | `[x, y, z]` of the scene under a point of the viewport, or an empty array. For dropping something there. |
@@ -170,7 +174,7 @@ Settings, looks, names and the tree change nothing about the past, so the record
 
 `js/bridge.js` is the only file that talks to Rust. `COMMANDS` in `js/commands.js` has every action once, with its icon, its key and the part it belongs to: menus, keys, the palette (`Ctrl+K`) and the window of shortcuts read it, so a new entry shows up in all of them. `editor/#shortcuts` opens that window from a link.
 
-The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`.
+The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`. Setting `world.solver` also sets the substeps and iterations that suit the new solver, for the same quality.
 
 The page keeps the scene of each space in the browser (`js/store.js`), and brings both back at the next visit.
 
@@ -217,6 +221,19 @@ A path is a few points and a kind of curve: straight, smooth (through the points
 Rigid bodies, groups, lights and cameras can follow a path, with everything below them in the tree. `follow.path` is the id of the path. The others are `follow.speed` in m/s, `follow.start` from 0 to 1, `follow.height`, `follow.turn` and `follow.back`. A body on a path is moved by its speed and not by jumps, so it pushes, carries and wakes what it touches, and nothing stops it. Where it is depends only on the time, so a replay ends at the same places. Dragging it moves its start along the path.
 
 While the view is that of the camera, it goes along when the camera follows a path. Turning or moving the view lets go.
+
+## Robots
+
+The group "Robots" of the menu "Add" has a car, a robot, a LiDAR and SLAM. A sensor is an object like any other. It belongs to the object above it in the tree and moves with it, so it can be dragged, turned, copied, moved to another vehicle, or mounted on the hand of a robot arm.
+
+- **Vehicles** drive along a path, explore by themselves, or stand still: `vehicle.drive`, `vehicle.path`, `vehicle.speed`, `vehicle.turning`.
+- **LiDAR** casts real rays at the shapes of the physics: `lidar.beams`, `lidar.channels`, `lidar.fov`, `lidar.vertical`, `lidar.range`, `lidar.rate`, `lidar.noise`.
+- **Cameras** measure distances too when `camera.depth` is more than 0 beams.
+- **SLAM** uses one of the sensors of its robot (`slam.sensor`) and wheels with an error (`slam.wheel_error`). `slam.method` chooses what it trusts: the wheels alone, also the scans, or also the loops. It never sees the true place, which is only there to compare. The map is flat, so it is less exact on a terrain.
+
+All of it acts while the simulation runs. A change that the old map would not fit, such as another sensor or another size of its cells, starts a new map. What the robots know is part of every recorded frame, so an earlier moment shows the map of that moment, and going on from there gives the same map again.
+
+The scenes "Mapping a city" and "Mapping a flat" show it. The [page about SLAM](https://antoinebou12.github.io/Dimension/demos/slam/) explains the algorithm.
 
 ## Files
 

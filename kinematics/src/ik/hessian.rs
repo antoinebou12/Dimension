@@ -40,6 +40,7 @@ pub struct HessianIk<'a> {
     pcg_max_iters: Option<usize>,
     /// When true, use trust-region accept/reject and update radius from actual vs predicted reduction.
     trust_region_adaptive: bool,
+    iterations: usize,
 }
 
 impl<'a> HessianIk<'a> {
@@ -57,6 +58,7 @@ impl<'a> HessianIk<'a> {
             pcg_tol: DEFAULT_PCG_TOL,
             pcg_max_iters: None,
             trust_region_adaptive: false,
+            iterations: 0,
         }
     }
 
@@ -121,6 +123,12 @@ impl<'a> HessianIk<'a> {
         self.target = target;
     }
 
+    /// Iterations of the last [`solve`](Self::solve).
+    #[must_use]
+    pub fn iterations(&self) -> usize {
+        self.iterations
+    }
+
     /// Runs Newton iterations, returning final error magnitude.
     pub fn solve(&mut self) -> f32 {
         let mut best_err = f32::MAX;
@@ -130,7 +138,8 @@ impl<'a> HessianIk<'a> {
         let mut best_state = self.armature.pack();
         let mut current_trust_radius: f64 = self.trust_radius.map(f64::from).unwrap_or(0.5);
 
-        for _ in 0..self.max_iters {
+        self.iterations = 0;
+        while self.iterations < self.max_iters {
             self.armature.update_kinematics();
             let ee = self.armature.end_effector_position(self.end_effector_idx);
             let r = self.residual(&ee);
@@ -143,6 +152,7 @@ impl<'a> HessianIk<'a> {
             if err < self.tolerance {
                 break;
             }
+            self.iterations += 1;
 
             let dof_total: usize = path
                 .iter()

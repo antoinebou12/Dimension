@@ -22,6 +22,7 @@ pub struct FabrikSqpIk<'a> {
     nl: usize,
     tolerance: f32,
     max_iters_fallback: usize,
+    iterations: usize,
 }
 
 impl<'a> FabrikSqpIk<'a> {
@@ -34,6 +35,7 @@ impl<'a> FabrikSqpIk<'a> {
             nl: 10,
             tolerance: 1e-5,
             max_iters_fallback: 50,
+            iterations: 0,
         }
     }
 
@@ -59,21 +61,30 @@ impl<'a> FabrikSqpIk<'a> {
         self
     }
 
+    /// Iterations of both parts in the last [`solve`](Self::solve).
+    #[must_use]
+    pub fn iterations(&self) -> usize {
+        self.iterations
+    }
+
     /// Moves the arm toward the target. Returns the remaining distance of the tip.
     pub fn solve(&mut self) -> f32 {
         let target = || self.target.clone();
-        let error = FabrikIk::new(self.armature, self.end_effector_idx, target())
+        let mut start = FabrikIk::new(self.armature, self.end_effector_idx, target())
             .with_max_iters(self.nl)
-            .with_tolerance(self.tolerance)
-            .solve();
+            .with_tolerance(self.tolerance);
+        let error = start.solve();
+        self.iterations = start.iterations();
         if error <= self.tolerance {
             return error;
         }
-        JacobianIk::new(self.armature, self.end_effector_idx, target())
+        let mut finish = JacobianIk::new(self.armature, self.end_effector_idx, target())
             .with_max_iters(self.max_iters_fallback)
             .with_tolerance(self.tolerance)
             // FABRIK has done the long way, so small damping is safe and converges fast.
-            .with_damping(1e-4)
-            .solve()
+            .with_damping(1e-4);
+        let error = finish.solve();
+        self.iterations += finish.iterations();
+        error
     }
 }

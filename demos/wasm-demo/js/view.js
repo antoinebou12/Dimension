@@ -363,10 +363,10 @@ export class View {
     });
   }
 
-  capsule(a, b, radius, color, { alpha = 1 } = {}) {
+  capsule(a, b, radius, color, { alpha = 1, lift = 0 } = {}) {
     const [p, q] = [this.project(a), this.project(b)];
     const r = radius * (p[3] + q[3]) / 2;
-    this.push((p[2] + q[2]) / 2, (c) => {
+    this.push((p[2] + q[2]) / 2 + lift, (c) => {
       c.globalAlpha = alpha;
       c.lineCap = "round";
       for (const [shift, width, tone] of [[0, 2, mix(color, "#000000", 0.16)], [0.16, 1.55, mix(color, "#ffffff", 0.12)]]) {

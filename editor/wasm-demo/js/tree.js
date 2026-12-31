@@ -6,7 +6,7 @@ import { h, iconButton, isPhone, setAttr, setIcon, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { showMenu } from "./menu.js";
 
-const GROUPS = [["light", "Lights", "light"], ["environment", "Environment", "ground"], ["rigid", "Bodies", "cube"], ["mesh", "Models", "mesh"], ["soft", "Soft", "soft"], ["fluid", "Fluids", "water"], ["joint", "Joints", "joint"], ["decal", "Decals", "decal"], ["empty", "Folders", "folder"]];
+const GROUPS = [["light", "Lights", "light"], ["environment", "Environment", "ground"], ["rigid", "Bodies", "cube"], ["mesh", "Models", "mesh"], ["soft", "Soft", "soft"], ["fluid", "Fluids", "water"], ["joint", "Joints", "joint"], ["sensor", "Sensors", "lidar"], ["decal", "Decals", "decal"], ["empty", "Folders", "folder"]];
 /** Rows above and below what is in sight. */
 const SPARE = 12;
 const folded = new Set();

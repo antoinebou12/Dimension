@@ -35,6 +35,10 @@ To dig by hand, use `flat` and the command `sculpt`: `raise` the whole, then `lo
 
 `heights` takes a table of numbers, such as from a map.
 
+## Robots
+
+`car` and `rover` drive by themselves: `vehicle.drive` is `path`, `explore` or `stop`, and `vehicle.path` is the id of a path. Add a `lidar`, a `camera` and `slam` while the vehicle is selected, or use `reparent`, and they ride along. SLAM needs a LiDAR or a camera with `camera.depth` above 0, and walls that the sensor can see.
+
 ## What goes wrong
 
 | It shows | Do |

@@ -27,15 +27,24 @@ impl Solid {
         kind: &str,
         at: Option<Vec3>,
         name: Option<&str>,
+        selection: &[u32],
     ) -> Result<Vec<u32>, String> {
         if at.is_some_and(|at| at.iter().any(|v| !v.is_finite() || v.abs() > 1e4)) {
             return Err("at: the point is more than 10 km away".into());
         }
         self.go_on();
         self.keep_pieces();
+        let wish = at;
         let at = at.unwrap_or_else(|| self.landing());
         let mut doc = self.doc.clone();
-        let made = catalog::add(&mut doc, self.store.get_mut(), kind, at, name)?;
+        let made = if ["lidar", "camera", "slam"].contains(&kind) {
+            let mut store = self.store.take();
+            let made = self.add_sensor(&mut doc, &mut store, kind, wish, (at, name, selection));
+            self.store.replace(store);
+            made?
+        } else {
+            catalog::add(&mut doc, self.store.get_mut(), kind, at, name)?
+        };
         if kind == "decal" {
             let parent = self
                 .surface_at(at)
@@ -64,6 +73,8 @@ impl Solid {
                     | Kind::Camera { .. }
                     | Kind::Decal { .. }
                     | Kind::Path { .. }
+                    | Kind::Lidar { .. }
+                    | Kind::Slam { .. }
             )
         })
     }
@@ -137,7 +148,7 @@ impl Solid {
     }
 
     /// The place in the document of something that is carried by an object and is here now.
-    fn to_start(&self, carrier: u32, now: &Place) -> Place {
+    pub(super) fn to_start(&self, carrier: u32, now: &Place) -> Place {
         match self.carrier(carrier).filter(|_| self.is_away(carrier)) {
             Some((_, shift)) => shift.back().after(now),
             None => *now,
@@ -210,30 +221,31 @@ impl Solid {
             }
         }
         let started = self.is_away(id);
-        let targets: Vec<_> = family
+        let changes: Vec<_> = family
             .iter()
             .filter_map(|f| {
-                let start = Place::of(&self.doc.node(*f)?.transform);
+                self.doc.node(*f)?;
                 let Some((carrier, shift)) = self.carrier(*f).filter(|_| started) else {
-                    return Some((*f, way.after(&start), true));
+                    return Some((*f, *way, true));
                 };
-                let target = way.after(&shift.after(&start));
+                let change = way.after(&shift);
                 let own = family.contains(&carrier);
                 Some((
                     *f,
                     if own {
-                        target
+                        change
                     } else {
-                        shift.back().after(&target)
+                        shift.back().after(&change)
                     },
                     own,
                 ))
             })
             .collect();
-        for (f, target, in_world) in targets {
+        for (f, change, in_world) in changes {
             let Some(node) = self.doc.node_mut(f) else {
                 continue;
             };
+            let target = change.after(&Place::of(&node.transform));
             if f == id && in_world {
                 node.transform.position = exact.position;
                 node.transform.rotation = exact.rotation;
@@ -247,7 +259,7 @@ impl Solid {
                 Kind::Robot { waypoints, .. } => {
                     waypoints.iter_mut().for_each(|p| *p = way.apply(*p));
                 }
-                Kind::Camera { target, .. } if f != id => *target = way.apply(*target),
+                Kind::Camera { target, .. } if f != id => *target = change.apply(*target),
                 _ => {}
             }
         }
@@ -452,6 +464,12 @@ impl Solid {
                 Kind::Robot { waypoints, .. } => {
                     waypoints.iter_mut().for_each(|p| *p = add(*p, aside));
                 }
+                Kind::Vehicle { path, .. } => {
+                    *path = path.map(|p| ids.get(&p).copied().unwrap_or(p));
+                }
+                Kind::Camera { target, .. } if node.parent.is_some() => {
+                    *target = add(self.aim(node).unwrap_or(*target), aside);
+                }
                 _ => {}
             }
             self.doc.nodes.push(Arc::new(copy));
@@ -481,6 +499,14 @@ impl Solid {
             if node.follow.path.is_some_and(|path| gone.contains(&path)) {
                 Arc::make_mut(node).follow.path = None;
             }
+            if let Kind::Vehicle {
+                path: Some(path), ..
+            } = node.kind
+                && gone.contains(&path)
+                && let Kind::Vehicle { path, .. } = &mut Arc::make_mut(node).kind
+            {
+                *path = None;
+            }
         }
         self.rebuild(&Carry::default(), true);
         Ok(json!({ "ids": [], "deleted": before - self.doc.nodes.len() }))
@@ -505,6 +531,10 @@ impl Solid {
                 let place = self.place(id).unwrap_or(Place::HOME);
                 let start = parent.map_or(place, |parent| self.to_start(parent, &place));
                 start.write(&mut node.transform);
+                let aim = self.doc.node(id).and_then(|n| self.aim(n));
+                if let (Kind::Camera { target, .. }, Some(aim)) = (&mut node.kind, aim) {
+                    *target = start.after(&place.back()).apply(aim);
+                }
             }
         }
         doc.check()?;

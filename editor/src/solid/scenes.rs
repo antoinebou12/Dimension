@@ -1,5 +1,7 @@
 //! Ready scenes that show what the engine does.
 
+mod robots;
+
 use super::Solid;
 use super::catalog::{self, Maker, PALETTE, plain, steel, textured};
 use super::cut::Blade;
@@ -30,7 +32,7 @@ const fn scene(
     CatalogItem::new(id, label, icon, hint)
 }
 
-pub const SCENES: [CatalogItem; 26] = [
+pub const SCENES: [CatalogItem; 28] = [
     scene(
         "sandbox",
         "Empty sandbox",
@@ -48,6 +50,18 @@ pub const SCENES: [CatalogItem; 26] = [
         "Shatter",
         "fracture",
         "A steel ball goes through glass and marble, and pots fall to pieces",
+    ),
+    scene(
+        "slam-city",
+        "Mapping a city",
+        "slam",
+        "A car with LiDAR and a camera draws a map and finds itself on it",
+    ),
+    scene(
+        "slam-rooms",
+        "Mapping a flat",
+        "rover",
+        "A robot explores rooms that it does not know",
     ),
     scene(
         "railway",
@@ -219,6 +233,8 @@ impl Solid {
         let make: fn(&mut Set<'_>) = match id {
             "cut-lab" => cut_lab,
             "shatter" => shatter,
+            "slam-city" => robots::city,
+            "slam-rooms" => robots::rooms,
             "railway" => railway,
             "wear-track" => wear_track,
             "materials" => materials,
@@ -428,6 +444,7 @@ impl Set<'_> {
             fov: 40.0,
             target,
             active: true,
+            depth: 0.0,
         };
         self.maker
             .add("Camera", camera, |n| n.transform.position = at);
@@ -459,16 +476,26 @@ impl Set<'_> {
         let group = self.maker.group(name);
         for row in 0..rows {
             let odd = row % 2 == 1;
-            for k in 0..count - usize::from(odd) {
-                let z = k as f32 - 0.5 * (count - 1) as f32 + if odd { 0.5 } else { 0.0 };
+            // Half bricks close the ends of every other row. Without them, the brick above would
+            // lie on its edge and tip over.
+            let end = 0.5 * (count - 1) as f32;
+            let whole = (0..count - usize::from(odd)).map(|k| {
+                let z = k as f32 - end + if odd { 0.5 } else { 0.0 };
+                (z * (SIZE[2] + 0.004), SIZE[2])
+            });
+            let edge = end * (SIZE[2] + 0.004) + 0.25 * SIZE[2];
+            let halves = [-edge, edge].map(|z| (z, 0.5 * SIZE[2]));
+            let halves = halves.into_iter().filter(|_| odd);
+            for (k, (z, length)) in whole.chain(halves).enumerate() {
                 let shade = 0.82 + 0.045 * ((row * 7 + k * 3) % 5) as f32;
                 let material = Material {
                     color: Color([208.0, 116.0, 85.0].map(|c| (c * shade) as u8)),
                     ..textured("concrete")
                 };
-                let place = [0.0, (row as f32 + 0.5) * SIZE[1], z * (SIZE[2] + 0.004)];
-                let stuff = Stuff(material, 3.0, 0.7);
-                let brick = self.body("Brick", Kind::Box { size: SIZE }, add(at, place), stuff);
+                let place = [0.0, (row as f32 + 0.5) * SIZE[1], z];
+                let size = [SIZE[0], SIZE[1], length];
+                let stuff = Stuff(material, 6.0 * length, 0.7);
+                let brick = self.body("Brick", Kind::Box { size }, add(at, place), stuff);
                 self.under(group, &[brick]);
             }
         }

@@ -97,6 +97,13 @@ impl f32x4 {
         (self * other.turn() - self.turn() * other).turn()
     }
 
+    /// Turns the rows of a square into its columns.
+    #[inline]
+    #[must_use]
+    pub fn transpose(rows: [Self; 4]) -> [Self; 4] {
+        arch::transpose4(rows.map(|row| row.0)).map(Self)
+    }
+
     /// Where `self` is larger, all bits are set, and elsewhere none. Use it with [`blend`](Self::blend).
     #[inline]
     #[must_use]
@@ -199,8 +206,9 @@ operators! {
 mod arch {
     use std::arch::x86_64::{
         __m128, __m128d, _mm_add_pd, _mm_add_ps, _mm_and_ps, _mm_andnot_pd, _mm_andnot_ps,
-        _mm_cmpgt_ps, _mm_div_pd, _mm_div_ps, _mm_max_ps, _mm_min_ps, _mm_movemask_ps, _mm_mul_pd,
-        _mm_mul_ps, _mm_or_ps, _mm_set1_pd, _mm_shuffle_ps, _mm_sqrt_ps, _mm_sub_pd, _mm_sub_ps,
+        _mm_cmpgt_ps, _mm_div_pd, _mm_div_ps, _mm_max_ps, _mm_min_ps, _mm_movehl_ps, _mm_movelh_ps,
+        _mm_movemask_ps, _mm_mul_pd, _mm_mul_ps, _mm_or_ps, _mm_set1_pd, _mm_shuffle_ps,
+        _mm_sqrt_ps, _mm_sub_pd, _mm_sub_ps, _mm_unpackhi_ps, _mm_unpacklo_ps,
     };
     use std::mem::transmute;
 
@@ -237,6 +245,17 @@ mod arch {
         greater4(a: Four, b: Four) -> Four { _mm_cmpgt_ps(a, b) }
         blend4(mask: Four, yes: Four, no: Four) -> Four {
             _mm_or_ps(_mm_and_ps(mask, yes), _mm_andnot_ps(mask, no))
+        }
+        transpose4(rows: [Four; 4]) -> [Four; 4] {
+            let [a, b, c, d] = rows;
+            let (top, low) = (_mm_unpacklo_ps(a, b), _mm_unpacklo_ps(c, d));
+            let (far, end) = (_mm_unpackhi_ps(a, b), _mm_unpackhi_ps(c, d));
+            [
+                _mm_movelh_ps(top, low),
+                _mm_movehl_ps(low, top),
+                _mm_movelh_ps(far, end),
+                _mm_movehl_ps(end, far),
+            ]
         }
 
         load2(lanes: [f64; 2]) -> Two { transmute(lanes) }
@@ -291,6 +310,18 @@ mod arch {
     #[inline]
     pub fn turn4(a: Four) -> Four {
         i32x4_shuffle::<1, 2, 0, 3>(a, a)
+    }
+
+    #[inline]
+    pub fn transpose4([a, b, c, d]: [Four; 4]) -> [Four; 4] {
+        let [top, low] = [(a, b), (c, d)].map(|(a, b)| i32x4_shuffle::<0, 4, 1, 5>(a, b));
+        let [far, end] = [(a, b), (c, d)].map(|(a, b)| i32x4_shuffle::<2, 6, 3, 7>(a, b));
+        [
+            i32x4_shuffle::<0, 1, 4, 5>(top, low),
+            i32x4_shuffle::<2, 3, 6, 7>(top, low),
+            i32x4_shuffle::<0, 1, 4, 5>(far, end),
+            i32x4_shuffle::<2, 3, 6, 7>(far, end),
+        ]
     }
 
     #[inline]
@@ -374,6 +405,11 @@ mod plain {
     pub fn signs4(a: Four) -> u32 {
         (0..4).map(|i| (a[i].to_bits() >> 31) << i).sum()
     }
+
+    #[inline]
+    pub fn transpose4(rows: [Four; 4]) -> [Four; 4] {
+        from_fn(|i| rows.map(|row| row[i]))
+    }
 }
 
 #[cfg(test)]
@@ -384,6 +420,14 @@ mod tests {
     fn a_cross_product_is_at_a_right_angle_to_both() {
         let [a, b] = [[1.0, 2.0, 3.0, 0.0], [-4.0, 0.5, 2.0, 0.0]].map(f32x4::new);
         assert_eq!(a.cross(b).to_array(), [2.5, -14.0, 8.5, 0.0]);
+    }
+
+    #[test]
+    fn rows_become_columns() {
+        let rows = [0.0, 4.0, 8.0, 12.0].map(|n| [n, n + 1.0, n + 2.0, n + 3.0]);
+        let turned = f32x4::transpose(rows.map(f32x4::new)).map(f32x4::to_array);
+        assert_eq!(turned, plain::transpose4(rows));
+        assert_eq!(turned[1], [1.0, 5.0, 9.0, 13.0]);
     }
 
     /// Every pair of these numbers, bit for bit, also where a comparison is tricky.

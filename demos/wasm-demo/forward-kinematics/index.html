@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematics: Forward kinematics</title>
+  <meta name="description" content="Where is the hand of a robot arm if all its angles are known? Follow frames from joint to joint with the four numbers of Denavit and Hartenberg, or turn the arm around fixed axes with the product of exponentials.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Kinematics: Forward kinematics</h1>
+  <p class="subtitle">All angles are known. Where is the hand? <a href="../../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Two ways to the hand</div>
+    <h2><span class="badge">1</span> One pose per joint</h2>
+    <p>Every motor of a robot reports its angle. The place of the hand follows from that without any guessing. <b>Frame by frame</b> starts at the base and walks along the arm. <b>Around fixed axes</b> starts with a straight arm and turns it, beginning with the last joint. Step through both. They always end in the same pose.</p>
+    <div class="demo" data-demo="forward-kinematics"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Denavit and Hartenberg</div>
+    <h2><span class="badge">2</span> Four numbers for one link</h2>
+    <p>A frame can sit anywhere in space, and that takes six numbers. In 1955, Denavit and Hartenberg saw that four are enough if you choose the frames well: the z axis is the axis of the joint, and the x axis points along the shortest line to the next axis.</p>
+    <div class="demo" data-demo="dh-link"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Poses multiply</h2>
+    <p>A pose is a turn <b>R</b> and a shift <b>p</b>. Together they form a matrix with four rows. If you multiply two of them, you do one motion after the other. So the whole arm is one long product.</p>
+
+    <h3>Frame by frame</h3>
+    <div class="formulas explained">
+      <div class="formula"><b>T</b> = <b>A</b><sub>1</sub>(<var>q</var><sub>1</sub>) <b>A</b><sub>2</sub>(<var>q</var><sub>2</sub>) … <b>A</b><sub>n</sub>(<var>q</var><sub>n</sub>)</div>
+      <div>Each <b>A</b> leads from one frame to the next.</div>
+      <div class="formula"><b>A</b> = Rot<sub>z</sub>(<var>θ</var>) Shift<sub>z</sub>(<var>d</var>) Shift<sub>x</sub>(<var>a</var>) Rot<sub>x</sub>(<var>α</var>)</div>
+      <div>These are the four moves of the second demo. A hinge changes <var>θ</var>, and a sliding joint changes <var>d</var>. The other three numbers belong to the metal.</div>
+    </div>
+    <p>There is a second habit, by J. Craig, that does the two moves along x first. Tables of both kinds look alike, but they do not fit together. If a robot in your program stands a little wrong, look at this first.</p>
+
+    <h3>Around fixed axes</h3>
+    <p>The other way needs no frames on the links. Put the arm into one pose where all joints are at 0, and write down where each axis is there. An axis with its place is a <dfn>screw</dfn> <b>S</b>. Six numbers are enough for it: the direction of the axis, and how fast the point at the base would move.</p>
+    <div class="formulas explained">
+      <div class="formula"><b>T</b> = <i>e</i><sup><b>S</b><sub>1</sub><var>q</var><sub>1</sub></sup> <i>e</i><sup><b>S</b><sub>2</sub><var>q</var><sub>2</sub></sup> … <i>e</i><sup><b>S</b><sub>n</sub><var>q</var><sub>n</sub></sup> <b>M</b></div>
+      <div><b>M</b> is the pose of the hand with all joints at 0. Each <i>e</i> is the turn around one of the fixed axes.</div>
+    </div>
+    <p>Why does the last joint go first? Because it moves none of the other axes. When joint 3 turns, the axes of joints 1 and 2 are still where they were written down. The number <i>e</i> is there for a reason: turning with a steady speed is a differential equation, and the exponential of a matrix solves it, just as <i>e</i><sup><var>x</var></sup> does for numbers.</p>
+
+    <h3>Which one is better?</h3>
+    <p>Both need one product of matrices per joint. The table with four numbers is shorter, and most data sheets of robots have one. But if two axes are almost parallel, the shortest line between them jumps around, and so do <var>d</var> and <var>a</var>. Screws have no such trouble, and they are also the columns of the <a href="../manipulability/">Jacobian</a>. A file in the format <a href="../urdf/">URDF</a> goes a third way and simply gives six numbers for each joint.</p>
+    <p>The way back, from the hand to the angles, is much harder: see <a href="../ik/">inverse kinematics</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::chain</code> with <code>Link::pose</code>, <code>Chain::frames</code>, <code>Screw::pose</code> and <code>product_of_exponentials</code>. The tests compare both ways with each other, and with the known poses of the Puma 560 and the UR5.</p>
+    <ul class="sources">
+      <li>J. Denavit and R. Hartenberg, <a href="https://doi.org/10.1115/1.4011045">A Kinematic Notation for Lower-Pair Mechanisms Based on Matrices</a>, 1955</li>
+      <li>R. Brockett, <a href="https://doi.org/10.1007/BFb0031048">Robotic Manipulators and the Product of Exponentials Formula</a>, 1984</li>
+      <li>K. Lynch and F. Park, <a href="https://hades.mech.northwestern.edu/index.php/Modern_Robotics">Modern Robotics</a>, 2017, free as a PDF, chapter 4 for this page</li>
+      <li>P. Corke, <a href="https://petercorke.com/toolboxes/robotics-toolbox/">Robotics Toolbox</a>, for the numbers of the Puma 560</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematics: Seven joints</title>
+  <meta name="description" content="An arm with seven joints has one more than its hand needs. Move its elbow around while the hand stays still, and use this freedom to make room for a ball or to stay away from the limits of the joints.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Kinematics: Seven joints</h1>
+  <p class="subtitle">The hand stays still. What else can the arm do? <a href="../../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Redundancy</div>
+    <h2><span class="badge">1</span> The elbow moves, the hand stays</h2>
+    <p>Put your hand flat on the table and leave it there. You can still lift your elbow and lower it again. An arm with seven joints can do that too, because a hand needs only six: three for its place and three for its direction. Drag the elbow around its circle, or let the arm make room for a ball.</p>
+    <div class="demo" data-demo="redundancy"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> A motion that the hand does not feel</h2>
+    <p>The <a href="../manipulability/">Jacobian</a> <b>J</b> turns the speeds of the joints into the speed of the hand. With seven joints and only six numbers for the hand, there are speeds of the joints for which the hand does not move at all. All of them together are the <dfn>null space</dfn> of <b>J</b>. For this arm it is a single motion, forwards or backwards: the elbow goes around the line from the shoulder to the wrist.</p>
+
+    <h3>Two tasks at once</h3>
+    <p>The first task belongs to the hand and always wins. The second one is a wish <b>z</b> for the speeds of the joints. The program takes out the part of the wish that would move the hand, and keeps the rest:</p>
+    <div class="formulas explained">
+      <div class="formula"><b>q̇</b> = <b>z</b> + <b>J</b><sup>+</sup> (<b>v</b> − <b>J z</b>)</div>
+      <div><b>v</b> is the speed that the hand needs, and <b>J z</b> is what the wish alone would do to it.</div>
+      <div class="formula"><b>J</b><sup>+</sup> = <b>J</b><sup>T</sup> (<b>J J</b><sup>T</sup>)<sup>−1</sup></div>
+      <div>finds the smallest speeds of the joints for a speed of the hand</div>
+    </div>
+
+    <h3>What to wish for</h3>
+    <dl class="methods">
+      <div><dt>Elbow</dt><dd>Turn towards an angle on the circle.</dd></div>
+      <div><dt>Ball</dt><dd>The point of the arm that is closest to the ball moves away from it, faster the closer it is.</dd></div>
+      <div><dt>Middle</dt><dd>Every joint goes back to the middle of its range.</dd></div>
+      <div><dt>Nothing</dt><dd>With <b>z</b> = 0, only the smallest speeds are left. If the hand draws the same circle again and again, the elbow can drift away slowly.</dd></div>
+    </dl>
+
+    <h3>When a joint stops</h3>
+    <p>A joint at its limit cannot help any more. The program sets its column of <b>J</b> to 0 and solves again, so the other six share the work. Then there is no free motion left, and the elbow stops. If a second joint stops too, even the hand has to give way.</p>
+    <p>The hand never stands perfectly still in a computer, because the formula is about speeds, and each step in time goes a little too straight. A small pull back to the goal in every step corrects that.</p>
+    <p>Your own arm works like this one: three joints in the shoulder, one in the elbow, and three for the forearm and the wrist. The sizes here are those of a KUKA LBR iiwa 7.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::redundancy</code> with <code>joint_speeds</code>, <code>self_motion</code>, <code>ElbowCircle</code> and <code>Holder::step</code></p>
+    <ul class="sources">
+      <li>A. Liégeois, <a href="https://doi.org/10.1109/TSMC.1977.4309644">Automatic Supervisory Control of the Configuration and Behavior of Multibody Mechanisms</a>, 1977, for the second task and the middle of the joints</li>
+      <li>A. Maciejewski and C. Klein, <a href="https://doi.org/10.1177/027836498500400308">Obstacle Avoidance for Kinematically Redundant Manipulators in Dynamically Varying Environments</a>, 1985</li>
+      <li>K. Kreutz-Delgado, M. Long and H. Seraji, <a href="https://doi.org/10.1177/027836499201100504">Kinematic Analysis of 7-DOF Manipulators</a>, 1992, for the circle of the elbow and its angle</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

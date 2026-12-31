@@ -20,7 +20,7 @@ mod thick;
 pub use liquids::{LIQUIDS, Liquid};
 pub use thick::{Flow, Heat};
 
-use crate::math_util::{V3, add, len, len_sq, mul_add, sub};
+use crate::math_util::{V3, len, len_sq, mul_add, sub};
 use crate::particle::Particle;
 use mathlib::cpu::x4::f32x4;
 
@@ -210,12 +210,12 @@ impl Kernel {
     }
 
     /// For four partners of place `i`: how far `i` is from them, and their weights.
-    fn four(&self, at: &[Vec<f32>; 3], i: usize, places: [usize; 4]) -> ([f32x4; 3], f32x4) {
-        let d = [0, 1, 2].map(|k| f32x4::splat(at[k][i]) - gather(&at[k], places));
-        let inner =
-            f32x4::splat(self.radius * self.radius) - (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    fn four(&self, spots: &[f32x4], i: usize, places: [usize; 4]) -> ([f32x4; 3], f32x4) {
+        let [x, y, z, _] = between(spots, i, places);
+        let inner = f32x4::splat(self.radius * self.radius) - (x * x + y * y + z * z);
         let inner = inner.fast_max(f32x4::ZERO);
-        (d, f32x4::splat(self.weight_scale) * inner * inner * inner)
+        let weight = f32x4::splat(self.weight_scale) * inner * inner * inner;
+        ([x, y, z], weight)
     }
 
     /// Size of the spiky gradient. Unlike poly6 it stays large when particles get very close.
@@ -232,6 +232,23 @@ impl Kernel {
 /// Lies outside of every kernel, and its square is still a number.
 const FAR: f32 = 1e18;
 
+/// For each pattern of four bits: how many are set, and which. Writing all four numbers and keeping
+/// some of them needs no branch.
+const HITS: [(usize, [u32; 4]); 16] = {
+    let mut table = [(0, [0; 4]); 16];
+    let mut bits = 0;
+    while bits < 64 {
+        let (pattern, k) = (bits / 4, bits % 4);
+        if pattern >> k & 1 == 1 {
+            let (count, found) = &mut table[pattern];
+            found[*count] = k as u32;
+            *count += 1;
+        }
+        bits += 1;
+    }
+    table
+};
+
 /// Particles in the order of a uniform grid, whose cells are as large as the kernel. Neighbors are
 /// close together there.
 #[derive(Debug, Default)]
@@ -243,6 +260,8 @@ struct Grid {
     order: Vec<u32>,
     /// Positions in the order, and then four far away, so that every place starts a group of four.
     at: [Vec<f32>; 3],
+    /// Newer positions in the order, one particle after the other, and one far away.
+    spots: Vec<f32x4>,
     cells: Vec<u32>,
 }
 
@@ -292,15 +311,18 @@ impl Grid {
             *start -= 1;
             self.order[*start as usize] = i as u32;
         }
-        self.place(x);
-    }
-
-    fn place(&mut self, x: &[V3]) {
         for (k, at) in self.at.iter_mut().enumerate() {
             at.clear();
             at.extend(self.order.iter().map(|i| x[*i as usize][k]));
             at.extend([FAR; 4]);
         }
+    }
+
+    fn place(&mut self, x: &[V3]) {
+        self.spots.clear();
+        self.spots
+            .extend(self.order.iter().map(|i| four(x[*i as usize])));
+        self.spots.push(four([FAR; 3]));
     }
 
     /// Finds every pair closer than `radius` once. The partners of place `i` are
@@ -340,14 +362,12 @@ impl Grid {
                     for j in range.clone().step_by(4) {
                         let d = [0, 1, 2].map(|k| p[k] - group(&self.at[k], j as usize));
                         let r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                        let mut hits = reach.cmp_gt(r2).sign_bits();
-                        while hits != 0 {
-                            let partner = j + hits.trailing_zeros();
-                            hits &= hits - 1;
-                            if partner < range.end {
-                                partners.push(partner);
-                            }
-                        }
+                        let inside = (1 << (range.end - j).min(4)) - 1;
+                        let hits = reach.cmp_gt(r2).sign_bits() & inside;
+                        let (count, found) = HITS[hits as usize];
+                        let end = partners.len() + count;
+                        partners.extend(found.map(|k| j + k));
+                        partners.truncate(end);
                     }
                 }
                 partners.resize(partners.len().next_multiple_of(4), self.order.len() as u32);
@@ -366,6 +386,22 @@ fn gather(numbers: &[f32], places: [usize; 4]) -> f32x4 {
     places.map(|i| numbers[i]).into()
 }
 
+fn four([x, y, z]: V3) -> f32x4 {
+    [x, y, z, 0.0].into()
+}
+
+fn three(four: f32x4) -> V3 {
+    let [x, y, z, _] = four.to_array();
+    [x, y, z]
+}
+
+/// Differences of particle `i` to four partners: all x, all y, all z and all fourth numbers.
+#[inline(always)]
+fn between(numbers: &[f32x4], i: usize, places: [usize; 4]) -> [f32x4; 4] {
+    let own = numbers[i];
+    f32x4::transpose(places.map(|j| own - numbers[j]))
+}
+
 /// Reusable solver memory of one fluid. All of it is in the order of the grid, with one more
 /// particle at the end that is far away and touches nothing.
 #[derive(Debug, Default)]
@@ -373,13 +409,15 @@ pub(crate) struct FluidSolver {
     grid: Grid,
     partners: Vec<u32>,
     ends: Vec<usize>,
-    /// Gradient (three numbers) and weight of each group of four pairs.
+    /// Gradient (three numbers) of each group of four pairs, and what keeps them from clumping.
     kernels: Vec<[f32x4; 4]>,
-    /// Gradient, density and squared slopes at each particle.
-    sums: Vec<[f32; 5]>,
+    /// Gradient and density at each particle.
+    sums: Vec<f32x4>,
+    /// Sum of the squared slopes at each particle.
+    steep: Vec<f32>,
     lambda: Vec<f32>,
-    velocity: [Vec<f32>; 3],
-    change: Vec<V3>,
+    velocity: Vec<f32x4>,
+    change: Vec<f32x4>,
     thick: thick::Thick,
 }
 
@@ -409,67 +447,76 @@ impl FluidSolver {
     /// One iteration of the density constraint for all particles at once (Jacobi).
     pub fn solve_density(&mut self, fluid: &Fluid, particles: &[Particle], x: &mut [V3]) {
         let kernel = Kernel::new(fluid);
-        let four = f32x4::splat;
-        let (radius, zero) = (four(kernel.radius), f32x4::ZERO);
-        let (square, tiny) = (radius * radius, four(1e-6 * kernel.radius));
-        let (heavy, steep) = (four(kernel.weight_scale), four(kernel.slope_scale));
+        let all = f32x4::splat;
+        let (radius, zero) = (all(kernel.radius), f32x4::ZERO);
+        let (square, tiny) = (radius * radius, all(1e-6 * kernel.radius));
+        let (heavy, slant) = (all(kernel.weight_scale), all(kernel.slope_scale));
+        let clump = all(ANTI_CLUMPING * RELAXATION / kernel.relaxation);
+        let near = all(1.0 / kernel.weight((0.3 * kernel.radius).powi(2)));
+        // The gradient has the other sign at `i`, and the density has not.
+        let turned = f32x4::new([-1.0, -1.0, -1.0, 1.0]);
         let n = x.len();
         self.grid.place(x);
-        let at = &self.grid.at;
         self.kernels.clear();
         self.sums.clear();
-        self.sums.resize(n + 1, [0.0; 5]);
-        let (kernels, sums) = (&mut self.kernels, &mut self.sums);
+        self.sums.resize(n + 1, zero);
+        self.steep.clear();
+        self.steep.resize(n + 1, 0.0);
+        let Self {
+            grid,
+            kernels,
+            sums,
+            steep,
+            ..
+        } = self;
         Self::for_each_group(&self.partners, &self.ends, |i, _, places| {
-            let d = [0, 1, 2].map(|k| four(at[k][i]) - gather(&at[k], places));
-            let r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+            let [x, y, z, _] = between(&grid.spots, i, places);
+            let r2 = x * x + y * y + z * z;
             let r = r2.sqrt();
             let inner = (square - r2).fast_max(zero);
             let weight = heavy * inner * inner * inner;
             let left = (radius - r).fast_max(zero);
-            let slope = r.cmp_gt(tiny).blend(steep * left * left, zero);
+            let slope = r.cmp_gt(tiny).blend(slant * left * left, zero);
             let along = slope / r.fast_max(tiny);
-            let gradient = d.map(|d| d * along);
-            let [gx, gy, gz] = gradient;
-            kernels.push([gx, gy, gz, weight]);
-            let all = [gx, gy, gz, weight, slope * slope].map(f32x4::to_array);
-            for (l, j) in places.into_iter().enumerate() {
-                for (sum, part) in sums[j].iter_mut().zip(&all) {
-                    *sum += part[l];
-                }
+            let [x, y, z] = [x * along, y * along, z * along];
+            let rows = f32x4::transpose([x, y, z, weight]);
+            let slopes = (slope * slope).to_array();
+            for ((j, row), slope) in places.into_iter().zip(rows).zip(slopes) {
+                sums[j] = sums[j] + row;
+                steep[j] += slope;
             }
-            for (k, part) in all.iter().enumerate() {
-                let part = part[0] + part[1] + part[2] + part[3];
-                sums[i][k] += if k < 3 { -part } else { part };
-            }
+            sums[i] = sums[i] + turned * (rows[0] + rows[1] + rows[2] + rows[3]);
+            steep[i] += slopes[0] + slopes[1] + slopes[2] + slopes[3];
+            let close = weight * near;
+            let close = close * close;
+            kernels.push([x, y, z, clump * close * close]);
         });
         let alone = kernel.weight(0.0) - 1.0;
         self.lambda.clear();
-        self.lambda.extend(self.sums[..n].iter().map(|s| {
-            let excess = (alone + s[3]).max(0.0);
-            -excess / (len_sq([s[0], s[1], s[2]]) + s[4] + kernel.relaxation)
-        }));
+        self.lambda
+            .extend(self.sums[..n].iter().zip(&self.steep).map(|(sum, steep)| {
+                let [x, y, z, density] = sum.to_array();
+                let excess = (alone + density).max(0.0);
+                -excess / (len_sq([x, y, z]) + steep + kernel.relaxation)
+            }));
         self.lambda.push(0.0);
 
-        let clump = four(ANTI_CLUMPING * RELAXATION / kernel.relaxation);
-        let near = four(1.0 / kernel.weight((0.3 * kernel.radius).powi(2)));
         self.change.clear();
-        self.change.resize(n + 1, [0.0; 3]);
+        self.change.resize(n + 1, zero);
         let (lambda, change) = (&self.lambda, &mut self.change);
         Self::for_each_group(&self.partners, &self.ends, |i, k, places| {
-            let [gx, gy, gz, weight] = self.kernels[k];
-            let close = weight * near;
-            let close = close * close;
-            let push = four(lambda[i]) + gather(lambda, places) - clump * close * close;
-            spread(change, i, places, [gx * push, gy * push, gz * push]);
+            let [x, y, z, apart] = self.kernels[k];
+            let push = all(lambda[i]) + gather(lambda, places) - apart;
+            spread(change, i, places, [x * push, y * push, z * push]);
         });
         let limit = 0.25 * fluid.spacing;
         for (i, c) in self.grid.order.iter().zip(&self.change) {
             let i = *i as usize;
             if particles[i].inv_mass > 0.0 {
-                let size = len(*c);
+                let c = three(*c);
+                let size = len(c);
                 let short = if size > limit { limit / size } else { 1.0 };
-                x[i] = mul_add(x[i], *c, short);
+                x[i] = mul_add(x[i], c, short);
             }
         }
     }
@@ -480,44 +527,37 @@ impl FluidSolver {
             return;
         }
         let kernel = Kernel::new(fluid);
-        let square = f32x4::splat(kernel.radius * kernel.radius);
-        let heavy = f32x4::splat(kernel.weight_scale);
         self.grid.place(x);
         let order = &self.grid.order;
-        for (k, velocity) in self.velocity.iter_mut().enumerate() {
-            velocity.clear();
-            velocity.extend(order.iter().map(|i| particles[*i as usize].v[k]));
-            velocity.push(0.0);
-        }
+        self.velocity.clear();
+        self.velocity
+            .extend(order.iter().map(|i| four(particles[*i as usize].v)));
+        self.velocity.push(f32x4::ZERO);
         self.change.clear();
-        self.change.resize(x.len() + 1, [0.0; 3]);
-        let (at, velocity, change) = (&self.grid.at, &self.velocity, &mut self.change);
+        self.change.resize(x.len() + 1, f32x4::ZERO);
+        let (spots, velocity, change) = (&self.grid.spots, &self.velocity, &mut self.change);
         Self::for_each_group(&self.partners, &self.ends, |i, _, places| {
-            let between = |numbers: &[Vec<f32>; 3]| {
-                [0, 1, 2].map(|k| f32x4::splat(numbers[k][i]) - gather(&numbers[k], places))
-            };
-            let d = between(at);
-            let inner = square - (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            let inner = inner.fast_max(f32x4::ZERO);
-            let weight = heavy * inner * inner * inner;
-            spread(change, i, places, between(velocity).map(|v| v * weight));
+            let (_, weight) = kernel.four(spots, i, places);
+            let [x, y, z, _] = between(velocity, i, places);
+            spread(change, i, places, [x * weight, y * weight, z * weight]);
         });
         for (i, c) in order.iter().zip(&self.change) {
             let p = &mut particles[*i as usize];
             if p.inv_mass > 0.0 {
-                p.v = mul_add(p.v, *c, fluid.viscosity.min(1.0));
+                p.v = mul_add(p.v, three(*c), fluid.viscosity.min(1.0));
             }
         }
     }
 }
 
 /// Adds four vectors to the partners, and takes them from particle `i`.
-fn spread(change: &mut [V3], i: usize, places: [usize; 4], parts: [f32x4; 3]) {
-    let parts = parts.map(f32x4::to_array);
-    for (l, j) in places.into_iter().enumerate() {
-        change[j] = add(change[j], [parts[0][l], parts[1][l], parts[2][l]]);
+#[inline(always)]
+fn spread(change: &mut [f32x4], i: usize, places: [usize; 4], [x, y, z]: [f32x4; 3]) {
+    let rows = f32x4::transpose([x, y, z, f32x4::ZERO]);
+    for (j, row) in places.into_iter().zip(rows) {
+        change[j] = change[j] + row;
     }
-    change[i] = sub(change[i], parts.map(|p| p[0] + p[1] + p[2] + p[3]));
+    change[i] = change[i] - (rows[0] + rows[1] + rows[2] + rows[3]);
 }
 
 #[cfg(test)]
