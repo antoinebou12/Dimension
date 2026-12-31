@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Particles</title>
+  <meta name="description" content="Fire, smoke, sparks and snow in real time. Switch off each stage of a particle system to see what it is good for.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Particles</h1>
+  <p class="subtitle">How do games make fire and smoke from fifty thousand small pictures? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Real time</div>
+    <h2><span class="badge">1</span> Take a stage away</h2>
+    <p>A <dfn>particle</dfn> is very little: a place, a speed and an age. It is drawn as a small flat card. The magic comes from a few simple stages, one after the other. Switch each one off to see what it adds. Drag the picture to turn it.</p>
+    <div class="demo" data-demo="particles"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Layers</div>
+    <h2><span class="badge">2</span> In which order?</h2>
+    <p>The cards are transparent, so the program has to blend them. Smoke <b>covers</b> a part of what is behind it, and then the far cards must come first. Fire <b>adds</b> its light, and a sum does not care about the order.</p>
+    <p>The other problem is where a flat card cuts into a thing. You would see a sharp line in the middle of the smoke. <dfn>Soft particles</dfn> compare the distance of the card with the distance of the thing behind each pixel, and fade out when the two are close. Drag card C into the ball and switch the soft edges off.</p>
+    <div class="demo" data-demo="particles-layers"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> From the emitter to the screen</h2>
+    <ol>
+      <li><b>Emitter.</b> All particles live in one <dfn>pool</dfn>, which never grows. When one dies, the emitter gives its place to a new one, with a random start and a random life. It also spreads the starts over the time of the step. Otherwise they would leave in visible rings.</li>
+      <li><b>Forces.</b> Gravity pulls, and hot gas rises. The air slows a particle down until it moves with the wind. The swirls are <a href="../curl-noise/">curl noise</a>, which never lets the particles pile up. It is computed once on a grid of 32 × 32 × 32 points, and each particle mixes the eight points around it.</li>
+      <li><b>Age.</b> Size, color and opacity follow the age. They start and end at zero opacity, so nobody sees a particle come or go.</li>
+      <li><b>Sorting.</b> The distances to the eye become whole numbers with 16 bits. A <a href="../sorting/">radix sort</a> puts them in order by their lower byte, and then by their upper byte. It never compares two particles, so ten times as many need ten times as long, and not more.</li>
+      <li><b>One call.</b> The program sends the numbers of all particles to the graphics card and says: draw this card 50,000 times. This is called <dfn>instancing</dfn>. The alternative, one call for each card, keeps the processor busy for much longer than the drawing itself.</li>
+      <li><b>Turn to the eye.</b> The graphics card moves the four corners of each card to the right and up <em>as you see it</em>, not as the world has it. Such a card is a <dfn>billboard</dfn>. It has no thickness, but you never see it from the side.</li>
+      <li><b>Moving pictures.</b> 16 pictures of a puff that dissolves are on one large sheet, the <dfn>atlas</dfn>. The age picks two neighbors, and the card shows a mix of both. So the change is smooth even with few pictures.</li>
+      <li><b>Trails.</b> The last ten lists of places stay on the graphics card. Between two lists, each spark becomes a thin strip.</li>
+    </ol>
+    <div class="formulas explained">
+      <div class="formula"><var>v</var> ← <var>v</var> + <var>g</var> Δ<var>t</var> + (1 − e<sup>−<var>k</var> Δ<var>t</var></sup>) (<var>u</var> − <var>v</var>)</div>
+      <div>The speed <var>v</var> gets a pull <var>g</var> and comes closer to the speed <var>u</var> of the air. With a large drag <var>k</var> the particle simply floats along. The exponent is the exact answer for drag, so it is stable for long steps, too.</div>
+      <div class="formula">new = <var>α</var> · card + (1 − <var>α</var> <var>c</var>) · old</div>
+      <div>The rule for blending, where <var>α</var> is the opacity. For smoke, <var>c</var> is 1 and the card covers what is there. For fire, <var>c</var> is 0 and it only adds. In between, glowing gas turns into soot without another call.</div>
+      <div class="formula">fade = min(1, (<var>d</var><sub>thing</sub> − <var>d</var><sub>card</sub>) / <var>w</var>)</div>
+      <div>The soft edge with the width <var>w</var>. The distance of the thing comes from a picture of depths that was drawn before the particles.</div>
+    </div>
+    <h3>What costs the time</h3>
+    <p>Moving and sorting grow with the number of particles. But on the graphics card, the <em>area</em> counts: a hundred large puffs in front of the eye can cost more than a hundred thousand sparks, because each pixel is painted again and again. So on this page, more particles are smaller ones.</p>
+    <h3>What is left out</h3>
+    <p>Games often move the particles on the graphics card itself with <a href="../compute-shaders/">compute shaders</a>, which allows millions of them. The particles here do not push each other. If they should, you need a simulation like the one for <a href="../fluid/">water</a> or <a href="../stable-fluids/">smoke</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::particles</code> with <code>Particles</code>, <code>Rules</code>, <code>far_to_near</code>, and <code>puffs</code> and <code>flakes</code> for the pictures. The drawing is in <code>js/particle-card.js</code></p>
+    <ul class="sources">
+      <li>W. T. Reeves, <a href="https://doi.org/10.1145/357318.357320">Particle Systems: A Technique for Modeling a Class of Fuzzy Objects</a>, 1983, made for a wall of fire in Star Trek II</li>
+      <li>R. Bridson, J. Houriham and M. Nordenstam, <a href="https://doi.org/10.1145/1276377.1276435">Curl-Noise for Procedural Fluid Flow</a>, 2007</li>
+      <li>T. Lorach, <a href="https://developer.download.nvidia.com/SDK/10/direct3d/Source/SoftParticles/doc/SoftParticles_hi.pdf">Soft Particles</a>, 2007</li>
+      <li>T. Porter and T. Duff, <a href="https://doi.org/10.1145/800031.808606">Compositing Digital Images</a>, 1984, about covering and adding</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

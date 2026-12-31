@@ -75,6 +75,7 @@ pub mod noise_colors;
 pub mod ogc;
 pub mod ogc_3d;
 pub mod orbits;
+pub mod particles;
 pub mod pbd;
 pub mod pgs;
 pub mod policy_gradient;

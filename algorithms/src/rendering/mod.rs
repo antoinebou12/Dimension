@@ -10,6 +10,7 @@ pub mod light_methods;
 pub mod line;
 pub mod mesh_tracing;
 pub mod microfacet;
+pub mod particles;
 pub mod path_tracing;
 pub mod photon_mapping;
 pub mod rasterizer;

@@ -11,6 +11,7 @@ mod rendering {
     mod materials;
     mod mesh_tracing;
     mod microfacet;
+    mod particles;
     mod path_tracing;
     mod rasterizer;
     mod shader;
