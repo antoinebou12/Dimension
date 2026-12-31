@@ -786,16 +786,43 @@ impl RigidSolver {
             b.q = turn(&b.q, scale(b.w, h));
         }
 
-        for i in 0..config.stabilization_iterations {
+        self.relax(joints, config, h, config.stabilization_iterations);
+    }
+
+    /// Takes away speeds that lead into a contact or out of a joint, and moves nothing.
+    fn relax(
+        &mut self,
+        joints: &mut RigidConstraints<'_>,
+        config: &PhysicsConfig,
+        h: f32,
+        times: u32,
+    ) {
+        let use_cg = config.rigid_bilateral_solver == RigidBilateralSolver::ConjugateGradient;
+        for i in 0..times {
             if use_cg && i == 0 {
                 crate::schur_cg::solve_ball_joints(joints.balls, &mut self.bodies, config, h, 0.0);
             }
             self.solve_joints(joints, h, None, !use_cg);
             for row in &mut self.rows {
                 if !row.is_idle() {
-                    row.solve(&mut self.bodies, h, None, max_push);
+                    row.solve(&mut self.bodies, h, None, 0.0);
                 }
             }
+        }
+    }
+
+    /// Lets floors, walls and joints answer the last push of the particles. A body that water
+    /// presses against a wall would seem to move into it otherwise.
+    pub fn answer(&mut self, joints: &mut RigidConstraints<'_>, config: &PhysicsConfig, h: f32) {
+        if config.solver != SolverKind::SoftStep {
+            return;
+        }
+        for row in &mut self.rows {
+            row.total = sub(row.total, row.lambda);
+        }
+        self.relax(joints, config, h, config.solver_iterations.max(1));
+        for row in &mut self.rows {
+            row.total = add(row.total, row.lambda);
         }
     }
 

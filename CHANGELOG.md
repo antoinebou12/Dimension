@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `collision`: `Manifold` keeps the points that overlap before those that only come near. Solids with many corners, such as the pieces of something broken, rocked and sank on the floor for ever.
 - `algorithms`: `RigidBody::advance` keeps the energy of a body that turns fast, and overlapping parts in `fracture::crash` move apart without getting faster. Shards come to rest now.
+- `physics`: a body that water or a load pressed against a wall or the floor seemed to move, although it was held, and so it never fell asleep. Contacts and joints now answer once more after the last push of the particles.
 - `physics`: a body without mass that moves went through bodies that were asleep. It now wakes and pushes them.
 - `mathlib` did not compile with the feature `serde`, because `Vector` could not be saved. It is a list of numbers now.
 - `SparseMatrixBCRS`, `SparseMatrixJDS` and `SparseMatrixSKS` lost all entries and gave zeros. `SparseMatrixCDS` counted zeros as entries, kept only the last of several triplets at the same place, and gave wrong results or panicked for matrices that are not square. `SparseMatrixCDS::set` now adds a missing diagonal instead of dropping the number.
