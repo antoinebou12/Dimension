@@ -103,6 +103,19 @@ impl Ink<'_> {
                 self.cuboid([scale(*h, -1.0), *h], place, GREEN, 0.9);
             }
             CollisionShape::Polyhedron(solid) => self.solid(solid, place, GREEN),
+            CollisionShape::HeightField(field) => {
+                for i in 0..field.count()[0] {
+                    for k in 0..field.count()[1] {
+                        let at = |i, k| place.apply(field.corner(i, k));
+                        if i > 0 {
+                            self.line(at(i - 1, k), at(i, k), GREEN, 0.7);
+                        }
+                        if k > 0 {
+                            self.line(at(i, k - 1), at(i, k), GREEN, 0.7);
+                        }
+                    }
+                }
+            }
             CollisionShape::Compound(all) => {
                 for (k, (solid, center)) in all.parts.iter().enumerate() {
                     let at = Place {

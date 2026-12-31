@@ -60,6 +60,11 @@ impl Studio {
         self.inner.borrow().revision() as f64
     }
 
+    #[wasm_bindgen(js_name = pictureKey)]
+    pub fn picture_key(&self) -> String {
+        self.inner.borrow().picture_key()
+    }
+
     pub fn inspect(&self, tab: &str, id: Option<u32>) -> Text {
         let panel = self.inner.borrow().inspect(tab, id);
         panel.map(|panel| panel.to_string()).map_err(error)

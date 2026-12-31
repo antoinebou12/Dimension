@@ -392,5 +392,6 @@ fn subdivide(surface: &Surface) -> Surface {
         parts: surface.parts.clone(),
         points,
         triangles,
+        ..Surface::default()
     }
 }

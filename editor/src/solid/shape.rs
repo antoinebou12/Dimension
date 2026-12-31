@@ -23,6 +23,9 @@ pub struct Surface {
     /// One per triangle, or none at all. Then the angle between faces decides.
     #[json(skip_if = Vec::is_empty)]
     pub normals: Vec<[Vec3; 3]>,
+    /// Color of the corners of each triangle, on top of that of the material, or empty.
+    #[json(skip_if = Vec::is_empty)]
+    pub tones: Vec<[Vec3; 3]>,
     /// Marks the faces that a cut made, or empty.
     #[json(skip_if = Vec::is_empty)]
     pub cut: Vec<bool>,
@@ -71,7 +74,13 @@ impl Surface {
             ));
         }
         let fits = |n: usize| n == 0 || n == self.triangles.len();
-        if !fits(self.uvs.len()) || !fits(self.normals.len()) || !fits(self.cut.len()) {
+        let counts = [
+            self.uvs.len(),
+            self.normals.len(),
+            self.cut.len(),
+            self.tones.len(),
+        ];
+        if !counts.into_iter().all(fits) {
             return Err("The mesh has a value for some triangles only".into());
         }
         let finite = self.uvs.iter().flatten().flatten().all(|v| v.is_finite())
@@ -108,6 +117,7 @@ impl Surface {
             })
             .collect();
         self.points = points;
+        self.tones.clear();
         for t in &mut self.triangles {
             *t = t.map(|i| number[i as usize]);
         }
@@ -235,6 +245,12 @@ impl Shape {
             .for_each(|v| key.number(*v));
         surface
             .normals
+            .iter()
+            .flatten()
+            .flatten()
+            .for_each(|v| key.number(*v));
+        surface
+            .tones
             .iter()
             .flatten()
             .flatten()

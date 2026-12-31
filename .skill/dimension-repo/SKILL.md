@@ -1,75 +1,47 @@
 ---
 name: dimension-repo
 description: >
-  Project context for the Dimension repository (mathlib, render, kinematics, parse).
-  Use when editing code in this repo, adding features to mathlib/render/parse/kinematics,
-  writing tests or docs, or when the user refers to Dimension, mathlib, or these crates.
+  How to work in the Dimension repository: where code belongs, how to add an algorithm with its page,
+  how to change Dimension Studio, and how to build physics scenes through its MCP server
+  (dimension-studio). Use it for any change in this repository, and when someone wants a scene with
+  rigid bodies, liquids such as water, honey or lava, terrain, joints or cuts.
 ---
 
-# Dimension repository
+# Dimension
 
-This skill orients the agent when working in the **Dimension** repo. For full layout, domains, and where to add code, read [AGENTS.md](../../AGENTS.md) and [CLAUDE.md](../../CLAUDE.md) at the repo root.
+The map of the repository is [AGENTS.md](../../AGENTS.md). Every folder has a guide with the same name. This skill has what does not fit on a map: the order of steps.
 
-## When to apply
+## Before any change
 
-- Editing any crate in this repo: mathlib, render, kinematics, parse
-- Adding or changing tests, benchmarks, examples, or documentation
-- User mentions Dimension, mathlib, render, kinematics, or parse
+1. Read [AGENTS.md](../../AGENTS.md), then the one of the folder.
+2. Look for what is there. `git grep -m1 '^//! ' <crate>/src` prints one line per file.
+3. Find a neighbor that does something similar, and follow its form.
 
-## Repo at a glance
+## Add an algorithm
 
-| Crate       | Role |
-|------------|------|
-| **mathlib** | Linear algebra: matrices, vectors, SVD, solvers, 3D math, clustering, graph pathfinding, PCA, simplex, optional WASM/SIMD/parallel |
-| **render**  | WASM-first 2D/3D GPU engine (wgpu); uses mathlib for CPU math |
-| **kinematics** | Forward/inverse kinematics; joints, armature, Jacobian/FABRIK IK |
-| **parse**   | Data and 3D formats: json, gltf, obj, image, archive; uses mathlib types |
+1. Write it in `algorithms/src/<topic>/`, or in the engine that needs it. No dependency.
+2. Test it against a value from theory.
+3. Bind it in `demos/src/`, write the page in `demos/wasm-demo/<name>/`, one module per picture.
+4. Add the box to `website/index.html` and the picture to `e2e/pictures.mjs`.
+5. `cargo test -p demos --test architecture` names what is still missing.
 
-## Layout (paths from repo root)
+## Change the Studio
 
-- `mathlib/src/` — crate source; public API in `lib.rs`
-- `mathlib/tests/`, `mathlib/benches/`, `mathlib/examples/` — by domain (linear, ml, graph, cg, etc.)
-- `render/src/`, `render/tests/`, `render/examples/`
-- `kinematics/src/`, `kinematics/tests/`, `kinematics/examples/`
-- `parse/src/`, `parse/tests/`
+1. Decide whether it is a property (`props.rs`), a command (`command.rs`) or only looks (the page).
+2. Write the test in `editor/tests/` through `Studio::run`, as the page would do it.
+3. Build the page and look at it, with WebGPU and with WebGL2 (the switch in the top bar).
+4. Bring `docs/studio.md` up to date.
 
-Domain-to-path mapping (where to add code) is in [AGENTS.md — Where to add code](../../AGENTS.md).
+## Build a scene through the MCP server
 
-## Commands
+Read [studio-scenes.md](studio-scenes.md). It has the order of calls, sizes that work, and what to check.
 
-From repo root (or use `just`; see [justfile](../../justfile)):
+## Before a pull request
 
-- mathlib: `cd mathlib && cargo build`, `cargo test`, `cargo doc --open`
-- render: `just build-render`, `just run-render`, `just build-render-wasm`, `just test-render`
-- kinematics: `just build-kinematics`, `just test-kinematics`
-- parse: `just build-parse`, `just test-parse`
-- WASM (mathlib): `just build-wasm`, `just test-wasm` — do **not** enable `parallel` on `wasm32`
+```bash
+cargo test -p <each crate you changed> && cargo test -p demos
+cargo clippy -p <crate> --all-targets --no-deps -- -D warnings
+cargo fmt --all -- --check
+```
 
-## Conventions
-
-- **Style**: `cargo fmt`, `cargo clippy` in the crate you change (e.g. `mathlib/`). See [CONTRIBUTING.md](../../CONTRIBUTING.md).
-- **Tests**: Add or update tests when changing behavior; integration tests per domain (e.g. `cargo test --test linear`).
-- **Docs**: Document public API; update [docs/DOCS.md](../../docs/DOCS.md) or crate docs when changing main types. Follow Rust API guidelines (project rust-skills: doc-*, api-*, err-*).
-- **Result vs panic**: Solvers and decompositions return `Result`; indexing may panic in debug if out of bounds.
-
-## Where to read
-
-| Need | Read |
-|------|------|
-| Architecture, types, usage | [docs/DOCS.md](../../docs/DOCS.md) |
-| Module map, features, errors, where to add code | [AGENTS.md](../../AGENTS.md) |
-| Short project summary | [CLAUDE.md](../../CLAUDE.md) |
-| Render crate | [docs/render.md](../../docs/render.md) |
-| Parse crate | [docs/parse.md](../../docs/parse.md) |
-| Kinematics | [kinematics/AGENTS.md](../../kinematics/AGENTS.md) |
-| Full API | `cd mathlib && cargo doc --open` (or render/kinematics/parse) |
-
-## Tools
-
-- Use the **Rust skill** (`.cursor/skills/rust-skills` or `.skill/rust-skills` or `/rust-skills`) for Rust style, docs, and API design.
-- Use **Context7 MCP** for up-to-date dependency docs when implementing or debugging.
-
-## Complex tasks
-
-- Use sequential thinking for multi-step work; break edits by **domain** (see [docs/domains.md](../../docs/domains.md)).
-- Prefer minimal, focused changes; plan before executing.
+Say what you measured, and what you did not try.
