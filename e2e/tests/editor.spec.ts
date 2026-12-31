@@ -464,8 +464,15 @@ test('digs in a terrain with the brush, and shows the view path traced', async (
   await run(page, { type: 'select', ids: [] });
   await page.waitForTimeout(200);
   await expect(traced).toHaveClass(/shown/);
-  await run(page, { type: 'view', name: 'front' });
-  await expect(traced).not.toHaveClass(/shown/);
+  // The old picture goes at the next frame. A new one, which only turns the scene, takes longer than two.
+  const shown = await traced.evaluate(async (canvas) => {
+    (window as any).DimensionStudio.run({ type: 'view', name: 'front' });
+    for (let i = 0; i < 2; i += 1) await new Promise(requestAnimationFrame);
+    return canvas.classList.contains('shown');
+  });
+  expect(shown).toBe(false);
+  await expect(page.getByTestId('traced-note')).toHaveText('2 / 2', { timeout: 60_000 });
+  await expect(traced).toHaveClass(/shown/);
   await page.keyboard.press('7');
   await expect(traced).toHaveCount(0);
 });

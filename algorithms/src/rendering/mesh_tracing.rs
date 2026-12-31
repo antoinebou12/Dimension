@@ -16,10 +16,10 @@ mod scene;
 mod surface;
 mod world;
 
-use super::float3::F3;
+use super::float3::{F3, f3};
 use super::tone::ToneCurve;
 use bvh::Ray;
-use paths::{Found, Rules};
+use paths::Rules;
 use samples::Source;
 use std::f32::consts::TAU;
 use world::World;
@@ -226,7 +226,95 @@ struct Pixel {
     distance: f32,
 }
 
+impl Pixel {
+    const NUMBERS: usize = 12;
+
+    fn numbers(&self) -> [f32; Self::NUMBERS] {
+        let [[r, g, b], [x, y, z], [i, j, k]] =
+            [self.light, self.color, self.normal].map(Into::into);
+        [
+            r,
+            g,
+            b,
+            self.square,
+            self.cover,
+            x,
+            y,
+            z,
+            i,
+            j,
+            k,
+            self.distance,
+        ]
+    }
+
+    fn of([r, g, b, square, cover, x, y, z, i, j, k, distance]: [f32; Self::NUMBERS]) -> Self {
+        Self {
+            light: f3(r, g, b),
+            square,
+            cover,
+            color: f3(x, y, z),
+            normal: f3(i, j, k),
+            distance,
+        }
+    }
+}
+
 const TILE: usize = 16;
+
+/// A square part of the picture.
+struct Tile {
+    left: usize,
+    top: usize,
+    size: [usize; 2],
+    /// Empty before the first path.
+    pixels: Vec<Pixel>,
+    /// Paths that each of its pixels has, and how many it had when somebody last looked at it.
+    rounds: u32,
+    seen: u32,
+}
+
+impl Tile {
+    /// Every `count`-th tile of a picture from number `index` on, sorted from the middle of the
+    /// picture to its border.
+    fn share([width, height]: [usize; 2], [index, count]: [usize; 2]) -> Vec<Self> {
+        let rows = (0..height).step_by(TILE);
+        let mut corners: Vec<[usize; 2]> = rows
+            .flat_map(|top| (0..width).step_by(TILE).map(move |left| [left, top]))
+            .collect();
+        corners.sort_by_key(|[left, top]| {
+            let away = |at: usize, size: usize| (2 * at + TILE).abs_diff(size);
+            away(*left, width).pow(2) + away(*top, height).pow(2)
+        });
+        let own = corners.into_iter().skip(index).step_by(count);
+        own.map(|[left, top]| Self {
+            left,
+            top,
+            size: [TILE.min(width - left), TILE.min(height - top)],
+            pixels: Vec::new(),
+            rounds: 0,
+            seen: 0,
+        })
+        .collect()
+    }
+
+    /// Turns a sum over the paths into a mean.
+    fn part(&self) -> f32 {
+        1.0 / self.rounds.max(1) as f32
+    }
+}
+
+/// A part of the picture for a screen.
+pub struct Piece {
+    /// Its place from the left, in pixels.
+    pub left: usize,
+    /// Its place from the top.
+    pub top: usize,
+    /// How wide it is.
+    pub width: usize,
+    /// RGBA, row by row.
+    pub pixels: Vec<u8>,
+}
 
 /// A picture that gets better with each tile.
 pub struct Tracer {
@@ -236,9 +324,9 @@ pub struct Tracer {
     rules: Rules,
     source: Source,
     size: [usize; 2],
-    pixels: Vec<Pixel>,
-    /// Corners of the tiles, from the middle of the picture to its border.
-    tiles: Vec<[usize; 2]>,
+    tiles: Vec<Tile>,
+    /// Number of the first tile, and how many shares the picture has.
+    share: [usize; 2],
     /// Tiles of the present round that are done.
     next: usize,
     rounds: u32,
@@ -270,13 +358,6 @@ impl Tracer {
             Integrator::Whitted => settings.bounces.min(12),
             _ => settings.bounces,
         };
-        let mut tiles: Vec<[usize; 2]> = (0..height.div_ceil(TILE))
-            .flat_map(|y| (0..width.div_ceil(TILE)).map(move |x| [x * TILE, y * TILE]))
-            .collect();
-        tiles.sort_by_key(|[x, y]| {
-            let away = |at: usize, size: usize| (2 * at + TILE).abs_diff(size);
-            away(*x, width).pow(2) + away(*y, height).pow(2)
-        });
         Ok(Self {
             world,
             lens,
@@ -292,12 +373,64 @@ impl Tracer {
             source: Source::new(settings.sampler, settings.seed),
             settings,
             size: [width, height],
-            pixels: vec![Pixel::default(); width * height],
-            tiles,
+            tiles: Tile::share([width, height], [0, 1]),
+            share: [0, 1],
             next: 0,
             rounds: 0,
             rays: 0,
         })
+    }
+
+    /// Leaves most of the picture to others: only every `count`-th tile stays here, from number
+    /// `index`. So several workers can share a picture without a common memory.
+    pub fn share(&mut self, index: usize, count: usize) {
+        self.share = [index, count.max(1)];
+        self.tiles = Tile::share(self.size, self.share);
+        (self.next, self.rays) = (0, 0);
+        // Without a tile there is nothing to do.
+        let done = self.tiles.is_empty();
+        self.rounds = if done { self.settings.samples } else { 0 };
+    }
+
+    /// Looks from somewhere else. The picture starts again, but the scene stays prepared.
+    pub fn aim(&mut self, camera: &TraceCamera) -> Result<(), TraceError> {
+        self.lens = Lens::new(camera)?;
+        let [index, count] = self.share;
+        self.share(index, count);
+        Ok(())
+    }
+
+    /// Everything about the pixels of this share, for [`join`](Self::join).
+    #[must_use]
+    pub fn sums(&self) -> Vec<f32> {
+        let mut sums = Vec::new();
+        for tile in &self.tiles {
+            sums.push(tile.rounds as f32);
+            sums.extend(tile.pixels.iter().flat_map(Pixel::numbers));
+        }
+        sums
+    }
+
+    /// Adds the tiles of another share, from [`sums`](Self::sums). With all shares, the picture is
+    /// the same as if nobody had shared it.
+    pub fn join(&mut self, index: usize, count: usize, sums: &[f32]) -> Result<(), TraceError> {
+        let mut rest = sums;
+        for mut tile in Tile::share(self.size, [index, count.max(1)]) {
+            let (rounds, after) = rest.split_first().ok_or(TraceError::Size)?;
+            tile.rounds = *rounds as u32;
+            let pixels = if tile.rounds > 0 {
+                tile.size[0] * tile.size[1]
+            } else {
+                0
+            };
+            let pixels = after.split_at_checked(pixels * Pixel::NUMBERS);
+            let (pixels, after) = pixels.ok_or(TraceError::Size)?;
+            let pixels = pixels.as_chunks().0.iter();
+            tile.pixels = pixels.map(|numbers| Pixel::of(*numbers)).collect();
+            rest = after;
+            self.tiles.push(tile);
+        }
+        Ok(())
     }
 
     /// Adds one path to each pixel of the next tile of 16 × 16 pixels, so that the caller can watch
@@ -306,53 +439,53 @@ impl Tracer {
         if self.rounds >= self.settings.samples {
             return false;
         }
-        let [left, top] = self.tiles[self.next];
-        let [width, height] = self.size;
-        for y in top..(top + TILE).min(height) {
-            for x in left..(left + TILE).min(width) {
-                self.add_path(x, y);
-            }
+        let Self {
+            world,
+            lens,
+            settings,
+            rules,
+            source,
+            size: [width, height],
+            tiles,
+            rays,
+            ..
+        } = self;
+        let tile = &mut tiles[self.next];
+        let [across, down] = tile.size;
+        tile.pixels.resize(across * down, Pixel::default());
+        let scale = 2.0 / *height as f32;
+        for (i, pixel) in tile.pixels.iter_mut().enumerate() {
+            let [x, y] = [tile.left + i % across, tile.top + i / across];
+            let mut samples = source.start(x, y, *width, tile.rounds);
+            let [dx, dy] = settings.filter.offset(samples.pair());
+            let ray = lens.ray(
+                (x as f32 + 0.5 + dx) * scale - *width as f32 / *height as f32,
+                1.0 - (y as f32 + 0.5 + dy) * scale,
+                samples.pair(),
+            );
+            let found = match settings.integrator {
+                Integrator::Path | Integrator::Naive | Integrator::Direct => {
+                    paths::path(world, rules, ray, &mut samples, rays)
+                }
+                Integrator::Whitted => paths::whitted(world, rules, ray, rays),
+                Integrator::Occlusion => paths::occlusion(world, rules, ray, &mut samples, rays),
+            };
+            let light = found.light;
+            debug_assert!(light.is_finite(), "{light:?} at {x}, {y}");
+            pixel.light += light;
+            pixel.square += light.brightness() * light.brightness();
+            pixel.cover += found.cover;
+            pixel.color += found.color;
+            pixel.normal += found.normal;
+            pixel.distance += found.distance;
         }
+        tile.rounds += 1;
         self.next += 1;
         if self.next == self.tiles.len() {
             self.next = 0;
             self.rounds += 1;
         }
         self.rounds < self.settings.samples
-    }
-
-    fn add_path(&mut self, x: usize, y: usize) {
-        let [width, height] = self.size;
-        let mut samples = self.source.start(x, y, width, self.rounds);
-        let [dx, dy] = self.settings.filter.offset(samples.pair());
-        let scale = 2.0 / height as f32;
-        let ray = self.lens.ray(
-            (x as f32 + 0.5 + dx) * scale - width as f32 / height as f32,
-            1.0 - (y as f32 + 0.5 + dy) * scale,
-            samples.pair(),
-        );
-        let (world, rules, rays) = (&self.world, &self.rules, &mut self.rays);
-        let Found {
-            light,
-            cover,
-            color,
-            normal,
-            distance,
-        } = match self.settings.integrator {
-            Integrator::Path | Integrator::Naive | Integrator::Direct => {
-                paths::path(world, rules, ray, &mut samples, rays)
-            }
-            Integrator::Whitted => paths::whitted(world, rules, ray, rays),
-            Integrator::Occlusion => paths::occlusion(world, rules, ray, &mut samples, rays),
-        };
-        debug_assert!(light.is_finite(), "{light:?} at {x}, {y}");
-        let pixel = &mut self.pixels[y * width + x];
-        pixel.light += light;
-        pixel.square += light.brightness() * light.brightness();
-        pixel.cover += cover;
-        pixel.color += color;
-        pixel.normal += normal;
-        pixel.distance += distance;
     }
 
     /// Paths per pixel so far, in all parts of the picture.
@@ -364,7 +497,7 @@ impl Tracer {
     /// Finished part of the picture, from 0 to 1.
     #[must_use]
     pub fn progress(&self) -> f32 {
-        let rounds = self.rounds as f32 + self.next as f32 / self.tiles.len() as f32;
+        let rounds = self.rounds as f32 + self.next as f32 / self.tiles.len().max(1) as f32;
         (rounds / self.settings.samples.max(1) as f32).min(1.0)
     }
 
@@ -391,26 +524,28 @@ impl Tracer {
         self.settings.denoise = on;
     }
 
-    /// Paths that each pixel has so far.
-    fn counts(&self) -> Vec<f32> {
+    /// One value for each pixel, row by row.
+    fn rows<T: Copy>(&self, empty: T, value: impl Fn(&Tile, &Pixel) -> T) -> Vec<T> {
         let [width, height] = self.size;
-        let mut counts = vec![self.rounds as f32; width * height];
-        for [left, top] in &self.tiles[..self.next] {
-            for y in *top..(top + TILE).min(height) {
-                counts[y * width + left..y * width + (left + TILE).min(width)]
-                    .fill(self.rounds as f32 + 1.0);
+        let mut all = vec![empty; width * height];
+        for tile in &self.tiles {
+            for (row, pixels) in tile.pixels.chunks(tile.size[0]).enumerate() {
+                let start = (tile.top + row) * width + tile.left;
+                for (place, pixel) in all[start..].iter_mut().zip(pixels) {
+                    *place = value(tile, pixel);
+                }
             }
         }
-        counts
+        all
     }
 
     fn mean(&self) -> Vec<F3> {
-        let counts = self.counts();
         if self.settings.denoise {
-            return denoise::denoise(&self.pixels, &counts, self.size[0]);
+            let pixels = self.rows(Pixel::default(), |_, pixel| *pixel);
+            let counts = self.rows(0.0, |tile, _| tile.rounds as f32);
+            return denoise::denoise(&pixels, &counts, self.size[0]);
         }
-        let mean = |(p, n): (&Pixel, &f32)| p.light * (1.0 / n.max(1.0));
-        self.pixels.iter().zip(&counts).map(mean).collect()
+        self.rows(F3::ZERO, |tile, p| p.light * tile.part())
     }
 
     /// The picture as linear RGB, row by row from the top. A hidden sky is black.
@@ -423,8 +558,9 @@ impl Tracer {
     #[must_use]
     pub fn noise(&self) -> f32 {
         let (mut errors, mut sum) = (0.0_f64, 0.0_f64);
-        for (p, n) in self.pixels.iter().zip(self.counts()) {
-            if n >= 2.0 {
+        for tile in self.tiles.iter().filter(|tile| tile.rounds >= 2) {
+            let n = tile.rounds as f32;
+            for p in &tile.pixels {
                 let mean = p.light.brightness() / n;
                 errors += f64::from(((p.square / n - mean * mean).max(0.0) / (n - 1.0)).sqrt());
                 sum += f64::from(mean);
@@ -440,20 +576,45 @@ impl Tracer {
     /// RGBA for a screen, at an exposure in stops. A hidden sky is transparent.
     #[must_use]
     pub fn pixels(&self, exposure: f32, tone_map: ToneCurve) -> Vec<u8> {
-        let counts = self.counts();
-        let mean = self.mean();
-        let mut bytes = Vec::with_capacity(4 * mean.len());
-        for ((light, pixel), count) in mean.into_iter().zip(&self.pixels).zip(counts) {
-            let cover = if self.settings.transparent {
-                pixel.cover / count.max(1.0)
-            } else {
-                1.0
-            };
-            let light = light * (1.0 / cover.max(1e-3));
-            bytes.extend(tone_map.bytes(light.into(), exposure));
-            bytes.push((255.0 * cover + 0.5) as u8);
+        let cover = self.rows(0.0, |tile, p| p.cover * tile.part());
+        let each = self.mean().into_iter().zip(cover);
+        each.flat_map(|(light, cover)| self.shown(light, cover, exposure, tone_map))
+            .collect()
+    }
+
+    fn shown(&self, light: F3, cover: f32, exposure: f32, tone_map: ToneCurve) -> [u8; 4] {
+        let cover = if self.settings.transparent {
+            cover
+        } else {
+            1.0
+        };
+        let light = light * (1.0 / cover.max(1e-3));
+        let [r, g, b] = tone_map.bytes(light.into(), exposure);
+        [r, g, b, (255.0 * cover + 0.5) as u8]
+    }
+
+    /// The parts of the picture that changed since the last call, as [`pixels`](Self::pixels) would
+    /// show them without the denoiser.
+    pub fn news(&mut self, exposure: f32, tone_map: ToneCurve) -> Vec<Piece> {
+        let mut news = Vec::new();
+        for k in 0..self.tiles.len() {
+            let tile = &self.tiles[k];
+            if tile.seen == tile.rounds {
+                continue;
+            }
+            let part = tile.part();
+            let pixels = tile.pixels.iter();
+            let pixels =
+                pixels.flat_map(|p| self.shown(p.light * part, p.cover * part, exposure, tone_map));
+            news.push(Piece {
+                left: tile.left,
+                top: tile.top,
+                width: tile.size[0],
+                pixels: pixels.collect(),
+            });
+            self.tiles[k].seen = self.tiles[k].rounds;
         }
-        bytes
+        news
     }
 }
 

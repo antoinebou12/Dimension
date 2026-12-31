@@ -6,7 +6,7 @@ use crate::command::Command;
 use crate::desk::Desk;
 use crate::export::{ExportOptions, FORMATS, export};
 use crate::flat::Flat;
-use crate::offline::{Job, Shot};
+use crate::offline::{Job, Look, Shot};
 use crate::screen::Screen;
 use crate::solid::Solid;
 use crate::space::{Catalog, CatalogItem, Drawing, Space};
@@ -435,14 +435,26 @@ impl Studio {
         Ok(())
     }
 
-    pub fn offline_sample(&mut self, ms: f64) -> Result<Value, String> {
-        let job = self.job.as_mut().ok_or("Call offlineStart first")?;
-        Ok(job.sample(ms))
+    /// Where the user looks from now, for [`Job::turn`].
+    pub fn offline_look(&self) -> String {
+        on!(self, desk => {
+            let bounds = desk.space.bounds(None);
+            let look = Look::new(desk.view.eye(), &desk.space.view(), bounds);
+            json!(look).to_string()
+        })
     }
 
-    pub fn offline_pixels(&self) -> Result<Vec<u8>, String> {
-        let job = self.job.as_ref().ok_or("Call offlineStart first")?;
-        Ok(job.pixels())
+    pub fn offline_job(&mut self) -> Result<&mut Job, String> {
+        let job = self.job.as_mut();
+        job.ok_or_else(|| "Call offlineStart first".into())
+    }
+
+    pub fn offline_sample(&mut self, ms: f64) -> Result<Value, String> {
+        Ok(self.offline_job()?.sample(ms))
+    }
+
+    pub fn offline_pixels(&mut self) -> Result<Vec<u8>, String> {
+        Ok(self.offline_job()?.pixels())
     }
 }
 

@@ -77,7 +77,7 @@ struct Lamp {
 }
 
 #[derive(Clone, Debug, Default, ToJson, FromJson)]
-struct Look {
+pub struct Look {
     position: [f32; 3],
     target: [f32; 3],
     up: [f32; 3],
@@ -171,6 +171,36 @@ pub struct Shot {
     sky: Arc<Vec<f32>>,
 }
 
+impl Look {
+    pub fn new(eye: Eye, view: &ViewSettings, bounds: Option<[[f32; 3]; 2]>) -> Self {
+        Self {
+            position: eye.position,
+            target: eye.target,
+            up: eye.up,
+            height: eye.height,
+            orthographic: eye.orthographic,
+            exposure: view.exposure,
+            tone_map: view.tone_map as u32,
+            sky_strength: view.environment,
+            sky_turn: view.environment_turn,
+            backdrop: (!view.background).then_some(view.backdrop),
+            bounds,
+        }
+    }
+
+    fn camera(&self, [aperture, focus]: [f32; 2]) -> TraceCamera {
+        TraceCamera {
+            position: self.position,
+            target: self.target,
+            up: self.up,
+            height: self.height,
+            orthographic: self.orthographic,
+            aperture,
+            focus,
+        }
+    }
+}
+
 impl Shot {
     pub fn new(
         drawing: &Drawing,
@@ -186,19 +216,7 @@ impl Shot {
         };
         shot.header.sky = [sky.width as usize, sky.height as usize];
         shot.header.options = options;
-        shot.header.look = Look {
-            position: eye.position,
-            target: eye.target,
-            up: eye.up,
-            height: eye.height,
-            orthographic: eye.orthographic,
-            exposure: view.exposure,
-            tone_map: view.tone_map as u32,
-            sky_strength: view.environment,
-            sky_turn: view.environment_turn,
-            backdrop: (!view.background).then_some(view.backdrop),
-            bounds,
-        };
+        shot.header.look = Look::new(eye, view, bounds);
         shot.header.lamps = drawing.lights.iter().map(lamp).collect();
         let mut meshes = HashMap::new();
         let mut textures = HashMap::new();
@@ -388,15 +406,8 @@ impl Shot {
             let sky = sky.map_err(|e| e.to_string())?;
             (scene.set_sky(&sky, look.sky_strength, look.sky_turn)).map_err(text)?;
         }
-        let camera = TraceCamera {
-            position: look.position,
-            target: look.target,
-            up: look.up,
-            height: look.height,
-            orthographic: look.orthographic,
-            aperture: options.aperture,
-            focus: options.focus,
-        };
+        let blur = [options.aperture, options.focus];
+        let camera = look.camera(blur);
         let backdrop = look.backdrop.filter(|_| !options.transparent);
         let settings = TraceSettings {
             transparent: options.transparent || backdrop.is_some(),
@@ -419,6 +430,7 @@ impl Shot {
             target: options.samples,
             done: false,
             ms: clock::now() - start,
+            blur,
         })
     }
 }
@@ -433,9 +445,50 @@ pub struct Job {
     target: u32,
     done: bool,
     ms: f64,
+    /// Aperture and focus.
+    blur: [f32; 2],
 }
 
 impl Job {
+    /// Leaves the picture to `count` jobs. This one takes every `count`-th tile from `index` on.
+    pub fn share(&mut self, index: usize, count: usize) {
+        self.tracer.share(index, count);
+        (self.done, self.ms) = (false, 0.0);
+    }
+
+    /// Looks at the same scene from the place of another [`Look`].
+    pub fn turn(&mut self, look: &str) -> Result<(), String> {
+        let look: Look = parse::json::from_str(look).map_err(|e| format!("look: {e}"))?;
+        let camera = look.camera(self.blur);
+        self.tracer.aim(&camera).map_err(|e| e.to_string())?;
+        (self.done, self.ms) = (false, 0.0);
+        Ok(())
+    }
+
+    pub fn sums(&self) -> Vec<f32> {
+        self.tracer.sums()
+    }
+
+    /// Takes over what another job found with its [`share`](Self::share).
+    pub fn join(&mut self, index: usize, count: usize, sums: &[f32]) -> Result<(), String> {
+        let joined = self.tracer.join(index, count, sums);
+        joined.map_err(|e| e.to_string())
+    }
+
+    /// The tiles that changed since the last call. Each has its left, top, width and height as
+    /// 16-bit numbers and then RGBA.
+    pub fn news(&mut self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for mut piece in self.tracer.news(self.exposure, self.curve) {
+            self.back(&mut piece.pixels, piece.width, piece.top);
+            let height = piece.pixels.len() / (4 * piece.width);
+            let place = [piece.left, piece.top, piece.width, height];
+            out.extend(place.into_iter().flat_map(|v| (v as u16).to_le_bytes()));
+            out.extend(piece.pixels);
+        }
+        out
+    }
+
     /// Traces for about `ms` milliseconds.
     pub fn sample(&mut self, ms: f64) -> Value {
         let start = clock::now();
@@ -452,6 +505,7 @@ impl Job {
             "progress": self.tracer.progress(),
             "noise": self.tracer.noise(),
             "done": self.done,
+            "denoise": self.denoise,
             "rays": self.tracer.rays(),
             "ms": self.ms,
             "width": width,
@@ -466,22 +520,28 @@ impl Job {
     /// RGBA of the picture so far.
     pub fn pixels(&self) -> Vec<u8> {
         let mut rgba = self.tracer.pixels(self.exposure, self.curve);
-        if let Some([top, bottom]) = self.backdrop {
-            let [width, height] = self.tracer.size();
-            for (y, row) in rgba.chunks_exact_mut(4 * width).enumerate() {
-                let down = (y as f32 + 0.5) / height as f32;
-                let color = [0, 1, 2].map(|k| 255.0 * (top[k] + (bottom[k] - top[k]) * down));
-                for pixel in row.as_chunks_mut::<4>().0 {
-                    let share = f32::from(pixel[3]) / 255.0;
-                    for k in 0..3 {
-                        let mixed = f32::from(pixel[k]) * share + color[k] * (1.0 - share);
-                        pixel[k] = mixed.round() as u8;
-                    }
-                    pixel[3] = 255;
+        self.back(&mut rgba, self.tracer.size()[0], 0);
+        rgba
+    }
+
+    /// Puts the backdrop behind rows of the picture, the first of which is row `first`.
+    fn back(&self, rgba: &mut [u8], width: usize, first: usize) {
+        let Some([top, bottom]) = self.backdrop else {
+            return;
+        };
+        let [_, height] = self.tracer.size();
+        for (y, row) in rgba.chunks_exact_mut(4 * width).enumerate() {
+            let down = ((first + y) as f32 + 0.5) / height as f32;
+            let color = [0, 1, 2].map(|k| 255.0 * (top[k] + (bottom[k] - top[k]) * down));
+            for pixel in row.as_chunks_mut::<4>().0 {
+                let share = f32::from(pixel[3]) / 255.0;
+                for k in 0..3 {
+                    let mixed = f32::from(pixel[k]) * share + color[k] * (1.0 - share);
+                    pixel[k] = mixed.round() as u8;
                 }
+                pixel[3] = 255;
             }
         }
-        rgba
     }
 }
 

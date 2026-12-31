@@ -1,5 +1,6 @@
 // The render window: settings on the right, the picture that gets clearer on the left.
 import { fieldsOf, inspect, onState, parse, studio } from "./bridge.js";
+import { crew } from "./crew.js";
 import { count, download, errorText, h, paint, setText } from "./dom.js";
 import { fieldList } from "./fields.js";
 import { fileName } from "./files.js";
@@ -10,7 +11,7 @@ import { toast } from "./toast.js";
 /** The settings as the path tracer wants them: the last part of each path is the name. */
 export const settings = () => Object.fromEntries(fieldsOf("offline").filter((f) => f.type !== "button" && f.type !== "info" && f.path !== "offline.quality").map((f) => [f.path.split(".").at(-1), f.value]));
 
-/** Same messages as the worker, but in slices on the page. Only if a worker cannot start. */
+/** Same messages as the crew, but in slices on the page. Only if no worker can start. */
 function renderHere(options, listen) {
   let stopped = false;
   studio.offlineStart(options);
@@ -28,29 +29,23 @@ function renderHere(options, listen) {
   return { stop: () => { stopped = true; }, kill: () => { stopped = true; } };
 }
 
-function renderInWorker(options, listen) {
-  const worker = new Worker(new URL("./offline-worker.js", import.meta.url), { type: "module" });
-  let ready = false;
+function renderInWorkers(options, listen) {
   let other = null;
-  worker.onmessage = ({ data }) => {
-    if (data.type === "ready") ready = true;
-    listen(data);
-    if (data.type === "end" || data.type === "error") worker.terminate();
-  };
-  worker.onerror = (event) => {
-    event.preventDefault();
-    worker.terminate();
-    if (ready) return listen({ type: "error", message: event.message || "The render stopped" });
+  const team = crew((message) => {
+    if (!message.early) {
+      listen(message);
+      if (message.type === "end") team.kill();
+      return;
+    }
     try {
-      other = renderHere(options, listen);
+      other = renderHere(JSON.stringify(options), listen);
       toast("This browser cannot render in the background, so the page may stutter.", "info");
     } catch (error) {
       listen({ type: "error", message: errorText(error) });
     }
-  };
-  const scene = studio.offlineScene();
-  worker.postMessage({ type: "start", options, scene: scene.buffer }, [scene.buffer]);
-  return { stop: () => (other ? other.stop() : worker.postMessage({ type: "stop" })), kill: () => { other?.kill(); worker.terminate(); } };
+  });
+  team.start(options, studio.offlineScene());
+  return { stop: () => (other ?? team).stop(), kill: () => { other?.kill(); team.kill(); } };
 }
 
 const clock = (ms) => (ms < 1000 ? "under a second" : ms < 60_000 ? `${Math.ceil(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
@@ -102,7 +97,7 @@ export function showOffline() {
     setText(note, "Preparing");
     running(true);
     try {
-      job = typeof Worker === "function" ? renderInWorker(JSON.stringify(options), listen) : renderHere(JSON.stringify(options), listen);
+      job = typeof Worker === "function" ? renderInWorkers(options, listen) : renderHere(JSON.stringify(options), listen);
     } catch (error) {
       running(false);
       setText(note, "");
