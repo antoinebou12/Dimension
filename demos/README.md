@@ -10,8 +10,8 @@ just e2e-demos          # the pages in a browser
 
 | Group | Pages in `wasm-demo/` |
 |---|---|
-| Collision | `bvh`, `kdop`, `sat`, `gjk` (with EPA), `contacts`, `sdf` |
-| Physics | `playground`, `solvers` (soft step, XPBD, AVBD), `iterations`, `soft` (VBD, XPBD, NeDO), `soft-cutting`, `nedo`, `fluid` |
+| Collision | `sweeps`, `sweep-prune`, `bvh`, `kdop`, `sat`, `gjk` (with EPA), `contacts`, `sdf` |
+| Physics | `motors`, `character`, `vehicle`, `ragdoll`, `buoyancy`, `events`, `hair`, `gpu-rigid`, `gpu-fluid`, `playground`, `solvers` (soft step, XPBD, AVBD), `iterations`, `soft` (VBD, XPBD, NeDO), `soft-cutting`, `nedo`, `fluid` |
 | Kinematics | `ik`, with one address per method: `ik/#fabrik`, `#fabrik-sqp`, `#ccd`, `#jacobian`, `#halley`, `#hessian` |
 | Meshes | `smoothing`, `remesh`, `voxels`, `marching-cubes`, `surface-reconstruction`, `tetrahedra`, `winding`, `csg`, `cutting`, `partial-cutting`, `exact-cutting`, `topology`, `geodesics`, `paths` |
 | Classics | One page for each algorithm of the crate `algorithms`. [Its README](../algorithms/README.md#what-is-inside) lists them by topic. |

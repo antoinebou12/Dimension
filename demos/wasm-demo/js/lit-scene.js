@@ -42,21 +42,29 @@ void main() {
 precision highp float;
 uniform vec3 ground;
 uniform float dark;  // how dark a shadow is
+uniform float tiles;  // in each meter
+uniform float soft;  // the part of the floor that fades out at its border
+uniform vec3 low, wide;
 in vec3 place;
 out vec4 pixel;
 ${SHADED}
 void main() {
-  vec2 line = abs(fract(place.xz * 10.0 + 0.5) - 0.5) / fwidth(place.xz * 10.0);
+  vec2 line = abs(fract(place.xz * tiles + 0.5) - 0.5) / fwidth(place.xz * tiles);
   float tile = 1.0 - 0.1 * (1.0 - min(1.0, min(line.x, line.y)));
-  pixel = vec4(ground * tile * (1.0 - dark * (1.0 - lightAt(place))), 1.0);
+  vec2 border = 0.5 - abs((place.xz - low.xz) / wide.xz - 0.5);
+  float cover = soft > 0.0 ? smoothstep(0.0, soft, min(border.x, border.y)) : 1.0;
+  pixel = vec4(ground * tile * (1.0 - dark * (1.0 - lightAt(place))), 1.0) * cover;
 }`];
 
 export const unit = (hex) => rgb(hex).map((v) => v / 255);
 
 export class LitScene {
-  /** The light shines on the box from `low` to `high`, in meters. Its lower side is the floor. */
-  constructor(view, { low, high }) {
-    this.view = view;
+  /**
+   * The light shines on the box from `low` to `high`, in meters. Its lower side is the floor, with `tiles`
+   * in each meter. `soft` is the part of the floor that fades out at its border.
+   */
+  constructor(view, { low, high, tiles = 10, soft = 0 }) {
+    Object.assign(this, { view, tiles, soft });
     this.low = low;
     this.wide = high.map((v, k) => v - low[k]);
     this.canvas = document.createElement("canvas");
@@ -116,6 +124,8 @@ export class LitScene {
     gl.uniform3fv(at.low, this.low);
     gl.uniform3fv(at.wide, this.wide);
     gl.uniform1f(at.dark, dark);
+    gl.uniform1f(at.tiles, this.tiles);
+    gl.uniform1f(at.soft, this.soft);
     gl.uniform3fv(at.ground, unit(mix(colors.stage, colors.shape, 0.45)));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);

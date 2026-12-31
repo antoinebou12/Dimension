@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Ragdolls</title>
+  <meta name="description" content="Ragdolls: a person of eleven bodies that follows an animation by keys, by speeds or by motors, and that shares its pose with a finer skeleton.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Ragdolls</h1>
+  <p class="subtitle">How does a person in a game fall? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Between two worlds</div>
+    <h2><span class="badge">1</span> Who moves the bones?</h2>
+    <p>An animation knows what a person should do, but not that there is a ball in the way. A simulation knows the ball, but not what a person wants. A <dfn>ragdoll</dfn> is a person of simple bodies on joints, and there are four ways to let it follow the animation. The pale green figure is the animation. Pull the arms, and throw balls.</p>
+    <div class="demo" data-demo="ragdoll"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Two skeletons</div>
+    <h2><span class="badge">2</span> Many bones for the eye, few for the program</h2>
+    <p>The figure in the picture may have a hundred bones, with every finger and four parts for the spine. A simulation of all of them would be slow, and small bones shake. So the ragdoll has only eleven, and the poses are translated in both directions.</p>
+    <div class="demo" data-demo="ragdoll-map"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Place, speed or torque</h2>
+    <p>The animation gives a place <var>x</var><sub>next</sub> for each bone at the end of the step of length <var>h</var>. The three ways differ in what they do with it.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>x</var> ← <var>x</var><sub>next</sub></div><div>Keyed. The bones are infinitely heavy.</div>
+      <div class="formula"><var>v</var> ← (1 − <var>s</var>) <var>v</var> + <var>s</var> (<var>x</var><sub>next</sub> − <var>x</var>) / <var>h</var></div><div>Chased, with the strength <var>s</var>.</div>
+      <div class="formula"><var>τ</var> = <var>k</var> (<var>φ</var><sub>wanted</sub> − <var>φ</var>) − <var>c</var> <var>ω</var></div><div>Motors, with a largest torque.</div>
+    </div>
+    <p>Only the last one uses real forces between the bones. But motors in the joints cannot hold a person upright: nothing in a knee knows where up is. Real people balance with their feet. Here, the hips are carried along with a gentle pull.</p>
+    <p>The shoulders and hips are <dfn>swing-twist</dfn> joints. The arm may swing inside an oval cone, and twist about its own axis by an own limit. Both limits are separate, which is why the arm does not turn like a propeller.</p>
+    <p>For the second skeleton, each bone of the ragdoll has one partner among the fine bones. The program remembers how both lie to each other. The bones between two partners first get an equal share of the bend. Then the whole row swings and stretches a bit, until its end meets the chest. So the spine stays together, however the person lies there. In a sharp kink, its pieces slide a few millimeters into each other.</p>
+
+    <h3>When you need it</h3>
+    <p>Games play the animation, change to chased or motors when somebody gets hit, and let go at the end. To get up again, they start with the pose that the ragdoll lies in, and mix it into an animation.</p>
+
+    <h3>What is left out</h3>
+    <p>Nobody balances here. Controllers that really walk with motors are a subject of their own. The arms also do not collide with the body, because they start inside of it.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Ragdoll</code> with <code>key</code>, <code>chase</code>, <code>drive</code> and <code>release</code>, and <code>physics::SkeletonMap</code></p>
+    <ul class="sources">
+      <li>T. Jakobsen, <a href="https://www.cs.cmu.edu/afs/cs/academic/class/15462-s13/www/lec_slides/Jakobsen.pdf">Advanced Character Physics</a>, 2001, about the first ragdolls in games</li>
+      <li>V. Zordan and J. Hodgins, <a href="https://doi.org/10.1145/545261.545276">Motion capture-driven simulations that hit and react</a>, 2002, about motors and hits</li>
+      <li><a href="https://jrouwe.github.io/JoltPhysics/#ragdolls">Jolt Physics</a>, about hard keying, soft keying and mapping</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

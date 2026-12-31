@@ -27,6 +27,7 @@ pub mod rough_contact;
 pub mod stability;
 pub mod sticky_block;
 pub mod suction_cup;
+pub mod sweep_prune;
 pub mod truss;
 pub mod vbd;
 pub mod wear;

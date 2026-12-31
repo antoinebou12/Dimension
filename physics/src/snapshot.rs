@@ -4,6 +4,9 @@ use crate::body_constraint::{
     PositionalConstraint, RevoluteConstraint, RigidContactConstraint, RigidMotorConstraint,
     RigidSpringConstraint,
 };
+use crate::buoyancy::Water;
+use crate::events::Events;
+use crate::joint::Joint;
 use crate::solver::Memory;
 use crate::state::PhysicsState;
 use crate::world::PhysicsWorld;
@@ -36,6 +39,9 @@ pub struct Snapshot {
     hinges: Vec<RevoluteConstraint>,
     springs: Vec<RigidSpringConstraint>,
     motors: Vec<RigidMotorConstraint>,
+    joints: Vec<Joint>,
+    events: Events,
+    water: Option<Water>,
     contacts: Vec<RigidContactConstraint>,
     ignored: HashSet<(usize, usize)>,
     memory: Memory,
@@ -65,6 +71,7 @@ impl Snapshot {
             + size_of_val(self.hinges.as_slice())
             + size_of_val(self.springs.as_slice())
             + size_of_val(self.motors.as_slice())
+            + size_of_val(self.joints.as_slice())
             + size_of_val(self.contacts.as_slice())
             + 16 * self.ignored.len()
             + self.memory.bytes()
@@ -83,6 +90,9 @@ impl PhysicsWorld {
             hinges: i.revolute_constraints.clone(),
             springs: i.rigid_springs.clone(),
             motors: i.rigid_motors.clone(),
+            joints: i.joints.clone(),
+            events: self.events.clone(),
+            water: self.water.clone(),
             contacts: i.rigid_contacts.clone(),
             ignored: self.pipeline.ignored().clone(),
             memory: i.memory(),
@@ -99,6 +109,9 @@ impl PhysicsWorld {
         i.revolute_constraints.clone_from(&snapshot.hinges);
         i.rigid_springs.clone_from(&snapshot.springs);
         i.rigid_motors.clone_from(&snapshot.motors);
+        i.joints.clone_from(&snapshot.joints);
+        self.events.clone_from(&snapshot.events);
+        self.water.clone_from(&snapshot.water);
         i.rigid_contacts.clone_from(&snapshot.contacts);
         i.remember(&snapshot.memory, &snapshot.state);
         self.pipeline.set_ignored(&snapshot.ignored);

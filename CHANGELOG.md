@@ -79,6 +79,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+#### Bigger worlds in `collision` and `physics`
+- `collision::shape_cast` and `sweep`: how far a shape can move, also while it turns, before it touches something. `sweep_steps` returns each safe jump
+- `collision::TriangleMesh`, `Cylinder` and `TaperedCapsule`, and `patch_contact` for the contact of any two convex shapes
+- `physics::Joint`: one joint for welds, hinges, sliders, balls, cones, shoulders, wheels, paths and springs, with limits, bumpers, motors, servos, friction and strength. Also ropes, pulleys, gears and racks
+- `physics::Group`: bodies of several shapes. Groups that choose who collides, and sensors
+- `PhysicsWorld::events`, and rays, casts, sweeps and overlaps with a `Filter`, also for soft bodies
+- `physics::Character` and `BodyCharacter`, `Vehicle` (cars, tanks, motorcycles), `Ragdoll` with `SkeletonMap`, and `Water` that carries bodies
+- `physics::Hair`: strands that keep their stiffness and length exactly, share their speed through a grid, and lead thousands of drawn hairs
+- `physics::gpu`: rigid bodies and water for a graphics card, as shaders and plans without a graphics library
+- `algorithms::mechanics::sweep_prune`: pairs that may touch, from sorted ends of intervals
+- `algorithms::simulation::balloon`: gas in a skin of rubber, and two balloons with a tube
+- Pages for sweeps, sweep and prune, motors, characters, vehicles, ragdolls, buoyancy, events, hair, a balloon, and rigid bodies and water on the graphics card
+
 #### Algorithms from scratch
 - New crate `algorithms` without any dependency: rendering and shaders, images, shapes, sound, mechanics, simulation (springs, cloth, ropes, rods, shells, metal, joints, skinning, fluids, snow and sand), fields, statistics, optimization, robots, learning from reward, slopes of programs, clustering, data structures, graphs, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - `algorithms::graphs`: shortest ways in any direction with Zeta* and with nested ellipses, jump point search, contraction hierarchies, RRT* in an ellipse, spanning trees, largest flow and smallest cut, strong components, plans for tasks, and groups in networks

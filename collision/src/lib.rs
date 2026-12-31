@@ -10,7 +10,11 @@
 //!
 //! For contacts, [`contact`] and [`obb_obb()`] cover the primitive pairs and return a
 //! [`Manifold`] with up to four points. [`gjk`] handles any pair of convex shapes, and
-//! [`sdf`] handles anything that can report a distance.
+//! [`sdf`] handles anything that can report a distance. [`patch_contact`] finds the full contact
+//! patch of any two convex shapes, and [`TriangleMesh`] is ground with dents and holes.
+//!
+//! For motion, [`shape_cast()`] slides a shape until it touches something, and [`sweep()`] does the
+//! same for one that also turns.
 //!
 //! # Examples
 //!
@@ -34,6 +38,7 @@ pub mod aabb2;
 pub mod bsp;
 pub mod bvh;
 pub mod capsule;
+pub mod cast;
 pub mod circle;
 pub mod contact;
 pub mod convex2d;
@@ -44,11 +49,14 @@ pub mod kdop;
 pub mod manifold;
 pub mod obb;
 pub mod obb_obb;
+pub mod patch;
 pub mod point_cloud;
 pub mod polyhedron;
 pub mod ray;
 pub mod sdf;
 pub mod sphere;
+pub mod tapered;
+pub mod triangle_mesh;
 pub mod vec3;
 #[cfg(feature = "wasm")]
 pub mod wasm;
@@ -61,6 +69,7 @@ pub use bvh::{
 };
 pub use capsule::ray_capsule;
 pub use capsule::Capsule;
+pub use cast::{shape_cast, sweep, sweep_half_space, sweep_steps, CastHit, Motion, SweepStep};
 pub use circle::{ray_circle_2d, Circle};
 pub use contact::{
     capsule_capsule, capsule_half_space, capsule_obb, obb_half_space, sphere_capsule,
@@ -76,6 +85,7 @@ pub use obb::Obb;
 pub use obb_obb::{
     obb_obb, obb_obb_contact, obb_sat_axes, ObbContactManifold, ObbContactPoint, SatAxis,
 };
+pub use patch::{patch_contact, Patch, Side};
 pub use point_cloud::{
     local_point_cloud_aabb, local_point_cloud_aabb_ref, point_cloud_aabb, point_cloud_aabb_ref,
     point_cloud_bounding_sphere, world_aabb,
@@ -87,6 +97,10 @@ pub use polyhedron::{
 pub use ray::{ray_aabb, ray_obb, ray_segment, ray_sphere, ray_triangle};
 pub use sdf::{sdf_sphere_contact, Sdf, SdfGrid};
 pub use sphere::Sphere;
+pub use tapered::{
+    cylinder_half_space, tapered_capsule_half_space, Cylinder, RoundMass, TaperedCapsule,
+};
+pub use triangle_mesh::{PlacedMesh, TriangleMesh};
 
 /// Compiles the examples in the guide.
 #[cfg(doctest)]

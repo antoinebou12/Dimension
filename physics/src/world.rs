@@ -4,8 +4,11 @@ use crate::body::{CollisionShape, RigidBody};
 use crate::body_constraint::{
     PositionalConstraint, RevoluteConstraint, RigidMotorConstraint, RigidSpringConstraint,
 };
+use crate::buoyancy::Water;
+use crate::events::Events;
 use crate::fluid::Fluid;
 use crate::integration::{Integrator, XpbdIntegrator};
+use crate::joint::{Joint, JointKind, Spring};
 use crate::math_util::{V3, len, mul_add, rotate_inv, sub};
 use crate::particle::Particle;
 use crate::pipeline::{CollisionPipeline, collide};
@@ -13,6 +16,8 @@ use crate::rigid_solver::{RigidConstraints, capture_rest_poses};
 use crate::softbody::SoftBody;
 use crate::state::PhysicsState;
 use crate::tet::TetMesh;
+use collision::TriangleMesh;
+use std::sync::Arc;
 
 /// Most steps [`PhysicsWorld::advance`] takes at once, so a slow frame cannot cause slower ones.
 const MAX_STEPS_PER_CALL: u32 = 4;
@@ -58,6 +63,10 @@ pub struct PhysicsWorld {
     pub integrator: XpbdIntegrator,
     /// Contact detection.
     pub pipeline: CollisionPipeline,
+    /// What happened in the last step.
+    pub events: Events,
+    /// Water that carries rigid bodies.
+    pub water: Option<Water>,
     pub(crate) leftover: f32,
 }
 
@@ -113,6 +122,36 @@ impl PhysicsWorld {
                 half_height,
             },
         ))
+    }
+
+    /// Adds an upright cylinder with its center of mass at `position`. With two different radii it
+    /// is a cut cone. A mass of 0 makes it fixed.
+    pub fn add_cylinder(
+        &mut self,
+        position: [f32; 3],
+        [bottom, top]: [f32; 2],
+        half_height: f32,
+        mass: f32,
+    ) -> usize {
+        let shape = CollisionShape::Cylinder {
+            half_height,
+            bottom,
+            top,
+        };
+        self.add_body(RigidBody::new(position, mass, shape))
+    }
+
+    /// Adds fixed triangles whose outside is where their corners run counter-clockwise.
+    ///
+    /// Returns `None` if an index has no vertex or no triangle has an area.
+    pub fn add_ground_mesh(
+        &mut self,
+        positions: &[[f32; 3]],
+        triangles: &[[u32; 3]],
+    ) -> Option<usize> {
+        let mesh = TriangleMesh::new(positions.to_vec(), triangles.to_vec())?;
+        let shape = CollisionShape::Mesh(Arc::new(mesh));
+        Some(self.add_body(RigidBody::kinematic([0.0; 3], shape)))
     }
 
     /// Adds a body made from a closed mesh with outward faces and a density in kg/m³.
@@ -295,6 +334,114 @@ impl PhysicsWorld {
         springs.len() - 1
     }
 
+    /// Starts a joint between two bodies: `at` a point, with a main axis, both in world space.
+    ///
+    /// It holds them together in every way until its methods free some axes. Then hand it to
+    /// [`add_joint`](Self::add_joint).
+    #[must_use]
+    pub fn joint(&self, a: usize, b: usize, at: [f32; 3], axis: [f32; 3]) -> Joint {
+        Joint::new(&self.state.rigid_bodies, a, b, at, axis)
+    }
+
+    /// Adds a joint. Its bodies no longer collide with each other.
+    pub fn add_joint(&mut self, joint: Joint) -> usize {
+        self.pipeline.ignore_pair(joint.body_a, joint.body_b);
+        self.integrator.joints.push(joint);
+        self.integrator.joints.len() - 1
+    }
+
+    /// The joints made with [`add_joint`](Self::add_joint).
+    #[must_use]
+    pub fn joints(&self) -> &[Joint] {
+        &self.integrator.joints
+    }
+
+    /// Changes a joint and wakes its bodies.
+    pub fn joint_mut(&mut self, index: usize) -> &mut Joint {
+        let joint = &mut self.integrator.joints[index];
+        for i in [joint.body_a, joint.body_b] {
+            self.state.rigid_bodies[i].wake();
+        }
+        joint
+    }
+
+    /// Ties a point of A to a point of B so that they stay between two distances, like a rope or a
+    /// rod. With a spring, the ends are soft.
+    pub fn add_rope(
+        &mut self,
+        [a, b]: [usize; 2],
+        [on_a, on_b]: [[f32; 3]; 2],
+        range: [f32; 2],
+        spring: Option<Spring>,
+    ) -> usize {
+        let mut joint = self.joint(a, b, on_a, sub(on_a, on_b));
+        joint.frame_b.at = self.state.rigid_bodies[b].to_local(on_b);
+        joint.kind = JointKind::Distance { range, spring };
+        self.integrator.joints.push(joint);
+        self.integrator.joints.len() - 1
+    }
+
+    /// Hangs two bodies on one rope that runs over two fixed points.
+    ///
+    /// With a `ratio` of 2, the rope is doubled on the side of B, which halves its way.
+    pub fn add_pulley(
+        &mut self,
+        [a, b]: [usize; 2],
+        [on_a, on_b]: [[f32; 3]; 2],
+        [over_a, over_b]: [[f32; 3]; 2],
+        ratio: f32,
+    ) -> usize {
+        let mut joint = self.joint(a, b, on_a, [0.0, 1.0, 0.0]);
+        joint.frame_b.at = self.state.rigid_bodies[b].to_local(on_b);
+        joint.kind = JointKind::Pulley {
+            over_a,
+            over_b,
+            ratio,
+            length: len(sub(on_a, over_a)) + ratio * len(sub(on_b, over_b)),
+        };
+        self.integrator.joints.push(joint);
+        self.integrator.joints.len() - 1
+    }
+
+    /// Meshes two wheels that turn about fixed axes. A turn of A turns B by `−ratio`: the number of
+    /// teeth of A over that of B.
+    pub fn add_gear(
+        &mut self,
+        [a, b]: [usize; 2],
+        [axis_a, axis_b]: [[f32; 3]; 2],
+        ratio: f32,
+    ) -> usize {
+        self.add_meshing([a, b], [axis_a, axis_b], JointKind::Gear { ratio })
+    }
+
+    /// Lets the pinion A, which turns about a fixed axis, move the rack B along `way`.
+    ///
+    /// A turn by 1 rad moves the rack by `radius`.
+    pub fn add_rack(
+        &mut self,
+        [pinion, rack]: [usize; 2],
+        axis: [f32; 3],
+        way: [f32; 3],
+        radius: f32,
+    ) -> usize {
+        self.add_meshing([pinion, rack], [axis, way], JointKind::Rack { radius })
+    }
+
+    fn add_meshing(&mut self, [a, b]: [usize; 2], axes: [V3; 2], kind: JointKind) -> usize {
+        let at = self.state.rigid_bodies[a].x;
+        let mut joint = self.joint(a, b, at, axes[0]);
+        joint.frame_b = self.joint(a, b, at, axes[1]).frame_b;
+        joint.kind = kind;
+        self.add_joint(joint)
+    }
+
+    /// Adds an invisible fixed point to hang joints on. Nothing collides with it or finds it.
+    pub fn add_anchor(&mut self, at: [f32; 3]) -> usize {
+        let mut body = RigidBody::kinematic(at, CollisionShape::Sphere { radius: 1e-3 });
+        (body.groups, body.collides_with) = (0, 0);
+        self.add_body(body)
+    }
+
     /// Takes the present pose as the rest pose of all joints and springs that have none yet.
     ///
     /// The first step does the same. Call it if you move the bodies before that.
@@ -305,6 +452,7 @@ impl PhysicsWorld {
             hinges: &mut i.revolute_constraints,
             springs: &mut i.rigid_springs,
             motors: &mut [],
+            joints: &mut [],
             contacts: &mut [],
         };
         capture_rest_poses(&mut joints, &self.state.rigid_bodies);
@@ -328,7 +476,18 @@ impl PhysicsWorld {
         );
         self.pipeline
             .update_soft(&self.state, &mut i.soft_contacts, dt);
+        if let Some(water) = &mut self.water {
+            let gravity = self.state.config.gravity_vector();
+            water.carry(&mut self.state.rigid_bodies, gravity, dt);
+        }
+        self.events
+            .before(&self.state.rigid_bodies, &i.rigid_contacts);
         self.integrator.step(&mut self.state, dt);
+        self.events.after(
+            &self.state,
+            &self.integrator.rigid_contacts,
+            self.pipeline.sensor_overlaps(),
+        );
     }
 
     /// Advances by the time that passed since the last call, in fixed steps of `config.dt`.
@@ -355,7 +514,8 @@ impl PhysicsWorld {
     #[must_use]
     pub fn raycast(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<RayHit> {
         let hits = self.state.rigid_bodies.iter().enumerate();
-        hits.filter_map(|(i, b)| Some((i, b.world_shape().ray_intersect(origin, direction)?)))
+        hits.filter(|(_, b)| !b.sensor)
+            .filter_map(|(i, b)| Some((i, b.world_shape().ray_intersect(origin, direction)?)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(body, distance)| RayHit {
                 body,

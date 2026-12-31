@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Hair</title>
+  <meta name="description" content="Hair as thousands of thin strands: chains that are solved at once, tethers from the root, a grid that shares the speed, and drawn hairs that follow a few simulated ones.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Hair</h1>
+  <p class="subtitle">How does a computer move thousands of hairs? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A whole head</div>
+    <h2><span class="badge">1</span> A few move, the others follow</h2>
+    <p>A head has about 100,000 hairs. Nobody can tell them apart, so the program only simulates a few hundred, the <dfn>guides</dfn>. Each hair in the picture grows from its own place on the skin, and moves like a mix of the three guides next to it. Turn on “Simulated hairs only” to see them.</p>
+    <div class="demo" data-demo="hair"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> One hair</h2>
+    <p>A hair is a chain of points <var>p</var><sub>0</sub>, <var>p</var><sub>1</sub>, … from the root to the tip. The first piece is stuck in the skin and moves with the head. In each small step, gravity and the wind move the other points. Then the hair gets its stiffness and its length back.</p>
+    <ol class="algorithm">
+      <li style="--in: 0"><code>points += speed · time</code><span>with gravity and wind</span></li>
+      <li style="--in: 0"><code>bend back: make |p₀ − 2p₁ + p₂| small</code><span>for each three points in a row, all at once</span></li>
+      <li style="--in: 0"><code>make each piece as long as before</code><span>all at once, too</span></li>
+      <li style="--in: 0"><code>push points out of the head</code><span>with friction</span></li>
+      <li style="--in: 0"><code>speed = way / time</code><span></span></li>
+      <li style="--in: 0"><code>share the speed with the hairs nearby</code><span>once per picture, through a grid</span></li>
+    </ol>
+    <p>How stiff is a hair? Only one number matters, the stiffness <var>EI</var> divided by the weight <var>λg</var> of a meter of hair. Its cube root is a length:</p>
+    <div class="formulas">
+      <div class="formula"><var>reach</var> = (<var>EI</var> / <var>λg</var>)<sup>1/3</sup> ≈ 5 cm for human hair</div>
+    </div>
+    <p>A hair that is shorter stands up by itself. A longer one bends down. That is why short hair looks like a brush and long hair like a curtain, although it is the same hair.</p>
+    <p>The bend of three points only needs sums, no roots or angles. So the best place for all points of a hair is the solution of a small system of equations with five diagonals. All hairs have the same length and stiffness, so they even share this system. The program prepares it once, and then each hair takes two short walks, to the tip and back.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Tethers</div>
+    <h2><span class="badge">3</span> Hair is not rubber</h2>
+    <p>The simple way to keep the length is to repair one piece after the other, in <dfn>rounds</dfn>. But each repair breaks the piece before it a little. In a long chain, few rounds are not enough, and the hair stretches. A <dfn>tether</dfn> is an invisible string from the root to each point: no point may be farther away than the hair between them is long. It takes one check per point.</p>
+    <div class="demo" data-demo="hair-hold"></div>
+    <p>A tether only stops the stretching. The pieces between can still be too long or too short. The third way writes down one equation for each piece. A piece only shares points with its two neighbors, so this system has three diagonals, and again two walks solve it. The hairs above use this way.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Many hairs</div>
+    <h2><span class="badge">4</span> Good to know</h2>
+    <div class="columns">
+      <div>
+        <h3>Hairs do not search for each other</h3>
+        <p>Thousands of thin lines touch in far too many places. Instead, each point leaves its speed in the eight corners of a cell of a grid. Then it reads the average there and takes a part of it over. Hairs in the same place now move alike, as if they rubbed against each other. The grid also knows where it is crowded, and pushes hairs from there to the outside. The <a href="../flip/">water with a grid</a> uses the same trick.</p>
+      </div>
+      <div>
+        <h3>Why it shines</h3>
+        <p>A hair is so thin that one pixel sees all of its sides at once. So its brightness only depends on the angle between the hair and the light: a hair across the light is bright, and one along the light is dark. This makes the bright band around a head, which moves when you look around.</p>
+      </div>
+    </div>
+
+    <h3>When you need it</h3>
+    <p>For long hair, fur, grass or a horse's tail, which must swing. For a single cable or a spring, use a <a href="../rods/">rod</a>. It also knows how far it is twisted.</p>
+
+    <h3>What is left out</h3>
+    <p>The waves and curls are only wound around each hair for the picture, so a curl does not bounce like a spring. The tip of a hair is free, so any twist runs out of it at once, and the program ignores it. And hairs from two sides of the head can go through each other if they are fast. The sharing in the grid only slows them down.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Hair</code> with <code>HairStyle</code>, <code>HairConfig</code> and <code>Hold</code>, and <code>Followers</code> for the hairs that are only drawn</p>
+    <ul class="sources">
+      <li>L. Petrovic, M. Henne, J. Anderson, <a href="https://graphics.pixar.com/library/Hair/">Volumetric Methods for Simulation and Rendering of Hair</a>, 2005, about the grid</li>
+      <li>T.-Y. Kim, N. Chentanez, M. Müller, <a href="https://matthias-research.github.io/pages/publications/sca2012cloth.pdf">Long Range Attachments</a>, 2012, about tethers</li>
+      <li>J. Kajiya, T. Kay, <a href="https://doi.org/10.1145/74333.74361">Rendering Fur with Three Dimensional Textures</a>, 1989, about the shine</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

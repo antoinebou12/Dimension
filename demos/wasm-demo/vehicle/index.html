@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Vehicles</title>
+  <meta name="description" content="Vehicle physics: springs, tires with a limited grip, an engine with gears, a tank that turns with its tracks, and a motorcycle that leans.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Vehicles</h1>
+  <p class="subtitle">Why does a car slide in a fast curve? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Take a drive</div>
+    <h2><span class="badge">1</span> One body, and wheels that only look down</h2>
+    <p>The wheels are not bodies. Each one drops a ball from the car and looks how far down the road is. That gives the length of its spring, and the spring gives the force. The green arrows carry the vehicle, and the orange ones are the grip of the tires. It drives alone until you take over with the arrow keys, or with W, A, S and D. The space bar is the hand brake.</p>
+    <p>On the right you see each tire from above. The oval is all the grip that it has. When the orange arrow reaches the edge, the oval turns red, and the tire slides. Try a road with ice.</p>
+    <div class="demo" data-demo="vehicle"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Grip is one budget for two things</h2>
+    <p>A spring is pressed together by <var>x</var> and changes with the speed <var>ẋ</var>. It pushes with <var>N</var>. The tire can hold about as much as it carries, times the grip <var>μ</var> of rubber and road. And it has only one budget for speeding up, braking and steering together:</p>
+    <div class="formulas">
+      <div class="formula"><var>N</var> = <var>k</var> <var>x</var> + <var>c</var> <var>ẋ</var></div>
+      <div class="formula">(<var>F</var><sub>ahead</sub> / <var>μ</var><sub>ahead</sub> <var>N</var>)<sup>2</sup> + (<var>F</var><sub>side</sub> / <var>μ</var><sub>side</sub> <var>N</var>)<sup>2</sup> ≤ 1</div>
+    </div>
+    <p>So a tire that brakes with all its grip has nothing left for the curve. That is why you should brake before the curve. The hand brake locks the rear wheels and uses up their budget. The rear slides to the outside, and you drift.</p>
+    <div class="columns">
+      <div>
+        <h3>Steering</h3>
+        <p>In a curve, all wheels run around one point. The inner front wheel is closer to it, so it has to turn more. A tank has no such point. It lets one track run faster and drags all its wheels sideways.</p>
+      </div>
+      <div>
+        <h3>Engine</h3>
+        <p>An engine is strongest in the middle of its range. Gears let it stay there while the wheels get faster. In a low gear, the wheels get more torque, but the engine soon turns too fast.</p>
+      </div>
+    </div>
+    <p>A motorcycle leans by the angle <var>φ</var> with tan <var>φ</var> = <var>v</var><sup>2</sup> / (<var>g</var> <var>R</var>), where <var>R</var> is the radius of its curve. Then gravity and the push to the outside together point through the tires.</p>
+
+    <h3>When you need it</h3>
+    <p>For cars in games. The wheels cannot get stuck in anything, and a hundred cars cost little. If you want to see how a wheel climbs a stone or falls off, make it a real body on a <a href="../joints/">joint</a>.</p>
+
+    <h3>What is left out</h3>
+    <p>Real tires bend and need a little slip to push at all. Air, heat and fuel are missing, too. The tracks of the tank are only wheels that turn together.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Vehicle</code> with <code>car</code>, <code>tank</code> and <code>motorcycle</code>, and <code>Wheel</code>, <code>Axle</code>, <code>Engine</code> and <code>Controls</code></p>
+    <ul class="sources">
+      <li>E. Coumans, <a href="https://docs.google.com/document/d/18edpOwtGgCwNyvakS78jxMajCuezotCU_0iezcwiFQc">The Bullet Vehicle</a>, about wheels that are only rays</li>
+      <li>H. Pacejka, <a href="https://doi.org/10.1016/C2010-0-68548-8">Tire and Vehicle Dynamics</a>, 2012, about real tires</li>
+      <li><a href="https://jrouwe.github.io/JoltPhysics/#vehicles">Jolt Physics</a>, which has the same three kinds</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

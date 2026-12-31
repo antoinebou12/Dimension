@@ -563,3 +563,14 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 .tools button:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
 .toolbar .end { margin-left: auto; }
 @media (pointer: coarse) { .tools button { width: 2.6rem; height: 2.6rem; } }
+
+/* Buttons on a picture for those without a keyboard. */
+.with-pad { position: relative; }
+.pad { position: absolute; right: 0.6rem; bottom: 0.6rem; display: grid; grid-template-columns: repeat(3, 2.4rem); gap: 0.3rem; touch-action: none; user-select: none; }
+.pad button { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; color: var(--text); background: color-mix(in srgb, var(--card) 80%, transparent); border: 1px solid var(--border); border-radius: 50%; cursor: pointer; touch-action: none; }
+.pad button:active { color: #fff; background: var(--s1); }
+.pad .up { grid-area: 1 / 2; }
+.pad .left { grid-area: 2 / 1; }
+.pad .down { grid-area: 2 / 2; }
+.pad .right { grid-area: 2 / 3; }
+.pad .space { grid-area: 1 / 3; }

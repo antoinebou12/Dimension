@@ -16,8 +16,9 @@ use crate::soft_contact::{SoftContact, SoftContactFinder};
 use crate::state::PhysicsState;
 use collision::{
     Aabb, BvhTree, Manifold, PlacedPolyhedron, capsule_capsule, capsule_half_space, capsule_obb,
-    capsule_polyhedron, obb_half_space, obb_obb, polyhedron_half_space, polyhedron_polyhedron,
-    sphere_capsule, sphere_half_space, sphere_obb, sphere_polyhedron, sphere_sphere,
+    capsule_polyhedron, cylinder_half_space, obb_half_space, obb_obb, patch_contact,
+    polyhedron_half_space, polyhedron_polyhedron, sphere_capsule, sphere_half_space, sphere_obb,
+    sphere_polyhedron, sphere_sphere, tapered_capsule_half_space,
 };
 use std::collections::HashSet;
 
@@ -26,7 +27,10 @@ use std::collections::HashSet;
 /// The normal points from `a` toward `b`. Two half-spaces never collide.
 #[must_use]
 pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> {
-    use WorldShape::{Box, Capsule, Compound, HalfSpace, Polyhedron, Sphere};
+    use WorldShape::{
+        Box, Capsule, Compound, Cylinder, Group, HalfSpace, Mesh, Polyhedron, Sphere,
+        TaperedCapsule,
+    };
     match (a, b) {
         (Sphere(a), Sphere(b)) => sphere_sphere(a, b, margin),
         (Sphere(a), Capsule(b)) => sphere_capsule(a, b, margin),
@@ -42,25 +46,54 @@ pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> 
         (Box(a), Polyhedron(b)) => polyhedron_polyhedron(&PlacedPolyhedron::from_obb(a), b, margin),
         (Polyhedron(a), Polyhedron(b)) => polyhedron_polyhedron(a, b, margin),
         (Polyhedron(a), HalfSpace(b)) => polyhedron_half_space(a, b, margin),
-        (HalfSpace(_), HalfSpace(_)) => None,
-        (Compound(parts), other) => {
-            let all = parts.iter().map(|p| Polyhedron(p.clone()));
-            all.filter_map(|p| collide(&p, other, margin))
-                .max_by(|a, b| a.depth().total_cmp(&b.depth()))
+        (Cylinder(a), HalfSpace(b)) => cylinder_half_space(a, b, margin),
+        (TaperedCapsule(a), HalfSpace(b)) => tapered_capsule_half_space(a, b, margin),
+        (HalfSpace(_) | Mesh(_), HalfSpace(_) | Mesh(_)) => None,
+        (Compound(_) | Group(_), _) => deepest(a, b, margin),
+        (_, Mesh(_)) if a.convex().is_some() => deepest(a, b, margin),
+        (Cylinder(_) | TaperedCapsule(_), _) if b.convex().is_some() => {
+            patch_contact(&a.convex()?, &b.convex()?, margin)
         }
         // The remaining pairs are listed above the other way round.
         _ => collide(b, a, margin).map(Manifold::flipped),
     }
 }
 
+fn deepest(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> {
+    let mut best: Option<Manifold> = None;
+    collide_parts(a, b, margin, &mut |m| {
+        if best.as_ref().is_none_or(|b| m.depth() > b.depth()) {
+            best = Some(*m);
+        }
+    });
+    best
+}
+
 /// Like [`collide`], but calls `found` for each pair of convex parts that touches.
-fn collide_parts(a: &WorldShape, b: &WorldShape, margin: f32, found: &mut dyn FnMut(&Manifold)) {
-    use WorldShape::{Compound, Polyhedron};
-    let near = |p: &PlacedPolyhedron, other: &WorldShape| match other.aabb() {
-        Some(bounds) => grow(p.aabb(), margin).intersects(&bounds),
-        None => true,
+pub(crate) fn collide_parts(
+    a: &WorldShape,
+    b: &WorldShape,
+    margin: f32,
+    found: &mut dyn FnMut(&Manifold),
+) {
+    use WorldShape::{Compound, Group, HalfSpace, Mesh, Polyhedron};
+    let close = |p: Option<Aabb>, other: &WorldShape| match (p, other.aabb()) {
+        (Some(p), Some(bounds)) => grow(p, margin).intersects(&bounds),
+        _ => true,
     };
+    let near = |p: &PlacedPolyhedron, other: &WorldShape| close(Some(p.aabb()), other);
     match (a, b) {
+        (HalfSpace(_) | Mesh(_), HalfSpace(_) | Mesh(_)) => {}
+        (Group(parts), _) => {
+            for p in parts.iter().filter(|p| close(p.aabb(), b)) {
+                collide_parts(p, b, margin, found);
+            }
+        }
+        (_, Group(parts)) => {
+            for p in parts.iter().filter(|p| close(p.aabb(), a)) {
+                collide_parts(a, p, margin, found);
+            }
+        }
         (Compound(parts), _) => {
             for p in parts.iter().filter(|p| near(p, b)) {
                 collide_parts(&Polyhedron(p.clone()), b, margin, found);
@@ -71,6 +104,12 @@ fn collide_parts(a: &WorldShape, b: &WorldShape, margin: f32, found: &mut dyn Fn
                 collide_parts(a, &Polyhedron(p.clone()), margin, found);
             }
         }
+        (_, Mesh(mesh)) => {
+            if let (Some(solid), Some(bounds)) = (a.convex(), a.aabb()) {
+                mesh.contacts(&solid, &bounds, margin, found);
+            }
+        }
+        (Mesh(_), _) => collide_parts(b, a, margin, &mut |m| found(&m.flipped())),
         _ => {
             if let Some(manifold) = collide(a, b, margin) {
                 found(&manifold);
@@ -79,11 +118,20 @@ fn collide_parts(a: &WorldShape, b: &WorldShape, margin: f32, found: &mut dyn Fn
     }
 }
 
+/// Whether two shapes overlap.
+pub(crate) fn overlaps(a: &WorldShape, b: &WorldShape) -> bool {
+    let mut hit = false;
+    collide_parts(a, b, 0.0, &mut |_| hit = true);
+    hit
+}
+
 /// Finds the contacts of each step. Keep one per simulation.
 #[derive(Clone, Debug, Default)]
 pub struct CollisionPipeline {
     ignored: HashSet<(usize, usize)>,
     pairs: Vec<(usize, usize)>,
+    /// Each sensor with a body inside it, sorted.
+    inside: Vec<(usize, usize)>,
     soft: SoftContactFinder,
 }
 
@@ -113,6 +161,12 @@ impl CollisionPipeline {
         &self.pairs
     }
 
+    /// Pairs of a sensor and a body inside it, sorted, as of the last search.
+    #[must_use]
+    pub fn sensor_overlaps(&self) -> &[(usize, usize)] {
+        &self.inside
+    }
+
     /// Replaces `contacts` by the contacts of the current poses.
     ///
     /// `dt` is the length of the coming step.
@@ -128,8 +182,25 @@ impl CollisionPipeline {
         self.broad_phase(bodies, &shapes, &margins);
 
         let old = std::mem::take(contacts);
+        let before_inside = std::mem::take(&mut self.inside);
         let mut start = 0;
         for &(i, j) in &self.pairs {
+            if bodies[i].sensor || bodies[j].sensor {
+                let pair = if bodies[i].sensor { (i, j) } else { (j, i) };
+                let was_inside = before_inside.binary_search(&pair).is_ok();
+                let still = is_still(&bodies[i]) && is_still(&bodies[j]);
+                // The floor under a sensor is no visitor.
+                let visits = !bodies[pair.1].is_kinematic() || !is_still(&bodies[pair.1]);
+                let inside = if still && was_inside {
+                    true
+                } else {
+                    (visits || was_inside) && overlaps(&shapes[i], &shapes[j])
+                };
+                if inside {
+                    self.inside.push(pair);
+                }
+                continue;
+            }
             // Both lists are sorted by pair, so one pass lines them up.
             while start < old.len() && (old[start].body_a, old[start].body_b) < (i, j) {
                 start += 1;
@@ -155,6 +226,7 @@ impl CollisionPipeline {
             });
             reuse_impulses(&mut contacts[first..], before, &bodies[i], &bodies[j]);
         }
+        self.inside.sort_unstable();
     }
 
     fn broad_phase(&mut self, bodies: &[RigidBody], shapes: &[WorldShape], margins: &[f32]) {
@@ -168,8 +240,13 @@ impl CollisionPipeline {
         let (pairs, ignored) = (&mut self.pairs, &self.ignored);
         let mut add = |i: usize, j: usize| {
             let pair = (i.min(j), i.max(j));
+            let senses = bodies[i].sensor != bodies[j].sensor;
+            let both = bodies[i].sensor && bodies[j].sensor;
             let fixed = bodies[i].is_kinematic() && bodies[j].is_kinematic();
-            if !fixed && bodies[i].may_touch(&bodies[j]) && !ignored.contains(&pair) {
+            if (senses || !fixed && !both)
+                && bodies[i].may_touch(&bodies[j])
+                && !ignored.contains(&pair)
+            {
                 pairs.push(pair);
             }
         };
@@ -242,7 +319,8 @@ impl CollisionPipeline {
         let solid = Balls::new(&solid_balls, bodies, loose);
         let fluid = Balls::new(&fluid_balls, bodies + solid_balls.len(), false);
 
-        for (body, b) in state.rigid_bodies.iter().enumerate() {
+        let solids = state.rigid_bodies.iter().enumerate();
+        for (body, b) in solids.filter(|(_, b)| !b.sensor) {
             let shape = b.world_shape();
             let mut add = |particle: usize| {
                 if state.particles[particle].inv_mass > 0.0 || !b.is_kinematic() {

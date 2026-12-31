@@ -10,7 +10,7 @@ use crate::body_constraint::{
 };
 use crate::constraint::Constraint;
 use crate::hooks::SubstepHooks;
-use crate::math_util::mul_add;
+use crate::math_util::{add, mat_vec, mul_add, scale};
 use crate::particle_solver::{ParticleConstraints, ParticleMemory, ParticleSolver};
 use crate::rigid_solver::{RigidConstraints, RigidSolver, capture_rest_poses, gyroscopic_step};
 use crate::sleep;
@@ -150,6 +150,7 @@ pub fn step_vbd(
         hinges: revolute_constraints,
         springs: rigid_springs,
         motors: rigid_motors,
+        joints: &mut [],
         contacts: rigid_contacts,
     };
     Solver::default().step(state, &particles, &mut joints, dt, hooks);
@@ -164,7 +165,9 @@ pub fn step_explicit_euler(state: &mut PhysicsState, dt: f32) {
     }
     for b in &mut state.rigid_bodies {
         if !b.is_kinematic() {
-            b.v = mul_add(b.v, gravity, dt);
+            b.v = mul_add(b.v, add(gravity, scale(b.force, b.inv_mass)), dt);
+            b.omega = mul_add(b.omega, mat_vec(&b.inv_inertia_world(), b.torque), dt);
+            (b.force, b.torque) = ([0.0; 3], [0.0; 3]);
             b.omega = gyroscopic_step(b.omega, &b.q, &b.inertia(), dt);
         }
         b.advance_pose(dt);

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Water on the GPU</title>
+  <meta name="description" content="Hundreds of thousands of water particles on the graphics card: they write to a grid all at once, with whole numbers so that nothing gets lost.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Water on the GPU</h1>
+  <p class="subtitle">What if every drop could work at the same time? <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Many</div>
+    <h2><span class="badge">1</span> A tank full of particles</h2>
+    <p>This water is made of 100,000 small balls, and the graphics card moves all of them several hundred times per second. The balls never look at each other. They write what they do to a grid, the grid makes the water flow, and they read it back. This is the <dfn>material point method</dfn>, the same one as on the page about <a href="../mpm/">jelly, snow and sand</a>.</p>
+    <p>Move the tank with the slider or shake it, and the water follows late, as in a cup that you carry. Switch to the balls to see what the water really is.</p>
+    <div class="demo" data-demo="gpu-fluid"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Who works?</div>
+    <h2><span class="badge">2</span> Hand out or collect</h2>
+    <p>On the processor, one worker goes from particle to particle and adds to the nodes of the grid. Here, thousands do that at the same time, and two of them will want to change the same node. There are two ways to share this job. Either the particles hand out, which is called <dfn>scatter</dfn>. Or the nodes collect, which is called <dfn>gather</dfn>. Then nobody gets in the way of the others, but a node does not know which particles reach it. It has to look at all that are near, and it needs a sorted list to find them.</p>
+    <div class="demo" data-demo="gpu-scatter"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Plus</div>
+    <h2><span class="badge">3</span> Adding with whole numbers</h2>
+    <p>To add to a number, a worker reads it, adds, and writes it back. If four workers do this at once, all of them read the same old number, and three of the four shares get lost. Graphics cards have a special plus for that, which nobody can interrupt. It is called <dfn>atomic</dfn>. But in WebGPU, it only works for whole numbers.</p>
+    <p>So the workers count in small parts. If 256 parts make a 1, then 0.3 becomes 77. More parts are more exact. But a whole number on the card ends at about two billion. Move the slider to the right end and see what happens then. The water above takes 524,288 parts.</p>
+    <div class="demo" data-demo="gpu-adding"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One small step</h2>
+    <p>In each picture, the card does this 4 to 12 times:</p>
+    <ol>
+      <li><strong>Empty</strong> all nodes of the grid.</li>
+      <li><strong>Scatter.</strong> Each particle gives a part of its mass and its push to the 27 nodes around it, with whole numbers. If it is squeezed, it also pushes the nodes away.</li>
+      <li><strong>Move.</strong> Each node divides its push by its mass, and has a speed. It adds the pull of the earth. If it is in a wall or in the pillar, it may not go further in.</li>
+      <li><strong>Collect.</strong> Each particle reads the speed of the 27 nodes and how full they are, and goes with the flow. Here, reading is all that the workers share, so nobody can get in the way.</li>
+    </ol>
+    <p>How hard a particle pushes back only depends on how crowded it is. With <var>n</var> particles in a cell and <var>n</var><sub>0</sub> in calm water, the pressure is</p>
+    <div class="formulas">
+      <div class="formula"><var>P</var> = <var>c</var><sup>2</sup> <var>n</var><sub>0</sub> / 3 · ((<var>n</var> / <var>n</var><sub>0</sub>)<sup>3</sup> − 1), and 0 if <var>n</var> &lt; <var>n</var><sub>0</sub></div>
+    </div>
+    <p>Here, <var>c</var> is the speed of sound. Sound may not cross more than a part of a cell in a small step, or the water explodes. In real water, sound makes 1,480 meters per second, and that would need far too many steps. So the program takes a slow sound, just fast enough that the weight of the water squeezes the bottom by about 5 %. This is why smaller particles need more small steps, too.</p>
+
+    <h3>What is different on a graphics card</h3>
+    <ul>
+      <li>Other methods ask their neighbors, like the ones for <a href="../fluid/">water</a> and <a href="../kernels/">smoothing kernels</a>. On the card they need a new sorted list in every step. Here, the grid does that job.</li>
+      <li><a href="../flip/">FLIP</a> and <a href="../stable-fluids/">stable fluids</a> solve one large equation for the pressure, so that nothing gets squeezed at all. Each round of this needs a start of its own. The way here has no equation, only very small steps. That is more work in total, but all of it can happen at the same time.</li>
+      <li>The grid does not need the particles in any order. But the memory of the card is fast only if neighbors in the water are also neighbors in the memory. So the card sorts them after every fourth picture, with the <a href="../gpu-rigid/">counting sort of the rigid bodies</a>.</li>
+      <li>The program never fetches the particles. The same memory goes straight to the shaders that draw.</li>
+    </ul>
+
+    <h3>From balls to a surface</h3>
+    <p>To look like water, the particles are drawn as balls, but only how far away each pixel is. A blur over this picture removes the bumps, and it stops where a near wave is in front of a far one. The slope of what is left tells how the light bends and shines. A second picture adds up how much water is behind each pixel: more water, more blue. So there is no mesh, and what you cannot see costs nothing.</p>
+
+    <h3>When you need it</h3>
+    <p>For splashes in games, for films, and to test how water moves a ship or runs through a pipe. If a pond or the sea only needs waves on its top, there are much cheaper ways. And if the tank should be exactly as full after an hour as before, a method that solves for the pressure is the better choice.</p>
+
+    <h3>What is left out</h3>
+    <ul>
+      <li>The water can be squeezed, and in a wild splash it takes up more room than it should. When it gets calm, it stands at the right height, up to a few percent.</li>
+      <li>There is no air, so there are no bubbles. White foam is only a color for fast drops that are alone.</li>
+      <li>There is no surface tension. Drops do not pull themselves into balls, see <a href="../drops/">Drops</a>.</li>
+      <li>The grid fills the whole tank. For a wide sea with little water, a real program would only keep the parts that are wet.</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p>The solver is <code>physics::gpu::GpuFluid</code>. It is plain Rust and says what goes into the memory of the card and which shader runs when. The shaders are next to it: <code>FLUID</code>, and <code>GRID</code> for the order in the memory. The page only runs that list in <code>js/gpu/runner.js</code>, and draws in <code>js/gpu/water.js</code>.</p>
+    <ul class="sources">
+      <li>Y. Hu and others, <a href="https://doi.org/10.1145/3197517.3201293">A moving least squares material point method</a>, 2018, about this way to use the grid</li>
+      <li>C. Jiang and others, <a href="https://doi.org/10.1145/2766996">The affine particle-in-cell method</a>, 2015, about what a particle remembers of the flow</li>
+      <li>M. Gao and others, <a href="https://doi.org/10.1145/3272127.3275044">GPU optimization of material point methods</a>, 2018, about scatter, gather and the order in the memory</li>
+      <li>W. J. van der Laan and others, <a href="https://doi.org/10.1145/1507149.1507164">Screen space fluid rendering with curvature flow</a>, 2009, about the smooth surface</li>
+      <li>W3C, <a href="https://www.w3.org/TR/WGSL/#atomic-builtin-functions">WebGPU Shading Language</a>, about the plus that nobody can interrupt</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

@@ -7,9 +7,9 @@ use super::draw::tint;
 use super::store::Store;
 use crate::space::{Drawing, Space};
 use crate::viewport::math::{
-    Quat, Vec3, X, Y, Z, add, beside, cross, dot, length, scale, sub, turn, unit,
+    Quat, Vec3, X, Y, Z, add, beside, cross, dot, length, mul, scale, sub, turn, unit,
 };
-use physics::{CollisionShape, inspect::JointKind};
+use physics::{CollisionShape, WorldShape, inspect::JointKind};
 use render::studio::OverlayVertex;
 use std::collections::HashMap;
 use std::f32::consts::TAU;
@@ -101,6 +101,39 @@ impl Ink<'_> {
             }
             CollisionShape::Box { half_extents: h } => {
                 self.cuboid([scale(*h, -1.0), *h], place, GREEN, 0.9);
+            }
+            CollisionShape::Cylinder { .. } | CollisionShape::TaperedCapsule { .. } => {
+                let shape = WorldShape::new(shape, place.at, &place.q);
+                let ends = match &shape {
+                    WorldShape::Cylinder(c) => [(c.a, c.radius_a), (c.b, c.radius_b)],
+                    WorldShape::TaperedCapsule(c) => [(c.a, c.radius_a), (c.b, c.radius_b)],
+                    _ => return,
+                };
+                for (end, radius) in ends {
+                    let [x, _, z] = axes(radius, place.q);
+                    self.circle(end, [x, z], GREEN, 0.9);
+                }
+                for side in [X, Z, scale(X, -1.0), scale(Z, -1.0)] {
+                    let [a, b] = ends.map(|(p, r)| add(p, turn(place.q, scale(side, r))));
+                    self.line(a, b, GREEN, 0.9);
+                }
+            }
+            CollisionShape::Group(all) => {
+                for part in &all.parts {
+                    let at = Place {
+                        at: place.apply(part.at),
+                        q: mul(place.q, part.q),
+                    };
+                    self.collider(&part.shape, &at);
+                }
+            }
+            CollisionShape::Mesh(mesh) => {
+                for t in mesh.triangles() {
+                    let [a, b, c] = t.map(|v| place.apply(mesh.positions()[v as usize]));
+                    [(a, b), (b, c), (c, a)]
+                        .into_iter()
+                        .for_each(|(p, q)| self.line(p, q, GREEN, 0.4));
+                }
             }
             CollisionShape::Polyhedron(solid) => self.solid(solid, place, GREEN),
             CollisionShape::Compound(all) => {
@@ -219,7 +252,7 @@ impl Solid {
             for joint in world.joint_lines() {
                 let color = match joint.kind {
                     JointKind::Ball => GREEN,
-                    JointKind::Hinge => CYAN,
+                    JointKind::Hinge | JointKind::Joint => CYAN,
                     JointKind::Weld => WHITE,
                     JointKind::Spring => YELLOW,
                 };

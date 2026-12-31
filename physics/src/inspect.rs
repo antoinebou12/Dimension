@@ -1,9 +1,11 @@
 //! What goes on inside of a [`PhysicsWorld`], as data for a debug view.
 
+use crate::joint::Joint;
 use crate::math_util::{add, len, rotate, scale};
 use crate::sleep::Links;
 use crate::world::PhysicsWorld;
 use collision::{Aabb, BvhTree};
+use mathlib::math3d::quat_mul;
 
 /// A place where two rigid bodies touch.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,6 +46,8 @@ pub enum JointKind {
     Weld,
     /// Pulls two points toward a distance.
     Spring,
+    /// Any joint made with [`PhysicsWorld::joint`].
+    Joint,
 }
 
 /// A joint as a line between its two ends.
@@ -107,6 +111,7 @@ impl PhysicsWorld {
             hinges: &i.revolute_constraints,
             springs: &i.rigid_springs,
             motors: &i.rigid_motors,
+            joints: &i.joints,
             contacts: &i.rigid_contacts,
         };
         let mut joined = links.islands(bodies);
@@ -176,6 +181,13 @@ impl PhysicsWorld {
         let balls = i.positional_constraints.iter();
         let hinges = i.revolute_constraints.iter().filter(|c| !c.disabled);
         let springs = i.rigid_springs.iter();
+        let joints = i.joints.iter().filter(|c| !c.disabled);
+        let main = |c: &Joint| {
+            rotate(
+                &quat_mul(&bodies[c.body_b].q, &c.frame_b.q),
+                [1.0, 0.0, 0.0],
+            )
+        };
         balls
             .map(|c| line(JointKind::Ball, [c.body_a, c.body_b], [c.r_a, c.r_b], None))
             .chain(hinges.map(|c| {
@@ -194,6 +206,14 @@ impl PhysicsWorld {
                     [c.body_a, c.body_b],
                     [c.r_a, c.r_b],
                     None,
+                )
+            }))
+            .chain(joints.map(|c| {
+                line(
+                    JointKind::Joint,
+                    [c.body_a, c.body_b],
+                    [c.frame_a.at, c.frame_b.at],
+                    Some(main(c)),
                 )
             }))
             .collect()

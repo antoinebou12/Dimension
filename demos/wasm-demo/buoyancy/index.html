@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Buoyancy</title>
+  <meta name="description" content="Buoyancy from the pressure of the water on each wet triangle: why bodies float, how deep they sink and which side comes up.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Buoyancy</h1>
+  <p class="subtitle">Why does a ship of steel float? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Pressure</div>
+    <h2><span class="badge">1</span> The water pushes on every side</h2>
+    <p>Water is heavy, and the deeper you dive, the more of it is above you. So the pressure grows with the depth, and it always pushes straight at the skin of a body. From the sides, the pushes cancel out. From below, the push is stronger than from above. What is left over is <dfn>buoyancy</dfn>. Pull the body under water and let go.</p>
+    <div class="demo" data-demo="buoyancy"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Add up the wet triangles</h2>
+    <p>The skin of the body is made of triangles. The program cuts them at the surface of the water, and keeps the wet parts. Each has an area <var>A</var>, a normal <var>n</var> and a depth <var>z</var>. The density of the water is <var>ρ</var>.</p>
+    <div class="formulas">
+      <div class="formula"><var>F</var> = −Σ <var>ρ</var> <var>g</var> <var>z</var> <var>A</var> <var>n</var> = <var>ρ</var> <var>g</var> <var>V</var><sub>wet</sub>, straight up</div>
+    </div>
+    <p>The second part is the law of Archimedes: the push is the weight of the water that would be there instead. The program never uses it. It comes out by itself, and that is a good test. A body at rest pushes away as much water as it weighs. So the part of it that is below the surface is its density divided by that of the water.</p>
+    <p>The pushes also turn the body. A crate with half the density of water does not lie flat. It comes to rest on an edge, because then its middle is lower. A raft is wide and stays flat. The steel of a ship is heavy, but the ship is mostly air. Together, both are lighter than water.</p>
+    <p>Without drag, everything would dance on the water forever. So each wet triangle also slows down: against the water in front of it with the square of the speed, and along the water a little. And a body that moves makes ripples, which carry its energy away.</p>
+
+    <h3>When you need it</h3>
+    <p>For boats, crates and people in water that is much larger than they are. The water does not move from it. If it should splash or run out, use a <a href="../fluid/">fluid of particles</a>.</p>
+
+    <h3>What is left out</h3>
+    <p>The body makes no waves that others could feel. A bowl would not fill up either, because the program does not know that water has to run in somewhere. The ship here is a closed hull for this reason.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Water</code> with <code>Wave</code>, set as <code>PhysicsWorld::water</code>, and <code>Water::wet_patches</code> for the arrows</p>
+    <ul class="sources">
+      <li>Archimedes, <a href="https://archive.org/details/worksofarchimede00arch">On Floating Bodies</a>, about 250 BC</li>
+      <li>J. Kerner, <a href="https://www.gamedeveloper.com/programming/water-interaction-model-for-boats-in-video-games">Water interaction model for boats in video games</a>, 2015, about wet triangles</li>
+      <li>E. Catto, Exact Buoyancy for Polyhedra, in Game Programming Gems 6, 2006</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

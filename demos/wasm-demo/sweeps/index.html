@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Collision: Sweeps</title>
+  <meta name="description" content="Shape casts and sweeps: how far a shape can move, and also turn, before it touches something, found with jumps that are always safe.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Collision: Sweeps</h1>
+  <p class="subtitle">How far can this go before it touches something? <a href="../../index.html#collision">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Safe jumps</div>
+    <h2><span class="badge">1</span> Measure, jump, measure again</h2>
+    <p>A <dfn>sweep</dfn>, also called a shape cast, moves a whole shape along a way and finds the first touch. The program does not try many places. It asks two questions: how wide is the gap now, and how fast can the gap close at most? Gap divided by speed is a part of the way where nothing can happen. So the shape jumps ahead by it, and the program measures again.</p>
+    <p>The chart shows why this is safe. The orange curve is the real gap. The blue line starts on it and falls as steeply as the gap ever could. So the blue line always reaches zero first, and the shape stops just before the rock.</p>
+    <div class="demo" data-demo="sweeps"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Questions to a world</div>
+    <h2><span class="badge">2</span> Ray, sweep and overlap</h2>
+    <p>A game asks such questions all the time. Where does this bullet hit? Can the camera stand here? Does the box fit through the door? Point at things in the room and compare the answers. The ray slips between the two poles. The plank does not.</p>
+    <div class="demo" data-demo="sweeps-world"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The highest closing speed</h2>
+    <p>The two nearest points are found with <a href="../gjk/">GJK</a>. The unit vector <var>n</var> points from one to the other, and <var>d</var> is the gap. During the whole way, the shape slides by <var>v</var> and turns by the angle <var>ω</var> about its middle. No point of it is farther than <var>r</var> from the middle.</p>
+    <div class="formulas">
+      <div class="formula">speed ≤ <var>v</var> · <var>n</var> + |<var>ω</var>| <var>r</var></div>
+      <div class="formula"><var>t</var><sub>next</sub> = <var>t</var> + <var>d</var> / speed</div>
+    </div>
+    <p>This is <dfn>conservative advancement</dfn>. It looks like Newton's method for the zero of the gap, but with a slope that is certainly too steep. That is why it never jumps too far. If the speed is zero or negative, the gap cannot close, and the way is free.</p>
+    <div class="columns">
+      <div>
+        <h3>Only a slide</h3>
+        <p>Without a turn, each jump is large, and the plank needs few of them. There is another view, too: grow the rock by the shape of the plank, and shrink the plank to a point. Then the sweep is a ray. Turn on “Grow the rock instead” to see it.</p>
+      </div>
+      <div>
+        <h3>With a turn</h3>
+        <p>The ends of a long plank are fast, so <var>r</var> is large and the jumps get short. Most of them are much too careful, because the fast end is often not the one near the rock.</p>
+      </div>
+    </div>
+
+    <h3>When you need it</h3>
+    <p>Characters and wheels look ahead with sweeps, see <a href="../character/">characters</a> and <a href="../vehicle/">vehicles</a>. Robots check if a movement is free. And the simulation itself uses sweeps for bodies that are too fast for one step, see <a href="../ccd/">fast collisions</a>.</p>
+
+    <h3>What is left out</h3>
+    <p>The jumps never quite arrive, so the program stops when the gap is under a tenth of a millimeter. In a world with many bodies, a tree of boxes first drops all those that are not near the way, see <a href="../bvh/">the tree</a>. The word is also used for “sweep and prune”, which sorts boxes along an axis. That is <a href="../sweep-prune/">something else</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>collision::sweep</code>, <code>sweep_steps</code> and <code>Motion</code>, and <code>physics::PhysicsWorld::sweep</code>, <code>ray_cast</code> and <code>overlap</code></p>
+    <ul class="sources">
+      <li>B. Mirtich, <a href="https://people.eecs.berkeley.edu/~jfc/mirtich/thesis/mirtichThesis.pdf">Impulse-based Dynamic Simulation of Rigid Body Systems</a>, 1996, about the safe jumps</li>
+      <li>G. van den Bergen, Ray Casting against General Convex Objects with Application to Continuous Collision Detection, 2004, about the grown obstacle</li>
+      <li>E. Catto, <a href="https://box2d.org/files/ErinCatto_ContinuousCollision_GDC2013.pdf">Continuous Collision</a>, 2013, with many pictures</li>
+      <li><a href="https://parry.rs/">Parry</a>, where the two kinds are called <code>cast_shapes</code> and <code>cast_shapes_nonlinear</code></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
