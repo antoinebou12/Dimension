@@ -36,5 +36,5 @@
   "schema": "dimension.studio.scene/v3",
   "sky": {"background":true,"blur":0.35,"bottom":"#12131a","preset":"day","strength":1,"sun":true,"top":"#2a2d3b","turn":200},
   "space": "3d",
-  "world": {"accelerate":false,"bounce":0,"cg_iterations":50,"damping":0,"flat":false,"friction":1,"gravity":[0,-9.81,0],"iterations":2,"joint_gamma":0.3,"joint_solver":"pgs","margin":0.01,"max_push":0,"over_relax":1,"penalty":100000,"post_stabilize":true,"rate":60,"relax":1,"rho":0.5,"rolling":0.02,"sleep":0.05,"soft_solver":"vbd","solver":"soft-step","substeps":8,"warm_start":1}
+  "world": {"accelerate":false,"bounce":0,"cg_iterations":50,"damping":0,"flat":false,"friction":1,"gravity":[0,-9.81,0],"iterations":2,"joint_gamma":0.3,"joint_solver":"direct","margin":0.01,"max_push":0,"over_relax":1,"penalty":100000,"post_stabilize":true,"rate":60,"relax":1,"rho":0.5,"rolling":0.02,"sleep":0.05,"soft_solver":"vbd","solver":"soft-step","substeps":8,"warm_start":1}
 }

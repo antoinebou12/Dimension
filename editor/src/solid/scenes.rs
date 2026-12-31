@@ -476,16 +476,26 @@ impl Set<'_> {
         let group = self.maker.group(name);
         for row in 0..rows {
             let odd = row % 2 == 1;
-            for k in 0..count - usize::from(odd) {
-                let z = k as f32 - 0.5 * (count - 1) as f32 + if odd { 0.5 } else { 0.0 };
+            // Half bricks close the ends of every other row. Without them, the brick above would
+            // lie on its edge and tip over.
+            let end = 0.5 * (count - 1) as f32;
+            let whole = (0..count - usize::from(odd)).map(|k| {
+                let z = k as f32 - end + if odd { 0.5 } else { 0.0 };
+                (z * (SIZE[2] + 0.004), SIZE[2])
+            });
+            let edge = end * (SIZE[2] + 0.004) + 0.25 * SIZE[2];
+            let halves = [-edge, edge].map(|z| (z, 0.5 * SIZE[2]));
+            let halves = halves.into_iter().filter(|_| odd);
+            for (k, (z, length)) in whole.chain(halves).enumerate() {
                 let shade = 0.82 + 0.045 * ((row * 7 + k * 3) % 5) as f32;
                 let material = Material {
                     color: Color([208.0, 116.0, 85.0].map(|c| (c * shade) as u8)),
                     ..textured("concrete")
                 };
-                let place = [0.0, (row as f32 + 0.5) * SIZE[1], z * (SIZE[2] + 0.004)];
-                let stuff = Stuff(material, 3.0, 0.7);
-                let brick = self.body("Brick", Kind::Box { size: SIZE }, add(at, place), stuff);
+                let place = [0.0, (row as f32 + 0.5) * SIZE[1], z];
+                let size = [SIZE[0], SIZE[1], length];
+                let stuff = Stuff(material, 6.0 * length, 0.7);
+                let brick = self.body("Brick", Kind::Box { size }, add(at, place), stuff);
                 self.under(group, &[brick]);
             }
         }

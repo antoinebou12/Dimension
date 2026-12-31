@@ -325,6 +325,13 @@ pub const PARTS: &[Prop] = &[
         Slider(0.02, 1.0, 0.01, "m"),
         "",
     ),
+    prop(
+        "joint.friction",
+        "Friction",
+        "friction",
+        Slider(0.0, 1000.0, 1.0, "N·m"),
+        "Keeps the parts from rattling",
+    ),
 ];
 
 pub const BREAKS: &[Prop] = &[

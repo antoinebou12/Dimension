@@ -33,6 +33,7 @@ pub mod hooks;
 pub mod inspect;
 pub mod integration;
 pub mod islands;
+mod joint_system;
 mod math_util;
 pub mod nedo;
 pub mod neohookean;
