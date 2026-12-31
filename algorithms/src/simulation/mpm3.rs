@@ -1,4 +1,4 @@
-//! Jelly, snow, sand, paste and water in 3D with the material point method (MLS-MPM).
+//! Jelly, snow, sand, mud, paste and water in 3D with the material point method (MLS-MPM).
 //!
 //! Each particle carries its place, speed, velocity gradient and left Cauchy-Green stretch
 //! `B = F * F^T` (stored as six symmetric numbers `[xx, yy, zz, xy, xz, yz]`). Storing `B`
@@ -13,7 +13,7 @@
 //! - Stomakhin, Schroeder, Chai et al., "A Material Point Method for Snow Simulation", 2013.
 //! - Klar, Gast, Pradhana et al., "Drucker-Prager Elastoplasticity for Sand Animation", 2016.
 
-use super::mpm::{Law, Material, weights};
+use super::mpm::{Law, Material, creep, weights};
 
 /// Nodes of the grid beyond each wall.
 const BORDER: usize = 2;
@@ -48,7 +48,7 @@ impl Particle3 {
     /// Creates an unstressed particle for `material` law `law`.
     #[must_use]
     pub const fn new(place: [f32; 3], speed: [f32; 3], material: usize, law: Law) -> Self {
-        let memory = if matches!(law, Law::Sand { .. }) {
+        let memory = if matches!(law, Law::Sand { .. } | Law::Mud { .. }) {
             0.0
         } else {
             1.0
@@ -194,7 +194,7 @@ pub fn stress3(material: &Material, particle: &Particle3) -> [f32; 6] {
                 shear * yz,
             ]
         }
-        Law::Snow { .. } | Law::Sand { .. } | Law::Paste { .. } => {
+        Law::Snow { .. } | Law::Sand { .. } | Law::Paste { .. } | Law::Mud { .. } => {
             let (vals, vecs) = eig_sym3(particle.shape);
             let s = vals.map(|v| v.max(1e-6).sqrt());
             compose_sym3(principal(material, s, particle.memory), vecs)
@@ -283,6 +283,32 @@ pub fn deform3(material: &Material, particle: &mut Particle3, dt: f32) {
                 dev.map(|di| (mean + scale * di).exp())
             }
         }
+        Law::Mud {
+            cohesion,
+            friction,
+            viscosity,
+            index,
+        } => {
+            let eps = s.map(|si| si.ln() + particle.memory / 3.0);
+            let all = eps[0] + eps[1] + eps[2];
+            let stiff = material.bulk + 2.0 / 3.0 * material.shear;
+            let vol = all.min(cohesion / stiff);
+            particle.memory = all - vol;
+            let dev = eps.map(|ei| ei - all / 3.0);
+            let norm = (dev[0] * dev[0] + dev[1] * dev[1] + dev[2] * dev[2]).sqrt();
+            let stress = material.shear * norm * std::f32::consts::SQRT_2;
+            // Drucker and Prager, with the friction of sand above, as the stress in pure shear.
+            let sine = friction.sin();
+            let slope = 2.0 * 3.0_f32.sqrt() * sine / (3.0 - sine);
+            let limit = (cohesion * friction.cos() - slope * stiff * vol).max(0.0);
+            let share = if stress > limit {
+                let left = creep(stress - limit, material.shear * dt, viscosity, index);
+                (limit + left) / stress
+            } else {
+                1.0
+            };
+            dev.map(|di| (vol / 3.0 + share * di).exp())
+        }
         Law::Paste {
             yield_stress,
             viscosity,
@@ -336,7 +362,7 @@ fn scatter3(number: usize) -> [f32; 3] {
 
 /// True for materials that look up how full the grid is around them.
 const fn counts(law: Law) -> bool {
-    matches!(law, Law::Liquid { .. } | Law::Sand { .. })
+    matches!(law, Law::Liquid { .. } | Law::Sand { .. } | Law::Mud { .. })
 }
 
 /// Projects velocity onto a surface normal with Coulomb friction.
@@ -491,7 +517,7 @@ impl Mpm3 {
         let gap = self.cell / PER_SIDE;
         let count = |k: usize| ((max[k] - min[k]) / gap).round().max(0.0) as usize;
         let shift = match law {
-            Law::Sand { .. } | Law::Paste { .. } => 0.45,
+            Law::Sand { .. } | Law::Paste { .. } | Law::Mud { .. } => 0.45,
             Law::Jelly | Law::Snow { .. } | Law::Liquid { .. } => 0.0,
         };
         for k in 0..count(2) {
@@ -744,7 +770,7 @@ impl Mpm3 {
             f64::from(match law {
                 Law::Jelly | Law::Paste { .. } => elastic,
                 Law::Snow { .. } => elastic * p.memory,
-                Law::Sand { .. } => elastic * p.memory.exp(),
+                Law::Sand { .. } | Law::Mud { .. } => elastic * p.memory.exp(),
                 Law::Liquid { .. } => 1.0 / p.memory.max(1.0),
             })
         };
@@ -798,7 +824,7 @@ impl Mpm3 {
                 p.memory = full;
             }
             deform3(material, p, dt);
-            if matches!(material.law, Law::Sand { .. }) {
+            if matches!(material.law, Law::Sand { .. } | Law::Mud { .. }) {
                 // Sand is never looser than it looks on the grid, or a poured heap would shrink to half.
                 p.memory = p.memory.min(-full.clamp(1e-6, 1.0).ln());
             }

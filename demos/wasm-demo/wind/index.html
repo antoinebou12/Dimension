@@ -36,7 +36,7 @@
   <section class="section">
     <div class="section-title">How it works</div>
     <h2><span class="badge">3</span> One small step</h2>
-    <p>The program does the following 240 times per second. All things feel the same air, so one function for the wind and one for the push are enough for cloth and for blocks.</p>
+    <p>The program does the following 240 times per second. It takes the push of the air from a formula with measured numbers. How to calculate the air itself is the topic of the <a href="../wind-tunnel/">wind tunnel</a>. All things feel the same air, so one function for the wind and one for the push are enough for cloth and for blocks.</p>
     <ol class="algorithm">
       <li style="--in: 0"><code>the gusts drift with the wind by one step</code><span>so a gust reaches the pole first and then the end of the flag</span></li>
       <li style="--in: 0"><code><b>for each</b> triangle of the cloth and of the blocks</code><span></span></li>
@@ -64,7 +64,7 @@
     <p>A flat sheet that falls through still air gets a steady speed, and so does a block that slides with the wind. Both match the formula. A plate on a hinge has the angle that Robert Hooke's wind gauge shows. A block stands still in a wind just below its limit and moves just above it, both for sliding and for tipping over.</p>
 
     <h3>What is left out</h3>
-    <p>The surfaces do not change the wind. In truth, a block shelters what stands behind it, and vortices leave the edges of a flag. They let a real flag flutter even in a perfectly steady wind, and here only gusts do that. The wind near the ground is as fast as higher up. Folds of the flag can go through each other. The page about <a href="../self-collision/">cloth on itself</a> shows how to stop that.</p>
+    <p>The surfaces do not change the wind. In truth, a block shelters what stands behind it, and vortices leave the edges of a flag. The <a href="../wind-tunnel/">wind tunnel</a> calculates this air, and also where the numbers <var>C</var> come from. They let a real flag flutter even in a perfectly steady wind, and here only gusts do that. The wind near the ground is as fast as higher up. Folds of the flag can go through each other. The page about <a href="../self-collision/">cloth on itself</a> shows how to stop that.</p>
   </section>
 
   <section class="section">

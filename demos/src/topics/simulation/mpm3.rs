@@ -34,6 +34,7 @@ fn material3(name: &str, stiffness: f32, limit: f32, viscosity: f32) -> Result<M
             viscosity,
         },
         Law::Liquid { .. } => Law::Liquid { viscosity },
+        mud @ Law::Mud { .. } => mud,
     };
     Ok(mat)
 }

@@ -4,6 +4,8 @@ import { demos, drawn, number, openDemo, set, snapshot } from '../pages';
 demos({
   morton: 'morton',
   'morton-search': 'morton',
+  quadtree: 'quadtree',
+  'quadtree-crowd': 'quadtree',
   sorting: 'sorting',
   'sorting-speed': 'sorting',
   'balanced-tree': 'balanced-tree',
@@ -54,6 +56,37 @@ test('morton-search: a curve reads fewer blocks for a square, and more for a fla
   await set(demo.getByLabel('Height'), '1');
   expect(await blocks('rows')).toBe(1);
   expect(await blocks('morton')).toBeGreaterThan(3);
+});
+
+test('quadtree: a search tests few points, and a full cell splits', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'quadtree');
+  await finish(demo);
+  expect(number(await read('found').textContent())).toBeGreaterThan(5);
+  expect(number(await read('tests').textContent())).toBeLessThan(80);
+  await press(demo, 'Nearest point');
+  await finish(demo);
+  await expect(read('found')).toHaveText('1');
+  expect(number(await read('tests').textContent())).toBeLessThan(30);
+  await press(demo, 'Remove all points');
+  await expect(read('cells')).toHaveText('1');
+  const canvas = demo.locator('canvas').first();
+  const { width, height } = (await canvas.boundingBox())!;
+  for (let i = 0; i < 5; i++) await canvas.click({ position: { x: width * (0.3 + 0.1 * i), y: height * 0.4 } });
+  await drawn(page);
+  expect(number(await read('cells').textContent())).toBeGreaterThanOrEqual(4);
+  await expect(demo.locator('.caption')).toContainText('so it split into four');
+});
+
+test('quadtree-crowd: the trees find the same pairs with a small part of the tests', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'quadtree', 'quadtree-crowd');
+  const tests = async (way: string) => {
+    await press(demo, way);
+    return whole(await read('tests').textContent());
+  };
+  const [all, tree, loose] = [await tests('All pairs'), await tests('Quadtree'), await tests('Loose quadtree')];
+  expect(tree).toBeLessThan(all / 5);
+  expect(loose).toBeLessThan(tree);
+  expect(whole(await read('pairs').textContent())).toBeGreaterThan(20);
 });
 
 test('sorting: insertion sort is fast for sorted bars and slow for reversed ones', async ({ page }) => {

@@ -72,6 +72,8 @@ dfn { font-style: normal; font-weight: 600; color: var(--text); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; align-items: start; }
 .triple { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; }
 .main-side { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr); gap: 1rem 1.25rem; align-items: start; }
+.main-side.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.with-icon { display: inline-flex; align-items: center; gap: 0.4rem; }
 .key { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 0.45em; }
 .example-selector { margin-bottom: 0.75rem; }
 
@@ -161,7 +163,7 @@ button.bar-row { cursor: pointer; }
 .bar-row[aria-current] { background: var(--bg); border-radius: 4px; font-weight: 600; }
 
 @media (max-width: 52rem) {
-  .main-side { grid-template-columns: minmax(0, 1fr); }
+  .main-side, .main-side.even { grid-template-columns: minmax(0, 1fr); }
   .section { padding: 1rem; }
   .stage { height: 19rem; }
   .stage.tall { height: 22rem; }
@@ -264,6 +266,7 @@ textarea, .text-field { width: 100%; resize: vertical; }
 .stage.paint { cursor: crosshair; touch-action: none; }
 .stage.wide { height: auto; aspect-ratio: 15 / 8; }
 .stage.photo { height: auto; aspect-ratio: 8 / 5; }
+.stage.figure { height: auto; aspect-ratio: 10 / 9; }
 .stage.square { height: auto; aspect-ratio: 1; max-width: 34rem; }
 /* The colors of glow() in fields.js. */
 .heat-scale { display: flex; white-space: nowrap; gap: 0.6rem; align-items: center; margin: 0.5rem 0; font-size: 0.85rem; }
