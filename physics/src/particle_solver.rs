@@ -545,13 +545,18 @@ impl ParticleSolver {
 /// The body of the last contact in its place. The contacts of a body follow each other, and most
 /// bodies stay where they are.
 #[derive(Default)]
-struct Placed(Option<(usize, WorldShape)>);
+struct Placed {
+    body: usize,
+    shape: Option<WorldShape>,
+}
 
 impl Placed {
     fn of(&mut self, body: usize, shape: &CollisionShape, s: &SolverBody) -> &WorldShape {
-        let known = self.0.take().filter(|(last, _)| *last == body);
-        let new = || (body, WorldShape::new(shape, s.x, &s.q));
-        &self.0.insert(known.unwrap_or_else(new)).1
+        if self.body != body {
+            (self.body, self.shape) = (body, None);
+        }
+        let new = || WorldShape::new(shape, s.x, &s.q);
+        self.shape.get_or_insert_with(new)
     }
 }
 

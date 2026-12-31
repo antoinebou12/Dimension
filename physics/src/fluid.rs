@@ -232,6 +232,23 @@ impl Kernel {
 /// Lies outside of every kernel, and its square is still a number.
 const FAR: f32 = 1e18;
 
+/// For each pattern of four bits: how many are set, and which. Writing all four numbers and keeping
+/// some of them needs no branch.
+const HITS: [(usize, [u32; 4]); 16] = {
+    let mut table = [(0, [0; 4]); 16];
+    let mut bits = 0;
+    while bits < 64 {
+        let (pattern, k) = (bits / 4, bits % 4);
+        if pattern >> k & 1 == 1 {
+            let (count, found) = &mut table[pattern];
+            found[*count] = k as u32;
+            *count += 1;
+        }
+        bits += 1;
+    }
+    table
+};
+
 /// Particles in the order of a uniform grid, whose cells are as large as the kernel. Neighbors are
 /// close together there.
 #[derive(Debug, Default)]
@@ -345,14 +362,12 @@ impl Grid {
                     for j in range.clone().step_by(4) {
                         let d = [0, 1, 2].map(|k| p[k] - group(&self.at[k], j as usize));
                         let r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                        let mut hits = reach.cmp_gt(r2).sign_bits();
-                        while hits != 0 {
-                            let partner = j + hits.trailing_zeros();
-                            hits &= hits - 1;
-                            if partner < range.end {
-                                partners.push(partner);
-                            }
-                        }
+                        let inside = (1 << (range.end - j).min(4)) - 1;
+                        let hits = reach.cmp_gt(r2).sign_bits() & inside;
+                        let (count, found) = HITS[hits as usize];
+                        let end = partners.len() + count;
+                        partners.extend(found.map(|k| j + k));
+                        partners.truncate(end);
                     }
                 }
                 partners.resize(partners.len().next_multiple_of(4), self.order.len() as u32);

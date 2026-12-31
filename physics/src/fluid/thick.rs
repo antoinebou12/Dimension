@@ -57,7 +57,12 @@ impl Flow {
     #[must_use]
     pub fn viscosity(&self, rate: f32) -> f32 {
         let rate = rate.hypot(SLOWEST);
-        self.yield_stress / rate + self.thickness * rate.powf(self.power - 1.0)
+        let thinner = if self.power == 1.0 {
+            1.0
+        } else {
+            rate.powf(self.power - 1.0)
+        };
+        self.yield_stress / rate + self.thickness * thinner
     }
 }
 
@@ -103,6 +108,14 @@ pub(super) struct Thick {
     diagonal: Vec<f32x4>,
 }
 
+/// Adds what four pairs do to each other when they move with the speeds `way`.
+#[inline(always)]
+fn pull(way: &[f32x4], dragged: &mut [f32x4], i: usize, places: [usize; 4], link: [f32x4; 3]) {
+    let [x, y, z, _] = between(way, i, places);
+    let along = f32x4::ZERO - (link[0] * x + link[1] * y + link[2] * z);
+    spread(dragged, i, places, link.map(|g| g * along));
+}
+
 fn dot(a: f32x4, b: f32x4) -> f64 {
     let [x, y, z, _] = (a * b).to_array();
     f64::from(x + y + z)
@@ -119,10 +132,9 @@ impl FluidSolver {
         let density = mass / fluid.spacing.powi(3);
         let kernel = Kernel::new(fluid);
         let scale = 10.0 * h / (density * kernel.moment);
+        let simple = fluid.flow.is_some_and(|f| f == Flow::simple(f.thickness));
         // Water is so thin that nobody would see a difference.
-        let same =
-            fluid.heat.is_none() && fluid.flow.is_some_and(|f| f == Flow::simple(f.thickness));
-        if same && scale * fluid.viscosity_of(0) < 1e-3 {
+        if simple && fluid.heat.is_none() && scale * fluid.viscosity_of(0) < 1e-3 {
             return;
         }
         fluid.rates.resize(particles.len(), 0.0);
@@ -144,7 +156,6 @@ impl FluidSolver {
         thick.thickness.push(1.0);
         thick.before.clear();
         thick.before.extend(numbers().map(|i| four(particles[i].v)));
-        thick.link(grid, partners, ends, &kernel, scale);
         // It starts from the change of the last substep: a paste at rest needs almost the same
         // forces again.
         thick.speed.clear();
@@ -153,9 +164,12 @@ impl FluidSolver {
             .speed
             .extend(thick.before.iter().zip(guess).map(|(v, g)| *v + g));
         thick.speed.push(f32x4::ZERO);
+        thick.link(grid, partners, ends, &kernel, scale);
         let goal = thick.before.len() as f32 * (PRECISION * GRAVITY * h).powi(2);
         thick.solve(partners, ends, goal);
-        thick.measure(grid, partners, ends, &kernel, &mut fluid.rates);
+        if !simple {
+            thick.measure(grid, partners, ends, &kernel, &mut fluid.rates);
+        }
         for (k, i) in numbers().enumerate() {
             let p = &mut particles[i];
             if p.inv_mass > 0.0 {
@@ -200,12 +214,14 @@ impl FluidSolver {
 }
 
 impl Thick {
-    /// How strongly each pair drags, and the diagonal of the matrix.
+    /// How strongly each pair drags, the diagonal of the matrix, and the matrix times `speed`, into
+    /// `dragged`.
     fn link(&mut self, grid: &Grid, partners: &[u32], ends: &[usize], kernel: &Kernel, scale: f32) {
         let n = grid.order.len();
         self.links.clear();
         self.diagonal.clear();
         self.diagonal.resize(n + 1, f32x4::splat(1.0));
+        self.dragged.clone_from(&self.speed);
         let tiny = f32x4::splat(1e-9);
         FluidSolver::for_each_group(partners, ends, |i, _, places| {
             let (d, weight) = kernel.four(&grid.spots, i, places);
@@ -224,6 +240,7 @@ impl Thick {
                 self.diagonal[j] = self.diagonal[j] + row;
                 self.diagonal[i] = self.diagonal[i] + row;
             }
+            pull(&self.speed, &mut self.dragged, i, places, link);
             self.links.push(link);
         });
     }
@@ -239,18 +256,15 @@ impl Thick {
         dragged.clone_from(way);
         let mut group = links.iter();
         FluidSolver::for_each_group(partners, ends, |i, _, places| {
-            let Some(g) = group.next() else { return };
-            let [x, y, z, _] = between(way, i, places);
-            let along = f32x4::ZERO - (g[0] * x + g[1] * y + g[2] * z);
-            spread(dragged, i, places, g.map(|g| g * along));
+            let Some(link) = group.next() else { return };
+            pull(way, dragged, i, places, *link);
         });
     }
 
-    /// Conjugate gradients with the diagonal as a preconditioner, from the speeds that are there. The
-    /// sum of all changes is zero, so the fluid as a whole keeps its speed.
+    /// Conjugate gradients with the diagonal as a preconditioner, from the speeds that are there and
+    /// what [`link`](Self::link) found for them. The sum of all changes is zero, so the fluid as a
+    /// whole keeps its speed.
     fn solve(&mut self, partners: &[u32], ends: &[usize], goal: f32) {
-        self.way.clone_from(&self.speed);
-        self.drag(partners, ends);
         self.way.clear();
         self.error.clear();
         let mut left = 0.0;
