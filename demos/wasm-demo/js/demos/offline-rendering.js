@@ -9,10 +9,10 @@ import { caption, choice, controls, h } from "../ui.js";
 const SIZE = [240, 160];
 const PHOTONS = 40_000;
 const WAYS = [
-  ["surface", "Path tracing", "paths that have to hit a lamp by chance", "s2"],
-  ["lamp", "Next event estimation", "paths that ask a lamp at each stop", "s1"],
-  ["power", "Multiple importance sampling", "both, with weights", "ink"],
-  ["progressive", "Progressive photon mapping", "photons from the lamps", "s3"],
+  ["surface", "Path tracing", "paths that have to hit a lamp by chance", "s2", "Paths"],
+  ["lamp", "Next event estimation", "paths that ask a lamp at each stop", "s1", "Lamps"],
+  ["power", "Multiple importance sampling", "both, with weights", "ink", "Weights"],
+  ["progressive", "Progressive photon mapping", "photons from the lamps", "s3", "Photons"],
 ];
 /** The options of each scene, and the first radius for its photons. */
 const SCENES = {
@@ -93,7 +93,7 @@ export function mount(root) {
   };
 
   function tell() {
-    const series = WAYS.map(([, name, , color], i) => ({ name, color, points: history[i] ?? [] })).filter(({ points }) => points.length);
+    const series = WAYS.map(([, , , color, name], i) => ({ name, color, points: history[i] ?? [] })).filter(({ points }) => points.length);
     if (series.length) chart.update({ series });
   }
 }

@@ -5,7 +5,7 @@ import { h } from "./ui.js";
 import { colors, fade } from "./view.js";
 
 /** Half of the size of the map of codes. */
-export const REACH = 2.1;
+export const REACH = 1.6;
 /** How to look at a shape. */
 export const LOOK = { target: [0, -0.02, 0], fit: [1.05, 1.0], yaw: 0.6, pitch: 0.35 };
 export const WORDS = ["Ball", "Box", "Can", "Ring", "Chair"];

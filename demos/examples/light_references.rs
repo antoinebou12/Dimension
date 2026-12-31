@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let file = folder.join(format!("{name}.png"));
         std::fs::write(
             &file,
-            exchange::png::encode_png(SIZE[0] as u32, SIZE[1] as u32, &rgba),
+            exchange::encode_png(SIZE[0] as u32, SIZE[1] as u32, &rgba),
         )?;
         println!("{}: {rounds} rounds", file.display());
     }

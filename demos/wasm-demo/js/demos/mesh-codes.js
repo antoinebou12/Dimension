@@ -2,7 +2,7 @@
 
 import { lineChart } from "../chart.js";
 import { iconButton } from "../icons.js";
-import { count, unpack } from "../mesh.js";
+import { unpack } from "../mesh.js";
 import { LOOK, REACH, WORDS, decode, drawCodes, drawMesh, keys, nearest, paints, weights } from "../shape-maker.js";
 import { caption, controls, h, readouts, stage } from "../ui.js";
 import { View, colors, draggable, mix } from "../view.js";
@@ -10,6 +10,7 @@ import { View, colors, draggable, mix } from "../view.js";
 const CELLS = 32;
 /** Milliseconds of learning for each picture. */
 const SLICE = 12;
+const count = (n) => n.toLocaleString("en");
 const limit = (v) => Math.max(-REACH, Math.min(REACH, v));
 
 export function mount(root, { ShapeMaker }) {
@@ -27,7 +28,7 @@ export function mount(root, { ShapeMaker }) {
   const say = caption(root);
   const bar = controls(root);
   const sliders = ["First number", "Second number"].map((name, k) =>
-    bar.slider(name, { min: -2, max: 2, step: 0.01, value: 0, format: (v) => v.toFixed(2) }, (v) => {
+    bar.slider(name, { min: -REACH, max: REACH, step: 0.01, value: 0, format: (v) => v.toFixed(2) }, (v) => {
       touring = false;
       place[k] = v;
       changed = true;

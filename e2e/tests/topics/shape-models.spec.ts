@@ -45,7 +45,7 @@ test('mesh-codes: two numbers morph the shape, and the network can learn again',
   expect(whole(await read('size').textContent())).toBeGreaterThan(5000);
 
   await demo.getByRole('button', { name: 'Learn from zero' }).click();
-  const lesson = () => demo.locator('.caption').textContent().then((text) => whole((/Lesson ([\d\s]+) of/.exec(text ?? '') ?? [])[1] ?? '0'));
+  const lesson = () => demo.locator('.caption').textContent().then((text) => whole((/Lesson ([\d,]+) of/.exec(text ?? '') ?? [])[1] ?? '0'));
   await expect.poll(lesson, { timeout: 20_000 }).toBeGreaterThan(100);
   await demo.getByRole('button', { name: 'Stop' }).click();
 });

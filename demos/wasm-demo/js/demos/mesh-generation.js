@@ -1,7 +1,6 @@
 // From a word to a mesh: noise, steps along a flow, a code, distances on a grid, and triangles.
 
 import { iconButton } from "../icons.js";
-import { count } from "../mesh.js";
 import { Pixels } from "../pixels.js";
 import { LOOK, REACH, WORDS, decode, drawCodes, drawMesh, nearest, paints, weights } from "../shape-maker.js";
 import { caption, choice, controls, h, player, readouts, stage } from "../ui.js";
@@ -120,7 +119,7 @@ export function mount(root, { ShapeMaker }) {
           like: WORDS[nearest(codes, code).word],
           network: `${shape.network.toFixed(1)} ms`,
           cubes: `${shape.cubes.toFixed(1)} ms`,
-          triangles: count(shape.mesh.triangles.length / 3),
+          triangles: (shape.mesh.triangles.length / 3).toLocaleString("en"),
         });
         map.dirty = cut.dirty = solid.dirty = true;
       }

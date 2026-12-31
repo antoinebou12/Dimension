@@ -190,3 +190,15 @@ fn photons_fly_from_the_lamp_and_land_where_the_map_has_them() {
     let places: Vec<Vec3> = photons.iter().map(|photon| photon.place).collect();
     assert_eq!(places, landed);
 }
+
+/// The plate below the lamp is so close that light on the back of the lamp would leak to its lower
+/// side, where it is dark.
+#[test]
+fn no_photon_stays_on_a_black_lamp() {
+    let (scene, _) = hidden_lamp();
+    let height = scene.lamps()[0].shape.surrounding_ball().0.y;
+    let photons = shoot(&scene, 5000, &mut Pcg32::new(5), |_| ());
+    assert!(photons.len() > 1000, "{}", photons.len());
+    let on_lamp = |photon: &Photon| (photon.place.y - height).abs() < 1e-9;
+    assert!(!photons.iter().any(on_lamp));
+}
