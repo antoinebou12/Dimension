@@ -19,6 +19,7 @@ use crate::body_constraint::{
     PositionalConstraint, RevoluteConstraint, RigidContactConstraint, RigidMotorConstraint,
     RigidSpringConstraint,
 };
+use crate::joint::Joint;
 use crate::joint_system::JointSystem;
 use crate::math_util::{
     Mat3, Quat, V3, add, add_point_mobility, any_perpendicular, clamp_length2, conjugate, cross,
@@ -35,8 +36,8 @@ const BOUNCE_THRESHOLD: f32 = 0.5;
 /// Overlapping bodies separate no faster than this (m/s).
 pub(crate) const MAX_PUSH_SPEED: f32 = 3.0;
 /// Stiffness of contacts as a frequency (Hz); limited to a quarter of the substep rate.
-const CONTACT_HERTZ: f32 = 60.0;
-const CONTACT_DAMPING_RATIO: f32 = 10.0;
+pub(crate) const CONTACT_HERTZ: f32 = 60.0;
+pub(crate) const CONTACT_DAMPING_RATIO: f32 = 10.0;
 /// Stiffness of rigid joints as a frequency (Hz); limited like contacts.
 const JOINT_HERTZ: f32 = 60.0;
 const JOINT_DAMPING_RATIO: f32 = 2.0;
@@ -47,6 +48,7 @@ pub(crate) struct RigidConstraints<'a> {
     pub hinges: &'a mut [RevoluteConstraint],
     pub springs: &'a mut [RigidSpringConstraint],
     pub motors: &'a mut [RigidMotorConstraint],
+    pub joints: &'a mut [Joint],
     pub contacts: &'a mut [RigidContactConstraint],
 }
 
@@ -64,6 +66,8 @@ pub(crate) struct SolverBody {
     pub inv_inertia: Mat3,
     pub gravity_scale: f32,
     pub damping: [f32; 2],
+    /// Acceleration by the force on the body, and its torque.
+    pub load: [V3; 2],
 }
 
 impl SolverBody {
@@ -82,6 +86,7 @@ impl SolverBody {
             },
             gravity_scale: b.gravity_scale,
             damping: b.damping,
+            load: [scale(b.force, b.inv_mass), b.torque],
         }
     }
 
@@ -127,7 +132,7 @@ impl Softness {
         impulse_scale: 0.0,
     };
 
-    fn new(hertz: f32, damping_ratio: f32, h: f32) -> Self {
+    pub fn new(hertz: f32, damping_ratio: f32, h: f32) -> Self {
         // Faster than a quarter of the substep rate, the substeps could not follow the spring.
         let omega = std::f32::consts::TAU * hertz.min(0.25 / h);
         let a1 = 2.0 * damping_ratio + h * omega;
@@ -720,6 +725,9 @@ impl RigidSolver {
         for c in joints.motors.iter_mut() {
             c.lambda_accum *= warm;
         }
+        for c in joints.joints.iter_mut() {
+            c.lambda = c.lambda.map(|l| l * warm);
+        }
         if config.rigid_bilateral_solver == RigidBilateralSolver::Direct {
             self.system.collect(joints, &self.bodies);
         } else {
@@ -739,6 +747,9 @@ impl RigidSolver {
         self.system.release(&mut self.bodies);
         self.integrate_velocities(config, h);
         self.system.steady(joints, &mut self.bodies, h);
+        for j in joints.joints.iter_mut().filter(|j| !j.disabled) {
+            j.begin_substep(&self.bodies[j.body_a], &self.bodies[j.body_b]);
+        }
         for row in &mut self.rows {
             if !row.is_idle() {
                 row.refresh_mass(&self.bodies);
@@ -757,6 +768,9 @@ impl RigidSolver {
         }
         for j in joints.hinges.iter_mut() {
             j.check_fracture(h);
+        }
+        for j in joints.joints.iter_mut() {
+            j.finish_substep(&self.bodies[j.body_a], &self.bodies[j.body_b], h);
         }
     }
 
@@ -884,6 +898,7 @@ impl RigidSolver {
             b.q = s.q;
             b.v = s.v;
             b.omega = s.w;
+            (b.force, b.torque) = ([0.0; 3], [0.0; 3]);
         }
     }
 
@@ -891,11 +906,11 @@ impl RigidSolver {
         let gravity = config.gravity_vector();
         for b in self.bodies.iter_mut().filter(|b| b.inv_mass > 0.0) {
             let keep = |own: f32| 1.0 / (1.0 + h * (config.damping.max(0.0) + own.max(0.0)));
-            b.v = scale(
-                mul_add(b.v, gravity, h * b.gravity_scale),
-                keep(b.damping[0]),
-            );
-            b.w = scale(b.w, keep(b.damping[1]));
+            let [push, turn] = b.load;
+            let pull = mul_add(push, gravity, b.gravity_scale);
+            b.v = scale(mul_add(b.v, pull, h), keep(b.damping[0]));
+            let spun = mul_add(b.w, mat_vec(&b.inv_inertia, turn), h);
+            b.w = scale(spun, keep(b.damping[1]));
         }
         for g in &self.gyros {
             let b = &mut self.bodies[g.body];
@@ -928,6 +943,11 @@ impl RigidSolver {
                 b.twist(p, -1.0);
             }
         }
+        for c in joints.joints.iter() {
+            if let Some([a, b]) = pair(bodies, c.body_a, c.body_b) {
+                c.warm_start(a, b);
+            }
+        }
         for row in self.rows.iter().filter(|r| !r.is_idle()) {
             row.warm_start(bodies);
         }
@@ -957,6 +977,11 @@ impl RigidSolver {
             }
         }
         for c in joints.springs.iter_mut() {
+            if let Some([a, b]) = pair(bodies, c.body_a, c.body_b) {
+                c.solve(a, b, h, soft);
+            }
+        }
+        for c in joints.joints.iter_mut() {
             if let Some([a, b]) = pair(bodies, c.body_a, c.body_b) {
                 c.solve(a, b, h, soft);
             }

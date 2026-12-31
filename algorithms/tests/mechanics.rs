@@ -31,6 +31,7 @@ mod mechanics {
     mod stability;
     mod sticky_block;
     mod suction_cup;
+    mod sweep_prune;
     mod truss;
     mod vbd;
     mod wear;

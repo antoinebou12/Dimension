@@ -106,6 +106,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Which time steps are stable | [`stability`](src/mechanics/stability.rs) | [stability](https://antoinebou12.github.io/Dimension/demos/stability/) |
 | Adhesion: tape that peels, a soft block, glue that slides | [`adhesion`](src/mechanics/adhesion.rs), [`sticky_block`](src/mechanics/sticky_block.rs) | [adhesion](https://antoinebou12.github.io/Dimension/demos/adhesion/) |
 | Wear of two bodies, and material that sticks | [`wear`](src/mechanics/wear.rs) | [wear](https://antoinebou12.github.io/Dimension/demos/wear/) |
+| Pairs that may touch, by sorting (sweep and prune) | [`sweep_prune`](src/mechanics/sweep_prune.rs) | [sweep-prune](https://antoinebou12.github.io/Dimension/demos/sweep-prune/) |
 | Collisions between two steps of time (CCD) | [`ccd`](src/mechanics/ccd.rs) | [ccd](https://antoinebou12.github.io/Dimension/demos/ccd/) |
 | Rolling, slipping and rolling friction | [`rolling`](src/mechanics/rolling.rs) | [rolling](https://antoinebou12.github.io/Dimension/demos/rolling/) |
 | Wear at the peaks that really touch, and paint on them | [`micro_wear`](src/mechanics/micro_wear.rs) | [decal-wear](https://antoinebou12.github.io/Dimension/demos/decal-wear/) |
@@ -135,6 +136,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Damping that stops a wobble but not the flight: drag, between neighbors (Laplacian), along springs | [`damping`](src/simulation/damping.rs) | [damping](https://antoinebou12.github.io/Dimension/demos/damping/) |
 | Cloth with self-collision, and Verlet cloth | [`cloth`](src/simulation/cloth.rs), [`hash_grid`](src/simulation/hash_grid.rs), [`verlet`](src/simulation/verlet.rs) | [cloth](https://antoinebou12.github.io/Dimension/demos/cloth/) |
 | A heavy ball on cloth that pushes back (two-way coupling) | [`trampoline`](src/simulation/trampoline.rs) | [trampoline](https://antoinebou12.github.io/Dimension/demos/trampoline/) |
+| Balloons: gas in a skin of rubber (neo-Hookean) | [`balloon`](src/simulation/balloon.rs) | [balloon](https://antoinebou12.github.io/Dimension/demos/balloon/) |
 | Tearing and plastic threads | [`tearing`](src/simulation/tearing.rs) | [tearing](https://antoinebou12.github.io/Dimension/demos/tearing/) |
 | Water that soaks into cloth | [`wet_cloth`](src/simulation/wet_cloth.rs) | [wet-cloth](https://antoinebou12.github.io/Dimension/demos/wet-cloth/) |
 | Joints: ten kinds, gears, a machine and a puppet | [`joints`](src/simulation/joints.rs), [`gears`](src/simulation/joints/gears.rs), [`collision`](src/simulation/joints/collision.rs) | [joints](https://antoinebou12.github.io/Dimension/demos/joints/) |

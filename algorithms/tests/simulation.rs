@@ -1,6 +1,7 @@
 //! Simulations against conservation laws, exact solutions and slow searches.
 
 mod simulation {
+    mod balloon;
     mod capsules;
     mod cellular;
     mod cloth;
