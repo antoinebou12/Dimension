@@ -26,7 +26,7 @@ use crate::fluid::{Fluid, LIQUIDS};
 use crate::math_util::{add, dot, mul_add, scale};
 use crate::soft_cut::Blade;
 use crate::softbody::SoftBody;
-use crate::state::{SoftSolverKind, SolverKind};
+use crate::state::{RigidBilateralSolver, SoftSolverKind, SolverKind};
 use crate::tet::TetMesh;
 use crate::world::VERTEX_RADIUS;
 use collision::HeightField;
@@ -631,6 +631,24 @@ impl PhysicsWorld {
             .ok_or_else(|| JsError::new(&format!("unknown solver {name:?}")))?;
         let config = &mut self.inner.state.config;
         *config = config.clone().with_solver(kind);
+        self.inner.state.wake_all();
+        Ok(())
+    }
+
+    /// How joints are solved: `"direct"` (all at once), `"pgs"` (one after the other) or `"cg"`.
+    #[wasm_bindgen(getter, js_name = jointSolver)]
+    #[must_use]
+    pub fn joint_solver(&self) -> String {
+        let kind = self.inner.state.config.rigid_bilateral_solver;
+        kind.name().into()
+    }
+
+    /// Selects how joints are solved.
+    #[wasm_bindgen(setter, js_name = jointSolver)]
+    pub fn set_joint_solver(&mut self, name: &str) -> Result<(), JsError> {
+        let kind = RigidBilateralSolver::from_name(name)
+            .ok_or_else(|| JsError::new(&format!("unknown joint solver {name:?}")))?;
+        self.inner.state.config.rigid_bilateral_solver = kind;
         self.inner.state.wake_all();
         Ok(())
     }

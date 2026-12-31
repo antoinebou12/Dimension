@@ -86,6 +86,14 @@ Rigid bodies, `PhysicsConfig::solver`. `with_solver` also sets substeps and iter
 | `Xpbd` | positions | simplicity | long chains, heavy loads, loses energy | 10 × 2 |
 | `Avbd` | one body at a time (augmented vertex block descent) | heavy on light bodies | loses energy when things swing; a tower twice as high needs four times the iterations | 2 × 24 |
 
+Ball joints, hinges and welds, `PhysicsConfig::rigid_bilateral_solver`:
+
+| `RigidBilateralSolver` | Method |
+|---|---|
+| `Direct` (default) | All joints are one system, solved with sparse Cholesky factors. A heavy load does not stretch a light chain, with any of the three solvers above. Light links under a strong pull get a little more inertia, so that they do not shake. |
+| `Pgs` | One joint after the other. Cheaper for hundreds of joints in a dense net, and `Direct` falls back to it there. |
+| `ConjugateGradient` | Ball joints together, only with `SoftStep`. |
+
 Soft bodies, `PhysicsConfig::soft_solver`:
 
 | `SoftSolverKind` | Method |
@@ -148,7 +156,7 @@ just wasm-physics-demo    # browser with WebGPU
 - `use_avbd` is now `solver: SolverKind`.
 - `RevoluteConstraint` leaves the hinge free to turn. Use `add_weld` for a fixed connection.
 - The `predicted_*` fields of bodies and particles are gone; solvers keep that state themselves.
-- `RigidBilateralSolver::ConjugateGradient` applies to ball joints with `SoftStep`.
+- `RigidBilateralSolver::Direct` solves all rigid joints at once and is the default. `Pgs` is the earlier way.
 
 ## References
 

@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `physics::fluid` solves thick and non-Newtonian liquids, with heat. `collision::HeightField` is a new shape. Both have a page that explains them.
 - The folder `.skill` holds the only skills, and each folder has an `AGENTS.md` that says where things are.
 - New crate `exchange`, new modules `physics::flat` (2D rigid bodies), `geometry::{uv, decal, path, shatter}`, `algorithms::rendering::{sky, mesh_tracing, tone}` and `algorithms::mechanics::micro_wear`, each with a page that explains it.
+- `physics` solves ball joints, hinges and welds together as one sparse system, `RigidBilateralSolver::Direct`. It is the default now, so a heavy ball does not stretch a light chain. `Pgs` is the earlier way, and the Studio has the choice in its world settings.
+- Ropes and chains of the 2D space can have friction between their parts, so that they do not rattle.
 
 ### Fixed
 
