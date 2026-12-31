@@ -15,11 +15,23 @@
 </head>
 <body>
   <h1>Physics: Burning wood</h1>
-  <p class="subtitle">Why does one log go out, and three keep burning? <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <p class="subtitle">Try a <a href="#stack">3D stack</a>, a <a href="#slice">2D fire</a> or a <a href="#beam">beam in a furnace</a>. <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
-  <section class="section graph-section">
+  <section id="stack" class="section graph-section">
+    <div class="section-title">Fire in 3D</div>
+    <h2><span class="badge">1</span> Burn a stack of crossed timbers</h2>
+    <p>Drag the view or use the arrow keys to look between the layers. The burner switches off after three seconds. Watch the flame power to see whether the wood keeps burning on its own.</p>
+    <div class="demo" data-demo="burning-wood-3d"></div>
+    <p>Pause and turn the stack to see which ends have charred. Move the burner toward one end and light it again. Crosswind blows along the bottom timbers. Changing the number of layers or the moisture starts a fresh stack.</p>
+    <h3>How the 3D fire works</h3>
+    <p>Each timber is 42 cm long and 5.6 cm square. The grid divides it into 14 mm cubes. Heat travels through the six faces of each cube. Exposed faces exchange heat with the air, and the wood releases steam and fuel gas. Hot gas burns where oxygen is available.</p>
+    <p>The air model approximates rising flow, lateral mixing and wind without solving for pressure. The wood heats and reacts 75 times faster than the air. The power reading estimates heat from burning gas alone. The timbers stay in place as they burn away.</p>
+    <p>The camera traces rays through the grid. Hot air adds light along each ray, and cooler parts of the plume appear as smoke. The gray shading illustrates the plume without measuring soot.</p>
+  </section>
+
+  <section id="slice" class="section graph-section">
     <div class="section-title">Fire</div>
-    <h2><span class="badge">1</span> Light it</h2>
+    <h2><span class="badge">2</span> Light a pile in 2D</h2>
     <p>Heat breaks wood down into flammable <dfn>gas</dfn> and solid <dfn>char</dfn>. The gas burns where it meets enough oxygen above the logs. The flames heat nearby wood, which releases more gas. The char can keep glowing after the flames die down.</p>
     <p>A burner starts the fire. Then hold the pointer on the wood to heat it yourself, or take the drop and pour water.</p>
     <div class="demo" data-demo="burning-wood"></div>
@@ -35,14 +47,14 @@
 
   <section id="beam" class="section graph-section">
     <div class="section-title">Beam</div>
-    <h2><span class="badge">2</span> Why a thick beam survives</h2>
+    <h2><span class="badge">3</span> Why a thick beam survives</h2>
     <p>One face of each 100 mm beam sits in a furnace that follows the ISO 834 temperature curve. The first beam keeps its insulating layer of char. The simulation brushes the char off the second beam every minute.</p>
     <div class="demo" data-demo="burning-wood-beam"></div>
   </section>
 
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">3</span> Three things that exchange heat</h2>
+    <h2><span class="badge">4</span> Three things that exchange heat</h2>
     <p>The air is a grid like on the page about <a href="../stable-fluids/">stable fluids</a>, and the wood is made of cells of the same grid. Each cell of air knows its heat, its gas and its used oxygen. Each cell of wood knows its temperature, and how much of it is still wood, char and water.</p>
     <div class="formulas explained">
       <div class="formula"><var>a</var> = <var>g</var> (<var>T</var> − <var>T</var><sub>0</sub>) / <var>T</var></div><div><dfn>hot air rises</dfn>, because it is thinner than the cold air around it. At 1000 °C, one liter weighs only a quarter</div>
@@ -70,12 +82,12 @@
     <p>The beam that keeps its char loses an average of 0.68 mm of wood per minute over the first half hour and 0.63 mm per minute over the first hour. The Eurocode 5 reference rate is 0.65 mm per minute. The tests also check mass balance and compare a dry pile with a single log, wet logs, a covered fire and a fire doused with water.</p>
 
     <h3>What is left out</h3>
-    <p>This 2D slice treats the logs as infinitely long. Air cannot enter from the front or back. The model uses one fuel gas and omits sparks, cracking char and rolling logs. The beam comparison illustrates insulation and cannot establish a safe fire rating.</p>
+    <p>The second experiment treats the logs as infinitely long. Air cannot enter from the front or back. The model uses one fuel gas and omits sparks, cracking char and rolling logs. The beam comparison illustrates insulation and cannot establish a safe fire rating.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::simulation::burning</code> with <code>Wood</code> for one piece, <code>Beam</code> and <code>Fire</code>. The air is <code>stable_fluids::Fluid</code> with <code>lift</code> for hot air and <code>carry</code> for heat, gas and oxygen. The colors are <code>rendering::glow</code>. The page about <a href="../diffusion/">heat</a> shows how heat spreads, and <a href="../falling-sand/">Falling sand</a> has a fire from one simple rule.</p>
+    <p><code>algorithms::simulation::burning</code> with <code>Wood</code> for one piece, <code>Beam</code> and <code>Fire</code>. The 3D stack uses <code>Fire3</code>. The 2D air model uses <code>stable_fluids::Fluid</code> with <code>lift</code> for hot air and <code>carry</code> for heat, gas and oxygen. The colors are <code>rendering::glow</code>. The page about <a href="../diffusion/">heat</a> shows how heat spreads, and <a href="../falling-sand/">Falling sand</a> has a fire from one simple rule.</p>
     <ul class="sources">
       <li>Liu, Klein, Rist, Pałubicki, Pirk, Michels, <a href="https://arxiv.org/abs/2412.16735">FlameForge: Combustion of Generalized Wooden Structures</a>, 2024, for wood that turns into gas and char on a grid</li>
       <li>EN 1995-1-2, Eurocode 5: Design of timber structures, Structural fire design, 2004, for the 0.65 mm per minute</li>

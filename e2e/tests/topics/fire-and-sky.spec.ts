@@ -5,6 +5,7 @@ demos({
   'covector-fluids': 'covector-fluids',
   kelvinlets: 'kelvinlets',
   'burning-wood': 'burning-wood',
+  'burning-wood-3d': 'burning-wood',
   'burning-wood-beam': 'burning-wood',
   lightning: 'lightning',
   'lightning-growth': 'lightning',
@@ -94,4 +95,32 @@ test('weather presets change the wind and ground heating', async ({ page }) => {
   await expect(demo.getByRole('slider', { name: 'Sun' })).toHaveValue('-100');
   await demo.getByRole('button', { name: 'Storm' }).click();
   await expect(demo.getByRole('slider', { name: 'Sun' })).toHaveValue('500');
+});
+
+test('3D timber keeps burning after ignition and the paused camera orbits independently', async ({ page }) => {
+  test.setTimeout(60000);
+  const { demo, read } = await openDemo(page, 'burning-wood', 'burning-wood-3d');
+  await expect.poll(async () => number(await read('time').textContent()), { timeout: 40000 }).toBeGreaterThan(3.2);
+  await demo.getByRole('checkbox', { name: 'Pause' }).check();
+  await drawn(page);
+  expect(number(await read('char').textContent())).toBeGreaterThan(0);
+  expect(number(await read('power').textContent())).toBeGreaterThan(0);
+  const mass = await read('mass').innerText();
+  const time = await read('time').innerText();
+  const before = await snapshot(demo);
+  await demo.locator('canvas').press('ArrowRight');
+  await drawn(page);
+  expect(await snapshot(demo)).not.toBe(before);
+  await expect(read('time')).toHaveText(time);
+  await expect(read('mass')).toHaveText(mass);
+  await demo.getByRole('button', { name: 'Reset view' }).click();
+  await drawn(page);
+  expect(await snapshot(demo)).toBe(before);
+  await set(demo.getByRole('slider', { name: 'Layers' }), '1');
+  await expect(read('mass')).toHaveText('1.78 kg');
+  await expect(read('char')).toHaveText('0 g');
+  await set(demo.getByRole('slider', { name: 'Burner position' }), '12');
+  await set(demo.getByRole('slider', { name: 'Crosswind' }), '-8');
+  await demo.getByRole('button', { name: 'Light for 3 seconds' }).click();
+  await expect.poll(async () => number(await read('time').textContent())).toBeGreaterThan(0);
 });

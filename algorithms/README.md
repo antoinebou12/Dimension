@@ -159,7 +159,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Mud from dry sand to slurry: yield stress, viscosity, slopes, wheels and boots | [`mud`](src/simulation/mud.rs), [`mud_map`](src/simulation/mud_map.rs) | [mud](https://antoinebou12.github.io/Dimension/demos/mud/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/demos/height-field/) |
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
-| Burning wood | [`burning`](src/simulation/burning.rs) | [burning-wood](https://antoinebou12.github.io/Dimension/demos/burning-wood/) |
+| Burning wood in 2D and 3D | [`burning`](src/simulation/burning.rs) | [burning-wood](https://antoinebou12.github.io/Dimension/demos/burning-wood/) |
 | Wildfire | [`wildfire`](src/simulation/wildfire.rs) | [wildfire](https://antoinebou12.github.io/Dimension/demos/wildfire/) |
 | Clouds and rain | [`weather`](src/simulation/weather.rs) | [weather](https://antoinebou12.github.io/Dimension/demos/weather/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |

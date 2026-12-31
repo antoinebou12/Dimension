@@ -12,8 +12,10 @@
 
 mod fire;
 mod picture;
+mod volume;
 
 pub use fire::Fire;
+pub use volume::Fire3;
 
 /// Temperature of the air and of everything that is not hot, in kelvins.
 pub const COLD: f32 = 293.0;

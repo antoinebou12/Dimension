@@ -133,3 +133,42 @@ impl BeamLab {
 pub fn standard_fire_at(seconds: f32) -> f32 {
     standard_fire(seconds)
 }
+
+/// A stack of finite timbers in three dimensions.
+#[wasm_bindgen]
+pub struct CribLab {
+    fire: algorithms::simulation::burning::Fire3,
+}
+
+#[wasm_bindgen]
+impl CribLab {
+    /// Alternating layers of timber with the same initial moisture.
+    #[wasm_bindgen(constructor)]
+    pub fn new(layers: usize, moisture: f32) -> Self {
+        Self {
+            fire: algorithms::simulation::burning::Fire3::new(layers, moisture),
+        }
+    }
+
+    /// Advances up to eight 20 ms steps. Wind is in m/s and offset in meters.
+    pub fn advance(&mut self, steps: usize, wind: f32, lit: bool, offset: f32) {
+        for _ in 0..steps.min(8) {
+            self.fire.step(wind, lit.then_some(offset));
+        }
+    }
+
+    /// Time in seconds, remaining dry mass and char in kg, and flame power in watts.
+    pub fn numbers(&self) -> Vec<f32> {
+        vec![
+            self.fire.seconds(),
+            self.fire.mass(),
+            self.fire.char_mass(),
+            self.fire.power(),
+        ]
+    }
+
+    /// RGBA volume rendering from an orbiting camera, 384 by 256 pixels.
+    pub fn picture(&self, yaw: f32, pitch: f32) -> Vec<u8> {
+        self.fire.picture(yaw, pitch)
+    }
+}
