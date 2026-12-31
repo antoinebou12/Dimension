@@ -1430,7 +1430,7 @@ pub const LAYERS: &[Prop] = &[
         "physics.collides",
         "Collides with",
         "contact",
-        "",
+        "With nothing, it passes through everything and falls through the floor. Joints and gravity stay",
         Control::Choice(COLLIDES),
     ),
 ];

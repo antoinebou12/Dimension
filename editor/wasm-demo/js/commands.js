@@ -1,7 +1,8 @@
 // Everything the page can do, once: menus, keys, the command palette and the window of shortcuts read this list.
-import { act, byIcon, catalog, choiceOf, fieldsOf, nodeOf, selected, setField, state, studio } from "./bridge.js";
+import { act, byIcon, catalog, choiceOf, fieldsOf, selected, setField, state } from "./bridge.js";
 import { hasMaps, mapOn, toggleMap } from "./map.js";
 import { cameraFromView, isFlying, pictureOn, toggleCameraView, toggleFly, togglePicture } from "./camera.js";
+import { canCollide, passes, toggleCollision } from "./collision.js";
 import { $ } from "./dom.js";
 import { showExport } from "./exporter.js";
 import { importFiles, importHeights, newScene, openFile, openRecent, openScene, saveScene, shareScene } from "./files.js";
@@ -16,6 +17,7 @@ import { renameInTree, setAll } from "./tree.js";
 import { startTour } from "./tour.js";
 import { isTraced, toggleTraced } from "./traced.js";
 import { layout, toggleSide, toggleTime } from "./layout.js";
+import { toggleUv, uvOpen } from "./uv.js";
 import { showWelcome } from "./welcome.js";
 
 const any = () => state().selection.length > 0;
@@ -50,29 +52,6 @@ function combine(op) {
   act({ type: "boolean", a, b, op });
 }
 
-const COLLIDES = "physics.collides";
-/** The control for what a body touches, or null for things without a body. */
-function collision(id) {
-  try {
-    return JSON.parse(studio.inspect("physics", id)).sections.flatMap((s) => s.fields).find((f) => f.path === COLLIDES) ?? null;
-  } catch {
-    return null;
-  }
-}
-/** The bodies among the selected objects and below them. */
-function bodies() {
-  const ids = new Set(state().selection);
-  const inside = (n) => { for (let up = n; up; up = nodeOf(up.parent)) if (ids.has(up.id)) return true; return false; };
-  return state().tree.filter((n) => ["rigid", "mesh"].includes(n.group) && n.kind !== "group" && inside(n));
-}
-const passes = () => { const body = bodies()[0]; return !!body && collision(body.id)?.value === "none"; };
-function toggleCollision() {
-  const value = passes() ? "all" : "none";
-  const ids = bodies().filter((n) => collision(n.id)).map((n) => n.id);
-  if (!ids.length) return toast("Nothing here has a body that could collide", "info");
-  act({ type: "batch", label: value === "none" ? "Collision off" : "Collision on", commands: ids.map((id) => ({ type: "set", id, path: COLLIDES, value })) });
-}
-
 const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"], ["sculpt", "Sculpt", "B"]];
 const onlySolid = ["path", "sculpt"];
 export const TOOLS = tools.map(([name, label, keys]) => ({ name, label, keys, solid: onlySolid.includes(name) }));
@@ -105,7 +84,7 @@ const PARTS = {
     free: { label: "Take out of its group", icon: "export", enabled: () => selected().some((n) => n.parent !== null), run: () => act({ type: "reparent", ids: selected().filter((n) => n.parent !== null).map((n) => n.id), parent: null }) },
     show: { label: "Show / hide", name: () => (first()?.visible === false ? "Show" : "Hide"), icon: "eye", keys: "Shift+H", enabled: any, run: () => setAll("show", state().selection, !first().visible) },
     lock: { label: "Lock / unlock", name: () => (first()?.locked ? "Unlock" : "Lock"), icon: "lock", keys: "L", enabled: any, run: () => setAll("lock", state().selection, !first().locked) },
-    collide: { label: "Collision on / off", name: () => (passes() ? "Collision on" : "Collision off"), icon: "contact", solid, enabled: () => bodies().length > 0, run: toggleCollision },
+    collide: { label: "Collision on / off", name: () => (passes() ? "Collision on" : "Collision off"), icon: "contact", enabled: canCollide, run: toggleCollision },
   },
   Edit: {
     undo: { label: "Undo", icon: "undo", keys: "Ctrl+Z", enabled: () => state().can_undo, run: send("undo"), name: () => (state().undo_label ? `Undo ${state().undo_label.toLowerCase()}` : "Undo") },
@@ -134,6 +113,7 @@ const PARTS = {
     perspective: { label: "Perspective", icon: "perspective", keys: "4", solid, run: view("perspective") },
     orthographic: { label: "Orthographic", icon: "orthographic", keys: "5", solid, run: view("orthographic") },
     traced: { label: "Path traced view", icon: "light-path", keys: "7", solid, checked: isTraced, run: () => toggleTraced() },
+    uv: { label: "UV map", icon: "uv", keys: "U", solid, checked: () => uvOpen(), run: () => toggleUv() },
   },
   Camera: {
     camera: { label: "Camera view", icon: "camera", keys: "6", solid, checked: () => state().camera_view, run: toggleCameraView },
@@ -211,7 +191,7 @@ export const MENUS = [
   { label: "Simulation", items: () => items("play", "step", "reset", "-", "record", "replay", "loop", "resume", "clear") },
   { label: "Physics", panel: "physics", run: () => togglePhysics(), isOpen: () => physicsOpen() },
   { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "traced", "offline") },
-  { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "focus", "front", "right", "top", "perspective", "orthographic", ...(solid() ? ["-", "camera", "camera-picture", "camera-from-view", "fly", ...(hasMaps() ? ["map-picture"] : [])] : []), "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
+  { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "focus", "front", "right", "top", "perspective", "orthographic", ...(solid() ? ["-", "camera", "camera-picture", "camera-from-view", "fly", ...(hasMaps() ? ["map-picture"] : []), "-", "uv"] : []), "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
   { label: "Help", items: () => items("tutorial", "shortcuts", "palette", "-", "demos") },
 ];
 const ICONS = { File: "file", Edit: "pencil", Add: "plus", Object: "cube", Simulation: "play", Physics: "physics", Render: "render", View: "eye", Help: "help" };

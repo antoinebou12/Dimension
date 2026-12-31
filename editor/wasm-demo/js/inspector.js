@@ -1,14 +1,14 @@
 // The properties: a column of tabs, and sections that fold. All fields come from Rust.
 import { inspect, onFrame, onState, selected, state } from "./bridge.js";
-import { h, setAttr, setText } from "./dom.js";
+import { h, iconButton, setAttr, setText } from "./dom.js";
 import { fieldList } from "./fields.js";
 import { icon } from "./icons.js";
 import { remember, remembered } from "./store.js";
 import { textureTiles } from "./textures.js";
-import { uvMap } from "./uv.js";
+import { onUv, toggleUv, uvMap, uvOpen } from "./uv.js";
 
 const closed = new Set(remembered("closed", []));
-let tabs, title, body, badge;
+let tabs, title, body, badge, uvButton;
 const ABOUT = new Set(["world", "sky", "render", "offline", "debug"]);
 let current = "world";
 let lastOwn = "object";
@@ -28,6 +28,8 @@ export function buildInspector() {
   });
   badge = h("span", { class: "head-icon" });
   title = h("h2");
+  uvButton = iconButton("uv", "UV map beside the viewport", () => toggleUv(), { small: true, keys: "U", hidden: true, "aria-pressed": "false", testid: "open-uv" });
+  onUv(() => renderPanel());
   body = h("div", { class: "sections", role: "tabpanel", tabIndex: -1, testid: "inspector" });
   onState((s, changed) => {
     // Whoever selects something wants to see it. The last tab about an object comes back.
@@ -38,7 +40,7 @@ export function buildInspector() {
   });
   // While the simulation runs, values change at every step. Eight times a second is enough to read them.
   onFrame(() => { if (state().playing && !ABOUT.has(current) && performance.now() - last > 120) renderPanel(true); });
-  return h("section", { class: "slab panel inspector", "aria-label": "Properties" }, tabs, h("div", { class: "pane" }, h("header", {}, badge, title), body));
+  return h("section", { class: "slab panel inspector", "aria-label": "Properties" }, tabs, h("div", { class: "pane" }, h("header", {}, badge, title, h("span", { class: "grow" }), uvButton), body));
 }
 
 export function openTab(id) {
@@ -65,6 +67,9 @@ const takesTextures = (panel) => panel.sections.some((s) => s.fields.some((f) =>
 function renderPanel(fresh) {
   last = performance.now();
   const panel = inspect(current, fresh);
+  const hasMap = !!panel && (current === "uv" || (current === "material" && takesTextures(panel)));
+  uvButton.hidden = !hasMap;
+  setAttr(uvButton, "aria-pressed", uvOpen());
   if (!panel) {
     setText(title, "");
     body.replaceChildren(h("p", { class: "empty", text: "Select an object to see its properties" }));
@@ -83,7 +88,8 @@ function renderPanel(fresh) {
     section.fields(part.fields);
     next.set(key, section);
   }
-  if (EXTRAS[current] && (current !== "material" || takesTextures(panel))) EXTRAS[current].forEach((make, i) => {
+  // The large map is instead of the small one, which is the last.
+  if (hasMap) EXTRAS[current].slice(0, uvOpen() ? -1 : undefined).forEach((make, i) => {
     const key = `${current}/+${i}`;
     next.set(key, sections.get(key) ?? make());
     next.get(key).update();
