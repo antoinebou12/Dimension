@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The page goes back to where you came from, and the scene of each space is there again at the next visit.
 - The recording has a switch and a limit of memory. Hiding, locking or renaming something leaves it alone.
 - A live picture of what the camera sees, flying through the scene, groups, and a window with all shortcuts at `editor/#shortcuts`.
+- The program `dimension-render` renders scenes and recordings on all cores: PNG, HDR, OpenEXR and animated PNG, with depth, normals, colors and object numbers. It goes on where it stopped. See [docs/offline-rendering.md](docs/offline-rendering.md).
+- The path tracer has photon mapping for light behind glass, blur of moving bodies, glass that gets darker with its thickness, shadows of point lamps, and it can stop early where the picture is good enough.
 - Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
 - **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).
 - **BREAKING**: scene files have the version 3. Files of the version 2 still open.

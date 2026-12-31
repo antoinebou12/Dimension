@@ -18,7 +18,7 @@ tests ───────────────┘
 | `solid/` | 3D. `props.rs` fields, `catalog.rs` what can be added, `build.rs` bodies for the physics, `draw.rs` the picture, `scenes.rs` ready scenes, `land.rs` terrain, `liquid.rs` liquids, `vehicle.rs`, `sensors.rs`, `mapping.rs` and `crew.rs` robots with LiDAR and SLAM |
 | `flat/` | 2D, with the same split |
 | `viewport/` | Camera, picking, handles, brush. It changes nothing by itself. |
-| `offline.rs` | The path tracer: its settings, and the scene as bytes for a worker |
+| `offline.rs`, `offline/` | The path tracer: the scene as bytes for a worker, its settings, and the program `dimension-render` for all cores, see [docs/offline-rendering.md](../docs/offline-rendering.md) |
 | `mcp.rs`, `mcp/` | The MCP server: `tools.rs` has the table of all tools |
 
 The page is plain JavaScript without a bundler: `wasm-demo/js/commands.js` has the menus and keys, `icons.js` all icons, `inspector.js` builds its fields from what Rust says.
@@ -37,5 +37,6 @@ just test-editor         # whole behaviors, without a browser
 just wasm-editor-demo    # build the page and open http://localhost:3000/editor/
 just e2e-editor          # the page in a browser
 just build-mcp           # the MCP server, see README.md
+just render --preset materials -o out.png    # a picture without a browser
 DIMENSION_WRITE_SCENARIOS=1 cargo test -p editor --test scenarios the_calls_build    # after a change in src/mcp/calls/
 ```

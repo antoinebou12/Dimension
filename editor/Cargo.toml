@@ -33,3 +33,7 @@ web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasEleme
 [[bin]]
 name = "dimension-studio-mcp"
 path = "src/bin/dimension_studio_mcp.rs"
+
+[[bin]]
+name = "dimension-render"
+path = "src/bin/dimension_render.rs"
