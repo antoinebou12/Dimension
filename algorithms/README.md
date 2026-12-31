@@ -41,6 +41,12 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Path tracing with direct light and Russian roulette | [`path_tracing`](src/rendering/path_tracing.rs) | [path-tracing](https://antoinebou12.github.io/Dimension/demos/path-tracing/) |
+| Multiple importance sampling: two ways to find light, with a weight for each | [`mis`](src/rendering/path_tracing/mis.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
+| Photon mapping, also with a radius that shrinks | [`photon_mapping`](src/rendering/photon_mapping.rs) | [photon-mapping](https://antoinebou12.github.io/Dimension/demos/photon-mapping/) |
+| Four ways to paint the same scene, in small steps | [`light_methods`](src/rendering/light_methods.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
+| Particles for real-time pictures: birth, forces, sorting, and pictures of puffs | [`particles`](src/rendering/particles.rs) | [particles](https://antoinebou12.github.io/Dimension/demos/particles/) |
+| Styles of drawing: cartoon, pen strokes, printed dots, oil paint, large pixels | [`styles`](src/rendering/styles.rs) | [render-styles](https://antoinebou12.github.io/Dimension/demos/render-styles/) |
+| Clouds: a cube of noise, and the light along a ray | [`clouds`](src/rendering/clouds.rs) | [clouds](https://antoinebou12.github.io/Dimension/demos/clouds/) |
 | What light does in metal, glass, milk, marble, skin, soap film and clear coat | [`path_tracing/materials`](src/rendering/path_tracing/materials.rs) | [materials](https://antoinebou12.github.io/Dimension/demos/materials/) |
 | Triangles, depth buffer, anti-aliasing, Bresenham lines | [`rasterizer`](src/rendering/rasterizer.rs), [`line`](src/rendering/line.rs) | [rasterizer](https://antoinebou12.github.io/Dimension/demos/rasterizer/) |
 | Light from a picture of the sky: HDR files, computed skies, spherical harmonics, the sun, rays by brightness, curves from light to screen | [`sky`](src/rendering/sky.rs), [`tone`](src/rendering/tone.rs) | [hdr-lighting](https://antoinebou12.github.io/Dimension/demos/hdr-lighting/), [3D scenes](https://antoinebou12.github.io/Dimension/render/) |
@@ -73,6 +79,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
+| Modeling with distances: a tree of shapes, and its shader | [`field_modeling`](src/shapes/field_modeling.rs) | [sdf-modeling](https://antoinebou12.github.io/Dimension/demos/sdf-modeling/) |
 | B-spline curves and surfaces with weights (Bézier, NURBS) | [`b_spline`](src/shapes/b_spline.rs) | [b-spline](https://antoinebou12.github.io/Dimension/demos/b-spline/) |
 | Subdivision surfaces of Catmull and Clark, with sharp edges | [`subdivision`](src/shapes/subdivision.rs) | [subdivision](https://antoinebou12.github.io/Dimension/demos/subdivision/) |
 | Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs), points to try in [`scatter`](src/shapes/scatter.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
