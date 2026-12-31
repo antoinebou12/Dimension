@@ -100,6 +100,7 @@ pub mod robot_sim;
 pub mod rolling;
 pub mod rough_contact;
 pub mod shaders;
+pub mod shape_model;
 pub mod simulation;
 pub mod slam;
 pub mod slicing;

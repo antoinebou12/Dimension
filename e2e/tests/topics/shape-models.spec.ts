@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { demos, number, openDemo, snapshot } from '../pages';
+import { demos, number, openDemo, set, snapshot } from '../pages';
 
 demos({
   'sdf-modeling': 'sdf-modeling',
+  'mesh-generation': 'mesh-generation',
+  'mesh-codes': 'mesh-generation',
 });
 
 const whole = (text: string | null) => number((text ?? '').replace(/[^\d.]/g, ''));
@@ -20,4 +22,30 @@ test('sdf-modeling: each example draws, gives triangles, and can be cut open', a
   }
   await demo.getByLabel('Cut open').check();
   await expect.poll(() => snapshot(demo)).not.toBe(last);
+});
+
+test('mesh-generation: a word becomes a shape that looks like it', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'mesh-generation');
+  const step = demo.getByLabel(/^Step of the flow/);
+  for (const name of ['Ball', 'Box', 'Can', 'Ring', 'Chair']) {
+    await demo.getByRole('button', { name, exact: true }).click();
+    await set(step, '16');
+    await expect(read('like')).toHaveText(name);
+    expect(whole(await read('triangles').textContent())).toBeGreaterThan(200);
+  }
+});
+
+test('mesh-codes: two numbers morph the shape, and the network can learn again', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'mesh-generation', 'mesh-codes');
+  const shape = demo.locator('canvas').nth(1);
+  const picture = () => shape.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  const before = await picture();
+  await set(demo.getByLabel('First number'), '0.4');
+  expect(await picture()).not.toBe(before);
+  expect(whole(await read('size').textContent())).toBeGreaterThan(5000);
+
+  await demo.getByRole('button', { name: 'Learn from zero' }).click();
+  const lesson = () => demo.locator('.caption').textContent().then((text) => whole((/Lesson ([\d,]+) of/.exec(text ?? '') ?? [])[1] ?? '0'));
+  await expect.poll(lesson, { timeout: 20_000 }).toBeGreaterThan(100);
+  await demo.getByRole('button', { name: 'Stop' }).click();
 });
