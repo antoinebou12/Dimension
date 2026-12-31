@@ -17,7 +17,7 @@ const executablePath = process.env.CHROMIUM_PATH || undefined;
 export default defineConfig({
   testDir: './tests',
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  retries: process.env.CI ? 1 : 0,
   fullyParallel: true,
   // The demos compute all the time, so more pages at once would make each of them slow.
   workers: process.env.CI ? 2 : 4,

@@ -11,7 +11,7 @@ Each folder has its own port (`folder.cjs`), so several git worktrees can run th
 | Project | Pages | Checks |
 |---|---|---|
 | `dimension` | Start page | Topics and their boxes, every link and picture, a way back from every demo, dark mode, phone width of all pages |
-| `demos` | `/demos/bvh/` and so on | Every demo starts and draws, beams move, controls change the numbers, no errors |
+| `demos` | `/demos/bvh/` and so on | Every page explains its demos, they start and draw, beams move, controls change the numbers, no errors |
 | `mathlib` | `/mathlib/graph/` and so on | One demo per address, and the results of K-means, DBSCAN, SVM, SVD and more |
 | `pointsetregistration` | `/pointsetregistration/` | ICP brings both scans together |
 | `physics`, `render`, `kinematics`, `geometry` | 3D demos | Pictures, buttons, solvers, loading a skeleton (needs WebGPU, skipped without it) |
