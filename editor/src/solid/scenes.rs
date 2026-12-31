@@ -15,7 +15,7 @@ use super::panel::set_finish;
 use super::route;
 use super::rubbing::uv_for_wear;
 use super::store::Store;
-use crate::space::{CatalogItem, Space};
+use crate::space::CatalogItem;
 use crate::texture::Recipe;
 use crate::viewport::math::{Vec3, X, Y, Z, about, add, cross, dot, mul, scale, sub, turn, up_to};
 use parse::json::json;

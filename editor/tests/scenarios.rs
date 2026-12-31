@@ -153,7 +153,11 @@ fn the_calls_build_the_stored_scenes() {
             std::fs::write(path(&file), pretty(&scene)).unwrap();
             continue;
         }
-        assert_eq!(scene["schema"], "dimension.studio.scene/v3");
+        let schema = match find(name, Some("3d")) {
+            Some(_) => "dimension.studio.scene/v3",
+            None => "dimension.studio.flat/v1",
+        };
+        assert_eq!(scene["schema"], schema, "{name}");
         assert!(
             scene == read(&file),
             "{name}: write it again, see the top of this file"

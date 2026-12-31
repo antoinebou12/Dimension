@@ -1,13 +1,22 @@
-//! Every demo scene runs for 20 s and stays sane. `cargo test -p editor --test presets -- --nocapture`
-//! prints the table.
+//! Every demo scene and the older scenarios run for 20 s and stay sane.
+//! `cargo test -p editor --test presets -- --nocapture` prints the table.
 
 use editor::flat::Flat;
+use editor::scenarios::find;
 use editor::solid::Solid;
 use editor::space::{Moving, Space};
 use parse::json::Value;
 use std::collections::HashMap;
 
 const SECONDS: f32 = 20.0;
+
+/// The scenarios without a test of their own in `tests/scenarios.rs`.
+const OLDER: [&str; 4] = [
+    "asymmetric-friction-race",
+    "muscle-runner-gallery",
+    "stiff-urdf-pick-place",
+    "voxel-csg-soft-drop",
+];
 
 /// What went wrong the most in one run.
 #[derive(Debug, Default)]
@@ -72,7 +81,10 @@ fn ropes(doc: &Value) -> Vec<(u32, f32, usize, [f32; 3])> {
 
 fn watch<S: Space>(name: &str) -> Report {
     let mut space = S::new();
-    space.load_preset(name).unwrap();
+    match find(name, None) {
+        Some(scenario) => space.load_json(&scenario.scene().unwrap()).unwrap(),
+        None => space.load_preset(name).unwrap(),
+    }
     space.reset();
     let doc = space.to_json();
     let ropes = ropes(&doc);
@@ -209,7 +221,15 @@ fn check(report: &Report, lively: &Lively) -> Vec<String> {
 }
 
 fn all_are_sane<S: Space>(lively: impl Fn(&str) -> Lively) {
-    let names: Vec<&str> = S::catalog().presets.iter().map(|p| p.id).collect();
+    let older = OLDER
+        .into_iter()
+        .filter(|name| find(name, Some(S::NAME)).is_some());
+    let names: Vec<&str> = S::catalog()
+        .presets
+        .iter()
+        .map(|p| p.id)
+        .chain(older)
+        .collect();
     let checked = names
         .into_iter()
         .flat_map(|name| check(&watch::<S>(name), &lively(name)));
@@ -284,6 +304,7 @@ fn every_3d_scene_stays_sane() {
     all_are_sane::<Solid>(|name| match name {
         "wrecking-ball" => moving(&["Chain", "Ball"]),
         "springs-and-rods" => moving(&["Soft spring", "Stiff spring", "Rod", "Chain", "Rope"]),
+        "asymmetric-friction-race" => moving(&["Pendulum Spring"]),
         // It rolls away on the flat floor.
         "friction-ramp" => moving(&["Ball"]),
         "soft-tet-drop" => moving(&["Ball", "Bracket"]),
