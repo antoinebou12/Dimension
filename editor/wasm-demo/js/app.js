@@ -1,10 +1,12 @@
 // Starts the studio and runs the one loop that everything else follows.
-import { catalog, frame, inspect, load, run, state, statsNow, studio } from "./bridge.js";
+import { catalog, frame, inspect, load, run, state, stats, statsNow, studio } from "./bridge.js";
 import { $, errorText, h } from "./dom.js";
+import { buildCamera, paintCamera } from "./camera.js";
 import { autosave, listenForDrops, openAddress } from "./files.js";
 import { buildInspector } from "./inspector.js";
 import { buildSide } from "./layout.js";
-import { listenForKeys } from "./shortcuts.js";
+import { buildPhysics } from "./physics.js";
+import { listenForKeys, showShortcuts } from "./shortcuts.js";
 import { buildShelf } from "./shelf.js";
 import { buildStatus } from "./status.js";
 import { remembered } from "./store.js";
@@ -31,6 +33,7 @@ async function start() {
   buildShelf();
   buildSide(buildTree(), buildInspector());
   buildViewport();
+  buildCamera();
   buildViewbar();
   buildTimeline();
   buildStatus();
@@ -38,6 +41,7 @@ async function start() {
   listenForDrops();
   resize();
   const asked = await openAddress(query);
+  buildPhysics();
   frame(0);
   const wanted = { webgpu: "webgpu", webgl2: "webgl2" }[query.get("backend")] ?? "auto";
   await attach(wanted);
@@ -51,6 +55,7 @@ async function start() {
     last = now;
     try {
       if (frame(ms)) redraw();
+      paintCamera(stats().time);
       drawIfNew();
       failed = 0;
     } catch (error) {
@@ -66,6 +71,7 @@ async function start() {
   document.documentElement.dataset.ready = "true";
   autosave();
 
+  if (location.hash === "#shortcuts") return showShortcuts();
   const quiet = query.get("tutorial") === "0";
   if (!asked) showWelcome().addEventListener("close", () => !quiet && invite());
   else if (!quiet) invite();

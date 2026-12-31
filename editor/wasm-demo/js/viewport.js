@@ -1,6 +1,7 @@
 // The canvas: which graphics interface draws it, and what the pointer does on it.
 import { act, attempt, onState, parse, state, studio } from "./bridge.js";
 import { objectMenu } from "./commands.js";
+import { flyWheel, holdFly } from "./camera.js";
 import { $, errorText, h, isPhone, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { showMenu } from "./menu.js";
@@ -102,6 +103,17 @@ export function draw() {
   }
 }
 
+/** Copies what the camera of the scene sees to a small canvas: the middle of the picture, 16 to 9. The
+ * picture of the viewport has to follow in the same task. False if there is no camera, null if nothing draws now. */
+export function copyCamera(target) {
+  if (!ready || busy || broken) return null;
+  if (!studio.drawCamera()) return false;
+  const w = Math.min(canvas.width, (canvas.height * 16) / 9), ht = (w * 9) / 16;
+  target.getContext("2d").drawImage(canvas, (canvas.width - w) / 2, (canvas.height - ht) / 2, w, ht, 0, 0, target.width, target.height);
+  stale = Math.max(stale, 1);
+  return true;
+}
+
 let lastLoss = -Infinity;
 /** A graphics card can go away, for example when its driver starts again. A new canvas gets a new one. */
 function recover(why) {
@@ -165,7 +177,10 @@ function listen(el) {
       send("down", pinch, 1, 4, 0);
       return;
     }
-    if (event.button === 2) right = { x: event.clientX, y: event.clientY, moved: false };
+    if (event.button === 2) {
+      right = { x: event.clientX, y: event.clientY, moved: false };
+      if (state().space === "3d") holdFly(true);
+    }
     if (fingers.size === 1) send("down", event);
   });
   el.addEventListener("pointermove", (event) => {
@@ -184,6 +199,7 @@ function listen(el) {
   });
   const up = (event) => {
     if (!fingers.delete(event.pointerId)) return;
+    if (holdFly(false) && right) right.moved = true;
     if (pinch) {
       if (fingers.size === 1) send("up", pinch, 1, 0, 0);
       if (!fingers.size) pinch = null;
@@ -204,6 +220,7 @@ function listen(el) {
   el.addEventListener("dblclick", (event) => send("double", event));
   el.addEventListener("wheel", (event) => {
     event.preventDefault();
+    if (flyWheel(event.deltaY)) return;
     studio.wheel(event.deltaY * (event.deltaMode === 1 ? 33 : 1), ...local(event));
     redraw();
   }, { passive: false });

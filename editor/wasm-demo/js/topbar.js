@@ -1,10 +1,12 @@
 // The bar at the top: menus, the name of the scene, the two spaces, playing, and the graphics interface.
 import { act, onState, state } from "./bridge.js";
+import { backLink } from "./back.js";
 import { COMMANDS, MENUS, allMenus, invoke, logoMenu } from "./commands.js";
 import { $, h, iconButton, setAttr, setIcon } from "./dom.js";
 import { segmented } from "./fields.js";
 import { icon } from "./icons.js";
 import { menuBar, showMenu } from "./menu.js";
+import { onPhysics, physicsOpen } from "./physics.js";
 import { attach, backend, busy, onBackend } from "./viewport.js";
 
 const command = (name, props = {}) => iconButton(COMMANDS[name].icon, COMMANDS[name].label, () => invoke(name), { keys: COMMANDS[name].keys, testid: `top-${name}`, ...props });
@@ -28,7 +30,11 @@ export function buildTopbar() {
   const space = (id, label, picture) => h("button", { type: "button", role: "radio", data: { to: id }, "aria-label": `${label} space`, tip: `${label} space`, keys: "W", testid: `space-${id}`, onclick: () => state().space !== id && act({ type: "space", space: id }) }, icon(picture), label);
   const rooms = [space("3d", "3D", "cube"), space("2d", "2D", "polygon")];
   const play = command("play", { class: "play", testid: "play" });
-  const transport = h("div", { class: "transport", role: "group", "aria-label": "Simulation", testid: "transport" }, command("reset", { class: "keep" }), play, command("step"));
+  const physics = command("physics", { class: "keep physics-button", "aria-pressed": "false" });
+  const bar = menuBar(MENUS);
+  const showPhysics = () => { for (const el of [physics, bar.querySelector("[data-testid=bar-physics]")]) setAttr(el, "aria-pressed", physicsOpen()); };
+  onPhysics(showPhysics);
+  const transport = h("div", { class: "transport", role: "group", "aria-label": "Simulation", testid: "transport" }, command("reset", { class: "keep" }), play, command("step"), physics);
   const undo = command("undo", { class: "keep" });
   const redo = command("redo", { class: "wide" });
 
@@ -38,10 +44,10 @@ export function buildTopbar() {
   onBackend((now) => engine.set(now));
 
   $("top").append(
-    h("div", {}, logo, burger, menuBar(MENUS), holder),
+    h("div", {}, backLink(), logo, burger, bar, holder),
     h("div", {}, h("div", { class: "spaces", role: "radiogroup", "aria-label": "Space", testid: "spaces" }, rooms), transport),
     h("div", {}, undo, redo, h("span", { class: "sep wide" }), engine.el, h("span", { class: "sep wide" }), command("share", { class: "wide" }), command("side", { class: "keep side-button", icon: "sidebar" }),
-      h("button", { type: "button", class: "btn wide", testid: "export", tip: "Export", keys: "Ctrl+E", onclick: () => invoke("export") }, icon("export", "s"), "Export")));
+      h("button", { type: "button", class: "btn wide", testid: "export", tip: "Export", keys: "Ctrl+E", onclick: () => invoke("export") }, icon("export", "s"), h("span", { text: "Export" }))));
 
   onState((s, changed) => {
     if (changed("space")) for (const r of rooms) { const on = r.dataset.to === s.space; setAttr(r, "aria-checked", on); r.tabIndex = on ? 0 : -1; }
