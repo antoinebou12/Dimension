@@ -15,12 +15,24 @@ Build a scene, let it run, cut it, render it, and take it to Blender. The Studio
 | **Paths** | Draw a curve on the floor, and bodies, lamps or the camera follow it. |
 | **Timeline** | Records while it runs. Replay it, jump to any moment, and go on from there. |
 | **Light** | HDR skies as presets or from a file, and lights that you can take and move. |
-| **Rendering** | Several shadings for the live picture, and a path tracer for the final one. |
+| **Rendering** | Several shadings for the live picture, and a path tracer for the final one, also as a [program for all cores](../docs/offline-rendering.md). |
 | **Textures** | 16 materials from noise, UV maps with an editor view, decals, and wear where bodies really rub. |
 | **Debug view** | Contacts, islands, boxes, joints and velocities. |
 | **Files** | Opens glTF, USD, URDF, OBJ, STL and `.hdr`. Writes glTF and USD with the recording as animation, OBJ, STL, CSV, PNG and [tables of entities](../docs/ecs-format.md). |
 
 How it is built, all commands and the class for JavaScript: [docs/studio.md](../docs/studio.md).
+
+## Offline rendering
+
+`dimension-render` turns a saved scene into a picture or an animation on all cores, without a browser. The Studio shows the command for the open scene under "File", "Render offline…":
+
+```bash
+cargo build --release -p editor --bin dimension-render
+dimension-render scene.dimension.json -o out.png --size 1920x1080 --samples 256
+dimension-render scene.dimension.json -o frames/ --frames 0..240 --fps 30
+```
+
+All options and the methods behind them: [docs/offline-rendering.md](../docs/offline-rendering.md).
 
 ## MCP server
 

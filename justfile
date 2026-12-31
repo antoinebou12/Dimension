@@ -241,6 +241,10 @@ build-editor-wasm: _wasm-render-deps
 wasm-editor-demo: build-editor-wasm
     just _serve-demo editor
 
+# Pictures and animations of Studio scenes on all cores, e.g. `just render scene.dimension.json -o out.png`
+render *args:
+    cargo run --release -p editor --bin dimension-render -- {{args}}
+
 # Writers for glTF, USD, OBJ, STL, PNG and the ECS format
 test-exchange:
     {{_set_exchange}} cargo test

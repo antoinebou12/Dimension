@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
 - A timeline records the simulation, replays it, and goes on from any moment.
+- The program `dimension-render` renders scenes and recordings on all cores: PNG, HDR, OpenEXR and animated PNG, with depth, normals, colors and object numbers. It goes on where it stopped. See [docs/offline-rendering.md](docs/offline-rendering.md).
+- The path tracer has photon mapping for light behind glass, blur of moving bodies, glass that gets darker with its thickness, shadows of point lamps, and it can stop early where the picture is good enough.
 - Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
 - **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).
 - **BREAKING**: scene files have the version 3. Files of the version 2 still open.
