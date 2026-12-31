@@ -15,6 +15,7 @@ Each algorithm has a page that shows it step by step, running this crate in the 
 | [Winding numbers](../demos/wasm-demo/winding/index.html) | `InsideTest`: `winding`, `crossings`, `contains`, `average_winding` |
 | [Cut and join](../demos/wasm-demo/csg/index.html) | `csg_union`, `csg_intersection`, `csg_difference`, `CsgCut` |
 | [Cutting](../demos/wasm-demo/cutting/index.html) | `split_by_plane`, `loose_parts` |
+| [Convex pieces](../demos/wasm-demo/convex-pieces/index.html) | `convex_pieces`, `convex`: `ConvexDecomposition` |
 | [Topology](../demos/wasm-demo/topology/index.html) | `topology`: `Topology`, `TreeCotree`, `angle_defects`, `tighten` |
 | [Heat and geodesics](../demos/wasm-demo/geodesics/index.html) | `geodesic`: `HeatFlow`, `HeatMethod`, `SurfacePaths`, `SparseCholesky` |
 | [Exact cutting](../demos/wasm-demo/exact-cutting/index.html) | `exact`: `exact_boolean`, `ExactSolid`, `ExactGrid`, `Plane`, `Int256` |
@@ -77,6 +78,10 @@ All decisions about where the meshes cross are exact: the corners are put on a g
 
 **Cutting** (`split.rs`). `split_by_plane` cuts with a box that has one side on the plane, and returns the part in front of the plane and the part behind it. A side without triangles means that the plane missed. `loose_parts` divides a mesh into the parts that do not touch each other. A cavity stays with the solid around it. For pieces that fall, give each part to `RigidBody::from_mesh` or, if the body already moves, to `RigidBody::piece`; see [physics.md](physics.md).
 
+**Convex pieces** (`convex.rs`). `convex_pieces` takes a closed mesh apart into convex pieces that cover it together, in the way of V-HACD (Mamou, 2016). `ConvexSettings` has the largest number of pieces, and the air that each one may catch as a share of the hull around the whole solid. Voxels tell where air is. The piece with the most air is cut along the layer of voxels where the two new hulls are smallest together, up to twice the largest number of pieces. Then the pairs whose common hull adds the least are joined. If the pieces after the first cuts were better than that, they come back. The hulls come from the triangles and not from the voxels, so a convex solid stays as it is, and boxes that were put together come apart again, exactly if they meet between two layers of voxels. A dent that is narrower than a voxel can be missed. `ConvexDecomposition` does the same one step at a time.
+
+For a body that things can fall into, give the corners of all pieces, relative to the center of mass, to `physics::Compound::from_corners`.
+
 **Breaking** (`shatter.rs`). `break_points` spreads points inside of a mesh, closer together near a hit. `shatter` gives each point its Voronoi cell: the part of the mesh that is closer to it than to all others. The cells fill the mesh exactly, so no volume is lost. Each `Cell` also has the planes that cut it.
 
 **Paths** (`path.rs`). `Route` is a curve through or near a few points, open or closed, measured along its length. `at` and `direction` take a distance in meters, so what moves along it has an even speed. `nearest` finds the closest place on it. `thin` keeps the few points of a line drawn by hand that matter (Douglas and Peucker, 1973).
@@ -114,6 +119,7 @@ Use `CsgCut` for a single cut of shapes in general position, where it is about t
 | `geometry/src/inside.rs` | `InsideTest`, `Crossing`, `Stretch` |
 | `geometry/src/{smooth,remesh,voxel,tet,csg,split}.rs` | The algorithms above |
 | `geometry/src/{shatter,path,uv,decal}.rs` | Breaking, paths, texture coordinates, decals |
+| `geometry/src/convex.rs` | `convex_pieces`, `ConvexSettings`, `ConvexPiece`, `ConvexDecomposition` |
 | `geometry/src/reconstruct.rs` | `reconstruct_surface`, `PointCloud`, `GridField`, `poisson_field`, `plane_field` |
 | `geometry/src/scan.rs` | `scan_mesh`, `MeshTree`, `distances_to_mesh` |
 | `geometry/src/topology.rs` | `Topology`, `TreeCotree`, `angle_defects`, `tighten` |

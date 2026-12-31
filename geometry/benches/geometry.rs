@@ -4,9 +4,9 @@ use criterion::{criterion_group, criterion_main, Criterion};
 use geometry::exact::exact_boolean;
 use geometry::geodesic::{HeatMethod, SurfacePoint};
 use geometry::{
-    csg_difference, flood_fill, isosurface, loose_parts, marching_cubes, remesh_isotropic,
-    smooth_cotangent, smooth_implicit, smooth_uniform, split_by_plane, voxelize_mesh, CsgOp,
-    InsideTest, TetMesh, TriMesh,
+    convex_pieces, csg_difference, flood_fill, isosurface, loose_parts, marching_cubes,
+    remesh_isotropic, smooth_cotangent, smooth_implicit, smooth_uniform, split_by_plane,
+    voxelize_mesh, ConvexSettings, CsgOp, InsideTest, TetMesh, TriMesh,
 };
 use std::hint::black_box;
 
@@ -107,6 +107,11 @@ fn algorithms(c: &mut Criterion) {
                 csg_difference(&block, &tool.map_positions(at)).unwrap()
             })
         })
+    });
+
+    let ring = TriMesh::torus(1.0, 0.25, 48, 16);
+    c.bench_function("convex pieces/ring, 1.5k triangles", |b| {
+        b.iter(|| convex_pieces(&ring, &ConvexSettings::default()).unwrap())
     });
 }
 

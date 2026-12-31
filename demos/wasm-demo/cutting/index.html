@@ -60,7 +60,7 @@
   <section class="section graph-section">
     <div class="section-title">Pieces as bodies</div>
     <h2><span class="badge">5</span> What the physics engine sees</h2>
-    <p>The mass, the center and the inertia come from the triangles of the real piece. Collisions use the smallest shape around it without dents, its <dfn>convex hull</dfn>. Turn on “Show what collides” to see it. This is fast and stable, but nothing can fall through the hole of a whole ring. After a cut through the ring, each part has its own hull again.</p>
+    <p>The mass, the center and the inertia come from the triangles of the real piece. Collisions use the smallest shape around it without dents, its <dfn>convex hull</dfn>. Turn on “Show what collides” to see it. This is fast and stable, but nothing can fall through the hole of a whole ring unless it is made of <a href="../convex-pieces/">convex pieces</a>. After a cut through the ring, each part has its own hull again.</p>
     <p>A piece keeps the motion that it had as a part of the body, so a cut adds no energy. Only “Push apart” does, with the same push for both sides.</p>
   </section>
 
