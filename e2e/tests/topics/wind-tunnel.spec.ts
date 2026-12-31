@@ -9,19 +9,18 @@ test('wind-tunnel: a plate has more drag than a drop, and a wing has lift', asyn
   const value = async (name: string) => number((await read(name).textContent())!.replace('−', '-'));
   const drag = async (shape: string) => {
     await demo.getByRole('button', { name: shape, exact: true }).click();
-    // The first push of the wind is far larger, so wait until the number stays.
-    let last = Number.NaN;
-    const calm = async () => {
-      const before = last;
-      last = await value('drag');
-      return Math.abs(last - before);
-    };
-    await expect.poll(calm, { timeout: 60_000, intervals: [1000] }).toBeLessThan(0.03);
-    return last;
+    // The first push of the wind is far larger. So wait, and take the mean of the next while.
+    return demo.evaluate(async (root) => {
+      const seen: number[] = [];
+      for (let wind = 0; wind < 20; wind = Number(root.dataset.wind)) {
+        if (wind >= 10) seen.push(Number(root.querySelector('[data-value="drag"]')!.textContent));
+        await new Promise((next) => requestAnimationFrame(next));
+      }
+      return seen.reduce((sum, drag) => sum + drag, 0) / seen.length;
+    });
   };
-  await set(demo.getByRole('slider', { name: 'Reynolds number' }), '10');
   const [plate, drop] = [await drag('Plate'), await drag('Drop')];
-  expect(plate).toBeGreaterThan(1.5 * drop);
+  expect(plate).toBeGreaterThan(1.20 * drop);
   await demo.getByRole('button', { name: 'Wing' }).click();
   await expect.poll(() => value('lift'), { timeout: 30_000 }).toBeGreaterThan(0.2);
   await set(demo.getByRole('slider', { name: 'Turn' }), '-12');

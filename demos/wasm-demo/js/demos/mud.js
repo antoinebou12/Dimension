@@ -16,7 +16,7 @@ const [WIDTH, LENGTH] = [COLUMNS * SPACING, ROWS * SPACING];
 const RIM = 0.05;
 /** The radius of a tip, the height of its lower end, the number of tips and their distance. */
 const TIPS = { rake: [0.006, 0.026, 5, 0.022], finger: [0.009, 0.015, 1, 0] };
-const TOOLS = { boot: "Step in with a boot", ball: "Throw a ball", wheel: "Drive a wheel", rake: "Rake", finger: "Finger", pour: "Pour mud" };
+const TOOLS = { boot: "Step in with a boot", ball: "Throw a ball", wheel: "Drive a wheel", rake: "Rake", finger: "Finger", pour: "Pour" };
 const HINTS = {
   boot: "Press on the mud to step in, and let go to pull the boot out. The longer you stand, the deeper you sink.",
   rake: "Drag over the mud to rake it. Dry sand slides back, stiff mud keeps the lines, and slurry closes them.",
@@ -49,7 +49,7 @@ export function mount(root, { MudLab, mudOfWater, soleWidth }) {
   const water = bar.slider("Water", { min: 0, max: 80, value: 57, format: (v) => `${v} % · ${kindOf(v / 100)}` }, () => soak());
   const tilt = bar.slider("Tilt the box", { min: 0, max: 35, value: 0, format: (v) => `${v}°` }, (v) => lab.setTilt(v));
   const kind = bar.select("Ball of", Object.entries(BALLS).map(([id, [, name]]) => [id, name]), "steel");
-  iconButton(bar, "flat", "Make the mud flat", () => {
+  iconButton(bar, "flat", "Make it flat", () => {
     lab.smooth();
     pick(tool.value);
   });
@@ -81,6 +81,8 @@ export function mount(root, { MudLab, mudOfWater, soleWidth }) {
   function soak() {
     mud = mudOfWater(water.value / 100);
     lab.setMud(mud);
+    // The last pull was in something else.
+    [peak, note] = [0, ""];
   }
 
   function pick(id, fresh = false) {
@@ -94,6 +96,9 @@ export function mount(root, { MudLab, mudOfWater, soleWidth }) {
     turn = [1, 0, 0, 0];
     kind.disabled = id !== "ball";
   }
+
+  /** Calls the mud by its name, which is sand or slurry with less or more water. */
+  const here = (text) => text.replace(/\b([Tt]he) mud\b/g, `$1 ${kindOf(water.value / 100).split(" ").at(-1)}`);
 
   const heightAt = ([x, z]) => {
     const [i, j] = [Math.floor(x / SPACING), Math.floor(z / SPACING)];
@@ -180,7 +185,7 @@ export function mount(root, { MudLab, mudOfWater, soleWidth }) {
     if (peak !== step.most) {
       peak = step.most;
       const share = peak / (LOAD * G);
-      note = share < 0.08 ? "The boot comes out as if nothing held it. Air gets between the grains at once." : `The mud let go at ${digits(peak, 2)} N. That is ${digits(100 * share, 2)} % of the weight that pushed the boot in.`;
+      note = share < 0.08 ? "The boot comes out as if nothing held it. Air gets between the grains at once." : here(`The mud let go at ${digits(peak, 2)} N. That is ${digits(100 * share, 2)} % of the weight that pushed the boot in.`);
     }
     if (y > heightAt([x, z]) + 0.12) {
       lab.clear();
@@ -273,9 +278,9 @@ export function mount(root, { MudLab, mudOfWater, soleWidth }) {
       thing: values[tool.value] ?? (peak ? `${digits(peak, 2)} N` : "–"),
     });
     if (spilled > 1e-5) say(`${digits(1000 * spilled, 2)} liters have flowed over the edge.`);
-    else if (tool.value === "wheel" && lab.slip > 0.5 && goal()[2] > 0.05) say("The wheel is stuck. The mud below the tire gives way before it can push the wheel forward.");
+    else if (tool.value === "wheel" && lab.slip > 0.5 && goal()[2] > 0.05) say(here("The wheel is stuck. The mud below the tire gives way before it can push the wheel forward."));
     else if (tool.value === "boot" && note && !hold) say(note);
-    else say(HINTS[tool.value]);
+    else say(here(HINTS[tool.value]));
   }
 
   function move(dt) {

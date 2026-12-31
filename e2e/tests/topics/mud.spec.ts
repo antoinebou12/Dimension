@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { demos, number, openDemo, set } from '../pages';
+import { demos, drawn, number, openDemo, set } from '../pages';
 
 demos({ mud: 'mud', 'mud-slope': 'mud', 'mud-yield': 'mud' });
 
@@ -43,6 +43,7 @@ test('mud-yield: pressure makes sand stronger and leaves mud as it is', async ({
   const { demo, read } = await openDemo(page, 'mud', 'mud-yield');
   const limit = async (name: string) => {
     await demo.getByRole('button', { name, exact: true }).click();
+    await drawn(page);
     return number(await read('limit').textContent());
   };
   const plane = demo.locator('canvas').first();

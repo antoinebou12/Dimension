@@ -99,6 +99,7 @@ export function mount(root, { WindTunnel, measuredBeat }) {
   function forget() {
     past = [];
     since = null;
+    root.dataset.wind = "0";
   }
 
   /** Puts the shape into the tunnel with its size and direction. */
@@ -211,7 +212,7 @@ export function mount(root, { WindTunnel, measuredBeat }) {
     const values = past.flatMap((p) => [p[1], p[2]]);
     const [low, high] = [Math.min(-0.5, ...values) - 0.1, Math.max(1.6, ...values) + 0.1];
     let plot = new Plot(forces, { x: [-PAST, 0], y: [Math.max(-3, low), Math.min(4, high)], box: [40, 14, -12, -36] });
-    plot.axes({ x: "Time, in sizes of the shape that the wind has moved", formatX: (v) => String(Math.abs(v)) });
+    plot.axes({ x: "Way of the wind, in sizes of the shape", formatX: (v) => String(Math.abs(v)) });
     plot.clip(() => {
       plot.line([[-PAST, 0], [0, 0]], colors.muted, 1);
       [[1, "s2"], [2, "s1"]].forEach(([k, color]) => plot.line(past.map((p) => [p[0] - now, p[k]]), colors[color], 2));
@@ -273,6 +274,7 @@ export function mount(root, { WindTunnel, measuredBeat }) {
       else if (watch.value < 0.6 * MOST && steps < STEPS) steps += 1;
       const time = lab.time() / size;
       since ??= time;
+      root.dataset.wind = Math.floor(time - since);
       if (time - since > 1.5) past.push([time, ...lab.force()]);
       past = past.filter((p) => time - p[0] < PAST);
       draw();

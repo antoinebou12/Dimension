@@ -11,14 +11,19 @@ const SUN = normalize([-0.62, 0.72, -0.5]);
 const SAND = [`${PROJECT}
 uniform highp sampler2D heights;
 uniform float spacing, rim;
+uniform vec3 mud;
 out vec3 place, facing;
 float at(ivec2 p) { return texelFetch(heights, clamp(p, ivec2(0), textureSize(heights, 0) - 1), 0).r; }
 void main() {
   ivec2 size = textureSize(heights, 0);
   ivec2 p = ivec2(gl_VertexID % size.x, gl_VertexID / size.x);
-  float slopeX = at(p + ivec2(1, 0)) - at(p - ivec2(1, 0));
-  float slopeZ = at(p + ivec2(0, 1)) - at(p - ivec2(0, 1));
-  facing = normalize(vec3(-slopeX, 2.0 * spacing, -slopeZ));
+  // A steep wall in mud is a staircase of columns. The columns beside it count too, or each step would show as a stripe.
+  vec2 slope = vec2(0.0);
+  for (int k = -1; k <= 1; k++) {
+    float share = k == 0 ? 1.0 - 0.5 * mud.x : 0.25 * mud.x;
+    slope += share * vec2(at(p + ivec2(1, k)) - at(p + ivec2(-1, k)), at(p + ivec2(k, 1)) - at(p + ivec2(k, -1)));
+  }
+  facing = normalize(vec3(-slope.x, 2.0 * spacing, -slope.y));
   // The columns at the border reach to the wall, and never look higher than it.
   vec2 side = vec2(equal(p, size - 1)) - vec2(equal(p, ivec2(0)));
   float height = side == vec2(0.0) ? at(p) : min(at(p), rim);
