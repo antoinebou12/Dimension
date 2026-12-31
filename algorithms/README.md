@@ -43,7 +43,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Path tracing with direct light and Russian roulette | [`path_tracing`](src/rendering/path_tracing.rs) | [path-tracing](https://antoinebou12.github.io/Dimension/demos/path-tracing/) |
 | Multiple importance sampling: two ways to find light, with a weight for each | [`mis`](src/rendering/path_tracing/mis.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
 | Photon mapping, also with a radius that shrinks | [`photon_mapping`](src/rendering/photon_mapping.rs) | [photon-mapping](https://antoinebou12.github.io/Dimension/demos/photon-mapping/) |
-| Four ways to paint the same scene, in small steps | [`light_methods`](src/rendering/light_methods.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
+| Four ways to paint the same scene, in small steps | [`light_methods`](src/rendering/light_methods.rs) | [offline-rendering](https://antoinebou12.github.io/Dimension/demos/offline-rendering/) |
 | Particles for real-time pictures: birth, forces, sorting, and pictures of puffs | [`particles`](src/rendering/particles.rs) | [particles](https://antoinebou12.github.io/Dimension/demos/particles/) |
 | Styles of drawing: cartoon, pen strokes, printed dots, oil paint, large pixels | [`styles`](src/rendering/styles.rs) | [render-styles](https://antoinebou12.github.io/Dimension/demos/render-styles/) |
 | Clouds: a cube of noise, and the light along a ray | [`clouds`](src/rendering/clouds.rs) | [clouds](https://antoinebou12.github.io/Dimension/demos/clouds/) |

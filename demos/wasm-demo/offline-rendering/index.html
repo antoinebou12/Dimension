@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Offline methods compared</title>
+  <meta name="description" content="Path tracing, next event estimation, multiple importance sampling and photon mapping on the same scenes with the same time, and when to use which.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Offline methods compared</h1>
+  <p class="subtitle">Films may take minutes for one picture. Which method makes the most of that time? <a href="../../index.html#offline">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The same time for all</div>
+    <h2><span class="badge">1</span> Four methods, four scenes</h2>
+    <p>All four methods compute the same light, and with endless time all four give the same picture. They only differ in how they search for the lamps. So the fair question is: who is closest after the same time?</p>
+    <p>Change the scene and watch the winner change. The error is the typical difference to a finished picture, which took more than three minutes of work in advance. It contains both noise and blur.</p>
+    <div class="demo" data-demo="offline-rendering"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">When to use which</div>
+    <h2><span class="badge">2</span> Ask where the light hides</h2>
+    <div class="wide-scroll">
+      <table class="rows">
+        <thead><tr><th>Method</th><th>Good for</th><th>Bad for</th><th>Used in</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="../path-tracing/">Path tracing</a></th><td>bright sky, very large lamps</td><td>small lamps: almost no path meets them</td><td>a first renderer, and to check others</td></tr>
+          <tr><th scope="row">Next event estimation</th><td>rooms, matte things, small lamps</td><td>polished metal with large lamps, light behind glass</td><td>fast previews, path tracing in games</td></tr>
+          <tr><th scope="row"><a href="../mis/">Multiple importance sampling</a></th><td>almost everything</td><td>light behind glass, hidden lamps</td><td>the usual choice in films and in 3D programs</td></tr>
+          <tr><th scope="row"><a href="../photon-mapping/">Photon mapping</a></th><td>light through glass and water, hidden lamps</td><td>huge scenes, where most photons land out of sight</td><td>jewels, glasses, pools</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>If you write only one, take multiple importance sampling. It needs a few lines more than next event estimation, and it is never much worse than the best of the first two. Add photons if your scenes have caustics.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One question, four answers</h2>
+    <p>The brightness of a point is the sum of the light from all directions. Nobody can check all of them, so each method takes random samples and builds the average.</p>
+    <div class="columns">
+      <div>
+        <h3>Path tracing</h3>
+        <p>Start at the eye, bounce in a random direction, and hope to meet a lamp. It is simple and always right on average. A lamp that fills a thousandth of all directions is met by one of a thousand bounces.</p>
+      </div>
+      <div>
+        <h3>Next event estimation</h3>
+        <p>At each stop of the path, also send one ray to a random point of a lamp. If nothing is in between, its light counts. Then a lamp that the path meets by chance must not count again.</p>
+      </div>
+      <div>
+        <h3>Multiple importance sampling</h3>
+        <p>Do both, and give each find a weight that depends on how likely both ways were to pick it. The better way counts more, separately for each ray.</p>
+      </div>
+      <div>
+        <h3>Photon mapping</h3>
+        <p>Start at the lamps, store where photons land, and collect them from the eye. The circle that collects them blurs the picture a little. With a smaller circle in each round, the blur goes away.</p>
+      </div>
+    </div>
+    <h3>Noise and blur</h3>
+    <p>The first three are <dfn>unbiased</dfn>: each picture is right on average and only noisy. For half of the noise they need four times as many paths. In the chart, that is a line that falls by half when the time grows four times. Photon mapping is <dfn>consistent</dfn>: a picture after a short time is a little wrong, not only noisy, but the mistake goes to zero.</p>
+    <h3>What is left out</h3>
+    <p>Paths can also start at both ends and meet in the middle, which is called bidirectional path tracing. Metropolis light transport changes a good path a little to find more like it. Films also remove the last noise with a filter, and that often saves more time than a better method.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::light_methods</code> with <code>Method</code> and <code>Painting</code>, and <code>demos/examples/light_references.rs</code> for the finished pictures</p>
+    <ul class="sources">
+      <li>J. T. Kajiya, <a href="https://doi.org/10.1145/15922.15902">The Rendering Equation</a>, 1986, with path tracing</li>
+      <li>E. Veach and L. J. Guibas, <a href="https://doi.org/10.1145/218380.218498">Optimally Combining Sampling Techniques for Monte Carlo Rendering</a>, 1995</li>
+      <li>C. Knaus and M. Zwicker, <a href="https://doi.org/10.1145/1966394.1966404">Progressive Photon Mapping: A Probabilistic Approach</a>, 2011</li>
+      <li>L. Fascione and others, <a href="https://doi.org/10.1145/3214834.3214864">Path Tracing in Production</a>, 2018, about what film studios use</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

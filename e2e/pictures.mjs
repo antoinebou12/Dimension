@@ -64,6 +64,7 @@ const DEMOS = {
   "parallel-robot": { wait: 2500, zoom: 1.15 },
   mis: { wait: 4000 },
   "photon-mapping": { wait: 4000 },
+  "offline-rendering": { count: 2, wait: 5000 },
   particles: { wait: 3500 },
   "render-styles": { wait: 600 },
   clouds: { wait: 1500 },
