@@ -1377,6 +1377,11 @@ pub struct Offline {
     pub samples: u32,
     pub bounces: u32,
     pub integrator: String,
+    pub mixing: String,
+    /// Noise at which a part of the picture is done, or 0 to give all parts the same samples.
+    pub noise: f32,
+    pub photons: u32,
+    pub gather: f32,
     pub sampler: String,
     pub filter: String,
     pub clamp: f32,
@@ -1387,6 +1392,7 @@ pub struct Offline {
     pub caustics: bool,
     pub aperture: f32,
     pub focus: f32,
+    pub shutter: f32,
     pub reach: f32,
 }
 
@@ -1398,6 +1404,10 @@ impl Default for Offline {
             samples: 256,
             bounces: 8,
             integrator: "path".into(),
+            mixing: "power".into(),
+            noise: 0.0,
+            photons: 0,
+            gather: 0.0,
             sampler: "sobol".into(),
             filter: "gaussian".into(),
             clamp: 10.0,
@@ -1407,6 +1417,7 @@ impl Default for Offline {
             caustics: false,
             aperture: 0.0,
             focus: 0.0,
+            shutter: 0.0,
             reach: 1.0,
         }
     }

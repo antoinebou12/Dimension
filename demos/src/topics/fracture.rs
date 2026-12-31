@@ -1,6 +1,8 @@
 //! Things that break: a testing machine, a body that a ball hits, and Mohr's circle.
 
 use algorithms::mechanics::fracture::crash::{Crash, Phase, block, pane, vase};
+use algorithms::mechanics::fracture::modes::{Plate, Tip, von_mises};
+use algorithms::mechanics::fracture::patterns::Sheet;
 use algorithms::mechanics::fracture::testing::{Load, Machine};
 use algorithms::mechanics::fracture::{Bond, Solid, Stuff, fracture_criterion};
 use wasm_bindgen::prelude::*;
@@ -309,4 +311,151 @@ pub fn criterion(sigma: f64, tau: f64, limit: f64) -> Vec<f64> {
         c.crack_angle_deg,
         f64::from(c.will_fracture),
     ]
+}
+
+/// The tip of a crack. `modes` are the stress intensities for opening, sliding and tearing in Pa √m.
+fn tip(modes: &[f64], young: f64, poisson: f64) -> Result<Tip, String> {
+    let [opening, sliding, tearing] = modes else {
+        return Err("there must be three stress intensities".into());
+    };
+    if !(young > 0.0 && (0.0..0.5).contains(&poisson)) {
+        return Err("there is no such material".into());
+    }
+    Ok(Tip {
+        opening: *opening,
+        sliding: *sliding,
+        tearing: *tearing,
+        young,
+        poisson,
+    })
+}
+
+/// The field around the tip of a crack that comes from the left. `points` are pairs of a distance and an
+/// angle. Returns for each of them the shift along x, y and z, and the stress of von Mises.
+#[wasm_bindgen(js_name = crackField)]
+pub fn crack_field(
+    modes: &[f64],
+    young: f64,
+    poisson: f64,
+    points: &[f64],
+) -> Result<Vec<f64>, String> {
+    let tip = tip(modes, young, poisson)?;
+    Ok(points
+        .as_chunks()
+        .0
+        .iter()
+        .flat_map(|&[r, angle]| {
+            let r = r.max(1e-12);
+            let [x, y, z] = tip.shift(r, angle);
+            [x, y, z, von_mises(tip.stress(r, angle))]
+        })
+        .collect())
+}
+
+/// Energy that the crack sets free in J/m², and the angle in degrees by which it turns.
+#[wasm_bindgen(js_name = crackRun)]
+pub fn crack_run(modes: &[f64], young: f64, poisson: f64) -> Result<Vec<f64>, String> {
+    let tip = tip(modes, young, poisson)?;
+    Ok(vec![tip.release(), tip.turn().to_degrees()])
+}
+
+/// Distances from the tip in meters up to which a metal flows, at `count` angles from −180° to 180°.
+#[wasm_bindgen(js_name = crackFlows)]
+pub fn crack_flows(
+    modes: &[f64],
+    young: f64,
+    poisson: f64,
+    limit: f64,
+    count: usize,
+) -> Result<Vec<f64>, String> {
+    let tip = tip(modes, young, poisson)?;
+    let last = count.clamp(2, 1000) - 1;
+    let angles = (0..=last).map(|i| std::f64::consts::PI * (2.0 * i as f64 / last as f64 - 1.0));
+    Ok(angles.map(|angle| tip.flows(angle, limit)).collect())
+}
+
+/// A plate with a crack: the length from which it runs in meters, and for each of `lengths` what its
+/// sides cost and what the plate gives back in J/m.
+#[wasm_bindgen(js_name = griffithPlate)]
+pub fn griffith_plate(stress: f64, young: f64, toughness: f64, lengths: &[f64]) -> Vec<f64> {
+    let plate = Plate {
+        stress,
+        young,
+        toughness,
+    };
+    let mut out = vec![plate.critical_length()];
+    out.extend(lengths.iter().flat_map(|length| plate.energies(*length)));
+    out
+}
+
+/// A sheet of glass, wood or bricks that breaks spring by spring.
+#[wasm_bindgen]
+pub struct CrackSheet {
+    sheet: Sheet,
+}
+
+#[wasm_bindgen]
+impl CrackSheet {
+    /// `kind` is glass, wood or bricks. `number` is the angle of the grain in degrees for wood, and the
+    /// strength of the mortar compared with the bricks for a wall.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        kind: &str,
+        columns: usize,
+        rows: usize,
+        number: f64,
+        seed: u32,
+    ) -> Result<Self, String> {
+        if !((4..=120).contains(&columns) && (4..=120).contains(&rows) && number.is_finite()) {
+            return Err("this sheet is not possible".into());
+        }
+        let seed = u64::from(seed);
+        let sheet = match kind {
+            "glass" => Sheet::glass(columns, rows, seed),
+            "wood" => Sheet::wood(columns, rows, number.to_radians(), seed),
+            "bricks" => Sheet::bricks(columns, rows, number.max(0.01), seed),
+            _ => return Err(format!("unknown material {kind}")),
+        };
+        Ok(Self { sheet })
+    }
+
+    /// Breaks the next spring. Returns the load that this needs, or 0 if the sheet is in parts.
+    pub fn advance(&mut self) -> f64 {
+        self.sheet.advance().unwrap_or(0.0)
+    }
+
+    /// Width and height.
+    pub fn size(&self) -> Vec<f64> {
+        self.sheet.size().to_vec()
+    }
+
+    /// Places of all points, and how far each one moves for a load of 1.
+    pub fn points(&self) -> Vec<f64> {
+        let both = self.sheet.points().iter().zip(self.sheet.shifts());
+        both.flat_map(|(p, u)| [p[0], p[1], u[0], u[1]]).collect()
+    }
+
+    /// For each spring its two points, and the force compared with its limit for a load of 1.
+    pub fn springs(&self) -> Vec<f64> {
+        let springs = self.sheet.springs().iter().enumerate();
+        springs
+            .filter(|(_, spring)| !spring.broken)
+            .flat_map(|(i, spring)| {
+                let [a, b] = spring.ends;
+                [a as f64, b as f64, self.sheet.strain(i)]
+            })
+            .collect()
+    }
+
+    /// For each broken spring the two ends of the crack, and whether it goes through mortar. The oldest
+    /// one is first.
+    pub fn cracks(&self) -> Vec<f64> {
+        let broken = self.sheet.broken();
+        broken
+            .flat_map(|spring| {
+                let [a, b] = spring.crack;
+                [a[0], a[1], b[0], b[1], f64::from(spring.joint)]
+            })
+            .collect()
+    }
 }

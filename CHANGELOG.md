@@ -17,12 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
 - Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
 - Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
-- The path tracer can draw the viewport itself (key 7), and one choice sets its quality.
+- The path tracer can draw the viewport itself (key 7), and one choice sets its quality. Up to eight workers share the picture, and a new view starts at once.
 - A timeline records the simulation, replays it, and goes on from any moment.
 - A physics panel stays open next to the running simulation: solvers, gravity, steps, contacts, three levels of quality, and what the debug view shows. Every setting acts at the next step.
 - The page goes back to where you came from, and the scene of each space is there again at the next visit.
 - The recording has a switch and a limit of memory. Hiding, locking or renaming something leaves it alone.
 - A live picture of what the camera sees, flying through the scene, groups, and a window with all shortcuts at `editor/#shortcuts`.
+- The program `dimension-render` renders scenes and recordings on all cores: PNG, HDR, OpenEXR and animated PNG, with depth, normals, colors and object numbers. It goes on where it stopped. See [docs/offline-rendering.md](docs/offline-rendering.md).
+- The path tracer has photon mapping for light behind glass, blur of moving bodies, glass that gets darker with its thickness, shadows of point lamps, and it can stop early where the picture is good enough.
 - Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
 - **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).
 - **BREAKING**: scene files have the version 3. Files of the version 2 still open.
@@ -38,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `collision`: `Manifold` keeps the points that overlap before those that only come near. Solids with many corners, such as the pieces of something broken, rocked and sank on the floor for ever.
 - `algorithms`: `RigidBody::advance` keeps the energy of a body that turns fast, and overlapping parts in `fracture::crash` move apart without getting faster. Shards come to rest now.
+- `physics`: a body that water or a load pressed against a wall or the floor seemed to move, although it was held, and so it never fell asleep. Contacts and joints now answer once more after the last push of the particles.
 - `physics`: a body without mass that moves went through bodies that were asleep. It now wakes and pushes them.
 - `mathlib` did not compile with the feature `serde`, because `Vector` could not be saved. It is a list of numbers now.
 - `SparseMatrixBCRS`, `SparseMatrixJDS` and `SparseMatrixSKS` lost all entries and gave zeros. `SparseMatrixCDS` counted zeros as entries, kept only the last of several triplets at the same place, and gave wrong results or panicked for matrices that are not square. `SparseMatrixCDS::set` now adds a missing diagonal instead of dropping the number.
@@ -118,6 +121,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `algorithms::structures::quadtree`: boxes that move, with searches in a box, the nearest item and all pairs that touch
 - `algorithms::simulation::mud` and `mud_map`: soil from dry sand to slurry, with a limit for its stress and a viscosity, for layers, maps of heights and material points
 - `algorithms::simulation::wind_tunnel`: air around any shape in 2D, with its drag, its lift and how often vortices leave
+- `algorithms::mechanics::muscle::pennate` and `fatigue`: slanted fibers, and how long a muscle can hold
+- `algorithms::mechanics::journal`: a shaft that turns in a film of oil
+- `algorithms::mechanics::fracture::modes` and `patterns`: the field around the tip of a crack, the energy of Griffith, and cracks in glass, wood and bricks
 - `algorithms::mechanics::dem_3d`: grains in 3D with friction in every direction and resistance against rolling, with a heap, an hourglass and a shaken box
 - `physics::PhysicsWorld::cut_soft_body_with` and `TetMesh::split_by_blade`: cuts that end inside of a soft body. The body opens but stays in one piece, and the two sides of the cut collide
 

@@ -2,8 +2,10 @@
 
 use algorithms::mechanics::muscle::arm::{Arm, LIMITS, joints, muscles};
 use algorithms::mechanics::muscle::elbow::{self, Cord, Elbow, Nerves, Shape};
+use algorithms::mechanics::muscle::fatigue::{Fatigue, endurance};
 use algorithms::mechanics::muscle::flesh::Flesh;
-use algorithms::mechanics::muscle::tendon::Unit;
+use algorithms::mechanics::muscle::pennate::Pennate;
+use algorithms::mechanics::muscle::tendon::{Unit, pull};
 use algorithms::mechanics::muscle::{by_length, by_speed, excite, passive};
 use wasm_bindgen::prelude::*;
 
@@ -35,6 +37,70 @@ pub fn muscle_curves(length: f64, speed: f64) -> Vec<f64> {
 #[wasm_bindgen(js_name = exciteMuscle)]
 pub fn excite_muscle(activation: f64, signal: f64, time: f64) -> f64 {
     excite(activation, signal.clamp(0.0, 1.0), time.max(0.0))
+}
+
+/// The force of a tendon that is longer by this part, compared to the strength of its muscle.
+#[wasm_bindgen(js_name = tendonPull)]
+pub fn tendon_pull(strain: f64) -> f64 {
+    pull(strain)
+}
+
+/// How many seconds a muscle can hold a part of its strength, or infinity.
+#[wasm_bindgen(js_name = muscleEndurance)]
+pub fn muscle_endurance(active: f64) -> f64 {
+    endurance(active.clamp(1e-6, 1.0))
+}
+
+/// A muscle with slanted fibers that pulls at a weight.
+#[wasm_bindgen]
+pub struct MusclePennate {
+    muscle: Pennate,
+}
+
+#[wasm_bindgen]
+impl MusclePennate {
+    /// A muscle with a volume in cubic meters, its length and thickness in meters, and the angle of
+    /// its fibers in degrees.
+    #[wasm_bindgen(constructor)]
+    pub fn new(volume: f64, long: f64, thick: f64, angle: f64) -> Result<MusclePennate, String> {
+        let volume = check("the volume", volume, 1e-7..=1e-2)?;
+        let long = check("the length", long, 0.01..=1.0)?;
+        let thick = check("the thickness", thick, 0.001..=0.5)?;
+        let angle = check("the angle", angle, 0.0..=45.0)?.to_radians();
+        Ok(Self {
+            muscle: Pennate::new(volume, long, thick, angle),
+        })
+    }
+
+    /// Moves on by up to a tenth of a second, with a signal from 0 to 1 and a load in newtons.
+    pub fn advance(&mut self, signal: f64, load: f64, time: f64) -> Result<(), String> {
+        let signal = check("the signal", signal, 0.0..=1.0)?;
+        let load = check("the load", load, 0.0..=1e5)?;
+        let time = check("the time", time, 0.0..=0.1)?;
+        let steps = (time / 1e-3).ceil() as usize;
+        for _ in 0..steps {
+            self.muscle.advance(signal, load, time / steps as f64);
+        }
+        Ok(())
+    }
+
+    /// Lengths in meters of a sheet of tendon, between the sheets, of the fibers and of the whole
+    /// muscle, the angle of the fibers in radians, their length and speed compared to the best ones,
+    /// the activation, and the largest pull in newtons for the best length.
+    pub fn state(&self) -> Vec<f64> {
+        let m = &self.muscle;
+        vec![
+            m.sheet,
+            m.thick,
+            m.length * m.fiber,
+            m.whole(m.length),
+            m.angle(m.length),
+            m.length,
+            m.speed,
+            m.activation,
+            m.force(1.0, 1.0, 0.0),
+        ]
+    }
 }
 
 /// An arm with six muscles, and a weight in its hand.
@@ -288,6 +354,16 @@ impl MuscleElbow {
         Ok(())
     }
 
+    /// Lets both muscles get tired, this many times faster than real ones. With 0, they are fresh
+    /// again and stay so.
+    pub fn tire(&mut self, times: f64) -> Result<(), String> {
+        self.arm.tires = check("the speed", times, 0.0..=1000.0)?;
+        if times == 0.0 {
+            self.arm.fatigue = [Fatigue::default(); 2];
+        }
+        Ok(())
+    }
+
     /// Sends these signals to both muscles, from 0 to 1.
     pub fn excite(&mut self, biceps: f64, triceps: f64) -> Result<(), String> {
         self.arm.nerves = Nerves::Signals([
@@ -340,8 +416,8 @@ impl MuscleElbow {
     }
 
     /// What there is to know about a muscle: signal, activation, length of the fibers compared to the
-    /// best one, their speed compared to the fastest one, force in newtons, moment arm in meters, and
-    /// how much longer its tendon is, as a part of its length.
+    /// best one, their speed compared to the fastest one, force in newtons, moment arm in meters, how
+    /// much longer its tendon is, as a part of its length, and the part of it that is not tired.
     pub fn state(&self, muscle: usize) -> Vec<f64> {
         let m = muscle.min(1);
         let (unit, cord) = (&self.arm.units[m], Cord::new(m, self.arm.angle));
@@ -353,6 +429,7 @@ impl MuscleElbow {
             unit.force(cord.length),
             cord.moment_arm,
             unit.strain(cord.length).max(0.0),
+            self.arm.fatigue[m].left(),
         ]
     }
 

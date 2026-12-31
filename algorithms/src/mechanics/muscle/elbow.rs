@@ -19,6 +19,7 @@
 //! *A model of the upper extremity for simulating musculoskeletal surgery and analyzing
 //! neuromuscular control*, 2005.
 
+use super::fatigue::Fatigue;
 use super::flesh::{Bone, Flesh, Vec3};
 use super::tendon::{Unit, activation_for};
 use super::{Muscle, Path, Pulley, path};
@@ -246,6 +247,10 @@ pub struct Elbow {
     pub push: f64,
     /// Where the signals come from.
     pub nerves: Nerves,
+    /// How tired both muscles are.
+    pub fatigue: [Fatigue; 2],
+    /// How many times faster than real ones they get tired and recover. They never do for 0.
+    pub tires: f64,
 }
 
 impl Default for Elbow {
@@ -267,6 +272,8 @@ impl Elbow {
             load: 0.0,
             push: 0.0,
             nerves: Nerves::Signals([0.0; 2]),
+            fatigue: [Fatigue::default(); 2],
+            tires: 0.0,
         }
     }
 
@@ -350,8 +357,11 @@ impl Elbow {
                 self.speed = 0.0;
             }
             let cords = self.cords();
-            for ((unit, signal), cord) in self.units.iter_mut().zip(signals).zip(cords) {
-                unit.advance(signal, cord.length, step);
+            for (m, unit) in self.units.iter_mut().enumerate() {
+                // Tired fibers do not answer to a signal.
+                let fatigue = &mut self.fatigue[m];
+                unit.advance(signals[m].min(fatigue.left()), cords[m].length, step);
+                fatigue.advance(unit.activation, self.tires * step);
             }
         }
     }

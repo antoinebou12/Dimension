@@ -106,12 +106,13 @@ impl<S: Space> Desk<S> {
         self.revision
     }
 
-    /// Changes whenever a picture without marks would look different.
+    /// Changes whenever a picture without marks would look different. The part after the bar is the
+    /// camera.
     pub fn picture_key(&self) -> String {
         let eye = self.view.eye();
         let changes = self.revision - self.quiet;
         let frame = self.timeline.shown;
-        format!("{} {changes} {} {frame} {eye:?}", S::NAME, self.steps)
+        format!("{} {changes} {} {frame}|{eye:?}", S::NAME, self.steps)
     }
 
     /// The present state is in a file now.
@@ -705,6 +706,11 @@ impl<S: Space> Desk<S> {
         }
     }
 
+    /// Seconds since the start of the simulation, as it is shown now.
+    pub fn time(&self) -> f32 {
+        self.time
+    }
+
     /// Goes on from the frame that is shown, and forgets the later ones.
     fn go_live(&mut self) -> Option<Tail<S::Pose>> {
         if self.timeline.mode != Mode::Replay {
@@ -1260,11 +1266,11 @@ fn moves_things(command: &Command) -> bool {
     }
 }
 
-/// Commands that change what is marked, but nothing in the scene.
+/// Commands that change what is marked or seen, but nothing in the scene.
 fn only_marks(command: &Command) -> bool {
     matches!(
         command,
-        Command::Select { .. } | Command::SelectAll | Command::Tool { .. }
+        Command::Select { .. } | Command::SelectAll | Command::Tool { .. } | Command::View { .. }
     )
 }
 

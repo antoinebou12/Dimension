@@ -14,12 +14,13 @@ A 2D and 3D editor for simulations that runs in the browser. Physics, geometry, 
 | `editor/src/desk.rs`, `timeline.rs` | Undo, selection, tools and clock around a space, and the recording. The same for 2D and 3D. |
 | `editor/src/viewport/` | Camera, picking, handles, cut line. Turns the pointer into commands. |
 | `editor/src/screen.rs`, `offline.rs`, `export.rs` | From a space to the graphics card, to the path tracer and into files. |
+| `editor/src/offline/` | The program `dimension-render`, see [offline-rendering.md](offline-rendering.md). |
 | `render/src/studio/` | The renderer. The same WGSL runs on WebGPU and on WebGL2. |
 | `physics/src/flat/` | 2D rigid bodies with their own contacts and solver. |
 | `physics/src/inspect.rs` | Contacts, islands and boxes of the 3D world, for the debug view. |
 | `geometry/src/uv.rs`, `decal.rs` | UV unwrapping, and projection of decals. |
 | `algorithms/src/rendering/sky.rs` | HDR skies: presets, `.hdr` files, spherical harmonics, sampling. |
-| `algorithms/src/rendering/mesh_tracing.rs` | Path tracer for triangles, for offline pictures. |
+| `algorithms/src/rendering/mesh_tracing.rs` | Path tracer for triangles, with photon mapping, for offline pictures. |
 | `algorithms/src/mechanics/micro_wear.rs` | Wear at the peaks that really touch. |
 | `exchange/` | glTF, USD, OBJ, STL, PNG and the ECS format. Knows nothing of the editor. |
 | `editor/src/mcp/` | MCP server: an AI assistant builds scenes with the same commands. |
@@ -113,6 +114,8 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `offlineStart(options, scene?)` | Prepares the path tracer, for the present state or for the bytes of `offlineScene`. `options.camera` shows the scene without moving the view of the person: `{eye, target, fov}` with degrees, or `{view: "top" \| "front" \| "right" \| "all"}`. |
 | `offlineSample(ms)` | Traces for some time. Returns JSON `{samples, target, progress, noise, done, rays, ms, width, height}`. |
 | `offlinePixels()` | RGBA of the picture so far. |
+| `offlineCommand(file, output, frames, fps)` | The command that renders a saved file like the path tracer here, with all settings, the camera and the time. `frames` is for an animation. |
+| `offlineFilm()` | `Uint8Array` of a `.dimshot` file: the recording for `dimension-render`. |
 
 ### `state()`
 
@@ -212,7 +215,9 @@ A terrain is a table of heights over a block. `shape.land` picks how it is made 
 
 ## Path tracer
 
-"Render image" makes a picture of any size in a worker. "Path traced view" (key 7) draws the viewport itself this way: it waits until nothing changes, then the picture gets clearer over the live one. Both use the settings of the tab `offline`. `offline.quality` sets samples, bounces and caustics together: `draft`, `good`, `fine` or `glass`.
+"Render image" makes a picture of any size in the background. "Path traced view" (key 7) draws the viewport itself this way: it waits until nothing changes, then the picture gets clearer over the live one. Both use the settings of the tab `offline`. `offline.quality` sets samples, bounces and caustics together: `draft`, `good`, `fine` or `glass`.
+
+`crew.js` shares a picture between up to eight workers. Each has a WASM and a copy of the scene of its own, because the website cannot give them a common memory, and traces every n-th tile (`Tracer::share`). They send only tiles that changed. At the end one worker gets the sums of the others (`Tracer::join`) and takes the noise out, so the picture is the same as from a single worker. If only the camera moves, the workers keep the scene and its ray tree (`Tracer::aim`), and the new picture starts at once.
 
 ## Paths
 
@@ -246,6 +251,7 @@ The scenes "Mapping a city" and "Mapping a flat" show it. The [page about SLAM](
 | `.obj`, `.stl` | Meshes at the present frame. |
 | `.png` | The viewport, or the picture of the path tracer. |
 | `.csv` | Poses and velocities of all bodies at each step. |
+| `.dimshot` | The recording for the program [`dimension-render`](offline-rendering.md), which makes pictures and animations on all cores. |
 
 ## MCP server
 

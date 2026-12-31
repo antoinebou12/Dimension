@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { demos, number, openDemo, set } from '../pages';
 
-demos({ 'lubrication-3d': 'lubrication', lubrication: 'lubrication' });
+demos({ journal: 'lubrication', 'lubrication-3d': 'lubrication', lubrication: 'lubrication' });
 
 test('lubrication-3d: a narrow pad carries less of the load and sinks deeper', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'lubrication', 'lubrication-3d');
@@ -25,4 +25,18 @@ test('lubrication: speed lifts the pad from the bumps, and a gap that opens carr
     expect(number(await read('peak').textContent())).toBe(0);
     expect(number(await read('bumps').textContent())).toBeGreaterThan(99);
   }).toPass();
+});
+
+test('journal: a slow shaft touches the wall, and a fast one swims', async ({ page }) => {
+  test.slow();
+  const { demo, read } = await openDemo(page, 'lubrication', 'journal');
+  await expect(read('regime')).toHaveText('Full film');
+  const thin = number(await read('gap').textContent());
+  await set(demo.getByRole('slider', { name: 'Speed' }), '4');
+  await expect.poll(async () => number(await read('gap').textContent()), { timeout: 20_000 }).toBeGreaterThan(1.3 * thin);
+  await set(demo.getByRole('slider', { name: 'Speed' }), '0.3');
+  await expect(read('regime')).toHaveText('Boundary', { timeout: 30_000 });
+  // It sinks further until the bumps carry most of the load.
+  await expect.poll(async () => number(await read('bumps').textContent()), { timeout: 20_000 }).toBeGreaterThan(50);
+  expect(number(await read('friction').textContent())).toBeGreaterThan(0.05);
 });

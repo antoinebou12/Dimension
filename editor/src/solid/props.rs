@@ -1646,10 +1646,17 @@ pub const RENDER: &[Section] = &[
 
 const INTEGRATORS: Options = &[
     ("path", "Path tracing", "light-path"),
+    ("photons", "Photon mapping", "particles"),
     ("naive", "Without light sampling", "light-blind"),
     ("direct", "Direct light", "sun"),
     ("whitted", "Whitted", "light-mirror"),
     ("occlusion", "Occlusion", "shadow"),
+];
+const MIXINGS: Options = &[
+    ("power", "Power heuristic", "union"),
+    ("balance", "Balance heuristic", "union"),
+    ("lights", "Only toward lamps", "light"),
+    ("surfaces", "Only by chance", "dice"),
 ];
 const SAMPLERS: Options = &[
     ("sobol", "Sobol", "grid"),
@@ -1733,7 +1740,28 @@ pub const OFFLINE: &[Section] = &[
                 "",
                 Control::Choice(INTEGRATORS),
             ),
+            prop(
+                "offline.mixing",
+                "Finds lamps",
+                "union",
+                "How random paths and rays to the lamps share the work",
+                Control::Choice(MIXINGS),
+            ),
             prop("offline.bounces", "Bounces", "bounce", "", Count(0, 64)),
+            prop(
+                "offline.photons",
+                "Photons",
+                "particles",
+                "Per round of photon mapping, 0 for automatic",
+                Count(0, 10_000_000),
+            ),
+            prop(
+                "offline.gather",
+                "First radius",
+                "circle",
+                "For photon mapping, 0 for automatic",
+                Slider(0.0, 10.0, 0.001, M),
+            ),
             prop(
                 "offline.caustics",
                 "Caustics",
@@ -1776,6 +1804,13 @@ pub const OFFLINE: &[Section] = &[
                 "",
                 Control::Choice(FILTERS),
             ),
+            prop(
+                "offline.noise",
+                "Good enough",
+                "check",
+                "Noise at which a part of the picture stops early, 0 for never",
+                Slider(0.0, 1.0, 0.001, ""),
+            ),
             prop("offline.denoise", "Denoise", "smooth", "", Toggle),
             prop("offline.seed", "Seed", "dice", "", Count(0, 9999)),
         ],
@@ -1798,6 +1833,13 @@ pub const OFFLINE: &[Section] = &[
                 "focus",
                 "Distance, 0 for the target",
                 Slider(0.0, 1000.0, 0.1, M),
+            ),
+            prop(
+                "offline.shutter",
+                "Shutter",
+                "clock",
+                "Blurs what moves in this time",
+                Slider(0.0, 10.0, 0.001, "s"),
             ),
         ],
     ),

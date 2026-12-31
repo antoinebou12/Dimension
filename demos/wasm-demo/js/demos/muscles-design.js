@@ -5,7 +5,8 @@ import { caption, controls, legend, player, readouts, stage } from "../ui.js";
 import { Plot } from "../plot.js";
 import { percent, split } from "../mesh.js";
 import { add, normalize, scale, sub } from "../math.js";
-import { ArmPicture, even, flesh, places } from "../muscle-arm.js";
+import { even, flesh, places } from "../muscle-arm.js";
+import { ArmPicture, ironBall } from "../arm.js";
 
 const [BICEPS, BRACHIALIS, SHORT_TRICEPS] = [2, 3, 5];
 /** Radius of the round ends of the bones, which the muscles go around. */
@@ -89,14 +90,14 @@ export function mount(root, { MuscleArm, muscleNames }) {
     const needed = arm.needed();
     const load = 9.81 * weight.value;
     view.clear();
-    picture.draw({ muscles: step === FLESH, body: false, load: step >= JOINTS ? weight.value : 0 });
+    picture.draw({ muscles: step === FLESH, load: step >= JOINTS ? weight.value : 0 });
     if (step === JOINTS) {
       for (const [p, k] of [[[0, 0, 0], 0], [at, 1]]) {
         view.dot(p, 8, colors.s3, { lift: 300 });
         view.text(p, `needs ${torque(needed[k])}`, { dx: -14, dy: k ? 24 : 4, align: "right", color: colors.s3 });
       }
       if (load) {
-        const from = add(hand, [0, -2 * ArmPicture.size(weight.value) - 0.024, 0]);
+        const from = add(hand, [0, -2 * ironBall(weight.value) - 0.05, 0]);
         view.arrow(from, [0, -0.06, 0], colors.s1, 4, 300);
         view.text(from, `${Math.round(load)} N`, { dx: 12, dy: 22, color: colors.s1 });
       }

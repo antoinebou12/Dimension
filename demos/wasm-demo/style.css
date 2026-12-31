@@ -300,6 +300,10 @@ textarea, .text-field { width: 100%; resize: vertical; }
 .formula.live { font-variant-numeric: tabular-nums; }
 .formula.live, .symbols { border-top: 1px solid var(--border); }
 .formula sub, .formula sup { line-height: 0; }
+/* An italic letter leans over its box, and the T of a transposed matrix would touch it. */
+.formula sup { margin-left: 0.07em; }
+b + sup { margin-left: 0.12em; }
+var + sup, i + sup { margin-left: 0.18em; }
 math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif; font-size: 1.08em; color: var(--text); }
 math[display="block"] { margin: 0.4rem 0; overflow-x: auto; max-width: 100%; padding: 0.15rem 0; }
 .formulas.explained { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 1.2rem; align-items: center; }
