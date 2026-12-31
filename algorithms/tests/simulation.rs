@@ -39,4 +39,5 @@ mod simulation {
     mod verlet;
     mod viscosity;
     mod wet_cloth;
+    mod wind_tunnel;
 }

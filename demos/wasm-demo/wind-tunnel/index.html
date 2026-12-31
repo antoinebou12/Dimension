@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Wind tunnel</title>
+  <meta name="description" content="How a computer calculates the flow around a shape, called CFD: a grid, air that carries its speed along, and a pressure that keeps it from being squeezed. Draw a shape, and read its drag, its lift and the beat of its vortices.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Wind tunnel</h1>
+  <p class="subtitle">Why does a wire hum in the wind, and what lifts a wing? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Tunnel</div>
+    <h2><span class="badge">1</span> Put a shape into the wind</h2>
+    <p>Engineers calculate the flow of air before they build a car or a bridge. This is called <dfn>CFD</dfn>, computational fluid dynamics. Here is a small one that runs on your computer. Nobody drew these whirls. The program only knows how air moves from one cell of a grid to the next.</p>
+    <p>Pick a shape and drag it to turn it, or draw your own with the pointer. The arrows show how hard the wind pushes: <dfn>drag</dfn> along the wind, and <dfn>lift</dfn> across it.</p>
+    <div class="demo" data-demo="wind-tunnel"></div>
+    <h3>Things to try</h3>
+    <ul>
+      <li>Set the Reynolds number of the rod to 40, and then to 60. Between them, at about 47, the calm wake begins to swing.</li>
+      <li>Compare the drag of the plate and the drop. What counts is less the front than the wake behind.</li>
+      <li>Turn the wing slowly up to 25°. At first the lift grows with the angle. Then the air loses the upper side.</li>
+      <li>Let the speeds come from one cell only. The vortices get weaker, because this simple method blurs the air. Many old programs had this error.</li>
+      <li>Look at the pressure. High pressure in front pushes the shape, and low pressure behind pulls it.</li>
+    </ul>
+  </section>
+
+  <section id="steps" class="section graph-section">
+    <div class="section-title">Inside a step</div>
+    <h2><span class="badge">2</span> What the program does</h2>
+    <p>The same air on a much coarser grid. The program repeats these parts again and again, about 60 times until the wind has moved by the size of the shape.</p>
+    <div class="demo" data-demo="wind-tunnel-steps"></div>
+    <ol class="algorithm">
+      <li style="--in: 0"><code><b>for each</b> side of a cell</code><span></span></li>
+      <li style="--in: 1"><code>speed += Δt · (what comes in − what goes out)</code><span>air carries its speed along</span></li>
+      <li style="--in: 1"><code>speed += Δt · viscosity · (neighbors − own)</code><span>and shares it with its neighbors</span></li>
+      <li style="--in: 0"><code>speed in the shape = 0</code><span>what is taken away here is the force</span></li>
+      <li style="--in: 0"><code>error = air that leaves a cell − air that comes in</code><span></span></li>
+      <li style="--in: 0"><code>find the pressure p that removes all errors</code><span>one equation for each cell, all at once</span></li>
+      <li style="--in: 0"><code>speed −= Δt · (p on the right − p on the left)</code><span>air flows from high to low pressure</span></li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three laws and three numbers</h2>
+    <p>The laws have the names of Claude-Louis Navier and George Stokes. <var>u</var> is the velocity of the air, <var>p</var> its pressure, <var>ρ</var> its density, and <var>ν</var> its viscosity divided by the density.</p>
+    <div class="formulas explained">
+      <div class="formula">∂<var>u</var>/∂<var>t</var> = −(<var>u</var> · ∇)<var>u</var> + <var>ν</var> ∇²<var>u</var> − ∇<var>p</var>/<var>ρ</var></div><div>the speed at a place changes, because the air brings another speed along, because neighbors rub against each other, and because pressure pushes</div>
+      <div class="formula">∇ · <var>u</var> = 0</div><div>as much air leaves each cell as comes in. Air can be squeezed, but at less than a third of the speed of sound it hardly is</div>
+      <div class="formula">Re = <var>U d</var> / <var>ν</var></div><div>the <dfn>Reynolds number</dfn>, with the speed <var>U</var> of the wind and the size <var>d</var> of the shape: how much stronger the momentum of the air is than its friction. Honey around a spoon has 0.1, a wire in a breeze 100, and a car several millions</div>
+      <div class="formula"><var>C</var> = <var>F</var> / (½ <var>ρ U</var>² <var>d</var>)</div><div>the <dfn>coefficient</dfn> of drag or lift: the force <var>F</var> compared to the push of the wind on a wall of the same size. It depends on the shape and on Re, and not on the size</div>
+      <div class="formula">St = <var>f d</var> / <var>U</var></div><div>the <dfn>Strouhal number</dfn>: how often <var>f</var> a pair of vortices leaves, compared to the time in which the wind passes the shape. For round rods it stays close to 0.2, from thin wires up to chimneys</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Why it hums</h3>
+        <p>A vortex leaves above, then one below, and each one pulls the rod a bit to its side. A wire of 1 mm in a wind of 1.5 m/s swings 250 times in a second, and you hear a tone. The same rhythm can shake a chimney or a bridge, so tall chimneys wear a spiral that breaks up the vortices.</p>
+      </div>
+      <div>
+        <h3>What lifts a wing</h3>
+        <p>A wing turns the air a little down. To do that, it has to push the air, and the air pushes back. You can see it as low pressure on the upper side. If the wing is too steep, the air does not follow it any more, and the lift gets lost.</p>
+      </div>
+      <div>
+        <h3>All pressures at once</h3>
+        <p>The pressure of each cell depends on all others, so this part is the expensive one. We write the errors as a sum of waves from the floor to the ceiling. Then each wave can be solved alone, row by row. For 40,960 cells this is exact and takes less than a millisecond. The page about <a href="../multigrid/">multigrid</a> shows a way that also works for other rooms.</p>
+      </div>
+    </div>
+
+    <h3>One cell or four?</h3>
+    <p>The speeds are known at the sides of the cells, but the air needs the speed in between. The simple way takes it from the one cell where the air comes from. The error looks exactly like more viscosity: half a cell times the speed. For a rod of 16 cells at Re = 100, that is three times more than the air has, and the lift swings only half as far. A line through four cells makes a much smaller error, and costs just a bit more.</p>
+
+    <h3>Is the result right?</h3>
+    <p>We test a rod at Re = 100 on a coarse grid. Its Strouhal number has to be within 12 % of the one that C. H. K. Williamson measured in 1988, and the drag between 1.2 and 1.7. Others computed 1.3 to 1.4 without walls. Our numbers are a bit larger, because the walls of the tunnel are close, and the air has to squeeze through beside the shape. The drag also has to be equal to the momentum that the air has lost behind the shape, and no cell may lose air.</p>
+
+    <h3>What is left out</h3>
+    <p>The tunnel is flat, as if the shape were endlessly long. In real air above a Reynolds number of about 190, the vortices also bend along the rod, and above some thousands the flow is full of tiny whirls that no such grid can show. Real programs use millions of cells in space, finer ones near the walls, and a model for the tiny whirls. So take the numbers here as right for thin wires in a breeze, and as a picture for everything else.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::wind_tunnel</code> with <code>Tunnel</code> for the air and its parts <code>carry</code>, <code>stop</code> and <code>press</code>, <code>Smoke</code>, and <code>Beat</code> for the rhythm. The page about <a href="../stable-fluids/">stable fluids</a> has a faster but less exact way for games, <a href="../wind/">Wind</a> shows a flag and boxes with ready numbers for the drag, and <a href="../lubrication/">Lubrication</a> shows the opposite case, a liquid with almost no momentum.</p>
+    <ul class="sources">
+      <li>Chorin, <a href="https://doi.org/10.1090/S0025-5718-1968-0242392-2">Numerical solution of the Navier-Stokes equations</a>, 1968, for the parts of a step</li>
+      <li>Harlow, Welch, <a href="https://doi.org/10.1063/1.1761178">Numerical calculation of time-dependent viscous incompressible flow of fluid with free surface</a>, 1965, for speeds at the sides of the cells</li>
+      <li>Angot, Bruneau, Fabrie, <a href="https://doi.org/10.1007/s002110050401">A penalization method to take into account obstacles in incompressible viscous flows</a>, 1999, for shapes that do not follow the grid</li>
+      <li>Williamson, <a href="https://doi.org/10.1063/1.866978">Defining a universal and continuous Strouhal-Reynolds number relationship for the laminar vortex shedding of a circular cylinder</a>, 1988, for the measured line</li>
+      <li>Lee, <a href="https://doi.org/10.1109/TASSP.1984.1164443">A new algorithm to compute the discrete cosine transform</a>, 1984, for the waves of the pressure</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

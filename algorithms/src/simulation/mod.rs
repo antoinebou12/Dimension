@@ -34,3 +34,4 @@ pub mod trampoline;
 pub mod verlet;
 pub mod viscosity;
 pub mod wet_cloth;
+pub mod wind_tunnel;
