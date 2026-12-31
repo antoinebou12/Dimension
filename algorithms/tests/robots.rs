@@ -5,6 +5,7 @@ mod robots {
     mod planning;
     mod sim_to_real;
     mod simulator;
+    mod slam;
     mod urdf;
     mod xml;
 }

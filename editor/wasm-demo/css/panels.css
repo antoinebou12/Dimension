@@ -71,7 +71,7 @@
 /* What stands in the lower corners takes room from the hint, which then drops its last parts. */
 .view { --before: 0px; --after: 0px; }
 .view:has(> .physics:not([hidden])) { --before: 312px; }
-.view:has(> .camera-picture:not([hidden])) { --after: 256px; }
+.view:has(> :is(.camera-picture, .map-picture):not([hidden])) { --after: 256px; }
 .view:has(> .camera-picture.large:not([hidden])) { --after: 528px; }
 .hint { position: absolute; z-index: 2; left: calc(var(--before) + 8px); right: calc(var(--after) + 8px); bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 12px; width: fit-content; height: 28px; margin: 0 auto; overflow: hidden; padding: 0 12px; border-radius: 6px; background: color-mix(in srgb, var(--slab) 88%, transparent); color: var(--ink-2); font-size: var(--t2); white-space: nowrap; pointer-events: none; }
 @media (max-width: 1500px) {
@@ -116,7 +116,22 @@
 .camera-picture.large { width: min(520px, calc(100% - 16px)); }
 .view .camera-picture canvas { position: static; height: auto; aspect-ratio: 16 / 9; border-radius: 0; touch-action: auto; }
 .no-camera { display: grid; place-content: center; justify-items: center; gap: 8px; aspect-ratio: 16 / 9; color: var(--ink-2); }
-.camera-picture footer { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 4px 0 8px; color: var(--ink-2); font-size: var(--t2); }
+.camera-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The map stands above the camera picture. */
+.map-picture { position: absolute; z-index: 3; right: 8px; bottom: 8px; width: 248px; border: 1px solid var(--line); border-radius: var(--r); background: var(--slab); box-shadow: var(--shade); overflow: hidden; }
+.camera-picture:not([hidden]) ~ .map-picture { bottom: 190px; }
+.camera-picture.large:not([hidden]) ~ .map-picture { bottom: 344px; }
+.view .map-picture canvas { position: static; height: auto; aspect-ratio: 520 / 372; border-radius: 0; background: var(--well); touch-action: auto; }
+.map-picture > p { display: none; }
+.map-picture.waits canvas { display: none; }
+.map-picture.waits > p { display: grid; place-content: center; aspect-ratio: 520 / 372; padding: 0 24px; text-align: center; color: var(--ink-2); font-size: var(--t2); }
+.map-picture .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-number { display: flex; align-items: center; gap: 4px; margin-right: 6px; font-weight: 600; white-space: nowrap; }
+.map-number.guess { color: var(--rigid); }
+.map-number.wheels { color: var(--bad); }
+.map-number.loops { color: var(--warn); }
+.map-picture.waits .map-number { display: none; }
+:is(.camera-picture, .map-picture) footer { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 4px 0 8px; color: var(--ink-2); font-size: var(--t2); }
 
 /* Timeline */
 .time { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 64px; padding: 0 8px; }
@@ -184,6 +199,9 @@
   .physics { top: auto; left: 4px; right: 4px; bottom: 4px; width: auto; max-height: 58%; }
   .physics .scroll { gap: 8px; }
   .camera-picture, .camera-picture.large { width: 180px; bottom: 44px; }
+  .map-picture { width: 196px; bottom: 44px; }
+  .map-number.loops { display: none; }
+  .camera-picture:not([hidden]) ~ .map-picture.map-picture { bottom: 188px; }
   .view.view:has(> *) { --before: 0px; --after: 0px; }
   .time-numbers > div:first-child { min-width: 0; }
 }

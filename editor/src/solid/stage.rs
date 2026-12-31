@@ -6,7 +6,7 @@ use super::draw::{coil, paint, soft_surface};
 use super::land::{self, Cover};
 use super::shape::Key;
 use super::store::Store;
-use super::{Pose, Solid};
+use super::{Pose, Solid, vehicle};
 use crate::space::Image;
 use crate::viewport::math::{Quat, Vec3, X, about, add, mul, scale, turn, unit, up_to};
 use exchange::stage::{
@@ -79,6 +79,7 @@ impl Solid {
             world: PhysicsWorld::new(),
             cast: self.cast.clone(),
             wear: self.wear.clone(),
+            crew: self.crew.clone(),
             pulls: Vec::new(),
             held: None,
             key: RefCell::new(None),
@@ -175,19 +176,31 @@ impl Writer {
         if let Kind::Decal { .. } = node.kind {
             return look.decal_piece(store, node, place).into_iter().collect();
         }
+        if let Some((shape, place)) = look.sensor_case(node) {
+            let form = store.form(&shape).into_iter();
+            let case = form.map(|form| Found {
+                key: (form.key, 0),
+                place,
+                body: None,
+                form: Form::Still(plain(&store.look(&form, &node.uv).mesh)),
+            });
+            return case.collect();
+        }
         let Some(actor) = look.cast.actor(node.id) else {
             return Vec::new();
         };
         let mut out = Vec::new();
         for (number, part) in actor.parts.iter().enumerate() {
             let body = &look.world.state.rigid_bodies[part.body];
+            // A vehicle has many bits at one body.
+            let first = actor.parts.iter().position(|p| p.body == part.body) == Some(number);
             let mut key = Key::new();
             key.add(part.form.key);
             part.size.iter().for_each(|v| key.number(*v));
             out.push(Found {
                 key: (key.done(), number),
-                place: part.place(body),
-                body: Some(rigid(node, body)),
+                place: look.part_place(node, number, part),
+                body: first.then(|| rigid(node, body)),
                 form: Form::Still(part_mesh(store, node, part)),
             });
         }
@@ -249,8 +262,16 @@ impl Writer {
                 mesh.normals.iter_mut().for_each(|n| *n = turn(back.q, *n));
             }
             self.stage.meshes.push(mesh);
-            let same = self.things[thing].pieces.first().map(|p| p.material);
-            let material = same.unwrap_or_else(|| self.material(&node));
+            // The wheels of a vehicle look different from its body.
+            let look = vehicle::dress(&node, found.key.1);
+            let mut pieces = self.things[thing].pieces.iter();
+            let same = pieces.find(|p| vehicle::dress(&node, p.key.1) == look);
+            let same = same.map(|p| p.material);
+            let material = same.unwrap_or_else(|| {
+                let mut dressed = (*node).clone();
+                dressed.material = look.unwrap_or(dressed.material);
+                self.material(&dressed)
+            });
             let pieces = &mut self.things[thing].pieces;
             pieces.push(Piece {
                 key: found.key,
