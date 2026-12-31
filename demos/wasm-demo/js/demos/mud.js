@@ -34,6 +34,8 @@ const [LOAD, EMPTY] = [5, 0.4];
 /** Newtons that the hand adds each second. */
 const PULL = 45;
 const G = 9.81;
+/** Seconds in one step, and the most that pass in a frame: a slow computer shows the same, only later. */
+const [STEP, MOST] = [1 / 240, 0.05];
 /** Where somebody walks through the box at the start: x, z and heading. */
 const WALK = [[0.1, 0.25, 0.1], [0.23, 0.13, -0.05], [0.37, 0.235, 0.12]];
 
@@ -61,6 +63,7 @@ export function mount(root, { MudLab, mudOfWater, soleWidth }) {
   const walls = tray(WIDTH, LENGTH, RIM);
   const [tip, handle] = [rodShape(0.02, 0.0045), rodShape(0.05, 0.004)];
   let lab, heights, turn, hold, step, walk, clock, mud, peak, note;
+  let [spare, flowing] = [0, 0];
 
   function start() {
     lab?.free();
@@ -275,18 +278,21 @@ export function mount(root, { MudLab, mudOfWater, soleWidth }) {
     else say(HINTS[tool.value]);
   }
 
+  function move(dt) {
+    clock += dt;
+    if (hold && tool.value === "pour") lab.pour(...hold.at, 0.014, 8e-5 * dt);
+    flowing = tool.value === "boot" ? tread(dt) : lab.advance(dt, ...goal());
+    if (tool.value !== "ball") return;
+    const spin = [...lab.roller().subarray(6, 9)];
+    if (length(spin) > 1e-6) turn = multiply(axisAngle(normalize(spin), length(spin) * dt), turn);
+  }
+
   start();
   return {
     redraw: draw,
     frame(dt) {
-      clock += dt;
-      if (hold && tool.value === "pour") lab.pour(...hold.at, 0.014, 8e-5 * dt);
-      const flowing = tool.value === "boot" ? tread(dt) : lab.advance(dt, ...goal());
-      const now = lab.roller();
-      if (now.length && tool.value === "ball") {
-        const spin = [...now.subarray(6, 9)];
-        if (length(spin) > 1e-6) turn = multiply(axisAngle(normalize(spin), length(spin) * dt), turn);
-      }
+      spare = Math.min(spare + dt, MOST);
+      for (; spare >= STEP; spare -= STEP) move(STEP);
       heights = lab.heights();
       draw();
       report(flowing);
