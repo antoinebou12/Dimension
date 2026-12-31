@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Events and sensors</title>
+  <meta name="description" content="Physics events: contacts, hits, sensors, sleep and movement, and how a game turns them into sounds, goals and doors.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Events and sensors</h1>
+  <p class="subtitle">How does a game know that the ball is in the goal? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Ears for the world</div>
+    <h2><span class="badge">1</span> The simulation keeps a diary</h2>
+    <p>A simulation moves bodies, but a game wants to know what happened. A sound when something hits. A point when the ball is in. A door that opens. Looking at all pairs of bodies in every picture would be slow, and it would miss short hits. So the simulation writes down what changes. Each dot in the strip is one entry. Turn on the sound to hear the hits.</p>
+    <div class="demo" data-demo="events"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Compare with the step before</h2>
+    <p>After each step, the program has a sorted list of all pairs that touch. It walks through the old and the new list together. A pair that is only in the new list has just touched. A pair that is only in the old one has parted. This costs about as much as reading both lists once.</p>
+    <div class="formulas explained">
+      <div class="formula">Touch, part</div><div>A pair is new, or it is gone.</div>
+      <div class="formula">Hit</div><div>A new touch that was faster than 1 meter per second, with its place and its strength.</div>
+      <div class="formula">Enter, leave</div><div>The same for a <dfn>sensor</dfn>: a shape that notices everything and stops nothing.</div>
+      <div class="formula">Sleep, wake</div><div>A pile came to rest, or something woke it.</div>
+      <div class="formula">Moved</div><div>All bodies whose picture has to be drawn at a new place.</div>
+    </div>
+    <p>The speed of a hit is taken before the solver runs, because after it nothing moves toward each other anymore. A slow touch is not a hit. If it were, a box that rests would rattle all the time.</p>
+
+    <h3>When you need it</h3>
+    <p>Read the lists once after each step, and not inside of it. Then nobody deletes a body while the solver still needs it, and the order is the same on every computer. Watch the counter “Moved in this step”: when all is calm, there is nothing to draw and nothing to send over a network.</p>
+
+    <h3>What is left out</h3>
+    <p>A body that is very fast could jump over a thin sensor in one step. Bullets should ask with a <a href="../sweeps/">sweep</a> instead. Why whole piles may sleep is on the page about <a href="../islands/">islands</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Events</code> in <code>PhysicsWorld::events</code> with <code>touched</code>, <code>parted</code>, <code>hits</code>, <code>entered</code>, <code>left</code>, <code>slept</code>, <code>woke</code> and <code>moved</code></p>
+    <ul class="sources">
+      <li><a href="https://box2d.org/documentation/md_simulation.html">Box2D</a>, about events after the step instead of calls during it</li>
+      <li><a href="https://rapier.rs/docs/user_guides/rust/advanced_collision_detection/">Rapier</a>, about contact events and sensors</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

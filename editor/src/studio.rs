@@ -448,6 +448,21 @@ impl Studio {
         on!(self, desk => desk.space.uv_lines(id))
     }
 
+    /// Marks a triangle in the viewport: the one at a point of the texture map, or else the one at a
+    /// point of the viewport. Returns its number, how many share its place, and its corners in the map.
+    pub fn mark_face(
+        &mut self,
+        id: u32,
+        at: [f32; 2],
+        on_map: bool,
+    ) -> Option<(u32, usize, [[f32; 2]; 3])> {
+        on!(self, mut desk => desk.mark_face(id, at, on_map))
+    }
+
+    pub fn forget_face(&mut self) {
+        on!(self, mut desk => desk.forget_face());
+    }
+
     // ---- The path tracer
 
     /// What the path tracer needs of the present state, for [`Studio::offline_start`].

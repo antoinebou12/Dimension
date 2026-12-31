@@ -346,3 +346,37 @@ fn a_tight_chain_gains_no_energy() {
         );
     }
 }
+
+#[test]
+fn a_body_without_collision_keeps_its_weight_and_its_joint() {
+    let mut world = world();
+    floor(&mut world);
+    let ghost = |x: f32, y: f32| BodyDef {
+        collides: false,
+        ..free(square(0.5), vec2(x, y))
+    };
+    let falls = world.add(ghost(0.0, 1.0)).unwrap();
+    let rests = world.add(free(square(0.5), vec2(0.2, 1.5))).unwrap();
+    let hangs = world.add(ghost(4.0, 0.0)).unwrap();
+    let hinge = Link::Hinge {
+        at: vec2(4.0, 2.0),
+        limits: None,
+        motor: None,
+        spring: None,
+    };
+    world.join(JointDef::new(None, hangs, hinge)).unwrap();
+    let pool = Bounds {
+        min: vec2(9.0, 0.0),
+        max: vec2(11.0, 0.5),
+    };
+    world.pour(pool, Vec2::ZERO);
+    let dives = world.add(ghost(10.0, 1.0)).unwrap();
+    run(&mut world, 1.0);
+    let at = |body: usize| world.bodies[body].position;
+    let fall = 0.5 * 9.81;
+    for body in [falls, dives] {
+        assert!((at(body).y - (1.0 - fall)).abs() < 0.1, "{:?}", at(body));
+    }
+    assert!((at(rests).y - 0.5).abs() < 0.02, "{:?}", at(rests));
+    assert!((at(hangs) - vec2(4.0, 0.0)).length() < 0.02);
+}

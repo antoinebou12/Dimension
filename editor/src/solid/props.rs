@@ -1430,7 +1430,7 @@ pub const LAYERS: &[Prop] = &[
         "physics.collides",
         "Collides with",
         "contact",
-        "",
+        "With nothing, it passes through everything and falls through the floor. Joints and gravity stay",
         Control::Choice(COLLIDES),
     ),
 ];
@@ -1523,6 +1523,13 @@ pub const SOFT: &[Prop] = &[
         "damping",
         "",
         Slider(0.0, 20.0, 0.01, "1/s"),
+    ),
+    prop(
+        "soft.drag",
+        "Air drag",
+        "damping",
+        "The air slows down what moves across its surface. A flat sheet glides, one on its edge does not",
+        Slider(0.0, 5.0, 0.01, "1/s"),
     ),
     prop(
         "soft.self_collision",

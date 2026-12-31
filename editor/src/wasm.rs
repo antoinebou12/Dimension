@@ -234,6 +234,24 @@ impl Studio {
         self.inner.borrow().uv_lines(id)
     }
 
+    /// The number of the triangle, then its three corners in the map. Empty if there is none.
+    #[wasm_bindgen(js_name = markFace)]
+    pub fn mark_face(&self, id: u32, x: f32, y: f32, on_map: bool) -> Vec<f32> {
+        let face = self.inner.borrow_mut().mark_face(id, [x, y], on_map);
+        face.map_or(Vec::new(), |(number, count, map)| {
+            let corners = map.iter().flatten().copied();
+            [number as f32, count as f32]
+                .into_iter()
+                .chain(corners)
+                .collect()
+        })
+    }
+
+    #[wasm_bindgen(js_name = forgetFace)]
+    pub fn forget_face(&self) {
+        self.inner.borrow_mut().forget_face();
+    }
+
     #[wasm_bindgen(js_name = offlineScene)]
     pub fn offline_scene(&self) -> Result<Vec<u8>, JsError> {
         self.inner.borrow_mut().offline_scene().map_err(error)

@@ -80,6 +80,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Modeling with distances: a tree of shapes, and its shader | [`field_modeling`](src/shapes/field_modeling.rs) | [sdf-modeling](https://antoinebou12.github.io/Dimension/demos/sdf-modeling/) |
+| Elastic sculpting | [`kelvinlets`](src/shapes/kelvinlets.rs) | [kelvinlets](https://antoinebou12.github.io/Dimension/demos/kelvinlets/) |
 | B-spline curves and surfaces with weights (Bézier, NURBS) | [`b_spline`](src/shapes/b_spline.rs) | [b-spline](https://antoinebou12.github.io/Dimension/demos/b-spline/) |
 | Subdivision surfaces of Catmull and Clark, with sharp edges | [`subdivision`](src/shapes/subdivision.rs) | [subdivision](https://antoinebou12.github.io/Dimension/demos/subdivision/) |
 | Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs), points to try in [`scatter`](src/shapes/scatter.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
@@ -106,6 +107,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Which time steps are stable | [`stability`](src/mechanics/stability.rs) | [stability](https://antoinebou12.github.io/Dimension/demos/stability/) |
 | Adhesion: tape that peels, a soft block, glue that slides | [`adhesion`](src/mechanics/adhesion.rs), [`sticky_block`](src/mechanics/sticky_block.rs) | [adhesion](https://antoinebou12.github.io/Dimension/demos/adhesion/) |
 | Wear of two bodies, and material that sticks | [`wear`](src/mechanics/wear.rs) | [wear](https://antoinebou12.github.io/Dimension/demos/wear/) |
+| Pairs that may touch, by sorting (sweep and prune) | [`sweep_prune`](src/mechanics/sweep_prune.rs) | [sweep-prune](https://antoinebou12.github.io/Dimension/demos/sweep-prune/) |
 | Collisions between two steps of time (CCD) | [`ccd`](src/mechanics/ccd.rs) | [ccd](https://antoinebou12.github.io/Dimension/demos/ccd/) |
 | Rolling, slipping and rolling friction | [`rolling`](src/mechanics/rolling.rs) | [rolling](https://antoinebou12.github.io/Dimension/demos/rolling/) |
 | Wear at the peaks that really touch, and paint on them | [`micro_wear`](src/mechanics/micro_wear.rs) | [decal-wear](https://antoinebou12.github.io/Dimension/demos/decal-wear/) |
@@ -135,6 +137,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Damping that stops a wobble but not the flight: drag, between neighbors (Laplacian), along springs | [`damping`](src/simulation/damping.rs) | [damping](https://antoinebou12.github.io/Dimension/demos/damping/) |
 | Cloth with self-collision, and Verlet cloth | [`cloth`](src/simulation/cloth.rs), [`hash_grid`](src/simulation/hash_grid.rs), [`verlet`](src/simulation/verlet.rs) | [cloth](https://antoinebou12.github.io/Dimension/demos/cloth/) |
 | A heavy ball on cloth that pushes back (two-way coupling) | [`trampoline`](src/simulation/trampoline.rs) | [trampoline](https://antoinebou12.github.io/Dimension/demos/trampoline/) |
+| Balloons: gas in a skin of rubber (neo-Hookean) | [`balloon`](src/simulation/balloon.rs) | [balloon](https://antoinebou12.github.io/Dimension/demos/balloon/) |
 | Tearing and plastic threads | [`tearing`](src/simulation/tearing.rs) | [tearing](https://antoinebou12.github.io/Dimension/demos/tearing/) |
 | Water that soaks into cloth | [`wet_cloth`](src/simulation/wet_cloth.rs) | [wet-cloth](https://antoinebou12.github.io/Dimension/demos/wet-cloth/) |
 | Joints: ten kinds, gears, a machine and a puppet | [`joints`](src/simulation/joints.rs), [`gears`](src/simulation/joints/gears.rs), [`collision`](src/simulation/joints/collision.rs) | [joints](https://antoinebou12.github.io/Dimension/demos/joints/) |
@@ -156,8 +159,13 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Mud from dry sand to slurry: yield stress, viscosity, slopes, wheels and boots | [`mud`](src/simulation/mud.rs), [`mud_map`](src/simulation/mud_map.rs) | [mud](https://antoinebou12.github.io/Dimension/demos/mud/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/demos/height-field/) |
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
+| Burning wood | [`burning`](src/simulation/burning.rs) | [burning-wood](https://antoinebou12.github.io/Dimension/demos/burning-wood/) |
+| Wildfire | [`wildfire`](src/simulation/wildfire.rs) | [wildfire](https://antoinebou12.github.io/Dimension/demos/wildfire/) |
+| Clouds and rain | [`weather`](src/simulation/weather.rs) | [weather](https://antoinebou12.github.io/Dimension/demos/weather/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |
+| Covector fluids | [`stable_fluids`](src/simulation/stable_fluids.rs) | [covector-fluids](https://antoinebou12.github.io/Dimension/demos/covector-fluids/) |
 | Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/demos/kernels/) |
+| Water that is not squeezed: plain SPH, and the pressure solvers IISPH and DFSPH | [`sph`](src/simulation/sph.rs), [`iisph`](src/simulation/iisph.rs), [`dfsph`](src/simulation/dfsph.rs) | [firm-water](https://antoinebou12.github.io/Dimension/demos/firm-water/) |
 | FLIP: water from particles and a grid | [`flip`](src/simulation/flip.rs) | [flip](https://antoinebou12.github.io/Dimension/demos/flip/) |
 | Jelly, snow, sand, paste and water with the material point method (MPM) | [`mpm`](src/simulation/mpm.rs) | [mpm](https://antoinebou12.github.io/Dimension/demos/mpm/) |
 | The same in 3D, with hard balls that sink, float or bounce | [`mpm3`](src/simulation/mpm3.rs) | [mpm](https://antoinebou12.github.io/Dimension/demos/mpm/) |
@@ -170,6 +178,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
+| Lightning | [`lightning`](src/fields/lightning.rs) | [lightning](https://antoinebou12.github.io/Dimension/demos/lightning/) |
 | Electric field of point charges | [`electric`](src/fields/electric.rs), [`lines`](src/fields/lines.rs) | [electric-field](https://antoinebou12.github.io/Dimension/demos/electric-field/) |
 | Magnetic field of wires, and a charge in it (Boris) | [`magnetic`](src/fields/magnetic.rs), [`boris`](src/fields/boris.rs) | [magnetic-field](https://antoinebou12.github.io/Dimension/demos/magnetic-field/) |
 | Magnets that pull and turn each other | [`magnets`](src/fields/magnets.rs) | [magnets](https://antoinebou12.github.io/Dimension/demos/magnets/) |

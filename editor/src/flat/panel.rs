@@ -402,14 +402,13 @@ fn physics(space: &Flat, node: &Node, reader: &Reader) -> Vec<Section> {
         let paths: &[&str] = if soft {
             &["physics.velocity"]
         } else if chain {
-            &["physics.damping", "physics.spin_damping", "physics.layer"]
+            &["physics.damping", "physics.spin_damping"]
         } else {
             &[
                 "physics.velocity",
                 "physics.spin",
                 "physics.damping",
                 "physics.spin_damping",
-                "physics.layer",
             ]
         };
         sections.push(section(
@@ -417,6 +416,14 @@ fn physics(space: &Flat, node: &Node, reader: &Reader) -> Vec<Section> {
             "Speed and air",
             "velocity",
             reader.pick(f::DRAG, paths),
+        ));
+    }
+    if !soft {
+        sections.push(section(
+            "layers",
+            "Layers",
+            "layers",
+            reader.fields(f::LAYERS),
         ));
     }
     if let Some(Part::Body { body, .. }) = space.sim().item(node.id).map(|i| &i.part) {

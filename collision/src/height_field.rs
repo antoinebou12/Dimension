@@ -7,8 +7,11 @@
 //! It cannot catch on the edges between triangles of the same slope, which happens when each triangle
 //! is a solid of its own.
 
+use crate::patch::Patch;
+use crate::triangle_mesh::{sweep_all, touch_all, turned_box, Triangle, FLAT};
 use crate::vec3::{add, closest_on_segment, cross, dot, len, mul_add, neg, normalize_or, sub, V3};
-use crate::{Aabb, Capsule, Manifold, PlacedPolyhedron, Sphere, MAX_MANIFOLD_POINTS};
+use crate::MAX_MANIFOLD_POINTS;
+use crate::{Aabb, Capsule, CastHit, Manifold, Motion, PlacedPolyhedron, Sphere, Support};
 use std::sync::Arc;
 
 const UP: V3 = [0.0, 1.0, 0.0];
@@ -156,6 +159,28 @@ impl HeightField {
             corners: [a, b, c],
             normal: normalize_or(cross(sub(b, a), sub(c, a)), UP),
         }
+    }
+
+    /// The edges of a triangle that stick out or end, one bit for each.
+    fn open_edges(&self, [i, j]: [usize; 2], upper: bool) -> u8 {
+        let side = self.side([i, j], upper);
+        let across = if upper {
+            [Some([i, j]), Some([i, j + 1]), Some([i + 1, j])]
+        } else {
+            let left = i.checked_sub(1).map(|i| [i, j]);
+            [left, Some([i, j]), j.checked_sub(1).map(|j| [i, j])]
+        };
+        let sticks_out = |cell: Option<[usize; 2]>| {
+            let inside = |c: &[usize; 2]| c[0] + 1 < self.count[0] && c[1] + 1 < self.count[1];
+            let Some(cell) = cell.filter(inside) else {
+                return true;
+            };
+            let other = self.side(cell, !upper);
+            let middle = other.corners.into_iter().fold([0.0; 3], add);
+            let behind = dot(side.normal, mul_add(middle, side.corners[0], -3.0)) < 0.0;
+            behind && dot(side.normal, other.normal) < FLAT
+        };
+        (0..3).map(|k| u8::from(sticks_out(across[k])) << k).sum()
     }
 
     /// The triangle above or below a point. Outside of the terrain, it is the nearest one.
@@ -544,6 +569,44 @@ impl PlacedHeightField {
         };
         self.field
             .touch_polyhedron(&solid, margin, &mut |m| found(&self.to_world(m)));
+    }
+
+    /// Calls `visit` with the triangles above and below a box, without those that are lower.
+    fn visit(&self, bounds: &Aabb, visit: &mut dyn FnMut(Triangle)) {
+        let bounds = turned_box(bounds, |p| self.local(p));
+        for cell in self.field.cells(&bounds) {
+            for upper in [false, true] {
+                let side = self.field.side(cell, upper);
+                if side.corners.iter().all(|c| c[1] < bounds.min[1]) {
+                    continue;
+                }
+                visit(Triangle {
+                    corners: side.corners.map(|c| add(self.center, self.turned(c, true))),
+                    normal: self.turned(side.normal, true),
+                    active: self.field.open_edges(cell, upper),
+                });
+            }
+        }
+    }
+
+    /// Calls `found` with each contact of a cylinder or another solid with round sides. `bounds`
+    /// must contain it, and its middle must be above the ground. The normals point into the terrain.
+    pub fn touch_round(
+        &self,
+        solid: &impl Patch,
+        bounds: &Aabb,
+        margin: f32,
+        found: &mut dyn FnMut(&Manifold),
+    ) {
+        touch_all(solid, bounds, margin, found, |b, visit| {
+            self.visit(b, visit)
+        });
+    }
+
+    /// Moves a solid inside of `bounds` by `motion` and returns where it first touches the ground.
+    #[must_use]
+    pub fn sweep(&self, solid: &impl Support, bounds: &Aabb, motion: &Motion) -> Option<CastHit> {
+        sweep_all(solid, bounds, motion, |b, visit| self.visit(b, visit))
     }
 }
 

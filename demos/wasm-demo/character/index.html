@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rigid bodies: Characters</title>
+  <meta name="description" content="A character controller: how a capsule walks up stairs, slides along walls, and stays on slopes that are not too steep.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rigid bodies: Characters</h1>
+  <p class="subtitle">Why does the hero of a game never fall over? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Take a walk</div>
+    <h2><span class="badge">1</span> A capsule that wants something</h2>
+    <p>A real person balances with every step. In a game, that would only annoy you. So the hero is a capsule that always stands upright. It walks alone until you take over with the arrow keys, or with W, A, S and D. The space bar jumps. The green arrows show what is in its way.</p>
+    <div class="demo" data-demo="character"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">One step from above</div>
+    <h2><span class="badge">2</span> Slide along what is in the way</h2>
+    <p>You walk into a wall at an angle. A ball would stop or bounce. A hero should slide along the wall. This picture shows one long step, one part after the other. Drag the gray dot.</p>
+    <div class="demo" data-demo="character-slide"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Look, go, drop, repeat</h2>
+    <ol class="algorithm">
+      <li><a href="../sweeps/">Sweep</a> the capsule along the wanted way, and go to the first touch.</li>
+      <li>Take the rest of the way, and drop the part that leads into the wall. Go on with what is left, at most a few times.</li>
+      <li>If a wall was low, try again from a place that is one step higher, and then come down.</li>
+      <li>Look a short way down. If the ground is near, stay on it. So the character does not fly off when it walks downhill.</li>
+    </ol>
+    <div class="formulas">
+      <div class="formula"><var>w</var>′ = <var>w</var> − min(0, <var>w</var> · <var>n</var>) <var>n</var></div>
+    </div>
+    <p>Here <var>w</var> is the rest of the way, and <var>n</var> is the normal of the wall. In a narrow corner, this alone would send the character back and forth between both walls. Then only the way along the edge where they meet is allowed. The ground is walkable if its normal is close enough to straight up.</p>
+    <div class="columns">
+      <div>
+        <h3>Looks ahead</h3>
+        <p>The character is not in the simulation at all. You decide when it moves, and the answer is exact and the same each time. But it has to push boxes by hand, and a box cannot push it.</p>
+      </div>
+      <div>
+        <h3>Is a body</h3>
+        <p>A capsule that may not tip over, with a motor for its speed. It gets pushed and pushes back, for free. But stairs are walls for it, and it slides a bit like soap.</p>
+      </div>
+    </div>
+
+    <h3>When you need it</h3>
+    <p>Whenever a person plays someone who walks. For a crowd that nobody controls, bodies are cheaper. When the hero gets hit and falls, games change to a <a href="../ragdoll/">ragdoll</a>.</p>
+
+    <h3>What is left out</h3>
+    <p>Swimming, climbing, ducking and ladders are extra rules on top. Nothing moves the legs here either.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Character</code> looks ahead, and <code>physics::BodyCharacter</code> is a body</p>
+    <ul class="sources">
+      <li>K. Fauerby, <a href="https://www.peroxide.dk/papers/collision/collision.pdf">Improved Collision detection and Response</a>, 2003, about sliding along walls</li>
+      <li><a href="https://jrouwe.github.io/JoltPhysics/#character-controllers">Jolt Physics</a>, which has both kinds of characters</li>
+      <li><a href="https://rapier.rs/docs/user_guides/rust/character_controller/">Rapier</a>, about its character controller</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

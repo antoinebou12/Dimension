@@ -6,9 +6,10 @@
 use crate::math_util::{
     V3, add, cross, len, mat_vec, mul_add, rotate, rotate_inv, rotate_tensor, scale, sub, turn,
 };
+use crate::shapes::{Group, upright_capsule, upright_cylinder};
 use collision::{
-    Aabb, Capsule, HalfSpace, HeightField, MassProperties, Obb, PlacedHeightField,
-    PlacedPolyhedron, Polyhedron, Sdf, Sphere,
+    Aabb, Capsule, Cylinder, HalfSpace, HeightField, MassProperties, Obb, PlacedHeightField,
+    PlacedMesh, PlacedPolyhedron, Polyhedron, Sdf, Sphere, TaperedCapsule, TriangleMesh,
 };
 use mathlib::math3d::{QUAT_IDENTITY, quat_normalize};
 use std::sync::Arc;
@@ -30,12 +31,32 @@ pub enum CollisionShape {
     Box { half_extents: [f32; 3] },
     /// Capsule along the Y axis (radius + half-height).
     Capsule { radius: f32, half_height: f32 },
+    /// Cylinder along the Y axis. With two different radii it is a cut cone.
+    ///
+    /// The origin is the center of mass, which is closer to the wider end.
+    Cylinder {
+        half_height: f32,
+        bottom: f32,
+        top: f32,
+    },
+    /// Hull of two balls along the Y axis, whose centers are `2 · half_height` apart.
+    ///
+    /// The origin is the center of mass, which is closer to the larger ball.
+    TaperedCapsule {
+        half_height: f32,
+        bottom: f32,
+        top: f32,
+    },
     /// Convex solid with flat faces. Copies of the body share it.
     ///
     /// Its origin must be the center of mass. [`RigidBody::from_mesh`] takes care of that.
     Polyhedron(Arc<Polyhedron>),
     /// Several convex solids that move as one, for shapes with dents, holes and slits.
     Compound(Arc<Compound>),
+    /// Shapes of any kind that move as one. [`RigidBody::from_parts`] places them.
+    Group(Arc<Group>),
+    /// Triangles with an outside, for ground and buildings. Meant for fixed bodies.
+    Mesh(Arc<TriangleMesh>),
     /// Everything below the body's local XZ plane: an infinite floor. Meant for fixed bodies.
     HalfSpace,
     /// A terrain with everything below it. Meant for fixed bodies.
@@ -99,8 +120,26 @@ impl CollisionShape {
                 radius,
                 half_height,
             } => radius + half_height,
+            Self::Cylinder {
+                half_height,
+                bottom,
+                top,
+            } => {
+                let c = upright_cylinder(*half_height, *bottom, *top).0;
+                c.a[1].hypot(*bottom).max(c.b[1].hypot(*top))
+            }
+            Self::TaperedCapsule {
+                half_height,
+                bottom,
+                top,
+            } => {
+                let c = upright_capsule(*half_height, *bottom, *top).0;
+                (c.a[1].abs() + c.radius_a).max(c.b[1].abs() + c.radius_b)
+            }
             Self::Polyhedron(solid) => solid.radius(),
             Self::Compound(all) => all.radius,
+            Self::Group(all) => all.radius,
+            Self::Mesh(mesh) => mesh.radius(),
             Self::HalfSpace => f32::INFINITY,
             Self::HeightField(field) => field.radius(),
         }
@@ -117,6 +156,18 @@ impl CollisionShape {
                 radius: r,
                 half_height,
             } => PI * r * r * (2.0 * half_height + 4.0 / 3.0 * r),
+            Self::Cylinder {
+                half_height,
+                bottom,
+                top,
+            } => upright_cylinder(*half_height, *bottom, *top).1.volume,
+            Self::TaperedCapsule {
+                half_height,
+                bottom,
+                top,
+            } => upright_capsule(*half_height, *bottom, *top).1.volume,
+            Self::Group(all) => all.parts.iter().map(|p| p.shape.volume()).sum(),
+            Self::Mesh(mesh) => mesh_mass(mesh).volume.max(0.0),
             Self::Polyhedron(solid) => solid.mass_properties().volume,
             Self::Compound(all) => {
                 let parts = all.parts.iter();
@@ -140,6 +191,14 @@ pub enum WorldShape {
     Polyhedron(PlacedPolyhedron),
     /// World-space convex solids of one body.
     Compound(Vec<PlacedPolyhedron>),
+    /// World-space cylinder.
+    Cylinder(Cylinder),
+    /// World-space tapered capsule.
+    TaperedCapsule(TaperedCapsule),
+    /// World-space shapes of one body.
+    Group(Vec<WorldShape>),
+    /// World-space triangles.
+    Mesh(PlacedMesh),
     /// World-space half-space.
     HalfSpace(HalfSpace),
     /// World-space terrain.
@@ -170,6 +229,26 @@ impl WorldShape {
                 let half = rotate(q, [0.0, half_height, 0.0]);
                 Self::Capsule(Capsule::new(sub(x, half), add(x, half), radius))
             }
+            CollisionShape::Cylinder {
+                half_height,
+                bottom,
+                top,
+            } => {
+                let mut c = upright_cylinder(half_height, bottom, top).0;
+                [c.a, c.b] = [c.a, c.b].map(|p| add(x, rotate(q, p)));
+                Self::Cylinder(c)
+            }
+            CollisionShape::TaperedCapsule {
+                half_height,
+                bottom,
+                top,
+            } => {
+                let mut c = upright_capsule(half_height, bottom, top).0;
+                [c.a, c.b] = [c.a, c.b].map(|p| add(x, rotate(q, p)));
+                Self::TaperedCapsule(c)
+            }
+            CollisionShape::Group(ref all) => Self::Group(all.place(x, q)),
+            CollisionShape::Mesh(ref mesh) => Self::Mesh(PlacedMesh::new(mesh.clone(), x, *q)),
             CollisionShape::HalfSpace => {
                 let normal = rotate(q, [0.0, 1.0, 0.0]);
                 Self::HalfSpace(HalfSpace::new(normal, collision::vec3::dot(normal, x)))
@@ -190,15 +269,11 @@ impl WorldShape {
             Self::Box(b) => Some(b.aabb()),
             Self::Capsule(c) => Some(c.aabb()),
             Self::Polyhedron(p) => Some(p.aabb()),
-            Self::Compound(parts) => {
-                let boxes = parts.iter().map(PlacedPolyhedron::aabb);
-                boxes.reduce(|a, b| {
-                    Aabb::new(
-                        [0, 1, 2].map(|k| a.min[k].min(b.min[k])),
-                        [0, 1, 2].map(|k| a.max[k].max(b.max[k])),
-                    )
-                })
-            }
+            Self::Compound(parts) => parts.iter().map(PlacedPolyhedron::aabb).reduce(around_both),
+            Self::Cylinder(c) => Some(c.aabb()),
+            Self::TaperedCapsule(c) => Some(c.aabb()),
+            Self::Group(parts) => parts.iter().filter_map(Self::aabb).reduce(around_both),
+            Self::Mesh(mesh) => Some(mesh.aabb()),
             Self::HalfSpace(_) => None,
             Self::HeightField(field) => Some(field.aabb()),
         }
@@ -217,6 +292,14 @@ impl WorldShape {
                 .map(|part| part.closest(p))
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .unwrap_or((f32::INFINITY, [0.0, 1.0, 0.0])),
+            Self::Group(parts) => parts
+                .iter()
+                .map(|part| part.closest(p))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap_or((f32::INFINITY, [0.0, 1.0, 0.0])),
+            Self::Cylinder(c) => c.closest(p),
+            Self::TaperedCapsule(c) => c.closest(p),
+            Self::Mesh(mesh) => mesh.closest(p),
             Self::HalfSpace(h) => (h.distance(p), h.normal),
             Self::HeightField(field) => field.closest(p),
         }
@@ -234,6 +317,13 @@ impl WorldShape {
                 .iter()
                 .filter_map(|p| p.ray_intersect(&origin, &dir))
                 .min_by(f32::total_cmp),
+            Self::Group(parts) => parts
+                .iter()
+                .filter_map(|p| p.ray_intersect(origin, dir))
+                .min_by(f32::total_cmp),
+            Self::Cylinder(c) => c.ray_intersect(&origin, &dir),
+            Self::TaperedCapsule(c) => c.ray_intersect(&origin, &dir),
+            Self::Mesh(mesh) => mesh.ray_intersect(&origin, &dir).map(|hit| hit.0),
             Self::HeightField(field) => field.ray_intersect(&origin, &dir),
             Self::HalfSpace(h) => {
                 let gap = h.signed_distance(origin);
@@ -246,6 +336,18 @@ impl WorldShape {
             }
         }
     }
+}
+
+fn around_both(a: Aabb, b: Aabb) -> Aabb {
+    Aabb::new(
+        [0, 1, 2].map(|k| a.min[k].min(b.min[k])),
+        [0, 1, 2].map(|k| a.max[k].max(b.max[k])),
+    )
+}
+
+fn mesh_mass(mesh: &TriangleMesh) -> MassProperties {
+    let corner = |v: u32| mesh.positions()[v as usize];
+    MassProperties::of_triangles(mesh.triangles().iter().map(|t| t.map(corner)))
 }
 
 /// Rigid body with position, orientation, velocity, and inertia.
@@ -304,6 +406,17 @@ pub struct RigidBody {
     /// group that the other one collides with.
     #[cfg_attr(feature = "serde", serde(default = "every_group"))]
     pub collides_with: u32,
+    /// A sensor notices what is inside it and lets everything through. See
+    /// [`Events`](crate::Events).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub sensor: bool,
+
+    /// Force on the center of mass during the next step (N). The step clears it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub force: [f32; 3],
+    /// Torque during the next step (N·m). The step clears it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub torque: [f32; 3],
 
     // ── Metadata ────────────────────────────────────────────────
     /// Phase for collision grouping.
@@ -356,6 +469,9 @@ impl RigidBody {
             damping: [0.0; 2],
             groups: u32::MAX,
             collides_with: u32::MAX,
+            sensor: false,
+            force: [0.0; 3],
+            torque: [0.0; 3],
             phase: 0,
             sleeping: false,
             rest_time: 0.0,
@@ -483,6 +599,13 @@ impl RigidBody {
         self
     }
 
+    /// Turns the body into a sensor: it notices others and lets them through.
+    #[must_use]
+    pub fn as_sensor(mut self) -> Self {
+        self.sensor = true;
+        self
+    }
+
     /// Sets the friction multiplier and the bounciness.
     #[must_use]
     pub fn with_material(mut self, friction: f32, restitution: f32) -> Self {
@@ -503,6 +626,17 @@ impl RigidBody {
     pub fn wake(&mut self) {
         self.sleeping = false;
         self.rest_time = 0.0;
+    }
+
+    /// Adds a force (N) at the world-space `point` for the next step, and wakes the body.
+    ///
+    /// It acts evenly in all substeps, so it can hold a body against gravity.
+    pub fn apply_force(&mut self, force: [f32; 3], point: [f32; 3]) {
+        if !self.is_kinematic() {
+            self.wake();
+            self.force = add(self.force, force);
+            self.torque = add(self.torque, cross(sub(point, self.x), force));
+        }
     }
 
     /// Applies `impulse` (N·s) at the world-space `point` and wakes the body.
@@ -603,7 +737,7 @@ pub(crate) fn inverse(tensor: &[f32; 9]) -> Option<[f32; 9]> {
 }
 
 /// Compute the inverse inertia tensor for a shape given its mass.
-fn compute_inv_inertia(shape: &CollisionShape, mass: f32) -> [f32; 9] {
+pub(crate) fn compute_inv_inertia(shape: &CollisionShape, mass: f32) -> [f32; 9] {
     if mass <= 0.0 {
         return [0.0; 9];
     }
@@ -624,6 +758,30 @@ fn compute_inv_inertia(shape: &CollisionShape, mass: f32) -> [f32; 9] {
             let across = cylinder * (0.25 * r * r + h * h / 3.0)
                 + ball * (0.4 * r * r + h * h + 0.75 * h * r);
             [across, along, across]
+        }
+        CollisionShape::Cylinder {
+            half_height,
+            bottom,
+            top,
+        } => {
+            let m = upright_cylinder(half_height, bottom, top).1;
+            [m.across, m.along, m.across].map(|i| i * mass / m.volume)
+        }
+        CollisionShape::TaperedCapsule {
+            half_height,
+            bottom,
+            top,
+        } => {
+            let m = upright_capsule(half_height, bottom, top).1;
+            [m.across, m.along, m.across].map(|i| i * mass / m.volume)
+        }
+        CollisionShape::Group(ref all) => {
+            let (volume, _, inertia) = all.mass();
+            return inverse(&inertia.map(|i| i * mass / volume)).unwrap_or([0.0; 9]);
+        }
+        CollisionShape::Mesh(ref mesh) => {
+            let p = mesh_mass(mesh);
+            return inverse(&p.inertia.map(|i| i * mass / p.volume)).unwrap_or([0.0; 9]);
         }
         CollisionShape::Polyhedron(ref solid) => {
             let p = solid.mass_properties();

@@ -9,6 +9,7 @@ use crate::body_constraint::{
     PositionalConstraint, RevoluteConstraint, RigidContactConstraint, RigidMotorConstraint,
     RigidSpringConstraint,
 };
+use crate::joint::Joint;
 use crate::rigid_solver::{RigidConstraints, motion};
 use mathlib::UnionFind;
 
@@ -21,16 +22,19 @@ pub(crate) struct Links<'a> {
     pub hinges: &'a [RevoluteConstraint],
     pub springs: &'a [RigidSpringConstraint],
     pub motors: &'a [RigidMotorConstraint],
+    pub joints: &'a [Joint],
     pub contacts: &'a [RigidContactConstraint],
 }
 
 impl Links<'_> {
     fn pairs(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         let hinges = self.hinges.iter().filter(|c| !c.disabled);
+        let joints = self.joints.iter().filter(|c| !c.disabled);
         (self.balls.iter().map(|c| (c.body_a, c.body_b)))
             .chain(hinges.map(|c| (c.body_a, c.body_b)))
             .chain(self.springs.iter().map(|c| (c.body_a, c.body_b)))
             .chain(self.motors.iter().map(|c| (c.body_a, c.body_b)))
+            .chain(joints.map(|c| (c.body_a, c.body_b)))
             .chain(self.contacts.iter().map(|c| (c.body_a, c.body_b)))
     }
 
@@ -67,7 +71,12 @@ pub(crate) fn update_islands(
         bodies[m.body_a].rest_time = 0.0;
         bodies[m.body_b].rest_time = 0.0;
     }
+    for j in joints.joints.iter().filter(|j| j.runs()) {
+        bodies[j.body_a].rest_time = 0.0;
+        bodies[j.body_b].rest_time = 0.0;
+    }
     let links = Links {
+        joints: joints.joints,
         balls: joints.balls,
         hinges: joints.hinges,
         springs: joints.springs,

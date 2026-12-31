@@ -17,6 +17,7 @@
 //! bodies resists. At the end of a substep, one pass over the speeds at all contacts takes out
 //! the motion that only came from correcting positions.
 
+use crate::joint::Law;
 use crate::joint_system::JointSystem;
 use crate::math_util::{
     Quat, V3, add, clamp_length2, conjugate, cross, dot, len, mat_vec, mul_add, rotate,
@@ -66,13 +67,16 @@ enum Source {
     Hinge(usize),
     Spring(usize),
     Motor(usize),
+    /// The rows of a [`Joint`](crate::Joint) from 0 or from 6 on.
+    Joint(usize, usize),
 }
 
-/// One scalar constraint at the current pose. Body B gets the opposite of `linear` and `arm_b`.
+/// One scalar constraint at the current pose. Body B gets the opposite of `linear_b` and `arm_b`.
 #[derive(Clone, Copy, Default)]
 struct Row {
     error: f32,
     linear: V3,
+    linear_b: V3,
     arm_a: V3,
     arm_b: V3,
 }
@@ -80,7 +84,8 @@ struct Row {
 impl Row {
     fn mobility(&self, a: &SolverBody, b: &SolverBody) -> f32 {
         let turn = |s: &SolverBody, arm: V3| dot(arm, mat_vec(&s.inv_inertia, arm));
-        dot(self.linear, self.linear) * (a.inv_mass + b.inv_mass)
+        dot(self.linear, self.linear) * a.inv_mass
+            + dot(self.linear_b, self.linear_b) * b.inv_mass
             + turn(a, self.arm_a)
             + turn(b, self.arm_b)
     }
@@ -106,6 +111,12 @@ struct Block {
     max_stiffness: [f32; 6],
     /// Rows 1 and 2 are friction, limited by this times row 0.
     friction: Option<f32>,
+    /// How the rows of a [`Joint`](crate::Joint) answer an error.
+    laws: [Law; 6],
+    /// Which end of each limited axis counts.
+    sides: u16,
+    /// The first three rows hold one point.
+    point: bool,
 }
 
 /// Data that the rows are computed from.
@@ -133,6 +144,7 @@ impl Scene<'_, '_> {
                     *row = Row {
                         error: dot(slip, n),
                         linear: n,
+                        linear_b: n,
                         arm_a: cross(c.arm_a, n),
                         arm_b: cross(c.arm_b, n),
                     };
@@ -151,6 +163,7 @@ impl Scene<'_, '_> {
                     *row = Row {
                         error: dot(f.misalignment, axis),
                         linear: [0.0; 3],
+                        linear_b: [0.0; 3],
                         arm_a: axis,
                         arm_b: axis,
                     };
@@ -165,6 +178,7 @@ impl Scene<'_, '_> {
                     rows[5] = Row {
                         error: wrap_angle(f.angle - limit),
                         linear: [0.0; 3],
+                        linear_b: [0.0; 3],
                         arm_a: f.axis,
                         arm_b: f.axis,
                     };
@@ -180,6 +194,7 @@ impl Scene<'_, '_> {
                     rows[0] = Row {
                         error: length - c.rest_length,
                         linear: n,
+                        linear_b: n,
                         arm_a: cross(arm_a, n),
                         arm_b: cross(arm_b, n),
                     };
@@ -191,9 +206,26 @@ impl Scene<'_, '_> {
                 rows[0] = Row {
                     error: dot(turned, axis),
                     linear: [0.0; 3],
+                    linear_b: [0.0; 3],
                     arm_a: axis,
                     arm_b: axis,
                 };
+            }
+            Source::Joint(i, first) => {
+                let (pa, pb) = (&self.poses[block.a], &self.poses[block.b]);
+                let moved = [sub(a.x, pa.x), pa.turned, sub(b.x, pb.x), pb.turned];
+                let all = self.joints.joints[i].rows(a, b, Some(block.sides), &moved);
+                for (row, r) in rows.iter_mut().zip(&all[first..first + 6]) {
+                    if let Some(r) = r {
+                        *row = Row {
+                            error: r.error,
+                            linear: r.linear_a,
+                            linear_b: r.linear_b,
+                            arm_a: r.arm_a,
+                            arm_b: r.arm_b,
+                        };
+                    }
+                }
             }
         }
         rows
@@ -210,6 +242,7 @@ fn point_rows(rows: &mut [Row; 6], a: &SolverBody, b: &SolverBody, r_a: V3, r_b:
         rows[i] = Row {
             error: error[i],
             linear: axis,
+            linear_b: axis,
             arm_a: cross(arm_a, axis),
             arm_b: cross(arm_b, axis),
         };
@@ -250,6 +283,9 @@ impl Block {
             stiffness: [0.0; 6],
             max_stiffness: [0.0; 6],
             friction: None,
+            laws: [Law::Hard; 6],
+            sides: 0,
+            point: matches!(source, Source::Ball(_) | Source::Hinge(_)),
         }
     }
 
@@ -423,6 +459,47 @@ impl PositionSolver {
             }
             self.blocks.push(block);
         }
+        for (i, c) in joints
+            .joints
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| !c.disabled)
+        {
+            let (a, b) = (&self.poses[c.body_a], &self.poses[c.body_b]);
+            let at = |k: usize, p: &Pose| SolverBody {
+                x: p.x,
+                q: p.q,
+                ..bodies[k]
+            };
+            let (a, b) = (at(c.body_a, a), at(c.body_b, b));
+            let rows = c.rows(&a, &b, None, &[[0.0; 3]; 4]);
+            for first in [6, 0] {
+                let mine = &rows[first..first + 6];
+                if mine.iter().all(Option::is_none) {
+                    continue;
+                }
+                let mut block = Block::new(Source::Joint(i, first), c.body_a, c.body_b, 6);
+                for (k, row) in mine.iter().enumerate() {
+                    block.range[k] = [0.0; 2];
+                    if let Some(row) = row {
+                        block.range[k] = row.range;
+                        block.laws[k] = row.law;
+                        block.lambda[k] = c.lambda[first + k] / h;
+                        block.stiffness[k] = c.penalty[first + k];
+                        if row.range[0] == 0.0 {
+                            block.sides |= 1 << (first + k);
+                        }
+                    }
+                }
+                let hard = |k: usize| {
+                    mine[k].is_some()
+                        && block.laws[k] == Law::Hard
+                        && block.range[k] == [f32::NEG_INFINITY, f32::INFINITY]
+                };
+                block.point = first == 0 && (0..3).all(hard);
+                self.blocks.push(block);
+            }
+        }
         for (i, c) in joints.balls.iter().enumerate() {
             let mut block = Block::new(Source::Ball(i), c.body_a, c.body_b, 3);
             for k in 0..3 {
@@ -529,7 +606,7 @@ impl PositionSolver {
                 // strongly on each other, so these groups are solved together.
                 let group = match block.source {
                     Source::Contact(_) if i == 1 => 2,
-                    Source::Ball(_) | Source::Hinge(_) if i == 0 => 3,
+                    _ if i == 0 && block.point => 3,
                     _ => 1,
                 };
                 let mut wanted = block.lambda;
@@ -554,15 +631,17 @@ impl PositionSolver {
                     [wanted[1], wanted[2]] = limited;
                 }
                 let (mut push, mut turn_a, mut turn_b) = ([0.0; 3], [0.0; 3], [0.0; 3]);
+                let mut push_b = [0.0; 3];
                 for (j, row) in rows.iter().enumerate().skip(i).take(group) {
                     let change = (wanted[j] - block.lambda[j]) * h * h;
                     push = mul_add(push, row.linear, change);
+                    push_b = mul_add(push_b, row.linear_b, -change);
                     turn_a = mul_add(turn_a, row.arm_a, change);
                     turn_b = mul_add(turn_b, row.arm_b, -change);
                 }
                 block.lambda = wanted;
                 a.x = mul_add(a.x, push, a.inv_mass);
-                b.x = mul_add(b.x, push, -b.inv_mass);
+                b.x = mul_add(b.x, push_b, b.inv_mass);
                 a.q = turn(&a.q, mat_vec(&a.inv_inertia, turn_a));
                 b.q = turn(&b.q, mat_vec(&b.inv_inertia, turn_b));
                 let (qa, qb) = (a.q, b.q);
@@ -659,7 +738,7 @@ impl PositionSolver {
                     let jacobian = if block.a == i {
                         [row.linear, row.arm_a]
                     } else {
-                        [scale(row.linear, -1.0), scale(row.arm_b, -1.0)]
+                        [scale(row.linear_b, -1.0), scale(row.arm_b, -1.0)]
                     };
                     let jacobian: [f64; 6] =
                         std::array::from_fn(|r| f64::from(jacobian[r / 3][r % 3]));
@@ -791,6 +870,11 @@ impl PositionSolver {
                     joints.motors[i].lambda_accum = impulse[0];
                     joints.motors[i].penalty = k[0];
                 }
+                Source::Joint(i, first) => {
+                    let c = &mut joints.joints[i];
+                    c.lambda[first..first + 6].copy_from_slice(&impulse);
+                    c.penalty[first..first + 6].copy_from_slice(&k);
+                }
             }
         }
     }
@@ -812,6 +896,18 @@ impl Block {
     ) {
         let start = row.error;
         match self.source {
+            Source::Joint(..) if self.laws[i] != Law::Hard => {
+                let target = match self.laws[i] {
+                    Law::Spring { stiffness, damping } => {
+                        let c = damping / h;
+                        self.compliance[i] = 1.0 / (stiffness + c).max(f32::MIN_POSITIVE);
+                        c * start / (stiffness + c).max(f32::MIN_POSITIVE)
+                    }
+                    Law::Speed(speed) => start + speed * h,
+                    Law::Hard => 0.0,
+                };
+                (self.offset[i], self.leftover[i]) = (target, target);
+            }
             Source::Motor(m) => {
                 let target = joints.motors[m].target_speed * h;
                 (self.offset[i], self.leftover[i]) = (target, target);
@@ -878,8 +974,8 @@ impl Block {
     }
 }
 
-/// Solves `m x = b` for a symmetric positive definite matrix (LDLᵀ).
-fn solve_spd6(m: &mut [[f64; 6]; 6], mut b: [f64; 6]) -> [f64; 6] {
+/// Solves `m x = b` for a symmetric positive definite matrix (LDLᵀ), from its lower half.
+pub(crate) fn solve_spd6(m: &mut [[f64; 6]; 6], mut b: [f64; 6]) -> [f64; 6] {
     for c in 0..6 {
         let pivot = m[c][c].max(f64::MIN_POSITIVE);
         for r in c + 1..6 {

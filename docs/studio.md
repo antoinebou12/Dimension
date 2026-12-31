@@ -111,6 +111,8 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `texturePixels(recipe, size)` | RGBA of a texture recipe, for previews. |
 | `skyPixels(name, width, height)` | RGBA of a sky, for previews. |
 | `uvLines(id)` | `Float32Array` of pairs `u, v` for each edge of the UV map. |
+| `markFace(id, x, y, onMap)` | Marks a triangle of the UV map in the viewport: the one at `u, v`, or without `onMap` the one under a point of the viewport. Where several lie over each other, the next call at the same place takes the next one. Returns its number, how many triangles share its place, and the `u, v` of its three corners, or an empty array. |
+| `forgetFace()` | Takes that mark away. |
 | `offlineScene()` | `Uint8Array` with what the path tracer needs of the present state: camera, triangles, materials, lights, sky. For a worker with an instance of its own. |
 | `offlineStart(options, scene?)` | Prepares the path tracer, for the present state or for the bytes of `offlineScene`. `options.camera` shows the scene without moving the view of the person: `{eye, target, fov}` with degrees, or `{view: "top" \| "front" \| "right" \| "all"}`. |
 | `offlineSample(ms)` | Traces for some time. Returns JSON `{samples, target, progress, noise, done, rays, ms, width, height}`. |
@@ -179,6 +181,10 @@ Settings, looks, names and the tree change nothing about the past, so the record
 `js/bridge.js` is the only file that talks to Rust. `COMMANDS` in `js/commands.js` has every action once, with its icon, its key and the part it belongs to: menus, keys, the palette (`Ctrl+K`) and the window of shortcuts read it, so a new entry shows up in all of them. `editor/#shortcuts` opens that window from a link.
 
 The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`. Setting `world.solver` also sets the substeps and iterations that suit the new solver, for the same quality.
+
+The key `U`, or the button in the head of the tab Material, opens the UV map beside the viewport (`js/uv.js`). A click on the map or on the object marks one triangle in both.
+
+`js/collision.js` switches collision off for all selected bodies. In 3D the property `physics.collides` is one of `all`, `others`, `same` and `none`, in 2D it is `true` or `false`. A body without collision passes through everything, so it falls through the floor. Joints and gravity still move it.
 
 The page keeps the scene of each space in the browser (`js/store.js`), and brings both back at the next visit.
 

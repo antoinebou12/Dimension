@@ -188,12 +188,22 @@ pub const DRAG: &[Prop] = &[
         Slider(0.0, 5.0, 0.01, "1/s"),
         "Loss of spin in air",
     ),
+];
+
+pub const LAYERS: &[Prop] = &[
     prop(
         "physics.layer",
         "Layer",
         "layers",
         Whole(0, 1000),
         "Bodies of the same layer pass through each other, except in layer 0",
+    ),
+    prop(
+        "physics.collides",
+        "Collides",
+        "contact",
+        Toggle,
+        "Off, it passes through everything and falls through the floor. Joints and gravity stay",
     ),
 ];
 
@@ -660,8 +670,8 @@ pub const DEBUG_BODIES: &[Prop] = &[
 ];
 
 const NODE: &[&[Prop]] = &[
-    MATERIAL, MOTION, MASS, SURFACE, DRAG, SOFT, SPRINGY, LENGTH, MOTOR, LIMITS, PARTS, BREAKS,
-    SHAPE,
+    MATERIAL, MOTION, MASS, SURFACE, DRAG, LAYERS, SOFT, SPRINGY, LENGTH, MOTOR, LIMITS, PARTS,
+    BREAKS, SHAPE,
 ];
 const SCENE: &[&[Prop]] = &[
     GRAVITY,

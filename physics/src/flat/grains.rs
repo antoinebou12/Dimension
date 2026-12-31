@@ -321,7 +321,8 @@ impl Grains {
         self.near.clear();
         self.crowd.clear();
         self.crowd.resize(bodies.len(), 0);
-        for (b, body) in bodies.iter().enumerate().filter(|(_, b)| b.present) {
+        let solid = |b: &&Body| b.present && b.collides;
+        for (b, body) in bodies.iter().enumerate().filter(|(_, b)| solid(b)) {
             let place = body.center();
             let fast = (body.velocity.length() + body.spin.abs() * body.geometry.reach) * dt;
             let around = far.max(reach) + skin + fast;

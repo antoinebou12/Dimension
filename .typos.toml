@@ -23,6 +23,7 @@ extend-ignore-re = [
 
 # Case sensitive, matches entire word.
 [default.extend-identifiers]
+SPlisHSPlasH = "SPlisHSPlasH"  # name of a program
 anc_color = "anc_color"
 ba = "ba"
 ndarray = "ndarray"   # burn::backend::ndarray

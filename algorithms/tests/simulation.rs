@@ -1,6 +1,8 @@
 //! Simulations against conservation laws, exact solutions and slow searches.
 
 mod simulation {
+    mod balloon;
+    mod burning;
     mod capsules;
     mod cellular;
     mod cloth;
@@ -32,12 +34,15 @@ mod simulation {
     mod shell;
     mod skinning;
     mod skinning_ways;
+    mod sph;
     mod springs;
     mod stable_fluids;
     mod tearing;
     mod trampoline;
     mod verlet;
     mod viscosity;
+    mod weather;
     mod wet_cloth;
+    mod wildfire;
     mod wind_tunnel;
 }

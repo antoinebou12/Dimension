@@ -127,10 +127,49 @@ impl Fluid {
         fluid
     }
 
+    /// Open air above a floor: the air comes and goes at the left, at the right and at the top.
+    ///
+    /// # Panics
+    ///
+    /// If there are less than 3 columns or rows.
+    #[must_use]
+    pub fn open_air(columns: usize, rows: usize, cell: f32) -> Self {
+        let mut fluid = Self::tank(columns, rows, cell);
+        // These cells are open but not solved. Their pressure stays 0, like the air outside.
+        for row in 1..rows {
+            fluid.room[row * columns] = 1.0;
+            fluid.room[row * columns + columns - 1] = 1.0;
+        }
+        fluid.room[(rows - 1) * columns..].fill(1.0);
+        fluid.open.clone_from(&fluid.room);
+        fluid.solver.set_open(&fluid.open);
+        fluid
+    }
+
     /// Number of columns and rows.
     #[must_use]
     pub fn size(&self) -> [usize; 2] {
         [self.columns, self.rows]
+    }
+
+    /// Says which cells inside the border are solid from now on, for obstacles of any shape.
+    pub fn set_solid(&mut self, solid: impl Fn(usize) -> bool) {
+        let columns = self.columns;
+        for row in 1..self.rows - 1 {
+            for i in row * columns + 1..(row + 1) * columns - 1 {
+                let free = !solid(i);
+                self.room[i] = f32::from(u8::from(free));
+                if !free {
+                    (self.dye[i], self.pressure[i]) = (0.0, 0.0);
+                    (self.right[i], self.right[i + 1]) = (0.0, 0.0);
+                    (self.up[i], self.up[i + columns]) = (0.0, 0.0);
+                }
+            }
+        }
+        self.open.clone_from(&self.room);
+        self.solver.set_open(&self.open);
+        let disk = self.obstacle.take();
+        self.set_obstacle(disk);
     }
 
     /// Puts an obstacle into the fluid, moves it, or takes it out.
@@ -205,6 +244,54 @@ impl Fluid {
         self.move_dye(time);
     }
 
+    /// Transports circulation along segments between adjacent cell centers.
+    ///
+    /// Trace each end back with a midpoint step. The old velocity dotted with this
+    /// stretched segment gives the new component along the original segment.
+    /// Follow with [`Self::project`]. Keep travel below about one cell per step.
+    /// This is the single-step pullback from *Covector Fluids* (2022).
+    pub fn move_covector(&mut self, time: f32) {
+        let n = self.columns;
+        let h = self.cell;
+        let mut x = std::mem::take(&mut self.scratch);
+        let mut y = std::mem::take(&mut self.scratch_up);
+        // Store displacement in cell units so a stationary edge stays exact.
+        for i in 0..x.len() {
+            let [u, v] = self.speed_in(i);
+            let p = [(i % n) as f32 + 0.5, (i / n) as f32 + 0.5];
+            let [a, b] = self.velocity([h * p[0] - 0.5 * time * u, h * p[1] - 0.5 * time * v]);
+            x[i] = -time * a / h;
+            y[i] = -time * b / h;
+        }
+        // Keep the original field available for interpolation until both components are done.
+        let mut right = self.right.clone();
+        let mut up = self.up.clone();
+        for row in 1..self.rows {
+            for col in 1..n {
+                let i = row * n + col;
+                let component = |j: usize, dx: f32, dy: f32| {
+                    let mid = [
+                        col as f32 + 0.5 * (1.0 - dx + x[i] + x[j]),
+                        row as f32 + 0.5 * (1.0 - dy + y[i] + y[j]),
+                    ];
+                    let [u, v] = self.velocity(mid.map(|a| a * h));
+                    u * (dx + (x[i] - x[j])) + v * (dy + (y[i] - y[j]))
+                };
+                let [left, below] = self.edges_open(i);
+                if left && row + 1 < self.rows {
+                    right[i] = component(i - 1, 1.0, 0.0);
+                }
+                if below && col + 1 < n {
+                    up[i] = component(i - n, 0.0, 1.0);
+                }
+            }
+        }
+        self.right = right;
+        self.up = up;
+        self.scratch = x;
+        self.scratch_up = y;
+    }
+
     /// First part of a step: gravity, wind and extra swirl change the velocity.
     pub fn add_forces(&mut self, time: f32) {
         if self.force != [0.0; 2] {
@@ -219,6 +306,19 @@ impl Fluid {
         }
         if self.swirl > 0.0 {
             self.add_swirl(time);
+        }
+    }
+
+    /// Lets light fluid rise, such as hot air. `acceleration` tells how fast each cell gets faster
+    /// upwards.
+    pub fn lift(&mut self, time: f32, acceleration: impl Fn(usize) -> f32) {
+        let columns = self.columns;
+        for row in 2..self.rows {
+            for i in row * columns + 1..(row + 1) * columns - 1 {
+                if self.open[i] * self.open[i - columns] > 0.0 {
+                    self.up[i] += 0.5 * time * (acceleration(i) + acceleration(i - columns));
+                }
+            }
         }
     }
 
@@ -358,20 +458,27 @@ impl Fluid {
 
     /// Last part: the dye travels with the flow, like the velocity.
     pub fn move_dye(&mut self, time: f32) {
+        let mut dye = std::mem::take(&mut self.dye);
+        self.carry(&mut dye, time);
+        self.dye = dye;
+    }
+
+    /// Anything else that the fluid takes along, such as heat, with one value for each cell.
+    pub fn carry(&mut self, values: &mut Vec<f32>, time: f32) {
         let scale = time / self.cell;
         let grid = [self.columns, self.rows];
-        self.scratch.copy_from_slice(&self.dye);
+        self.scratch.copy_from_slice(values);
         for row in 1..self.rows - 1 {
             for column in 1..self.columns {
                 let i = row * self.columns + column;
                 if self.open[i] > 0.0 {
                     let [x, y] = self.speed_in(i);
                     let (x, y) = (column as f32 - scale * x, row as f32 - scale * y);
-                    self.scratch[i] = sample(&self.dye, grid, x, y);
+                    self.scratch[i] = sample(values, grid, x, y);
                 }
             }
         }
-        std::mem::swap(&mut self.dye, &mut self.scratch);
+        std::mem::swap(values, &mut self.scratch);
     }
 
     /// The velocity in the middle of a cell: the average of opposite edges.

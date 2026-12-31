@@ -751,7 +751,8 @@ impl PhysicsWorld {
     /// Four numbers per body: the kind and its sizes.
     ///
     /// 0 = floor or wall; 1 = ball `[radius]`; 2 = capsule `[radius, halfHeight]`;
-    /// 3 = box `[halfX, halfY, halfZ]`; 4 = convex solid `[radius of the ball around it]`.
+    /// 3 = box `[halfX, halfY, halfZ]`; 4 = any other solid `[radius of the ball around it]`;
+    /// 5 = cylinder and 6 = tapered capsule, both `[radius below, radius on top, halfHeight]`.
     #[must_use]
     pub fn shapes(&self) -> Vec<f32> {
         let bodies = self.inner.state.rigid_bodies.iter();
@@ -766,8 +767,20 @@ impl PhysicsWorld {
                 CollisionShape::Box {
                     half_extents: [x, y, z],
                 } => [3.0, x, y, z],
-                CollisionShape::Polyhedron(ref solid) => [4.0, solid.radius(), 0.0, 0.0],
-                CollisionShape::Compound(ref all) => [4.0, all.radius, 0.0, 0.0],
+                CollisionShape::Cylinder {
+                    half_height,
+                    bottom,
+                    top,
+                } => [5.0, bottom, top, half_height],
+                CollisionShape::TaperedCapsule {
+                    half_height,
+                    bottom,
+                    top,
+                } => [6.0, bottom, top, half_height],
+                CollisionShape::Polyhedron(_)
+                | CollisionShape::Compound(_)
+                | CollisionShape::Group(_)
+                | CollisionShape::Mesh(_) => [4.0, b.shape.bounding_radius(), 0.0, 0.0],
             })
             .collect()
     }

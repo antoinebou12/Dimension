@@ -1,6 +1,6 @@
 // The physics panel: quality, gravity, solver, contacts and the marks of the debug view. It stays
 // open while the simulation runs, and every change acts at the next step.
-import { act, fieldsOf, onFrame, onState, setField, state, stats } from "./bridge.js";
+import { act, fieldsOf, isChosen, onFrame, onState, setField, state, stats } from "./bridge.js";
 import { $, count, h, iconButton, isPhone, setAttr, setText } from "./dom.js";
 import { fieldList, segmented } from "./fields.js";
 import { icon } from "./icons.js";
@@ -31,7 +31,6 @@ export function togglePhysics(open = !physicsOpen()) {
   if (open) update();
 }
 
-const near = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.every((v, i) => near(v, b[i])) : typeof a === "number" ? Math.abs(a - b) < 1e-3 : a === b);
 /** A row of buttons for the presets that Rust describes. The one that matches the present values is marked. */
 function presets(label, testid) {
   let now = [];
@@ -39,7 +38,7 @@ function presets(label, testid) {
   row.el.dataset.testid = testid;
   let shown = "";
   let set = row.set;
-  return { el: row.el, update: (buttons, values) => {
+  return { el: row.el, update: (buttons) => {
     now = buttons;
     const names = buttons.map((b) => b.label).join();
     if (names !== shown) {
@@ -48,8 +47,7 @@ function presets(label, testid) {
       row.el.replaceChildren(...next.el.children);
       set = next.set;
     }
-    const fits = (b) => b.command.commands.every((c) => near(c.value, values.get(c.path)));
-    set(buttons.find(fits)?.label ?? "");
+    set(buttons.find((b) => isChosen(b.command))?.label ?? "");
   } };
 }
 
@@ -82,11 +80,10 @@ function build() {
   update = () => {
     const fields = fieldsOf("world");
     const byPath = new Map(fields.map((f) => [f.path, f]));
-    const values = new Map(fields.map((f) => [f.path, f.value]));
     const batches = fields.filter((f) => f.type === "button" && f.command?.type === "batch");
     const pulls = batches.filter((b) => b.command.commands.every((c) => c.path === "world.gravity"));
-    quality.update(batches.filter((b) => !pulls.includes(b)), values);
-    planets.update(pulls, values);
+    quality.update(batches.filter((b) => !pulls.includes(b)));
+    planets.update(pulls);
     const placed = new Set();
     for (const part of parts) {
       const own = part.paths.map((path) => byPath.get(path)).filter(Boolean);

@@ -1,9 +1,12 @@
 //! Things that move: springs, damping, cloth, joints, water and smoke.
 
+pub mod balloon;
+pub mod burning;
 pub mod capsules;
 pub mod cellular;
 pub mod cloth;
 pub mod damping;
+pub mod dfsph;
 pub mod drops;
 pub mod flesh;
 pub mod flip;
@@ -11,6 +14,7 @@ pub mod flip3;
 pub mod garment;
 pub mod hash_grid;
 pub mod height_field;
+pub mod iisph;
 pub mod impact;
 pub mod joints;
 pub mod kernels;
@@ -27,11 +31,14 @@ pub mod sand_map;
 pub mod shallow_water;
 pub mod shell;
 pub mod skinning;
+pub mod sph;
 pub mod springs;
 pub mod stable_fluids;
 pub mod tearing;
 pub mod trampoline;
 pub mod verlet;
 pub mod viscosity;
+pub mod weather;
 pub mod wet_cloth;
+pub mod wildfire;
 pub mod wind_tunnel;

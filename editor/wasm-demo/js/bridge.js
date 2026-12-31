@@ -106,6 +106,10 @@ export function inspect(tab, fresh = false) {
 export const fieldsOf = (tab) => inspect(tab)?.sections.flatMap((s) => s.fields) ?? [];
 export const setField = (field, value) => act({ type: "set", id: field.id, path: field.path, value });
 
+const near = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.every((v, i) => near(v, b[i])) : typeof a === "number" ? Math.abs(a - b) < 1e-3 : a === b);
+/** Whether the scene already has every value that a preset sets. */
+export const isChosen = (command) => command?.type === "batch" && command.commands.every((c) => near(c.value, fieldsOf("world").find((f) => f.path === c.path)?.value));
+
 /** The choice in a tab that offers these catalog items, for example the skies. */
 export function choiceOf(tab, items = []) {
   const ids = new Set(items.map((item) => item.id));

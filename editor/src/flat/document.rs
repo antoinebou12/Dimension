@@ -536,6 +536,8 @@ pub struct Physics {
     pub spin: f32,
     /// Bodies with the same number other than 0 pass through each other.
     pub layer: u32,
+    /// False lets everything pass through it.
+    pub collides: bool,
 }
 
 impl Default for Physics {
@@ -555,6 +557,7 @@ impl Default for Physics {
             velocity: [0.0; 2],
             spin: 0.0,
             layer: 0,
+            collides: true,
         }
     }
 }
