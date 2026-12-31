@@ -1239,9 +1239,13 @@ fn liquids(s: &mut Set<'_>) {
     let turn = about(X, TILT.to_radians());
     let on_slope = |p: Vec3| add([0.0, 0.85, 0.0], crate::viewport::math::turn(turn, p));
     let board = s.maker.group("Slope");
-    let white = varnished([0xe9, 0xec, 0xf1]);
+    // Clear water shows only by what it bends.
+    let squares = Material {
+        coat: 0.8,
+        ..tinted("checker", 0xd3dbe6)
+    };
     let wide = 6.0 * WIDE + 0.06;
-    let mut parts = vec![("Board", [wide, 0.08, LONG], [0.0, -0.04, 0.0], white)];
+    let mut parts = vec![("Board", [wide, 0.08, LONG], [0.0, -0.04, 0.0], squares)];
     for k in 0..7 {
         let x = WIDE * (k as f32 - 3.0);
         parts.push(("Wall", [0.03, 0.2, LONG], [x, 0.1, 0.0], textured("wood")));

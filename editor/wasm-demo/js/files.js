@@ -3,7 +3,7 @@ import { act, onState, run, state, studio } from "./bridge.js";
 import { $, bytes, copyText, count, debounce, download, errorText, h, painted } from "./dom.js";
 import { icon } from "./icons.js";
 import { dialog } from "./popover.js";
-import { draft, keepRecent } from "./store.js";
+import { kept, keepRecent, remember, remembered } from "./store.js";
 import { toast } from "./toast.js";
 import { thumbnail } from "./viewport.js";
 
@@ -11,7 +11,7 @@ const LONGEST_LINK = 100_000;
 export const fileName = (ending) => `${state().name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "").toLowerCase() || "scene"}${ending}`;
 
 const back = { label: "Undo", run: () => act({ type: "undo" }) };
-export function newScene(space) {
+export function newScene(space = state().space) {
   keep();
   if (act({ type: "new_scene", space })) toast("New scene", "good", { icon: "file", action: back });
 }
@@ -138,56 +138,101 @@ function showLink(link) {
   field.select();
 }
 
-/** Opens what the address asks for. Returns false if it asks for nothing. */
+/** `own` tells whether the person changed something, and did not only open a scene. */
+const open = { "3d": { id: 1, own: false }, "2d": { id: 2, own: false } };
+const OPENED = ["Open scene", "New scene"];
+
+/** Puts back what was open in both spaces. Returns the entries. */
+async function restore(here) {
+  const found = {};
+  for (const space of ["3d", "2d"]) {
+    const entry = await kept.read(space, here);
+    if (!entry) continue;
+    try {
+      studio.restore(entry.json);
+      open[space] = { id: entry.id, own: !!entry.own };
+      found[space] = entry;
+    } catch (error) {
+      toast(`The last ${space.toUpperCase()} scene cannot be read: ${errorText(error)}`, "bad");
+    }
+  }
+  return found;
+}
+
+/** Opens what the address asks for, or else what was open the last time. Returns false if there is neither. */
 export async function openAddress(query) {
   const packed = /^#s=(.+)$/.exec(location.hash)?.[1];
   const plain = query.get("scene");
   const preset = query.get("start");
-  const old = performance.getEntriesByType("navigation")[0]?.type === "reload" && draft.read();
-  if (old) {
-    try {
-      run({ type: "load", json: JSON.parse(old) });
-      return true;
-    } catch (error) {
-      toast(`The scene from before the reload cannot be read: ${errorText(error)}`, "bad");
-    }
-  }
-  if (!packed && !plain && !preset) return false;
-  if (preset === "3d" || preset === "2d") {
-    act({ type: "new_scene", space: preset });
+  const again = ["reload", "back_forward"].includes(performance.getEntriesByType("navigation")[0]?.type);
+  const old = await restore(again);
+  const asked = packed || plain || preset;
+  if (Object.keys(old).length && (again || !asked)) {
+    const last = remembered("space", "3d");
+    act({ type: "space", space: old[last] ? last : Object.keys(old)[0] });
+    if (!again) toast(`${state().name} is as you left it`, "good", { icon: "file", ms: 7000, action: { label: "New scene", run: () => newScene() } });
     return true;
   }
-  let json = null;
-  if (packed || plain) {
-    try {
-      const data = packed ? await throughStream(fromLink(packed), new DecompressionStream("deflate-raw")) : fromLink(plain);
-      json = JSON.parse(new TextDecoder().decode(data));
-    } catch {
-      toast("This link holds no scene. Perhaps a part of it is missing.", "bad");
-      return true;
+  if (!asked) return false;
+  if (preset === "3d" || preset === "2d") {
+    act({ type: "new_scene", space: preset });
+  } else {
+    let json = null;
+    if (packed || plain) {
+      try {
+        const data = packed ? await throughStream(fromLink(packed), new DecompressionStream("deflate-raw")) : fromLink(plain);
+        json = JSON.parse(new TextDecoder().decode(data));
+      } catch {
+        toast("This link holds no scene. Perhaps a part of it is missing.", "bad");
+        return true;
+      }
     }
+    if (!act(json ? { type: "load", json } : { type: "load_preset", name: preset })) return true;
   }
-  act(json ? { type: "load", json } : { type: "load_preset", name: preset });
+  // The scene that was here before is not lost.
+  const before = old[state().space];
+  if (before?.own) {
+    keepRecent(before);
+    toast(`Your scene ${before.name} is in File, Recent`, "info", { icon: "clock", ms: 7000, action: { label: "Open it", run: () => openRecent(before) } });
+  }
   return true;
 }
 
 let warned = false;
-/** Keeps the present scene for a reload and for the next visit. */
-function keep() {
-  if (!state().dirty || !state().tree.length) return;
-  try {
-    const { name, space } = state();
-    const json = studio.document();
-    draft.keep(json);
-    if (keepRecent({ name, space, json, when: Date.now(), picture: thumbnail() }) || warned) return;
-    warned = true;
-    toast("This scene is too large for the browser to keep. Save it as a file.", "info", { icon: "save", action: { label: "Save", run: saveScene }, ms: 10_000 });
-  } catch (error) {
-    console.warn("The scene was not kept", error);
+const pending = new Set();
+/** Keeps the scenes that changed, for a reload and for the next visit. */
+async function keep() {
+  const spaces = [...pending];
+  pending.clear();
+  for (const space of spaces) {
+    try {
+      const here = state();
+      const json = studio.document(space);
+      const name = space === here.space ? here.name : JSON.parse(json).name;
+      const entry = { ...open[space], space, name, json, when: Date.now() };
+      if (entry.own) keepRecent({ ...entry, picture: space === here.space ? thumbnail() : null });
+      if (await kept.write(entry) || warned) continue;
+      warned = true;
+      toast("This scene is too large for the browser to keep. Save it as a file.", "info", { icon: "save", action: { label: "Save", run: saveScene }, ms: 10_000 });
+    } catch (error) {
+      console.warn("The scene was not kept", error);
+    }
   }
 }
 export function autosave() {
-  const later = debounce(2000, keep);
-  onState((_s, changed) => changed("undo_label", "tree", "name", "can_undo") && later());
+  const later = debounce(1000, keep);
+  const seen = {};
+  onState((s, changed) => {
+    if (changed("space")) remember("space", s.space);
+    // A space that was opened by a link has changes at the first look.
+    if (seen[s.space] === undefined ? s.can_undo : seen[s.space] !== s.edits) {
+      pending.add(s.space);
+      if (OPENED.includes(s.undo_label)) open[s.space] = { id: Date.now(), own: false };
+      else if (s.can_undo) open[s.space].own = true;
+    }
+    seen[s.space] = s.edits;
+    if (pending.size) later();
+  });
   addEventListener("pagehide", keep);
+  addEventListener("visibilitychange", () => document.hidden && keep());
 }

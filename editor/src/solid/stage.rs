@@ -1,11 +1,12 @@
 //! The 3D scene with its recorded motion, for glTF, USD and the other files.
 
 use super::build::{Actor, Part, Place};
-use super::document::{Color, Cover, Kind, Material, Node, Uv, UvMethod};
+use super::document::{Color, Kind, Material, Node, Uv, UvMethod};
 use super::draw::{coil, paint, soft_surface};
+use super::land::{self, Cover};
 use super::shape::Key;
 use super::store::Store;
-use super::{Pose, Solid, land};
+use super::{Pose, Solid};
 use crate::space::Image;
 use crate::viewport::math::{Quat, Vec3, X, about, add, mul, scale, turn, unit, up_to};
 use exchange::stage::{

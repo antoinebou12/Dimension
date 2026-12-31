@@ -9,7 +9,9 @@ use super::liquid;
 use super::props::{self, Prop, Reader};
 use super::route;
 
-use crate::space::{Choice, Field, Panel, Section, Tab, TreeNode};
+use crate::space::{
+    Choice, Field, Panel, Section, Tab, TreeNode, gravity_presets, quality_presets,
+};
 use parse::json::{Value, json};
 
 const fn tab(id: &'static str, label: &'static str, icon: &'static str) -> Tab {
@@ -411,6 +413,9 @@ impl Solid {
         if tab == "offline" {
             sheets.push("quality", "Quality", "star", vec![self.quality_field()]);
         }
+        if tab == "world" {
+            sheets.push("quality", "Quality", "speed", self.quality());
+        }
         for (id, label, icon, table) in tables {
             sheets.add(id, label, icon, table);
         }
@@ -420,6 +425,10 @@ impl Solid {
             sheets.push("scale", "Scale", "ruler", vec![scale]);
         }
         if tab == "world" {
+            let pulls = gravity_presets(|g| json!([0.0, -g, 0.0]));
+            if let Some(time) = sheets.sections.iter_mut().find(|s| s.id == "time") {
+                time.fields.extend(pulls);
+            }
             let name = Field {
                 path: "name".into(),
                 label: "Name",
@@ -447,6 +456,23 @@ impl Solid {
                 .collect(),
             ..Field::default()
         }
+    }
+
+    fn quality(&self) -> Vec<Field> {
+        let mut best = super::document::World::default();
+        best.use_solver(&self.doc.world.solver);
+        let part = |count: u32, share: f32, most: f32| {
+            json!((count as f32 * share).round().clamp(1.0, most) as u32)
+        };
+        quality_presets(|share, rate| {
+            vec![
+                ("world.rate", json!(rate)),
+                ("world.substeps", part(best.substeps, share, 60.0)),
+                ("world.iterations", part(best.iterations, share, 100.0)),
+                ("world.relax", json!(best.relax)),
+            ]
+        })
+        .into()
     }
 
     fn sky_field(&self) -> Field {
@@ -787,6 +813,16 @@ pub fn same_nodes(a: &Document, b: &Document) -> bool {
     let mut pairs = a.nodes.iter().zip(&b.nodes);
     a.nodes.len() == b.nodes.len()
         && pairs.all(|(a, b)| std::sync::Arc::ptr_eq(a, b) || same_node(a, b))
+}
+
+/// Whether two documents differ only in looks and in physical properties.
+pub fn same_forms(a: &Document, b: &Document) -> bool {
+    let same = |(a, b): (&std::sync::Arc<Node>, &std::sync::Arc<Node>)| {
+        let mut own = Node::clone(a);
+        own.physics.clone_from(&b.physics);
+        std::sync::Arc::ptr_eq(a, b) || same_node(&own, b)
+    };
+    a.nodes.len() == b.nodes.len() && a.nodes.iter().zip(&b.nodes).all(same)
 }
 
 fn same_node(a: &Node, b: &Node) -> bool {

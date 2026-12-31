@@ -1,5 +1,6 @@
 // Small controls that float over the viewport: shading, sky, overlays, debug view, and the view itself.
-import { act, byIcon, catalog, choiceOf, fieldsOf, onFrame, onState, setField, studio } from "./bridge.js";
+import { act, byIcon, catalog, choiceOf, fieldsOf, onFrame, onState, setField, state, studio } from "./bridge.js";
+import { flySpeed, isFlying, onCamera, pictureOn } from "./camera.js";
 import { COMMANDS, TOOLS, invoke } from "./commands.js";
 import { $, count, h, iconButton, paint, setAttr, setText } from "./dom.js";
 import { icon } from "./icons.js";
@@ -41,12 +42,18 @@ export function buildViewbar() {
     act({ type: "view", name: parallel ? "orthographic" : "perspective" });
     lens.replaceChildren(icon(parallel ? "orthographic" : "perspective"));
   }, { class: "vb only-3d", testid: "lens" });
+  const switches3d = [["camera", "Camera view"], ["camera-picture", "Camera picture"], ["fly", "Fly"]].map(([name, label]) => h("button", { type: "button", class: "vb only-3d", "aria-label": label, tip: label, keys: COMMANDS[name].keys, "aria-pressed": "false", testid: `view-${name}`, onclick: () => invoke(name) }, icon(COMMANDS[name].icon), name === "camera" && h("span", { text: "Camera" })));
   const hint = h("p", { class: "hint", testid: "hint" });
   $("view").append(h("div", { class: "viewbar left", role: "toolbar", "aria-label": "Look of the viewport" }, shade, traced, sky, overlays, debug),
-    h("div", { class: "viewbar right", role: "toolbar", "aria-label": "View" }, ...views, lens), hint);
+    h("div", { class: "viewbar right", role: "toolbar", "aria-label": "View" }, ...switches3d, h("i", { class: "bar-line only-3d" }), ...views, lens), hint);
+  const showSwitches = () => {
+    [state().camera_view, pictureOn(), isFlying()].forEach((on, i) => { setAttr(switches3d[i], "aria-pressed", on); switches3d[i].classList.toggle("on", on); });
+    setHint(hint, state());
+  };
+  onCamera(showSwitches);
 
   onState((s, changed) => {
-    if (changed("tool", "space")) setHint(hint, s);
+    if (changed("tool", "space", "camera_view", "flying")) showSwitches();
     const field = choiceOf("render", catalog().shadings);
     const option = field?.options.find((o) => o.value === field.value);
     shade.hidden = !option;
@@ -67,8 +74,8 @@ export function buildViewbar() {
   });
 }
 
-const HINTS = {
-  select: [["select", "Click an object"], ["move", "Drag it to move it"], ["rotate", "Drag beside it to turn the view", "Drag beside it to move the view"], ["search", "Wheel to zoom"]],
+export const HINTS = {
+  select: [["select", "Click an object, or beside it to select nothing"], ["move", "Drag it to move it"], ["rotate", "Drag beside it to turn the view", "Drag beside it to move the view"]],
   move: [["move", "Drag an object, or an arrow to keep to its direction"]],
   rotate: [["rotate", "Drag a ring of the selected object"]],
   scale: [["scale", "Drag a handle of the selected object"]],
@@ -79,6 +86,10 @@ const HINTS = {
   path: [["path", "Click point after point, or drag to draw"], ["loop", "Click the first point to close it"], ["check", "Double click to end it"]],
 };
 function setHint(el, s) {
+  if (isFlying()) {
+    const keys = (...names) => names.map((k) => h("kbd", { text: k }));
+    return el.replaceChildren(h("b", {}, icon("fly", "s"), "Flying"), h("span", {}, ...keys("W", "A", "S", "D"), "move"), h("span", {}, ...keys("Q", "E"), "down, up"), h("span", {}, icon("rotate", "s"), "Drag to look around"), h("span", { class: "num" }, icon("speed", "s"), `Wheel: ${flySpeed() < 10 ? flySpeed().toFixed(1) : Math.round(flySpeed())} m/s`));
+  }
   el.replaceChildren(h("b", {}, icon(s.tool, "s"), TOOLS.find((t) => t.name === s.tool)?.label ?? s.tool),
     ...(HINTS[s.tool] ?? []).map(([name, solid, flat]) => h("span", {}, icon(flat && s.space === "2d" ? "move" : name, "s"), (s.space === "2d" && flat) || solid)));
 }

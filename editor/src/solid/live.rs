@@ -75,17 +75,29 @@ pub struct Carry {
     pub points: HashMap<u32, Vec<[Vec3; 2]>>,
 }
 
+impl Carry {
+    fn is_empty(&self) -> bool {
+        self.from.is_empty()
+            && self.moved.is_empty()
+            && self.fresh.is_empty()
+            && self.points.is_empty()
+    }
+}
+
 impl Pose {
     pub fn bytes(&self) -> usize {
         let frame = &self.0;
-        let points = size_of_val(&frame.points[..]) + size_of_val(&frame.drops[..]);
-        let own = size_of_val(&frame.bodies[..]) + points + 200;
-        // The first pose after a key pays for it.
-        if frame.step == frame.key.step {
-            own + frame.key.snapshot.bytes()
-        } else {
-            own
-        }
+        size_of_val(&frame.bodies[..])
+            + size_of_val(&frame.points[..])
+            + size_of_val(&frame.drops[..])
+            + size_of_val(&frame.pulls[..])
+            + 200
+    }
+
+    /// Address and size of the key.
+    pub fn shared_bytes(&self) -> (usize, usize) {
+        let key = &self.0.key;
+        (Arc::as_ptr(key).addr(), key.snapshot.bytes())
     }
 
     pub fn cast(&self) -> &Arc<Cast> {
@@ -140,6 +152,12 @@ impl Solid {
 
     /// Takes over a changed document. The simulation goes on if it has started.
     pub(super) fn rebuild(&mut self, carry: &Carry, reshaped: bool) {
+        if let Some(late) = &mut self.gathers
+            && (self.steps == 0 || carry.is_empty())
+        {
+            *late = Some(late.unwrap_or(false) | reshaped);
+            return;
+        }
         self.go_on();
         if self.steps == 0 {
             return self.restart();

@@ -127,9 +127,15 @@ const COMMANDS: &[Form] = &[
         takes: &[&[must("id", ID, "The object."), must("name", Text(200), "The new name.")]],
     },
     Form {
-        name: "reparent", about: "Puts an object below another one in the tree, such as into a group. It stays where it is.",
-        takes: &[&[must("id", ID, "The object."), may("parent", ID, "The new parent. Without it, the object goes to the top.")]],
+        name: "reparent", about: "Puts objects below another one in the tree, such as into a group. They stay where they are.",
+        takes: &[&[
+            may("id", ID, "The object."),
+            may("ids", Ids(10_000), "Several objects, instead of id."),
+            may("parent", ID, "The new parent. Without it, they go to the top."),
+        ]],
     },
+    Form { name: "group", about: "Puts objects into a new group, where they are. The answer has the id of the group.", takes: &[IDS] },
+    Form { name: "ungroup", about: "Takes groups apart. What they held stays where it is.", takes: &[IDS] },
     Form {
         name: "joint",
         about: "Joins two rigid bodies. They do not collide with each other any more. Strength, speed and limits are properties of the joint, see get_node with its id.",

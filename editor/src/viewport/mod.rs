@@ -178,6 +178,10 @@ pub struct Viewport {
     knot: Option<usize>,
     /// The ground under the brush.
     brush: Option<Vec3>,
+    /// A drag beside an object turns the head, not the scene.
+    pub flying: bool,
+    /// Where the view was before that of the camera.
+    free: Option<camera::Pose>,
     /// Place, target and height of the camera in the scene, while the picture is that of the camera.
     follows: Option<(Vec3, Vec3, f32)>,
     /// The lights of the last picture, to pick their symbols.
@@ -196,6 +200,8 @@ impl Viewport {
             hover: None,
             knot: None,
             brush: None,
+            flying: false,
+            free: None,
             follows: None,
             lights: Vec::new(),
         }
@@ -220,6 +226,27 @@ impl Viewport {
     /// Goes on with a move of the camera. True if the picture changed.
     pub fn tick(&mut self, ms: f32) -> bool {
         self.camera.tick(ms)
+    }
+
+    /// Moves the eye by so many meters to the right, up and ahead.
+    pub fn fly(&mut self, way: [f32; 3]) {
+        if !self.camera.is_flat() {
+            self.follows = None;
+            self.camera.orthographic = false;
+            self.camera.fly(way);
+        }
+    }
+
+    /// Place, target and height in radians, for a camera that sees the same.
+    #[must_use]
+    pub fn stand(&self) -> ([f32; 3], [f32; 3], f32) {
+        self.camera.stand()
+    }
+
+    /// Whether the picture is that of the camera in the scene.
+    #[must_use]
+    pub fn is_camera(&self) -> bool {
+        self.follows.is_some()
     }
 
     pub fn wheel(&mut self, delta: f32, x: f32, y: f32) {
@@ -261,6 +288,10 @@ impl Viewport {
         name: &str,
     ) -> Result<(), String> {
         let flat = self.camera.is_flat();
+        if name == "camera" && self.follows.is_none() {
+            self.free = Some(self.camera.pose());
+        }
+        let was = self.follows.take();
         self.follows = space.camera().filter(|_| name == "camera");
         match name {
             "home" => self
@@ -270,6 +301,11 @@ impl Viewport {
                 let (at, target, fov) =
                     space.camera().ok_or("No camera is in use in this scene")?;
                 self.camera.look_from(at, target, fov.to_radians());
+            }
+            "free" => {
+                if let Some(pose) = self.free.take().filter(|_| was.is_some()) {
+                    self.camera.go(pose);
+                }
             }
             "focus" => {
                 let boxes = selection.iter().filter_map(|id| space.bounds(Some(*id)));
@@ -285,8 +321,8 @@ impl Viewport {
             "orthographic" => self.camera.orthographic = true,
             _ => {
                 return Err(format!(
-                    "\"{name}\" is not a view: home, focus, top, front, right, perspective or \
-                     orthographic"
+                    "\"{name}\" is not a view: home, camera, free, focus, top, front, right, \
+                     perspective or orthographic"
                 ));
             }
         }
@@ -467,6 +503,7 @@ impl Viewport {
         let snaps = options.snap != (input.keys & 2 != 0);
         let steps = snaps.then_some(steps);
         match &mut self.gesture {
+            Gesture::Orbit if self.flying => self.camera.look(step[0], step[1]),
             Gesture::Orbit => self.camera.orbit(step[0], step[1]),
             Gesture::Pan => self.camera.pan(step[0], step[1]),
             Gesture::Cut(stroke) | Gesture::Frame(stroke) => stroke.to = [input.x, input.y],

@@ -4,13 +4,15 @@
 //! the liquid if that average is close. Over a flat layer of particles the average is flat too, so
 //! still water gets a smooth surface and not one of balls. A short blur takes away the rest of the
 //! bumps, and marching cubes turns the grid into triangles. The time is the number of particles
-//! times the few hundred corners around each one.
+//! times the few hundred corners around each one. Splashes that touch nothing get a grid of their own,
+//! so one drop that flies away does not make the grid of the others coarse.
 //!
 //! After Zhu and Bridson, "Animating Sand as a Fluid" (2005).
 
 use crate::voxel::polygonize;
 use crate::TriMesh;
 use mathlib::cpu::x4::f32x4;
+use std::collections::BTreeMap;
 
 type V3 = [f32; 3];
 
@@ -21,7 +23,7 @@ const SKIN: f32 = 0.55;
 /// Weight from which a place can be inside, and from which it fully counts. It keeps thin air
 /// between two splashes empty, though the average position lies right there.
 const ENOUGH: [f32; 2] = [0.35, 0.75];
-/// Most corners of the grid. It gets coarser for a liquid that spreads far.
+/// Most corners of one grid. It gets coarser for a liquid that spreads far.
 const MOST: usize = 2_000_000;
 
 /// Turns particles into a surface. Keep one per liquid, because it reuses its memory.
@@ -60,6 +62,33 @@ pub struct LiquidSurface {
     before: Vec<f32>,
 }
 
+/// Groups of points that are too far from each other to share a corner of the grid.
+fn apart(points: &[V3], spacing: f32) -> Vec<Vec<usize>> {
+    let side = (2.0 * REACH + 2.0) * spacing;
+    let mut boxes: BTreeMap<[i32; 3], Vec<usize>> = BTreeMap::new();
+    for (i, p) in points.iter().enumerate() {
+        let place = p.map(|c| (c / side).floor() as i32);
+        boxes.entry(place).or_default().push(i);
+    }
+    let mut groups = Vec::new();
+    while let Some((place, inside)) = boxes.pop_first() {
+        let (mut group, mut next) = (inside, vec![place]);
+        while let Some([x, y, z]) = next.pop() {
+            for n in 0..27 {
+                let near = [x + n % 3 - 1, y + n / 3 % 3 - 1, z + n / 9 - 1];
+                if let Some(more) = boxes.remove(&near) {
+                    group.extend(more);
+                    next.push(near);
+                }
+            }
+        }
+        // Sums in the same order round the same way, whatever else flies around.
+        group.sort_unstable();
+        groups.push(group);
+    }
+    groups
+}
+
 impl LiquidSurface {
     /// Builds the surface around `points`, which have the distance `spacing` in a liquid at rest.
     ///
@@ -73,17 +102,36 @@ impl LiquidSurface {
         if points.is_empty() || !known || spacing <= 0.0 {
             return;
         }
+        let parts = apart(points, spacing);
+        if parts.len() == 1 {
+            return self.add(points, values, spacing);
+        }
+        for part in parts {
+            let points: Vec<V3> = part.iter().map(|i| points[*i]).collect();
+            let values: Vec<_> = part
+                .iter()
+                .filter_map(|i| values.get(*i).copied())
+                .collect();
+            self.add(&points, &values, spacing);
+        }
+    }
+
+    fn add(&mut self, points: &[V3], values: &[[f32; 4]], spacing: f32) {
         self.lay_out(points, spacing);
         self.collect(points, values, spacing);
         self.measure(spacing);
         self.blur();
         let (size, min, cell, field) = (self.size, self.min, self.cell, &self.field);
-        self.mesh = polygonize(
+        let part = polygonize(
             size,
             |p| [0, 1, 2].map(|k| min[k] + p[k] as f32 * cell),
             |[i, j, k]| field[i + size[0] * (j + size[1] * k)],
         );
-        self.finish();
+        self.finish(&part.positions);
+        let first = self.mesh.positions.len() as u32;
+        self.mesh.positions.extend(part.positions);
+        let corners = part.indices.iter().map(|t| t.map(|i| first + i));
+        self.mesh.indices.extend(corners);
     }
 
     fn lay_out(&mut self, points: &[V3], spacing: f32) {
@@ -197,7 +245,7 @@ impl LiquidSurface {
     }
 
     /// Normals and blended numbers at the vertices.
-    fn finish(&mut self) {
+    fn finish(&mut self, positions: &[V3]) {
         let [nx, ny, _] = self.size;
         let step = [1, nx, nx * ny];
         let slope = |n: usize| -> V3 {
@@ -212,7 +260,7 @@ impl LiquidSurface {
                 self.field[after] - self.field[before]
             })
         };
-        for p in &self.mesh.positions {
+        for p in positions {
             // A vertex lies on an edge of the grid, so two corners are enough.
             let at = [0, 1, 2].map(|k| (p[k] - self.min[k]) / self.cell);
             let along = (0..3)
@@ -258,6 +306,23 @@ mod tests {
     /// Numbers from -1 to 1 that look random.
     fn shaken(n: usize) -> f32 {
         (n as f32 * 12.9898).sin() * 43758.547 % 1.0
+    }
+
+    #[test]
+    fn a_drop_that_flies_away_leaves_the_surface_as_it_was() {
+        let layer = (0..900).map(|n| [n % 30, 0, n / 30].map(|c| 0.05 * c as f32));
+        let mut points: Vec<V3> = layer.collect();
+        let mut surface = LiquidSurface::default();
+        surface.build(&points, &[], 0.05);
+        let alone = surface.mesh.clone();
+        points.push([40.0, 25.0, -60.0]);
+        surface.build(&points, &[], 0.05);
+        assert!(surface.mesh.is_closed());
+        let count = alone.positions.len();
+        assert!(count > 3000, "only {count} vertices");
+        let same = |p: &V3| surface.mesh.positions.contains(p);
+        assert!(alone.positions.iter().step_by(50).all(same));
+        assert_eq!(surface.normals.len(), surface.mesh.positions.len());
     }
 
     #[test]

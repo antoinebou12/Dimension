@@ -1,37 +1,50 @@
-// The scene tree: roots in groups, children below their parents. Rows keep their elements.
-import { act, onState, state } from "./bridge.js";
+// The scene tree: roots in groups, children below their parents. Only the rows in sight are in the
+// page, so thousands of objects cost as much as twenty.
+import { act, nodeOf, onState, state } from "./bridge.js";
 import { objectMenu } from "./commands.js";
-import { h, iconButton, setAttr, setIcon, setText } from "./dom.js";
+import { h, iconButton, isPhone, setAttr, setIcon, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { showMenu } from "./menu.js";
 
 const GROUPS = [["light", "Lights", "light"], ["environment", "Environment", "ground"], ["rigid", "Bodies", "cube"], ["mesh", "Models", "mesh"], ["soft", "Soft", "soft"], ["fluid", "Fluids", "water"], ["joint", "Joints", "joint"], ["decal", "Decals", "decal"], ["empty", "Folders", "folder"]];
+/** Rows above and below what is in sight. */
+const SPARE = 12;
 const folded = new Set();
-const rows = new Map();
-const heads = new Map();
+/** The elements that are in the page now, by their key. */
+const shown = new Map();
 let query = "";
 let focused = null;
 let anchor = null;
+/** All entries that are not folded away, `{key, top, height, node | group}`, and the ids of the objects among them. */
+let entries = [];
 let order = [];
-let list, total;
+let places = new Map();
+let chosen = new Set();
+let dragging = null;
+let list, room, total, empty;
 
 export function buildTree() {
   const search = h("input", { class: "input", type: "search", placeholder: "Search the scene", "aria-label": "Search the scene" });
-  search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); render(state()); });
+  search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); render(state()); list.scrollTop = 0; });
   total = h("span", { class: "num badge", testid: "tree-count" });
-  list = h("div", { class: "tree", role: "tree", "aria-label": "Scene", "aria-multiselectable": "true", testid: "tree", tabIndex: -1 });
+  room = h("div", { class: "tree-room", role: "presentation" });
+  empty = h("p", { class: "empty", hidden: true });
+  list = h("div", { class: "tree", role: "tree", "aria-label": "Scene", "aria-multiselectable": "true", testid: "tree", tabIndex: -1 }, room, empty);
+  list.addEventListener("scroll", paint, { passive: true });
+  new ResizeObserver(() => entries.length && render(state())).observe(list);
   list.addEventListener("keydown", onKey);
   list.addEventListener("dragover", (event) => { if (dragging && !event.target.closest(".row")) event.preventDefault(); });
-  list.addEventListener("drop", (event) => { if (dragging && !event.target.closest(".row")) act({ type: "reparent", id: dragging, parent: null }); });
-  list.addEventListener("click", (event) => event.target === list && act({ type: "select", ids: [] }));
+  list.addEventListener("drop", (event) => { if (dragging && !event.target.closest(".row")) drop(null); });
+  list.addEventListener("click", (event) => { if (event.target === list || event.target === room) act({ type: "select", ids: [] }); });
   const all = iconButton("chevron-down", "Fold or unfold all", () => {
-    const keys = [...GROUPS.map(([g]) => g), ...state().tree.filter((n) => state().tree.some((c) => c.parent === n.id)).map((n) => n.id)];
+    const parents = new Set(state().tree.map((n) => n.parent));
     if (folded.size) folded.clear();
-    else keys.forEach((k) => folded.add(k));
+    else [...GROUPS.map(([g]) => g), ...state().tree.filter((n) => parents.has(n.id)).map((n) => n.id)].forEach((k) => folded.add(k));
     render(state());
   }, { small: true });
   onState((s, changed) => {
     if (changed("space")) { folded.clear(); focused = anchor = null; }
+    if (changed("selection")) chosen = new Set(s.selection);
     if (changed("tree", "space")) render(s);
     if (changed("selection", "tree")) mark(s);
   });
@@ -39,88 +52,156 @@ export function buildTree() {
     h("header", {}, icon("tree", "tint"), h("h2", { text: "Scene" }), total, h("label", { class: "search grow" }, icon("search", "s"), search), all), list);
 }
 
+/** Finds out which rows there are and where. */
 function render(s) {
+  const rowHeight = isPhone() ? 36 : 28;
+  const headHeight = 28;
   setText(total, s.tree.length);
   const children = Map.groupBy(s.tree, (n) => n.parent);
   const known = new Set(s.tree.map((n) => n.id));
-  const hit = (n) => !query || n.name.toLowerCase().includes(query) || n.kind.includes(query);
-  const inside = (n) => hit(n) || (children.get(n.id) ?? []).some(inside);
-  const elements = [];
+  const hits = query && new Set(s.tree.filter((n) => n.name.toLowerCase().includes(query) || n.kind.includes(query)).flatMap((n) => {
+    const line = [n.id];
+    for (let up = n.parent; up !== null && known.has(up) && !line.includes(up); up = nodeOf(up)?.parent ?? null) line.push(up);
+    return line;
+  }));
+  entries = [];
   order = [];
+  places = new Map();
+  let top = 0;
+  const put = (entry) => {
+    places.set(entry.key, entries.length);
+    entries.push({ ...entry, top });
+    top += entry.height;
+  };
   const walk = (n, level) => {
-    if (query && !inside(n)) return;
+    if (hits && !hits.has(n.id)) return;
     const kids = children.get(n.id) ?? [];
     const open = !folded.has(n.id) || !!query;
-    elements.push(rowOf(n, level, kids.length ? open : null));
+    put({ key: n.id, height: rowHeight, node: n, level, open: kids.length ? open : null });
     order.push(n.id);
     if (open) for (const kid of kids) walk(kid, level + 1);
   };
-  for (const [group, label, name] of GROUPS) {
-    const roots = s.tree.filter((n) => n.group === group && (n.parent === null || !known.has(n.parent)));
-    if (!roots.some((n) => !query || inside(n))) continue;
+  const roots = Map.groupBy(s.tree.filter((n) => n.parent === null || !known.has(n.parent)), (n) => n.group);
+  for (const [group, title, name] of GROUPS) {
+    const own = (roots.get(group) ?? []).filter((n) => !hits || hits.has(n.id));
+    if (!own.length) continue;
     const open = !folded.has(group) || !!query;
-    elements.push(headOf(group, label, name, roots.length, open));
-    if (open) for (const n of roots) walk(n, 1);
+    put({ key: group, height: headHeight, group, title, name, count: own.length, open });
+    if (open) for (const n of own) walk(n, 1);
   }
-  if (!elements.length) elements.push(h("p", { class: "empty", text: query ? "Nothing has this name" : "The scene is empty. Press + to add something." }));
-  for (const [id, row] of rows) if (!known.has(id)) { row.el.remove(); rows.delete(id); }
-  let at = list.firstChild;
-  for (const el of elements) {
-    if (el === at) at = at.nextSibling;
-    else list.insertBefore(el, at);
+  empty.hidden = entries.length > 0;
+  setText(empty, query ? "Nothing has this name" : "The scene is empty. Press + to add something.");
+  room.style.height = `${top}px`;
+  if (!places.has(focused)) focused = order[0] ?? null;
+  paint();
+}
+
+/** Puts the rows in sight into the page, and takes the others out. */
+function paint() {
+  const low = list.scrollTop, high = low + list.clientHeight;
+  let from = 0, to = entries.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (entries[middle].top + entries[middle].height < low) from = middle + 1;
+    else to = middle;
   }
-  while (at) { const next = at.nextSibling; at.remove(); at = next; }
-  if (!order.includes(focused)) focused = order[0] ?? null;
-  for (const [id, row] of rows) row.el.tabIndex = id === focused ? 0 : -1;
+  while (to < entries.length && entries[to].top < high) to += 1;
+  const wanted = new Set();
+  for (let i = Math.max(0, from - SPARE); i < Math.min(entries.length, to + SPARE); i++) wanted.add(i);
+  // The row with the focus stays, or the keyboard would lose its place. So does one that is dragged.
+  const keep = [focused, dragging?.from].filter((key) => key !== null && places.has(key));
+  for (const key of keep) wanted.add(places.get(key));
+  const keys = new Set([...wanted].map((i) => entries[i].key));
+  for (const [key, row] of shown) if (!keys.has(key)) { row.el.remove(); shown.delete(key); }
+  let at = room.firstElementChild;
+  for (const i of [...wanted].sort((a, b) => a - b)) {
+    const entry = entries[i];
+    const row = shown.get(entry.key) ?? makeEntry(entry);
+    shown.set(entry.key, row);
+    row.show(entry);
+    if (row.el === at) at = at.nextElementSibling;
+    else room.insertBefore(row.el, at);
+  }
 }
 
 function fold(key) {
   if (!folded.delete(key)) folded.add(key);
   render(state());
-  mark(state());
 }
 
-function headOf(group, label, name, n, open) {
-  if (!heads.has(group)) heads.set(group, h("button", { type: "button", class: "group-head", tabIndex: -1, data: { group }, onclick: () => fold(group) }, icon("chevron-down", "s fold"), icon(name, "s tint"), h("span", { text: label }), h("b", { class: "num" })));
-  const el = heads.get(group);
-  setAttr(el, "aria-expanded", open);
-  setAttr(el, "aria-label", `${open ? "Fold" : "Unfold"} ${label}`);
-  setText(el.lastChild, n);
-  return el;
+const makeEntry = (entry) => (entry.group ? makeHead(entry.group) : makeRow(entry.key));
+/** Moves an element to its place only if it stands somewhere else. */
+const stand = (el, top) => { if (el.dataset.top !== String(top)) { el.dataset.top = top; el.style.top = `${top}px`; } };
+
+function makeHead(group) {
+  const label = h("span");
+  const number = h("b", { class: "num" });
+  const el = h("button", { type: "button", class: "group-head", tabIndex: -1, data: { group }, onclick: () => fold(group) }, icon("chevron-down", "s fold"), icon(GROUPS.find(([g]) => g === group)[2], "s tint"), label, number);
+  return { el, show: (entry) => {
+    stand(el, entry.top);
+    setAttr(el, "aria-expanded", entry.open);
+    setAttr(el, "aria-label", `${entry.open ? "Fold" : "Unfold"} ${entry.title}`);
+    setText(label, entry.title);
+    setText(number, entry.count);
+  } };
 }
 
-let dragging = null;
+/** What a button of a row acts on: the whole selection if the row belongs to it. */
+const along = (id) => (chosen.has(id) && chosen.size > 1 ? [...chosen] : [id]);
+export function setAll(type, ids, value) {
+  if (ids.length === 1) return act({ type, id: ids[0], value });
+  const label = type === "show" ? (value ? "Show" : "Hide") : value ? "Lock" : "Unlock";
+  return act({ type: "batch", label, commands: ids.map((id) => ({ type, id, value })) });
+}
+
 function makeRow(id) {
   const foldButton = h("button", { type: "button", class: "fold-button", tabIndex: -1, "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); fold(id); } }, icon("chevron-down", "s fold"));
   const name = h("span", { class: "name" });
   const color = h("i", { class: "dot" });
-  const eye = iconButton("eye", "Hide", (e) => { e.stopPropagation(); act({ type: "show", id, value: !row.node.visible }); }, { small: true, tabIndex: -1, class: "act eye" });
-  const lock = iconButton("unlock", "Lock", (e) => { e.stopPropagation(); act({ type: "lock", id, value: !row.node.locked }); }, { small: true, tabIndex: -1, class: "act lock" });
+  const eye = iconButton("eye", "Hide", (e) => { e.stopPropagation(); setAll("show", along(id), !row.node.visible); }, { small: true, tabIndex: -1, class: "act eye" });
+  const lock = iconButton("unlock", "Lock", (e) => { e.stopPropagation(); setAll("lock", along(id), !row.node.locked); }, { small: true, tabIndex: -1, class: "act lock" });
   const el = h("div", { class: "row", role: "treeitem", draggable: true, data: { id } }, foldButton, icon("cube", "tint"), name, color, lock, eye);
-  const row = { el, node: null, name };
+  const row = { el, node: null, name, show: (entry) => showRow(row, entry) };
   el.addEventListener("click", (event) => select(id, event));
   el.addEventListener("dblclick", (event) => !event.target.closest("button") && renameInTree(id));
   el.addEventListener("contextmenu", (event) => {
     event.preventDefault();
-    if (!state().selection.includes(id)) act({ type: "select", ids: [id] });
+    if (!chosen.has(id)) act({ type: "select", ids: [id] });
     showMenu(objectMenu(), { x: event.clientX, y: event.clientY }, { label: row.node.name });
   });
-  el.addEventListener("dragstart", (event) => { dragging = id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", row.node.name); el.classList.add("dragged"); });
-  el.addEventListener("dragend", () => { dragging = null; el.classList.remove("dragged"); });
-  el.addEventListener("dragover", (event) => { if (dragging && dragging !== id) { event.preventDefault(); el.classList.add("target"); } });
+  el.addEventListener("dragstart", (event) => {
+    const ids = along(id);
+    dragging = { ids, from: id };
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", ids.length > 1 ? `${ids.length} objects` : row.node.name);
+    if (ids.length > 1) {
+      const badge = document.body.appendChild(h("div", { class: "drag-badge", text: `${ids.length} objects` }));
+      event.dataTransfer.setDragImage(badge, -8, -8);
+      setTimeout(() => badge.remove());
+    }
+    list.classList.add("dragging-rows");
+  });
+  el.addEventListener("dragend", () => { dragging = null; list.classList.remove("dragging-rows"); });
+  el.addEventListener("dragover", (event) => { if (dragging && !dragging.ids.includes(id)) { event.preventDefault(); el.classList.add("target"); } });
   el.addEventListener("dragleave", () => el.classList.remove("target"));
   el.addEventListener("drop", (event) => {
     event.preventDefault();
     el.classList.remove("target");
-    if (dragging && dragging !== id) act({ type: "reparent", id: dragging, parent: id });
+    if (dragging && !dragging.ids.includes(id)) drop(id);
   });
   return row;
 }
 
-function rowOf(n, level, open) {
-  if (!rows.has(n.id)) rows.set(n.id, makeRow(n.id));
-  const row = rows.get(n.id);
+/** Hangs the dragged rows below another one. What hangs below one of them comes along anyway. */
+function drop(parent) {
+  const ids = new Set(dragging.ids);
+  const inside = (id) => { for (let up = nodeOf(id)?.parent ?? null; up !== null; up = nodeOf(up)?.parent ?? null) if (ids.has(up)) return true; return false; };
+  act({ type: "reparent", ids: [...ids].filter((id) => !inside(id)), parent });
+}
+
+function showRow(row, { node: n, level, open, top }) {
   const { el } = row;
+  stand(el, top);
   if (row.node !== n) {
     const [, tint, name, color, lock, eye] = el.children;
     if (tint.dataset.icon !== n.icon) tint.replaceWith(icon(n.icon, "tint"));
@@ -139,19 +220,16 @@ function rowOf(n, level, open) {
     row.node = n;
   }
   setAttr(el, "aria-level", level);
-  el.style.setProperty("--level", level);
+  setAttr(el, "aria-selected", chosen.has(n.id));
+  if (el.dataset.level !== String(level)) { el.dataset.level = level; el.style.setProperty("--level", level); }
   if (open === null) el.removeAttribute("aria-expanded");
   else setAttr(el, "aria-expanded", open);
-  return el;
+  el.tabIndex = n.id === focused ? 0 : -1;
 }
 
 function mark(s) {
-  const chosen = new Set(s.selection);
-  for (const [id, { el }] of rows) setAttr(el, "aria-selected", chosen.has(id));
-  if (s.selection.length === 1 && !list.contains(document.activeElement)) {
-    setFocus(s.selection[0], false);
-    rows.get(s.selection[0])?.el.scrollIntoView({ block: "nearest" });
-  }
+  for (const [key, { el }] of shown) if (typeof key === "number") setAttr(el, "aria-selected", chosen.has(key));
+  if (s.selection.length === 1 && !list.contains(document.activeElement)) setFocus(s.selection[0], false, true);
 }
 
 function select(id, event) {
@@ -165,13 +243,19 @@ function select(id, event) {
   act({ type: "select", ids: [id], mode: event.ctrlKey || event.metaKey ? "toggle" : "replace" });
 }
 
-function setFocus(id, focus = true) {
-  if (!rows.has(id)) return;
-  if (focused !== null && rows.has(focused)) rows.get(focused).el.tabIndex = -1;
+/** The row for the keyboard. It is scrolled into sight if it gets the focus, or on demand. */
+function setFocus(id, focus = true, reveal = focus) {
+  if (!places.has(id)) return;
+  const old = shown.get(focused)?.el;
+  if (old) old.tabIndex = -1;
   focused = id;
-  const { el } = rows.get(id);
-  el.tabIndex = 0;
-  if (focus) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "nearest" }); }
+  if (reveal) {
+    const { top, height } = entries[places.get(id)];
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + height > list.scrollTop + list.clientHeight) list.scrollTop = top + height - list.clientHeight + 4;
+  }
+  paint();
+  if (focus) shown.get(id).el.focus({ preventScroll: true });
 }
 
 function onKey(event) {
@@ -179,8 +263,8 @@ function onKey(event) {
   if (!row || event.target.tagName === "INPUT") return;
   const id = Number(row.dataset.id);
   const at = order.indexOf(id);
-  const node = rows.get(id).node;
-  const open = row.getAttribute("aria-expanded");
+  const { node, open } = entries[places.get(id)];
+  const page = Math.max(1, Math.floor(list.clientHeight / 28) - 1);
   const step = (to) => {
     if (to < 0 || to >= order.length) return;
     setFocus(order[to]);
@@ -190,10 +274,12 @@ function onKey(event) {
   const handled = {
     ArrowDown: () => step(at + 1),
     ArrowUp: () => step(at - 1),
+    PageDown: () => step(Math.min(order.length - 1, at + page)),
+    PageUp: () => step(Math.max(0, at - page)),
     Home: () => step(0),
     End: () => step(order.length - 1),
-    ArrowRight: () => (open === "false" ? fold(id) : open === "true" && step(at + 1)),
-    ArrowLeft: () => (open === "true" ? fold(id) : node.parent !== null && setFocus(node.parent)),
+    ArrowRight: () => (open === false ? fold(id) : open === true && step(at + 1)),
+    ArrowLeft: () => (open === true ? fold(id) : node.parent !== null && setFocus(node.parent)),
     Enter: () => { act({ type: "select", ids: [id] }); act({ type: "view", name: "focus" }); },
     " ": () => act({ type: "select", ids: [id], mode: "toggle" }),
     F2: () => renameInTree(id),
@@ -206,7 +292,11 @@ function onKey(event) {
 
 /** Turns the name of a row into a text field. */
 export function renameInTree(id) {
-  const row = rows.get(id);
+  for (let up = nodeOf(id)?.parent ?? null; up !== null; up = nodeOf(up)?.parent ?? null) folded.delete(up);
+  folded.delete(nodeOf(id)?.group);
+  render(state());
+  setFocus(id, false, true);
+  const row = shown.get(id);
   if (!row || row.el.querySelector("input")) return;
   const input = h("input", { class: "input", type: "text", value: row.node.name, "aria-label": "New name", testid: "rename" });
   let done = false;

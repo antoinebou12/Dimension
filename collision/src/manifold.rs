@@ -92,7 +92,9 @@ impl Manifold {
     /// Keeps the four most useful of `candidates` (`(point on A, separation)`).
     ///
     /// The deepest point comes first, then the points that make the patch as large as possible.
-    /// A large patch is what stops a resting box from rocking.
+    /// A large patch is what stops a resting box from rocking. Points that touch carry the load,
+    /// so points above the surface only get the places that are left: without its real supports, a
+    /// solid with many corners would sink at one of them after the other and never rest.
     pub(crate) fn reduce(normal: V3, candidates: &[(V3, f32)]) -> Option<Self> {
         let mut m = Self::new(normal);
         if candidates.len() <= MAX_MANIFOLD_POINTS {
@@ -101,26 +103,42 @@ impl Manifold {
             }
             return (m.len > 0).then_some(m);
         }
-        let best = |score: &dyn Fn(V3, f32) -> f32| {
-            candidates
-                .iter()
-                .copied()
-                .max_by(|a, b| score(a.0, a.1).total_cmp(&score(b.0, b.1)))
-                .expect("candidates is not empty")
-        };
-        let a = best(&|_, s| -s);
-        let b = best(&|p, _| len_sq(sub(p, a.0)));
-        let side = cross(normal, sub(b.0, a.0));
-        let c = best(&|p, _| dot(sub(p, a.0), side));
-        let d = best(&|p, _| -dot(sub(p, a.0), side));
-        for (i, q) in [a, b, c, d].into_iter().enumerate() {
-            // `c` or `d` can repeat `a` or `b` when all points are on one side of the diagonal.
-            let area = dot(sub(q.0, a.0), side).abs();
-            if i < 2 || area > 1e-6 * len_sq(side) {
-                m.push(q.0, q.1);
+        let deepest = candidates.iter().min_by(|a, b| a.1.total_cmp(&b.1))?;
+        m.push(deepest.0, deepest.1);
+        let widest = |p: &(V3, f32)| len_sq(sub(p.0, deepest.0));
+        let reach = candidates.iter().map(widest).fold(0.0, f32::max).sqrt();
+        let least = 1e-6 * reach * reach;
+        // With no tolerance, the points of a body at rest would change places all the time.
+        let near = 3e-3 * reach;
+        for touches in [true, false] {
+            while m.len < MAX_MANIFOLD_POINTS {
+                let rest = candidates.iter().filter(|p| (p.1 <= near) == touches);
+                let next = rest
+                    .map(|p| (m.outside(p.0), p))
+                    .max_by(|a, b| a.0.total_cmp(&b.0));
+                match next {
+                    Some((far, &(p, s))) if far > least => m.push(p, s),
+                    _ => break,
+                }
             }
         }
         Some(m)
+    }
+
+    /// Squared distance from `p` to the patch that up to three points span, along the surface.
+    fn outside(&self, p: V3) -> f32 {
+        let flat = |v: V3| mul_add(v, self.normal, -dot(v, self.normal));
+        let at = |i: usize| flat(sub(self.points[i % self.len].on_a, p));
+        let turn = |i: usize| dot(cross(at(i), at(i + 1)), self.normal);
+        if self.len == 3 && (0..3).all(|i| turn(i) * turn(i + 1) > 0.0) {
+            return 0.0;
+        }
+        let to_edge = |i: usize| {
+            let (from, way) = (at(i), sub(at(i + 1), at(i)));
+            let share = -dot(from, way) / len_sq(way).max(f32::MIN_POSITIVE);
+            len_sq(mul_add(from, way, share.clamp(0.0, 1.0)))
+        };
+        (0..self.len).map(to_edge).fold(f32::INFINITY, f32::min)
     }
 
     /// Average of the contact points on A, useful for drawing.
@@ -151,6 +169,22 @@ mod tests {
             c[0].abs() < 1e-5 && c[2].abs() < 1e-5,
             "patch must stay centered: {c:?}"
         );
+    }
+
+    #[test]
+    fn reduce_prefers_the_points_that_carry_the_load() {
+        // A many-sided plate that is tilted a little: the far corners hover.
+        let plate: Vec<_> = (0..9)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 9.0;
+                (
+                    [3.0 * a.cos(), 0.0, a.sin()],
+                    if i < 4 { -0.001 } else { 0.05 },
+                )
+            })
+            .collect();
+        let m = Manifold::reduce([0.0, 1.0, 0.0], &plate).unwrap();
+        assert_eq!(m.points().iter().filter(|p| p.separation < 0.0).count(), 4);
     }
 
     #[test]

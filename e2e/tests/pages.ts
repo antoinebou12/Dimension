@@ -40,7 +40,8 @@ export async function set(control: Locator, value: string) {
 }
 
 /** The first number in a text like `12.5 mm`. */
-export const number = (text: string | null) => Number.parseFloat((text ?? '').replace('−', '-'));
+export const number = (text: string | null) =>
+  Number.parseFloat((text ?? '').replace('−', '-').replace(/,(?=\d{3})/g, ''));
 
 /** A picture of the canvas as text, to see whether it changes. */
 export const snapshot = (demo: Locator) =>

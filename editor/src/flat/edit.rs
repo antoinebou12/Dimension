@@ -3,7 +3,7 @@
 
 use super::Flat;
 use super::cut::cut;
-use super::document::{Document, End, Joint, Kind, Link, Motion, Node, Transform};
+use super::document::{Document, End, Joint, Kind, Link, Node, Transform};
 use super::fields::{find, pair, pointer};
 use super::kit;
 use super::shape;
@@ -23,22 +23,18 @@ enum Effect {
     Repaint,
     Tune,
     Restart,
+    /// Like `Tune`, and the body gets the speed of the document at once.
+    Push,
 }
 
-fn effect(path: &str, node: Option<&Node>) -> Effect {
+fn effect(path: &str) -> Effect {
     let (part, name) = path.split_once('.').unwrap_or((path, ""));
     match (part, name) {
         ("render", "round") | ("material", "pattern") => Effect::Repaint,
-        ("render" | "debug" | "material", _) => Effect::Nothing,
+        ("render" | "debug" | "material" | "visible" | "locked", _) => Effect::Nothing,
         ("water", "spacing" | "density") => Effect::Restart,
         ("world" | "water", _) => Effect::Tune,
-        ("physics", "motion" | "layer") => Effect::Restart,
-        ("physics", "velocity" | "spin")
-            if node.is_some_and(|n| n.physics.motion != Motion::Kinematic) =>
-        {
-            Effect::Restart
-        }
-        ("physics", "density" | "mass") if node.is_some_and(Node::is_soft) => Effect::Restart,
+        ("physics", "velocity" | "spin") => Effect::Push,
         ("soft", "spacing" | "pinned") => Effect::Restart,
         ("joint", "length" | "parts" | "thickness") => Effect::Restart,
         ("physics" | "soft" | "joint", _) => Effect::Tune,
@@ -60,7 +56,14 @@ impl Flat {
             Effect::Repaint => {
                 self.with_sim(|sim, doc| sim.repaint(doc, |n| id.is_none_or(|id| n.id == id)));
             }
+            Effect::Tune if self.gathers.is_some() => self.gathers = Some(true),
             Effect::Tune => self.with_sim(|sim, doc| sim.tune(doc)),
+            Effect::Push => self.with_sim(|sim, doc| {
+                sim.tune(doc);
+                if let Some(node) = id.and_then(|id| doc.node(id)) {
+                    sim.push(node);
+                }
+            }),
             Effect::Restart => self.restart(),
         }
     }
@@ -90,7 +93,7 @@ impl Flat {
             changed.check_water()?;
         }
         self.document = changed;
-        self.apply(effect(path, None), None);
+        self.apply(effect(path), None);
         Ok(())
     }
 
@@ -133,8 +136,15 @@ impl Flat {
                 ));
             }
         }
+        let was_soft = old.is_soft();
+        let effect = match path {
+            // Triangles take the place of one body, or the other way round.
+            "physics.motion" if was_soft || new.is_soft() => Effect::Restart,
+            "physics.density" | "physics.velocity" | "physics.spin" if was_soft => Effect::Restart,
+            _ => effect(path),
+        };
         *self.document.get_mut(id)? = new;
-        self.apply(effect(path, Some(&old)), Some(id));
+        self.apply(effect, Some(id));
         Ok(())
     }
 
@@ -430,15 +440,16 @@ impl Flat {
                 self.set_node(*id, "name", &json!(name))?;
                 Ok(Value::Null)
             }
-            Command::Reparent { id, parent } => {
-                self.document.get(*id)?;
+            Command::Reparent { id, ids, parent } => {
                 if let Some(parent) = parent {
                     self.document.get(*parent)?;
-                    if self.document.family(*id).contains(parent) {
+                }
+                for id in chosen(&id.map(|id| vec![id]).or(ids.clone()))? {
+                    if parent.is_some_and(|parent| self.document.family(id).contains(&parent)) {
                         return Err("An object cannot hang below itself".into());
                     }
+                    self.document.get_mut(id)?.parent = *parent;
                 }
-                self.document.get_mut(*id)?.parent = *parent;
                 Ok(Value::Null)
             }
             Command::Show { id, value } => {

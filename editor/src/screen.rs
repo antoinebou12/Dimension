@@ -105,6 +105,20 @@ impl Screen {
         Ok(())
     }
 
+    /// Like [`Self::show`] for a second picture, which the numbers leave out.
+    pub fn glance(
+        &mut self,
+        drawing: &Drawing,
+        eye: Eye,
+        settings: ViewSettings,
+        sky: &Sky,
+    ) -> Result<(), String> {
+        let kept = (self.report, self.ms);
+        let result = self.show(drawing, eye, settings, sky, &[]);
+        (self.report, self.ms) = kept;
+        result
+    }
+
     fn upload_meshes(&mut self, drawing: &Drawing) {
         let used: HashSet<u64> = drawing.items.iter().map(|item| item.key).collect();
         let old = self.meshes.extract_if(|key, _| !used.contains(key));
