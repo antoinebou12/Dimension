@@ -290,6 +290,10 @@ fn every_3d_scene_stays_sane() {
         "soft-tet-drop" => moving(&["Ball", "Bracket"]),
         "cloth" => moving(&["Curtain", "Hammock", "Ball"]),
         "water-and-thin" => moving(&["Curtain"]),
+        // Nothing brakes water on a floor, its `grip` is 0.
+        "liquids" | "canyon-river" => moving(&["Water"]),
+        // They roll out on the flat floor, and the last one rests after 55 s.
+        "landslide" => moving(&["Boulder"]),
         // The hit gives 3 % for one step.
         "shatter" => driven(&[]),
         "wear-track" => driven(&["Painted block", "Rod", "Wheel"]),
