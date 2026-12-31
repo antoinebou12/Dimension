@@ -2,6 +2,8 @@
 
 `dimension-render` makes pictures and animations from scenes of [Dimension Studio](studio.md). It is written in Rust only, needs no graphics card and no browser, and works on all cores.
 
+![Balls of gold, copper, steel, glass, wood, marble and more in front of a brick wall](images/offline-materials.webp)
+
 ```bash
 cargo build --release -p editor --bin dimension-render
 ```
@@ -63,6 +65,8 @@ A path can find a lamp by looking at it, or by bumping into it. The first is bet
 
 ### Glass and water
 
+![Water, honey, ketchup, starch, toothpaste and lava flow down six lanes](images/offline-liquids.webp)
+
 Glass and liquids take their color from `material.clear`, the way in meters after which light has the color of the material.
 
 Lamps shine straight through them, which is not exact but free of noise. `--caustics` bends this light too, and then it gathers in bright patterns on the floor. A path finds a small lamp behind glass only by luck, so this takes thousands of samples. `--integrator photons` always bends it and needs far fewer.
@@ -77,13 +81,23 @@ Lamps shine straight through them, which is not exact but free of noise. `--caus
 
 ### Camera and motion
 
+The picture is as bright as in the page. `--exposure` takes the place of the exposure of the scene, in stops: 0 changes nothing, and each step up is twice as bright.
+
 `--aperture 0.05 --focus 4` blurs what is not 4 m away. `--shutter 1/60` blurs what moves in that time: bodies and cloth, but not liquids and not the camera. In animations, half the time between two frames looks like film: `--fps 24 --shutter 1/48`.
 
 ## Speed
 
 The picture is the same for any number of threads, bit by bit, because the random numbers belong to the pixel and not to the thread.
 
-Times for 1, 4, 8 and 16 threads are not measured yet. `--threads 4` leaves the other cores to you.
+A picture takes a minute or two, and not seconds. This is `--preset materials --size 1280x720 --bounces 10` on a Ryzen 7 5700X with 8 cores, while other programs were running too:
+
+| Samples | Time |
+|---|---|
+| 64 | 18 s |
+| 256 | 1 min 5 s |
+| 512 | 2 min 19 s |
+
+Twice the width and height take four times as long. For a first look, `--quality draft --size 640x360` is enough. `--threads 4` leaves the other cores to you.
 
 ## How it works
 

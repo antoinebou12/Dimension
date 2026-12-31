@@ -43,7 +43,7 @@ Output
 Picture
   --size WIDTHxHEIGHT    In pixels
   --crop X,Y,W,H         Renders only this part of the picture
-  --exposure STOPS       +1 is twice as bright
+  --exposure STOPS       Instead of the one of the scene. 1 is twice as bright as 0
   --tone-map NAME        {tones}
   --transparent          Leaves out the sky behind the scene
 
