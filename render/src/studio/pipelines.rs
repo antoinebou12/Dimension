@@ -2,18 +2,20 @@
 
 use wgpu::{BlendState, ColorWrites, CompareFunction, Face, PrimitiveTopology, TextureFormat};
 
-use super::batches::InstanceData;
+use super::batches::{Caster, InstanceData};
 use super::gpu::{Gpu, DEPTH, HDR, PICTURE};
 use super::shaders::Modules;
 use super::types::{MeshVertex, OverlayVertex, Particle};
 
-/// Covered part of a pixel.
-pub(super) const COVERAGE: TextureFormat = TextureFormat::R8Unorm;
+/// Covered part of a pixel, and the part of it that skips the tone map.
+pub(super) const COVERAGE: TextureFormat = TextureFormat::Rg8Unorm;
+/// Share of the surrounding light that arrives.
+pub(super) const OPEN: TextureFormat = TextureFormat::R8Unorm;
 
 const MESH_ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x4, 3 => Float32x2, 4 => Float32x4];
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
     5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4,
-    9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4, 13 => Float32x2
+    9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4, 13 => Float32x3
 ];
 const BALL_ATTRIBUTES: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Float32x4];
@@ -39,6 +41,7 @@ pub(super) struct Layouts {
     pub scene: wgpu::BindGroupLayout,
     pub maps: wgpu::BindGroupLayout,
     pub overlay: wgpu::BindGroupLayout,
+    pub volume: wgpu::BindGroupLayout,
 }
 
 impl Layouts {
@@ -95,10 +98,15 @@ impl Layouts {
                     flat,
                     flat,
                     flat,
+                    flat,
+                    flat,
+                    texture(color, TextureViewDimension::D3),
+                    filtering,
                 ],
             ),
             maps: layout("maps", &[flat, flat, flat, filtering]),
             overlay: layout("overlay", &[uniform, uniform, flat, filtering]),
+            volume: layout("volume", &[uniform]),
         }
     }
 }
@@ -241,6 +249,10 @@ impl ShapePipelines {
             wgpu::VertexStepMode::Instance,
             1,
         )];
+        let caster = [
+            layout_of::<MeshVertex>(&MESH_ATTRIBUTES[..1], wgpu::VertexStepMode::Vertex, 1),
+            layout_of::<Caster>(&INSTANCE_ATTRIBUTES[..3], wgpu::VertexStepMode::Instance, 1),
+        ];
         let module = &modules.shape;
         let depth = Some((CompareFunction::GreaterEqual, true));
         let geometry = [(HDR, None, ColorWrites::ALL)];
@@ -256,10 +268,10 @@ impl ShapePipelines {
         Self {
             shadow_mesh: Recipe {
                 layout: Some(&layout),
-                buffers: &mesh,
+                buffers: &caster,
                 depth,
                 slope_bias: -1.5,
-                ..Recipe::new("shadow of a mesh", module, "vs_depth")
+                ..Recipe::new("shadow of a mesh", module, "vs_shadow")
             }
             .build(device),
             shadow_ball: Recipe {
@@ -501,4 +513,30 @@ impl BallPipelines {
             clear: build("clear ball", over, false),
         }
     }
+}
+
+/// Clouds and fog. The far sides of the box are drawn, so that the eye may be inside of it.
+pub(super) fn volume_pipeline(
+    gpu: &Gpu,
+    modules: &Modules,
+    layouts: &Layouts,
+    samples: u32,
+) -> wgpu::RenderPipeline {
+    let over = Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+    Recipe {
+        fragment: Some("fs_volume"),
+        layout: Some(&layout_with(
+            &gpu.device,
+            &[&layouts.scene, &layouts.volume],
+        )),
+        targets: &[
+            (HDR, over, ColorWrites::ALL),
+            (COVERAGE, over, ColorWrites::ALL),
+        ],
+        depth: Some((CompareFunction::Always, false)),
+        cull: Some(Face::Front),
+        samples,
+        ..Recipe::new("volume", &modules.volume, "vs_volume")
+    }
+    .build(&gpu.device)
 }

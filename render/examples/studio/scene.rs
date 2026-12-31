@@ -411,6 +411,7 @@ impl Scene {
             instances: &self.instances,
             lights: &self.lights,
             particles: &self.particles,
+            volumes: &[],
             lines: &self.lines,
             lines_on_top: &self.handle_lines,
             triangles_on_top: &self.handles,

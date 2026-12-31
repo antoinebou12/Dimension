@@ -3,7 +3,9 @@
 use super::Solid;
 use super::build::{Actor, Part, Place, SoftPart, turned_bounds};
 use super::cut::projector;
-use super::document::{Color, Document, Kind, Lamp, Material, Node, Uv, UvMethod};
+use super::document::{
+    AS_SCENE, Color, Document, Haze, Kind, Lamp, Material, Node, Uv, UvMethod, shading_named,
+};
 use super::liquid::DROP;
 use super::look;
 use super::route;
@@ -19,7 +21,7 @@ use exchange::stage::Texture;
 use geometry::TriMesh;
 use geometry::decal::{DecalMesh, Projector, project_decal};
 use physics::CollisionShape;
-use render::studio::{Light, LightKind, MeshData};
+use render::studio::{Light, LightKind, MeshData, Volume, VolumeKind};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -29,6 +31,9 @@ const DOT: f32 = 0.09;
 const STEEL: [u8; 3] = [178, 180, 184];
 /// Steps between two pictures of the wear while the simulation runs.
 const WEAR_STEPS: u64 = 6;
+
+/// Width of a floor in the picture, in meters.
+const ENDLESS: f32 = 8000.0;
 
 type Matrix = [[f32; 4]; 4];
 
@@ -78,6 +83,7 @@ pub fn paint(material: &Material, uv: &Uv, textured: bool) -> render::studio::Ma
         clearcoat_roughness: material.coat_roughness,
         normal_strength: if textured { material.bump } else { 0.0 },
         uv_scale: [uv.repeat; 2],
+        shading: shading_named(&material.shading),
         ..render::studio::Material::default()
     }
 }
@@ -193,6 +199,7 @@ impl Solid {
         let scene = self.scene();
         out.lights
             .extend(store.sky(&self.doc.sky).light(&self.doc.sky));
+        let mut decals = Vec::new();
         for node in &scene.nodes {
             // A recorded pose shows the present colors.
             let look = self.doc.node(node.id).unwrap_or(node);
@@ -201,7 +208,10 @@ impl Solid {
             }
             match &look.kind {
                 Kind::Light { .. } => out.lights.extend(self.light(look)),
-                Kind::Decal { .. } => self.draw_decal(store, scene, look, out),
+                Kind::Decal { layer, .. } => {
+                    self.draw_decal(store, scene, look, |item| decals.push((*layer, item)));
+                }
+                Kind::Cloud { .. } => out.volumes.extend(self.volume(look)),
                 _ => {
                     if let Some(actor) = self.cast.actor(node.id) {
                         self.draw_actor(store, look, actor, out);
@@ -209,6 +219,9 @@ impl Solid {
                 }
             }
         }
+        // The renderer draws them in this order.
+        decals.sort_by_key(|(layer, _)| *layer);
+        out.items.extend(decals.into_iter().map(|(_, item)| item));
         self.draw_crew(store, selection, out);
         self.draw_lines(store, scene, selection, out);
     }
@@ -245,6 +258,44 @@ impl Solid {
         })
     }
 
+    fn volume(&self, node: &Node) -> Option<Volume> {
+        let Kind::Cloud {
+            style,
+            size,
+            color,
+            density,
+            scale: width,
+            cover,
+            softness,
+            forward,
+            wind,
+            steps,
+        } = &node.kind
+        else {
+            return None;
+        };
+        let place = self.place(node.id)?;
+        let stretch = node.transform.scale;
+        let time = self.steps as f32 * self.doc.world.dt();
+        Some(Volume {
+            kind: match style {
+                Haze::Fog => VolumeKind::Fog,
+                Haze::Cloud => VolumeKind::Cloud,
+            },
+            center: place.at,
+            axes: [0, 1, 2].map(|k| turn(place.q, [0, 1, 2].map(|i| f32::from(i == k)))),
+            half: [0, 1, 2].map(|k| 0.5 * size[k] * stretch[k]),
+            color: color.linear(),
+            density: *density,
+            scale: *width,
+            cover: *cover,
+            softness: *softness,
+            forward: *forward,
+            drift: scale(*wind, -time),
+            steps: *steps,
+        })
+    }
+
     fn draw_actor(&self, store: &mut Store, node: &Node, actor: &Actor, out: &mut Drawing) {
         let material = &node.material;
         if let Some(fluid) = actor.fluid {
@@ -259,6 +310,13 @@ impl Solid {
             (maps[0], maps[2]) = (Some(base), Some(orm));
             paint.base_color = [1.0, 1.0, 1.0, paint.base_color[3]];
             (paint.metallic, paint.roughness) = (1.0, 1.0);
+        }
+        // A floor goes on until it fades into the sky.
+        let mut wide = 1.0;
+        if let Kind::Ground { size } = node.kind {
+            paint.fades = size;
+            wide = ENDLESS / size.max(1.0);
+            paint.uv_scale = paint.uv_scale.map(|v| v * wide);
         }
         let mut item = |key: u64, mesh: Arc<MeshData>, transform, paint| {
             let [base_map, normal_map, orm_map] = maps.clone();
@@ -281,7 +339,9 @@ impl Solid {
             let place = self.part_place(node, number, part);
             let own = vehicle::dress(node, number).map(|m| self::paint(&m, &node.uv, false));
             let paint = own.unwrap_or(paint);
-            item(look.key, look.mesh, matrix(&place, part.size), paint);
+            let [x, y, z] = part.size;
+            let size = [x * wide, y, z * wide];
+            item(look.key, look.mesh, matrix(&place, size), paint);
         }
         if let Some(soft) = &actor.soft {
             let (points, normals) = soft_surface(self.points_of(actor), soft);
@@ -393,18 +453,48 @@ impl Solid {
         Some(images)
     }
 
-    fn draw_decal(&self, store: &mut Store, scene: &Document, node: &Node, out: &mut Drawing) {
-        let Kind::Decal { picture, .. } = &node.kind else {
+    fn draw_decal(
+        &self,
+        store: &mut Store,
+        scene: &Document,
+        node: &Node,
+        mut keep: impl FnMut(Item),
+    ) {
+        let Kind::Decal { picture, wide, .. } = &node.kind else {
             return;
         };
-        let Some((key, mesh, transform)) = self.stuck(store, scene, node) else {
+        let mut pieces: Vec<_> = self.stuck(store, scene, node).into_iter().collect();
+        if *wide {
+            let center = node.transform.position;
+            let widest = |v: Vec3| v.iter().fold(0.0_f32, |a, b| a.max(b.abs()));
+            let reach = projector(node, &Place::HOME).map_or(0.0, |p| length(p.half));
+            for other in scene.nodes.iter().filter(|n| scene.is_shown(n)) {
+                let part = self.cast.actor(other.id).and_then(|a| a.parts.first());
+                let Some(part) = part.filter(|_| Some(other.id) != node.parent) else {
+                    continue;
+                };
+                let radius = part.form.bounds.map(length).into_iter().fold(0.0, f32::max);
+                let away = length(sub(other.transform.position, center));
+                if away < reach + radius * widest(part.size) {
+                    pieces.extend(self.stuck_on(store, other, node));
+                }
+            }
+        }
+        if pieces.is_empty() {
             return;
-        };
+        }
         let material = Material {
             texture: Some(picture.clone()),
             color: Color([255; 3]),
             metal: 1.0,
             roughness: 1.0,
+            shading: match (node.material.shading.as_str(), node.parent) {
+                (AS_SCENE, Some(below)) => {
+                    let below = scene.node(below).map(|n| n.material.shading.clone());
+                    below.unwrap_or_else(|| AS_SCENE.into())
+                }
+                (own, _) => own.into(),
+            },
             ..node.material.clone()
         };
         let uv = Uv {
@@ -414,19 +504,21 @@ impl Solid {
         };
         let maps = store.images(&material).map(|m| m.map(Some));
         let [base_map, normal_map, orm_map] = maps.unwrap_or_default();
-        out.items.push(Item {
-            id: node.id,
-            key,
-            mesh,
-            transform,
-            material: paint(&material, &uv, true),
-            base_map,
-            normal_map,
-            orm_map,
-            tint: tint(node.id),
-            casts_shadow: false,
-            decal: true,
-        });
+        for (key, mesh, transform) in pieces {
+            keep(Item {
+                id: node.id,
+                key,
+                mesh,
+                transform,
+                material: paint(&material, &uv, true),
+                base_map: base_map.clone(),
+                normal_map: normal_map.clone(),
+                orm_map: orm_map.clone(),
+                tint: tint(node.id),
+                casts_shadow: false,
+                decal: true,
+            });
+        }
     }
 
     /// The mesh of a decal on the object that it belongs to.
@@ -436,7 +528,16 @@ impl Solid {
         scene: &Document,
         node: &Node,
     ) -> Option<(u64, Arc<MeshData>, Matrix)> {
-        let parent = scene.node(node.parent?)?;
+        self.stuck_on(store, scene.node(node.parent?)?, node)
+    }
+
+    /// The part of a decal that lies on this object.
+    fn stuck_on(
+        &self,
+        store: &mut Store,
+        parent: &Node,
+        node: &Node,
+    ) -> Option<(u64, Arc<MeshData>, Matrix)> {
         let actor = self.cast.actor(parent.id)?;
         let start = Place::of(&parent.transform);
         let to_parent = start.back().after(&Place::of(&node.transform));
@@ -534,6 +635,14 @@ impl Solid {
         let box_of = |id: u32| {
             if let Some(route) = route::of(scene.node(id)?) {
                 return Some(bounds_of(route.corners()));
+            }
+            if let Kind::Cloud { .. } = scene.node(id)?.kind {
+                let cloud = self.volume(scene.node(id)?)?;
+                let place = Place {
+                    at: cloud.center,
+                    q: self.place(id)?.q,
+                };
+                return Some(turned_bounds(&place, [cloud.half.map(|v| -v), cloud.half]));
             }
             let holds = matches!(scene.node(id)?.kind, Kind::Group | Kind::Robot { .. });
             self.corners(id).or_else(|| dot_at(id).filter(|_| !holds))

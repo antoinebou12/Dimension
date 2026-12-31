@@ -135,8 +135,8 @@ pub struct Grain {
 }
 
 impl Grain {
-    /// `salt` keeps the noises of one picture apart. Layers finer than the pixels are left out.
-    pub fn layers(&self, period: [i32; 2], count: u32, gain: f32, salt: u32) -> Layers {
+    /// `slot` keeps the noises of one picture apart. Layers finer than the pixels are left out.
+    pub fn layers(&self, period: [i32; 2], count: u32, gain: f32, slot: u32) -> Layers {
         let period = period.map(|p| p.max(1));
         let finest = period[0].max(period[1]);
         let fits = (0..count).take_while(|&layer| (finest << layer) <= self.size as i32 / 2);
@@ -148,7 +148,7 @@ impl Grain {
         for layer in 0..count {
             // Without the shift, all layers are 0 at the corners of the first one.
             let (seed, shift) = (
-                self.salted(salt) + layer * 7919,
+                self.seed_of(slot) + layer * 7919,
                 (0.37 * layer as f32).fract(),
             );
             let strength = 1.43 * gain.powi(layer as i32) / power.sqrt();
@@ -157,12 +157,12 @@ impl Grain {
         layers
     }
 
-    pub fn salted(&self, salt: u32) -> u32 {
-        self.seed.wrapping_mul(31).wrapping_add(salt * 1_000_003) % (1 << 30)
+    pub fn seed_of(&self, slot: u32) -> u32 {
+        self.seed.wrapping_mul(31).wrapping_add(slot * 1_000_003) % (1 << 30)
     }
 
-    pub fn cells(&self, period: i32, salt: u32) -> Cells {
-        let seed = self.salted(salt);
+    pub fn cells(&self, period: i32, slot: u32) -> Cells {
+        let seed = self.seed_of(slot);
         let point = |i: i32| {
             let id = hash(i % period, i / period, seed);
             let place = [id & 0xffff, id >> 16].map(|part| 0.1 + 0.8 * part as f32 / 65536.0);
@@ -179,20 +179,20 @@ impl Grain {
     pub fn dots(
         self,
         period: i32,
-        salt: u32,
+        slot: u32,
         share: f32,
         radius: fn(f32) -> f32,
     ) -> impl Fn(f32, f32) -> f32 {
-        let seed = self.salted(salt);
+        let seed = self.seed_of(slot);
         move |u, v| {
             let ((i, x), (j, y)) = (split(u * period as f32), split(v * period as f32));
-            let own = |salt| random(wrap(i, period), wrap(j, period) * 8 + salt, seed);
+            let own = |slot| random(wrap(i, period), wrap(j, period) * 8 + slot, seed);
             if own(0) >= share {
                 return 0.0;
             }
             // The dot stays inside of its square.
             let radius = radius(own(1)).clamp(0.01, 0.45);
-            let place = |salt| mix(radius, 1.0 - radius, own(salt));
+            let place = |slot| mix(radius, 1.0 - radius, own(slot));
             let (dx, dy) = (x - place(2), y - place(3));
             ramp(radius, 0.55 * radius, (dx * dx + dy * dy).sqrt())
         }
@@ -228,8 +228,8 @@ pub struct Cell {
 
 impl Cell {
     /// From 0 to 1, the same in the whole cell.
-    pub fn random(&self, salt: i32) -> f32 {
-        random(self.id as i32, salt, 5)
+    pub fn random(&self, slot: i32) -> f32 {
+        random(self.id as i32, slot, 5)
     }
 }
 

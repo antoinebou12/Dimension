@@ -155,6 +155,7 @@ pub fn dress(node: &Node, number: usize) -> Option<Material> {
     let plain = |color| Material {
         color: Color(color),
         roughness: 0.6,
+        shading: node.material.shading.clone(),
         ..Material::default()
     };
     match tone {

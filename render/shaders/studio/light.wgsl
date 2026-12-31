@@ -20,11 +20,23 @@ struct Scene {
     shadow_texels: vec4f,
     // Light of the strongest lamp in the sky divided by pi, and 1 if the first two tiles are its own.
     key: vec4f,
+    // Direction to the sun or the moon in the sky, and the angle to its border. 0 for none.
+    disk: vec4f,
+    // Its light, and the brightness of the stars.
+    disk_light: vec4f,
+    // Distances at which an endless floor begins to fade and is gone, and 1 if it fades into the sky.
+    fade: vec4f,
     shadow_tiles: array<vec4f, 4>,
     // Direction to the sun and 1, or place of a spot and 2. 0 for unused tiles.
     shadow_sources: array<vec4f, 4>,
     shadow_matrices: array<mat4x4f, 4>,
     harmonics: array<vec4f, 9>,
+    // The plain and the hills in the background, with lengths in kilometers: its light close to the
+    // eye and the number of rows of hills, its light at its end and how far that is, what the air loses
+    // per kilometer and the highest top, the height of the eye, the share of the sky in `backdrop`, the
+    // height of the clouds or 0 and where their lumps repeat, the mist at the end, how high it is, and
+    // how much light and shadow is on the lumps.
+    land: array<vec4f, 5>,
     lights: array<Light, 16>,
 }
 
@@ -40,7 +52,15 @@ struct Scene {
 @group(0) @binding(10) var geometry: texture_2d<f32>;
 @group(0) @binding(11) var behind: texture_2d<f32>;
 @group(0) @binding(12) var thickness: texture_2d<f32>;
+// The air and the clouds, sharper than `sky`, with the share of the light behind the clouds.
+@group(0) @binding(13) var backdrop: texture_2d<f32>;
+// Two rows per row of hills: light without the sun and height of the top, light of the sun and slope of
+// the top. Then a row for the light of the haze, and with clouds, the clear sky from the horizon up.
+@group(0) @binding(14) var ridges: texture_2d<f32>;
+@group(0) @binding(15) var cloud_noise: texture_3d<f32>;
+@group(0) @binding(16) var cloud_sampler: sampler;
 
+const SHADING_PBR: u32 = 0u;
 const SHADING_MATTE: u32 = 1u;
 const SHADING_PHONG: u32 = 2u;
 const SHADING_TOON: u32 = 3u;
@@ -54,6 +74,12 @@ const SHADING_METALLIC: u32 = 10u;
 const SHADING_UV: u32 = 11u;
 const SHADING_ID: u32 = 12u;
 const SHADING_ENVIRONMENT: u32 = 13u;
+const SHADING_GOOCH: u32 = 14u;
+const SHADING_HATCHING: u32 = 15u;
+const SHADING_INK: u32 = 16u;
+const SHADING_HALFTONE: u32 = 17u;
+const SHADING_XRAY: u32 = 18u;
+const SHADING_BLUEPRINT: u32 = 19u;
 
 struct Surface {
     world: vec3f,
@@ -81,7 +107,13 @@ struct Lit {
     specular: vec3f,
 }
 
+// The shading of the object that is drawn. Entry points of meshes set it.
+var<private> own_shading: i32 = -1;
+
 fn shading() -> u32 {
+    if own_shading >= 0 {
+        return u32(own_shading);
+    }
     return u32(scene.style.x + 0.5);
 }
 
@@ -128,7 +160,13 @@ fn sky_light_in_shadow(normal: vec3f, lit: f32) -> vec3f {
 
 fn sky_reflection(direction: vec3f, roughness: f32) -> vec3f {
     let level = roughness * scene.environment.w;
-    let color = textureSampleLevel(reflections, smooth_sampler, sky_direction(direction), level).rgb;
+    let place = sky_direction(direction);
+    var color = textureSampleLevel(reflections, smooth_sampler, place, level).rgb;
+    if roughness < 0.12 {
+        // The picture itself is sharper than the cube.
+        let sharp = textureSampleLevel(sky, sky_sampler, sky_uv(place), 0.0).rgb;
+        color = mix(sharp, color, smoothstep(0.04, 0.12, roughness));
+    }
     return color * scene.environment.x;
 }
 
@@ -390,13 +428,22 @@ fn open_share(pixel: vec2f, depth: f32) -> f32 {
 
 struct Painted {
     @location(0) color: vec4f,
-    // How much of the pixel hides the background.
+    // How much of the pixel hides the background, and the part of it that skips the tone map.
     @location(1) coverage: vec4f,
 }
 
 // A comparison, because `clamp` may return anything for NaN, and the glow would spread it.
 fn finite(c: vec3f) -> vec3f {
     return select(vec3f(0.0), min(c, vec3f(30000.0)), c > vec3f(0.0));
+}
+
+fn painted(color: vec3f, opacity: f32) -> Painted {
+    return Painted(vec4f(finite(color), 1.0) * opacity, vec4f(opacity, 0.0, 0.0, opacity));
+}
+
+// For colors of the screen in linear form.
+fn painted_as_seen(color: vec3f, opacity: f32) -> Painted {
+    return Painted(vec4f(finite(color), 1.0) * opacity, vec4f(opacity, opacity, 0.0, opacity));
 }
 
 fn light_surface(surface: Surface) -> Lit {
@@ -408,11 +455,11 @@ fn light_surface(surface: Surface) -> Lit {
     }
     var lit: Lit;
     switch shading() {
-        case SHADING_MATTE, SHADING_PHONG, SHADING_TOON, SHADING_FLAT: {
-            lit = shade_simply(s);
+        case SHADING_PBR, SHADING_CLAY, SHADING_ENVIRONMENT: {
+            lit = shade_microfacets(s, shading() != SHADING_ENVIRONMENT);
         }
         default: {
-            lit = shade_microfacets(s, shading() != SHADING_ENVIRONMENT);
+            lit = shade_simply(s);
         }
     }
     lit.diffuse += s.emissive;

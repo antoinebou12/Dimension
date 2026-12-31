@@ -2,10 +2,11 @@
 //! the timeline, and the viewport draws what a space puts into a [`Drawing`].
 
 use crate::command::Command;
+use algorithms::rendering::sky::Backdrop;
 use exchange::Stage;
 use exchange::stage::Texture;
 use parse::json::{ToJson, Value, json};
-use render::studio::{Light, MeshData, OverlayVertex, Particle, ViewSettings};
+use render::studio::{Light, MeshData, OverlayVertex, Particle, ViewSettings, Volume};
 use std::sync::Arc;
 
 pub trait Space: Sized {
@@ -89,6 +90,11 @@ pub trait Space: Sized {
 
     fn view(&self) -> ViewSettings;
     fn sky(&self) -> Sky;
+    /// Works on a sharper picture of the sky for about this many milliseconds, and says whether there is
+    /// nothing left to do.
+    fn polish_sky(&self, _ms: f64) -> bool {
+        true
+    }
     /// Also draws what the debug view shows: contacts, islands, boxes, joints, velocities.
     fn draw(&self, selection: &[u32], out: &mut Drawing);
     fn pick(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<Hit>;
@@ -375,6 +381,10 @@ pub struct Sky {
     pub width: u32,
     pub height: u32,
     pub rgb: Arc<Vec<f32>>,
+    /// The same sky with more pixels, for mirrors and exports. It takes a moment to paint.
+    pub sharp: Option<Arc<Sky>>,
+    /// What is behind the scene, with even more pixels.
+    pub backdrop: Option<Arc<Backdrop>>,
 }
 
 /// A picture with a key that changes with its content.
@@ -408,6 +418,7 @@ pub struct Drawing {
     pub items: Vec<Item>,
     pub lights: Vec<Light>,
     pub particles: Vec<Particle>,
+    pub volumes: Vec<Volume>,
     /// Only things, without what sensors see and robots think.
     pub bare: bool,
     pub lines: Vec<OverlayVertex>,

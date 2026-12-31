@@ -19,6 +19,8 @@ pub enum Control {
     Toggle,
     Color,
     Texture,
+    /// A line of up to 24 letters.
+    Text,
     Choice(Options),
     /// Points as `[[x, y, z], …]`.
     Points,
@@ -87,7 +89,7 @@ const GROUND: &[Prop] = &[prop(
     "shape.size",
     "Shown size",
     "ground",
-    "It holds everything, however far",
+    "From there on it fades into the sky. It holds everything, however far",
     Slider(1.0, 500.0, 1.0, M),
 )];
 const TERRAIN: &[Prop] = &[
@@ -172,6 +174,122 @@ const TORUS: &[Prop] = &[
         "ruler",
         "Radius of the tube",
         Slider(0.005, 10.0, 0.005, M),
+    ),
+];
+const TUBE_RADIUS: Control = Slider(0.005, 10.0, 0.005, M);
+const PRISM: &[Prop] = &[
+    prop("shape.radius", "Radius", "ruler", "", LENGTH),
+    prop(
+        "shape.top",
+        "Top",
+        "ruler",
+        "Radius at the top, 0 for a pyramid",
+        Slider(0.0, 50.0, 0.01, M),
+    ),
+    prop("shape.height", "Height", "ruler", "", LENGTH),
+    prop("shape.sides", "Sides", "polygon", "", Count(3, 64)),
+];
+const TUBE: &[Prop] = &[
+    prop("shape.radius", "Radius", "ruler", "", LENGTH),
+    prop("shape.hole", "Hole", "circle", "Radius of the hole", LENGTH),
+    prop("shape.height", "Height", "ruler", "", LENGTH),
+];
+const ROUNDED: &[Prop] = &[
+    prop("shape.size", "Size", "ruler", "", SIZE),
+    prop("shape.corner", "Corners", "smooth", "Radius", TUBE_RADIUS),
+];
+const SUPERQUAD: &[Prop] = &[
+    prop("shape.size", "Size", "ruler", "", SIZE),
+    prop(
+        "shape.up",
+        "From the side",
+        "superquad",
+        "Near 0 is a box, 1 is round, 2 is a pyramid",
+        Slider(0.1, 2.0, 0.01, ""),
+    ),
+    prop(
+        "shape.around",
+        "From above",
+        "superquad",
+        "Near 0 is a square, 1 is a circle",
+        Slider(0.1, 2.0, 0.01, ""),
+    ),
+];
+const FACES: Options = &[
+    ("4", "4 triangles", "platonic"),
+    ("6", "6 squares", "cube"),
+    ("8", "8 triangles", "platonic"),
+    ("12", "12 pentagons", "polygon"),
+    ("20", "20 triangles", "platonic"),
+];
+const PLATONIC: &[Prop] = &[
+    prop("shape.radius", "Radius", "ruler", "To the corners", LENGTH),
+    prop(
+        "shape.faces",
+        "Faces",
+        "platonic",
+        "",
+        Control::Choice(FACES),
+    ),
+];
+const HELIX: &[Prop] = &[
+    prop("shape.radius", "Radius", "ruler", "", LENGTH),
+    prop(
+        "shape.tube",
+        "Tube",
+        "ruler",
+        "Radius of the tube",
+        TUBE_RADIUS,
+    ),
+    prop("shape.height", "Height", "ruler", "", LENGTH),
+    prop(
+        "shape.turns",
+        "Turns",
+        "helix",
+        "",
+        Slider(0.25, 40.0, 0.25, ""),
+    ),
+];
+const KNOT: &[Prop] = &[
+    prop("shape.radius", "Radius", "ruler", "", LENGTH),
+    prop(
+        "shape.tube",
+        "Tube",
+        "ruler",
+        "Radius of the tube",
+        TUBE_RADIUS,
+    ),
+    prop(
+        "shape.p",
+        "Around",
+        "rotate",
+        "Turns about the axis",
+        Count(1, 12),
+    ),
+    prop(
+        "shape.q",
+        "Through",
+        "knot",
+        "Turns through the hole",
+        Count(1, 12),
+    ),
+];
+const TEXT: &[Prop] = &[
+    prop("shape.text", "Text", "text", "", Control::Text),
+    prop(
+        "shape.height",
+        "Height",
+        "ruler",
+        "Height of a capital letter",
+        LENGTH,
+    ),
+    prop("shape.depth", "Depth", "ruler", "", LENGTH),
+    prop(
+        "shape.bold",
+        "Bold",
+        "circle",
+        "Width of the strokes",
+        Slider(0.06, 0.3, 0.01, ""),
     ),
 ];
 const STAIRS: &[Prop] = &[
@@ -828,6 +946,55 @@ const SPOT: &[Prop] = &[
     ),
     prop("light.shadow", "Shadow", "shadow", "", Toggle),
 ];
+const HAZES: Options = &[("cloud", "Cloud", "cloud"), ("fog", "Fog", "fog")];
+const CLOUD: &[Prop] = &[
+    prop("cloud.kind", "Kind", "cloud", "", Control::Choice(HAZES)),
+    prop("cloud.size", "Size", "ruler", "", SIZE),
+    prop("cloud.color", "Color", "palette", "", Color),
+    prop(
+        "cloud.density",
+        "Density",
+        "fluid",
+        "Light that is lost per meter",
+        Slider(0.0, 40.0, 0.01, "/m"),
+    ),
+    prop("cloud.cover", "Coverage", "layers", "", PART),
+    prop(
+        "cloud.scale",
+        "Pattern",
+        "noise",
+        "Width of the pattern",
+        Slider(0.1, 200.0, 0.1, M),
+    ),
+    prop(
+        "cloud.softness",
+        "Softness",
+        "smooth",
+        "Of the border",
+        PART,
+    ),
+    prop(
+        "cloud.forward",
+        "Forward",
+        "sun",
+        "How bright it is in front of a light",
+        Slider(0.0, 0.95, 0.01, ""),
+    ),
+    prop(
+        "cloud.wind",
+        "Wind",
+        "wind",
+        "Moves the pattern while the simulation runs",
+        Vector(-50.0, 50.0, 0.1, "m/s", 3),
+    ),
+    prop(
+        "cloud.steps",
+        "Steps",
+        "layers",
+        "More are finer and slower",
+        Count(8, 128),
+    ),
+];
 const DECAL: &[Prop] = &[
     prop("decal.picture", "Picture", "image", "", Texture),
     prop(
@@ -843,6 +1010,20 @@ const DECAL: &[Prop] = &[
         "ruler",
         "How far it follows a bent surface",
         Slider(0.01, 10.0, 0.01, M),
+    ),
+    prop(
+        "decal.wide",
+        "On neighbors",
+        "group",
+        "Also on the other bodies that its box touches",
+        Toggle,
+    ),
+    prop(
+        "decal.layer",
+        "Layer",
+        "layers",
+        "Higher ones cover lower ones",
+        Count(0, 20),
     ),
 ];
 const JOINT_KINDS: Options = &[
@@ -951,11 +1132,20 @@ pub fn of_kind(kind: &Kind) -> &'static [Prop] {
         Kind::Gear { .. } => GEAR,
         Kind::Table { .. } => TABLE,
         Kind::Voxel { .. } => VOXEL,
+        Kind::Prism { .. } => PRISM,
+        Kind::Tube { .. } => TUBE,
+        Kind::Rounded { .. } => ROUNDED,
+        Kind::Superquad { .. } => SUPERQUAD,
+        Kind::Platonic { .. } => PLATONIC,
+        Kind::Helix { .. } => HELIX,
+        Kind::Knot { .. } => KNOT,
+        Kind::Text { .. } => TEXT,
         Kind::Sheet { .. } => SHEET,
         Kind::Water { .. } => WATER,
         Kind::Spring { .. } => SPRING,
         Kind::Rope { .. } => ROPE,
         Kind::Camera { .. } => CAMERA,
+        Kind::Cloud { .. } => CLOUD,
         Kind::Figure { .. } => FIGURE,
         Kind::Robot { .. } => ROBOT,
         Kind::Path { .. } => PATH,
@@ -1014,6 +1204,13 @@ pub const SURFACE: &[Prop] = &[
     ),
     prop("material.glow_color", "Glow color", "palette", "", Color),
 ];
+pub const SHADING: Prop = prop(
+    "material.shading",
+    "Shading",
+    "render",
+    "Of this object only",
+    Control::Choice(OWN_SHADINGS),
+);
 pub const PICTURE: &[Prop] = &[
     prop("material.texture", "Texture", "texture", "", Texture),
     prop(
@@ -1536,11 +1733,19 @@ pub const WORLD: &[Section] = &[
     ),
 ];
 
-const SHADINGS: Options = &[
+/// The first one is only for objects.
+const OWN_SHADINGS: Options = &[
+    ("scene", "As the scene", "world"),
     ("pbr", "Realistic", "material"),
     ("matte", "Matte", "material"),
     ("phong", "Phong", "sphere"),
     ("toon", "Toon", "palette"),
+    ("gooch", "Gooch", "gear"),
+    ("hatching", "Hatching", "pencil"),
+    ("ink", "Watercolor", "paint"),
+    ("halftone", "Halftone", "dots"),
+    ("blueprint", "Blueprint", "grid"),
+    ("xray", "X-ray", "shell"),
     ("clay", "Clay", "sphere"),
     ("flat", "Flat", "face"),
     ("albedo", "Color", "palette"),
@@ -1552,6 +1757,7 @@ const SHADINGS: Options = &[
     ("id", "Objects", "select"),
     ("environment", "Reflection", "sky"),
 ];
+const SHADINGS: Options = OWN_SHADINGS.split_at(1).1;
 const TONES: Options = &[
     ("aces", "ACES", "film"),
     ("agx", "AgX", "film"),
@@ -1588,6 +1794,13 @@ pub const RENDER: &[Section] = &[
                 Slider(-8.0, 8.0, 0.1, "EV"),
             ),
             prop("render.bloom", "Bloom", "star", "Bright spots glow", PART),
+            prop(
+                "render.pixel_art",
+                "Pixel art",
+                "grid",
+                "Size of a pixel, 0 for off",
+                Slider(0.0, 16.0, 1.0, "px"),
+            ),
         ],
     ),
     (
@@ -1986,9 +2199,10 @@ fn scene_prop(path: &str) -> Result<&'static Prop, String> {
 
 /// Everything that can be set on this object, seen in the inspector or not.
 fn node_props(node: &Node) -> impl Iterator<Item = &'static Prop> {
-    const OTHERS: [&[Prop]; 17] = [
+    const OTHERS: [&[Prop]; 18] = [
         &TRANSFORM,
         SURFACE,
+        &[SHADING],
         PICTURE,
         GLASS,
         UV,
@@ -2101,6 +2315,7 @@ fn field(prop: &Prop, id: Option<u32>, value: Value, default: Option<Value>) -> 
             field.default = Some("none".into());
         }
         Control::Texture => field.kind = "texture",
+        Control::Text => field.kind = "text",
         Control::Choice(options) => {
             field.kind = "choice";
             field.options = options
@@ -2254,6 +2469,13 @@ fn accept(prop: &Prop, value: &Value) -> Result<Value, String> {
                 .ok_or_else(|| format!("{path}: {value} is not a color like #ff8800"))
         }
         Control::Texture => recipe(path, value).map(|r| ToJson::to_json(&r)),
+        Control::Text => {
+            let text = value.as_str().map(str::trim);
+            let fits = |t: &&str| !t.is_empty() && t.chars().count() <= 24;
+            text.filter(fits)
+                .map(Value::from)
+                .ok_or_else(|| format!("{path}: {value} is not a line of 1 to 24 letters"))
+        }
         Control::Choice(options) => {
             let known = value.as_str().filter(|v| options.iter().any(|o| o.0 == *v));
             known.map(Value::from).ok_or_else(|| {

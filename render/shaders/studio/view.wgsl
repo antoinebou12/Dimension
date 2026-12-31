@@ -8,6 +8,8 @@ struct View {
     eye: vec4f,
     // Direction of view, and the distance to the target.
     forward: vec4f,
+    // The other two directions, with the pixels of the screen per CSS pixel, and the borders of things
+    // that have no shading of their own.
     right: vec4f,
     up: vec4f,
     // Width, height, 1 / width, 1 / height.
@@ -59,18 +61,38 @@ fn encode_normal(n: vec3f) -> vec2f {
     return (1.0 - abs(p.yx)) * select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0));
 }
 
-fn decode_normal(e: vec2f) -> vec3f {
+// The first number of a normal in the map also says which border the surface gets: 0 none, 1 dark,
+// 2 white.
+fn border_of(e: vec2f) -> f32 {
+    return round(e.x * 0.25);
+}
+
+fn decode_normal(packed: vec2f) -> vec3f {
+    let e = vec2f(packed.x - 4.0 * border_of(packed), packed.y);
     let z = 1.0 - abs(e.x) - abs(e.y);
     let fold = max(-z, 0.0);
     return normalize(vec3f(e + select(vec2f(fold), vec2f(-fold), e >= vec2f(0.0)), z));
 }
 
-// Normal and distance in four half floats. The distance takes two, because one is too coarse.
-fn pack_geometry(world: vec3f, normal: vec3f) -> vec4f {
-    let depth = min(distance_along_view(world), FAR_AWAY);
+// A distance in two half floats, because one is too coarse.
+fn split_depth(depth: f32) -> vec2f {
     let coarse = unpack2x16float(pack2x16float(vec2f(depth, 0.0))).x;
+    return vec2f(coarse, depth - coarse);
+}
+
+// Normal and distance in four half floats.
+fn pack_geometry(world: vec3f, normal: vec3f, border: f32) -> vec4f {
+    let depth = split_depth(min(distance_along_view(world), FAR_AWAY));
     let n = normalize((view.to_view * vec4f(normal, 0.0)).xyz);
-    return vec4f(encode_normal(n), coarse, depth - coarse);
+    return vec4f(encode_normal(n) + vec2f(4.0 * border, 0.0), depth);
+}
+
+// Toon, the technical one, hatching, ink and halftone get dark borders, and the blueprint white ones.
+fn border_for(shading: u32) -> f32 {
+    if shading == 19u {
+        return 2.0;
+    }
+    return select(0.0, 1.0, shading == 3u || (shading >= 14u && shading <= 17u));
 }
 
 // Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare".

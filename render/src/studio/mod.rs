@@ -20,6 +20,7 @@ mod textures;
 mod timer;
 mod types;
 mod uniforms;
+mod volumes;
 
 pub use gpu::PICTURE;
 pub use lens::Lens;

@@ -365,15 +365,16 @@ impl Writer {
         }
         let store = &mut *self.look.store.borrow_mut();
         let painted = store.sky(part);
+        let picture = painted.for_files();
         self.stage.environment = Some(Environment {
             name: if part.picture.is_some() {
                 "own".into()
             } else {
                 part.preset.clone()
             },
-            width: painted.sky.width,
-            height: painted.sky.height,
-            rgb: painted.sky.rgb.to_vec(),
+            width: picture.width as u32,
+            height: picture.height as u32,
+            rgb: picture.rgb,
             intensity: part.strength,
             turn: part.turn.to_radians(),
         });

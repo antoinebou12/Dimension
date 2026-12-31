@@ -1,8 +1,9 @@
 struct Finish {
-    // Tone map, exposure as a factor, strength of the glow, 1 for pictures of data.
+    // Tone map, exposure as a factor, strength of the glow, pixels per block of pixel art.
     curve: vec4f,
-    // sRGB colors behind the scene, and 1 for dark borders.
+    // sRGB colors behind the scene, and 1 for borders.
     top: vec4f,
+    // And 1 for paper.
     bottom: vec4f,
 }
 
@@ -124,18 +125,19 @@ fn tone_mapped(color: vec3f) -> vec3f {
     }
 }
 
-// Dark borders where the distance or the direction of the surface jumps.
-fn border(pixel: vec2f) -> f32 {
+// Borders where the distance or the direction of the surface jumps, and their kind.
+fn border(at: vec2i) -> vec2f {
     let last = vec2i(textureDimensions(geometry_map)) - 1;
-    let at = vec2i(pixel);
     let here = textureLoad(geometry_map, at, 0);
     let depth = here.z + here.w;
     let normal = decode_normal(here.xy);
+    var kind = border_of(here.xy);
     var edge = 0.0;
     for (var i = 0u; i < 8u; i++) {
         let angle = f32(i) * PI / 4.0;
         let offset = vec2i(round(vec2f(cos(angle), sin(angle)) * 1.4));
         let there = textureLoad(geometry_map, clamp(at + offset, vec2i(0), last), 0);
+        kind = max(kind, border_of(there.xy));
         let nearer = min(depth, there.z + there.w);
         let gap = abs(there.z + there.w - depth) / nearer;
         let facing = max(abs(normal.z), 0.15);
@@ -143,31 +145,64 @@ fn border(pixel: vec2f) -> f32 {
         let bent = select(0.0, smoothstep(0.25, 0.6, bend), max(depth, there.z + there.w) < FAR_AWAY * 0.9);
         edge += max(smoothstep(0.02, 0.05, gap * facing), bent);
     }
-    return clamp(edge / 3.0, 0.0, 1.0);
+    return vec2f(clamp(edge / 3.0, 0.0, 1.0), kind);
+}
+
+// The picture without the overlay, as colors of the screen.
+fn finished(at: vec2i, uv: vec2f) -> vec3f {
+    let cover = textureLoad(coverage_map, at, 0).rg;
+    let covered = clamp(cover.r, 0.0, 1.0);
+    let lit = textureLoad(picture, at, 0).rgb / max(covered, 1e-3);
+    let glow = textureSampleLevel(glow_map, picture_sampler, uv, 0.0).rgb * finish.curve.z;
+    let as_seen = clamp(cover.g / max(covered, 1e-3), 0.0, 1.0);
+    let seen = mix(tone_mapped(lit * finish.curve.y + glow), lit, as_seen);
+    var color = to_srgb(seen) * covered + to_srgb(tone_mapped(glow)) * (1.0 - covered);
+    var behind = mix(finish.top.rgb, finish.bottom.rgb, smoothstep(0.0, 1.0, uv.y));
+    if finish.bottom.w > 0.5 {
+        behind *= 0.985 + 0.03 * gradient_noise(vec2f(at) * 0.5);
+    }
+    color += behind * (1.0 - covered);
+    if finish.top.w > 0.5 {
+        let edge = border(at);
+        if edge.y > 1.5 {
+            color = mix(color, vec3f(0.92, 0.96, 1.0), 0.9 * edge.x);
+        } else if edge.y > 0.5 {
+            color *= 1.0 - 0.92 * edge.x;
+        }
+    }
+    return color;
+}
+
+// Large pixels in few colors, with the pattern of Bayer, "An Optimum Method for Two-Level Rendition of
+// Continuous-Tone Pictures", 1973, between them.
+fn pixel_art(at: vec2i, block: i32) -> vec3f {
+    let cell = at / block;
+    let last = vec2i(view.size.xy) - 1;
+    var sum = vec3f(0.0);
+    for (var i = 0; i < 4; i++) {
+        let inside = (vec2i(i & 1, i >> 1u) * 2 + 1) * block / 4;
+        let place = min(cell * block + inside, last);
+        sum += finished(place, (vec2f(place) + 0.5) * view.size.zw) * 0.25;
+    }
+    let x = vec2u(cell);
+    let bits = (((x.x ^ x.y) & 1u) << 3u) | ((x.y & 1u) << 2u) | (((x.x ^ x.y) & 2u)) | ((x.y & 2u) >> 1u);
+    let threshold = (f32(bits) + 0.5) / 16.0 - 0.5;
+    let steps = 7.0;
+    return floor(clamp(sum, vec3f(0.0), vec3f(1.0)) * steps + 0.5 + 0.7 * threshold) / steps;
 }
 
 @fragment
 fn fs_compose(in: Screen) -> @location(0) vec4f {
     let at = vec2i(in.position.xy);
-    let covered = clamp(textureLoad(coverage_map, at, 0).r, 0.0, 1.0);
-    let lit = textureLoad(picture, at, 0).rgb;
+    let block = i32(finish.curve.w + 0.5);
     var color: vec3f;
-    if finish.curve.w > 0.5 {
-        color = to_srgb(lit / max(covered, 1e-3)) * covered;
+    if block > 1 {
+        color = pixel_art(at, block);
     } else {
-        let glow = textureSampleLevel(glow_map, picture_sampler, in.uv, 0.0).rgb * finish.curve.z;
-        color = to_srgb(tone_mapped(lit / max(covered, 1e-3) * finish.curve.y + glow)) * covered
-            + to_srgb(tone_mapped(glow)) * (1.0 - covered);
-    }
-    let height = smoothstep(0.0, 1.0, in.uv.y);
-    color += mix(finish.top.rgb, finish.bottom.rgb, height) * (1.0 - covered);
-    if finish.top.w > 0.5 {
-        color *= 1.0 - 0.92 * border(in.position.xy);
+        color = finished(at, in.uv) + (gradient_noise(in.position.xy) - 0.5) / 255.0;
     }
     let overlay = textureLoad(overlay_map, at, 0);
-    color = color * (1.0 - overlay.a) + overlay.rgb;
-    let noise = (gradient_noise(in.position.xy) - 0.5) / 255.0;
-    return vec4f(color + noise, 1.0);
+    return vec4f(color * (1.0 - overlay.a) + overlay.rgb, 1.0);
 }
 
 @fragment

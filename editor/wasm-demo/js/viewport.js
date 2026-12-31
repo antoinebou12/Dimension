@@ -106,6 +106,8 @@ export function drawIfNew(now) {
   } else if (pixels < 1 && canBeSharp(now)) {
     setPixels(1);
     draw();
+  } else if (studio.polish()) {
+    redraw();
   }
 }
 export function draw() {

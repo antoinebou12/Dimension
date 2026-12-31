@@ -430,6 +430,10 @@ impl Solid {
                 let half = [0.5 * size * x, 0.5 * depth * y, 0.5 * size * z];
                 ink.cuboid([scale(half, -1.0), half], &place, YELLOW, 0.8);
             }
+            Kind::Cloud { size, .. } => {
+                let half = [0, 1, 2].map(|k| 0.5 * size[k] * node.transform.scale[k]);
+                ink.cuboid([scale(half, -1.0), half], &place, WHITE, 0.6);
+            }
             Kind::Robot { waypoints, .. } => {
                 for (k, p) in waypoints.iter().enumerate() {
                     ink.cross(*p, 0.05, YELLOW);

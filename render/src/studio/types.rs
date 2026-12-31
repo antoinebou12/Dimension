@@ -83,6 +83,11 @@ pub struct Material {
     /// Depth of the relief (parallax occlusion mapping), as a share of one repeat of the textures.
     /// The surface lies at the height 1, and 0 is this far below it.
     pub relief: f32,
+    /// A shading of its own instead of the one of the picture.
+    pub shading: Option<Shading>,
+    /// For a floor without an end: the distance in meters from which on it fades into the
+    /// background. 0 for things that end.
+    pub fades: f32,
 }
 
 impl Default for Material {
@@ -102,6 +107,8 @@ impl Default for Material {
             normal_map: None,
             orm_map: None,
             relief: 0.0,
+            shading: None,
+            fades: 0.0,
         }
     }
 }
@@ -195,6 +202,18 @@ pub enum Shading {
     Id = 12,
     /// Only the light of the environment.
     Environment = 13,
+    /// Warm and cool colors with dark borders, as in technical drawings.
+    Gooch = 14,
+    /// Strokes of a pen that stick to the surface.
+    Hatching = 15,
+    /// Washes of watercolor with ink borders.
+    Ink = 16,
+    /// Printed dots.
+    Halftone = 17,
+    /// Clear, with bright edges.
+    XRay = 18,
+    /// White lines on blue paper.
+    Blueprint = 19,
 }
 
 /// Curve from light to screen.
@@ -214,6 +233,17 @@ pub enum ToneMap {
     Neutral = 4,
 }
 
+/// A round light in the sky that its picture is too coarse for: the sun or the moon.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkyDisk {
+    /// Unit direction to its middle, before the sky is turned.
+    pub direction: [f32; 3],
+    /// Light on a surface that faces it.
+    pub irradiance: [f32; 3],
+    /// Angle from its middle to its border.
+    pub radius: f32,
+}
+
 /// Settings of a picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewSettings {
@@ -231,6 +261,10 @@ pub struct ViewSettings {
     pub background: bool,
     /// Blur of the background from 0 to 1.
     pub background_blur: f32,
+    /// The sun or the moon in the background. It gives no light, a [`Light`] does that.
+    pub sky_disk: Option<SkyDisk>,
+    /// Brightness of the stars in the background. The disk of a sky with stars is a moon.
+    pub stars: f32,
     /// sRGB colors at the top and at the bottom when the environment is hidden.
     pub backdrop: [[f32; 3]; 2],
     /// Draws the edges of the triangles over the surface.
@@ -251,6 +285,8 @@ pub struct ViewSettings {
     pub samples: u32,
     /// Smooths borders after drawing.
     pub fxaa: bool,
+    /// Pixels of the screen per pixel of the picture, in CSS pixels, with few colors. 0 for off.
+    pub pixel_art: f32,
 }
 
 impl Default for ViewSettings {
@@ -262,7 +298,9 @@ impl Default for ViewSettings {
             environment: 1.0,
             environment_turn: 0.0,
             background: true,
-            background_blur: 0.35,
+            background_blur: 0.0,
+            sky_disk: None,
+            stars: 0.0,
             backdrop: [[0.13, 0.14, 0.19], [0.05, 0.055, 0.08]],
             wireframe: false,
             grid: true,
@@ -273,6 +311,7 @@ impl Default for ViewSettings {
             bloom: 0.15,
             samples: 4,
             fxaa: false,
+            pixel_art: 0.0,
         }
     }
 }
@@ -320,6 +359,45 @@ pub struct Particle {
 }
 pod!(Particle: center, radius, color);
 
+/// What fills the box of a [`Volume`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum VolumeKind {
+    /// Fog up to the borders of the box.
+    #[default]
+    Fog,
+    /// A cloud with a flat base.
+    Cloud,
+}
+
+/// A box with a cloud or with fog.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Volume {
+    /// What fills it.
+    pub kind: VolumeKind,
+    /// Middle in the world.
+    pub center: [f32; 3],
+    /// Unit directions of its edges.
+    pub axes: [[f32; 3]; 3],
+    /// Half of the length of each edge.
+    pub half: [f32; 3],
+    /// Linear color.
+    pub color: [f32; 3],
+    /// Light that is lost per meter in the densest places.
+    pub density: f32,
+    /// Width of the pattern in meters.
+    pub scale: f32,
+    /// Share of the box that is filled, from 0 to 1.
+    pub cover: f32,
+    /// How softly it ends, from 0 to 1.
+    pub softness: f32,
+    /// How much more light goes on than back, from 0 to 0.95.
+    pub forward: f32,
+    /// How far the wind has moved the pattern, in meters.
+    pub drift: [f32; 3],
+    /// Steps along each ray, from 8 to 128.
+    pub steps: u32,
+}
+
 /// Everything that one picture shows.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
@@ -333,6 +411,8 @@ pub struct Frame<'a> {
     pub lights: &'a [Light],
     /// Particles.
     pub particles: &'a [Particle],
+    /// Clouds and fog. The first 8 are drawn.
+    pub volumes: &'a [Volume],
     /// Pairs of line ends, hidden behind surfaces.
     pub lines: &'a [OverlayVertex],
     /// Pairs of line ends in front of everything.

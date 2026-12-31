@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
 - Robots: cars and robots that drive along paths or explore, with LiDAR and depth cameras to mount on them or on a robot arm, and SLAM that draws a map from what they measure. A small map shows it next to the true way.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
+- The skies are new: air that scatters light, clouds that the sun lights, a sun, a moon and stars, a studio and a hall. The background gets sharp within some seconds.
+- An object can have another shading than the scene. New shadings: Gooch, hatching, watercolor, halftone, X-ray and blueprint, and pixel art for the whole picture.
+- Clouds and fog as objects, more primitives and noises, letters as solids, and decals that lie on several objects.
 - Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
 - Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
 - The path tracer can draw the viewport itself (key 7), and one choice sets its quality. Up to eight workers share the picture, and a new view starts at once.
