@@ -37,6 +37,7 @@ pub mod erosion;
 pub mod fast_voxels;
 pub mod fem;
 pub mod fft_image;
+pub mod field_modeling;
 pub mod fields;
 pub mod fracture;
 pub mod garment;
