@@ -14,8 +14,8 @@
 //!
 //! After Weiler et al., "A Physically Consistent Implicit Viscosity Solver for SPH Fluids" (2018).
 
-use super::{Fluid, FluidSolver, Grid, Kernel, gather, spread};
-use crate::math_util::{V3, mul_add, sub};
+use super::{Fluid, FluidSolver, Grid, Kernel, between, four, gather, spread, three};
+use crate::math_util::{V3, mul_add};
 use crate::particle::Particle;
 use mathlib::cpu::x4::f32x4;
 
@@ -94,17 +94,18 @@ pub(super) struct Thick {
     links: Vec<[f32x4; 3]>,
     /// Viscosity in Pa·s.
     thickness: Vec<f32>,
-    shear: Vec<[f32; 6]>,
-    speed: [Vec<f32>; 3],
-    way: [Vec<f32>; 3],
-    dragged: Vec<V3>,
-    error: Vec<V3>,
-    diagonal: Vec<V3>,
+    shear: Vec<[f32x4; 2]>,
+    before: Vec<f32x4>,
+    speed: Vec<f32x4>,
+    way: Vec<f32x4>,
+    dragged: Vec<f32x4>,
+    error: Vec<f32x4>,
+    diagonal: Vec<f32x4>,
 }
 
-fn dot(a: &[V3], b: &[V3]) -> f32 {
-    let sum = |a: &V3, b: &V3| f64::from(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
-    a.iter().zip(b).map(|(a, b)| sum(a, b)).sum::<f64>() as f32
+fn dot(a: f32x4, b: f32x4) -> f64 {
+    let [x, y, z, _] = (a * b).to_array();
+    f64::from(x + y + z)
 }
 
 impl FluidSolver {
@@ -141,19 +142,26 @@ impl FluidSolver {
             .thickness
             .extend(numbers().map(|i| fluid.viscosity_of(i).clamp(1e-9, most)));
         thick.thickness.push(1.0);
-        let before: Vec<V3> = numbers().map(|i| particles[i].v).collect();
+        thick.before.clear();
+        thick.before.extend(numbers().map(|i| four(particles[i].v)));
         thick.link(grid, partners, ends, &kernel, scale);
-        let guess: Vec<V3> = numbers().map(|i| fluid.drag[i]).collect();
-        let goal = before.len() as f32 * (PRECISION * GRAVITY * h).powi(2);
-        thick.solve(partners, ends, [&before, &guess], goal);
+        // It starts from the change of the last substep: a paste at rest needs almost the same
+        // forces again.
+        thick.speed.clear();
+        let guess = numbers().map(|i| four(fluid.drag[i]));
+        thick
+            .speed
+            .extend(thick.before.iter().zip(guess).map(|(v, g)| *v + g));
+        thick.speed.push(f32x4::ZERO);
+        let goal = thick.before.len() as f32 * (PRECISION * GRAVITY * h).powi(2);
+        thick.solve(partners, ends, goal);
         thick.measure(grid, partners, ends, &kernel, &mut fluid.rates);
         for (k, i) in numbers().enumerate() {
             let p = &mut particles[i];
             if p.inv_mass > 0.0 {
-                let v = [0, 1, 2].map(|c| thick.speed[c][k]);
-                fluid.drag[i] = sub(v, before[k]);
+                fluid.drag[i] = three(thick.speed[k] - thick.before[k]);
                 p.x = mul_add(p.x, fluid.drag[i], h);
-                p.v = v;
+                p.v = three(thick.speed[k]);
             }
         }
     }
@@ -172,7 +180,7 @@ impl FluidSolver {
         let mut change = vec![[0.0, kernel.weight(0.0)]; n + 1];
         let share = f32x4::splat((h * heat.conduction / kernel.moment).min(0.4));
         Self::for_each_group(&self.partners, &self.ends, |i, _, places| {
-            let (_, weight) = kernel.four(&grid.at, i, places);
+            let (_, weight) = kernel.four(&grid.spots, i, places);
             let flow = (f32x4::splat(warm[i]) - gather(&warm, places)) * weight * share;
             let (flow, weight) = (flow.to_array(), weight.to_array());
             for (l, j) in places.into_iter().enumerate() {
@@ -197,10 +205,10 @@ impl Thick {
         let n = grid.order.len();
         self.links.clear();
         self.diagonal.clear();
-        self.diagonal.resize(n + 1, [1.0; 3]);
+        self.diagonal.resize(n + 1, f32x4::splat(1.0));
         let tiny = f32x4::splat(1e-9);
         FluidSolver::for_each_group(partners, ends, |i, _, places| {
-            let (d, weight) = kernel.four(&grid.at, i, places);
+            let (d, weight) = kernel.four(&grid.spots, i, places);
             let (a, b) = (
                 f32x4::splat(self.thickness[i]),
                 gather(&self.thickness, places),
@@ -210,12 +218,11 @@ impl Thick {
             let square = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + tiny;
             let size = (both * weight / square).sqrt();
             let link = d.map(|c| c * size);
-            for (k, g) in link.iter().enumerate() {
-                let part = (*g * *g).to_array();
-                for (l, j) in places.into_iter().enumerate() {
-                    self.diagonal[j][k] += part[l];
-                    self.diagonal[i][k] += part[l];
-                }
+            let [x, y, z] = link.map(|g| g * g);
+            let rows = f32x4::transpose([x, y, z, f32x4::ZERO]);
+            for (j, row) in places.into_iter().zip(rows) {
+                self.diagonal[j] = self.diagonal[j] + row;
+                self.diagonal[i] = self.diagonal[i] + row;
             }
             self.links.push(link);
         });
@@ -229,65 +236,53 @@ impl Thick {
             dragged,
             ..
         } = self;
-        let n = way[0].len() - 1;
-        dragged.clear();
-        dragged.extend((0..n).map(|i| [way[0][i], way[1][i], way[2][i]]));
-        dragged.push([0.0; 3]);
+        dragged.clone_from(way);
         let mut group = links.iter();
         FluidSolver::for_each_group(partners, ends, |i, _, places| {
             let Some(g) = group.next() else { return };
-            let apart = [0, 1, 2].map(|k| gather(&way[k], places) - f32x4::splat(way[k][i]));
-            let along = g[0] * apart[0] + g[1] * apart[1] + g[2] * apart[2];
+            let [x, y, z, _] = between(way, i, places);
+            let along = f32x4::ZERO - (g[0] * x + g[1] * y + g[2] * z);
             spread(dragged, i, places, g.map(|g| g * along));
         });
-        dragged.truncate(n);
     }
 
-    /// Conjugate gradients with the diagonal as a preconditioner. They start from the change of the
-    /// last substep: a paste at rest needs almost the same forces again. The sum of these changes
-    /// is zero, so the fluid as a whole keeps its speed.
-    fn solve(&mut self, partners: &[u32], ends: &[usize], [before, guess]: [&[V3]; 2], goal: f32) {
-        let n = before.len();
-        for k in 0..3 {
-            self.speed[k].clear();
-            self.speed[k].extend(before.iter().zip(guess).map(|(v, g)| v[k] + g[k]));
-            self.speed[k].push(0.0);
-            self.way[k].clone_from(&self.speed[k]);
-        }
+    /// Conjugate gradients with the diagonal as a preconditioner, from the speeds that are there. The
+    /// sum of all changes is zero, so the fluid as a whole keeps its speed.
+    fn solve(&mut self, partners: &[u32], ends: &[usize], goal: f32) {
+        self.way.clone_from(&self.speed);
         self.drag(partners, ends);
+        self.way.clear();
         self.error.clear();
-        self.error
-            .extend(before.iter().zip(&self.dragged).map(|(b, a)| sub(*b, *a)));
-        let ease = |error: &[V3], diagonal: &[V3]| -> Vec<V3> {
-            let one = |(e, d): (&V3, &V3)| [e[0] / d[0], e[1] / d[1], e[2] / d[2]];
-            error.iter().zip(diagonal).map(one).collect()
-        };
-        let mut eased = ease(&self.error, &self.diagonal);
-        let mut left = dot(&self.error, &eased);
-        let mut way = eased.clone();
+        let mut left = 0.0;
+        for ((b, a), d) in self.before.iter().zip(&self.dragged).zip(&self.diagonal) {
+            let error = *b - *a;
+            let eased = error / *d;
+            left += dot(error, eased);
+            self.error.push(error);
+            self.way.push(eased);
+        }
+        self.way.push(f32x4::ZERO);
+        let mut left = left as f32;
         for _ in 0..MOST_ROUNDS {
             if left <= goal {
                 break;
             }
-            for (k, lane) in self.way.iter_mut().enumerate() {
-                lane.clear();
-                lane.extend(way.iter().map(|w| w[k]));
-                lane.push(0.0);
-            }
             self.drag(partners, ends);
-            let step = left / dot(&way, &self.dragged).max(1e-20);
+            let n = self.error.len();
+            let against = self.way[..n].iter().zip(&self.dragged);
+            let against = against.map(|(w, d)| dot(*w, *d)).sum::<f64>() as f32;
+            let step = f32x4::splat(left / against.max(1e-20));
+            let mut next = 0.0;
             for i in 0..n {
-                for (k, speed) in self.speed.iter_mut().enumerate() {
-                    speed[i] += step * way[i][k];
-                }
-                self.error[i] = mul_add(self.error[i], self.dragged[i], -step);
+                self.speed[i] = self.speed[i] + self.way[i] * step;
+                self.error[i] = self.error[i] - self.dragged[i] * step;
+                self.dragged[i] = self.error[i] / self.diagonal[i];
+                next += dot(self.error[i], self.dragged[i]);
             }
-            eased = ease(&self.error, &self.diagonal);
-            let next = dot(&self.error, &eased);
-            let keep = next / left;
-            left = next;
-            for (w, e) in way.iter_mut().zip(&eased) {
-                *w = mul_add(*e, *w, keep);
+            let keep = f32x4::splat(next as f32 / left);
+            left = next as f32;
+            for (way, eased) in self.way[..n].iter_mut().zip(&self.dragged) {
+                *way = *eased + *way * keep;
             }
         }
     }
@@ -303,31 +298,28 @@ impl Thick {
     ) {
         let n = grid.order.len();
         self.shear.clear();
-        self.shear.resize(n + 1, [0.0; 6]);
+        self.shear.resize(n + 1, [f32x4::ZERO; 2]);
         let (speed, shear) = (&self.speed, &mut self.shear);
         let half = f32x4::splat(0.5);
         FluidSolver::for_each_group(partners, ends, |i, _, places| {
-            let (d, weight) = kernel.four(&grid.at, i, places);
-            let v = [0, 1, 2].map(|k| f32x4::splat(speed[k][i]) - gather(&speed[k], places));
-            let mixed = |a: usize, b: usize| (v[a] * d[b] + v[b] * d[a]) * half;
+            let (d, weight) = kernel.four(&grid.spots, i, places);
+            let v = between(speed, i, places);
+            let mixed = |a: usize, b: usize| (v[a] * d[b] + v[b] * d[a]) * half * weight;
+            let same = |k: usize| v[k] * d[k] * weight;
             let parts = [
-                v[0] * d[0],
-                v[1] * d[1],
-                v[2] * d[2],
-                mixed(0, 1),
-                mixed(0, 2),
-                mixed(1, 2),
+                [same(0), same(1), same(2), mixed(0, 1)],
+                [mixed(0, 2), mixed(1, 2), f32x4::ZERO, f32x4::ZERO],
             ];
             for (k, part) in parts.into_iter().enumerate() {
-                let part = (part * weight).to_array();
-                for (l, j) in places.into_iter().enumerate() {
-                    shear[j][k] += part[l];
-                    shear[i][k] += part[l];
+                for (j, row) in places.into_iter().zip(f32x4::transpose(part)) {
+                    shear[j][k] = shear[j][k] + row;
+                    shear[i][k] = shear[i][k] + row;
                 }
             }
         });
+        let moment = f32x4::splat(kernel.moment);
         for (k, i) in grid.order.iter().enumerate() {
-            let [xx, yy, zz, xy, xz, yz] = shear[k].map(|s| s / kernel.moment);
+            let [[xx, yy, zz, xy], [xz, yz, ..]] = shear[k].map(|s| (s / moment).to_array());
             let square = xx * xx + yy * yy + zz * zz + 2.0 * (xy * xy + xz * xz + yz * yz);
             // Half of the old value, or a paste would switch between solid and liquid in each step.
             let rate = &mut rates[*i as usize];
@@ -339,7 +331,7 @@ impl Thick {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::math_util::{cross, len};
+    use crate::math_util::{cross, len, sub};
 
     /// Water that has come to rest in a tank gets the speeds `v`, which the thickness alone then
     /// changes for `steps` steps of 1 ms.

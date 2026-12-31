@@ -324,9 +324,7 @@ impl ParticleSolver {
             self.solve_constraints(&state.particles, c.constraints, config.sor_omega);
             self.solve_pairs(&state.particles, c.pairs, config.contact_friction);
             self.solve_touches(&state.particles, config.contact_friction);
-            for (k, contact) in c.contacts.iter().enumerate() {
-                self.solve_contact(state, k, *contact, &mut bodies[contact.body], h);
-            }
+            self.solve_contacts(state, c.contacts, bodies, h);
         }
 
         let keep = 1.0 / (1.0 + h * state.config.damping.max(0.0));
@@ -451,27 +449,53 @@ impl ParticleSolver {
         self.held[i] = true;
     }
 
-    /// Pushes a particle out of a rigid body and gives the body the opposite impulse.
+    fn solve_contacts(
+        &mut self,
+        state: &PhysicsState,
+        contacts: &[ParticleContact],
+        bodies: &mut [SolverBody],
+        h: f32,
+    ) {
+        // The contacts of a body follow each other, and most bodies stay where they are.
+        let mut placed: Option<(usize, WorldShape)> = None;
+        for (k, contact) in contacts.iter().enumerate() {
+            let s = &mut bodies[contact.body];
+            let shape = match placed.take() {
+                Some((body, shape)) if body == contact.body => shape,
+                _ => WorldShape::new(&state.rigid_bodies[contact.body].shape, s.x, &s.q),
+            };
+            if !self.solve_contact(state, k, *contact, &shape, s, h) {
+                placed = Some((contact.body, shape));
+            }
+        }
+    }
+
+    /// Pushes a particle out of a rigid body and gives the body the opposite impulse. Returns
+    /// whether the body has moved.
     fn solve_contact(
         &mut self,
         state: &PhysicsState,
         index: usize,
         contact: ParticleContact,
+        shape: &WorldShape,
         s: &mut SolverBody,
         h: f32,
-    ) {
+    ) -> bool {
         let i = contact.particle;
         let (p, body): (&Particle, &RigidBody) =
             (&state.particles[i], &state.rigid_bodies[contact.body]);
-        let (distance, n) = WorldShape::new(&body.shape, s.x, &s.q).closest(self.predicted[i]);
+        let (distance, n) = shape.closest(self.predicted[i]);
         if !distance.is_finite() {
-            return; // It has left the terrain.
+            return false; // It has left the terrain.
         }
         let depth = p.radius - self.contact_overlap[index] - distance;
+        if depth <= 0.0 && self.contact_push[index] <= 0.0 {
+            return false;
+        }
         let arm = sub(mul_add(self.predicted[i], n, -distance), s.x);
         let weight = p.inv_mass + s.mobility(arm, n);
         if weight <= 0.0 {
-            return;
+            return false;
         }
         // A push takes away the speed towards the surface. If it added some, a drop that slides
         // below a steep wall of a terrain would be shot out of it.
@@ -479,19 +503,21 @@ impl ParticleSolver {
         let most = MAX_SEPARATION_SPEED * h - dot(slip, n);
         let depth = depth.min(most.max(0.0));
         let Some(normal) = accumulate(&mut self.contact_push[index], depth / weight) else {
-            return;
+            return false;
         };
         let friction = self.grip[i] * state.config.contact_friction * body.friction.max(0.0).sqrt();
         let drag = friction_step(slip, n, friction * depth.max(0.0));
         // Mass times displacement: `w · push` moves the particle, the body gets the rest.
         let push = mul_add(scale(n, normal), drag, 1.0 / weight);
         self.displace(i, push, p.inv_mass);
-        if s.inv_mass > 0.0 {
+        let moves = s.inv_mass > 0.0;
+        if moves {
             s.push(push, arm, -1.0 / h);
             s.x = mul_add(s.x, push, -s.inv_mass);
             let twist = mat_vec(&s.inv_inertia, cross(arm, push));
             s.q = turn(&s.q, scale(twist, -1.0));
         }
+        moves
     }
 
     /// Chebyshev semi-iteration: extrapolates along the last two iterates.
