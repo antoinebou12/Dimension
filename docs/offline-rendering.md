@@ -119,4 +119,4 @@ The code is in `algorithms/src/rendering/mesh_tracing.rs` (the renderer, which k
 - A liquid has a new surface at each step of the simulation, so it is never blurred. Between two steps it stays as it was, which shows when the frame rate does not divide the 60 steps of a second.
 - There is no bidirectional path tracing.
 - Motion blur follows straight lines between the start and the end of the exposure, also for things that turn.
-- The browser traces on one core, away from the page.
+- The browser traces on up to eight cores, away from the page, and each needs a copy of the scene. With `--noise`, each of them looks only at its own tiles, so parts of the picture may rest a little earlier or later than in the program.

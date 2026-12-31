@@ -457,10 +457,10 @@ test('shows the command that renders the scene on all cores', async ({ page }) =
 
 test('digs in a terrain with the brush, and shows the view path traced', async ({ page }) => {
   test.slow();
-  // Small, because the browser of the tests draws and traces on the same few cores.
+  // Small and coarse, because the browser of the tests draws and traces on the same few cores.
   await page.setViewportSize({ width: 900, height: 420 });
   await open(page, 'start=3d&tutorial=0');
-  await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat' } });
+  await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat', 'shape.cells': 48 } });
   await run(page, { type: 'view', name: 'top' });
   await page.waitForTimeout(500);
   const box = (await id(page, 'canvas').boundingBox())!;
@@ -471,7 +471,7 @@ test('digs in a terrain with the brush, and shows the view path traced', async (
   const drag = async () => {
     await page.mouse.move(box.x + x - 30, box.y + y);
     await page.mouse.down();
-    await page.mouse.move(box.x + x + 30, box.y + y, { steps: 6 });
+    await page.mouse.move(box.x + x + 30, box.y + y, { steps: 3 });
     await page.mouse.up();
   };
   await drag();
@@ -490,8 +490,15 @@ test('digs in a terrain with the brush, and shows the view path traced', async (
   await run(page, { type: 'select', ids: [] });
   await page.waitForTimeout(200);
   await expect(traced).toHaveClass(/shown/);
-  await run(page, { type: 'view', name: 'front' });
-  await expect(traced).not.toHaveClass(/shown/);
+  // The old picture goes at the next frame. A new one, which only turns the scene, takes longer than two.
+  const shown = await traced.evaluate(async (canvas) => {
+    (window as any).DimensionStudio.run({ type: 'view', name: 'front' });
+    for (let i = 0; i < 2; i += 1) await new Promise(requestAnimationFrame);
+    return canvas.classList.contains('shown');
+  });
+  expect(shown).toBe(false);
+  await expect(page.getByTestId('traced-note')).toHaveText('2 / 2', { timeout: 60_000 });
+  await expect(traced).toHaveClass(/shown/);
   await page.keyboard.press('7');
   await expect(traced).toHaveCount(0);
 });

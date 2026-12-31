@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clouds and fog as objects, more primitives and noises, letters as solids, and decals that lie on several objects.
 - Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
 - Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
-- The path tracer can draw the viewport itself (key 7), and one choice sets its quality.
+- The path tracer can draw the viewport itself (key 7), and one choice sets its quality. Up to eight workers share the picture, and a new view starts at once.
 - A timeline records the simulation, replays it, and goes on from any moment.
 - A physics panel stays open next to the running simulation: solvers, gravity, steps, contacts, three levels of quality, and what the debug view shows. Every setting acts at the next step.
 - The page goes back to where you came from, and the scene of each space is there again at the next visit.

@@ -23,8 +23,14 @@ export function onFrame(f) {
   return () => tickers.delete(f);
 }
 
+/** The compiled WASM. Workers get it, so that they do not compile it again. */
+export let compiled;
+
 export async function load() {
-  wasm = await init();
+  const file = new URL("../pkg/editor_bg.wasm", import.meta.url);
+  // It fails if the server gives the file another type. Then `init` finds another way.
+  compiled = await WebAssembly.compileStreaming(fetch(file)).catch(() => undefined);
+  wasm = await init({ module_or_path: compiled });
   studio = new Studio();
   read();
   counters = parse(studio.stats());

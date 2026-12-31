@@ -365,6 +365,59 @@ fn an_open_shutter_blurs_what_moves() {
     }
 }
 
+#[test]
+fn a_shared_picture_is_the_same_as_that_of_one() {
+    let settings = TraceSettings {
+        samples: 3,
+        denoise: true,
+        ..TraceSettings::default()
+    };
+    let new = || {
+        let camera = TraceCamera {
+            position: [0.0, 0.0, 4.0],
+            ..TraceCamera::default()
+        };
+        Tracer::new(ball(matte(0.6)), camera, settings, 70, 50).unwrap()
+    };
+    let picture = |tracer: &Tracer| tracer.pixels(0.0, ToneCurve::Linear);
+    let mut alone = new();
+    while alone.tile() {}
+
+    const SHARES: usize = 3;
+    let mut shares: Vec<Tracer> = (0..SHARES).map(|_| new()).collect();
+    let mut laid = vec![0; 4 * 70 * 50];
+    for (index, tracer) in shares.iter_mut().enumerate() {
+        tracer.share(index, SHARES);
+        while tracer.tile() {}
+        for piece in tracer.news(0.0, ToneCurve::Linear) {
+            for (y, row) in piece.pixels.chunks(4 * piece.width).enumerate() {
+                let start = 4 * ((piece.top + y) * 70 + piece.left);
+                laid[start..start + row.len()].copy_from_slice(row);
+            }
+        }
+        assert!(tracer.news(0.0, ToneCurve::Linear).is_empty());
+    }
+    let sums: Vec<Vec<f32>> = shares[1..].iter().map(Tracer::sums).collect();
+    let first = &mut shares[0];
+    for (index, sums) in sums.iter().enumerate() {
+        first.join(index + 1, SHARES, sums).unwrap();
+    }
+    assert!(picture(first) == picture(&alone));
+    assert!(first.join(1, SHARES, &[3.0, 0.0]).is_err());
+
+    alone.set_denoise(false);
+    assert!(laid == picture(&alone));
+    // The same view again is the same picture again.
+    alone
+        .aim(&TraceCamera {
+            position: [0.0, 0.0, 4.0],
+            ..TraceCamera::default()
+        })
+        .unwrap();
+    while alone.tile() {}
+    assert!(laid == picture(&alone));
+}
+
 /// Water takes light away with the length of the way, on the way to the floor and on the way back.
 #[test]
 fn deep_water_takes_light_away() {
