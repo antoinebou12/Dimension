@@ -247,6 +247,54 @@ test('records the simulation, goes back in time, replays and goes on', async ({ 
   await expect.poll(async () => (await state(page)).timeline.mode).toBe('live');
 });
 
+test('nothing in the top bar and in the timeline lies over something else', async ({ page }) => {
+  test.slow();
+  await openStack(page);
+  const names = ['A', 'A tower of forty boxes that a ball on a chain knocks over at the end'];
+  const covered = () => page.evaluate(() => {
+    const parts = [...document.querySelectorAll<HTMLElement>('#top :is(a, button, input), #time :is(button, [role=slider], .time-numbers > div)')]
+      .filter((e) => e.checkVisibility({ visibilityProperty: true }))
+      .map((e) => ({ e, name: e.dataset.testid ?? e.getAttribute('aria-label') ?? e.textContent, r: e.getBoundingClientRect() }));
+    const over = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    return [
+      ...parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => !a.e.contains(b.e) && !b.e.contains(a.e) && over(a.r, b.r)).map((b) => `${a.name} and ${b.name}`)),
+      ...parts.filter((p) => p.r.left < 0 || p.r.right > innerWidth).map((p) => `${p.name} leaves the page`),
+    ];
+  });
+  for (const width of [1100, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 860 });
+    const places = new Set<string>();
+    for (const space of ['3d', '2d']) {
+      await run(page, { type: 'space', space });
+      const check = async (what: string) => {
+        expect(await covered(), `${width}, ${space}, ${what}`).toEqual([]);
+        const [spaces, track] = [(await id(page, 'spaces').boundingBox())!, (await id(page, 'track').boundingBox())!];
+        places.add([spaces.x, track.x].map(Math.round).join());
+      };
+      for (const name of names) {
+        await run(page, { type: 'set', path: 'name', value: name });
+        await expect(id(page, 'scene-name')).toHaveValue(name);
+        await check(name);
+      }
+      expect((await id(page, 'scene-name').boundingBox())!.width).toBeGreaterThan(36);
+      await id(page, 'play').click();
+      await expect.poll(async () => (await state(page)).timeline.frames).toBeGreaterThan(10);
+      await check('plays');
+      await id(page, 'play').click();
+      await check('pauses');
+      const track = (await id(page, 'track').boundingBox())!;
+      await page.mouse.move(track.x + track.width * 0.7, track.y + 30);
+      await page.mouse.down();
+      await page.mouse.move(track.x + track.width * 0.2, track.y + 30, { steps: 3 });
+      await page.mouse.up();
+      await expect(id(page, 'resume')).toBeVisible();
+      await check('dragged back');
+      await run(page, { type: 'reset' });
+    }
+    expect([...places], 'the switch and the start of the track stay in place').toHaveLength(1);
+  }
+});
+
 test('the 2D space is separate from the 3D space', async ({ page }) => {
   await openStack(page);
   const solid = await state(page);
