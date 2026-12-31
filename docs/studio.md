@@ -215,7 +215,9 @@ A terrain is a table of heights over a block. `shape.land` picks how it is made 
 
 ## Path tracer
 
-"Render image" makes a picture of any size in a worker. "Path traced view" (key 7) draws the viewport itself this way: it waits until nothing changes, then the picture gets clearer over the live one. Both use the settings of the tab `offline`. `offline.quality` sets samples, bounces and caustics together: `draft`, `good`, `fine` or `glass`.
+"Render image" makes a picture of any size in the background. "Path traced view" (key 7) draws the viewport itself this way: it waits until nothing changes, then the picture gets clearer over the live one. Both use the settings of the tab `offline`. `offline.quality` sets samples, bounces and caustics together: `draft`, `good`, `fine` or `glass`.
+
+`crew.js` shares a picture between up to eight workers. Each has a WASM and a copy of the scene of its own, because the website cannot give them a common memory, and traces every n-th tile (`Tracer::share`). They send only tiles that changed. At the end one worker gets the sums of the others (`Tracer::join`) and takes the noise out, so the picture is the same as from a single worker. If only the camera moves, the workers keep the scene and its ray tree (`Tracer::aim`), and the new picture starts at once.
 
 ## Paths
 

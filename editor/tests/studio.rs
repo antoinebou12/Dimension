@@ -568,6 +568,36 @@ fn a_picture_is_taken_from_the_camera_that_was_asked_for() {
 }
 
 #[test]
+fn a_turned_view_needs_no_new_scene() {
+    let mut studio = Studio::new();
+    run(
+        &mut studio,
+        json!({"type": "load_preset", "name": "sandbox"}),
+    );
+    let options = json!({"width": 40, "height": 30, "samples": 2, "denoise": false});
+    let trace = |studio: &mut Studio| {
+        while studio.offline_sample(50.0).unwrap()["done"] != true {}
+        studio.offline_pixels().unwrap()
+    };
+    let key = |studio: &Studio| {
+        let key = studio.picture_key();
+        key.split_once('|').map(|(scene, _)| scene.to_owned())
+    };
+    studio.offline_start(&options, None).unwrap();
+    let (before, scene) = (trace(&mut studio), key(&studio));
+    run(&mut studio, json!({"type": "view", "name": "top"}));
+    // The camera needs a moment to get there.
+    studio.tick(1000.0);
+    assert_eq!(key(&studio), scene);
+    let look = studio.offline_look();
+    studio.offline_job().unwrap().turn(&look).unwrap();
+    let turned = trace(&mut studio);
+    studio.offline_start(&options, None).unwrap();
+    assert!(turned == trace(&mut studio));
+    assert!(turned != before);
+}
+
+#[test]
 fn the_traced_view_starts_again_only_if_the_picture_changes() {
     let mut studio = Studio::new();
     run(&mut studio, json!({"type": "new_scene", "space": "3d"}));
@@ -575,6 +605,7 @@ fn the_traced_view_starts_again_only_if_the_picture_changes() {
     let mut changes = |command: Value| {
         let before = studio.picture_key();
         run(&mut studio, command);
+        studio.tick(1000.0);
         studio.picture_key() != before
     };
     assert!(!changes(json!({"type": "select", "ids": added["ids"]})));

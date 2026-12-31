@@ -88,7 +88,7 @@ struct Lamp {
 }
 
 #[derive(Clone, Debug, Default, ToJson, FromJson)]
-struct Look {
+pub struct Look {
     position: [f32; 3],
     target: [f32; 3],
     up: [f32; 3],
@@ -134,6 +134,36 @@ pub struct Shot {
     sky: Arc<Vec<f32>>,
 }
 
+impl Look {
+    pub fn new(eye: Eye, view: &ViewSettings, bounds: Option<[[f32; 3]; 2]>) -> Self {
+        Self {
+            position: eye.position,
+            target: eye.target,
+            up: eye.up,
+            height: eye.height,
+            orthographic: eye.orthographic,
+            exposure: view.exposure,
+            tone_map: view.tone_map as u32,
+            sky_strength: view.environment,
+            sky_turn: view.environment_turn,
+            backdrop: (!view.background).then_some(view.backdrop),
+            bounds,
+        }
+    }
+
+    fn camera(&self, options: &Options) -> TraceCamera {
+        TraceCamera {
+            position: self.position,
+            target: self.target,
+            up: self.up,
+            height: self.height,
+            orthographic: self.orthographic,
+            aperture: options.aperture,
+            focus: options.focus,
+        }
+    }
+}
+
 /// Lists without copies: what is there already gets the same number again.
 struct Shared<T> {
     list: Vec<Arc<T>>,
@@ -171,19 +201,7 @@ impl Shot {
             options,
             ..Self::default()
         };
-        shot.frame.look = Look {
-            position: eye.position,
-            target: eye.target,
-            up: eye.up,
-            height: eye.height,
-            orthographic: eye.orthographic,
-            exposure: view.exposure,
-            tone_map: view.tone_map as u32,
-            sky_strength: view.environment,
-            sky_turn: view.environment_turn,
-            backdrop: (!view.background).then_some(view.backdrop),
-            bounds,
-        };
+        shot.frame.look = Look::new(eye, view, bounds);
         shot.frame.lamps = drawing.lights.iter().map(lamp).collect();
         let (mut meshes, mut textures) = (Shared::new(), Shared::new());
         for item in &drawing.items {
@@ -519,15 +537,7 @@ impl Shot {
             let sky = sky.map_err(|e| e.to_string())?;
             (scene.set_sky(&sky, look.sky_strength, look.sky_turn)).map_err(text)?;
         }
-        let camera = TraceCamera {
-            position: look.position,
-            target: look.target,
-            up: look.up,
-            height: look.height,
-            orthographic: look.orthographic,
-            aperture: options.aperture,
-            focus: options.focus,
-        };
+        let camera = look.camera(&options);
         let backdrop = look.backdrop.filter(|_| !options.transparent);
         let settings = TraceSettings {
             transparent: options.transparent || backdrop.is_some(),
@@ -538,7 +548,7 @@ impl Shot {
         let tracer = Tracer::part(scene, camera, settings, whole, part).map_err(text)?;
         let ids = self.frame.things.iter().map(|thing| thing.id).collect();
         let spent = clock::now() - start;
-        Ok(Job::new(tracer, &options, &look, backdrop, ids, spent))
+        Ok(Job::new(tracer, options, &look, backdrop, ids, spent))
     }
 }
 
