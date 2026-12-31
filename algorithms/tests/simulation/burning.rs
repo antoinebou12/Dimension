@@ -132,3 +132,42 @@ fn a_piece_falls_when_nothing_carries_it() {
     assert_eq!(lowest(&fire), 1);
     assert_eq!(fire.mass(), mass);
 }
+
+#[test]
+fn crossed_timbers_only_lose_mass_after_ignition() {
+    let mut fire = Fire3::new(3, 0.08);
+    let initial = fire.mass();
+    // Nine pieces, 42 cm long with a 5.6 cm square section.
+    assert!((initial - 9.0 * 0.42 * 0.056 * 0.056 * DENSITY).abs() < 1e-4);
+    for _ in 0..10 {
+        fire.step(0.1, None);
+    }
+    assert_eq!(fire.mass(), initial);
+    assert_eq!(fire.power(), 0.0);
+    let mut mass = initial;
+    for step in 0..220 {
+        fire.step(0.0, (step < 150).then_some(0.0));
+        let now = fire.mass();
+        assert!(now <= mass + 1e-5 && now >= fire.char_mass());
+        mass = now;
+    }
+    assert!(fire.power() > 1000.0 && fire.char_mass() > 0.05);
+    assert!(mass < initial * 0.95);
+}
+
+#[test]
+fn wet_timbers_char_more_slowly_and_the_camera_does_not_change_the_fire() {
+    let mut dry = Fire3::new(2, 0.08);
+    let mut wet = Fire3::new(2, 0.65);
+    for _ in 0..100 {
+        dry.step(-0.05, Some(0.1));
+        wet.step(-0.05, Some(0.1));
+    }
+    assert!(dry.char_mass() > 2.0 * wet.char_mass());
+    let mass = dry.mass();
+    let a = dry.picture(0.0, 0.3);
+    let b = dry.picture(1.57, 0.3);
+    assert_eq!(a.len(), 384 * 256 * 4);
+    assert!(a.iter().zip(b).filter(|(a, b)| **a != *b).count() > 10000);
+    assert_eq!(dry.mass(), mass);
+}

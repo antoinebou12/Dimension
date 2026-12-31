@@ -333,7 +333,11 @@ impl Forest {
                 let away = [puff.place[0] - eye.place[0], puff.place[2] - eye.place[2]];
                 let depth = away[0] * eye.ahead[0] + away[1] * eye.ahead[1];
                 let side = away[0] * eye.side[0] + away[1] * eye.side[1];
-                (depth > 20.0).then(|| (depth, eye.middle + side * eye.zoom / depth, puff))
+                if depth > 20.0 {
+                    Some((depth, eye.middle + side * eye.zoom / depth, puff))
+                } else {
+                    None
+                }
             })
             .collect();
         puffs.sort_by(|a, b| b.0.total_cmp(&a.0));
