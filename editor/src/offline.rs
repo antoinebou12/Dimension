@@ -353,6 +353,16 @@ impl Shot {
         Self::pack(std::slice::from_ref(self))
     }
 
+    /// Bytes of the meshes that are not in the shot before this one.
+    pub fn new_bytes(&self, before: Option<&Self>) -> usize {
+        let known = |mesh: &&Arc<MeshData>| {
+            before.is_some_and(|shot| shot.meshes.iter().any(|other| Arc::ptr_eq(other, mesh)))
+        };
+        let new = self.meshes.iter().filter(|mesh| !known(mesh));
+        new.map(|mesh| 4 * (FLOATS * mesh.vertices.len() + mesh.indices.len()))
+            .sum()
+    }
+
     /// Several shots as one file. What they share is in there once.
     pub fn pack(shots: &[Self]) -> Vec<u8> {
         let (mut meshes, mut textures) = (Shared::new(), Shared::new());

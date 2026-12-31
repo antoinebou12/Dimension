@@ -334,6 +334,11 @@ impl Job {
         self.tracer.size()
     }
 
+    /// Whether the Studio paints two colors behind the scene, and not the sky.
+    pub fn has_backdrop(&self) -> bool {
+        self.backdrop.is_some()
+    }
+
     /// RGBA of the picture so far.
     pub fn pixels(&self) -> Vec<u8> {
         self.develop(&self.tracer.film())

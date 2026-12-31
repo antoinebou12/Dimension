@@ -231,7 +231,12 @@ impl Film {
             }
         }
         // The view that fits the scene depends on the shape of the picture.
-        let options = studio.shot()?.options(&arguments.options)?;
+        let options = (studio.shot())
+            .and_then(|shot| shot.options(&arguments.options))
+            .map_err(|e| match &arguments.source {
+                Source::File(path) => format!("{}: {e}", path.display()),
+                Source::Preset(name) => format!("{name}: {e}"),
+            })?;
         studio.resize(options.width as f32, options.height as f32, 1.0);
         let view = |name: &str| Command::View { name: name.into() };
         if studio.run(view("camera")).is_err() {
@@ -462,6 +467,7 @@ struct Pictures {
 
 impl Pictures {
     fn new(job: &mut Job, extras: &[Extra], transparent: bool, threads: usize) -> Self {
+        let hides_sky = transparent || job.has_backdrop();
         let [width, height] = job.size().map(|v| v as u32);
         let light = job.film(threads);
         let needs = |all: &[Extra]| extras.iter().any(|extra| all.contains(extra));
@@ -473,7 +479,7 @@ impl Pictures {
         Self {
             size: [width, height],
             rgba: job.develop(&light),
-            cover: transparent.then(|| job.tracer.cover()),
+            cover: hides_sky.then(|| job.tracer.cover()),
             light,
             depth,
             objects,

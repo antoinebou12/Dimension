@@ -109,6 +109,14 @@ fn the_studio_shows_the_command_for_its_settings() {
     }
     let eye = &read.options["camera"]["eye"];
     assert!(eye.as_array().is_some_and(|eye| eye.len() == 3), "{text}");
+    // Names from a strange scene cannot start other programs.
+    let text = studio.offline_command("a$(b)`c`\"'”;\n d&e|f%g%\\.json", "a.png", None, 24.0);
+    let start = "dimension-render \"a(b)c defg/.json\" -o a.png --size";
+    assert!(text.starts_with(start), "{text}");
+    let options = json!({"samples": "1\n$(b)", "integrator": "\"`c`\"", "denoise": "$(d)"});
+    let text = editor::offline::arguments::command("a", "b", &options, &Default::default());
+    let end = "--size 1280x720 --samples \"1(b)\" --integrator c";
+    assert_eq!(text, format!("dimension-render a -o b {end}"));
 }
 
 #[test]

@@ -38,6 +38,10 @@ macro_rules! on {
     };
 }
 
+/// Bytes of a recording for `dimension-render`. The memory of a page ends at 4 GB, and packing needs
+/// it twice.
+const MOST_FILM: usize = 1 << 30;
+
 pub struct Studio {
     solid: Desk<Solid>,
     flat: Desk<Flat>,
@@ -354,11 +358,22 @@ impl Studio {
         // Another copy of the scene shows the frames, so that this one can go on.
         let (mut space, mut view) = (Solid::new(), self.solid.view.clone());
         space.load_json(&self.solid.space.to_json())?;
-        let shots = frames.iter().map(|frame| {
+        let (mut shots, mut bytes) = (Vec::new(), 0);
+        for frame in frames {
             space.show(&frame.pose);
-            shot_of(&space, &mut view).at(frame.time)
-        });
-        Ok(Shot::pack(&shots.collect::<Vec<_>>()))
+            let shot = shot_of(&space, &mut view).at(frame.time);
+            bytes += shot.new_bytes(shots.last());
+            if bytes > MOST_FILM {
+                return Err(format!(
+                    "Only the first {:.1} of {:.1} seconds fit into a file. Save the scene, and \
+                     the program simulates it again",
+                    frame.time,
+                    self.solid.timeline.duration()
+                ));
+            }
+            shots.push(shot);
+        }
+        Ok(Shot::pack(&shots))
     }
 
     /// The command for `dimension-render` that gives the picture of the path tracer here, or an

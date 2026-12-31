@@ -463,12 +463,16 @@ pub struct Moment {
 /// The command that renders a scene file with these settings. It always shows the size, the samples
 /// and the method, and everything else that differs from the defaults.
 pub fn command(file: &str, output: &str, settings: &Value, moment: &Moment) -> String {
+    // A scene can come from anyone, and shells run `$(...)` even between quotes. What is left here
+    // means nothing to sh, PowerShell and cmd.
     let quoted = |text: &str| {
-        let plain = |c: char| c.is_alphanumeric() || "._-/#".contains(c);
+        let plain = |c: char| c.is_alphanumeric() || "._-/".contains(c);
+        let safe = |c: &char| plain(*c) || " #,:()+=@~".contains(*c);
+        let text: String = text.replace('\\', "/").chars().filter(safe).collect();
         if !text.is_empty() && text.chars().all(plain) {
-            text.to_string()
+            text
         } else {
-            format!("\"{}\"", text.replace('"', ""))
+            format!("\"{text}\"")
         }
     };
     let short = |v: f32| ((f64::from(v) * 1000.0).round() / 1000.0).to_string();
