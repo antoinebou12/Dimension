@@ -25,6 +25,31 @@ test('the old address of the page leads to the boxes', async ({ page }) => {
   await expect(page).toHaveURL(/index\.html#collision$/);
 });
 
+test('playground: manual steps and solver budgets survive scene changes', async ({ page }) => {
+  const { demo, read } = await open(page, 'playground');
+  await demo.getByLabel('Speed', { exact: true }).selectOption('0');
+  const substeps = demo.getByRole('slider', { name: /Substeps/ });
+  await set(substeps, '6');
+  await demo.getByLabel('Soft bodies').selectOption('neural');
+  await expect(substeps).toHaveValue('2');
+  await expect(substeps).toBeDisabled();
+  await demo.getByRole('button', { name: 'Pile' }).click();
+  await expect(substeps).toHaveValue('6');
+  await expect(substeps).toBeEnabled();
+  await expect(read('ticks')).toHaveText('0');
+  await demo.getByRole('button', { name: 'Step', exact: true }).click();
+  await expect(read('ticks')).toHaveText('1');
+  await demo.getByRole('button', { name: 'Pool with crates and jelly' }).click();
+  await demo.getByLabel('Soft bodies').selectOption('vbd');
+  await expect(substeps).toHaveValue('6');
+  await demo.locator('summary').click();
+  await demo.getByLabel('Liquid (restarts scene)').selectOption('lava');
+  await expect(demo.getByRole('slider', { name: /Lava cooling/ })).toBeEnabled();
+  await expect(read('ticks')).toHaveText('0');
+  await demo.getByRole('button', { name: 'Step', exact: true }).click();
+  await expect(read('ticks')).toHaveText('1');
+});
+
 test('playground: every solver keeps the scene running', async ({ page }) => {
   const { demo, read } = await open(page, 'playground');
   await demo.getByRole('button', { name: 'Pile' }).click();
