@@ -4,10 +4,11 @@ use crate::clock;
 use crate::command::{Command, SelectMode, Tool};
 use crate::space::{Choice, Drawing, Field, Panel, Section, Space, TreeNode};
 use crate::texture;
-use crate::timeline::{Mode, Timeline};
+use crate::timeline::{Mode, Tail, Timeline};
 use crate::viewport::{Context, Pointer, PointerKind, Response, ToolOptions, Viewport};
 use parse::json::{Map, Value, json};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 const MOST_UNDO: usize = 200;
 /// A slider that rests this long in milliseconds ends its step of undo.
@@ -49,6 +50,10 @@ pub struct Desk<S: Space> {
     objects: u64,
     revision: u64,
     dirty: bool,
+    /// Grows with each change of the document.
+    edits: u64,
+    /// What is locked, and the scenery, for this revision.
+    fixed: Option<(u64, [Vec<u32>; 2])>,
 }
 
 impl<S: Space> Desk<S> {
@@ -75,6 +80,8 @@ impl<S: Space> Desk<S> {
             step_ms: 0.0,
             revision: 0,
             dirty: false,
+            edits: 0,
+            fixed: None,
         };
         desk.look_home();
         desk
@@ -92,6 +99,21 @@ impl<S: Space> Desk<S> {
     pub fn saved(&mut self) {
         self.dirty = false;
         self.revision += 1;
+    }
+
+    /// Opens a scene that was open before, without a step of undo.
+    pub fn restore(&mut self, json: &Value) -> Result<(), String> {
+        self.space.load_json(json)?;
+        self.selection.clear();
+        self.undo.clear();
+        self.redo.clear();
+        self.open.clear();
+        self.playing = false;
+        self.notice_restart();
+        self.look_home();
+        self.dirty = true;
+        self.revision += 1;
+        Ok(())
     }
 
     fn look_home(&mut self) {
@@ -123,6 +145,11 @@ impl<S: Space> Desk<S> {
                 }
                 let label = label.unwrap_or_else(|| label_of(&commands[0]).into());
                 self.change(label, &commands, true)
+            }
+            Command::CameraFromView => {
+                let commands = self.camera_from_view()?;
+                self.change("Place camera".into(), &commands, true)?;
+                Ok(Value::Null)
             }
             other => self.change(label_of(&other).into(), std::slice::from_ref(&other), false),
         }
@@ -164,15 +191,25 @@ impl<S: Space> Desk<S> {
                     self.timeline.clear();
                     self.timeline.replays = 0;
                 }
-                self.timeline.enabled = enabled.unwrap_or(self.timeline.enabled);
+                let was = self.timeline.enabled;
+                self.timeline.enabled = enabled.unwrap_or(was);
+                if !was && self.timeline.enabled && self.steps > 0 {
+                    // So that one can come back to the moment in which it was switched on.
+                    self.record();
+                }
             }
-            Command::Seek { frame } => {
+            Command::Seek { frame, time } => {
                 let count = self.timeline.frames().len();
-                if *frame as usize >= count {
+                let frame = match (frame, time) {
+                    (Some(frame), _) => *frame as usize,
+                    (None, Some(time)) => self.timeline.at(*time),
+                    (None, None) => return Err("seek: give a `frame` or a `time`".into()),
+                };
+                if frame >= count {
                     return Err(format!("frame: {frame} is not one of the {count} frames"));
                 }
                 self.playing = false;
-                self.show(*frame as usize);
+                self.show(frame);
             }
             Command::Replay => {
                 if self.timeline.frames().len() < 2 {
@@ -194,42 +231,61 @@ impl<S: Space> Desk<S> {
     }
 
     fn select(&mut self, ids: &[u32], mode: SelectMode) -> Result<(), String> {
-        let tree = self.space.tree();
-        if let Some(id) = ids.iter().find(|id| !tree.iter().any(|n| n.id == **id)) {
+        let known: HashSet<u32> = self.space.tree().iter().map(|n| n.id).collect();
+        if let Some(id) = ids.iter().find(|id| !known.contains(id)) {
             return Err(format!("There is no object {id}"));
         }
         if mode == SelectMode::Replace {
             self.selection.clear();
         }
+        let mut chosen: HashSet<u32> = self.selection.iter().copied().collect();
         for id in ids {
-            match self.selection.iter().position(|s| s == id) {
-                Some(place) if mode == SelectMode::Toggle => {
-                    self.selection.remove(place);
-                }
-                Some(_) => {}
-                None => self.selection.push(*id),
+            if chosen.insert(*id) {
+                self.selection.push(*id);
+            } else if mode == SelectMode::Toggle {
+                chosen.remove(id);
+                self.selection.retain(|s| s != id);
             }
         }
         Ok(())
     }
 
+    fn forget_lost(&mut self) {
+        let known: HashSet<u32> = self.space.tree().iter().map(|n| n.id).collect();
+        self.selection.retain(|id| known.contains(id));
+    }
+
     /// Runs commands as one step of undo. If one fails, everything is as before.
     fn change(&mut self, label: String, commands: &[Command], list: bool) -> Result<Value, String> {
-        if self.timeline.mode == Mode::Replay && commands.iter().any(moves_things) {
-            self.go_live();
+        let playing = self.playing;
+        let mut tail = None;
+        if commands.iter().any(moves_things) {
+            tail = self.go_live();
         }
         let before = Entry {
             document: self.space.document().clone(),
             selection: self.selection.clone(),
             label,
         };
-        let pose = (self.steps > 0).then(|| self.space.capture());
+        // One property is checked before it changes anything.
+        let checked = matches!(commands, [Command::Set { .. }]);
+        let pose = (self.steps > 0 && !checked).then(|| self.space.capture());
+        let gathers = commands.len() > 1 && commands.iter().all(is_property);
         let mut results = Vec::with_capacity(commands.len());
+        self.space.gather(gathers);
         for (i, command) in commands.iter().enumerate() {
             match self.apply(command) {
                 Ok(result) => results.push(result),
                 Err(message) => {
+                    self.space.gather(false);
                     self.put_back(before, pose);
+                    // Nothing happened, so what was recorded after this frame stays, too.
+                    if let Some(tail) = tail
+                        && self.timeline.join(tail)
+                    {
+                        self.show(self.timeline.shown);
+                        self.playing = playing;
+                    }
                     return Err(if list {
                         format!("Command {} of {}: {message}", i + 1, commands.len())
                     } else {
@@ -238,8 +294,8 @@ impl<S: Space> Desk<S> {
                 }
             }
         }
-        let tree = self.space.tree();
-        self.selection.retain(|id| tree.iter().any(|n| n.id == *id));
+        self.space.gather(false);
+        self.forget_lost();
         if *self.space.document() != before.document {
             let keys = keys_of(commands);
             let same = !keys.is_empty() && keys == self.open;
@@ -253,6 +309,7 @@ impl<S: Space> Desk<S> {
             self.rest = 0.0;
             self.redo.clear();
             self.dirty = true;
+            self.edits += 1;
             self.notice_restart();
             if commands.iter().any(opens_scene) {
                 self.look_home();
@@ -333,6 +390,7 @@ impl<S: Space> Desk<S> {
         match command {
             Command::NewScene { .. } => {
                 self.space.set_document(S::new().document().clone());
+                self.space.reset();
                 self.selection.clear();
             }
             Command::LoadPreset { name, .. } => {
@@ -357,6 +415,8 @@ impl<S: Space> Desk<S> {
                 return Ok(json!({ "ids": ids }));
             }
             Command::Set { id, path, value } => self.space.set(*id, path, value)?,
+            Command::Group { ids } => return self.group(ids.as_deref()),
+            Command::Ungroup { ids } => return self.ungroup(ids.as_deref()),
             Command::Batch { .. }
             | Command::Undo
             | Command::Redo
@@ -370,6 +430,7 @@ impl<S: Space> Desk<S> {
             | Command::Timeline { .. }
             | Command::Tool { .. }
             | Command::View { .. }
+            | Command::CameraFromView
             | Command::Space { .. }
             | Command::SelectAll => {
                 return Err("only commands that change the scene can be in a batch".into());
@@ -386,8 +447,141 @@ impl<S: Space> Desk<S> {
         Ok(Value::Null)
     }
 
+    /// Puts objects into a new group. What hangs below one of them comes along.
+    fn group(&mut self, ids: Option<&[u32]>) -> Result<Value, String> {
+        let tree = self.space.tree();
+        let chosen: HashSet<u32> = ids.unwrap_or(&self.selection).iter().copied().collect();
+        let parents: std::collections::HashMap<u32, Option<u32>> =
+            tree.iter().map(|n| (n.id, n.parent)).collect();
+        if let Some(id) = chosen.iter().find(|id| !parents.contains_key(id)) {
+            return Err(format!("There is no object {id}"));
+        }
+        let above = |id: u32| parents.get(&id).copied().flatten();
+        let inside = |id: u32| {
+            std::iter::successors(above(id), |id| above(*id))
+                .take(tree.len())
+                .any(|id| chosen.contains(&id))
+        };
+        let free =
+            |n: &&TreeNode| chosen.contains(&n.id) && n.group != "environment" && !inside(n.id);
+        let tops: Vec<u32> = tree.iter().filter(free).map(|n| n.id).collect();
+        let Some(&first) = tops.first() else {
+            return Err("Select what belongs into the group first".into());
+        };
+        let boxes: Vec<_> = (tops.iter().take(500))
+            .filter_map(|id| self.space.bounds(Some(*id)))
+            .collect();
+        let middle = crate::space::middle(boxes.iter().map(|b| b[0]));
+        let made = self.space.add("group", Some(middle), None)?;
+        let group = *made.first().ok_or("The group was not made")?;
+        self.reparent(tops.clone(), Some(group))?;
+        // A group of parts of one thing stays a part of it.
+        let parent = above(first).filter(|p| tops.iter().all(|id| above(*id) == Some(*p)));
+        if parent.is_some() {
+            self.reparent(vec![group], parent)?;
+        }
+        self.selection = vec![group];
+        Ok(json!({ "ids": [group] }))
+    }
+
+    /// Takes groups apart and selects what they held.
+    fn ungroup(&mut self, ids: Option<&[u32]>) -> Result<Value, String> {
+        let tree = self.space.tree();
+        let chosen: HashSet<u32> = ids.unwrap_or(&self.selection).iter().copied().collect();
+        let groups = tree
+            .iter()
+            .filter(|n| chosen.contains(&n.id) && n.kind == "group");
+        let mut parts = Vec::new();
+        let mut gone = Vec::new();
+        for group in groups {
+            let held = tree.iter().filter(|n| n.parent == Some(group.id));
+            let held: Vec<u32> = held.map(|n| n.id).collect();
+            if !held.is_empty() {
+                // The group above may go, too.
+                let parent = self.space.tree();
+                let parent = parent.iter().find(|n| n.id == group.id);
+                self.reparent(held.clone(), parent.and_then(|n| n.parent))?;
+            }
+            parts.extend(held);
+            gone.push(group.id);
+        }
+        if gone.is_empty() {
+            return Err("Select a group first".into());
+        }
+        self.space.edit(&Command::Delete { ids: Some(gone) }, &[])?;
+        self.selection.clone_from(&parts);
+        self.forget_lost();
+        Ok(json!({ "ids": self.selection }))
+    }
+
+    fn reparent(&mut self, ids: Vec<u32>, parent: Option<u32>) -> Result<(), String> {
+        let command = Command::Reparent {
+            id: None,
+            ids: Some(ids),
+            parent,
+        };
+        self.space.edit(&command, &[]).map(|_| ())
+    }
+
+    /// Commands that put the camera of the scene where the view is, or a new camera.
+    fn camera_from_view(&self) -> Result<Vec<Command>, String> {
+        if self.view.eye().orthographic && S::NAME == "2d" {
+            return Err("The 2D space has no camera".into());
+        }
+        let (at, target, angle) = self.view.stand();
+        let values = [
+            ("transform.position", json!(at)),
+            ("camera.target", json!(target)),
+            ("camera.fov", json!(angle.to_degrees().clamp(5.0, 120.0))),
+            ("camera.active", json!(true)),
+        ];
+        let set = |id: u32, path: &str, value: Value| Command::Set {
+            id: Some(id),
+            path: path.into(),
+            value,
+        };
+        let tree = self.space.tree();
+        let value = |id: u32, path: &str| {
+            let panel = self.space.inspect("object", &[id]).ok()?;
+            let mut fields = panel.sections.into_iter().flat_map(|s| s.fields);
+            fields.find(|f| f.path == path).map(|f| f.value)
+        };
+        let used = tree.iter().filter(|n| n.kind == "camera").map(|n| n.id);
+        let used = used.filter(|id| value(*id, "camera.active") == Some(json!(true)));
+        let mut used: Vec<u32> = used.collect();
+        // A camera on a path stays on it.
+        let free = |id: &u32| value(*id, "follow.speed").is_none();
+        if let Some(place) = used.iter().position(free) {
+            let id = used.remove(place);
+            let set = |(path, value): (&str, Value)| set(id, path, value);
+            let rest = used.iter().map(|id| Command::Set {
+                id: Some(*id),
+                path: "camera.active".into(),
+                value: json!(false),
+            });
+            return Ok(rest.chain(values.map(set)).collect());
+        }
+        let mut commands: Vec<Command> = used
+            .iter()
+            .map(|id| set(*id, "camera.active", json!(false)))
+            .collect();
+        commands.push(Command::Add {
+            kind: "camera".into(),
+            at: Some(at),
+            name: None,
+            set: Some(
+                values
+                    .map(|(path, value)| (path.to_string(), value))
+                    .into_iter()
+                    .collect(),
+            ),
+        });
+        Ok(commands)
+    }
+
     /// Adds a file as one step of undo.
     pub fn import(&mut self, name: &str, bytes: &[u8]) -> Result<Value, String> {
+        self.go_live();
         let before = Entry {
             document: self.space.document().clone(),
             selection: self.selection.clone(),
@@ -405,6 +599,7 @@ impl<S: Space> Desk<S> {
         self.redo.clear();
         self.open.clear();
         self.dirty = true;
+        self.edits += 1;
         let _ = self.view.view(&self.space, &self.selection, "focus");
         Ok(json!({ "ids": ids, "message": message }))
     }
@@ -421,6 +616,9 @@ impl<S: Space> Desk<S> {
                 if back { "undo" } else { "redo" }
             ));
         };
+        if !self.space.moves_like(&entry.document) {
+            self.go_live();
+        }
         let now = Entry {
             document: self.space.document().clone(),
             selection: std::mem::replace(&mut self.selection, entry.selection),
@@ -434,6 +632,7 @@ impl<S: Space> Desk<S> {
         }
         self.open.clear();
         self.dirty = true;
+        self.edits += 1;
         self.notice_restart();
         self.revision += 1;
         Ok(json!({ "label": entry.label }))
@@ -449,8 +648,7 @@ impl<S: Space> Desk<S> {
         }
         self.objects = objects;
         self.revision += 1;
-        let tree = self.space.tree();
-        self.selection.retain(|id| tree.iter().any(|n| n.id == *id));
+        self.forget_lost();
         true
     }
 
@@ -487,12 +685,17 @@ impl<S: Space> Desk<S> {
     }
 
     /// Goes on from the frame that is shown, and forgets the later ones.
-    fn go_live(&mut self) {
-        if self.timeline.mode == Mode::Replay {
-            self.timeline.cut_after(self.timeline.shown);
-            self.space.resume();
-            self.due = 0.0;
+    fn go_live(&mut self) -> Option<Tail<S::Pose>> {
+        if self.timeline.mode != Mode::Replay {
+            return None;
         }
+        let tail = self.timeline.cut_after(self.timeline.shown);
+        self.space.resume();
+        self.due = 0.0;
+        // At the first frame the space may start anew by itself. The clock stands there already.
+        self.restarts = self.space.restarts();
+        self.notice_objects();
+        Some(tail)
     }
 
     fn step(&mut self) {
@@ -511,8 +714,9 @@ impl<S: Space> Desk<S> {
     fn record(&mut self) {
         if self.timeline.wants(self.steps) {
             let pose = self.space.capture();
-            let bytes = S::pose_bytes(&pose);
-            self.timeline.record(self.steps, self.time, pose, bytes);
+            let (bytes, shared) = (S::pose_bytes(&pose), S::shared_bytes(&pose));
+            self.timeline
+                .record(self.steps, self.time, pose, bytes, shared);
         }
     }
 
@@ -595,13 +799,25 @@ impl<S: Space> Desk<S> {
 
     // ---- The picture
 
+    /// What is locked, and the scenery.
+    fn fixed(&mut self) -> [Vec<u32>; 2] {
+        if let Some((_, fixed)) = self.fixed.as_ref().filter(|f| f.0 == self.revision) {
+            return fixed.clone();
+        }
+        let tree = self.space.tree();
+        let ids = |which: fn(&&TreeNode) -> bool| tree.iter().filter(which).map(|n| n.id).collect();
+        let fixed = [ids(|n| n.locked), ids(|n| n.group == "environment")];
+        self.fixed = Some((self.revision, fixed.clone()));
+        fixed
+    }
+
     pub fn pointer(&mut self, input: Pointer) -> Result<Value, String> {
         match input.kind {
             PointerKind::Down => self.held = true,
             PointerKind::Up | PointerKind::Leave => self.held = false,
             PointerKind::Move | PointerKind::Double => {}
         }
-        let [locked, scenery] = self.space.fixed();
+        let [locked, scenery] = self.fixed();
         let context = Context {
             tool: self.tool,
             options: &self.options,
@@ -646,7 +862,7 @@ impl<S: Space> Desk<S> {
     }
 
     pub fn drawing(&mut self) -> Drawing {
-        let [locked, scenery] = self.space.fixed();
+        let [locked, scenery] = self.fixed();
         self.view.follow(&self.space);
         let mut drawing = Drawing {
             eye: self.view.eye().position,
@@ -667,10 +883,14 @@ impl<S: Space> Desk<S> {
 
     // ---- What the page shows
 
-    pub fn state(&self) -> Value {
+    /// Everything the page shows. Without the tree if that is still the one with this key.
+    pub fn state(&self, known: Option<u64>) -> Value {
         let timeline = &self.timeline;
-        json!({
+        let tree = self.space.tree();
+        let key = key_of(&tree);
+        let mut state = json!({
             "space": S::NAME,
+            "tree_key": key,
             "name": self.space.title(),
             "revision": self.revision,
             "dirty": self.dirty,
@@ -681,21 +901,28 @@ impl<S: Space> Desk<S> {
             "tool": self.tool,
             "selection": self.selection,
             "playing": self.playing,
-            "tree": self.space.tree(),
             "tabs": self.space.tabs(&self.selection),
+            "camera_view": self.view.is_camera(),
+            "edits": self.edits,
+            "flying": self.view.flying,
             "timeline": {
                 "enabled": timeline.enabled,
                 "mode": timeline.mode,
                 "frame": timeline.frame(),
                 "frames": timeline.frames().len(),
                 "time": self.time,
+                "start": timeline.start(),
                 "duration": timeline.duration(),
                 "replays": timeline.replays,
                 "loop": timeline.looped,
                 "speed": timeline.speed,
                 "markers": timeline.markers(),
             },
-        })
+        });
+        if known != Some(key) {
+            state["tree"] = json!(tree);
+        }
+        state
     }
 
     pub fn stats(&self) -> Value {
@@ -708,6 +935,8 @@ impl<S: Space> Desk<S> {
             "replays": self.timeline.replays,
             "step_ms": self.step_ms,
             "recording_bytes": self.timeline.bytes(),
+            "recording_limit": self.timeline.limit(),
+            "recording_stride": self.timeline.stride(),
             "playing": self.playing,
         });
         if let (Value::Object(stats), Value::Object(extra)) = (&mut stats, extra) {
@@ -914,9 +1143,28 @@ fn keys_of(commands: &[Command]) -> Keys {
         .unwrap_or_default()
 }
 
+/// Another number for another tree, small enough for JavaScript.
+fn key_of(tree: &[TreeNode]) -> u64 {
+    let mut hash = DefaultHasher::new();
+    for n in tree {
+        (n.id, n.parent, &n.name, n.kind, n.icon).hash(&mut hash);
+        (n.group, n.visible, n.locked, &n.color).hash(&mut hash);
+    }
+    hash.finish() >> 12
+}
+
+/// Commands that change values and nothing else, so that many of them can reach the simulation
+/// together.
+fn is_property(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Set { .. } | Command::Show { .. } | Command::Lock { .. }
+    )
+}
+
 /// False for changes of the look, which leave a recording as it is.
 fn moves_things(command: &Command) -> bool {
-    const LOOKS: [&str; 8] = [
+    const LOOKS: [&str; 14] = [
         "material.",
         "light.",
         "sky.",
@@ -925,10 +1173,19 @@ fn moves_things(command: &Command) -> bool {
         "offline.",
         "camera.",
         "name",
+        "visible",
+        "locked",
+        "comment",
+        "description",
+        "uv.",
+        "decal.",
     ];
     match command {
         Command::Set { path, .. } => !LOOKS.iter().any(|look| path.starts_with(look)),
-        Command::Rename { .. } | Command::Lock { .. } | Command::Texture { .. } => false,
+        Command::Rename { .. }
+        | Command::Lock { .. }
+        | Command::Show { .. }
+        | Command::Texture { .. } => false,
         _ => true,
     }
 }
@@ -959,6 +1216,8 @@ fn label_of(command: &Command) -> &'static str {
         Command::Delete { .. } => "Delete",
         Command::Rename { .. } => "Rename",
         Command::Reparent { .. } => "Change parent",
+        Command::Group { .. } => "Group",
+        Command::Ungroup { .. } => "Ungroup",
         Command::Show { value: true, .. } => "Show",
         Command::Show { .. } => "Hide",
         Command::Lock { value: true, .. } => "Lock",

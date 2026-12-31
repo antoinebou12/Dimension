@@ -1,64 +1,108 @@
-// The UV map of the selected mesh over its texture.
-import { fieldsOf, selected, studio } from "./bridge.js";
-import { h, setText } from "./dom.js";
+// The UV map of the selected mesh over its texture: a plane that can be moved and zoomed.
+import { fieldsOf, selected, state, studio } from "./bridge.js";
+import { clamp, drag, h, iconButton, setText } from "./dom.js";
 import { makeSection } from "./inspector.js";
 import { texturePicture } from "./textures.js";
 
-const SIZE = 480;
+const SIZE = 640;
 
-export function uvMap() {
-  const section = makeSection("uv/+", { id: "map", label: "Map", icon: "uv" });
-  const canvas = h("canvas", { class: "uv", width: SIZE, height: SIZE, role: "img", "aria-label": "Triangles of the mesh on its texture", testid: "uv-map" });
+/** One for each tab that shows it, `tab` keeps apart whether they are folded. */
+export const uvMap = (tab) => () => {
+  const section = makeSection(`${tab}/map`, { id: "map", label: "UV map", icon: "uv" });
+  const canvas = h("canvas", { width: SIZE, height: SIZE, role: "img", tabIndex: 0, "aria-label": "Triangles of the mesh on its texture", testid: "uv-map" });
+  const whole = iconButton("focus", "Show all", () => { view = { zoom: 1, x: 0, y: 0 }; paint(); }, { small: true, testid: "uv-fit" });
   const note = h("p", { class: "note" });
-  section.inner.append(canvas, note);
-  let drawn = "";
+  section.inner.append(h("div", { class: "uv" }, canvas, h("div", {}, whole)), note);
+  let view = { zoom: 1, x: 0, y: 0 };
+  let shown = { lines: new Float32Array(), recipe: null, ink: "" };
+  let drawn = "", waiting = 0;
+  const paint = () => {
+    whole.hidden = view.zoom === 1 && !view.x && !view.y;
+    waiting ||= requestAnimationFrame(() => { waiting = 0; draw(canvas, shown, view); });
+  };
+  /** Keeps the point below the pointer where it is. */
+  const zoomAt = (x, y, by) => {
+    const zoom = clamp(view.zoom * by, 0.5, 60);
+    const k = zoom / view.zoom;
+    view = { zoom, x: x - (x - view.x) * k, y: y - (y - view.y) * k };
+    paint();
+  };
+  const scale = () => SIZE / canvas.getBoundingClientRect().width;
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    zoomAt(event.offsetX * scale(), event.offsetY * scale(), Math.exp(-clamp(event.deltaY, -120, 120) * 0.003));
+  }, { passive: false });
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button > 1) return;
+    const from = view, k = scale();
+    drag(event, { cursor: "grabbing", move: (x, y) => { view = { ...from, x: from.x + x * k, y: from.y + y * k }; paint(); } });
+  });
+  canvas.addEventListener("dblclick", () => whole.click());
+  canvas.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[event.key];
+    if (step) { view.x += step[0]; view.y += step[1]; paint(); } else if (["+", "="].includes(event.key)) zoomAt(SIZE / 2, SIZE / 2, 1.25);
+    else if (event.key === "-") zoomAt(SIZE / 2, SIZE / 2, 0.8);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
   return { ...section, update: () => {
     const node = selected()[0];
     if (!node) return;
-    let lines;
-    try {
-      lines = studio.uvLines(node.id);
-    } catch {
-      lines = new Float32Array();
-    }
     const recipe = fieldsOf("material").find((f) => f.type === "texture")?.value ?? null;
-    const style = getComputedStyle(document.documentElement);
-    const ink = style.getPropertyValue("--space").trim();
-    const key = `${node.id}|${lines.length}|${lines.reduce((s, v) => (s * 31 + v * 1000) % 1e9, 7)}|${JSON.stringify(recipe)}|${ink}`;
+    const ink = getComputedStyle(document.documentElement).getPropertyValue("--space").trim();
+    const key = `${state().space}|${node.id}|${state().edits}|${ink}|${JSON.stringify(recipe)}`;
     if (key === drawn) return;
     drawn = key;
-    draw(canvas, lines, recipe, ink);
-    setText(note, lines.length ? `${lines.length / 4} edges. The frame is one texture.` : "This object has no texture coordinates yet. Choose a way to unwrap it.");
+    let lines = new Float32Array();
+    try {
+      lines = studio.uvLines(node.id);
+    } catch { /* it has no mesh */ }
+    shown = { lines, recipe, ink };
+    paint();
+    setText(note, lines.length ? `${lines.length / 4} edges. Drag to move, wheel to zoom.` : "This object has no texture coordinates yet. The tab UV unwraps it.");
   } };
-}
+};
 
-function draw(canvas, lines, recipe, ink) {
+function draw(canvas, { lines, recipe, ink }, view) {
   const g = canvas.getContext("2d");
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, SIZE, SIZE);
   const { left, top, tiles } = span(lines);
-  const unit = SIZE / tiles;
-  const picture = recipe && texturePicture(recipe, 128);
-  if (picture instanceof HTMLCanvasElement) {
-    g.globalAlpha = 0.55;
-    for (let i = 0; i < tiles * tiles; i++) g.drawImage(picture, (i % tiles) * unit, Math.floor(i / tiles) * unit, unit, unit);
-    g.globalAlpha = 1;
-  } else {
-    // A checkerboard, as the UV shading shows it on the mesh.
-    g.fillStyle = "rgb(128 140 155 / .16)";
-    for (let i = 0; i < 64; i++) if ((i + (i >> 3)) % 2) g.fillRect(((i % 8) * SIZE) / 8, ((i >> 3) * SIZE) / 8, SIZE / 8, SIZE / 8);
+  const unit = (SIZE / tiles) * view.zoom;
+  // The texture repeats over the whole plane, so all of it that is in sight is filled.
+  const cell = (at) => Math.floor(-at / unit);
+  const picture = recipe && texturePicture(recipe, 256);
+  const isPicture = picture instanceof HTMLCanvasElement;
+  const inSight = Math.ceil(SIZE / unit) + 1;
+  for (let j = cell(view.y); j < cell(view.y) + inSight; j++) for (let i = cell(view.x); i < cell(view.x) + inSight; i++) {
+    const [x, y] = [view.x + i * unit, view.y + j * unit];
+    // What is not one of the textures that the map uses is fainter.
+    const inside = i >= 0 && j >= 0 && i < tiles && j < tiles;
+    if (isPicture) {
+      g.globalAlpha = inside ? 0.6 : 0.15;
+      g.drawImage(picture, x, y, unit, unit);
+    } else {
+      // A checkerboard, as the UV shading shows it on the mesh.
+      g.globalAlpha = inside ? 0.2 : 0.07;
+      g.fillStyle = "rgb(128 140 155)";
+      for (let k = 0; k < 64; k++) if ((k + (k >> 3)) % 2) g.fillRect(x + ((k % 8) * unit) / 8, y + ((k >> 3) * unit) / 8, unit / 8, unit / 8);
+    }
   }
+  g.globalAlpha = 1;
   g.beginPath();
   for (let i = 0; i + 3 < lines.length; i += 4) {
-    g.moveTo((lines[i] - left) * unit, (lines[i + 1] - top) * unit);
-    g.lineTo((lines[i + 2] - left) * unit, (lines[i + 3] - top) * unit);
+    const [ax, ay, bx, by] = [view.x + (lines[i] - left) * unit, view.y + (lines[i + 1] - top) * unit, view.x + (lines[i + 2] - left) * unit, view.y + (lines[i + 3] - top) * unit];
+    if ((ax < 0 && bx < 0) || (ay < 0 && by < 0) || (ax > SIZE && bx > SIZE) || (ay > SIZE && by > SIZE)) continue;
+    g.moveTo(ax, ay);
+    g.lineTo(bx, by);
   }
   g.strokeStyle = ink;
-  g.lineWidth = lines.length > 8000 ? 0.7 : 1.6;
+  g.lineWidth = lines.length > 8000 && view.zoom < 3 ? 0.8 : 1.8;
   g.stroke();
-  if (tiles === 1) return;
-  g.setLineDash([6, 5]);
+  g.setLineDash([8, 6]);
   g.strokeStyle = "rgb(128 140 155 / .9)";
-  g.strokeRect(-left * unit, -top * unit, unit, unit);
+  g.strokeRect(view.x - left * unit, view.y - top * unit, unit, unit);
   g.setLineDash([]);
 }
 

@@ -41,7 +41,8 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `batch` | `commands: [...]`, `label?` | Runs a list as one step of undo. If one fails, none of them stays, the message names its number, and a running simulation goes on. Returns the list of results. |
 | `duplicate`, `delete` | `ids?` | The selection, if `ids` is missing. |
 | `rename` | `id`, `name` | |
-| `reparent` | `id`, `parent: id \| null` | Fails if it would make a loop. |
+| `reparent` | `id` or `ids`, `parent: id \| null` | Everything stays where it is. Fails if it would make a loop. |
+| `group`, `ungroup` | `ids?` | Puts objects into a new group, or takes groups apart. Returns `{ids}` of the group, or of what it held. |
 | `show`, `lock` | `id`, `value` | |
 | `set` | `path`, `value`, `id?` | Changes one property of an object, or of the scene if `id` is missing. Paths that start with `tool.` are options of the tools, without undo. Dragging one slider is one step of undo. |
 | `cut` | 3D: `origin`, `normal`, `into?`, `depth?`, `until?`, `kerf?`, `ids?`. 2D: `from`, `to`, `depth?`, `until?`, `ids?` | `depth` from 0 to 1 is the share of the body that the blade goes through, in the direction `into`. 1 is a complete cut. `until` is a point where the blade stops, in place of `depth`. `kerf` is the width of the blade. Returns `{complete, partial, soft, joints, springs, pieces, message}`. |
@@ -55,11 +56,12 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `play`, `pause`, `reset` | | Not undone. |
 | `step` | `count?`, `budget_ms?` | At most 10 000 steps. Stops early when the time is used up. Returns `{steps, time, ms}` with the steps really done. Not undone. |
 | `timeline` | `enabled?`, `loop?`, `speed?`, `clear?` | Settings of the recording. Not undone. |
-| `seek` | `frame` | Shows a recorded frame. Not undone. |
+| `seek` | `frame` or `time` | Shows a recorded frame, or the one nearest to a time in seconds. Not undone. |
 | `replay` | | Plays the recording from its start. Counts as one replay. Not undone. |
 | `resume` | | Goes on simulating from the frame that is shown, and forgets the later frames. Not undone. |
 | `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path"` | Not undone. |
-| `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic"` | Not undone. |
+| `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic" \| "free"` | `free` goes back from the camera to where the view was. Not undone. |
+| `camera_from_view` | | 3D: the camera of the scene takes the place of the view. Makes a camera if there is none. |
 
 Messages name the field, the value and the allowed range, for example `physics.mass: -2 is not between 0.001 and 100000`, so that a person or an assistant can correct the call.
 
@@ -78,16 +80,19 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 |---|---|
 | `run(json)` | Runs a command. |
 | `catalog()` | JSON for the active space: what can be added, skies, shadings, texture recipes, export formats. The scenes of both spaces, each with its `space`. |
-| `state()` | JSON: scene tree, selection, tool, timeline. Read it again when `revision()` changes. |
+| `state(known?)` | JSON: scene tree, selection, tool, timeline. Read it again when `revision()` changes. With the last `tree_key`, the tree is left out while it is the same. |
 | `revision()` | Number that grows with every change of `state` or of the document. |
 | `inspect(tab, id?)` | JSON: the fields of one tab of the inspector, for the selection or for `id`, without selecting it. |
 | `stats()` | JSON: counters and times. Cheap enough for every frame. |
 | `bodies()` | JSON list of everything that can move, as it is at this step: `{id, name, position, rotation, velocity, spin, awake, island}`. |
-| `document()` | The scene file as readable JSON. |
+| `document(space?)` | The scene file as readable JSON, of the active space or of the one that is named. |
+| `restore(json)` | Opens a scene in its space as it was left: no step of undo, and the active space stays. |
 | `tick(ms)` | Advances the simulation or the replay by the time that passed. |
 | `attach(canvas, backend)` | Promise. `backend` is `"auto"`, `"webgpu"` or `"webgl2"`. A canvas keeps its first kind of context, so changing the backend needs a new canvas. |
 | `resize(width, height, scale)` | CSS pixels and device pixel ratio. |
 | `draw()` | Draws the viewport. |
+| `drawCamera()` | Draws what the camera of the scene sees, for a small picture. `false` if there is no camera. Call `draw()` in the same task. |
+| `setFlying(on)`, `fly(right, up, ahead)` | While flying, dragging turns the head. `fly` moves the view by meters. |
 | `pointer(kind, x, y, button, buttons, keys)` | `kind` is `"down"`, `"move"`, `"up"`, `"double"` or `"leave"`; `keys` has the bits shift 1, control 2, alt 4. Returns JSON `{changed, cursor, popover, message, readout}`. `popover: {id, x, y}` asks for the window of a clicked object, `readout` is the size of the present drag, such as `1.25 m`, and what does not apply is `null`. |
 | `place(x, y)` | `[x, y, z]` of the scene under a point of the viewport, or an empty array. For dropping something there. |
 | `wheel(delta, x, y)` | Zoom. |
@@ -108,13 +113,14 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 {
   "space": "3d", "name": "Box stack", "revision": 12, "dirty": true,
   "can_undo": true, "can_redo": false, "undo_label": "Move Box 2",
-  "tool": "select", "selection": [3], "playing": false,
+  "tool": "select", "selection": [3], "playing": false, "camera_view": false, "flying": false,
+  "edits": 7, "tree_key": 81274,
   "tree": [{ "id": 1, "parent": null, "name": "Floor", "kind": "ground", "icon": "ground",
              "group": "environment", "visible": true, "locked": false, "color": "#8892a6" }],
   "tabs": [{ "id": "object", "label": "Object", "icon": "cube" }],
   "timeline": { "enabled": true, "mode": "live", "frame": 120, "frames": 240, "time": 2.0,
-                "duration": 4.0, "replays": 3, "loop": false, "speed": 1.0,
-                "markers": [{ "frame": 90, "kind": "cut", "label": "Cut" }] }
+                "duration": 4.0, "replays": 3, "loop": false, "speed": 1.0, "start": 0.0,
+                "markers": [{ "frame": 90, "time": 1.5, "kind": "cut", "label": "Cut" }] }
 }
 ```
 
@@ -146,10 +152,24 @@ The `path` of these fields is a key of the recipe. The page changes the recipe i
   "tets": 96, "joints": 0, "contacts": 18, "islands": 3, "energy": 12.5, "solver": "soft-step",
   "frame": 120, "frames": 120, "replays": 0, "step_ms": 0.8, "build_ms": 0.3, "draw_ms": 0.4,
   "gpu": { "backend": "webgpu", "adapter": "NVIDIA", "ms": 1.2, "draw_calls": 14, "triangles": 8200, "bytes": 52428800 },
-  "wasm_bytes": 33554432, "recording_bytes": 1048576 }
+  "wasm_bytes": 33554432, "recording_bytes": 1048576, "recording_limit": 201326592, "recording_stride": 1 }
 ```
 
 The page adds frames per second and the memory of JavaScript. Browsers do not tell a page the load of the whole computer.
+
+## Recording
+
+The timeline keeps the pose of everything that moves for each step. What did not change is shared between frames and counted once. At `recording_limit` every second frame goes, and from then on only every second step is kept, which `recording_stride` tells. So frames are not evenly spaced, and the page places everything by time.
+
+Settings, looks, names and the tree change nothing about the past, so the recording stays. A change of the bodies during a replay goes on from the frame that is shown and forgets the later ones, unless the command fails. With `timeline: {enabled: false}` nothing is copied at all.
+
+## The page
+
+`js/bridge.js` is the only file that talks to Rust. `COMMANDS` in `js/commands.js` has every action once, with its icon, its key and the part it belongs to: menus, keys, the palette (`Ctrl+K`) and the window of shortcuts read it, so a new entry shows up in all of them. `editor/#shortcuts` opens that window from a link.
+
+The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`.
+
+The page keeps the scene of each space in the browser (`js/store.js`), and brings both back at the next visit.
 
 ## 2D and 3D are separate
 
@@ -205,6 +225,6 @@ While the view is that of the camera, it goes along when the camera follows a pa
 
 ## Tests
 
-- `cargo test -p editor`: whole behaviors through `run`, without a browser.
+- `cargo test -p editor`: whole behaviors through `run`, without a browser. `tests/desk.rs` plays, scrubs and edits a recording in a random order.
 - `just e2e-editor`: the page in Chromium. `window.DimensionStudio` offers `run`, `state` and `stats` to tests and scripts.
 - Elements that tests use have a `data-testid`.

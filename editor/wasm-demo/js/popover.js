@@ -74,7 +74,9 @@ export function togglePopover(owner, ...rest) {
 }
 
 export const closeAll = () => { while (stack.length) stack.at(-1).close(false); };
-export const anyOpen = () => stack.length > 0 || !!document.querySelector("dialog[open]");
+/** The small window of a clicked object leaves the keys to the viewport, everything else takes them. */
+const isQuick = (entry) => entry.el.classList.contains("pop-quick");
+export const blocked = () => stack.some((entry) => !isQuick(entry));
 
 addEventListener("pointerdown", (event) => {
   hideTip();
@@ -88,9 +90,11 @@ addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   hideTip();
   if (!stack.length) return;
+  const quick = isQuick(stack.at(-1));
+  stack.at(-1).close();
+  if (quick) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  stack.at(-1).close();
 }, true);
 addEventListener("resize", () => stack.forEach((entry) => entry.place()));
 addEventListener("blur", () => hideTip());

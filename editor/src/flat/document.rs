@@ -46,6 +46,23 @@ impl Default for Document {
 }
 
 impl Document {
+    /// Whether a simulation runs the same with the other document.
+    pub fn moves_like(&self, other: &Self) -> bool {
+        let physics = |(a, b): (&Arc<Node>, &Arc<Node>)| a.physics == b.physics;
+        (self.world, self.water) == (other.world, other.water)
+            && self.has_same_bodies(other)
+            && self.nodes.iter().zip(&other.nodes).all(physics)
+    }
+
+    /// Whether a running simulation can go on with the other document.
+    pub fn has_same_bodies(&self, other: &Self) -> bool {
+        let water = |doc: &Self| (doc.water.spacing, doc.water.density);
+        water(self) == water(other)
+            && self.nodes.len() == other.nodes.len()
+            && (self.nodes.iter().zip(&other.nodes))
+                .all(|(a, b)| Arc::ptr_eq(a, b) || a.moves_like(b))
+    }
+
     /// A floor and nothing else.
     pub fn sandbox() -> Self {
         let mut doc = Self::default();
@@ -268,6 +285,20 @@ pub struct Node {
     /// How often something was cut off or slit.
     #[json(skip_if = is_zero)]
     pub cuts: u32,
+}
+
+impl Node {
+    /// Equal but for what a running simulation takes over.
+    fn moves_like(&self, other: &Self) -> bool {
+        let mut own = self.clone();
+        own.name.clone_from(&other.name);
+        own.material = other.material;
+        (own.visible, own.locked, own.parent) = (other.visible, other.locked, other.parent);
+        if !self.is_soft() && !other.is_soft() {
+            own.physics = other.physics;
+        }
+        own == *other
+    }
 }
 
 fn is_zero(count: &u32) -> bool {

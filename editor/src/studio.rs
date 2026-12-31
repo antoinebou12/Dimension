@@ -12,6 +12,7 @@ use crate::solid::Solid;
 use crate::space::{Catalog, CatalogItem, Drawing, Space};
 use crate::texture::{self, Recipe};
 use crate::viewport::Pointer;
+use crate::viewport::camera::Camera;
 use parse::json::{Value, json};
 use render::studio::StudioRenderer;
 
@@ -152,7 +153,13 @@ impl Studio {
     }
 
     pub fn state(&self) -> Value {
-        let mut state = on!(self, desk => desk.state());
+        self.state_since(None)
+    }
+
+    /// Leaves out the tree if its `tree_key` is still this one. With thousands of objects, that is
+    /// most of the state.
+    pub fn state_since(&self, known: Option<u64>) -> Value {
+        let mut state = on!(self, desk => desk.state(known));
         state["revision"] = self.revision().into();
         state
     }
@@ -228,6 +235,50 @@ impl Studio {
         })
     }
 
+    /// Draws what the camera of the scene sees, without any marks. The middle of the picture, 16 to
+    /// 9, is that of the camera. False if there is no camera. The next [`Self::draw`] draws over it.
+    pub fn draw_camera(&mut self) -> Result<bool, String> {
+        let screen = self.screen.as_mut().ok_or("There is no canvas yet")?;
+        let space = &self.solid.space;
+        let shape = self.size[0] / self.size[1];
+        let eye = space.camera().filter(|_| !self.in_2d);
+        let eye = eye
+            .and_then(|(at, target, fov)| Camera::seen_from(at, target, fov.to_radians(), shape));
+        let Some(eye) = eye else {
+            return Ok(false);
+        };
+        let mut drawing = Drawing {
+            eye: eye.position,
+            ..Drawing::default()
+        };
+        space.draw(&[], &mut drawing);
+        drawing.lines.clear();
+        drawing.lines_on_top.clear();
+        drawing.triangles_on_top.clear();
+        let view = render::studio::ViewSettings {
+            grid: false,
+            wireframe: false,
+            ..space.view()
+        };
+        screen.glance(&drawing, eye, view, &space.sky())?;
+        Ok(true)
+    }
+
+    /// Whether a drag beside an object turns the head, not the scene.
+    pub fn set_flying(&mut self, on: bool) {
+        if self.solid.view.flying != on {
+            self.solid.view.flying = on;
+            self.turns += 1;
+        }
+    }
+
+    /// Moves the eye by so many meters to the right, up and ahead.
+    pub fn fly(&mut self, way: [f32; 3]) {
+        if !self.in_2d && way.iter().all(|v| v.is_finite()) {
+            self.solid.view.fly(way);
+        }
+    }
+
     pub fn pointer(&mut self, input: Pointer) -> Result<Value, String> {
         on!(self, mut desk => desk.pointer(input))
     }
@@ -258,11 +309,25 @@ impl Studio {
 
     /// The scene file as readable JSON.
     pub fn document(&self) -> String {
-        on!(self, desk => {
-            let mut json = desk.space.to_json();
-            json["space"] = name_of(&desk.space).into();
-            format!("{json:#}")
-        })
+        on!(self, desk => text_of(&desk.space))
+    }
+
+    /// The scene of one space, also of the one that is not active.
+    pub fn document_of(&self, space: &str) -> Result<String, String> {
+        match space {
+            Solid::NAME => Ok(text_of(&self.solid.space)),
+            Flat::NAME => Ok(text_of(&self.flat.space)),
+            _ => Err(format!("space: \"{space}\" is not one of 3d, 2d")),
+        }
+    }
+
+    /// Opens a scene in its space as it was left, without a step of undo. The active space stays.
+    pub fn restore(&mut self, json: &str) -> Result<(), String> {
+        let json: Value = parse::json::from_str(json).map_err(|e| format!("scene: {e}"))?;
+        match json["space"].as_str().unwrap_or(Solid::NAME) {
+            Flat::NAME => self.flat.restore(&json),
+            _ => self.solid.restore(&json),
+        }
     }
 
     pub fn import_file(&mut self, name: &str, bytes: &[u8]) -> Result<Value, String> {
@@ -361,8 +426,10 @@ impl Studio {
     }
 }
 
-fn name_of<S: Space>(_: &S) -> &'static str {
-    S::NAME
+fn text_of<S: Space>(space: &S) -> String {
+    let mut json = space.to_json();
+    json["space"] = S::NAME.into();
+    format!("{json:#}")
 }
 
 fn space_of_preset(name: &str, in_2d: bool) -> Result<&'static str, String> {

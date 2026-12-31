@@ -246,7 +246,7 @@ fn mistakes_are_explained_and_change_nothing() {
         ),
         (edit(json!([{"type": "delete"}])), "Command 1 of 1"),
         (
-            edit(json!([{"type": "reparent", "id": 2, "parent": 2}])),
+            edit(json!([{"type": "reparent", "ids": [2], "parent": 2}])),
             "below itself",
         ),
         (
