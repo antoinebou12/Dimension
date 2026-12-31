@@ -4,6 +4,7 @@ pub mod compute;
 pub mod decals;
 pub mod edge_shader;
 mod float3;
+pub mod fluid_surface;
 pub mod gaussian_splatting;
 pub mod lettering;
 pub mod line;

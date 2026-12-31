@@ -7,15 +7,26 @@
 //! Sources: P. Debevec, *Rendering Synthetic Objects into Real Scenes*, 1998; R. Ramamoorthi and
 //! P. Hanrahan, *An Efficient Representation for Irradiance Environment Maps*, 2001.
 
+mod air;
+mod backdrop;
+mod clouds;
 mod hdr;
+mod indoors;
+mod land;
+mod outdoors;
+mod painter;
 mod presets;
 mod sampling;
+mod upscale;
 
 use super::float3::{F3, f3};
 use super::tone::ToneCurve;
 use std::f32::consts::{PI, TAU};
 use std::fmt;
 
+pub use backdrop::Backdrop;
+pub use land::Ground;
+pub use painter::SkyPainter;
 pub use presets::PRESETS;
 pub use sampling::SkySampler;
 
@@ -83,6 +94,43 @@ pub fn place_of([x, y, z]: [f32; 3]) -> [f32; 2] {
     [0.5 + x.atan2(-z) / TAU, y.clamp(-1.0, 1.0).acos() / PI]
 }
 
+/// The air over a plain with hills, for [`SkyPainter::weather`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Weather {
+    /// Height of the sun above the horizon in degrees. Below −12, the sky is almost black.
+    pub sun: f32,
+    /// Light that dust and drops scatter per kilometer. A clear day has 0.004.
+    pub haze: f32,
+    /// Share of the sky with clouds, from 0 to 1.
+    pub cover: f32,
+}
+
+/// Share of red, green and blue of the sun that reaches the ground, for its height in degrees.
+///
+/// ```
+/// use algorithms::rendering::sky::sunlight;
+///
+/// let ([noon, _, _], [r, _, b]) = (sunlight(60.0, 0.004), sunlight(2.0, 0.004));
+/// assert!(noon > r && r > 5.0 * b);
+/// ```
+#[must_use]
+pub fn sunlight(height: f32, haze: f32) -> [f32; 3] {
+    air::Air::new(haze.max(0.0))
+        .sunlight(0.0, height.to_radians().sin())
+        .into()
+}
+
+/// A round light that is smaller than a pixel, such as the sun.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Disk {
+    /// Unit direction of its middle.
+    pub direction: [f32; 3],
+    /// Light on a surface that faces it.
+    pub irradiance: [f32; 3],
+    /// Angle from its middle to its border.
+    pub radius: f32,
+}
+
 /// The sun of a picture: its pixels, and the light around them.
 pub(crate) struct Sun {
     pixels: Vec<usize>,
@@ -109,9 +157,7 @@ impl Sky {
     /// One of the [`PRESETS`], with a height of half the width. Widths go from 16 to 8192.
     #[must_use]
     pub fn preset(id: &str, width: usize) -> Option<Self> {
-        (16..=8192)
-            .contains(&width)
-            .then(|| presets::paint(id, width))?
+        SkyPainter::new(id, width)?.whole()
     }
 
     /// Reads a Radiance `.hdr` file (RGBE), flat or run-length encoded.

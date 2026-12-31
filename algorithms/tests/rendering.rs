@@ -4,6 +4,7 @@ mod rendering {
     mod compute;
     mod decals;
     mod edge_shader;
+    mod fluid_surface;
     mod gaussian_splatting;
     mod lettering;
     mod line;
