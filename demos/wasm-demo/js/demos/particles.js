@@ -61,6 +61,8 @@ const STAGES = [
 /** One call per particle is slow, so there are never more than this many. */
 const MOST_CALLS = 50_000;
 const COUNT = 50_000;
+/** So many are drawn at first, to see how fast the device is. */
+const TRIAL = 3000;
 const ms = (v) => (v === null ? "not measured" : `${v.toFixed(1)} ms`);
 
 export function mount(root, { ParticlePool, particleSheet }) {
@@ -76,7 +78,10 @@ export function mount(root, { ParticlePool, particleSheet }) {
     card.forget();
   })]));
   const bar = controls(root);
-  const count = bar.slider("Particles", { min: 10, max: 18, step: 0.5, value: Math.log2(COUNT), format: (v) => rounded(v).toLocaleString("en") }, () => start());
+  const count = bar.slider("Particles", { min: 10, max: 18, step: 0.5, value: Math.log2(COUNT), format: (v) => rounded(v).toLocaleString("en") }, () => {
+    picked = true;
+    start();
+  });
   const wind = bar.slider("Wind", { min: -1, max: 1, step: 0.05, value: 0.1, format: (v) => `${v.toFixed(2)} m/s` }, () => air());
   const pause = iconButton(bar, "pause", "Pause or go on", () => {
     paused = !paused;
@@ -88,6 +93,10 @@ export function mount(root, { ParticlePool, particleSheet }) {
 
   let pool = null;
   let card = null;
+  /** True after the visitor has set the number of particles. Before that, the device decides. */
+  let picked = false;
+  /** How many particles of each kind this device can draw. */
+  const limits = {};
   let paused = false;
   let shown = 1;
   let since = 0;
@@ -99,28 +108,36 @@ export function mount(root, { ParticlePool, particleSheet }) {
     return Math.round(exact / unit) * unit;
   }
 
+  /** Fewer particles are larger, so that they cover the same area. */
+  const larger = (total) => Math.min(6, Math.sqrt(COUNT / total));
+
   const air = () => pool.setAir(wind.value, boxes.swirls.checked ? 1 : 0);
 
   function start() {
     const name = kind.value;
     const { sheet, lacks, text } = KINDS[name];
-    pool?.free();
-    pool = new ParticlePool(name, rounded(count.value));
-    card ??= new ParticleCard(view, pool.ball());
-    if (sheet) card.pictures((sheets[sheet] ??= particleSheet(sheet, SIDE)));
-    card.forget();
     for (const [id] of STAGES) {
       boxes[id].disabled = id in lacks;
       boxes[id].parentElement.title = lacks[id] ?? "";
     }
+    pool?.free();
+    pool = new ParticlePool(name, TRIAL);
+    card ??= new ParticleCard(view, pool.ball());
+    if (sheet) card.pictures((sheets[sheet] ??= particleSheet(sheet, SIDE)));
+    limits[name] ??= card.measure(KINDS[name], { ...used(), together: true }, pool.data(), larger(TRIAL));
+    const slow = !picked && limits[name] < COUNT / 2;
+    if (!picked) count.value = slow ? Math.floor(2 * Math.log2(limits[name])) / 2 : Math.log2(COUNT);
+    pool.free();
+    pool = new ParticlePool(name, rounded(count.value));
+    card.forget();
     air();
     for (const watch of Object.values(watches)) watch.value = 0;
-    say(text);
+    say(slow ? `${text} This device draws slowly, so there are fewer particles, and each one is larger.` : text);
     drawLife();
     shown = 1;
   }
 
-  const uses = (id) => boxes[id].checked && !boxes[id].disabled;
+  const used = () => Object.fromEntries(STAGES.map(([id]) => [id, boxes[id].checked && !boxes[id].disabled]));
 
   /** The cards of one particle side by side, as the graphics card would draw them. */
   function drawLife() {
@@ -181,7 +198,7 @@ export function mount(root, { ParticlePool, particleSheet }) {
         strip.dirty = false;
         drawLife();
       }
-      const stages = Object.fromEntries(STAGES.map(([id]) => [id, uses(id)]));
+      const stages = used();
       const { value } = kind;
       if (!paused) watches.move.run(() => pool.step(dt));
       const total = rounded(count.value);
@@ -195,8 +212,7 @@ export function mount(root, { ParticlePool, particleSheet }) {
       if (next) since = 0;
       const calls = watches.draw.run(() => {
         card.send(pool.data(), next);
-        // Fewer particles are larger, so that they cover the same area.
-        return card.draw(KINDS[value], stages, Math.min(6, Math.sqrt(COUNT / total)));
+        return card.draw(KINDS[value], stages, larger(total));
       });
       shown += dt;
       if (shown < 0.4) return;

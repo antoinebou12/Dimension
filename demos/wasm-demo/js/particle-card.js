@@ -8,6 +8,10 @@ export const SIDE = 64;
 /** The last places of each particle, for the trails. */
 const PAST = 10;
 const PER_PARTICLE = 32;
+/** The fewest pixels, compared to the stage along each side. */
+const LEAST = 0.2;
+/** Milliseconds of a picture that the particles and the pixels may take on a slow device. */
+const [TIME, FILL] = [28, 12];
 
 const THINGS = [`${PROJECT}
 in vec3 position, normal;
@@ -203,6 +207,36 @@ export class ParticleCard {
     /** Pixels of the picture per pixel of the stage. Slow graphics cards get fewer. */
     this.detail = 1;
     this.rest = 0;
+    /** Milliseconds for the pixels of a picture with all details, as far as we know. */
+    this.fill = Infinity;
+  }
+
+  /**
+   * Draws a few particles to find out what takes the time on this device: with a weak graphics card it is
+   * the pixels, and without one it is the number of particles.
+   *
+   * It picks the number of pixels, and returns how many particles still move smoothly.
+   */
+  measure(kind, stages, data, scale) {
+    const { gl } = this;
+    const all = data.length / 8;
+    const time = (count, detail) => {
+      this.detail = detail;
+      this.forget();
+      for (let i = 0; i < PAST; i++) this.send(data.subarray(0, 8 * count), true);
+      const start = performance.now();
+      this.draw(kind, stages, scale);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      return performance.now() - start;
+    };
+    // The first picture takes longer, because the shaders are not ready yet.
+    time(1, LEAST);
+    const few = time(1, LEAST);
+    const many = Math.min(time(all, LEAST), time(all, LEAST));
+    this.fill = Math.max(0, time(all, 1) - many);
+    this.detail = Math.max(LEAST, Math.min(1, Math.sqrt(FILL / this.fill)));
+    this.forget();
+    return (all * TIME) / Math.max(1e-6, many - few);
   }
 
   /**
@@ -211,8 +245,10 @@ export class ParticleCard {
    */
   judge(spent, late = 0) {
     if (this.rest-- > 0 || (spent > 5 && spent < 22)) return;
+    // Fewer pixels do not help if something else takes the time.
+    if (spent > 22 && this.fill * this.detail ** 2 < 0.4 * spent) return;
     // The time grows with the number of pixels, which is the square of this number.
-    const wanted = Math.max(0.2, Math.min(1, this.detail * Math.max(0.3, Math.min(1.2, Math.sqrt(12 / spent)))));
+    const wanted = Math.max(LEAST, Math.min(1, this.detail * Math.max(0.3, Math.min(1.2, Math.sqrt(12 / spent)))));
     if (wanted === this.detail) return;
     this.detail = wanted;
     this.rest = late;
