@@ -456,6 +456,9 @@ test('shows the command that renders the scene on all cores', async ({ page }) =
 });
 
 test('digs in a terrain with the brush, and shows the view path traced', async ({ page }) => {
+  test.slow();
+  // Small, because the browser of the tests draws and traces on the same few cores.
+  await page.setViewportSize({ width: 900, height: 420 });
   await open(page, 'start=3d&tutorial=0');
   await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat' } });
   await run(page, { type: 'view', name: 'top' });
@@ -479,8 +482,6 @@ test('digs in a terrain with the brush, and shows the view path traced', async (
   await page.keyboard.up('Control');
   expect(await height()).toBeLessThan(raised - 0.02);
 
-  // Small, because the browser of the tests draws and traces on the same few cores.
-  await page.setViewportSize({ width: 900, height: 420 });
   await run(page, { type: 'set', path: 'offline.samples', value: 2 });
   await page.keyboard.press('7');
   const traced = page.getByTestId('traced');
