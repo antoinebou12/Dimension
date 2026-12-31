@@ -1,6 +1,7 @@
 // UML diagrams as inline SVG, without a library: activities, states, classes and sequences.
 //
-// A diagram that is too wide for the page turns top-down, and only then scrolls in its own box.
+// A diagram that is too wide for the page turns top-down, then gets a little smaller, and only then
+// scrolls in its own box.
 //
 //   const diagram = activity(root, {
 //     title: "How a question is answered",
@@ -16,6 +17,7 @@ const FONT = "system-ui, -apple-system, sans-serif";
 const LINE = 17; // height of a line of text
 const SMALL = 15; // height of a line of small text
 const MARGIN = 14;
+const SHRUNK = 0.8; // a diagram gets this much smaller before it scrolls
 const HEAD = 9; // length of an arrow head
 
 function s(tag, attributes = {}, ...children) {
@@ -396,10 +398,11 @@ function frame(root, { title, about, onPick }, place) {
     const { width, height, parts } = place(room);
     svg.replaceChildren(...parts);
     svg.setAttribute("viewBox", `0 0 ${Math.ceil(width)} ${Math.ceil(height)}`);
-    svg.setAttribute("width", Math.ceil(width));
-    svg.setAttribute("height", Math.ceil(height));
+    const scale = Math.min(1, Math.max(SHRUNK, room / Math.ceil(width)));
+    svg.setAttribute("width", Math.floor(scale * Math.ceil(width)));
+    svg.setAttribute("height", Math.floor(scale * Math.ceil(height)));
     // A box that scrolls must be reachable with the keyboard.
-    if (width > room) box.tabIndex = 0;
+    if (scale * width > room) box.tabIndex = 0;
     else box.removeAttribute("tabindex");
     show();
   }
