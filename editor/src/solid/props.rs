@@ -1028,6 +1028,7 @@ const SOFT_SOLVERS: Options = &[
     ("neural", "Neural", "soft"),
 ];
 const JOINT_SOLVERS: Options = &[
+    ("direct", "All at once", "joint"),
     ("pgs", "Gauss-Seidel", "joint"),
     ("cg", "Conjugate gradient", "joint"),
 ];
@@ -1188,7 +1189,7 @@ pub const WORLD: &[Section] = &[
                 "world.joint_solver",
                 "Joints",
                 "joint",
-                "For XPBD",
+                "All at once keeps a chain with a heavy load tight",
                 Control::Choice(JOINT_SOLVERS),
             ),
             prop(
