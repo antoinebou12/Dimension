@@ -192,8 +192,10 @@ fn check(report: &Report, lively: &Lively) -> Vec<String> {
         report.under > -0.01,
         format!("a body is at {} m", report.under),
     );
+    // Cars drive over the bridge, and its planks are light. Every other chain keeps its length.
+    let most = if report.name == "2d bridge" { 3.0 } else { 1.0 };
     let stretch = 100.0 * report.stretch;
-    must(stretch < 3.0, format!("a chain got {stretch:.1} % longer"));
+    must(stretch < most, format!("a chain got {stretch:.2} % longer"));
     let gain = report.gain;
     let most = 1.0 + 0.01 * report.start.abs();
     must(lively.driven || gain < most, format!("gained {gain} J"));
@@ -215,7 +217,8 @@ fn all_are_sane<S: Space>(lively: impl Fn(&str) -> Lively) {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The bricks only sink a little under their own weight until the ball comes.
+/// Contacts are springs, so at the start each row sinks a little into the one below, and a thin
+/// wall leans by a hair. Then all bricks rest until the ball comes.
 fn stands_until_hit<S: Space>(scene: &str, bricks: &str, seconds: f32) {
     let mut space = S::new();
     space.load_preset(scene).unwrap();
@@ -229,13 +232,16 @@ fn stands_until_hit<S: Space>(scene: &str, bricks: &str, seconds: f32) {
     for _ in 0..(seconds / space.dt()) as usize {
         space.step();
     }
-    let mut most = 0.0_f32;
+    let [mut down, mut aside, mut speed] = [0.0_f32; 3];
     for (a, b) in before.iter().zip(&wall(&space)) {
-        let way = apart(a.position, b.position);
-        most = most.max(way);
+        let [x, y, z] = [0, 1, 2].map(|k| (b.position[k] - a.position[k]).abs());
+        (down, aside) = (down.max(y), aside.max(x.hypot(z)));
+        speed = speed.max(apart(b.velocity, [0.0; 3]));
     }
-    println!("{scene}: the wall moved by {most} m");
-    assert!(most < 0.004, "{scene}: the wall moved by {most} m");
+    println!("{scene}: sank by {down} m, moved aside by {aside} m, now at {speed} m/s");
+    assert!(down < 0.004, "{scene}: the wall sank by {down} m");
+    assert!(aside < 0.002, "{scene}: the wall moved aside by {aside} m");
+    assert!(speed < 0.001, "{scene}: a brick still moves at {speed} m/s");
 }
 
 #[test]
@@ -249,9 +255,8 @@ fn every_3d_scene_stays_sane() {
         "soft-tet-drop" => moving(&["Ball", "Bracket"]),
         "cloth" => moving(&["Curtain", "Hammock", "Ball"]),
         "water-and-thin" => moving(&["Curtain"]),
-        // The hit gives 3 % for one step. Pieces with many corners rock, until `Manifold::reduce`
-        // keeps the corners that carry them.
-        "shatter" => driven(&["Column", "Clay ball", "Clay ring", "Steel cube"]),
+        // The hit gives 3 % for one step.
+        "shatter" => driven(&[]),
         "wear-track" => driven(&["Painted block", "Rod", "Wheel"]),
         "railway" => driven(&[]),
         _ => Lively::default(),
