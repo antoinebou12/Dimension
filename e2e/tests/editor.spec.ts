@@ -400,3 +400,26 @@ test('everything can be reached on a phone', async ({ page }) => {
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(375);
 });
+
+test('an object gets its own shading, and water and clouds have settings', async ({ page }) => {
+  await openStack(page);
+  const field = (tab: string, path: string) => page.evaluate(([t, p]) => (window as any).DimensionStudio.inspect(t).sections.flatMap((s: any) => s.fields).find((f: any) => f.path === p)?.value, [tab, path]);
+  const canvas = async () => (await id(page, 'canvas').screenshot()).toString('base64');
+  const body = (await state(page)).tree.find((n) => n.group === 'rigid')!;
+  await run(page, { type: 'select', ids: [body.id] });
+  await id(page, 'tab-material').click();
+  const shading = page.getByTestId('inspector').getByRole('button', { name: 'Shading' });
+  await expect(shading).toHaveText(/scene/i);
+  const before = await canvas();
+  await shading.click();
+  await page.getByRole('listbox', { name: 'Shading' }).getByRole('option', { name: 'Hatching' }).click();
+  await expect.poll(() => field('material', 'material.shading')).toBe('hatching');
+  expect(await field('render', 'render.shading')).toBe('pbr');
+  await expect.poll(canvas).not.toBe(before);
+
+  for (const kind of ['water', 'cloud']) await run(page, { type: 'add', kind, at: [3, 0, 0] });
+  await run(page, { type: 'set', path: 'render.water', value: 'balls' });
+  expect(await field('render', 'render.water')).toBe('balls');
+  await id(page, 'tab-object').click();
+  await expect(page.getByTestId('inspector').getByText('Wind', { exact: true })).toBeVisible();
+});

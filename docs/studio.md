@@ -17,7 +17,7 @@ A 2D and 3D editor for simulations that runs in the browser. Physics, geometry, 
 | `physics/src/flat/` | 2D rigid bodies with their own contacts and solver. |
 | `physics/src/inspect.rs` | Contacts, islands and boxes of the 3D world, for the debug view. |
 | `geometry/src/uv.rs`, `decal.rs` | UV unwrapping, and projection of decals. |
-| `algorithms/src/rendering/sky.rs` | HDR skies: presets, `.hdr` files, spherical harmonics, sampling. |
+| `algorithms/src/rendering/sky.rs` | HDR skies: air that scatters light, clouds, rooms, `.hdr` files, upscaling, spherical harmonics, sampling. |
 | `algorithms/src/rendering/mesh_tracing.rs` | Path tracer for triangles, for offline pictures. |
 | `algorithms/src/mechanics/micro_wear.rs` | Wear at the peaks that really touch. |
 | `exchange/` | glTF, USD, OBJ, STL, PNG and the ECS format. Knows nothing of the editor. |
@@ -170,6 +170,14 @@ A path is a few points and a kind of curve: straight, smooth (through the points
 Rigid bodies, groups, lights and cameras can follow a path, with everything below them in the tree. `follow.path` is the id of the path. The others are `follow.speed` in m/s, `follow.start` from 0 to 1, `follow.height`, `follow.turn` and `follow.back`. A body on a path is moved by its speed and not by jumps, so it pushes, carries and wakes what it touches, and nothing stops it. Where it is depends only on the time, so a replay ends at the same places. Dragging it moves its start along the path.
 
 While the view is that of the camera, it goes along when the camera follows a path. Turning or moving the view lets go.
+
+## Looks
+
+- **Shading**: `render.shading` is the style of the whole scene, and `material.shading` the one of an object. `"scene"` follows the scene. Objects with the same mesh still go into one draw call, because the style is a number of the instance. Styles with ink also draw borders, and those of an object end at that object.
+- **Liquids**: `render.water` is `"fine"`, `"fast"` (half as many pixels) or `"balls"`. The surface comes from the particles in the space of the picture: the distance to the nearest one, two rounds of a filter that keeps borders, and the thickness of the water. See the page `demos/water-surface`. The path tracer gets a mesh from `solid::water::surface`.
+- **Skies**: a picture with 256 × 128 pixels lights the scene at once. For some milliseconds per frame, a painter then works on sharper ones: one with 1024 × 512 pixels for mirrors and exports, and the air and the clouds with 1024, 2048 and 4096 pixels around the horizon for the background. Each of these looks again only at the borders of the one before. The hills are three lines with a height for each direction, so the shader draws them for each pixel of the screen, like the sun, the moon and the stars. See the page `demos/sky`. A `.hdr` file with fewer than 2048 pixels is enlarged along its borders.
+- **Clouds and fog**: boxes with noise (`cloud.*`). The shader walks through the box, `cloud.steps` steps along each ray. They have no body, and the path tracer leaves them out.
+- The ground fades into the horizon from `shape.size` on, and goes on forever for the physics.
 
 ## Files
 

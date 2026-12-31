@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bodies can break when something hits them hard enough, and the pieces collide with everything.
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
+- Liquids are one smooth surface that bends light and gets darker with depth, no longer separate balls.
+- The skies are new: air that scatters light, clouds that the sun lights, a sun, a moon and stars, a studio and a hall. The background gets sharp within some seconds.
+- An object can have another shading than the scene. New shadings: Gooch, hatching, ink, halftone, X-ray and blueprint, and pixel art for the whole picture.
+- Clouds and fog as objects, more primitives and noises, letters as solids, and decals that lie on several objects.
 - A timeline records the simulation, replays it, and goes on from any moment.
 - Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
 - **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).

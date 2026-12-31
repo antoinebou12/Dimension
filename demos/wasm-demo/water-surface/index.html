@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-time rendering: Water from particles</title>
+  <meta name="description" content="How the balls of a fluid simulation become one smooth surface: distance, a filter that keeps borders, slopes, thickness and refraction.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Real-time rendering: Water from particles</h1>
+  <p class="subtitle">How do balls become water? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Step by step</div>
+    <h2><span class="badge">1</span> Smooth the distance, not the balls</h2>
+    <p>A <a href="../fluid/">simulation of water</a> moves particles, but nobody wants to see marbles. One way out is a mesh around all particles, as <a href="../marching-cubes/">marching cubes</a> makes it. For a game, this takes too long, and most of the mesh is hidden anyway. This method only looks at what the eye sees. It works on a picture of distances, so its cost depends on the pixels and not on the shape of the water.</p>
+    <p>Go through the steps from left to right. Then look at the smooth distance with the simple blur: the jet melts into the water behind it, and the picture gets a dark halo. Move the orange line across the jet, and compare both curves in the chart.</p>
+    <div class="demo" data-demo="water-surface"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> Which neighbors count</h2>
+    <p>For each pixel with the distance <var>z</var>, the filter takes a mean of the distances <var>z<sub>i</sub></var> around it. Close pixels count more, with a weight <var>w<sub>i</sub></var> like a bell curve. The three filters treat a jump of the distance in different ways:</p>
+    <ul>
+      <li>The <b>simple blur</b> ignores jumps. A drop in front pulls the water behind it closer.</li>
+      <li>The <b>bilateral filter</b> gives a neighbor less weight if its distance differs. Jumps stay, but bumps that are as high as a particle stay partly, too.</li>
+      <li>The <b>narrow range</b> leaves out what is much nearer. What is much farther counts as only a bit farther, by at most <var>μ</var>:</li>
+    </ul>
+    <div class="formulas">
+      <div class="formula"><var>z</var>′ = <span class="fraction"><span>∑ <var>w<sub>i</sub></var> min(<var>z<sub>i</sub></var>, <var>z</var> + <var>μ</var>)</span><span>∑ <var>w<sub>i</sub></var></span></span></div>
+    </div>
+    <p>So the border of a drop gets round, as if the water went on behind it, and it stays where it is. A neighbor counts only if the pixel on the other side has water, too. Otherwise the mean would lean to one side at each border.</p>
+    <p>A filter over an area of 29 × 29 pixels reads 841 distances. This program filters the rows and then the columns, which reads 58. The result is not quite the same, but nobody sees it.</p>
+
+    <h3>From distance to light</h3>
+    <p>The difference between the left and the right neighbor gives a slope, and so does the one between above and below. At a border, only the closer neighbor counts. Water bends light, so the pixel shows the tiles a bit to the side, by the slope times the thickness. Where the surface is steep, it reflects the sky. And on the way through the water, red goes first:</p>
+    <div class="formulas">
+      <div class="formula">color = tiles · e<sup>−<var>σ</var> · thickness</sup> + deep water · (1 − e<sup>−<var>σ</var> · thickness</sup>)</div>
+    </div>
+
+    <h3>What is left out</h3>
+    <p>The method knows only the nearest surface. A second wave behind the first one is missing, and so is the inside of a drop. If the eye comes very close, the filter cannot reach across a whole particle, and the balls show up again. The <a href="../../studio/">Studio</a> draws its liquids in this way on the graphics card. For a still picture with exact light, it turns the particles into a mesh.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::fluid_surface</code> with <code>Front::new</code>, <code>Front::smoothed</code>, <code>Front::normal</code> and <code>Filter</code>. The shaders of the Studio are in <code>render/shaders/studio/fluid.wgsl</code> and <code>fluid_light.wgsl</code></p>
+    <ul class="sources">
+      <li>W. van der Laan, S. Green and M. Sainz, <a href="https://doi.org/10.1145/1507149.1507164">Screen Space Fluid Rendering with Curvature Flow</a>, 2009</li>
+      <li>N. Truong and C. Yuksel, <a href="https://doi.org/10.1145/3203201">A Narrow-Range Filter for Screen-Space Fluid Rendering</a>, 2018</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

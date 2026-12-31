@@ -72,6 +72,10 @@ const DEMOS = {
   "resin-slicing": { demo: "resin-print", act: slide("Layer", 24), wait: 900, zoom: 1.15 },
   morton: { act: slide("Position", 63), zoom: 1.85 },
   "path-tracing": { wait: 25000, zoom: 1.75 },
+  sky: { act: (root) => root.evaluate(async (demo) => {
+    while (demo.dataset.sharp !== "true") await new Promise((done) => setTimeout(done, 200));
+  }), zoom: 1.02 },
+  "water-surface": { wait: 1500, zoom: 1.05 },
   "hdr-lighting": { demo: "hdr-lighting-ball", wait: 25000, zoom: 1.1 },
   decals: { wait: 600, zoom: 1.12 },
   lettering: { demo: "lettering-distance", act: press("R", async () => {}), zoom: 1.02 },
