@@ -1,13 +1,14 @@
 //! What the viewport gets to draw, and what a ray hits.
 
 use super::Solid;
-use super::build::{Actor, Place, SoftPart, turned_bounds};
+use super::build::{Actor, Part, Place, SoftPart, turned_bounds};
 use super::cut::projector;
 use super::document::{Color, Document, Kind, Lamp, Material, Node, Uv, UvMethod};
 use super::look;
 use super::route;
 use super::shape::{Key, Shape, Surface, blend, bounds_of};
 use super::store::{Store, limit};
+use super::vehicle;
 use crate::space::{Drawing, Hit, Image, Item};
 use crate::viewport::math::{
     Vec3, Y, add, cross, dot, inverse, length, scale, sub, turn, unit, up_to,
@@ -205,6 +206,7 @@ impl Solid {
                 }
             }
         }
+        self.draw_crew(store, selection, out);
         self.draw_lines(store, scene, selection, out);
     }
 
@@ -264,7 +266,7 @@ impl Solid {
             paint.base_color = [1.0, 1.0, 1.0, paint.base_color[3]];
             (paint.metallic, paint.roughness) = (1.0, 1.0);
         }
-        let mut item = |key: u64, mesh: Arc<MeshData>, transform| {
+        let mut item = |key: u64, mesh: Arc<MeshData>, transform, paint| {
             let [base_map, normal_map, orm_map] = maps.clone();
             out.items.push(Item {
                 id: node.id,
@@ -280,10 +282,12 @@ impl Solid {
                 decal: false,
             });
         };
-        for part in &actor.parts {
+        for (number, part) in actor.parts.iter().enumerate() {
             let look = store.look(&part.form, &node.uv);
-            let place = part.place(&state.rigid_bodies[part.body]);
-            item(look.key, look.mesh, matrix(&place, part.size));
+            let place = self.part_place(node, number, part);
+            let own = vehicle::dress(node, number).map(|m| self::paint(&m, &node.uv, false));
+            let paint = own.unwrap_or(paint);
+            item(look.key, look.mesh, matrix(&place, part.size), paint);
         }
         if let Some(soft) = &actor.soft {
             let (points, normals) = soft_surface(self.points_of(actor), soft);
@@ -292,12 +296,24 @@ impl Solid {
             points.iter().flatten().for_each(|v| key.number(*v));
             let is_cut = |t: usize| soft.cut[t];
             let mesh = look::assemble(&points, &soft.triangles, &soft.uvs, &normals, is_cut);
-            item(key.done(), Arc::new(mesh), matrix(&Place::HOME, [1.0; 3]));
+            let home = matrix(&Place::HOME, [1.0; 3]);
+            item(key.done(), Arc::new(mesh), home, paint);
         }
         if let Some(transform) = self.coil_of(node, actor) {
             let mesh = store.coil.get_or_insert_with(|| Arc::new(coil())).clone();
-            item(1, mesh, transform);
+            item(1, mesh, transform, paint);
         }
+    }
+
+    /// Where a part is drawn. The wheels of a vehicle roll.
+    pub(super) fn part_place(&self, node: &Node, number: usize, part: &Part) -> Place {
+        let body = &self.world.state.rigid_bodies[part.body];
+        let turned = vehicle::rolled(node, number, self.rolled(node.id));
+        let Some(q) = turned else {
+            return part.place(body);
+        };
+        let inner = Place { at: part.offset, q };
+        Place::of_body(body).after(&inner)
     }
 
     pub(super) fn points_of(&self, actor: &Actor) -> Vec<Vec3> {
@@ -538,7 +554,10 @@ impl Solid {
                 let counts = |n: &&Arc<Node>| {
                     let far = matches!(
                         n.kind,
-                        Kind::Ground { .. } | Kind::Light { .. } | Kind::Camera { .. }
+                        Kind::Ground { .. }
+                            | Kind::Light { .. }
+                            | Kind::Camera { .. }
+                            | Kind::Slam { .. }
                     );
                     !far && scene.is_shown(n)
                 };
@@ -579,7 +598,7 @@ impl Solid {
             }
             let actor = self.cast.actor(node.id).filter(|a| a.rest.is_some());
             let Some(actor) = actor else {
-                let used = matches!(node.kind, Kind::Light { .. })
+                let used = matches!(node.kind, Kind::Light { .. } | Kind::Slam { .. })
                     || scene.nodes.iter().any(|n| n.parent == Some(node.id));
                 if let Some(place) = self.place(node.id).filter(|_| !used)
                     && let Some(distance) = ray_ball(origin, direction, place.at, DOT)

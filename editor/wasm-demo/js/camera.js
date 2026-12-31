@@ -1,6 +1,6 @@
 // The camera of the scene: its view, its live picture in the corner, and flying through the scene.
 import { act, onFrame, onState, selected, state, studio } from "./bridge.js";
-import { $, clamp, h, iconButton, setAttr, setIcon } from "./dom.js";
+import { $, clamp, h, iconButton, setAttr, setIcon, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { remember, remembered } from "./store.js";
 import { toast } from "./toast.js";
@@ -21,7 +21,7 @@ export function toggleCameraView() {
 }
 
 let pinned = remembered("camera-picture", false);
-let inset, picture, none, grow;
+let inset, picture, none, grow, title;
 export const pictureOn = () => pinned;
 export function togglePicture(on = !pinned) {
   pinned = on;
@@ -30,10 +30,18 @@ export function togglePicture(on = !pinned) {
 }
 
 /** Like in other editors, a selected camera shows its picture by itself. */
-const wanted = () => state().space === "3d" && (pinned || selected().some((n) => n.kind === "camera"));
+const wanted = () => state().space === "3d" && (pinned || !!chosen());
+/** The selected camera, or the one that rides on the selected robot. */
+function chosen() {
+  const [first] = selected();
+  if (!first || state().space !== "3d") return null;
+  const rides = () => state().tree.find((n) => n.kind === "camera" && n.parent === first.id);
+  return first.kind === "camera" ? first : ["car", "rover"].includes(first.kind) ? rides() ?? null : null;
+}
 let drawn = "", drawnAt = 0, cost = 0;
 function show() {
   inset.hidden = !wanted();
+  setText(title, chosen()?.name ?? "Camera");
   drawn = "";
   for (const f of watchers) f();
 }
@@ -41,9 +49,9 @@ function show() {
 export function paintCamera(time) {
   if (inset.hidden || !state().tree.length) return;
   const now = performance.now();
-  const key = `${state().revision}|${state().tree_key}|${time}|${document.documentElement.dataset.theme}|${picture.width}`;
+  const key = `${state().revision}|${state().tree_key}|${time}|${document.documentElement.dataset.theme}|${picture.width}|${chosen()?.id}`;
   if (key === drawn || now - drawnAt < Math.max(90, cost * 12)) return;
-  const there = copyCamera(picture);
+  const there = copyCamera(picture, chosen()?.id);
   if (there === null) return;
   [drawn, drawnAt, cost] = [key, now, performance.now() - now];
   picture.hidden = !there;
@@ -109,13 +117,14 @@ export function flyWheel(delta) {
 export function buildCamera() {
   picture = h("canvas", { width: 480, height: 270, role: "img", "aria-label": "What the camera of the scene sees" });
   none = h("div", { class: "no-camera", hidden: true }, h("p", { text: "This scene has no camera" }), h("button", { type: "button", class: "btn", onclick: cameraFromView }, icon("camera", "s"), "Put one here"));
+  title = h("span", { class: "camera-name", text: "Camera" });
   grow = iconButton("grow", "Larger", () => {
     const large = inset.classList.toggle("large");
     remember("camera-large", large);
     size();
   }, { small: true, testid: "camera-size" });
   inset = h("section", { class: `camera-picture ${remembered("camera-large", false) ? "large" : ""}`, hidden: true, "aria-label": "Camera picture", testid: "camera-picture" }, picture, none,
-    h("footer", {}, icon("camera", "s"), h("span", { text: "Camera" }), h("span", { class: "grow" }),
+    h("footer", {}, icon("camera", "s"), title, h("span", { class: "grow" }),
       iconButton("marker", "Camera from this view", cameraFromView, { small: true, keys: "Shift+C", testid: "camera-here" }), grow,
       iconButton("close", "Close", () => { togglePicture(false); inset.hidden = true; }, { small: true })));
   const size = () => {

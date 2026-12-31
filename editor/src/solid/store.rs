@@ -32,6 +32,8 @@ pub struct Store {
     pub soft_decals: HashMap<u64, Option<Arc<DecalMesh>>>,
     pub worn: HashMap<u32, Worn>,
     pub coil: Option<Arc<MeshData>>,
+    /// What robots know of the walls around them.
+    pub maps: HashMap<u64, Arc<MeshData>>,
     sky: Option<Painted>,
 }
 

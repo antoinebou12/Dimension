@@ -361,7 +361,7 @@ impl<S: Space> Desk<S> {
         set: &Map,
     ) -> Result<Vec<u32>, String> {
         const PLACE: &str = "transform.position";
-        let ids = self.space.add(kind, at, name)?;
+        let ids = self.space.add_to(&self.selection, kind, at, name)?;
         let Some(&id) = ids.first().filter(|_| !set.is_empty()) else {
             return Ok(ids);
         };

@@ -46,6 +46,8 @@ function read() {
 export const state = () => now;
 export const catalog = () => offers;
 export const stats = () => counters;
+/** What the robots with SLAM know. */
+export const maps = () => parse(studio.maps());
 /** For tests and scripts, which do not wait for the next frame. */
 export const statsNow = () => parse(studio.stats());
 export const wasmBytes = () => wasm?.memory?.buffer.byteLength ?? 0;

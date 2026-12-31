@@ -1,6 +1,7 @@
 // Small controls that float over the viewport: shading, sky, overlays, debug view, and the view itself.
 import { act, byIcon, catalog, choiceOf, fieldsOf, onFrame, onState, setField, state, studio } from "./bridge.js";
 import { flySpeed, isFlying, onCamera, pictureOn } from "./camera.js";
+import { hasMaps, mapOn, onMap } from "./map.js";
 import { COMMANDS, TOOLS, invoke } from "./commands.js";
 import { $, count, h, iconButton, paint, setAttr, setText } from "./dom.js";
 import { icon } from "./icons.js";
@@ -38,15 +39,17 @@ export function buildViewbar() {
     act({ type: "view", name: parallel ? "orthographic" : "perspective" });
     lens.replaceChildren(icon(parallel ? "orthographic" : "perspective"));
   }, { class: "vb only-3d", testid: "lens" });
-  const switches3d = [["camera", "Camera view"], ["camera-picture", "Camera picture"], ["fly", "Fly"]].map(([name, label]) => h("button", { type: "button", class: "vb only-3d", "aria-label": label, tip: label, keys: COMMANDS[name].keys, "aria-pressed": "false", testid: `view-${name}`, onclick: () => invoke(name) }, icon(COMMANDS[name].icon), name === "camera" && h("span", { text: "Camera" })));
+  const switches3d = [["camera", "Camera view"], ["camera-picture", "Camera picture"], ["fly", "Fly"], ["map-picture", "Robot map"]].map(([name, label]) => h("button", { type: "button", class: "vb only-3d", "aria-label": label, tip: label, keys: COMMANDS[name].keys, "aria-pressed": "false", testid: `view-${name}`, onclick: () => invoke(name) }, icon(COMMANDS[name].icon), name === "camera" && h("span", { text: "Camera" })));
   const hint = h("p", { class: "hint", testid: "hint" });
   $("view").append(h("div", { class: "viewbar left", role: "toolbar", "aria-label": "Look of the viewport" }, shade, sky, overlays, debug),
     h("div", { class: "viewbar right", role: "toolbar", "aria-label": "View" }, ...switches3d, h("i", { class: "bar-line only-3d" }), ...views, lens), hint);
   const showSwitches = () => {
-    [state().camera_view, pictureOn(), isFlying()].forEach((on, i) => { setAttr(switches3d[i], "aria-pressed", on); switches3d[i].classList.toggle("on", on); });
+    switches3d[3].hidden = !hasMaps();
+    [state().camera_view, pictureOn(), isFlying(), mapOn()].forEach((on, i) => { setAttr(switches3d[i], "aria-pressed", on); switches3d[i].classList.toggle("on", on); });
     setHint(hint, state());
   };
   onCamera(showSwitches);
+  onMap(showSwitches);
 
   onState((s, changed) => {
     if (changed("tool", "space", "camera_view", "flying")) showSwitches();

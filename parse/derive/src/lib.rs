@@ -227,10 +227,12 @@ fn write_fields(fields: &[Field], place: impl Fn(&str) -> String) -> String {
         let value = format!("::parse::json::ToJson::to_json({at})");
         let line = match f.options.get("skip_if") {
             _ if f.options.contains_key("flatten") => {
-                format!("map.extend(::parse::json::entries({value}).unwrap_or_default());")
+                format!("all_fields.extend(::parse::json::entries({value}).unwrap_or_default());")
             }
-            Some(skip) => format!("if !{skip}({at}) {{ map.insert({key:?}.into(), {value}); }}"),
-            None => format!("map.insert({key:?}.into(), {value});"),
+            Some(skip) => {
+                format!("if !{skip}({at}) {{ all_fields.insert({key:?}.into(), {value}); }}")
+            }
+            None => format!("all_fields.insert({key:?}.into(), {value});"),
         };
         code += &line;
     }
@@ -239,8 +241,8 @@ fn write_fields(fields: &[Field], place: impl Fn(&str) -> String) -> String {
 
 fn write_type(input: &Input) -> Result<String, String> {
     let name = &input.name;
-    let new = "let mut map = ::parse::json::Map::new();";
-    let end = "::parse::json::Value::Object(map)";
+    let new = "let mut all_fields = ::parse::json::Map::new();";
+    let end = "::parse::json::Value::Object(all_fields)";
     let body = match &input.shape {
         Shape::Struct(fields) => {
             let lines = write_fields(fields, |f| format!("&self.{f}"));
@@ -254,13 +256,13 @@ fn write_type(input: &Input) -> Result<String, String> {
                     let _ = write!(arms, "Self::{name} => {key:?}.into(),");
                     continue;
                 };
-                let first = format!("map.insert({tag:?}.into(), {key:?}.into());");
+                let first = format!("all_fields.insert({tag:?}.into(), {key:?}.into());");
                 if v.holds {
                     let value = "::parse::json::ToJson::to_json(inner)";
                     let _ = write!(
                         arms,
                         "Self::{name}(inner) => {{
-                            let mut map = ::parse::json::entries({value}).unwrap_or_default();
+                            let mut all_fields = ::parse::json::entries({value}).unwrap_or_default();
                             {first} {end}
                         }}"
                     );
@@ -284,7 +286,7 @@ fn write_type(input: &Input) -> Result<String, String> {
     ))
 }
 
-/// Takes the fields out of `map` and makes `path` of them.
+/// Takes the fields out of `all_fields` and makes `path` of them.
 fn read_fields(fields: &[Field], path: &str, options: &Options) -> String {
     let mut code = String::new();
     let whole = options.contains_key("default");
@@ -298,18 +300,18 @@ fn read_fields(fields: &[Field], path: &str, options: &Options) -> String {
     for f in own {
         let (name, key) = (&f.name, &f.key);
         let local = name.trim_start_matches("r#");
-        let take = format!("::parse::json::take(&mut map, {key:?})?");
+        let take = format!("::parse::json::take(&mut all_fields, {key:?})?");
         let value = match f.options.get("default").map(String::as_str) {
             _ if f.options.contains_key("skip") => "Default::default()".into(),
             Some("") => format!("{take}.unwrap_or_default()"),
             Some(path) => format!("{take}.unwrap_or_else({path})"),
             None if whole => format!("{take}.unwrap_or(usual.{name})"),
-            None => format!("::parse::json::need(&mut map, {key:?})?"),
+            None => format!("::parse::json::need(&mut all_fields, {key:?})?"),
         };
         let _ = write!(code, "let own_{local} = {value};");
     }
     if options.contains_key("strict") {
-        code += "if let Some(key) = map.keys().next() {
+        code += "if let Some(key) = all_fields.keys().next() {
             return Err(::parse::json::JsonError::new(\"this does not exist\").at(key));
         }";
     }
@@ -317,7 +319,7 @@ fn read_fields(fields: &[Field], path: &str, options: &Options) -> String {
         let local = f.name.trim_start_matches("r#");
         let _ = write!(
             code,
-            "let own_{local} = ::parse::json::FromJson::from_json(::parse::json::Value::Object(map))?;"
+            "let own_{local} = ::parse::json::FromJson::from_json(::parse::json::Value::Object(all_fields))?;"
         );
     }
     let pairs = fields.iter().map(|f| {
@@ -330,7 +332,7 @@ fn read_fields(fields: &[Field], path: &str, options: &Options) -> String {
 
 fn read_type(input: &Input) -> Result<String, String> {
     let name = &input.name;
-    let entries = "let mut map = ::parse::json::entries(value)?;";
+    let entries = "let mut all_fields = ::parse::json::entries(value)?;";
     let body = match &input.shape {
         Shape::Struct(fields) => {
             let lines = read_fields(fields, "Self", &input.options);
@@ -342,7 +344,7 @@ fn read_type(input: &Input) -> Result<String, String> {
             for v in variants {
                 let path = format!("Self::{}", v.name);
                 let lines = if v.holds {
-                    let rest = "::parse::json::Value::Object(map)";
+                    let rest = "::parse::json::Value::Object(all_fields)";
                     format!("::parse::json::FromJson::from_json({rest}).map({path})")
                 } else {
                     read_fields(&v.fields, &path, &Options::new())
@@ -352,7 +354,7 @@ fn read_type(input: &Input) -> Result<String, String> {
             let (word, at) = match input.options.get("tag") {
                 Some(tag) => (
                     format!(
-                        "{entries} let word: String = ::parse::json::need(&mut map, {tag:?})?;"
+                        "{entries} let word: String = ::parse::json::need(&mut all_fields, {tag:?})?;"
                     ),
                     format!(".at({tag:?})"),
                 ),

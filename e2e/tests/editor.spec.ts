@@ -535,6 +535,44 @@ test('looks through the camera, shows its picture, and flies', async ({ page }) 
   await expect(page.getByTestId('hint')).not.toContainText('Flying');
 });
 
+test('a car gets a LiDAR, a camera and SLAM from the menu, and draws a map', async ({ page }) => {
+  await open(page, 'start=3d&tutorial=0');
+  await expect(page.getByTestId('view-map-picture')).toBeHidden();
+  await run(page, { type: 'add', kind: 'box', at: [3, 0, 0] });
+  await run(page, { type: 'select', ids: [] });
+  await id(page, 'add').click();
+  const catalog = page.getByTestId('catalog');
+  for (const kind of ['car', 'lidar', 'camera', 'slam']) await catalog.getByTestId(`add-${kind}`).click();
+  await page.keyboard.press('Escape');
+  const { tree } = await state(page);
+  const [car, lidar] = ['car', 'lidar'].map((kind) => tree.find((n) => n.kind === kind)!);
+  expect(tree.filter((n) => n.parent === car.id).map((n) => n.kind)).toEqual(['lidar', 'camera', 'slam']);
+
+  // What it sees from its place is on the map at once.
+  const map = page.getByTestId('map-picture');
+  await expect(map).toBeVisible();
+  const colors = () => map.locator('canvas').evaluate((c: HTMLCanvasElement) => new Set(new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer)).size);
+  await expect.poll(colors).toBeGreaterThan(3);
+  await run(page, { type: 'play' });
+  const report = () => page.evaluate(() => JSON.parse((window as any).DimensionStudio.studio.maps())[0]);
+  await expect.poll(async () => (await report()).key_frames).toBeGreaterThan(3);
+  expect((await report()).error).toBeLessThan(0.2);
+
+  // The settings of a sensor act while the car drives.
+  await run(page, { type: 'select', ids: [lidar.id] });
+  await id(page, 'tab-object').click();
+  const range = page.getByTestId('inspector').getByRole('spinbutton', { name: 'Range' });
+  await range.fill('5');
+  await range.press('Enter');
+  await expect.poll(async () => (await field(page, 'object', 'lidar.range', lidar.id)).value).toBe(5);
+  expect((await state(page)).playing).toBe(true);
+
+  await page.getByTestId('map-settings').click();
+  await expect.poll(async () => (await state(page)).selection).toEqual([tree.find((n) => n.kind === 'slam')!.id]);
+  await page.getByTestId('view-map-picture').click();
+  await expect(map).toBeHidden();
+});
+
 test('groups, hides and deletes many objects at once, and the tree stays small', async ({ page }) => {
   await open(page, 'start=3d&tutorial=0');
   const before = await nodes(page);

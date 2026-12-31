@@ -2,6 +2,7 @@
 
 use super::Solid;
 use super::build::{Actor, Cast, Link, Place, build};
+use super::crew::Crew;
 use super::document::{Document, Kind};
 use super::figure;
 use super::robot::drive;
@@ -29,6 +30,7 @@ struct Frame {
     /// Position, orientation, velocity and spin of each body.
     bodies: Vec<[f32; 13]>,
     points: Vec<Vec3>,
+    crew: Crew,
     /// What was pulled in each step since the key.
     pulls: Vec<Option<Held>>,
 }
@@ -40,6 +42,7 @@ pub(super) struct KeyFrame {
     step: u64,
     clock: f32,
     wear: BTreeMap<u32, Arc<Rubbing>>,
+    crew: Crew,
 }
 
 /// What the user pulls.
@@ -88,6 +91,7 @@ impl Pose {
         size_of_val(&frame.bodies[..])
             + size_of_val(&frame.points[..])
             + size_of_val(&frame.pulls[..])
+            + frame.crew.bytes()
             + 200
     }
 
@@ -137,6 +141,8 @@ impl Solid {
         *self.key.get_mut() = None;
         self.restarts += 1;
         self.start_robots();
+        self.crew = Crew::default();
+        self.man_robots();
     }
 
     /// Robots and figures start where their paths do.
@@ -165,6 +171,7 @@ impl Solid {
         if !carry.moved.is_empty() || !self.cast.riders.is_empty() {
             self.start_robots();
         }
+        self.man_robots();
     }
 
     /// Makes the world of a document in which everything goes on as it was. `broken` is the number
@@ -265,6 +272,7 @@ impl Solid {
     fn one_step(&mut self, held: Option<&Held>) {
         let dt = self.cast.doc.world.dt();
         self.push_robots(dt);
+        self.drive_vehicles(dt);
         self.brush();
         if let Some(held) = held {
             held.pull(&mut self.world, dt);
@@ -274,6 +282,7 @@ impl Solid {
         self.clock += dt;
         self.rub(dt);
         self.shatter();
+        self.sense(dt);
     }
 
     /// Bodies of robots and figures, with the places where they should be at a time.
@@ -368,6 +377,7 @@ impl Solid {
                 step: self.steps,
                 clock: self.clock,
                 wear: self.wear.clone(),
+                crew: self.crew.clone(),
             }));
         }
         let key = slot.clone().expect("made above");
@@ -390,6 +400,7 @@ impl Solid {
             clock: self.clock,
             bodies: state.rigid_bodies.iter().map(body).collect(),
             points: state.particles.iter().map(|p| p.x).collect(),
+            crew: self.crew.clone(),
             pulls,
             key,
         }))
@@ -430,6 +441,7 @@ impl Solid {
             ..
         } = &mut self.world;
         pipeline.update_rigid(state, &mut integrator.rigid_contacts, state.config.dt);
+        self.crew = frame.crew.clone();
         (self.steps, self.clock) = (frame.step, frame.clock);
         self.held = None;
         self.shown = Some(pose.clone());
@@ -446,6 +458,7 @@ impl Solid {
         self.world.restore(&key.snapshot);
         self.cast = key.cast.clone();
         self.wear = key.wear.clone();
+        self.crew = key.crew.clone();
         (self.steps, self.clock) = (key.step, key.clock);
         for i in 0..(step - key.step) as usize {
             self.one_step(pulls.get(i).and_then(Option::as_ref));

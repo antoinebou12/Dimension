@@ -3,12 +3,14 @@
 use super::document::{Collides, Document, Joined, Kind, Motion, Node, Pins, RopeStyle, Transform};
 use super::figure::{self, PARTS};
 use super::robot::Robot;
-use super::route::{Rider, leader};
+use super::route::{self, Rider, leader};
 use super::shape::{Shape, TetData, Tets, box_uvs};
 use super::store::{Collider, How, Store};
+use super::vehicle;
 use crate::viewport::math::{
     Quat, Vec3, X, Y, about, add, inverse, length, mul, scale, sub, turn, unit,
 };
+use geometry::path::Route;
 use physics::{CollisionShape, PhysicsWorld, RigidBody, TetMesh, Wound};
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::FRAC_PI_2;
@@ -154,6 +156,8 @@ pub struct Cast {
     /// Object and first body of each stick figure.
     pub figures: Vec<(u32, usize)>,
     pub notes: Vec<(u32, String)>,
+    /// Vehicle and the path that it drives along.
+    tracks: Vec<(u32, Route)>,
     by_id: HashMap<u32, usize>,
     /// Object of each body, and the number of its part.
     pub owners: Vec<(u32, usize)>,
@@ -170,14 +174,28 @@ impl Cast {
 
     /// Whether something else than the document says where it is before the first step.
     pub fn is_led(&self, id: u32) -> bool {
-        self.robots.iter().any(|r| r.links().any(|l| l == id))
+        let mut above = std::iter::successors(Some(id), |id| self.doc.node(*id)?.parent).take(70);
+        !self.robots.is_empty()
+            && above.any(|id| self.robots.iter().any(|r| r.links().any(|l| l == id)))
             || !self.riders.is_empty()
                 && leader(&self.doc, id).is_some_and(|lead| self.rider(lead).is_some())
+    }
+
+    pub fn track(&self, id: u32) -> Option<&Route> {
+        self.tracks.iter().find(|t| t.0 == id).map(|t| &t.1)
     }
 
     pub fn note(&self, id: u32) -> Option<&str> {
         self.notes.iter().find(|n| n.0 == id).map(|n| n.1.as_str())
     }
+}
+
+fn track(doc: &Document, node: &Node) -> Option<(u32, Route)> {
+    let Kind::Vehicle { path, .. } = node.kind else {
+        return None;
+    };
+    let route = route::of(doc.node(path?)?)?;
+    (route.length() > 0.1).then_some((node.id, route))
 }
 
 struct Builder<'a> {
@@ -209,6 +227,7 @@ pub fn build(
         riders,
         figures: Vec::new(),
         notes: Vec::new(),
+        tracks: doc.nodes.iter().filter_map(|n| track(doc, n)).collect(),
         by_id: HashMap::new(),
         owners: Vec::new(),
     };
@@ -372,6 +391,7 @@ impl Builder<'_> {
                 }
             }
             Kind::Rope { .. } => self.add_rope(node, &mut actor, place),
+            Kind::Vehicle { .. } => self.add_vehicle(node, &mut actor, place),
             Kind::Figure {
                 arm,
                 leg,
@@ -491,6 +511,41 @@ impl Builder<'_> {
             rest: place,
         });
         mass
+    }
+
+    /// All bits of a vehicle are drawn at one body, which slides as if it had wheels.
+    fn add_vehicle(&mut self, node: &Node, actor: &mut Actor, place: Place) {
+        const PLAIN: Vec3 = [1.0; 3];
+        let kind = vehicle::grown(node);
+        let Some(hull) = vehicle::hull(&kind) else {
+            return;
+        };
+        let form = self.store.form(&hull);
+        let collider = form.and_then(|form| self.store.collider(&hull, &form, PLAIN));
+        let Some(collider) = collider else {
+            return self.note(node, "It has no size");
+        };
+        let moves = node.physics.motion == Motion::Dynamic;
+        actor.mass = node.physics.mass;
+        let mass = if moves { actor.mass } else { 0.0 };
+        let index = self.body(node, collider.body(place.at, place.q, mass));
+        let body = &mut self.world.state.rigid_bodies[index];
+        (body.friction, body.rolling_friction) = (0.0, 0.0);
+        for bit in vehicle::bits(&kind) {
+            if let Some(form) = self.store.form(&bit.kind) {
+                actor.parts.push(Part {
+                    body: index,
+                    form,
+                    size: PLAIN,
+                    turn: bit.q,
+                    offset: bit.at,
+                    rest: place,
+                });
+            }
+        }
+        if moves {
+            self.start_moving(node, &actor.parts[..1]);
+        }
     }
 
     fn add_rope(&mut self, node: &Node, actor: &mut Actor, place: Place) {
@@ -847,6 +902,7 @@ pub fn extent(node: &Node, store: &mut Store) -> Option<[Vec3; 2]> {
             Some([[-r, -length, -r], [r, *radius, r]])
         }
         Kind::Figure { .. } => Some([[-0.6, -0.9, -0.2], [0.6, 0.95, 0.2]]),
+        Kind::Vehicle { size: whole, .. } => around([0, 1, 2].map(|k| 0.5 * whole[k] * size[k])),
         kind if kind.is_body() => {
             let form = match kind {
                 Kind::Mesh => node.shape.clone(),

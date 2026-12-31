@@ -13,6 +13,7 @@ Build a scene, let it run, cut it, render it, and take it to Blender. The Studio
 | **Cuts** | Partial and complete, through rigid and soft bodies, ropes and springs. |
 | **Breaking** | A hard hit breaks glass, stone or anything else to pieces that collide with everything. |
 | **Paths** | Draw a curve on the floor, and bodies, lamps or the camera follow it. |
+| **Robots** | Cars and robots with LiDAR and cameras that draw a map with SLAM. Every sensor can be mounted, moved and changed while they drive. |
 | **Timeline** | Records while it runs. Replay it, jump to any moment, and go on from there. |
 | **Light** | HDR skies as presets or from a file, and lights that you can take and move. |
 | **Rendering** | Several shadings for the live picture, and a path tracer for the final one. |

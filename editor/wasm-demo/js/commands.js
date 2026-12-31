@@ -1,5 +1,6 @@
 // Everything the page can do, once: menus, keys, the command palette and the window of shortcuts read this list.
 import { act, byIcon, catalog, choiceOf, fieldsOf, nodeOf, selected, setField, state, studio } from "./bridge.js";
+import { hasMaps, mapOn, toggleMap } from "./map.js";
 import { cameraFromView, isFlying, pictureOn, toggleCameraView, toggleFly, togglePicture } from "./camera.js";
 import { $ } from "./dom.js";
 import { showExport } from "./exporter.js";
@@ -134,6 +135,7 @@ const PARTS = {
   Camera: {
     camera: { label: "Camera view", icon: "camera", keys: "6", solid, checked: () => state().camera_view, run: toggleCameraView },
     "camera-picture": { label: "Camera picture", icon: "image", keys: "Shift+P", solid, checked: () => pictureOn(), run: () => togglePicture() },
+    "map-picture": { label: "Robot map", icon: "slam", keys: "Shift+M", solid, checked: () => mapOn(), run: () => toggleMap() },
     "camera-from-view": { label: "Camera from this view", icon: "marker", keys: "Shift+C", solid, run: cameraFromView },
     fly: { label: "Fly", icon: "fly", keys: "Shift+F", solid, checked: () => isFlying(), run: () => toggleFly() },
   },
@@ -206,7 +208,7 @@ export const MENUS = [
   { label: "Simulation", items: () => items("play", "step", "reset", "-", "record", "replay", "loop", "resume", "clear") },
   { label: "Physics", panel: "physics", run: () => togglePhysics(), isOpen: () => physicsOpen() },
   { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "offline") },
-  { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "focus", "front", "right", "top", "perspective", "orthographic", ...(solid() ? ["-", "camera", "camera-picture", "camera-from-view", "fly"] : []), "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
+  { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "focus", "front", "right", "top", "perspective", "orthographic", ...(solid() ? ["-", "camera", "camera-picture", "camera-from-view", "fly", ...(hasMaps() ? ["map-picture"] : [])] : []), "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
   { label: "Help", items: () => items("tutorial", "shortcuts", "palette", "-", "demos") },
 ];
 const ICONS = { File: "file", Edit: "pencil", Add: "plus", Object: "cube", Simulation: "play", Physics: "physics", Render: "render", View: "eye", Help: "help" };

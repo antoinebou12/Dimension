@@ -1,5 +1,7 @@
 //! Ready scenes that show what the engine does.
 
+mod robots;
+
 use super::Solid;
 use super::catalog::{self, Maker, PALETTE, plain, steel, textured};
 use super::cut::Blade;
@@ -29,7 +31,7 @@ const fn scene(
     CatalogItem::new(id, label, icon, hint)
 }
 
-pub const SCENES: [CatalogItem; 22] = [
+pub const SCENES: [CatalogItem; 24] = [
     scene(
         "sandbox",
         "Empty sandbox",
@@ -47,6 +49,18 @@ pub const SCENES: [CatalogItem; 22] = [
         "Shatter",
         "fracture",
         "A steel ball goes through glass and marble, and pots fall to pieces",
+    ),
+    scene(
+        "slam-city",
+        "Mapping a city",
+        "slam",
+        "A car with LiDAR and a camera draws a map and finds itself on it",
+    ),
+    scene(
+        "slam-rooms",
+        "Mapping a flat",
+        "rover",
+        "A robot explores rooms that it does not know",
     ),
     scene(
         "railway",
@@ -194,6 +208,8 @@ impl Solid {
         let make: fn(&mut Set<'_>) = match id {
             "cut-lab" => cut_lab,
             "shatter" => shatter,
+            "slam-city" => robots::city,
+            "slam-rooms" => robots::rooms,
             "railway" => railway,
             "wear-track" => wear_track,
             "materials" => materials,
@@ -388,6 +404,7 @@ impl Set<'_> {
             fov: 40.0,
             target,
             active: true,
+            depth: 0.0,
         };
         self.maker
             .add("Camera", camera, |n| n.transform.position = at);

@@ -656,6 +656,7 @@ fn read_object(old: Object, sim: &Sim, bumps: f32) -> Result<Node, String> {
             fov: fov_deg,
             target,
             active,
+            depth: 0.0,
         },
         What::StickFigure {
             muscle_arm,
