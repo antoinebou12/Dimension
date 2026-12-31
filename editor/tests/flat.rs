@@ -78,7 +78,7 @@ fn every_scene_and_object_works() {
         for tab in space.tabs(&ids) {
             let panel = space.inspect(tab.id, &ids).unwrap();
             for field in panel.sections.iter().flat_map(|s| &s.fields) {
-                if field.kind != "info" {
+                if !["info", "button"].contains(&field.kind) {
                     space
                         .set(field.id, &field.path, &field.value)
                         .unwrap_or_else(|e| panic!("{}: {e}", item.id));

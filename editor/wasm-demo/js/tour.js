@@ -4,6 +4,7 @@ import { $, clamp, h, isPhone, reducedMotion, setAttr, setText } from "./dom.js"
 import { icon } from "./icons.js";
 import { openDrawer, showPanels } from "./layout.js";
 import { closeAll } from "./popover.js";
+import { setRecording } from "./timeline.js";
 import { remember } from "./store.js";
 
 const test = (id) => document.querySelector(`[data-testid="${id}"]`);
@@ -33,6 +34,7 @@ export function startTour() {
   if (state().space !== "3d") act({ type: "space", space: "3d" });
   if (!state().tree.some((n) => n.group === "rigid")) act({ type: "add", kind: "box" });
   act({ type: "tool", name: "select" });
+  if (!state().timeline.enabled) setRecording(true);
 
   let at = -1;
   let memory;

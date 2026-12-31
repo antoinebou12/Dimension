@@ -77,8 +77,19 @@ pub enum Command {
         name: String,
     },
     Reparent {
-        id: u32,
+        id: Option<u32>,
+        /// Several at once, in place of `id`.
+        #[json(default)]
+        ids: Option<Vec<u32>>,
         parent: Option<u32>,
+    },
+    /// Puts objects into a new group.
+    Group {
+        ids: Option<Vec<u32>>,
+    },
+    /// Dissolves groups. What they hold stays.
+    Ungroup {
+        ids: Option<Vec<u32>>,
     },
     Show {
         id: u32,
@@ -180,7 +191,10 @@ pub enum Command {
         clear: Option<bool>,
     },
     Seek {
-        frame: u32,
+        frame: Option<u32>,
+        /// Seconds, in place of `frame`.
+        #[json(default)]
+        time: Option<f32>,
     },
     Replay,
     Resume,
@@ -190,4 +204,6 @@ pub enum Command {
     View {
         name: String,
     },
+    /// The camera of the scene takes the place of the view.
+    CameraFromView,
 }
