@@ -4,6 +4,9 @@ import { demos, drawn, number, openDemo, set } from '../pages';
 demos({
   'fracture-3d': 'fracture',
   'fracture-2d': 'fracture',
+  'fracture-modes': 'fracture',
+  'fracture-griffith': 'fracture',
+  'fracture-patterns': 'fracture',
   'fracture-shear': 'fracture',
   'fracture-hit': 'fracture',
 });
@@ -47,4 +50,39 @@ test('fracture-hit: only a hard hit breaks the solid', async ({ page }) => {
   await expect.poll(async () => number(await read('count').textContent())).toBeGreaterThan(8);
   await expect(read('volume')).toHaveText('100.0 %');
   await expect(demo).toContainText('Each piece has its own mass');
+});
+
+test('fracture-modes: enough load makes the crack run, and sliding makes it turn', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'fracture', 'fracture-modes');
+  await set(demo.getByLabel('Opening'), '100');
+  await set(demo.getByLabel('Sliding'), '0');
+  await expect(read('runs')).toHaveText('runs');
+  await expect(read('turn')).toHaveText('0°');
+  await set(demo.getByLabel('Opening'), '0');
+  await set(demo.getByLabel('Sliding'), '80');
+  await expect(read('turn')).toHaveText('71°');
+  await expect(read('runs')).toHaveText('holds');
+});
+
+test('fracture-griffith: glass breaks from a scratch, and steel does not', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'fracture', 'fracture-griffith');
+  await expect(read('critical')).toHaveText(/µm/);
+  await set(demo.getByLabel('Length of the crack'), '1.2');
+  await expect(demo.locator('.caption')).toContainText('nothing stops it');
+  await demo.getByRole('button', { name: 'Steel' }).click();
+  await expect(read('critical')).toHaveText(/cm/);
+  await set(demo.getByLabel('Pull'), '320');
+  await expect(read('kind')).toHaveText('not, it flows');
+});
+
+test('fracture-patterns: a crack takes the joints only while the mortar is weak', async ({ page }) => {
+  test.slow();
+  const { demo, read } = await openDemo(page, 'fracture', 'fracture-patterns');
+  await demo.getByRole('button', { name: 'Brick wall' }).click();
+  const joints = async () => number(await read('joints').textContent());
+  await expect.poll(async () => number(await read('cracks').textContent()), { timeout: 40_000 }).toBeGreaterThan(40);
+  expect(await joints()).toBeGreaterThan(80);
+  await set(demo.getByLabel('Strength of the mortar'), '150');
+  await expect.poll(async () => number(await read('cracks').textContent()), { timeout: 40_000 }).toBeGreaterThan(40);
+  expect(await joints()).toBeLessThan(60);
 });

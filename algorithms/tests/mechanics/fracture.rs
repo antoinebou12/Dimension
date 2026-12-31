@@ -1,4 +1,6 @@
 use algorithms::mechanics::fracture::crash::{Crash, Phase, block, pane, vase};
+use algorithms::mechanics::fracture::modes::{Plate, Tip};
+use algorithms::mechanics::fracture::patterns::Sheet;
 use algorithms::mechanics::fracture::pieces::{cells, seeds};
 use algorithms::mechanics::fracture::testing::{Load, Machine};
 use algorithms::mechanics::fracture::{Stuff, fracture_criterion};
@@ -153,4 +155,146 @@ fn the_shards_of_a_vase_lie_still() {
     });
     let mean = shakes.iter().sum::<f64>() / 4.0;
     assert!(mean < 1.5, "{shakes:?}");
+}
+
+#[test]
+fn the_field_at_a_crack_is_in_balance_and_follows_hooke() {
+    let tip = Tip {
+        opening: 1.3e6,
+        sliding: -0.7e6,
+        tearing: 0.9e6,
+        young: 70e9,
+        poisson: 0.22,
+    };
+    let stress = |x: f64, y: f64| tip.stress(x.hypot(y), y.atan2(x));
+    let shift = |x: f64, y: f64| tip.shift(x.hypot(y), y.atan2(x));
+    let d = 1e-6;
+    for (x, y) in [
+        (0.01, 0.004),
+        (-0.006, 0.009),
+        (-0.012, -0.003),
+        (0.002, -0.01),
+    ] {
+        let here = stress(x, y);
+        let size = here.iter().fold(0.0_f64, |most, s| most.max(s.abs()));
+        let along = |k: usize| (stress(x + d, y)[k] - stress(x - d, y)[k]) / (2.0 * d);
+        let across = |k: usize| (stress(x, y + d)[k] - stress(x, y - d)[k]) / (2.0 * d);
+        // No force is left at any place. The stresses are xx, yy, zz, xy, xz and yz.
+        for force in [
+            along(0) + across(3),
+            along(3) + across(1),
+            along(4) + across(5),
+        ] {
+            assert!(force.abs() < 1e-5 * size / 0.01, "{force}");
+        }
+        // The stretch of the material belongs to these stresses.
+        let slope = |ahead: [f64; 3], behind: [f64; 3]| -> [f64; 3] {
+            std::array::from_fn(|k| (ahead[k] - behind[k]) / (2.0 * d))
+        };
+        let dx = slope(shift(x + d, y), shift(x - d, y));
+        let dy = slope(shift(x, y + d), shift(x, y - d));
+        let shear = tip.young / (2.0 * (1.0 + tip.poisson));
+        let [xx, yy, zz, xy, xz, yz] = here;
+        let stretch = |own: f64, others: f64| (own - tip.poisson * others) / tip.young;
+        for (found, wanted) in [
+            (dx[0], stretch(xx, yy + zz)),
+            (dy[1], stretch(yy, xx + zz)),
+            (0.0, stretch(zz, xx + yy)),
+            (dy[0] + dx[1], xy / shear),
+            (dx[2], xz / shear),
+            (dy[2], yz / shear),
+        ] {
+            assert!(
+                (found - wanted).abs() < 1e-5 * size / shear,
+                "{found}, not {wanted}"
+            );
+        }
+    }
+    // Nothing holds on to the open sides of the crack.
+    for side in [1.0, -1.0] {
+        let [_, yy, _, xy, _, yz] = tip.stress(0.01, side * std::f64::consts::PI);
+        assert!(yy.abs() + xy.abs() + yz.abs() < 1e-6 * tip.opening);
+    }
+}
+
+#[test]
+fn a_crack_runs_when_it_sets_free_more_energy_than_it_costs() {
+    let plate = Plate {
+        stress: 50e6,
+        young: 70e9,
+        toughness: 8.0,
+    };
+    let length = plate.critical_length();
+    // At 50 MPa, a scratch of a seventh of a millimeter is enough to break glass.
+    assert!((1.3e-4..1.6e-4).contains(&length), "{length}");
+    assert!((plate.strength(length) / plate.stress - 1.0).abs() < 1e-12);
+    // There, the sum of both energies is at its highest.
+    let sum = |length: f64| {
+        let [cost, back] = plate.energies(length);
+        cost - back
+    };
+    assert!(sum(length) > sum(0.9 * length) && sum(length) > sum(1.1 * length));
+    // The stress intensity gives the same answer.
+    let tip = Tip {
+        opening: plate.stress * (std::f64::consts::PI * 0.5 * length).sqrt(),
+        sliding: 0.0,
+        tearing: 0.0,
+        young: 70e9,
+        poisson: 0.0,
+    };
+    assert!((tip.release() / plate.toughness - 1.0).abs() < 1e-12);
+}
+
+/// Breaks a sheet and returns the largest load that it needed.
+fn break_sheet(sheet: &mut Sheet) -> f64 {
+    let mut most = 0.0_f64;
+    while let Some(load) = sheet.advance() {
+        most = most.max(load);
+    }
+    most
+}
+
+#[test]
+fn glass_cracks_like_a_star_wood_along_its_grain_and_a_wall_at_its_joints() {
+    // The cracks of glass go to all sides, and at least one of them reaches the edge.
+    let mut glass = Sheet::glass(30, 26, 3);
+    break_sheet(&mut glass);
+    let [wide, high] = glass.size();
+    let mut sides = [false; 8];
+    for spring in glass.springs().iter().filter(|spring| spring.broken) {
+        let [x, y] = [
+            spring.crack[0][0] - 0.5 * wide,
+            spring.crack[0][1] - 0.5 * high,
+        ];
+        if x.hypot(y) > 5.0 {
+            sides[((y.atan2(x) / std::f64::consts::TAU).rem_euclid(1.0) * 8.0) as usize % 8] = true;
+        }
+    }
+    assert!(sides.iter().filter(|side| **side).count() >= 3, "{sides:?}");
+
+    // Pulled along its grain, wood holds far more than pulled across it.
+    let wood = |degrees: f64| {
+        let mut wood = Sheet::wood(26, 22, degrees.to_radians(), 5);
+        (break_sheet(&mut wood), wood)
+    };
+    let [along, _, across] = [0.0, 45.0, 90.0].map(|degrees| wood(degrees).0);
+    assert!(along > 4.0 * across, "{along} and {across}");
+    // At an angle, the crack follows the grain and not the shortest way, which is flat.
+    let (_, tilted) = wood(35.0);
+    let steep = tilted
+        .directions()
+        .filter(|angle| angle.to_degrees() < 60.0)
+        .count();
+    assert!(steep as f64 > 0.6 * tilted.directions().count() as f64);
+
+    // Weak mortar breaks, and with mortar that is as strong as the bricks the crack goes through them.
+    let joints = |mortar: f64| {
+        let mut wall = Sheet::bricks(32, 24, mortar, 2);
+        break_sheet(&mut wall);
+        let broken = wall.springs().iter().filter(|spring| spring.broken);
+        let (joints, all) = broken.fold((0, 0), |(j, n), s| (j + i32::from(s.joint), n + 1));
+        f64::from(joints) / f64::from(all)
+    };
+    let [weak, strong] = [0.15, 1.5].map(joints);
+    assert!(weak > 0.9 && strong < 0.5, "{weak} and {strong}");
 }
