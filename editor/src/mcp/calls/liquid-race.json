@@ -1,0 +1,19 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Race of four liquids"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Water, oil, honey and ketchup start together on a slope of 14°. A thick liquid loses its energy to friction inside, so water wins. Ketchup is stiff until it is pushed hard enough, and stays behind."},
+    {"type": "set", "path": "sky.preset", "value": "day"},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#e8ebf0"},
+    {"type": "add", "kind": "box", "name": "Slope", "set": {"transform.position": [0.0242, 0.153, 0], "transform.rotation": [0, 0, 14], "shape.size": [5, 0.2, 4.2], "physics.motion": "static", "material.color": "#f4f1ea", "material.roughness": 0.4}},
+    {"type": "add", "kind": "box", "name": "Side 1", "set": {"transform.position": [-0.0363, 0.3955, -2], "transform.rotation": [0, 0, 14], "shape.size": [5, 0.3, 0.08], "physics.motion": "static", "material.color": "#8b98ad"}},
+    {"type": "add", "kind": "box", "name": "Side 2", "set": {"transform.position": [-0.0363, 0.3955, -1], "transform.rotation": [0, 0, 14], "shape.size": [5, 0.3, 0.08], "physics.motion": "static", "material.color": "#8b98ad"}},
+    {"type": "add", "kind": "box", "name": "Side 3", "set": {"transform.position": [-0.0363, 0.3955, 0], "transform.rotation": [0, 0, 14], "shape.size": [5, 0.3, 0.08], "physics.motion": "static", "material.color": "#8b98ad"}},
+    {"type": "add", "kind": "box", "name": "Side 4", "set": {"transform.position": [-0.0363, 0.3955, 1], "transform.rotation": [0, 0, 14], "shape.size": [5, 0.3, 0.08], "physics.motion": "static", "material.color": "#8b98ad"}},
+    {"type": "add", "kind": "box", "name": "Side 5", "set": {"transform.position": [-0.0363, 0.3955, 2], "transform.rotation": [0, 0, 14], "shape.size": [5, 0.3, 0.08], "physics.motion": "static", "material.color": "#8b98ad"}},
+    {"type": "add", "kind": "water", "name": "Water", "set": {"transform.position": [1.7565, 1.059, -1.5], "water.liquid": "water", "water.count": [9, 9, 9], "water.spacing": 0.07}},
+    {"type": "add", "kind": "water", "name": "Oil", "set": {"transform.position": [1.7565, 1.059, -0.5], "water.liquid": "oil", "water.count": [9, 9, 9], "water.spacing": 0.07}},
+    {"type": "add", "kind": "water", "name": "Honey", "set": {"transform.position": [1.7565, 1.059, 0.5], "water.liquid": "honey", "water.count": [9, 9, 9], "water.spacing": 0.07}},
+    {"type": "add", "kind": "water", "name": "Ketchup", "set": {"transform.position": [1.7565, 1.059, 1.5], "water.liquid": "ketchup", "water.count": [9, 9, 9], "water.spacing": 0.07}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [-4.2, 3.4, 4.2], "camera.target": [0.1, 0.55, 0], "camera.fov": 44, "camera.active": true}}
+  ]}}
+]

@@ -1,4 +1,4 @@
-//! Ready scenes that show what the engine does.
+//! Demo scenes that show what the engine does. Stored scenes with a test are in `scenarios.rs`.
 
 mod robots;
 
@@ -7,7 +7,7 @@ use super::catalog::{self, Maker, PALETTE, plain, steel, textured};
 use super::cut::Blade;
 use super::document::{
     Collides, Color, Curve, Document, Follow, Joined, Kind, Lamp, Material, Motion, Pins,
-    RopeStyle, SkyPart, Uv, UvMethod,
+    RopeStyle, SHEET_DRAG, SkyPart, Uv, UvMethod,
 };
 use super::import::add_robot;
 use super::land::{self, Cover, Land};
@@ -15,10 +15,10 @@ use super::panel::set_finish;
 use super::route;
 use super::rubbing::uv_for_wear;
 use super::store::Store;
-use crate::space::{CatalogItem, Space};
+use crate::space::CatalogItem;
 use crate::texture::Recipe;
 use crate::viewport::math::{Vec3, X, Y, Z, about, add, cross, dot, mul, scale, sub, turn, up_to};
-use parse::json::{Value, json};
+use parse::json::json;
 
 const ARM: &str = include_str!("samples/arm.urdf");
 const STAGE: &str = include_str!("samples/stage.usda");
@@ -32,7 +32,7 @@ const fn scene(
     CatalogItem::new(id, label, icon, hint)
 }
 
-pub const SCENES: [CatalogItem; 28] = [
+pub const SCENES: [CatalogItem; 24] = [
     scene(
         "sandbox",
         "Empty sandbox",
@@ -172,49 +172,6 @@ pub const SCENES: [CatalogItem; 28] = [
         "import",
         "A stage with its hierarchy and materials",
     ),
-    scene(
-        "asymmetric-friction-race",
-        "One-way friction",
-        "friction",
-        "Two sliders with bristles",
-    ),
-    scene(
-        "muscle-runner-gallery",
-        "Muscle gallery",
-        "robot",
-        "A figure between two pillars",
-    ),
-    scene(
-        "stiff-urdf-pick-place",
-        "Pick and place",
-        "robot",
-        "An arm, a crate and a pedestal",
-    ),
-    scene(
-        "voxel-csg-soft-drop",
-        "Carved jelly",
-        "tetra",
-        "A carved solid that became soft",
-    ),
-];
-
-const SCENARIOS: [(&str, &str); 4] = [
-    (
-        "asymmetric-friction-race",
-        include_str!("../../scenarios/asymmetric-friction-race.dimension.json"),
-    ),
-    (
-        "muscle-runner-gallery",
-        include_str!("../../scenarios/muscle-runner-gallery.dimension.json"),
-    ),
-    (
-        "stiff-urdf-pick-place",
-        include_str!("../../scenarios/stiff-urdf-pick-place.dimension.json"),
-    ),
-    (
-        "voxel-csg-soft-drop",
-        include_str!("../../scenarios/voxel-csg-soft-drop.dimension.json"),
-    ),
 ];
 
 impl Solid {
@@ -223,10 +180,6 @@ impl Solid {
             .iter()
             .find(|s| s.id == id)
             .ok_or_else(|| format!("There is no scene \"{id}\""))?;
-        if let Some((_, text)) = SCENARIOS.iter().find(|s| s.0 == id) {
-            let json: Value = parse::json::from_str(text).map_err(|e| format!("{id}: {e}"))?;
-            return self.load_json(&json);
-        }
         let mut doc = Document::sandbox();
         doc.name = item.label.into();
         doc.description = item.hint.into();
@@ -387,7 +340,8 @@ impl Set<'_> {
             n.transform.position = at;
             n.material = material;
             n.physics.motion = Motion::Soft;
-            (n.soft.young, n.soft.density, n.soft.damping) = (young, density, 0.3);
+            (n.soft.young, n.soft.density) = (young, density);
+            (n.soft.damping, n.soft.drag) = (0.3, SHEET_DRAG);
         })
     }
 

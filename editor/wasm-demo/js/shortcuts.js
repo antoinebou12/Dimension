@@ -7,6 +7,7 @@ import { icon } from "./icons.js";
 import { blocked, dialog } from "./popover.js";
 import { toast } from "./toast.js";
 import { endSketch } from "./viewport.js";
+import { toggleUv, uvOpen } from "./uv.js";
 import { HINTS } from "./viewbar.js";
 
 /** Other keys for the same command. */
@@ -22,12 +23,13 @@ const chord = (event) => {
   return `${event.ctrlKey || event.metaKey ? "ctrl+" : ""}${shift ? "shift+" : ""}${key}`;
 };
 
-/** Escape ends one thing at a time: flying, then a tool that waits for a click, then the selection. */
+/** Escape ends one thing at a time: flying, then a tool that waits for a click, then the large UV map, then the selection. */
 function escape() {
   if (isFlying()) return toggleFly(false);
   // The points of an open outline go first, the tool stays.
   if (state().sketching) return act({ type: "tool", name: "draw" });
   if (["cut", "decal", "path", "sculpt", "grab", "draw"].includes(state().tool)) return act({ type: "tool", name: "select" });
+  if (uvOpen()) return toggleUv(false);
   invoke("select-none");
 }
 

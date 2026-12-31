@@ -15,8 +15,9 @@ tests ───────────────┘
 | `command.rs` | Everything that one can ask for. A menu, a key, a test and an AI assistant use the same commands. |
 | `studio.rs`, `desk.rs`, `timeline.rs` | The two desks; selection, undo and recording around a space |
 | `space.rs` | The trait `Space`: what 2D and 3D have in common. They share no solver. |
-| `solid/` | 3D. `props.rs` fields, `catalog.rs` what can be added, `build.rs` bodies for the physics, `draw.rs` the picture, `scenes.rs` ready scenes, `land.rs` terrain, `liquid.rs` liquids, `vehicle.rs`, `sensors.rs`, `mapping.rs` and `crew.rs` robots with LiDAR and SLAM |
+| `solid/` | 3D. `props.rs` fields, `catalog.rs` what can be added, `build.rs` bodies for the physics, `draw.rs` the picture, `scenes.rs` demo scenes, `land.rs` terrain, `liquid.rs` liquids, `vehicle.rs`, `sensors.rs`, `mapping.rs` and `crew.rs` robots with LiDAR and SLAM |
 | `flat/` | 2D, with the same split. `matter.rs` materials, `drawn.rs` and `matter_scenes.rs` bodies of any outline, `breaking.rs` how they fall apart |
+| `scenarios.rs` | The list of the scenarios of both spaces, apart from the demo scenes. See [README.md](README.md#scenes). |
 | `viewport/` | Camera, picking, handles, brush. It changes nothing by itself. |
 | `offline.rs`, `offline/` | The path tracer: the scene as bytes for a worker, its settings, and the program `dimension-render` for all cores, see [docs/offline-rendering.md](../docs/offline-rendering.md) |
 | `mcp.rs`, `mcp/` | The MCP server: `tools.rs` has the table of all tools |

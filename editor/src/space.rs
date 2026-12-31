@@ -161,6 +161,17 @@ pub trait Space: Sized {
     fn uv_lines(&self, _id: u32) -> Vec<f32> {
         Vec::new()
     }
+    /// The triangles of the texture map at a point of the map, several where they lie over each other.
+    fn faces_on_map(&self, _id: u32, _at: [f32; 2]) -> Vec<u32> {
+        Vec::new()
+    }
+    /// The triangle of the texture map that a ray meets.
+    fn face_under(&self, _id: u32, _origin: [f32; 3], _direction: [f32; 3]) -> Option<u32> {
+        None
+    }
+    fn face(&self, _id: u32, _number: u32) -> Option<Face> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, Default, ToJson)]
@@ -437,6 +448,22 @@ pub struct Hit {
     pub distance: f32,
     pub point: [f32; 3],
     pub normal: [f32; 3],
+}
+
+/// The corners of a triangle in the texture map and in the world.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Face {
+    pub map: [[f32; 2]; 3],
+    pub world: [[f32; 3]; 3],
+}
+
+impl Face {
+    /// A point of the map in this triangle. The middle would lie on the diagonal of a square that is
+    /// split the other way.
+    pub fn inside(&self) -> [f32; 2] {
+        let [a, b, c] = self.map;
+        [0, 1].map(|k| 0.6 * a[k] + 0.3 * b[k] + 0.1 * c[k])
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

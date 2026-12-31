@@ -1,0 +1,19 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Rolling race"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "An ice block, a ball, a cylinder and a ring start together. The more of its mass is far from the axis, the more energy goes into the spin, so the ring comes last: a = g sin 12° / (1 + k) with k = 0, 2/5, 1/2 and 0.93."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "set", "path": "sky.preset", "value": "day"},
+    {"type": "set", "path": "sky.turn", "value": 40},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#dfe6ee"},
+    {"type": "add", "kind": "ramp", "name": "Ramp of 12°", "at": [3.5, 0, 0], "set": {"shape.size": [7, 1.4879, 4.6], "physics.friction": 1, "material.color": "#8b98ad", "material.roughness": 0.7}},
+    {"type": "add", "kind": "box", "name": "Line 1", "set": {"transform.position": [3.4958, 0.7635, -1.1], "transform.rotation": [0, 0, 12], "shape.size": [7, 0.04, 0.05], "physics.motion": "static", "material.color": "#f4f6fa"}},
+    {"type": "add", "kind": "box", "name": "Line 2", "set": {"transform.position": [3.4958, 0.7635, 0], "transform.rotation": [0, 0, 12], "shape.size": [7, 0.04, 0.05], "physics.motion": "static", "material.color": "#f4f6fa"}},
+    {"type": "add", "kind": "box", "name": "Line 3", "set": {"transform.position": [3.4958, 0.7635, 1.1], "transform.rotation": [0, 0, 12], "shape.size": [7, 0.04, 0.05], "physics.motion": "static", "material.color": "#f4f6fa"}},
+    {"type": "add", "kind": "box", "name": "Ice block", "set": {"transform.position": [6.0376, 1.59, -1.65], "transform.rotation": [0, 0, 12], "shape.size": [0.6, 0.6, 0.6], "physics.friction": 0, "physics.mass": 2, "comment": "k = 0", "material.color": "#bfe6ff", "material.roughness": 0.08, "material.glass": 0.6, "material.coat": 1}},
+    {"type": "add", "kind": "sphere", "name": "Ball", "set": {"transform.position": [6.0376, 1.59, -0.55], "shape.radius": 0.3, "physics.friction": 1, "physics.rolling": 0, "physics.mass": 2, "comment": "k = 2/5", "material.color": "#e4572e", "material.coat": 1}},
+    {"type": "add", "kind": "cylinder", "name": "Cylinder", "set": {"transform.position": [6.0376, 1.59, 0.55], "transform.rotation": [90, 0, 0], "shape.radius": 0.3, "shape.height": 0.6, "physics.friction": 1, "physics.rolling": 0, "physics.mass": 2, "comment": "k = 1/2", "material.texture": "wood"}},
+    {"type": "add", "kind": "tube", "name": "Ring", "set": {"transform.position": [6.0376, 1.59, 1.65], "transform.rotation": [90, 0, 0], "shape.radius": 0.3, "shape.hole": 0.28, "shape.height": 0.6, "physics.friction": 1, "physics.rolling": 0, "physics.mass": 2, "comment": "k = 0.93", "material.preset": "gold"}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [-4.4, 3.6, 5.4], "camera.target": [2.9, 0.5, 0], "camera.fov": 46, "camera.active": true}}
+  ]}}
+]

@@ -53,6 +53,8 @@ pub struct BodyDef {
     pub spin_damping: f32,
     /// Bodies with the same number other than 0 pass through each other.
     pub group: u32,
+    /// False lets it pass through everything. Joints and gravity still move it.
+    pub collides: bool,
 }
 
 impl Default for BodyDef {
@@ -74,6 +76,7 @@ impl Default for BodyDef {
             damping: 0.0,
             spin_damping: 0.0,
             group: 0,
+            collides: true,
         }
     }
 }
@@ -174,6 +177,8 @@ pub struct Body {
     pub spin_damping: f32,
     /// Bodies with the same number other than 0 pass through each other.
     pub group: u32,
+    /// False lets it pass through everything. Joints and gravity still move it.
+    pub collides: bool,
     /// Kilograms per square meter.
     pub density: f32,
     /// False after [`remove`](super::World::remove).
@@ -228,6 +233,7 @@ impl Body {
             damping: def.damping.max(0.0),
             spin_damping: def.spin_damping.max(0.0),
             group: def.group,
+            collides: def.collides,
             density: def.density,
             present: true,
             awake: true,

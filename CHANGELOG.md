@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
 - The skies are new: air that scatters light, clouds that the sun lights, a sun, a moon and stars, a studio and a hall. The background gets sharp within some seconds.
 - An object can have another shading than the scene. New shadings: Gooch, hatching, watercolor, halftone, X-ray and blueprint, and pixel art for the whole picture.
+- Scenarios have a list of their own next to the demo scenes, in the menu, in the search and in the start window. Ten are new, five in 3D and five in 2D, and a test checks what each one shows.
 - Clouds and fog as objects, more primitives and noises, letters as solids, and decals that lie on several objects.
 - Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
 - Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
@@ -43,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `physics`: a hanging sheet gained energy and flew apart, in the scene of the water after 21 s. The two sides of a sheet are solved together now.
+- Sheets have an air drag, so they swing out and come to rest, and glide when they fall flat. Any soft object can have one.
+- `physics`: a body that a step cannot compute goes back to where it was, instead of stopping the whole scene. The debug tab of the Studio names it.
 - `collision`: `Manifold` keeps the points that overlap before those that only come near. Solids with many corners, such as the pieces of something broken, rocked and sank on the floor for ever.
 - `algorithms`: `RigidBody::advance` keeps the energy of a body that turns fast, and overlapping parts in `fracture::crash` move apart without getting faster. Shards come to rest now.
 - `physics`: a body that water or a load pressed against a wall or the floor seemed to move, although it was held, and so it never fell asleep. Contacts and joints now answer once more after the last push of the particles.
@@ -110,6 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pages for sweeps, sweep and prune, motors, characters, vehicles, ragdolls, buoyancy, events, hair, a balloon, and rigid bodies and water on the graphics card
 
 #### Algorithms from scratch
+
+- New simulations of burning wood in 2D and 3D, wildfire, lightning and clouds with rain. Each has an interactive page.
+- Compare covector transport with ordinary smoke advection and try three elastic sculpting brushes.
 - New crate `algorithms` without any dependency: rendering and shaders, images, shapes, sound, mechanics, simulation (springs, cloth, ropes, rods, shells, metal, joints, skinning, fluids, snow and sand), fields, statistics, optimization, robots, learning from reward, slopes of programs, clustering, data structures, graphs, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - `algorithms::graphs`: shortest ways in any direction with Zeta* and with nested ellipses, jump point search, contraction hierarchies, RRT* in an ellipse, spanning trees, largest flow and smallest cut, strong components, plans for tasks, and groups in networks
 - `algorithms::robots::{chain, workspace, manipulability, redundancy, parallel}`: forward kinematics in two ways, what an arm can reach, ellipsoids and damping, arms with seven joints, and a plate on six legs. `kinematics::Follower` compares methods for inverse kinematics on a moving target

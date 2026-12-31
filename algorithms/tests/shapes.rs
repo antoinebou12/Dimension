@@ -7,6 +7,7 @@ mod shapes {
     mod fast_voxels;
     mod field_modeling;
     mod filament_slicing;
+    mod kelvinlets;
     mod predicates;
     mod resin_slicing;
     mod scatter;

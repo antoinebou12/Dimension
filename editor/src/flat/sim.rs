@@ -354,7 +354,6 @@ impl Sim {
             match &item.part {
                 Part::Body { body, .. } => {
                     let own = &mut self.world.bodies[*body];
-                    own.group = p.layer;
                     own.kind = match item.whole {
                         Some(_) => flat::Kind::Dynamic,
                         None => kind_of(p.motion),
@@ -418,6 +417,8 @@ impl Sim {
         own.gravity_scale = p.gravity;
         own.damping = p.damping;
         own.spin_damping = p.spin_damping;
+        own.group = group_of(node);
+        own.collides = p.collides;
         if own.kind == flat::Kind::Kinematic {
             own.velocity = p.velocity.into();
             own.spin = p.spin.to_radians();
@@ -825,7 +826,17 @@ fn body_of(node: &Node) -> BodyDef {
         gravity_scale: p.gravity,
         damping: p.damping,
         spin_damping: p.spin_damping,
-        group: p.layer,
+        group: group_of(node),
+        collides: p.collides,
+    }
+}
+
+/// Bodies of one number pass through each other. The parts of a chain or a rope always do.
+fn group_of(node: &Node) -> u32 {
+    if node.physics.layer == 0 && node.joint().is_some() {
+        0x8000_0000 | node.id
+    } else {
+        node.physics.layer
     }
 }
 
@@ -956,12 +967,8 @@ fn chain(
             gravity_scale: p.gravity,
             damping: p.damping,
             spin_damping: p.spin_damping.max(0.2),
-            // Its own parts pass through each other.
-            group: if p.layer > 0 {
-                p.layer
-            } else {
-                0x8000_0000 | node.id
-            },
+            group: group_of(node),
+            collides: p.collides,
             ..BodyDef::default()
         })?);
     }

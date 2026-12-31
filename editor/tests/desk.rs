@@ -355,6 +355,43 @@ fn a_chosen_quality_goes_along_to_another_solver() {
     }
 }
 
+#[test]
+fn bodies_without_collision_fall_through_the_floor() {
+    for (space, kinds) in KINDS {
+        let mut studio = open(space);
+        let ids = [-3.0, 0.0, 3.0].map(|x| add(&mut studio, kinds[0], [x, 0.0, 0.0]));
+        run(&mut studio, json!({"type": "play"}));
+        let go = |studio: &mut Studio| {
+            for _ in 0..90 {
+                studio.tick(FRAME);
+            }
+        };
+        go(&mut studio);
+        let before = places(&studio);
+        let off = if space == "2d" {
+            json!(false)
+        } else {
+            json!("none")
+        };
+        let set =
+            |id: u64| json!({"type": "set", "id": id, "path": "physics.collides", "value": off});
+        run(
+            &mut studio,
+            json!({"type": "batch", "commands": [set(ids[0]), set(ids[1])]}),
+        );
+        go(&mut studio);
+        for (old, new) in before.iter().zip(&places(&studio)) {
+            let fell = old.1[1] - new.1[1];
+            let stays = old.0 == ids[2];
+            assert!(
+                if stays { fell.abs() < 0.01 } else { fell > 5.0 },
+                "{space}: {} fell {fell} m",
+                old.0
+            );
+        }
+    }
+}
+
 /// The page keeps the scene of each space, and brings both back.
 #[test]
 fn both_spaces_come_back_as_they_were_left() {

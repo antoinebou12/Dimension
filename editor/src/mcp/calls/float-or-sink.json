@@ -1,0 +1,14 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Float or sink", "space": "2d"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Four balls of the same size fall into water. A ball sinks until it pushes away as much mass as it has: cork stays on top, pine sinks about to its middle, oak looks out just a little, and stone goes to the bottom."},
+    {"type": "add", "kind": "rectangle", "name": "Left wall", "set": {"transform.position": [-4.5, 1.5], "shape.size": [0.6, 3.4], "physics.motion": "static", "material.color": "#6d7f99"}},
+    {"type": "add", "kind": "rectangle", "name": "Right wall", "set": {"transform.position": [4.5, 1.5], "shape.size": [0.6, 3.4], "physics.motion": "static", "material.color": "#6d7f99"}},
+    {"type": "set", "path": "water.spacing", "value": 0.13},
+    {"type": "add", "kind": "water", "name": "Water", "set": {"transform.position": [0, 1], "shape.size": [8.1, 2]}},
+    {"type": "add", "kind": "circle", "name": "Cork", "set": {"transform.position": [-2.85, 2.62], "shape.radius": 0.5, "physics.density": 240, "material.color": "#d9a05f", "material.pattern": "dots"}},
+    {"type": "add", "kind": "circle", "name": "Pine", "set": {"transform.position": [-0.95, 2.62], "shape.radius": 0.5, "physics.density": 480, "material.color": "#e0b873", "material.pattern": "wood"}},
+    {"type": "add", "kind": "circle", "name": "Oak", "set": {"transform.position": [0.95, 2.62], "shape.radius": 0.5, "physics.density": 740, "material.color": "#8a5a33", "material.pattern": "wood"}},
+    {"type": "add", "kind": "circle", "name": "Stone", "set": {"transform.position": [2.85, 2.62], "shape.radius": 0.5, "physics.density": 2600, "material.color": "#7c8798", "material.pattern": "plain"}}
+  ]}}
+]

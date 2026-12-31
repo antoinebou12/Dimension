@@ -43,6 +43,13 @@ pub struct SoftBody {
     /// from each other. Moving and turning as a whole is not slowed down.
     #[cfg_attr(feature = "serde", serde(default))]
     pub damping: f32,
+    /// How much the air slows down each part of the surface that moves across itself, in 1/s
+    /// (default 0). At 1 m/s it is twice as much, and so on.
+    ///
+    /// A sheet that swings comes to rest, and one that lies flat glides. Along itself the surface
+    /// feels nothing, so a sheet on its edge falls like a stone.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub drag: f32,
     /// Whether the body feels itself when one part of it folds onto another (default `false`).
     ///
     /// It costs a search for contacts in every step, so turn it on for bodies that are long or
@@ -88,6 +95,7 @@ impl SoftBody {
             lambda,
             phase: 0,
             damping: 0.0,
+            drag: 0.0,
             self_collision: false,
             cut_faces: Vec::new(),
             wounds: Vec::new(),
@@ -118,6 +126,13 @@ impl SoftBody {
     #[must_use]
     pub fn with_damping(mut self, damping: f32) -> Self {
         self.damping = damping;
+        self
+    }
+
+    /// Sets how much the air slows down its surface, see [`drag`](Self::drag).
+    #[must_use]
+    pub fn with_drag(mut self, drag: f32) -> Self {
+        self.drag = drag;
         self
     }
 

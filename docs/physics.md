@@ -19,7 +19,7 @@ world.advance(1.0 / 60.0); // once per frame; takes fixed steps inside
 println!("{:?}", world.state.rigid_bodies[crate_box].x);
 ```
 
-`PhysicsWorld` finds contacts, wakes and sleeps bodies, and steps everything. To manage constraints yourself, use `XpbdIntegrator` with a `PhysicsState`.
+`PhysicsWorld` finds contacts, wakes and sleeps bodies, and steps everything. A body or particle whose place is no number after a step goes back to where it was, at rest, and `rescued()` names it. To manage constraints yourself, use `XpbdIntegrator` with a `PhysicsState`.
 
 ## Bodies from meshes, and cutting them
 
@@ -75,6 +75,8 @@ world.state.soft_bodies[strip].self_collision = true;
 ```
 
 Without `self_collision`, a soft body only collides with others, and its own ends pass through each other. With it, the vertices of its surface are also tested against its own triangles, except for triangles that contain the vertex, and for places that were already close when the body was at rest. It is off by default because it costs time. In JavaScript, it is `setSoftSelfCollision(body, true)`. The page [Self-collision](../demos/wasm-demo/self-collision/index.html) shows the same idea for ropes, bodies with joints, cloth and soft bodies.
+
+`damping` of a soft body calms the vibrations inside it, and `drag` is the air that its surface pushes aside. A sheet needs the second one to stop swinging, because it hardly changes its shape. Around 0.3 per second, a curtain of one meter rests after some 10 s.
 
 ## Shapes
 
@@ -169,7 +171,7 @@ Soft bodies, `PhysicsConfig::soft_solver`:
 
 | `SoftSolverKind` | Method |
 |---|---|
-| `Vbd` (default) | Vertex block descent: exact 3 × 3 solve per vertex. |
+| `Vbd` (default) | Vertex block descent: exact 3 × 3 solve per vertex, and one 6 × 6 solve for two vertices that hold each other more than everything around them, such as the two sides of a sheet. |
 | `Xpbd` | Shape and volume rule per tetrahedron. Its residual stops falling early. |
 | `Neural` | tinyNeDO, a network with 11,238 parameters that proposes the step from the exact forces. A step that raises the energy is replaced by a VBD sweep, and on uneven meshes, as cuts make them, one sweep follows every step. **Experimental:** much slower than VBD on a CPU. Use 8 or more iterations. |
 

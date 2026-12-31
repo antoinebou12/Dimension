@@ -553,6 +553,8 @@ pub struct Physics {
     pub strength: f32,
     /// What it breaks into.
     pub pieces: u32,
+    /// False lets everything pass through it.
+    pub collides: bool,
 }
 
 impl Default for Physics {
@@ -576,6 +578,7 @@ impl Default for Physics {
             breaks: false,
             strength: 4.0,
             pieces: 10,
+            collides: true,
         }
     }
 }

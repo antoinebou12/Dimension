@@ -1,0 +1,17 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Glass and oak"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "The same steel ball falls on a pane of glass and on a board of oak. The hit is stronger than the glass, so it breaks where the ball lands. The oak holds."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "set", "path": "sky.preset", "value": "studio"},
+    {"type": "add", "kind": "box", "name": "Block 1", "set": {"transform.position": [-1.05, 0.5, -0.9], "shape.size": [0.3, 1, 1.2], "physics.motion": "static", "material.color": "#77808f"}},
+    {"type": "add", "kind": "box", "name": "Block 2", "set": {"transform.position": [1.05, 0.5, -0.9], "shape.size": [0.3, 1, 1.2], "physics.motion": "static", "material.color": "#77808f"}},
+    {"type": "add", "kind": "box", "name": "Block 3", "set": {"transform.position": [-1.05, 0.5, 0.9], "shape.size": [0.3, 1, 1.2], "physics.motion": "static", "material.color": "#77808f"}},
+    {"type": "add", "kind": "box", "name": "Block 4", "set": {"transform.position": [1.05, 0.5, 0.9], "shape.size": [0.3, 1, 1.2], "physics.motion": "static", "material.color": "#77808f"}},
+    {"type": "add", "kind": "box", "name": "Glass", "set": {"transform.position": [0, 1.03, -0.9], "shape.size": [2.4, 0.06, 1.2], "material.preset": "glass", "physics.mass": 8, "physics.breaks": true, "physics.strength": 2, "physics.pieces": 24}},
+    {"type": "add", "kind": "box", "name": "Oak", "set": {"transform.position": [0, 1.03, 0.9], "shape.size": [2.4, 0.06, 1.2], "material.texture": "wood", "physics.mass": 8, "physics.breaks": true, "physics.strength": 20}},
+    {"type": "add", "kind": "sphere", "name": "Ball over glass", "set": {"transform.position": [0, 3.2, -0.9], "shape.radius": 0.18, "physics.mass": 6, "material.preset": "steel"}},
+    {"type": "add", "kind": "sphere", "name": "Ball over oak", "set": {"transform.position": [0, 3.2, 0.9], "shape.radius": 0.18, "physics.mass": 6, "material.preset": "steel"}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [-3.2, 2.9, 4.6], "camera.target": [0, 0.95, 0], "camera.fov": 42, "camera.active": true}}
+  ]}}
+]

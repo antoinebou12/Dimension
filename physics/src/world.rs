@@ -5,13 +5,14 @@ use crate::body_constraint::{
     PositionalConstraint, RevoluteConstraint, RigidMotorConstraint, RigidSpringConstraint,
 };
 use crate::buoyancy::Water;
-use crate::events::Events;
+use crate::events::{Events, Hit};
 use crate::fluid::Fluid;
 use crate::integration::{Integrator, XpbdIntegrator};
 use crate::joint::{Joint, JointKind, Spring};
 use crate::math_util::{V3, len, mul_add, rotate_inv, sub};
 use crate::particle::Particle;
 use crate::pipeline::{CollisionPipeline, collide};
+use crate::rescue::{Places, Rescued};
 use crate::rigid_solver::{RigidConstraints, capture_rest_poses};
 use crate::softbody::SoftBody;
 use crate::state::PhysicsState;
@@ -68,6 +69,8 @@ pub struct PhysicsWorld {
     /// Water that carries rigid bodies.
     pub water: Option<Water>,
     pub(crate) leftover: f32,
+    places: Places,
+    rescued: Rescued,
 }
 
 impl PhysicsWorld {
@@ -471,6 +474,7 @@ impl PhysicsWorld {
 
     /// Finds contacts and advances the world by `dt` seconds.
     pub fn step(&mut self, dt: f32) {
+        self.places.note(&self.state);
         let i = &mut self.integrator;
         self.pipeline
             .update_rigid(&self.state, &mut i.rigid_contacts, dt);
@@ -494,6 +498,17 @@ impl PhysicsWorld {
             &self.integrator.rigid_contacts,
             self.pipeline.sensor_overlaps(),
         );
+        self.rescued = self.places.restore(&mut self.state, &mut self.integrator);
+        if !self.rescued.is_empty() {
+            let fine = |h: &Hit| h.speed.is_finite() && h.impulse.is_finite();
+            self.events.hits.retain(fine);
+        }
+    }
+
+    /// What the last step could not compute. It is back where it was before, at rest.
+    #[must_use]
+    pub fn rescued(&self) -> &Rescued {
+        &self.rescued
     }
 
     /// Advances by the time that passed since the last call, in fixed steps of `config.dt`.

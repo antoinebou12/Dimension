@@ -138,6 +138,27 @@ impl XpbdIntegrator {
         self.soft_contacts.clear();
     }
 
+    /// Forgets all impulses and everything else that the solver knows from earlier steps.
+    pub(crate) fn forget(&mut self) {
+        self.clear_contacts();
+        for c in &mut self.positional_constraints {
+            c.reset_lambda();
+        }
+        for c in &mut self.revolute_constraints {
+            (c.lambda_accum, c.penalty) = ([0.0; 6], [0.0; 6]);
+        }
+        for c in &mut self.rigid_springs {
+            (c.lambda_accum, c.penalty) = (0.0, 0.0);
+        }
+        for c in &mut self.rigid_motors {
+            (c.lambda_accum, c.penalty) = (0.0, 0.0);
+        }
+        for j in &mut self.joints {
+            (j.lambda, j.penalty) = ([0.0; 12], [0.0; 12]);
+        }
+        self.solver = Solver::default();
+    }
+
     pub(crate) fn joint_factor(&self) -> (&[usize], &[f64]) {
         self.solver.joint_factor()
     }

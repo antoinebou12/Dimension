@@ -1,6 +1,7 @@
 //! Simulation: springs, cloth, joints, water and smoke. One file for each page.
 
 mod balloon;
+mod burning;
 mod cellular;
 mod cloth;
 mod damping;
@@ -28,7 +29,9 @@ mod tearing;
 mod trampoline;
 mod verlet;
 mod viscosity;
+mod weather;
 mod wet_cloth;
+mod wildfire;
 mod wind_tunnel;
 
 /// Answers with an error if a number from the page is outside of what the simulation can handle.

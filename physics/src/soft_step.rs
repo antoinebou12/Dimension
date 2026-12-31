@@ -11,7 +11,7 @@
 
 use std::cmp::Ordering;
 
-use crate::math_util::{V3, add, dot, len_sq, mul_add, sub};
+use crate::math_util::{V3, add, cross, dot, len_sq, mul_add, sub};
 use crate::nedo::{Nedo, NedoTrace};
 use crate::neohookean::solve_neohookean_tet;
 use crate::particle::Particle;
@@ -30,6 +30,8 @@ pub(crate) struct SoftMemory {
     multipliers: Vec<[f32; 2]>,
     /// Pairs of vertices that share an edge, for the damping.
     edges: Vec<[usize; 2]>,
+    /// Triangles that the air meets, found on first use.
+    skin: Vec<[usize; 3]>,
     /// Created on first use.
     neural: Option<Box<NeuralMemory>>,
 }
@@ -129,6 +131,7 @@ impl SoftMemory {
             vbd: SoftSolver::new(body),
             multipliers: Vec::new(),
             edges,
+            skin: Vec::new(),
             neural: None,
         }
     }
@@ -175,6 +178,32 @@ impl SoftMemory {
                 let (wa, wb) = (a.inv_mass, b.inv_mass);
                 particles[i].v = mul_add(particles[i].v, edge, push * wa);
                 particles[j].v = mul_add(particles[j].v, edge, -push * wb);
+            }
+        }
+    }
+
+    /// The air takes speed from the surface where it moves across itself.
+    pub fn brake(&mut self, body: &SoftBody, particles: &mut [Particle], h: f32) {
+        if body.drag <= 0.0 {
+            return;
+        }
+        if self.skin.is_empty() {
+            self.skin = body.mesh.surface();
+        }
+        let mut normals = vec![[0.0; 3]; particles.len()];
+        for t in &self.skin {
+            let [a, b, c] = t.map(|i| particles[i].x);
+            let normal = cross(sub(b, a), sub(c, a));
+            for &i in t {
+                normals[i] = add(normals[i], normal);
+            }
+        }
+        for (p, normal) in particles.iter_mut().zip(normals) {
+            let size = len_sq(normal).sqrt();
+            if size > 0.0 && !p.is_kinematic() {
+                let speed = dot(p.v, normal) / size;
+                let rate = h * body.drag * (1.0 + speed.abs());
+                p.v = mul_add(p.v, normal, -speed * rate / (1.0 + rate) / size);
             }
         }
     }

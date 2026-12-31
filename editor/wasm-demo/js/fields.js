@@ -2,7 +2,8 @@
 import { clamp, drag, format, h, setAttr, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { openColors } from "./color.js";
-import { act, setField } from "./bridge.js";
+import { act, isChosen, setField, state } from "./bridge.js";
+import { COLLIDES, setCollision } from "./collision.js";
 import { togglePopover } from "./popover.js";
 import { sphere } from "./spheres.js";
 import { textureField } from "./textures.js";
@@ -178,11 +179,20 @@ const TYPES = {
   slider, vector, toggle, choice, color, text, info, texture: textureField,
 };
 
+/** With several objects selected, all of them collide or pass through each other. */
+const change = (field, value) => (field.path === COLLIDES && state().selection.length > 1 ? setCollision(value) : setField(field, value));
+
 /** Row with a label and a control. `set` is only for places that keep the value themselves. */
-export function createField(field, set = (value) => setField(field, value)) {
+export function createField(field, set = (value) => change(field, value)) {
   if (field.type === "button") {
+    const preset = field.command?.type === "batch";
     const el = h("button", { type: "button", class: "btn action", tip: field.hint, testid: `action-${field.command?.type ?? field.path}`, onclick: () => act(field.command) }, field.icon && icon(field.icon), field.label);
-    return { el, update: (f) => { field = f; } };
+    const update = (f) => {
+      field = f;
+      if (preset) setAttr(el, "aria-pressed", isChosen(f.command));
+    };
+    update(field);
+    return { el, update };
   }
   const control = (TYPES[field.type] ?? info)(field, set);
   const back = h("button", { type: "button", class: "back", "aria-label": `Set ${field.label} back`, tip: "Set back", onclick: () => set(field.default) }, icon("reset", "s"));

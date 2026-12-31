@@ -20,11 +20,11 @@ export function showWelcome() {
   const card = (preset) => h("button", { type: "button", class: "scene-card", testid: `scene-${preset.id}`, tip: preset.hint, onclick: then(() => openScene(preset)) },
     h("span", { class: "art" }, icon(preset.icon)), h("b", { text: preset.label }));
   const room = (space, label, name, text) => {
-    const scenes = catalog().presets.filter((p) => p.space === space);
+    const cards = (list) => h("div", { class: "cards", data: { list } }, catalog()[list].filter((p) => p.space === space).map(card));
     return h("section", { class: "room", data: { of: space } },
       h("header", {}, icon(name), h("h3", { text: label }), h("p", { text }),
         h("button", { type: "button", class: "btn", testid: `new-${space}`, onclick: then(() => newScene(space)) }, icon("plus", "s"), "Empty scene")),
-      h("div", { class: "cards" }, scenes.map(card)));
+      cards("presets"), h("h4", {}, icon("marker", "s"), "Scenarios"), cards("scenarios"));
   };
   const last = recent();
   const kept = last.length > 0 && h("section", { class: "kept", "aria-label": "Recent" },

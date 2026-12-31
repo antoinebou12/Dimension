@@ -237,6 +237,21 @@ diffusion: { wait: 4000 },
   "simulation-methods": { page: "simulation-methods/#meet", demo: "methods-meet", wait: 750, zoom: 1.9 },
   "height-field": { wait: 2500, zoom: 1.2 },
   "shallow-water": { act: async (demo) => demo.getByRole("button", { name: "Break the dam" }).click(), wait: 4500, zoom: 1.3 },
+  "burning-wood": {
+    demo: "burning-wood-3d",
+    act: (demo) => demo.locator('[data-value="time"]').filter({ hasText: /^4[.]/ }).waitFor(),
+    wait: 0,
+  },
+  "wildfire": { wait: 6400 },
+  "weather": { act: press("Storm"), wait: 10000 },
+  "lightning": { act: (demo) => demo.locator('[data-value="mast"], [data-value="ground"], [data-value="tree"], [data-value="house"]').filter({ hasText: /[1-9]/ }).first().waitFor(), wait: 60 },
+  "kelvinlets": {},
+  "covector-fluids": {
+    act: async (demo) => {
+      await demo.getByRole("checkbox", { name: "Show dye difference on the right" }).check();
+      await frames(420)(demo);
+    },
+  },
   "stable-fluids": { wait: 14000 },
   kernels: { page: "kernels/#dam", demo: "kernels-dam", wait: 700 },
   "firm-water": { canvas: 3, act: choose("Colors", "speed", frames(118)), wait: 0, zoom: 1.15 },

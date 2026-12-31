@@ -69,6 +69,7 @@
 .room header > .icon { color: var(--of); }
 .room h3 { font: 600 var(--t4) var(--font); }
 .room header p { flex: 1; color: var(--ink-2); }
+.room h4 { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; font: 500 var(--t2) var(--font); color: var(--ink-2); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 8px; }
 .scene-card { display: grid; gap: 8px; min-width: 0; }
 .scene-card b { font-weight: 500; font-size: var(--t2); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }

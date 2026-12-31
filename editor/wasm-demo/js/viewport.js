@@ -9,6 +9,7 @@ import { canBeSharp, drew, forget, resolution } from "./pace.js";
 import { closeAll } from "./popover.js";
 import { showQuick } from "./quick.js";
 import { toast } from "./toast.js";
+import { markInView, uvOpen } from "./uv.js";
 
 let canvas = null;
 let ready = false;
@@ -238,7 +239,8 @@ function listen(el) {
       return;
     }
     const answer = send(event.type === "pointercancel" ? "leave" : "up", event);
-    if (answer.popover) showQuick(answer.popover.id, toPage(answer.popover.x, answer.popover.y));
+    if (answer.popover && uvOpen()) markInView(answer.popover.id, answer.popover.x, answer.popover.y);
+    else if (answer.popover) showQuick(answer.popover.id, toPage(answer.popover.x, answer.popover.y));
     if (press?.asked && !press.moved && event.type === "pointerup") openMenu(event);
   };
   el.addEventListener("pointerup", up);

@@ -8,6 +8,7 @@ use crate::export::{ExportOptions, FORMATS, export};
 use crate::flat::Flat;
 use crate::offline::arguments::{Moment, command};
 use crate::offline::{Job, Look, Shot};
+use crate::scenarios::{self, SCENARIOS};
 use crate::screen::Screen;
 use crate::solid::Solid;
 use crate::space::{Catalog, CatalogItem, Drawing, Space};
@@ -92,6 +93,12 @@ impl Studio {
     }
 
     pub fn run(&mut self, command: Command) -> Result<Value, String> {
+        if let Command::LoadPreset { name, space } = &command
+            && let Some(scenario) = scenarios::find(name, space.as_deref())
+        {
+            let json = scenario.scene()?;
+            return self.run(Command::Load { json });
+        }
         let space = match &command {
             Command::Space { space } => {
                 self.enter(space)?;
@@ -140,15 +147,18 @@ impl Studio {
 
     pub fn catalog(&self) -> Value {
         let (solid, flat) = (Solid::catalog(), Flat::catalog());
+        let scene = |item: &CatalogItem, space: &str| {
+            json!({ "id": item.id, "label": item.label, "icon": item.icon, "hint": item.hint,
+                    "space": space })
+        };
         let scenes = |catalog: &Catalog, space: &str| -> Vec<Value> {
-            let scene = |item: &CatalogItem| {
-                json!({ "id": item.id, "label": item.label, "icon": item.icon, "hint": item.hint,
-                        "space": space })
-            };
-            catalog.presets.iter().map(scene).collect()
+            let items = catalog.presets.iter();
+            items.map(|item| scene(item, space)).collect()
         };
         let mut presets = scenes(&solid, Solid::NAME);
         presets.extend(scenes(&flat, Flat::NAME));
+        let scenarios = SCENARIOS.iter().map(|s| scene(&s.item, s.space));
+        let scenarios: Vec<Value> = scenarios.collect();
         let active = if self.in_2d { flat } else { solid };
         json!({
             "space": if self.in_2d { Flat::NAME } else { Solid::NAME },
@@ -156,6 +166,7 @@ impl Studio {
             "skies": active.skies,
             "shadings": active.shadings,
             "presets": presets,
+            "scenarios": scenarios,
             "textures": texture::catalog(),
             "formats": FORMATS,
         })
@@ -437,6 +448,21 @@ impl Studio {
         on!(self, desk => desk.space.uv_lines(id))
     }
 
+    /// Marks a triangle in the viewport: the one at a point of the texture map, or else the one at a
+    /// point of the viewport. Returns its number, how many share its place, and its corners in the map.
+    pub fn mark_face(
+        &mut self,
+        id: u32,
+        at: [f32; 2],
+        on_map: bool,
+    ) -> Option<(u32, usize, [[f32; 2]; 3])> {
+        on!(self, mut desk => desk.mark_face(id, at, on_map))
+    }
+
+    pub fn forget_face(&mut self) {
+        on!(self, mut desk => desk.forget_face());
+    }
+
     // ---- The path tracer
 
     /// What the path tracer needs of the present state, for [`Studio::offline_start`].
@@ -592,7 +618,7 @@ fn space_of_preset(name: &str, in_2d: bool) -> Result<&'static str, String> {
         (true, _) => Ok(Solid::NAME),
         (_, true) => Ok(Flat::NAME),
         _ => Err(format!(
-            "There is no scene \"{name}\". The catalog lists them under presets"
+            "There is no scene \"{name}\". The catalog lists them under presets and scenarios"
         )),
     }
 }

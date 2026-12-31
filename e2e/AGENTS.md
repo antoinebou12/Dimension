@@ -4,7 +4,7 @@ Playwright tests of all pages. Projects, browsers and variables: [README.md](REA
 
 | Path | Role |
 |---|---|
-| `tests/demos.spec.ts`, `tests/topics/` | The algorithm pages, one file per topic |
+| `tests/demos.spec.ts`, `tests/topics/` | The algorithm pages, one file per topic. `demos()` in `pages.ts` checks each page once: the text, that every demo draws, and the phone width |
 | `tests/editor.spec.ts` | Dimension Studio, through `window.DimensionStudio` and `data-testid` |
 | `tests/pages.ts`, `tests/3d.ts` | Helpers |
 | `serve.mjs` | A file server without packages |

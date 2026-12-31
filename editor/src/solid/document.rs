@@ -527,8 +527,12 @@ pub struct Soft {
     pub poisson: f32,
     pub density: f32,
     pub damping: f32,
+    pub drag: f32,
     pub self_collision: bool,
 }
+
+/// Air drag of a sheet at the start, in 1/s. A curtain comes to rest within some 10 s.
+pub const SHEET_DRAG: f32 = 0.3;
 
 impl Default for Soft {
     fn default() -> Self {
@@ -538,6 +542,7 @@ impl Default for Soft {
             poisson: 0.35,
             density: 1000.0,
             damping: 0.02,
+            drag: 0.0,
             self_collision: false,
         }
     }

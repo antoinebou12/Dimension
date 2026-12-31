@@ -7,6 +7,7 @@ pub mod edge_shader;
 mod float3;
 pub mod fluid_surface;
 pub mod gaussian_splatting;
+pub mod glow;
 pub mod lettering;
 pub mod light_methods;
 pub mod line;

@@ -11,7 +11,14 @@
 //! where the sums run over the tetrahedra around the vertex, `y` is where the vertex would go
 //! without elastic forces, `g = ∂F/∂x`, `J = det F`, `c = cof(F) g` and `a = 1 + μ/λ`. `J` is
 //! linear in the position of a single vertex, so `H` has no other terms and is always positive definite.
-//! That is why the energy can only go down, whatever the stiffness or time step.
+//! So when one vertex moves, the energy can only go down, whatever the stiffness or time step.
+//!
+//! In a thin sheet, a vertex and the one right behind it hold each other in place. One at a time,
+//! they would need hundreds of sweeps to get anywhere, and what a few sweeps leave unsolved acts
+//! like a force that adds energy. So such a pair solves one 6×6 system together. `J` is not linear
+//! in both of them, and the system leaves that out, which keeps it positive definite. So here, a
+//! lower energy is not proven. Sheets that are flat, inside out or torn, and splinters of a cut
+//! jelly, never saw it go up in the tests.
 
 use crate::math_util::{V3, add, dot, len_sq, mul_add, scale, solve3, sub};
 use crate::particle::Particle;
@@ -26,6 +33,59 @@ struct Corner {
     gradient: V3,
     /// Volume of the tetrahedron at rest.
     volume: f32,
+}
+
+/// Two vertices that hold on to each other more than to all others together.
+#[derive(Debug)]
+struct Pair {
+    vertices: [usize; 2],
+    /// Each tetrahedron with both of them: the corner of the first, and `∂F/∂x` for the second.
+    shared: Vec<(Corner, V3)>,
+}
+
+impl Pair {
+    /// All pairs of a body. Only its thin parts have some.
+    fn find(
+        starts: &[usize],
+        corners: &[Corner],
+        tets: &[[usize; 4]],
+        gradients: &[[V3; 4]],
+    ) -> Vec<Self> {
+        let around = |v: usize| {
+            corners[starts[v]..starts[v + 1]].iter().flat_map(|a| {
+                let others = tets[a.tet].into_iter().zip(gradients[a.tet]);
+                others.map(move |(w, g)| (w, *a, g))
+            })
+        };
+        let closest = |v: usize| {
+            let mut pulls: Vec<(usize, f32)> = Vec::new();
+            let mut whole = 0.0;
+            for (w, a, g) in around(v) {
+                let pull = -a.volume * dot(a.gradient, g);
+                if w == v {
+                    whole -= pull;
+                } else if let Some(known) = pulls.iter_mut().find(|p| p.0 == w) {
+                    known.1 += pull;
+                } else {
+                    pulls.push((w, pull));
+                }
+            }
+            let strong = pulls.into_iter().find(|p| p.1 > 0.5 * whole);
+            strong.map(|p| p.0)
+        };
+        let all: Vec<_> = (0..starts.len() - 1).map(closest).collect();
+        let pairs = all.iter().enumerate().filter_map(|(v, w)| Some([v, (*w)?]));
+        pairs
+            .filter(|&[v, w]| v < w && all[w] == Some(v))
+            .map(|[v, w]| Self {
+                vertices: [v, w],
+                shared: around(v)
+                    .filter(|part| part.0 == w)
+                    .map(|(_, corner, g)| (corner, g))
+                    .collect(),
+            })
+            .collect()
+    }
 }
 
 /// A vector in the first three numbers.
@@ -44,6 +104,9 @@ pub(crate) struct SoftSolver {
     /// Corners of vertex `i` are `corners[starts[i]..starts[i + 1]]`.
     starts: Vec<usize>,
     corners: Vec<Corner>,
+    pairs: Vec<Pair>,
+    /// The pair that each vertex belongs to.
+    pair_of: Vec<Option<usize>>,
     /// Columns of the deformation gradient of each tetrahedron at the current positions.
     deformation: Vec<[f32x4; 3]>,
 }
@@ -65,10 +128,14 @@ impl SoftSolver {
         };
         let mut corners = vec![empty; 4 * mesh.tets.len()];
         let mut next = starts.clone();
-        for (tet, (vertices, d)) in mesh.tets.iter().zip(&mesh.dm_inv).enumerate() {
+        let rows = mesh.dm_inv.iter().map(|d| {
             let rows = [[d[0], d[1], d[2]], [d[3], d[4], d[5]], [d[6], d[7], d[8]]];
             let first = scale(add(add(rows[0], rows[1]), rows[2]), -1.0);
-            for (&v, gradient) in vertices.iter().zip([first, rows[0], rows[1], rows[2]]) {
+            [first, rows[0], rows[1], rows[2]]
+        });
+        let gradients: Vec<[V3; 4]> = rows.collect();
+        for (tet, (vertices, gradients)) in mesh.tets.iter().zip(&gradients).enumerate() {
+            for (&v, &gradient) in vertices.iter().zip(gradients) {
                 corners[next[v]] = Corner {
                     tet,
                     gradient,
@@ -77,9 +144,18 @@ impl SoftSolver {
                 next[v] += 1;
             }
         }
+        let pairs = Pair::find(&starts, &corners, &mesh.tets, &gradients);
+        let mut pair_of = vec![None; body.num_vertices];
+        for (k, pair) in pairs.iter().enumerate() {
+            for v in pair.vertices {
+                pair_of[v] = Some(k);
+            }
+        }
         Self {
             starts,
             corners,
+            pairs,
+            pair_of,
             deformation: Vec::with_capacity(mesh.tets.len()),
         }
     }
@@ -114,26 +190,64 @@ impl SoftSolver {
     ) {
         self.measure_deformation(body, x);
         let material = Material::of(body);
-        for v in 0..body.num_vertices {
-            if particles[v].inv_mass <= 0.0 {
-                continue;
+        let free = |v: usize| particles[v].inv_mass > 0.0;
+        for v in (0..body.num_vertices).filter(|v| free(*v)) {
+            let system = |v: usize| {
+                let inertia = 1.0 / (particles[v].inv_mass * h * h);
+                let (elastic, mut hessian) = self.elastic_forces(&material, v);
+                for i in 0..3 {
+                    hessian[4 * i] += inertia;
+                }
+                (mul_add(elastic, sub(goal[v], x[v]), inertia), hessian)
+            };
+            let pair = self.pair_of[v].map(|k| &self.pairs[k]);
+            if let Some(pair) = pair.filter(|p| p.vertices.iter().all(|v| free(*v))) {
+                let [first, second] = pair.vertices;
+                if v == first {
+                    let tie = self.coupling(&material, pair);
+                    let steps = solve_pair(system(first), system(second), &tie);
+                    self.displace(x, first, steps[0]);
+                    self.displace(x, second, steps[1]);
+                }
+            } else {
+                let (force, hessian) = system(v);
+                self.displace(x, v, solve_spd(&hessian, force));
             }
-            let inertia = 1.0 / (particles[v].inv_mass * h * h);
-            let (elastic, mut hessian) = self.elastic_forces(&material, v);
-            let force = mul_add(elastic, sub(goal[v], x[v]), inertia);
+        }
+    }
+
+    fn displace(&mut self, x: &mut [V3], v: usize, step: V3) {
+        x[v] = add(x[v], step);
+        let step = wide(step);
+        for corner in &self.corners[self.starts[v]..self.starts[v + 1]] {
+            let f = &mut self.deformation[corner.tet];
+            for (column, g) in f.iter_mut().zip(corner.gradient) {
+                *column = *column + step * f32x4::splat(g);
+            }
+        }
+    }
+
+    /// The block of the 6×6 system that ties two vertices together, `Σ V (μ g·g' I + λ c c'ᵀ)`.
+    /// It leaves out how `c` changes, so that the system stays positive definite.
+    fn coupling(&self, material: &Material, pair: &Pair) -> [f32; 9] {
+        let mut tie = [0.0; 9];
+        for (corner, other) in &pair.shared {
+            let [f0, f1, f2] = self.deformation[corner.tet];
+            let sides = [f1.cross(f2), f2.cross(f0), f0.cross(f1)];
+            let cofactor = |[g0, g1, g2]: V3| {
+                let four = f32x4::splat;
+                narrow(sides[0] * four(g0) + sides[1] * four(g1) + sides[2] * four(g2))
+            };
+            let (a, b) = (cofactor(corner.gradient), cofactor(*other));
+            let shear = corner.volume * material.mu * dot(corner.gradient, *other);
             for i in 0..3 {
-                hessian[4 * i] += inertia;
-            }
-            let step = solve_spd(&hessian, force);
-            x[v] = add(x[v], step);
-            let step = wide(step);
-            for corner in &self.corners[self.starts[v]..self.starts[v + 1]] {
-                let f = &mut self.deformation[corner.tet];
-                for (column, g) in f.iter_mut().zip(corner.gradient) {
-                    *column = *column + step * f32x4::splat(g);
+                tie[4 * i] += shear;
+                for j in 0..3 {
+                    tie[3 * i + j] += corner.volume * material.lambda * a[i] * b[j];
                 }
             }
         }
+        tie
     }
 
     /// Elastic force on vertex `v` and its stiffness, from the current deformation gradients.
@@ -247,6 +361,23 @@ impl Material {
             rest: 1.0 + body.mu / lambda.max(f32::MIN_POSITIVE),
         }
     }
+}
+
+/// Solves for two vertices together, each with its force and its own stiffness. The first one is
+/// expressed by the second one, which leaves 3 numbers to solve for.
+fn solve_pair(
+    (force_a, a): (V3, [f32; 9]),
+    (force_b, b): (V3, [f32; 9]),
+    tie: &[f32; 9],
+) -> [V3; 2] {
+    let column = |k: usize| [tie[k], tie[3 + k], tie[6 + k]];
+    let alone = solve_spd(&a, force_a);
+    let along = [0, 1, 2].map(|k| solve_spd(&a, column(k)));
+    let rest = std::array::from_fn(|k| b[k] - dot(column(k / 3), along[k % 3]));
+    let force = [0, 1, 2].map(|k| force_b[k] - dot(column(k), alone));
+    let second = solve_spd(&rest, force);
+    let first = (0..3).fold(alone, |x, k| mul_add(x, along[k], -second[k]));
+    [first, second]
 }
 
 /// Solves `m · x = b` for a positive definite `m`, scaled so large stiffnesses do not overflow.

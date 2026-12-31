@@ -61,6 +61,10 @@
 .vb[aria-pressed="true"] { background: color-mix(in srgb, var(--space) 18%, transparent); }
 .bar-line { width: 1px; margin: 4px 2px; background: var(--line); }
 .vb b { font-size: var(--t1); }
+/* Beside the UV map there is room for the icons that are used most. The keys and the menu have the rest. */
+@container view (max-width: 680px) {
+  .viewbar .vb > span, .viewbar .bar-line, .viewbar.right .vb:not([data-testid="view-home"], [data-testid="view-focus"], [data-testid="view-camera"], [data-testid="lens"]) { display: none; }
+}
 .view .vb canvas { position: static; width: 20px; height: 20px; }
 .view .vb canvas.sky { width: 34px; height: 18px; border-radius: 3px; }
 :root[data-space="2d"] .only-3d { display: none; }

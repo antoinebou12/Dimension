@@ -1,6 +1,7 @@
 //! Things that move: springs, damping, cloth, joints, water and smoke.
 
 pub mod balloon;
+pub mod burning;
 pub mod capsules;
 pub mod cellular;
 pub mod cloth;
@@ -37,5 +38,7 @@ pub mod tearing;
 pub mod trampoline;
 pub mod verlet;
 pub mod viscosity;
+pub mod weather;
 pub mod wet_cloth;
+pub mod wildfire;
 pub mod wind_tunnel;

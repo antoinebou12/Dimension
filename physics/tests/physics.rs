@@ -162,3 +162,39 @@ fn plane_constraint_keeps_particles_above_ground() {
         state.particles[1].x[1]
     );
 }
+
+/// A number that is none spreads to everything it touches, and would stop the scene for good.
+#[test]
+fn what_a_step_loses_is_put_back() {
+    let mut w = physics::PhysicsWorld::new();
+    w.add_ground(0.0);
+    let boxes = [0.5, 1.5].map(|y| w.add_box([0.0, y, 0.0], [0.5; 3], 1.0));
+    let ball = w.add_sphere([5.0, 3.0, 0.0], 0.5, 1.0);
+    let hook = w.add_anchor([8.0, 3.0, 0.0]);
+    let lamp = w.add_sphere([8.5, 3.0, 0.0], 0.2, 1.0);
+    let weld = w.joint(lamp, hook, [8.0, 3.0, 0.0], [0.0, 1.0, 0.0]);
+    w.add_joint(weld);
+    w.add_soft_box([-3.0, 0.6, 0.0], [2, 2, 2], 0.5, 500.0, 5e4, 0.3);
+    for _ in 0..30 {
+        w.step(1.0 / 60.0);
+    }
+    let place = w.state.rigid_bodies[ball].x;
+    for body in [ball, lamp] {
+        w.state.rigid_bodies[body].wake();
+        w.state.rigid_bodies[body].v[1] = f32::NAN;
+    }
+    w.state.particles[3].v[0] = f32::INFINITY;
+    w.step(1.0 / 60.0);
+    // The lamp takes the hook along, which it hangs on.
+    assert_eq!(w.rescued().bodies, [ball, hook, lamp]);
+    assert!(w.rescued().particles.contains(&3));
+    assert_eq!(w.state.rigid_bodies[ball].x, place);
+    for step in 0..180 {
+        w.step(1.0 / 60.0);
+        assert!(w.rescued().is_empty(), "step {step}: {:?}", w.rescued());
+    }
+    for (body, height) in [(boxes[0], 0.5), (boxes[1], 1.5), (ball, 0.5), (lamp, 3.0)] {
+        let y = w.state.rigid_bodies[body].x[1];
+        assert!((y - height).abs() < 0.02, "body {body} is at {y}");
+    }
+}

@@ -55,8 +55,18 @@
 .shelf hr { width: 24px; height: 1px; margin: 4px 0; border: 0; background: var(--line); flex: none; }
 .shelf .grow { flex: 1; }
 
-.view { grid-area: view; position: relative; overflow: hidden; background: var(--slab); border-radius: var(--r); box-shadow: 0 0 0 2px var(--space); }
+.view { grid-area: view; container: view / inline-size; position: relative; overflow: hidden; background: var(--slab); border-radius: var(--r); box-shadow: 0 0 0 2px var(--space); }
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline-offset: -2px; border-radius: inherit; }
+
+/* The large UV map takes half of the place of the viewport. */
+.with-uv > .view { width: calc(50% - var(--gap) / 2); }
+.uv-side { grid-area: view; justify-self: end; display: flex; flex-direction: column; width: calc(50% - var(--gap) / 2); overflow: hidden; }
+.uv-side > header { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; flex: none; }
+.uv-side h2 { font: 600 var(--t4) var(--font); white-space: nowrap; }
+.uv-side small { color: var(--ink-2); font-size: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uv-side .plane { position: relative; flex: 1; min-height: 0; background: var(--well); }
+.uv-side canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; outline-offset: -2px; }
+.uv-side .note { padding: 8px 12px; flex: none; }
 
 .side { grid-area: side; display: grid; gap: var(--gap); grid-template-rows: var(--tree, 40%) minmax(0, 1fr); position: relative; min-width: 0; min-height: 0; }
 .side > .slab { display: flex; flex-direction: column; overflow: hidden; }
@@ -83,6 +93,8 @@
   :root { --gap: 4px; }
   #app, #app.no-side { grid-template: "top" 48px "view" minmax(0, 1fr) "time" auto "shelf" 48px / minmax(0, 1fr); padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
   .status { display: none; }
+  .with-uv > .view { width: auto; height: calc(50% - var(--gap) / 2); }
+  .uv-side { justify-self: stretch; align-self: end; width: auto; height: calc(50% - var(--gap) / 2); }
   .top { gap: 8px; }
   .top > div:first-child { min-width: 0; }
   .top > div:nth-child(2) { margin: 0 auto; }

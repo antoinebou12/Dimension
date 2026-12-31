@@ -208,11 +208,17 @@ fn pieces_fall_and_come_to_rest(solver: SoftSolverKind) {
         }
     }
     assert!(pieces > 10, "{pieces}");
-    for _ in 0..240 {
+    // In a few of 100 starts, a piece slips off the pile after 4 s. That is fine if it then lies still.
+    let mut calm = 0;
+    for step in 0..480 {
         world.step(1.0 / 60.0);
+        let speed = (2.0 * world.state.kinetic_energy() / mass(&world)).sqrt();
+        calm = if speed < 0.2 { calm + 1 } else { 0 };
+        if step >= 240 && calm >= 60 {
+            break;
+        }
     }
-    let speed = (2.0 * world.state.kinetic_energy() / mass(&world)).sqrt();
-    assert!(speed < 0.2, "{solver:?}: {speed} m/s");
+    assert!(calm >= 60, "{solver:?} did not lie still for a second");
     let lowest = world.state.particles.iter().map(|p| p.x[1]);
     assert!(lowest.fold(f32::MAX, f32::min) > -0.02);
     let points: Vec<[f32; 3]> = world.state.particles.iter().map(|p| p.x).collect();

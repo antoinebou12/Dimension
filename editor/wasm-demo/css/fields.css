@@ -15,6 +15,8 @@
 .field .seg { width: 100%; }
 .field .seg > button { min-height: 24px; padding: 0 4px; min-width: 0; }
 .btn.action { width: 100%; justify-content: flex-start; }
+.btn.action[aria-pressed="true"] { background: color-mix(in srgb, var(--space) 22%, var(--slab)); box-shadow: inset 0 0 0 1.5px var(--space); }
+.btn.action[aria-pressed="true"] .icon { color: var(--space); }
 
 .number { position: relative; display: flex; align-items: center; min-width: 0; height: var(--row); border: 1px solid var(--line-2); border-radius: var(--r-s); background: var(--well); cursor: ew-resize; transition: border-color var(--quick); touch-action: pan-y; }
 .number:hover { border-color: var(--line); }

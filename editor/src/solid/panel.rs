@@ -435,6 +435,14 @@ impl Solid {
             let scale = info("Blue to red", "ruler", view.scale());
             sheets.push("scale", "Scale", "ruler", vec![scale]);
         }
+        if tab == "debug" && !self.cast.notes.is_empty() {
+            let problem = |(id, why): &(u32, String)| {
+                let name = self.cast.doc.node(*id).map_or("", |n| n.name.as_str());
+                info("Problem", "warning", format!("{name}: {why}"))
+            };
+            let all = self.cast.notes.iter().map(problem).collect();
+            sheets.push("problems", "Problems", "warning", all);
+        }
         if tab == "world" {
             let pulls = gravity_presets(|g| json!([0.0, -g, 0.0]));
             if let Some(time) = sheets.sections.iter_mut().find(|s| s.id == "time") {

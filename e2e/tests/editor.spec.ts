@@ -417,12 +417,23 @@ test('a link holds the whole scene, and a reload keeps the work', async ({ page,
   expect(opened.tree.map((n) => n.name)).toEqual(tree.map((n) => n.name));
 });
 
+test('scenarios have a menu of their own, and one of 2D opens in 2D', async ({ page }) => {
+  await open(page, 'start=3d&tutorial=0');
+  await page.getByRole('menuitem', { name: 'File' }).click();
+  await page.getByRole('menuitem', { name: 'Scenarios' }).click();
+  await expect(id(page, 'open-rolling-race')).toBeVisible();
+  await id(page, 'open-stone-arch').click();
+  await expect.poll(async () => (await state(page)).name).toBe('Arch without mortar');
+  expect((await state(page)).space).toBe('2d');
+});
+
 test('the start window opens scenes, and the tour can be followed to its end', async ({ page }) => {
   await open(page);
   const welcome = page.getByTestId('welcome');
   await expect(welcome).toBeVisible();
-  const presets: { id: string }[] = await page.evaluate(() => (window as any).DimensionStudio.catalog().presets);
-  await expect(welcome.locator('.scene-card')).toHaveCount(presets.length);
+  const lists: Record<string, unknown[]> = await page.evaluate(() => (window as any).DimensionStudio.catalog());
+  for (const list of ['presets', 'scenarios'])
+    await expect(welcome.locator(`[data-list=${list}] .scene-card`)).toHaveCount(lists[list].length);
   await welcome.locator('[data-of="3d"] .scene-card').first().click();
   await page.getByTestId('invite-start').click();
 
@@ -603,9 +614,17 @@ test('the physics panel changes solver, gravity and quality while the simulation
   await expect.poll(async () => (await field(page, 'world', 'world.gravity')).value).toEqual([0, expect.closeTo(-1.62, 2), 0]);
   await panel.getByTestId('quality').getByRole('radio', { name: 'Precise' }).click();
   await expect(panel.getByTestId('quality').getByRole('radio', { name: 'Precise' })).toHaveAttribute('aria-checked', 'true');
+  // The tab with all settings has the same three buttons and marks the same one.
+  await page.getByTestId('tab-world').click();
+  const choice = (name: string) => page.getByTestId('inspector').getByRole('button', { name, exact: true });
+  await expect(choice('Precise')).toHaveAttribute('aria-pressed', 'true');
+  await choice('Fast').click();
+  await expect(choice('Fast')).toHaveAttribute('aria-pressed', 'true');
+  await expect(choice('Precise')).toHaveAttribute('aria-pressed', 'false');
+  await expect(panel.getByTestId('quality').getByRole('radio', { name: 'Fast' })).toHaveAttribute('aria-checked', 'true');
+  await choice('Precise').click();
   await goesOn();
   // The properties on the right follow, although the simulation runs. So does the quality for another solver.
-  await page.getByTestId('tab-world').click();
   const rate = page.getByTestId('inspector').getByTestId('field-world.rate').locator('input').last();
   await expect(rate).toHaveValue('120');
   await run(page, { type: 'set', path: 'world.solver', value: solver });
@@ -875,6 +894,79 @@ test('shows the time of each part of a frame, and the UV map next to the materia
   expect(await redness()).toBeLessThan(20);
   await run(page, { type: 'set', id: (await state(page)).selection[0], path: 'material.color', value: '#e04020' });
   await expect.poll(redness).toBeGreaterThan(40);
+});
+
+test('a large UV map opens beside the viewport and marks the same triangle there', async ({ page }) => {
+  await openStack(page);
+  const { x, y } = await oneBody(page);
+  await page.getByTestId('tab-material').click();
+  const whole = (await id(page, 'canvas').boundingBox())!.width;
+  await page.getByTestId('open-uv').click();
+  const view = page.getByTestId('uv-view');
+  await expect(view).toBeVisible();
+  await expect(page.getByTestId('uv-map')).toHaveCount(0);
+  await expect.poll(async () => (await id(page, 'canvas').boundingBox())!.width).toBeLessThan(whole / 2);
+  const left = (await id(page, 'canvas').boundingBox())!;
+  expect(left.x + left.width).toBeLessThanOrEqual((await view.boundingBox())!.x);
+
+  // How much of a canvas has the yellow of the mark.
+  const yellow = (name: string) => page.evaluate((n) => {
+    const from = document.querySelector<HTMLCanvasElement>(`canvas[data-testid="${n}"]`)!;
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [from.width, from.height];
+    if (n === 'canvas') (window as any).DimensionStudio.studio.draw();
+    const g = copy.getContext('2d')!;
+    g.drawImage(from, 0, 0);
+    const { data } = g.getImageData(0, 0, copy.width, copy.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) count += Number(data[i] > 200 && data[i + 1] > 150 && data[i] - data[i + 2] > 70 && data[i + 3] > 200);
+    return count / (copy.width * copy.height);
+  }, name);
+  const note = page.getByTestId('uv-note');
+  const [map, scene] = [await yellow('uv-large'), await yellow('canvas')];
+  await page.mouse.click(left.x + left.width / 2, y);
+  await expect(note).toHaveText(/^Triangle \d+\. 6 sides share this place/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => yellow('uv-large')).toBeGreaterThan(map + 0.005);
+  await expect.poll(() => yellow('canvas')).toBeGreaterThan(scene + 0.002);
+
+  // The sides of a box lie over each other on its map, so the next click there finds another one.
+  const first = await note.textContent();
+  await page.getByTestId('uv-large').click();
+  await expect(note).not.toHaveText(first!);
+  const second = await note.textContent();
+  await page.getByTestId('uv-large').click();
+  await expect(note).not.toHaveText(second!);
+
+  await page.keyboard.press('Escape');
+  await expect(view).toBeHidden();
+  await expect(page.getByTestId('uv-map')).toBeVisible();
+  expect((await state(page)).selection).toHaveLength(1);
+  await expect.poll(() => yellow('canvas')).toBeLessThanOrEqual(scene + 0.002);
+  await page.keyboard.press('u');
+  await expect(view).toBeVisible();
+  expect(x).toBeGreaterThan(0);
+});
+
+test('one switch lets several bodies of the 2D space pass through everything', async ({ page }) => {
+  await open(page, 'start=2d&tutorial=0');
+  const made: number[] = [];
+  for (const x of [-2, 0, 2]) made.push(...(await run(page, { type: 'add', kind: 'rectangle', at: [x, 0, 0] })).ids);
+  await run(page, { type: 'select', ids: made.slice(0, 2) });
+  await page.getByTestId('tab-physics').click();
+  const collide = page.getByTestId('inspector').getByRole('switch', { name: 'Collides' });
+  await expect(collide).toHaveAttribute('aria-checked', 'true');
+  const all = () => Promise.all(made.map(async (i) => (await field(page, 'physics', 'physics.collides', i)).value));
+  await collide.click();
+  await expect.poll(all).toEqual([false, false, true]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(all).toEqual([true, true, true]);
+  // The menu does the same.
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('collision');
+  await page.keyboard.press('Enter');
+  await expect.poll(all).toEqual([false, false, true]);
+  await expect(collide).toHaveAttribute('aria-checked', 'false');
 });
 
 test('the card for new people makes room when an object is selected', async ({ page }) => {
