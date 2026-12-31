@@ -56,3 +56,19 @@ fn a_small_network_learns_exclusive_or() {
         assert!((network.run(&input, &mut trace)[0] - wanted).abs() < 0.05);
     }
 }
+
+#[test]
+fn many_inputs_at_once_give_the_same_as_one_by_one() {
+    let mut random = Pcg32::new(6);
+    let network = Network::new(&[3, 20, 20, 2], 1.0, &mut random);
+    let input: [[f32; 8]; 3] = [[0; 8]; 3].map(|row| row.map(|_| 12.0 * random.unit_f32() - 6.0));
+    let mut values = Vec::new();
+    let many = network.run_many(&input, &mut values);
+    let mut trace = Trace::default();
+    for k in 0..8 {
+        let one = network.run(&input.map(|row| row[k]), &mut trace);
+        for (a, b) in one.iter().zip(many) {
+            assert!((a - b[k]).abs() < 1e-3, "{a} {}", b[k]);
+        }
+    }
+}

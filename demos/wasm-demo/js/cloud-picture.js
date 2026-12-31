@@ -15,7 +15,7 @@ uniform vec2 size;
 uniform float zoom;
 uniform vec3 sun, drift;
 uniform float cover, detail, thick;
-uniform int steps;
+uniform int steps, turn;
 uniform bool shaded, scatters, bounces, jitters, profiled;
 out vec4 pixel;
 
@@ -73,7 +73,8 @@ void main() {
     float start = LOW / way.y;
     float stride = min(1.0 / way.y, 7.0) / float(steps);
     // Without a random start, all rays would step at the same heights, and you would see bands.
-    float shift = jitters ? fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) : 0.5;
+    // The golden ratio puts the starts of the next pictures into the gaps between the last ones.
+    float shift = jitters ? fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + 0.61803399 * float(turn)) : 0.5;
     float cosine = dot(way, sun);
     float left = 1.0;
     vec3 light = vec3(0.0);
@@ -107,6 +108,22 @@ void main() {
   pixel = vec4(pow(color, vec3(1.0 / 2.2)), 1.0);
 }`;
 
+/** The average of some pictures. `soft` mixes each pixel with the eight around it. */
+const SHOW = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D sum;
+uniform float count, soft;
+out vec4 pixel;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(sum, 0) - 1;
+  vec3 around = vec3(0.0);
+  for (int i = 0; i < 9; i++) around += texelFetch(sum, clamp(at + ivec2(i % 3, i / 3) - 1, ivec2(0), last), 0).rgb;
+  pixel = vec4(mix(texelFetch(sum, at, 0).rgb, around / 9.0, soft) / count, 1.0);
+}`;
+
+/** While nothing changes, so many pictures go into the average. */
+const TURNS = 16;
 /** Places along each side of the cube. */
 export const SIDE = 64;
 let made = null;
@@ -126,7 +143,17 @@ export class CloudPicture {
     this.gl = this.canvas.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
     /** Pixels of the picture per pixel of the stage. Slow graphics cards get fewer. */
     this.detail = 0.6;
-    if (this.gl) this.program = program(this.gl, [COVER, SKY], []);
+    this.count = 0;
+    if (!this.gl) return;
+    const { gl } = this;
+    this.program = program(gl, [COVER, SKY], []);
+    this.show = program(gl, [COVER, SHOW], []);
+    this.exact = Boolean(gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float"));
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, (this.sum = gl.createTexture()));
+    for (const name of ["MIN", "MAG"]) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${name}_FILTER`], gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
+    this.target = gl.createFramebuffer();
   }
 
   /** Takes the bytes of the cube. */
@@ -139,13 +166,39 @@ export class CloudPicture {
     for (const name of ["S", "T", "R"]) gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_WRAP_${name}`], gl.REPEAT);
   }
 
-  /** Draws, and returns the milliseconds until the picture was ready. */
-  draw({ yaw, pitch, sun, drift, cover, detail, thick, steps, uses }) {
+  /** Draws, and returns the milliseconds until the picture was ready, or nothing if the last one is still good. */
+  draw(scene) {
     const { gl, canvas, view } = this;
     if (!gl) return null;
+    const spent = this.compute(scene);
+    view.context.imageSmoothingEnabled = true;
+    view.context.drawImage(canvas, 0, 0, view.width, view.height);
+    if (spent > 28 && this.detail > 0.15) this.detail *= 0.8;
+    else if (spent !== null && spent < 7 && this.detail < 1) this.detail = Math.min(1, this.detail * 1.1);
+    return spent;
+  }
+
+  compute(scene) {
+    const { gl, canvas, view } = this;
+    const { yaw, pitch, sun, drift, cover, detail, thick, steps, uses } = scene;
     const [width, height] = [view.canvas.width, view.canvas.height].map((v) => Math.max(1, Math.round(v * this.detail)));
-    if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
+    const key = JSON.stringify([width, height, scene]);
+    if (key !== this.key) [this.key, this.count] = [key, 0];
+    if (this.count >= (this.exact && uses.jitters ? TURNS : 1)) return null;
     const start = performance.now();
+    if (this.size !== `${width} ${height}`) {
+      this.size = `${width} ${height}`;
+      [canvas.width, canvas.height] = [width, height];
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, this.exact ? gl.RGBA16F : gl.RGBA8, width, height, 0, gl.RGBA, this.exact ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.sum, 0);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
+    if (this.count) gl.enable(gl.BLEND);
+    else gl.disable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
     const { at } = this.program;
     gl.useProgram(this.program.program);
     gl.viewport(0, 0, width, height);
@@ -160,15 +213,19 @@ export class CloudPicture {
     gl.uniform1f(at.detail, uses.detail ? detail : 0);
     gl.uniform1f(at.thick, thick);
     gl.uniform1i(at.steps, steps);
+    gl.uniform1i(at.turn, this.count);
     for (const name of ["shaded", "scatters", "bounces", "jitters", "profiled"]) gl.uniform1i(at[name], uses[name] ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.count += 1;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.show.program);
+    gl.uniform1i(this.show.at.sum, 1);
+    gl.uniform1f(this.show.at.count, this.count);
+    gl.uniform1f(this.show.at.soft, uses.jitters ? 1 - (this.count - 1) / (TURNS - 1) : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // Reading one pixel waits for the graphics card, so the time is real.
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    const spent = performance.now() - start;
-    view.context.imageSmoothingEnabled = true;
-    view.context.drawImage(canvas, 0, 0, view.width, view.height);
-    if (spent > 28 && this.detail > 0.15) this.detail *= 0.8;
-    else if (spent < 7 && this.detail < 1) this.detail = Math.min(1, this.detail * 1.1);
-    return spent;
+    return performance.now() - start;
   }
 }

@@ -7,6 +7,7 @@ demos({
   'photon-mapping': 'photon-mapping',
   'photon-gather': 'photon-mapping',
   'photon-progressive': 'photon-mapping',
+  'offline-rendering': 'offline-rendering',
 });
 
 /** The noise in the lines below the pictures, in percent. */
@@ -57,4 +58,16 @@ test('photon-gather: a larger circle holds more photons and has less noise', asy
   const few = await inside();
   await set(demo.getByLabel('Radius of the circle'), '-2');
   await expect.poll(inside, { timeout: 30_000 }).toBeGreaterThan(2 * few);
+});
+
+test('offline-rendering: four methods get the same time', async ({ page }) => {
+  const { demo } = await openDemo(page, 'offline-rendering');
+  await set(demo.getByLabel('Time for each picture'), '0');
+  const lines = demo.locator('.note');
+  await expect(lines).toHaveCount(4);
+  await expect.poll(async () => (await lines.allTextContents()).filter((line) => line.length > 0).length, { timeout: 60_000 }).toBe(4);
+  await expect.poll(async () => (await lines.allTextContents()).every((line) => /error \d/.test(line)), { timeout: 60_000 }).toBe(true);
+  const grown = await snapshot(demo);
+  await demo.getByLabel('Show the finished picture').check();
+  await expect.poll(() => snapshot(demo)).not.toBe(grown);
 });
