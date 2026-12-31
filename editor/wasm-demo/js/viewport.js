@@ -182,7 +182,13 @@ function send(kind, event, button = event.button, buttons = event.buttons, keys 
 function listen(el) {
   const fingers = new Map();
   let pinch = null;
+  /** The press of the right button. Windows sends `contextmenu` after its release, Linux and macOS at the
+   * press, when nobody knows yet whether it becomes a click, a drag or a flight. So the menu waits. */
   let right = null;
+  const openMenu = (event) => {
+    pick(event);
+    showMenu(objectMenu(), { x: event.clientX, y: event.clientY }, { label: "Object", testid: "context-menu" });
+  };
   el.addEventListener("pointerdown", (event) => {
     el.focus({ preventScroll: true });
     el.setPointerCapture(event.pointerId);
@@ -195,7 +201,7 @@ function listen(el) {
       return;
     }
     if (event.button === 2) {
-      right = { x: event.clientX, y: event.clientY, moved: false };
+      right = { x: event.clientX, y: event.clientY, moved: false, held: true, asked: false };
       if (state().space === "3d") holdFly(true);
     }
     if (fingers.size === 1) send("down", event);
@@ -215,8 +221,14 @@ function listen(el) {
     send("move", event);
   });
   const up = (event) => {
+    const press = right;
+    const flew = holdFly(false);
+    if (press) {
+      press.held = false;
+      press.moved ||= flew;
+      if (press.asked) right = null;
+    }
     if (!fingers.delete(event.pointerId)) return;
-    if (holdFly(false) && right) right.moved = true;
     if (pinch) {
       if (fingers.size === 1) send("up", pinch, 1, 0, 0);
       if (!fingers.size) pinch = null;
@@ -224,12 +236,15 @@ function listen(el) {
     }
     const answer = send(event.type === "pointercancel" ? "leave" : "up", event);
     if (answer.popover) showQuick(answer.popover.id, toPage(answer.popover.x, answer.popover.y));
+    if (press?.asked && !press.moved && event.type === "pointerup") openMenu(event);
   };
   el.addEventListener("pointerup", up);
   el.addEventListener("pointercancel", up);
   el.addEventListener("pointerleave", (event) => !fingers.size && send("leave", event));
   el.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !fingers.size) return;
+    if (right) right.moved = true;
+    holdFly(false);
     send("leave", [...fingers.values()][0], 0, 0, 0);
     fingers.clear();
     event.stopPropagation();
@@ -243,11 +258,13 @@ function listen(el) {
   }, { passive: false });
   el.addEventListener("contextmenu", (event) => {
     event.preventDefault();
+    if (right?.held) {
+      right.asked = true;
+      return;
+    }
     const moved = right?.moved;
     right = null;
-    if (moved) return;
-    pick(event);
-    showMenu(objectMenu(), { x: event.clientX, y: event.clientY }, { label: "Object", testid: "context-menu" });
+    if (!moved) openMenu(event);
   });
 }
 

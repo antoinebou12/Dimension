@@ -11,8 +11,10 @@ mod draw;
 mod edit;
 mod figure;
 mod import;
+mod land;
 mod legacy;
 mod lines;
+mod liquid;
 mod live;
 mod look;
 mod mapping;
@@ -119,6 +121,7 @@ impl Solid {
     fn form_of(&self, node: &Node) -> Option<Shape> {
         match node.kind {
             Kind::Mesh => node.shape.clone(),
+            Kind::Terrain { .. } => self.store.borrow_mut().form(&node.kind),
             _ if node.kind.is_body() => self.store.borrow_mut().form(&node.kind),
             _ => None,
         }
@@ -172,6 +175,7 @@ impl Solid {
             "visible" => node.visible = flag()?,
             "locked" => node.locked = flag()?,
             "material.preset" => panel::set_finish(&mut node.material, value)?,
+            "water.liquid" => liquid::choose(node, value)?,
             "material.texture" => {
                 catalog::set_texture(&mut node.material, props::recipe(path, value)?);
             }

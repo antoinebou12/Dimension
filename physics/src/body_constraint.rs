@@ -335,7 +335,8 @@ fn rounding(shape: &CollisionShape) -> f32 {
         CollisionShape::Box { .. }
         | CollisionShape::Polyhedron(_)
         | CollisionShape::Compound(_)
-        | CollisionShape::HalfSpace => 0.0,
+        | CollisionShape::HalfSpace
+        | CollisionShape::HeightField(_) => 0.0,
     }
 }
 

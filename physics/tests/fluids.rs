@@ -1,6 +1,6 @@
 //! Fluids alone, with rigid bodies and with soft bodies.
 
-use physics::PhysicsWorld;
+use physics::{Flow, Heat, PhysicsWorld};
 
 const DT: f32 = 1.0 / 60.0;
 const WATER: f32 = 1000.0;
@@ -142,4 +142,77 @@ fn the_neighbors_of_a_particle_add_up_to_its_density() {
                 .all(|(i, r, _)| fluid.range().contains(i) && *r < fluid.kernel_radius())
         );
     }
+}
+
+/// Heap of a fluid after 2 s: how high it is, and how far it has spread.
+fn heap(flow: Flow, heat: Option<Heat>) -> [f32; 2] {
+    let mut w = PhysicsWorld::new();
+    w.add_ground(0.0);
+    w.add_fluid_box([0.0, 0.41, 0.0], [6, 8, 6], 0.1, 1200.0);
+    w.state.fluids[0].flow = Some(flow);
+    w.state.fluids[0].heat = heat;
+    w.state.fluids[0].grip = 1.0;
+    run(&mut w, 2.0);
+    let far = |p: &physics::Particle| p.x[0].hypot(p.x[2]);
+    let mut spread: Vec<f32> = w.state.particles.iter().map(far).collect();
+    spread.sort_by(f32::total_cmp);
+    [level(&w), spread[spread.len() * 9 / 10]]
+}
+
+#[test]
+fn a_paste_stands_where_a_liquid_of_the_same_thickness_flows_away() {
+    let [low, wide] = heap(Flow::simple(100.0), None);
+    let paste = Flow {
+        yield_stress: 4000.0,
+        thickness: 100.0,
+        power: 1.0,
+    };
+    let [high, narrow] = heap(paste, None);
+    assert!(high > 0.55 && high > 1.5 * low, "{high} m and {low} m high");
+    assert!(narrow < 0.8 * wide, "{narrow} m and {wide} m wide");
+}
+
+#[test]
+fn starch_carries_a_quick_foot_and_swallows_a_resting_one() {
+    let sink = |speed: f32, seconds: f32| {
+        let mut w = tank();
+        w.state.fluids[0].flow = Some(Flow {
+            yield_stress: 0.0,
+            thickness: 60.0,
+            power: 2.0,
+        });
+        run(&mut w, 2.0);
+        let top = level(&w);
+        let ball = w.add_sphere([0.0, top + 0.16, 0.0], 0.12, 25.0);
+        w.state.rigid_bodies[ball].v[1] = -speed;
+        run(&mut w, seconds);
+        top - w.state.rigid_bodies[ball].x[1]
+    };
+    let quick = sink(4.0, 0.1);
+    let slow = sink(0.0, 3.0);
+    assert!(
+        quick < 0.12,
+        "sank {quick} m in 0.1 s, 0.4 m without resistance"
+    );
+    assert!(slow > quick + 0.08, "a resting ball only sank {slow} m");
+}
+
+#[test]
+fn lava_stops_when_it_is_cold() {
+    let lava = Flow {
+        yield_stress: 100.0,
+        thickness: 100.0,
+        power: 1.0,
+    };
+    let heat = |cooling: f32| Heat {
+        temperatures: Vec::new(),
+        air: 20.0,
+        cooling,
+        conduction: 1e-3,
+        reference: 1200.0,
+        decade: 100.0,
+    };
+    let [_, hot] = heap(lava, Some(heat(0.0)));
+    let [_, cold] = heap(lava, Some(heat(2.0)));
+    assert!(cold < 0.85 * hot, "{cold} m and {hot} m wide");
 }

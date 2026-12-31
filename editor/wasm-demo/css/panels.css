@@ -64,6 +64,10 @@
 .view .vb canvas { position: static; width: 20px; height: 20px; }
 .view .vb canvas.sky { width: 34px; height: 18px; border-radius: 3px; }
 :root[data-space="2d"] .only-3d { display: none; }
+.view .traced { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.view .traced.shown { opacity: 1; transition: opacity .25s; }
+.traced-note { position: absolute; z-index: 2; right: 8px; top: 50px; padding: 3px 8px; border-radius: 5px; background: color-mix(in srgb, var(--slab) 88%, transparent); color: var(--ink-2); font-size: 12px; pointer-events: none; }
+.traced-note:empty { display: none; }
 /* What stands in the lower corners takes room from the hint, which then drops its last parts. */
 .view { --before: 0px; --after: 0px; }
 .view:has(> .physics:not([hidden])) { --before: 312px; }

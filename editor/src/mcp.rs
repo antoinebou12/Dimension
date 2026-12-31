@@ -58,7 +58,8 @@ const INSTRUCTIONS: &str = "Build and simulate 3D and 2D physics scenes. Start w
     load_preset; both open a scene of its own, and the other tools work on the one that was opened \
     last, or on the one with the given scene_id. Units are m, kg, s and degrees; y is up and the \
     floor is at y = 0. edit_scene changes a scene with a list of commands. studio_schema with a kind \
-    lists the properties that such an object has, and get_node shows them with their values. Run \
+    lists the properties that such an object has, and get_node shows them with their values. \
+    water becomes any liquid with water.liquid, and terrain any land with shape.land and sculpt. Run \
     step_simulation, and look at a 3D scene with render_screenshot. Scenes live as long as this \
     process: keep one with export_scene. import_asset opens such a file again, and Dimension Studio \
     does so too.";

@@ -35,10 +35,25 @@ struct Surface {
     roughness: f32,
     emissive: [f32; 3],
     clearcoat: [f32; 2],
+    glass: Glass,
     normal_strength: f32,
     uv_scale: [f32; 2],
     maps: [Option<usize>; 3],
 }
+
+/// Without transmission, the opacity leaves holes that bend no light.
+#[derive(Clone, Copy, Debug, ToJson, FromJson)]
+struct Glass {
+    transmission: f32,
+    ior: f32,
+    clear: f32,
+}
+
+const NO_GLASS: Glass = Glass {
+    transmission: 0.0,
+    ior: 1.5,
+    clear: 0.0,
+};
 
 #[derive(Clone, Debug, ToJson, FromJson)]
 struct Thing {
@@ -215,12 +230,20 @@ impl Shot {
         };
         let maps = [&item.base_map, &item.normal_map, &item.orm_map].map(&mut map);
         let m = &item.material;
+        let [r, g, b, opacity] = m.base_color;
+        let bends = m.refraction > 1.005 && opacity < 1.0 && !item.decal;
+        let glass = Glass {
+            transmission: 1.0 - opacity,
+            ior: m.refraction,
+            clear: m.clear,
+        };
         self.header.things.push(Thing {
             mesh,
             transform: item.transform,
             lift: if item.decal { LIFT } else { 0.0 },
             surface: Surface {
-                base_color: m.base_color,
+                base_color: [r, g, b, if bends { 1.0 } else { opacity }],
+                glass: if bends { glass } else { NO_GLASS },
                 metallic: m.metallic,
                 roughness: m.roughness,
                 emissive: m.emissive,
@@ -259,7 +282,9 @@ impl Shot {
             transform,
             lift: 0.0,
             surface: Surface {
-                base_color: [1.0; 4],
+                // A little less than all, so that the drops keep their own opacity.
+                base_color: [1.0, 1.0, 1.0, 0.9999],
+                glass: NO_GLASS,
                 metallic: 0.0,
                 roughness: 0.25,
                 emissive: [0.0; 3],
@@ -474,6 +499,7 @@ struct Options {
     seed: u32,
     denoise: bool,
     transparent: bool,
+    caustics: bool,
     aperture: f32,
     focus: f32,
     reach: f32,
@@ -494,6 +520,7 @@ impl Default for Options {
             seed: 1,
             denoise: true,
             transparent: false,
+            caustics: false,
             aperture: 0.0,
             focus: 0.0,
             reach: 1.0,
@@ -563,6 +590,7 @@ impl Options {
             clamp: self.clamp,
             seed: self.seed,
             reach: self.reach,
+            caustics: self.caustics,
             ..TraceSettings::default()
         })
     }
@@ -590,12 +618,14 @@ fn material(s: &Surface) -> TraceMaterial {
         emissive: s.emissive,
         clearcoat: s.clearcoat[0],
         clearcoat_roughness: s.clearcoat[1],
+        transmission: s.glass.transmission.clamp(0.0, 1.0),
+        ior: s.glass.ior.clamp(1.01, 4.0),
+        clear: s.glass.clear.max(0.0),
         normal_strength: s.normal_strength,
         uv_scale: s.uv_scale,
         base_map: s.maps[0],
         normal_map: s.maps[1],
         orm_map: s.maps[2],
-        ..TraceMaterial::default()
     }
 }
 

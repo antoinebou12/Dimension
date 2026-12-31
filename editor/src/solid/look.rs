@@ -74,17 +74,30 @@ pub fn build(surface: &Surface, uv: &Uv, uvs: &[Uvs]) -> MeshData {
     } else {
         normals(surface, uv.smooth)
     };
-    let flags = |t: usize| surface.cut.get(t).copied().unwrap_or(false);
-    assemble(&surface.points, &surface.triangles, uvs, &normals, flags)
+    let shade = |t: usize, corner: usize| {
+        let cut = cut_shade(surface.cut.get(t).copied().unwrap_or(false));
+        surface.tones.get(t).map_or(cut, |tones| {
+            let c = tones[corner];
+            [cut[0] * c[0], cut[1] * c[1], cut[2] * c[2], cut[3]]
+        })
+    };
+    assemble(&surface.points, &surface.triangles, uvs, &normals, shade)
 }
 
-/// Splits points where the normal or the texture coordinates differ.
+/// Faces that a cut made are a little darker.
+pub fn cut_shade(is_cut: bool) -> [f32; 4] {
+    let v = if is_cut { 0.86 } else { 1.0 };
+    [v, v, v, 1.0]
+}
+
+/// Splits points where the normal, the texture coordinates or the color differ. `shade` gives the
+/// color of a triangle at one of its corners.
 pub fn assemble(
     points: &[Vec3],
     triangles: &[[u32; 3]],
     uvs: &[Uvs],
     normals: &[[Vec3; 3]],
-    is_cut: impl Fn(usize) -> bool,
+    shade: impl Fn(usize, usize) -> [f32; 4],
 ) -> MeshData {
     const NONE: u32 = u32::MAX;
     let mut first = vec![NONE; points.len()];
@@ -94,17 +107,13 @@ pub fn assemble(
         indices: Vec::with_capacity(3 * triangles.len()),
     };
     for (t, triangle) in triangles.iter().enumerate() {
-        let shade = if is_cut(t) {
-            [0.86, 0.86, 0.86, 1.0]
-        } else {
-            [1.0; 4]
-        };
         for k in 0..3 {
             let place = triangle[k] as usize;
+            let color = shade(t, k);
             let (uv, normal) = (uvs[t][k], normals[t][k]);
             let same = |v: &MeshVertex| {
                 v.uv == uv
-                    && v.color == shade
+                    && v.color == color
                     && dot(sub(v.normal, normal), sub(v.normal, normal)) < 1e-8
             };
             let mut at = first[place];
@@ -118,7 +127,7 @@ pub fn assemble(
                     normal,
                     tangent: [0.0; 4],
                     uv,
-                    color: shade,
+                    color,
                 });
                 next.push(first[place]);
                 first[place] = at;

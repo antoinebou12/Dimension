@@ -4,6 +4,7 @@ use super::document::{
     Color, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle, Transform,
     UvMethod,
 };
+use super::liquid;
 use super::shape::{Shape, Surface, TetData, Tets};
 use crate::texture::Recipe;
 use crate::viewport::math::{Vec3, X, about, mul, scale, unit};
@@ -559,19 +560,16 @@ fn read_object(old: Object, sim: &Sim, bumps: f32) -> Result<Node, String> {
             Kind::Mesh
         }
         What::Water {
-            count,
+            count: [x, y, z],
             spacing,
             density,
-        } => Kind::Water {
-            count: if sim.dim2 {
-                [count[0], count[1], 1]
-            } else {
-                count
-            },
-            spacing,
-            density,
-            viscosity: 0.02,
-        },
+        } => {
+            let liquid = physics::Liquid {
+                density,
+                ..physics::LIQUIDS[0]
+            };
+            liquid::pool(&liquid, [x, y, if sim.dim2 { 1 } else { z }], spacing)
+        }
         What::Spring {
             rest_length,
             stiffness,

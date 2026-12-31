@@ -11,7 +11,7 @@ use crate::viewport::math::{
 use algorithms::robots::slam::{Beam, Pose2, wrapped};
 use algorithms::statistic::Pcg32;
 use algorithms::statistic::distributions::normal;
-use physics::{CollisionShape, PhysicsWorld, WorldShape};
+use physics::{PhysicsWorld, WorldShape};
 use std::sync::Arc;
 
 /// A camera measures this many distances from left to right, this often per second.
@@ -38,17 +38,7 @@ impl Obstacles {
         let others = world.state.rigid_bodies.iter().enumerate();
         let others = others.filter(|(i, _)| !own.contains(i));
         let near = others.filter_map(|(_, body)| {
-            let radius = match &body.shape {
-                CollisionShape::Sphere { radius } => *radius,
-                CollisionShape::Box { half_extents } => length(*half_extents),
-                CollisionShape::Capsule {
-                    radius,
-                    half_height,
-                } => radius + half_height,
-                CollisionShape::Polyhedron(solid) => solid.radius(),
-                CollisionShape::Compound(all) => all.radius,
-                CollisionShape::HalfSpace => f32::INFINITY,
-            };
+            let radius = body.shape.bounding_radius();
             let away = sub(body.x, at);
             (length(away) - radius < range).then(|| (body.world_shape(), away, radius))
         });

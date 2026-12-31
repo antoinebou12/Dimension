@@ -2,9 +2,10 @@
 
 use super::document::{Kind, Material, SkyPart, Uv};
 use super::draw::Worn;
+use super::liquid::Flowing;
 use super::shape::{Form, Key, Shape, Surface, TetData, Tets, Uvs, blend, bounds_of};
 use super::sky::Painted;
-use super::{look, primitives};
+use super::{land, look, primitives};
 use crate::space::Image;
 use crate::viewport::math::{Quat, Vec3, add, cross, dot, mix, scale, sub, turn};
 use geometry::decal::DecalMesh;
@@ -34,13 +35,19 @@ pub struct Store {
     pub coil: Option<Arc<MeshData>>,
     /// What robots know of the walls around them.
     pub maps: HashMap<u64, Arc<MeshData>>,
+    pub liquids: HashMap<u32, Flowing>,
     sky: Option<Painted>,
+    /// Terrains are large, so only the last few stay.
+    lands: Vec<(u64, Shape)>,
+    /// Their heights before anybody dug in them.
+    bare: Vec<(u64, Arc<Vec<f32>>)>,
 }
 
 /// Vertices to draw, and the texture coordinates of each triangle.
 #[derive(Clone)]
 pub struct Look {
     pub key: u64,
+    form: u64,
     pub mesh: Arc<MeshData>,
     pub uvs: Arc<Vec<Uvs>>,
 }
@@ -89,6 +96,9 @@ impl Store {
     /// The surface of a kind that has one of its own.
     pub fn form(&mut self, kind: &Kind) -> Option<Shape> {
         let key = kind_key(kind);
+        if let Kind::Terrain { .. } = kind {
+            return self.land(key, kind);
+        }
         if let Some(form) = self.forms.get(&key) {
             return Some(form.clone());
         }
@@ -98,6 +108,28 @@ impl Store {
         });
         limit(&mut self.forms);
         self.forms.insert(key, form.clone());
+        Some(form)
+    }
+
+    fn land(&mut self, key: u64, kind: &Kind) -> Option<Shape> {
+        const LAST: usize = 6;
+        if let Some((_, form)) = self.lands.iter().find(|l| l.0 == key) {
+            return Some(form.clone());
+        }
+        let noise = land::bare_key(kind);
+        let known = self.bare.iter().find(|b| b.0 == noise);
+        let bare = known.map_or_else(|| Arc::new(land::bare(kind)), |b| b.1.clone());
+        self.bare.retain(|b| b.0 != noise);
+        self.bare.push((noise, bare.clone()));
+        if self.bare.len() > LAST {
+            self.bare.remove(0);
+        }
+        let form = Shape::new(land::surface(kind, &bare)?);
+        self.lands.push((key, form.clone()));
+        if self.lands.len() > LAST {
+            let old = self.lands.remove(0).1.key;
+            self.looks.retain(|_, look| look.form != old);
+        }
         Some(form)
     }
 
@@ -128,6 +160,7 @@ impl Store {
             let uvs = look::uvs(&form.surface, uv);
             Look {
                 key,
+                form: form.key,
                 mesh: Arc::new(look::build(&form.surface, uv, &uvs)),
                 uvs: Arc::new(uvs),
             }

@@ -1,5 +1,6 @@
 // The tutorial: one part of the studio in the light at a time, enlarged, with something to try.
 import { act, byIcon, catalog, choiceOf, onState, state } from "./bridge.js";
+import { isFlying, onCamera, pictureOn } from "./camera.js";
 import { $, clamp, h, isPhone, reducedMotion, setAttr, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { openDrawer, showPanels } from "./layout.js";
@@ -144,11 +145,15 @@ export function startTour() {
   go(0);
 }
 
-/** On the first visit, a small card in the corner that asks. It covers nothing. */
+/** On the first visit, a small card in the corner that asks. It makes room as soon as the person selects
+ * something, flies or opens the camera picture, and asks again at the next visit. */
 export function inviteToTour() {
-  const close = () => { card.remove(); remember("toured", true); };
+  const leave = () => { card.remove(); stop(); };
+  const close = () => { leave(); remember("toured", true); };
   const card = h("aside", { class: "invite", testid: "invite", "aria-label": "Tutorial" }, icon("tutorial", "l"),
     h("div", {}, h("b", { text: "New here?" }), h("p", { text: "Ten short steps show the studio while you use it." }),
       h("div", {}, h("button", { type: "button", class: "btn primary", text: "Start", testid: "invite-start", onclick: () => { close(); startTour(); } }), h("button", { type: "button", class: "btn quiet", text: "Later", onclick: close }))));
   $("view").append(card);
+  const stop = onState((s, changed) => { if (changed("selection") && s.selection.length) leave(); });
+  onCamera(() => { if (isFlying() || pictureOn()) leave(); });
 }

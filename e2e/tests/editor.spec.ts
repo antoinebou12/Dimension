@@ -382,6 +382,46 @@ test('renders a picture in the background and imports a dropped model', async ({
   await expect(page.getByTestId('toast').filter({ hasText: /ms|s\)/ })).toBeVisible();
 });
 
+test('digs in a terrain with the brush, and shows the view path traced', async ({ page }) => {
+  await open(page, 'start=3d&tutorial=0');
+  await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat' } });
+  await run(page, { type: 'view', name: 'top' });
+  await page.waitForTimeout(500);
+  const box = (await id(page, 'canvas').boundingBox())!;
+  const [x, y] = [box.width / 2, box.height / 2];
+  const height = () => page.evaluate(([a, b]) => (window as any).DimensionStudio.studio.place(a, b)[1], [x, y]);
+  const flat = await height();
+  await page.keyboard.press('b');
+  const drag = async () => {
+    await page.mouse.move(box.x + x - 30, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + x + 30, box.y + y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag();
+  const raised = await height();
+  expect(raised).toBeGreaterThan(flat + 0.02);
+  await page.keyboard.down('Control');
+  await drag();
+  await page.keyboard.up('Control');
+  expect(await height()).toBeLessThan(raised - 0.02);
+
+  // Small, because the browser of the tests draws and traces on the same few cores.
+  await page.setViewportSize({ width: 900, height: 420 });
+  await run(page, { type: 'set', path: 'offline.samples', value: 2 });
+  await page.keyboard.press('7');
+  const traced = page.getByTestId('traced');
+  await expect(page.getByTestId('traced-note')).toHaveText('2 / 2', { timeout: 60_000 });
+  await expect(traced).toHaveClass(/shown/);
+  await run(page, { type: 'select', ids: [] });
+  await page.waitForTimeout(200);
+  await expect(traced).toHaveClass(/shown/);
+  await run(page, { type: 'view', name: 'front' });
+  await expect(traced).not.toHaveClass(/shown/);
+  await page.keyboard.press('7');
+  await expect(traced).toHaveCount(0);
+});
+
 test('everything can be reached on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await openStack(page);
@@ -553,12 +593,13 @@ test('a car gets a LiDAR, a camera and SLAM from the menu, and draws a map', asy
   await expect(map).toBeVisible();
   const colors = () => map.locator('canvas').evaluate((c: HTMLCanvasElement) => new Set(new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer)).size);
   await expect.poll(colors).toBeGreaterThan(3);
-  await run(page, { type: 'play' });
-  const report = () => page.evaluate(() => JSON.parse((window as any).DimensionStudio.studio.maps())[0]);
-  await expect.poll(async () => (await report()).key_frames).toBeGreaterThan(3);
-  expect((await report()).error).toBeLessThan(0.2);
+  await run(page, { type: 'step', count: 240 });
+  const report = await page.evaluate(() => JSON.parse((window as any).DimensionStudio.studio.maps())[0]);
+  expect(report.key_frames).toBeGreaterThan(3);
+  expect(report.error).toBeLessThan(0.2);
 
   // The settings of a sensor act while the car drives.
+  await run(page, { type: 'play' });
   await run(page, { type: 'select', ids: [lidar.id] });
   await id(page, 'tab-object').click();
   const range = page.getByTestId('inspector').getByRole('spinbutton', { name: 'Range' });
@@ -571,6 +612,45 @@ test('a car gets a LiDAR, a camera and SLAM from the menu, and draws a map', asy
   await expect.poll(async () => (await state(page)).selection).toEqual([tree.find((n) => n.kind === 'slam')!.id]);
   await page.getByTestId('view-map-picture').click();
   await expect(map).toBeHidden();
+});
+
+test('the right button opens its menu at the release, whenever the system asks for it', async ({ page }) => {
+  await openStack(page);
+  const { body, x, y } = await oneBody(page);
+  // Linux and macOS send `contextmenu` at the press, Windows after the release. Here the test sends it.
+  await page.evaluate(() => addEventListener('contextmenu', (e) => { if (e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
+  const ask = () => page.getByTestId('canvas').first().evaluate((c, [clientX, clientY]) => { c.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY, button: 2 })); }, [x, y]);
+  const menu = page.getByTestId('context-menu');
+  const press = async (early: boolean, during = async () => {}) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: 'right' });
+    if (early) await ask();
+    await expect(menu).toHaveCount(0);
+    await during();
+    await page.mouse.up({ button: 'right' });
+    if (!early) await ask();
+  };
+  for (const early of [true, false]) {
+    await run(page, { type: 'select', ids: [] });
+    await press(early);
+    await expect(menu.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  }
+  const where = () => page.evaluate((i) => (window as any).DimensionStudio.studio.project(i)[0] as number, body.id);
+  for (const early of [true, false]) {
+    const before = await where();
+    await press(early, async () => {
+      await page.keyboard.down('d');
+      await expect.poll(where).toBeLessThan(before - 20);
+      await page.keyboard.up('d');
+    });
+    await page.waitForTimeout(200);
+    await expect(menu).toHaveCount(0);
+  }
+  // The menu key asks without any button.
+  await ask();
+  await expect(menu).toBeVisible();
 });
 
 test('groups, hides and deletes many objects at once, and the tree stays small', async ({ page }) => {
@@ -642,6 +722,21 @@ test('shows the time of each part of a frame, and the UV map next to the materia
   await expect.poll(picture).not.toBe(before);
   await page.getByTestId('uv-fit').click();
   await expect.poll(picture).toBe(before);
+  // The texture has the color that it has on the object.
+  const redness = () => map.evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.reduce((sum, v, i) => sum + [v, 0, -v, 0][i % 4], 0) / (c.width * c.height));
+  await page.evaluate(() => { const { run, catalog } = (window as any).DimensionStudio; run({ type: 'texture', recipe: catalog().textures.find((t: any) => t.id === 'concrete').recipe }); });
+  await expect.poll(picture).not.toBe(before);
+  expect(await redness()).toBeLessThan(20);
+  await run(page, { type: 'set', id: (await state(page)).selection[0], path: 'material.color', value: '#e04020' });
+  await expect.poll(redness).toBeGreaterThan(40);
+});
+
+test('the card for new people makes room when an object is selected', async ({ page }) => {
+  await open(page, 'start=3d');
+  await expect(page.getByTestId('invite')).toBeVisible();
+  await run(page, { type: 'add', kind: 'box' });
+  await expect.poll(async () => (await state(page)).selection.length).toBe(1);
+  await expect(page.getByTestId('invite')).toHaveCount(0);
 });
 
 test('several rows are dragged into a group and out again', async ({ page }) => {

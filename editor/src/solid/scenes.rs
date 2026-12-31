@@ -10,6 +10,7 @@ use super::document::{
     RopeStyle, SkyPart, Uv, UvMethod,
 };
 use super::import::add_robot;
+use super::land::{self, Cover, Land};
 use super::panel::set_finish;
 use super::route;
 use super::rubbing::uv_for_wear;
@@ -31,7 +32,7 @@ const fn scene(
     CatalogItem::new(id, label, icon, hint)
 }
 
-pub const SCENES: [CatalogItem; 24] = [
+pub const SCENES: [CatalogItem; 28] = [
     scene(
         "sandbox",
         "Empty sandbox",
@@ -116,6 +117,30 @@ pub const SCENES: [CatalogItem; 24] = [
         "Water",
         "water",
         "Crates float in a glass tank next to a curtain",
+    ),
+    scene(
+        "liquids",
+        "Liquids",
+        "honey",
+        "Water, honey, ketchup, starch, toothpaste and lava",
+    ),
+    scene(
+        "canyon-river",
+        "Canyon river",
+        "canyon",
+        "Water runs through a canyon and takes crates along",
+    ),
+    scene(
+        "volcano",
+        "Volcano",
+        "lava",
+        "Lava leaves the crater, and gets stiff while it cools",
+    ),
+    scene(
+        "landslide",
+        "Landslide",
+        "mountain",
+        "Boulders roll down a mountain that rain has carved",
     ),
     scene(
         "springs-and-rods",
@@ -220,6 +245,10 @@ impl Solid {
             "cloth" => cloth,
             "soft-tet-drop" => soft_drop,
             "water-and-thin" => water,
+            "liquids" => liquids,
+            "canyon-river" => canyon_river,
+            "volcano" => volcano,
+            "landslide" => landslide,
             "springs-and-rods" => springs,
             "robot-arm" => robot_props,
             "stick-figure" => figure,
@@ -283,6 +312,17 @@ impl Solid {
         };
         self.open(doc);
         Ok(())
+    }
+}
+
+impl Set<'_> {
+    fn liquid(&mut self, name: &str, kind: &str, count: [u32; 3], spacing: f32, at: [f32; 3]) {
+        let known = super::liquid::named(kind).unwrap_or(&physics::LIQUIDS[0]);
+        let pool = super::liquid::pool(known, count, spacing);
+        self.maker.add(name, pool, |n| {
+            n.transform.position = at;
+            n.material = super::liquid::material(kind);
+        });
     }
 }
 
@@ -453,8 +493,7 @@ impl Set<'_> {
 }
 
 fn rgb(hex: u32) -> Color {
-    let [_, r, g, b] = hex.to_be_bytes();
-    Color([r, g, b])
+    Color::of(hex)
 }
 
 fn finish(id: &str) -> Material {
@@ -1196,14 +1235,154 @@ fn soft_drop(s: &mut Set<'_>) {
     s.camera([3.6, 2.8, 4.6], [0.0, 0.8, 0.0]);
 }
 
+/// Glass without a bend, because the two sides of a thin pane undo each other's.
+fn pane() -> Material {
+    Material {
+        opacity: 0.12,
+        glass: 0.9,
+        ior: 1.0,
+        ..plain([0xf2, 0xfa, 0xff], 0.05)
+    }
+}
+
+/// The same block of six liquids, and the same ball on top.
+fn liquids(s: &mut Set<'_>) {
+    s.sky("workshop", 1.0, 30.0);
+    s.floor(tinted("tiles", 0xb9c0c9), 0.5);
+    // Six lanes on a slope: what runs, what creeps, and what stays.
+    const TILT: f32 = 22.0;
+    const WIDE: f32 = 0.56;
+    const LONG: f32 = 2.7;
+    let turn = about(X, TILT.to_radians());
+    let on_slope = |p: Vec3| add([0.0, 0.85, 0.0], crate::viewport::math::turn(turn, p));
+    let board = s.maker.group("Slope");
+    // Clear water shows only by what it bends.
+    let squares = Material {
+        coat: 0.8,
+        ..tinted("checker", 0xd3dbe6)
+    };
+    let wide = 6.0 * WIDE + 0.06;
+    let mut parts = vec![("Board", [wide, 0.08, LONG], [0.0, -0.04, 0.0], squares)];
+    for k in 0..7 {
+        let x = WIDE * (k as f32 - 3.0);
+        parts.push(("Wall", [0.03, 0.2, LONG], [x, 0.1, 0.0], textured("wood")));
+    }
+    let end = [0.0, 0.1, 0.5 * LONG - 0.015];
+    parts.push(("End", [wide, 0.2, 0.03], end, textured("wood")));
+    for (name, size, at, material) in parts {
+        let id = s.fixed(name, Kind::Box { size }, on_slope(at), material);
+        s.turned(id, [TILT, 0.0, 0.0]);
+        s.under(board, &[id]);
+    }
+    let kinds = ["water", "honey", "ketchup", "starch", "toothpaste", "lava"];
+    for (k, name) in kinds.into_iter().enumerate() {
+        let x = WIDE * (k as f32 - 2.5);
+        let label = super::liquid::NAMES.iter().find(|n| n.0 == name);
+        let label = label.map_or(name, |n| n.1);
+        let at = on_slope([x, 0.27, 0.35 - 0.5 * LONG]);
+        s.liquid(label, name, [9, 9, 9], 0.045, at);
+    }
+    s.camera([0.0, 2.9, 4.1], [0.0, 0.62, 0.1]);
+}
+
+/// A terrain that nothing moves. Its size is that of a model on a table, or of a real mountain.
+fn land(s: &mut Set<'_>, land: Land, size: Vec3, seed: u32) -> u32 {
+    let mut kind = land::usual(land);
+    if let Kind::Terrain {
+        size: own,
+        seed: from,
+        cells,
+        ..
+    } = &mut kind
+    {
+        (*own, *from, *cells) = (size, seed, 160);
+    }
+    let id = s.fixed("Land", kind, [0.0; 3], plain([0xff; 3], 0.95));
+    s.maker.change(id, |n| n.physics.friction = 0.8);
+    id
+}
+
+fn canyon_river(s: &mut Set<'_>) {
+    const SLOPE: f32 = 6.0;
+    s.sky("sunset", 1.0, 200.0);
+    s.floor(tinted("concrete", 0x8c8f96), 0.2);
+    let long = 14.0;
+    let canyon = land(s, Land::Canyon, [9.0, 2.6, long], 3);
+    let raised = 0.5 * long * SLOPE.to_radians().sin();
+    s.turned(canyon, [SLOPE, 0.0, 0.0]);
+    s.maker
+        .change(canyon, |n| n.transform.position = [0.0, raised, 0.0]);
+    let dam = Kind::Box {
+        size: [9.0, 3.2, 0.3],
+    };
+    let at = [0.0, 1.6 + raised, -0.5 * long - 0.1];
+    let dam = s.fixed("Dam", dam, at, textured("concrete"));
+    s.turned(dam, [SLOPE, 0.0, 0.0]);
+    s.liquid(
+        "Water",
+        "water",
+        [13, 13, 20],
+        0.13,
+        [0.0, raised + 1.6, 1.45 - 0.5 * long],
+    );
+    for k in 0..4 {
+        let at = [
+            0.25 * (k % 2) as f32 - 0.1,
+            raised + 1.3 - 0.12 * k as f32,
+            -2.2 + 1.1 * k as f32,
+        ];
+        let wood = Stuff(textured("wood"), 0.3_f32.powi(3) * 450.0, 0.4);
+        s.body("Crate", cube(0.3), at, wood);
+    }
+    s.camera([5.4, 6.6, 10.4], [0.0, 1.1, 0.4]);
+}
+
+fn volcano(s: &mut Set<'_>) {
+    s.sky("sunset", 0.55, 120.0);
+    s.floor(tinted("concrete", 0x4a4644), 0.2);
+    let size = [12.0, 3.8, 12.0];
+    land(s, Land::Volcano, size, 5);
+    s.liquid("Lava", "lava", [15, 9, 15], 0.1, [0.0, 4.3, 0.0]);
+    s.camera([3.4, 5.6, 10.2], [0.0, 1.9, 1.0]);
+}
+
+fn landslide(s: &mut Set<'_>) {
+    s.sky("day", 1.0, 60.0);
+    s.floor(tinted("concrete", 0x9aa1ad), 0.2);
+    let peak = land(s, Land::Island, [24.0, 8.0, 24.0], 4);
+    s.maker.change(peak, |n| {
+        if let Kind::Terrain { rain, cover, .. } = &mut n.kind {
+            (*rain, *cover) = (0.8, Cover::Snow);
+        }
+    });
+    let rocks = s.maker.group("Boulders");
+    for k in 0..36_u32 {
+        // Spread evenly without a pattern: each step turns by the golden angle.
+        let angle = 2.399_963 * k as f32;
+        let far = 0.55 * (k as f32).sqrt();
+        let at = [far * angle.cos(), 8.6 + 0.12 * k as f32, far * angle.sin()];
+        let side = 0.34 + 0.05 * (k % 7) as f32;
+        let kind = match k % 3 {
+            0 => Kind::Sphere { radius: 0.6 * side },
+            1 => Kind::Box {
+                size: [side, 0.8 * side, 1.2 * side],
+            },
+            _ => Kind::Capsule {
+                radius: 0.45 * side,
+                height: 0.5 * side,
+            },
+        };
+        let stone = Stuff(tinted("concrete", 0xe0d8cc), 2600.0 * side.powi(3), 0.7);
+        let id = s.body("Boulder", kind, at, stone);
+        s.under(rocks, &[id]);
+    }
+    s.camera([13.0, 12.5, 21.0], [0.0, 2.6, 0.0]);
+}
+
 fn water(s: &mut Set<'_>) {
     s.sky("day", 1.0, 20.0);
     s.floor(tinted("tiles", 0xaebccb), 0.5);
-    let glass = Material {
-        opacity: 0.22,
-        glass: 0.9,
-        ..plain([0xd8, 0xee, 0xff], 0.05)
-    };
+    let glass = pane();
     let tank = s.maker.group("Tank");
     let sides = [
         ([1.32, 0.5, 0.0], [0.04, 1.0, 1.24]),
@@ -1213,16 +1392,7 @@ fn water(s: &mut Set<'_>) {
     ];
     let sides = sides.map(|(at, size)| s.fixed("Glass", Kind::Box { size }, at, glass.clone()));
     s.under(tank, &sides);
-    let pool = Kind::Water {
-        count: [12, 9, 11],
-        spacing: 0.1,
-        density: 1000.0,
-        viscosity: 0.02,
-    };
-    s.maker.add("Water", pool, |n| {
-        n.transform.position = [-0.65, 0.48, 0.0];
-        n.material = plain([0x2f, 0x8f, 0xe8], 0.1);
-    });
+    s.liquid("Water", "water", [16, 12, 15], 0.075, [-0.66, 0.48, 0.0]);
     for (k, x) in [0.35, 0.75, 1.1].into_iter().enumerate() {
         let side = 0.26_f32;
         let at = [x, 0.14, 0.3 * (k as f32 - 1.0)];
