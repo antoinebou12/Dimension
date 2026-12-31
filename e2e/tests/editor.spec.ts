@@ -406,10 +406,12 @@ test('digs in a terrain with the brush, and shows the view path traced', async (
   await page.keyboard.up('Control');
   expect(await height()).toBeLessThan(raised - 0.02);
 
-  await run(page, { type: 'set', path: 'offline.samples', value: 4 });
+  // Small, because the browser of the tests draws and traces on the same few cores.
+  await page.setViewportSize({ width: 900, height: 420 });
+  await run(page, { type: 'set', path: 'offline.samples', value: 2 });
   await page.keyboard.press('7');
   const traced = page.getByTestId('traced');
-  await expect(page.getByTestId('traced-note')).toHaveText('4 / 4', { timeout: 60_000 });
+  await expect(page.getByTestId('traced-note')).toHaveText('2 / 2', { timeout: 60_000 });
   await expect(traced).toHaveClass(/shown/);
   await run(page, { type: 'select', ids: [] });
   await page.waitForTimeout(200);

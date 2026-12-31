@@ -17,7 +17,7 @@ The server `dimension-studio` builds, runs and draws scenes without a browser. [
 
 | Property | Meaning |
 |---|---|
-| `water.count`, `water.spacing` | Drops along x, y and z, and their distance in m. 2000 drops still run in real time. |
+| `water.count`, `water.spacing` | Drops along x, y and z, and their distance in m. Each drop costs time, and thick liquids cost more than water. |
 | `water.thickness` | How thick it is, in Pa·s: water 0.001, honey about 10 |
 | `water.yield_stress` | Below this push it does not flow at all: ketchup, toothpaste |
 | `water.power` | Less than 1: thinner when stirred. More than 1: thicker, such as starch in water. |
