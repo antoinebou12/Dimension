@@ -16,9 +16,9 @@ pub mod wasm;
 
 pub use armature::{Armature, JointData, JointVariant};
 pub use ik::{
-    CcdIk, FabrikIk, FabrikPass, FabrikSqpIk, HalleyIk, HessianIk, IkMethod, JacobianIk,
-    JointConeConstraint, halley_hessian_snapshot, hessian_snapshot, jacobian_snapshot,
-    solve_batch_halley, solve_batch_hessian, solve_batch_jacobian,
+    CcdIk, FabrikIk, FabrikPass, FabrikSqpIk, Follow, Follower, HalleyIk, HessianIk, IkMethod,
+    JacobianIk, JointConeConstraint, Solution, halley_hessian_snapshot, hessian_snapshot,
+    jacobian_snapshot, solve_batch_halley, solve_batch_hessian, solve_batch_jacobian,
 };
 pub use joints::{
     Fixed2dJoint, FixedJoint, Joint, Prismatic2dJoint, PrismaticJoint, Revolute2dJoint,

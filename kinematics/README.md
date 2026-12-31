@@ -7,8 +7,9 @@ Forward and inverse kinematics for articulated structures, built on [mathlib](..
 - **Joint types** (in `src/joints/`): fixed, revolute, prismatic, spherical
 - **Armature**: Tree of joints with forward kinematics, pack/unpack state
 - **IK solvers**: six methods behind one interface, `IkMethod`: FABRIK, FABRIK + SQP, CCD, Jacobian, Halley, Hessian
+- **Follower**: an arm that follows a moving target, with the iterations, the largest turn and the jolt of each step, to compare the methods
 - **Joint limits**, for revolute joints also with only one side
-- **WASM bindings**: `wasm-pack build --target web --features wasm`; `WasmArmature` for chains, IK
+- **WASM bindings**: `wasm-pack build --target web --features wasm`; `WasmArmature` for chains, IK, and `WasmFollower`
 - **Optional SIMD/parallel**: `--features simd`, `--features parallel` (parallel not on wasm32)
 
 ## Quick start
@@ -47,6 +48,7 @@ arm.add_child(1, 2, hinge(1.0));
 let left = IkMethod::Fabrik.solve(&mut arm, 2, vector3(0.5, 1.2, 0.0), 60);
 assert!(left < 0.01); // distance to the target
 // or IkMethod::from_name("ccd"), or loop over IkMethod::ALL
+// IkMethod::solve_to also takes a tolerance and counts the iterations
 ```
 
 ## Build, test, bench
