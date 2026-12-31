@@ -111,6 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pages for sweeps, sweep and prune, motors, characters, vehicles, ragdolls, buoyancy, events, hair, a balloon, and rigid bodies and water on the graphics card
 
 #### Algorithms from scratch
+
+- New simulations of burning wood, wildfire, lightning and clouds with rain. Each has an interactive page.
+- Compare covector transport with ordinary smoke advection and try three elastic sculpting brushes.
 - New crate `algorithms` without any dependency: rendering and shaders, images, shapes, sound, mechanics, simulation (springs, cloth, ropes, rods, shells, metal, joints, skinning, fluids, snow and sand), fields, statistics, optimization, robots, learning from reward, slopes of programs, clustering, data structures, graphs, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - `algorithms::graphs`: shortest ways in any direction with Zeta* and with nested ellipses, jump point search, contraction hierarchies, RRT* in an ellipse, spanning trees, largest flow and smallest cut, strong components, plans for tasks, and groups in networks
 - `algorithms::robots::{chain, workspace, manipulability, redundancy, parallel}`: forward kinematics in two ways, what an arm can reach, ellipsoids and damping, arms with seven joints, and a plate on six legs. `kinematics::Follower` compares methods for inverse kinematics on a moving target

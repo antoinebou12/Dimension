@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Clouds and rain</title>
+  <meta name="description" content="Clouds that form by themselves. Warm air rises, cools, and its vapor becomes droplets, which set heat free. See small clouds, a storm with rain, a cloud at a mountain, and fog in a valley.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Clouds and rain</h1>
+  <p class="subtitle">Why are cloud bases flat? <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Sky</div>
+    <h2><span class="badge">1</span> Four kinds of weather</h2>
+    <p>Warm, moist air cools as it rises. When it cools enough, water vapor condenses into cloud droplets. Press and hold anywhere in the sky to warm the air there.</p>
+    <div class="demo" data-demo="weather"></div>
+    <h3>Things to try</h3>
+    <ul>
+      <li>On the fine day, make the air drier or wetter. All clouds start higher or lower.</li>
+      <li>In the storm, wait until the cloud cannot rise any more. It gets a flat top, like an anvil.</li>
+      <li>At the mountain, look at the temperature before and behind it.</li>
+      <li>In the valley, wait for the fog, and then let the sun rise.</li>
+    </ul>
+  </section>
+
+  <section id="bubble" class="section graph-section">
+    <div class="section-title">Bubble</div>
+    <h2><span class="badge">2</span> Up or down?</h2>
+    <p>Rising air expands and cools as the pressure falls. Compare the two temperature curves to see where the bubble loses its buoyancy.</p>
+    <div class="demo" data-demo="weather-bubble"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A machine that runs on vapor</h2>
+    <div class="columns">
+      <div>
+        <h3>Rising air cools</h3>
+        <p>Air pressure decreases with altitude. A rising bubble expands and spends some of its internal energy pushing the surrounding air aside. Before droplets form, the bubble cools by about 1 °C per 100 meters.</p>
+      </div>
+      <div>
+        <h3>Cold air holds less vapor</h3>
+        <p>As the bubble cools, less water can remain in the vapor phase. Droplets start to form at saturation. Bubbles that start with similar temperatures and humidity reach saturation at about the same height, giving the cloud a flat base.</p>
+      </div>
+      <div>
+        <h3>Droplets give heat</h3>
+        <p>Condensation releases latent heat. This slows the cooling of rising air and can keep a cloud warmer than its surroundings.</p>
+      </div>
+    </div>
+    <h3>From droplets to rain</h3>
+    <p>In this model, droplets begin to combine into raindrops when a kilogram of air contains more than a gram of cloud water. Falling drops collect more droplets. Some rain evaporates below the cloud, cooling the air and creating a downdraft.</p>
+
+    <h3>How the program does it</h3>
+    <p>The air flows on the grid of <a href="../stable-fluids/">Stable fluids</a>, with 240 × 120 cells. Four numbers travel with it: heat, vapor, droplets and rain. After each step of ten seconds, each cell changes vapor into droplets or back, until the air holds just as much as it can. Warm air pushes up, and water pulls down. Only the picture adds some small billows at the edges, because they are finer than the grid.</p>
+
+    <h3>Is the result right?</h3>
+    <p>A rough estimate for cloud base is 125 meters per degree Celsius between the air temperature and the dew point. At 25 °C and 50% relative humidity, the calculated dew point is about 13.9 °C. With no extra heating, the model reaches saturation within 10% of the estimated height. Adding heat to the bubble changes the height at which it saturates.</p>
+
+    <h3>What is left out</h3>
+    <p>This is a thin slice, so air cannot go around a cloud, only over it or below it. Real clouds therefore look rounder and rise in a different way. There is no ice, no hail and no lightning. How a flash finds its way is on the page about <a href="../lightning/">lightning</a>. And the earth does not turn here, so there are no large storms that spin.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::weather::Sky</code> is the slice, and <code>Air::change</code> turns vapor into droplets and rain. <code>Climate</code> knows temperature and pressure at each height, and <code>Climate::bubble</code> lets one bubble rise.</p>
+    <ul class="sources">
+      <li>Hädrich, Makowski, Pałubicki, Banuti, Pirk, Michels, Stormscapes: Simulating Cloud Dynamics in the Now, 2020</li>
+      <li>Kessler, On the Distribution and Continuity of Water Substance in Atmospheric Circulations, 1969, for the rain</li>
+      <li>Bolton, The Computation of Equivalent Potential Temperature, 1980, for the vapor that air can hold</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

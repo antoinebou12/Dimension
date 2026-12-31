@@ -80,6 +80,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Modeling with distances: a tree of shapes, and its shader | [`field_modeling`](src/shapes/field_modeling.rs) | [sdf-modeling](https://antoinebou12.github.io/Dimension/demos/sdf-modeling/) |
+| Elastic sculpting | [`kelvinlets`](src/shapes/kelvinlets.rs) | [kelvinlets](https://antoinebou12.github.io/Dimension/demos/kelvinlets/) |
 | B-spline curves and surfaces with weights (Bézier, NURBS) | [`b_spline`](src/shapes/b_spline.rs) | [b-spline](https://antoinebou12.github.io/Dimension/demos/b-spline/) |
 | Subdivision surfaces of Catmull and Clark, with sharp edges | [`subdivision`](src/shapes/subdivision.rs) | [subdivision](https://antoinebou12.github.io/Dimension/demos/subdivision/) |
 | Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs), points to try in [`scatter`](src/shapes/scatter.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
@@ -158,7 +159,11 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Mud from dry sand to slurry: yield stress, viscosity, slopes, wheels and boots | [`mud`](src/simulation/mud.rs), [`mud_map`](src/simulation/mud_map.rs) | [mud](https://antoinebou12.github.io/Dimension/demos/mud/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/demos/height-field/) |
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
+| Burning wood | [`burning`](src/simulation/burning.rs) | [burning-wood](https://antoinebou12.github.io/Dimension/demos/burning-wood/) |
+| Wildfire | [`wildfire`](src/simulation/wildfire.rs) | [wildfire](https://antoinebou12.github.io/Dimension/demos/wildfire/) |
+| Clouds and rain | [`weather`](src/simulation/weather.rs) | [weather](https://antoinebou12.github.io/Dimension/demos/weather/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |
+| Covector fluids | [`stable_fluids`](src/simulation/stable_fluids.rs) | [covector-fluids](https://antoinebou12.github.io/Dimension/demos/covector-fluids/) |
 | Smoothing kernels and particle water | [`kernels`](src/simulation/kernels.rs), [`particle_fluid`](src/simulation/particle_fluid.rs) | [kernels](https://antoinebou12.github.io/Dimension/demos/kernels/) |
 | Water that is not squeezed: plain SPH, and the pressure solvers IISPH and DFSPH | [`sph`](src/simulation/sph.rs), [`iisph`](src/simulation/iisph.rs), [`dfsph`](src/simulation/dfsph.rs) | [firm-water](https://antoinebou12.github.io/Dimension/demos/firm-water/) |
 | FLIP: water from particles and a grid | [`flip`](src/simulation/flip.rs) | [flip](https://antoinebou12.github.io/Dimension/demos/flip/) |
@@ -173,6 +178,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
+| Lightning | [`lightning`](src/fields/lightning.rs) | [lightning](https://antoinebou12.github.io/Dimension/demos/lightning/) |
 | Electric field of point charges | [`electric`](src/fields/electric.rs), [`lines`](src/fields/lines.rs) | [electric-field](https://antoinebou12.github.io/Dimension/demos/electric-field/) |
 | Magnetic field of wires, and a charge in it (Boris) | [`magnetic`](src/fields/magnetic.rs), [`boris`](src/fields/boris.rs) | [magnetic-field](https://antoinebou12.github.io/Dimension/demos/magnetic-field/) |
 | Magnets that pull and turn each other | [`magnets`](src/fields/magnets.rs) | [magnets](https://antoinebou12.github.io/Dimension/demos/magnets/) |

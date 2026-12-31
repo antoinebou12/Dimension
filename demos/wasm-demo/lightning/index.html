@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fields: Lightning</title>
+  <meta name="description" content="Lightning that grows by itself: each piece appears where the electric field pulls most, and changes the field for the next one. With a storm in 3D, the growth step by step, and why a mast protects a house.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Fields: Lightning</h1>
+  <p class="subtitle">How does a bolt find its way down? <a href="../../index.html#fields">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Storm</div>
+    <h2><span class="badge">1</span> A bolt that grows by itself</h2>
+    <p>Nobody drew these bolts, and no two are the same. Each one starts with a single piece in the cloud and then grows piece by piece. The next piece most likely comes where the <dfn>electric field</dfn> pulls most. When the bolt touches something, the current flows and it flashes.</p>
+    <p>Drag to turn the view, and drag the foot of the mast to move it.</p>
+    <div class="demo" data-demo="lightning"></div>
+    <h3>Things to try</h3>
+    <ul>
+      <li>Put the mast next to the house, and wait for some bolts. Then take the mast away.</li>
+      <li>Make the bolt less picky. It gets more branches, and needs far more pieces to come down.</li>
+    </ul>
+  </section>
+
+  <section id="growth" class="section graph-section">
+    <div class="section-title">Growth</div>
+    <h2><span class="badge">2</span> Piece by piece</h2>
+    <p>Here is one bolt in slow motion. The colors show the <dfn>voltage</dfn>, from dark for none to bright for much. The green dots are the free cells next to the bolt, and a larger dot has a better chance to be next. Look at the tips.</p>
+    <div class="demo" data-demo="lightning-growth"></div>
+  </section>
+
+  <section id="mast" class="section graph-section">
+    <div class="section-title">Mast</div>
+    <h2><span class="badge">3</span> How far does a mast protect?</h2>
+    <p>One bolt tells you nothing, because chance decides. So here are 800, from everywhere along the cloud.</p>
+    <div class="demo" data-demo="lightning-hits"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One number for each cell</h2>
+    <p>Air does not conduct. But a very strong field tears it apart, and then it does. The new channel brings the voltage of the cloud further down, so the field in front of its tip is even stronger. This is why it goes on, and why it branches: each tip pulls on the air around it.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>V</var> = <var>s</var> <var>h</var> + ∑ <var>R</var> / <var>r</var></div><div>the <dfn>voltage</dfn> in a cell comes from the storm, which grows with the height <var>h</var>, and from every piece of the bolt at the distance <var>r</var></div>
+      <div class="formula"><var>p</var> ∼ (<var>V</var><sub>max</sub> − <var>V</var>)<sup><var>η</var></sup></div><div>the <dfn>chance</dfn> of a cell. The number <var>η</var> says how picky the bolt is: 0 for a round blob, 12 for a bare line</div>
+      <div class="formula"><var>V</var> ← <var>V</var> + <var>R</var> / <var>r</var></div><div>what <dfn>a new piece</dfn> changes in each other cell</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>No equations to solve</h3>
+        <p>The first program for such shapes, from 1984, solved a system of equations for all cells of the air after every piece. In 2007, Kim and others saw that each piece is a small charge, and the voltage around a charge is known. So a piece only adds one number to each free cell. For 20 000 pieces, they measured 7 minutes instead of 3 days.</p>
+      </div>
+      <div>
+        <h3>The ground is a mirror</h3>
+        <p>The ground conducts, so its voltage is 0 everywhere. You get exactly this if you put each charge a second time below the ground, as far down as it is up, with the opposite sign. This also pulls the bolt down when it comes closer. The page about the <a href="../electric-field/">electric field</a> shows such pairs of charges.</p>
+      </div>
+      <div>
+        <h3>The mast</h3>
+        <p>The mast is connected to the ground, so it has the voltage 0 as well. Charge flows into it from the ground until this is true. Most of it sits at the top. We correct the charge of each piece of metal in turn, again after each new piece of the bolt (Gauss-Seidel).</p>
+      </div>
+    </div>
+
+    <h3>Is the result right?</h3>
+    <p>Our tests check that ground and mast keep the voltage 0 while the bolt comes down, that the channel has no gaps, and how branched it is. This <dfn>dimension</dfn> is 1.95 for <var>η</var> = 0, where a full disc has 2, and it falls to 1.2 for <var>η</var> = 12, where a line has 1. For masts, a rule of thumb says that they protect a circle about as wide to each side as they are high. The green tent in the third picture only reaches about half as far. One reason is the first point below.</p>
+
+    <h3>What is left out</h3>
+    <p>In nature, a small bolt grows up from the mast and meets the one from above, so the mast catches more than here. A real channel carries current and gets hot, and several strokes flash through it. Here, each piece only keeps its charge. The number <var>η</var> is chosen to look right and not measured. So do not plan the protection of a real house with this page.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::fields::lightning::Bolt</code> with <code>set_ground</code>, <code>add_metal</code>, <code>start</code> and <code>step</code>. It works the same in 2D and 3D. <code>way</code> gives the channel from the cloud to the hit, and <code>dimension</code> tells how branched it is.</p>
+    <ul class="sources">
+      <li>Kim, Sewall, Sud, Lin, <a href="https://doi.org/10.1109/mcg.2007.33">Fast Simulation of Laplacian Growth</a>, 2007, for the method of this page</li>
+      <li>Niemeyer, Pietronero, Wiesmann, Fractal Dimension of Dielectric Breakdown, 1984, for the rule with <var>η</var></li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

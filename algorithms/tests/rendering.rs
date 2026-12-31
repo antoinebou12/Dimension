@@ -7,6 +7,7 @@ mod rendering {
     mod edge_shader;
     mod fluid_surface;
     mod gaussian_splatting;
+    mod glow;
     mod lettering;
     mod light_methods;
     mod line;

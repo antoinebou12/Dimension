@@ -105,6 +105,12 @@ impl SmokeLab {
         self.fluid.move_velocity(time);
     }
 
+    /// Transports velocity as circulation along a moving segment.
+    #[wasm_bindgen(js_name = moveCovector)]
+    pub fn move_covector(&mut self, time: f32) {
+        self.fluid.move_covector(time);
+    }
+
     /// The part of a step that stops the fluid from piling up.
     pub fn project(&mut self, iterations: usize) {
         self.fluid.project(iterations.min(10_000));
