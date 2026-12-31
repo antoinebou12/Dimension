@@ -23,6 +23,7 @@ extend-ignore-re = [
 
 # Case sensitive, matches entire word.
 [default.extend-identifiers]
+SPlisHSPlasH = "SPlisHSPlasH"  # name of a program
 anc_color = "anc_color"
 ba = "ba"
 ndarray = "ndarray"   # burn::backend::ndarray
@@ -51,7 +52,6 @@ Strang = "Strang"     # author of the book about wavelets
 sur = "sur"           # French title of the paper about Cholesky
 normales = "normales"
 paeth = "paeth"       # filter of PNG files, named after its inventor
-SPlisHSPlasH = "SPlisHSPlasH" # name of a program for water
 textureLod = "textureLod" # GLSL function
 
 # Case insensitive, matches inside word.
