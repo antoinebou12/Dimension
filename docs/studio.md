@@ -33,7 +33,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `type` | Fields | Effect |
 |---|---|---|
 | `new_scene` | `space?` | Empty scene with a floor, a sun and a sky. |
-| `load_preset` | `name`, `space?` | A scene from the catalog. Its space becomes active. Some names exist in both spaces: `space` chooses, or else the active one comes first. |
+| `load_preset` | `name`, `space?` | A demo scene or a scenario from the catalog. Its space becomes active. Some names exist in both spaces: `space` chooses, or else the active one comes first. |
 | `load` | `json` | A scene file (`v2` or `v3`). |
 | `space` | `space: "3d" \| "2d"` | Changes the active space. Both keep their document. Not undone. |
 | `undo`, `redo` | | |
@@ -83,7 +83,7 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | Function | Result |
 |---|---|
 | `run(json)` | Runs a command. |
-| `catalog()` | JSON for the active space: what can be added, skies, shadings, texture recipes, export formats. The scenes of both spaces, each with its `space`. |
+| `catalog()` | JSON for the active space: what can be added, skies, shadings, texture recipes, export formats. The demo scenes (`presets`) and the `scenarios` of both spaces, each with its `space`. |
 | `state(known?)` | JSON: scene tree, selection, tool, timeline. Read it again when `revision()` changes. With the last `tree_key`, the tree is left out while it is the same. |
 | `revision()` | Number that grows with every change of `state` or of the document. |
 | `pictureKey()` | Text that stays the same as long as the path tracer would draw the same picture. Selecting something does not change it. |

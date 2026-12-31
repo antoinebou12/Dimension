@@ -34,8 +34,15 @@ fn json_of_glb(glb: &[u8]) -> Value {
 /// All scenes side by side, a few at a time, so that one run tells everything that is broken.
 fn every_scene_works(space: &str) {
     let catalog = Studio::new().catalog();
-    let scenes = catalog["presets"].as_array().unwrap().iter();
-    let names: Vec<&str> = scenes
+    let lists = ["presets", "scenarios"].map(|list| catalog[list].as_array().unwrap());
+    let [demos, scenarios] = lists;
+    let both = demos
+        .iter()
+        .find(|d| scenarios.iter().any(|s| s["id"] == d["id"]));
+    assert!(both.is_none(), "a demo scene and a scenario: {both:?}");
+    let names: Vec<&str> = demos
+        .iter()
+        .chain(scenarios)
         .filter(|p| p["space"] == space)
         .map(|p| p["id"].as_str().unwrap())
         .collect();

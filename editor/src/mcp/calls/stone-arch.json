@@ -1,0 +1,17 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Arch without mortar", "space": "2d"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Seven stones, cut out of one ring, hold each other up and even carry crates. Each stone pushes on the next one, so no joint is under tension. Delete the stone at the top, and its neighbors sink until they lean on each other."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "add", "kind": "bowl", "name": "Stone", "set": {"transform.position": [0, 0], "transform.rotation": 180, "shape.radius": 2, "shape.thickness": 0.6, "shape.angle": 180, "physics.motion": "dynamic", "physics.density": 2400, "physics.friction": 0.8, "material.color": "#a1948a"}},
+    {"type": "cut", "from": [1.0812, 0.5207], "to": [2.5227, 1.2149]},
+    {"type": "cut", "from": [0.7482, 0.9382], "to": [1.7458, 2.1891]},
+    {"type": "cut", "from": [0.267, 1.1699], "to": [0.6231, 2.7298]},
+    {"type": "cut", "from": [-0.267, 1.1699], "to": [-0.6231, 2.7298]},
+    {"type": "cut", "from": [-0.7482, 0.9382], "to": [-1.7458, 2.1891]},
+    {"type": "cut", "from": [-1.0812, 0.5207], "to": [-2.5227, 1.2149]},
+    {"type": "add", "kind": "crate", "name": "Crate 1", "set": {"transform.position": [-0.3, 2.62], "shape.size": [0.58, 0.58], "physics.density": 600}},
+    {"type": "add", "kind": "crate", "name": "Crate 2", "set": {"transform.position": [0.3, 2.62], "shape.size": [0.58, 0.58], "physics.density": 600}},
+    {"type": "add", "kind": "crate", "name": "Crate 3", "set": {"transform.position": [0, 3.22], "shape.size": [0.58, 0.58], "physics.density": 600}}
+  ]}}
+]

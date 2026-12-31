@@ -6,6 +6,7 @@
 //! the test of the pictures a folder in `DIMENSION_SHOTS`.
 
 use editor::mcp::McpServer;
+use editor::scenarios::find;
 use parse::json::{FromJson, Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -13,7 +14,7 @@ use std::path::PathBuf;
 type Point = [f64; 3];
 
 /// With the step that makes a good picture.
-const SCENARIOS: [(&str, u32); 7] = [
+const SCENARIOS: [(&str, u32); 17] = [
     ("arm-pick-path", 60),
     ("cans-and-balls", 36),
     ("domino-curve", 62),
@@ -21,6 +22,16 @@ const SCENARIOS: [(&str, u32); 7] = [
     ("sheet-over-ball", 300),
     ("stairs-fall", 54),
     ("three-materials", 54),
+    ("rolling-race", 105),
+    ("glass-and-oak", 45),
+    ("liquid-race", 120),
+    ("drawing-styles", 60),
+    ("boulder-volcano", 70),
+    ("float-or-sink", 300),
+    ("gear-ratio", 30),
+    ("pendulum-wave", 330),
+    ("stone-arch", 60),
+    ("catapult", 170),
 ];
 
 /// A client with one scene.
@@ -142,7 +153,11 @@ fn the_calls_build_the_stored_scenes() {
             std::fs::write(path(&file), pretty(&scene)).unwrap();
             continue;
         }
-        assert_eq!(scene["schema"], "dimension.studio.scene/v3");
+        let schema = match find(name, Some("3d")) {
+            Some(_) => "dimension.studio.scene/v3",
+            None => "dimension.studio.flat/v1",
+        };
+        assert_eq!(scene["schema"], schema, "{name}");
         assert!(
             scene == read(&file),
             "{name}: write it again, see the top of this file"
@@ -153,7 +168,11 @@ fn the_calls_build_the_stored_scenes() {
 #[test]
 fn every_scenario_has_a_camera_and_a_picture() {
     let folder = std::env::var_os("DIMENSION_SHOTS").map(PathBuf::from);
-    for (name, steps) in SCENARIOS {
+    // The path tracer knows only 3D.
+    let solid = SCENARIOS
+        .into_iter()
+        .filter(|s| find(s.0, Some("3d")).is_some());
+    for (name, steps) in solid {
         let mut run = Run::open(name);
         run.tool("step_simulation", json!({"steps": steps}));
         let picture = match &folder {
@@ -339,4 +358,193 @@ fn the_figure_falls_down_the_stairs_in_one_piece() {
         now["Hip"][0] - start["Hip"][0] > 1.0,
         "it left the platform"
     );
+}
+
+/// s = ½ g sin θ t² / (1 + k), with θ = 12° and t = 1.5 s. The cylinder and the ring collide as hulls
+/// with flat faces, so they are slower than that, and only their order counts.
+#[test]
+fn the_ring_comes_last_in_the_rolling_race() {
+    let mut run = Run::open("rolling-race");
+    let start = run.places();
+    run.steps(90);
+    let now = run.places();
+    let ways = ["Ice block", "Ball", "Cylinder", "Ring"].map(|n| apart(now[n], start[n]));
+    assert!(ways.windows(2).all(|w| w[0] > w[1] + 0.15), "{ways:?}");
+    for (way, k) in ways.into_iter().zip([0.0, 0.4]) {
+        let theory = 0.5 * 9.81 * 12.0_f64.to_radians().sin() * 1.5 * 1.5 / (1.0 + k);
+        assert!((way / theory - 1.0).abs() < 0.03, "{way} m, not {theory} m");
+    }
+}
+
+#[test]
+fn glass_breaks_and_oak_holds() {
+    let mut run = Run::open("glass-and-oak");
+    let pieces =
+        |run: &mut Run, of: &str| run.places().keys().filter(|n| n.starts_with(of)).count();
+    assert_eq!((pieces(&mut run, "Glass"), pieces(&mut run, "Oak")), (1, 1));
+    run.steps(120);
+    assert!(pieces(&mut run, "Glass") > 10);
+    assert_eq!(pieces(&mut run, "Oak"), 1);
+    let now = run.places();
+    let [through, on_top] = ["Ball over glass", "Ball over oak"].map(|n| now[n][1]);
+    assert!(through < 0.5 && on_top > 1.0, "{through} m, {on_top} m");
+}
+
+#[test]
+fn a_thick_liquid_stays_behind() {
+    let mut run = Run::open("liquid-race");
+    for _ in 0..5 {
+        run.steps(60);
+    }
+    let now = run.places();
+    // Down the slope is towards -x.
+    let x = ["Water", "Oil", "Honey", "Ketchup"].map(|n| now[n][0]);
+    assert!(x.windows(2).all(|w| w[0] + 0.08 < w[1]), "{x:?}");
+}
+
+#[test]
+fn eight_knots_turn_in_eight_styles() {
+    let mut run = Run::open("drawing-styles");
+    let scene = run.doc();
+    let nodes = scene["nodes"].as_array().unwrap().iter();
+    let knots: Vec<_> = nodes.filter(|n| n["kind"]["type"] == "knot").collect();
+    let mut styles: Vec<_> = knots
+        .iter()
+        .map(|n| n["material"]["shading"].to_string())
+        .collect();
+    styles.sort();
+    styles.dedup();
+    assert_eq!(styles.len(), 8, "{styles:?}");
+    let start = run.node("Toon");
+    run.steps(60);
+    let now = run.node("Toon");
+    assert_ne!(now["box"], start["box"], "it turns");
+    assert!(
+        apart(
+            point(&now["position"]).unwrap(),
+            point(&start["position"]).unwrap()
+        ) < 0.01
+    );
+}
+
+#[test]
+fn all_boulders_reach_the_shore() {
+    let mut run = Run::open("boulder-volcano");
+    for _ in 0..7 {
+        run.steps(60);
+    }
+    let now = run.places();
+    let boulders: Vec<_> = now
+        .iter()
+        .filter(|(name, _)| name.starts_with("Boulder"))
+        .collect();
+    assert_eq!(boulders.len(), 10);
+    for (name, [x, y, z]) in boulders {
+        assert!(
+            x.hypot(*z) > 3.0 && *y > 0.1 && *y < 1.2,
+            "{name}: {x} {y} {z}"
+        );
+    }
+}
+
+#[test]
+fn a_light_ball_floats_higher() {
+    let mut run = Run::open("float-or-sink");
+    run.steps(600);
+    let now = run.places();
+    let y = ["Cork", "Pine", "Oak", "Stone"].map(|n| now[n][1]);
+    assert!(y.windows(2).all(|w| w[0] > w[1] + 0.08), "{y:?}");
+    assert!(
+        (y[3] - 0.5).abs() < 0.02,
+        "the stone lies on the ground: {y:?}"
+    );
+}
+
+#[test]
+fn a_gear_with_more_teeth_turns_slower() {
+    let mut run = Run::open("gear-ratio");
+    // The motor puts energy in.
+    run.most_energy = f64::INFINITY;
+    let mut turned = [0.0; 3];
+    for _ in 0..60 {
+        run.steps(2);
+        for (sum, name) in turned.iter_mut().zip(["Drive", "Middle", "Last"]) {
+            let spin = run.node(name)["facts"]["Spin"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            *sum += spin.trim_end_matches(" °/s").parse::<f64>().unwrap() / 60.0;
+        }
+    }
+    for (spin, theory) in turned.into_iter().zip([90.0, -45.0, 30.0]) {
+        assert!((spin / theory - 1.0).abs() < 0.05, "{turned:?}");
+    }
+}
+
+#[test]
+fn the_pendulums_meet_again_after_one_round() {
+    let mut run = Run::open("pendulum-wave");
+    let start = run.places();
+    let far = |run: &mut Run, mirror: bool| {
+        let now = run.places();
+        let ways = (10..=18).map(|n| {
+            let name = format!("Pendulum {n}");
+            let [x, y, z] = start[&name];
+            // After half a round, those with an odd number of swings are on the other side.
+            let side = if mirror && n % 2 == 1 { -x } else { x };
+            apart(now[&name], [side, y, z])
+        });
+        ways.fold(0.0, f64::max)
+    };
+    run.steps(900);
+    let half = far(&mut run, true);
+    run.steps(900);
+    let whole = far(&mut run, false);
+    assert!(half < 0.03 && whole < 0.03, "{half} m, {whole} m");
+}
+
+#[test]
+fn the_arch_stands_and_locks_again_without_its_top_stone() {
+    let mut run = Run::open("stone-arch");
+    let start = run.places();
+    run.steps(600);
+    let now = run.places();
+    let stones = || start.keys().filter(|n| n.starts_with("Stone"));
+    assert_eq!(stones().count(), 7);
+    assert!(stones().all(|n| apart(now[n], start[n]) < 0.01), "{now:?}");
+
+    let top = stones()
+        .max_by(|a, b| start[*a][1].total_cmp(&start[*b][1]))
+        .unwrap();
+    let id = run.node(top)["id"].clone();
+    run.tool(
+        "edit_scene",
+        json!({"commands": [{"type": "delete", "ids": [id]}]}),
+    );
+    run.steps(180);
+    let sunk = run.places();
+    let mut heights: Vec<f64> = stones().filter(|n| *n != top).map(|n| sunk[n][1]).collect();
+    heights.sort_by(f64::total_cmp);
+    assert!(
+        heights[5] < 1.4 && heights[5] > 1.0,
+        "the two at the top lean on each other: {heights:?}"
+    );
+}
+
+#[test]
+fn the_stone_knocks_the_tower_over() {
+    let mut run = Run::open("catapult");
+    let start = run.places();
+    let mut highest = 0.0_f64;
+    for _ in 0..36 {
+        run.steps(10);
+        highest = highest.max(run.places()["Stone"][1]);
+    }
+    let now = run.places();
+    let crates = start.iter().filter(|(name, _)| name.starts_with("Crate"));
+    let fell = crates
+        .filter(|(name, at)| apart(now[*name], **at) > 0.5)
+        .count();
+    assert!(highest > 4.0, "the stone flies up to {highest} m");
+    assert!(fell >= 8, "{fell} of 15 crates fell");
 }

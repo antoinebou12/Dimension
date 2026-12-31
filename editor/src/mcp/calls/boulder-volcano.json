@@ -1,0 +1,24 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Boulders down the volcano"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Ten boulders with 6, 8, 12 or 20 faces land on the rim of a volcano and roll down to the shore. The more faces, the rounder the boulder. A cloud hangs over it, and fog lies on the water."},
+    {"type": "set", "path": "sky.preset", "value": "sunset"},
+    {"type": "set", "path": "sky.turn", "value": 240},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#2f6f8f"},
+    {"type": "set", "id": 1, "path": "material.roughness", "value": 0.12},
+    {"type": "add", "kind": "terrain", "name": "Volcano", "at": [0, 0, 0], "set": {"shape.size": [11, 3.6, 11], "shape.land": "volcano", "shape.seed": 4, "shape.cells": 96}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 1", "set": {"transform.position": [1.1, 4.4, 0], "transform.rotation": [0, 0, 0], "shape.faces": "6", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#8d8377", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 2", "set": {"transform.position": [-0.8479, 4.65, 0.7769], "transform.rotation": [37, 71, 0], "shape.faces": "8", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#a1948a", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 3", "set": {"transform.position": [0.1046, 4.9, -1.1954], "transform.rotation": [74, 142, 0], "shape.faces": "12", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#6f6a66", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 4", "set": {"transform.position": [0.761, 5.15, 0.9917], "transform.rotation": [111, 213, 0], "shape.faces": "20", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#b3a08c", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 5", "set": {"transform.position": [-1.2803, 5.4, -0.2257], "transform.rotation": [148, 284, 0], "shape.faces": "6", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#8d8377", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 6", "set": {"transform.position": [1.1386, 5.65, -0.7254], "transform.rotation": [185, 355, 0], "shape.faces": "8", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#a1948a", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 7", "set": {"transform.position": [-0.3623, 5.9, 1.3523], "transform.rotation": [222, 66, 0], "shape.faces": "12", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#6f6a66", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 8", "set": {"transform.position": [-0.6695, 6.15, -1.2862], "transform.rotation": [259, 137, 0], "shape.faces": "20", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#b3a08c", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 9", "set": {"transform.position": [1.4095, 6.4, 0.513], "transform.rotation": [296, 208, 0], "shape.faces": "6", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#8d8377", "material.roughness": 0.95}},
+    {"type": "add", "kind": "platonic", "name": "Boulder 10", "set": {"transform.position": [-1.432, 6.65, 0.5932], "transform.rotation": [333, 279, 0], "shape.faces": "8", "shape.radius": 0.24, "physics.mass": 5, "physics.friction": 0.6, "material.color": "#a1948a", "material.roughness": 0.95}},
+    {"type": "add", "kind": "cloud", "name": "Cloud", "set": {"transform.position": [-0.4, 5.1, -1.2], "cloud.size": [7, 1.6, 4.4]}},
+    {"type": "add", "kind": "fog", "name": "Fog on the shore", "set": {"transform.position": [0, 0.35, 0], "cloud.size": [13, 0.7, 13], "cloud.density": 0.35}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [6.6, 3.6, 9.4], "camera.target": [0, 2.1, 0], "camera.fov": 46, "camera.active": true}}
+  ]}}
+]

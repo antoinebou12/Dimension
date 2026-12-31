@@ -10,8 +10,8 @@ function all() {
   const commands = Object.keys(COMMANDS).filter((n) => n !== "palette").map((n) => [n, item(n)]).filter(([, i]) => i && !i.disabled)
     .map(([, i]) => ({ ...i, part: "Command" }));
   const things = catalog().groups.flatMap((g) => g.items.map((i) => ({ label: `Add ${i.label.toLowerCase()}`, icon: i.icon, group: g.id, part: g.label, run: () => addKind(i.id) })));
-  const scenes = catalog().presets.map((p) => ({ label: `Open ${p.label}`, icon: p.icon, part: `${p.space.toUpperCase()} scene`, space: p.space, run: () => openScene(p) }));
-  return [...commands, ...things, ...scenes];
+  const scenes = (list, part) => catalog()[list].map((p) => ({ label: `Open ${p.label}`, icon: p.icon, part: `${p.space.toUpperCase()} ${part}`, space: p.space, run: () => openScene(p) }));
+  return [...commands, ...things, ...scenes("presets", "scene"), ...scenes("scenarios", "scenario")];
 }
 
 /** Higher is better, 0 is no match: the start of a word beats the middle, and letters may be left out. */

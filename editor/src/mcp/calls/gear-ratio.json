@@ -1,0 +1,12 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Gears count their teeth", "space": "2d"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "A motor turns the small gear with 12 teeth at 90° per second. The next ones have 24 and 36 teeth, so they turn at a half and at a third of the speed, each against its neighbor."},
+    {"type": "add", "kind": "gear", "name": "Drive", "set": {"transform.position": [-3.3, 2.6], "transform.rotation": 0, "shape.teeth": 12, "shape.radius": 0.68, "shape.depth": 0.16, "physics.friction": 0.05, "physics.density": 400, "material.color": "#ffc24b"}},
+    {"type": "add", "kind": "gear", "name": "Middle", "set": {"transform.position": [-1.48, 2.6], "transform.rotation": 7.5, "shape.teeth": 24, "shape.radius": 1.28, "shape.depth": 0.16, "physics.friction": 0.05, "physics.density": 400, "material.color": "#5b8def"}},
+    {"type": "add", "kind": "gear", "name": "Last", "set": {"transform.position": [1.54, 2.6], "transform.rotation": 0, "shape.teeth": 36, "shape.radius": 1.88, "shape.depth": 0.16, "physics.friction": 0.05, "physics.density": 400, "material.color": "#f2679b"}},
+    {"type": "add", "kind": "motor", "name": "Axle of Drive", "at": [-3.3, 2.6, 0], "set": {"joint.speed": 90, "joint.torque": 20000}},
+    {"type": "add", "kind": "hinge", "name": "Axle of Middle", "at": [-1.48, 2.6, 0], "set": {}},
+    {"type": "add", "kind": "hinge", "name": "Axle of Last", "at": [1.54, 2.6, 0], "set": {}}
+  ]}}
+]

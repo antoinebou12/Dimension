@@ -58,9 +58,14 @@ Try `load_preset` with `lava-valley` first. [Its calls](src/mcp/calls/lava-valle
 
 ## Scenes
 
-The page lists its scenes under "File". Four of them are files in [scenarios/](scenarios/), made through the MCP server by an older version of the Studio. They still open, and a test makes sure of it.
+The menu "File" and the start window have two lists:
 
-The other seven files there are for `load_preset` of the server. The calls in [src/mcp/calls/](src/mcp/calls/) build them, and tests check that they still do and that the physics is right.
+- **Demo scenes** show what the Studio can do. They are Rust, in [solid/scenes.rs](src/solid/scenes.rs) and [flat/scenes.rs](src/flat/scenes.rs).
+- **Scenarios** show one thing each, and a test checks that it is right: the ring comes last in the rolling race, and the pendulums meet again after 30 s. They are files in [scenarios/](scenarios/), and [scenarios.rs](src/scenarios.rs) has the list for 3D and 2D.
+
+The calls in [src/mcp/calls/](src/mcp/calls/) build the scenarios with the tools of the MCP server. Only four have no calls: an older version of the Studio made them, and a test makes sure that they still open.
+
+A new scenario needs `src/mcp/calls/<name>.json`, a line in `scenarios.rs` and a test in [tests/scenarios.rs](tests/scenarios.rs), which also writes the file.
 
 ## Build and test
 
