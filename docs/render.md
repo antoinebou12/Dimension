@@ -2,7 +2,7 @@
 
 **render** is a 2D/3D rendering engine in the Dimension repo. It uses wgpu for GPU rendering and mathlib for all CPU math (transforms, MVP, world matrix chain, orthographic or perspective camera). WASM-first; platform code is separated for web (canvas, requestAnimationFrame) and native (winit).
 
-For project context see [AGENTS.md](../AGENTS.md). Quick build/run: [render/README.md](../render/README.md). Public API docs follow the Rust skill doc-* rules; see [AGENTS.md#documentation](../AGENTS.md#documentation).
+The short version is [render/AGENTS.md](../render/AGENTS.md). Quick build/run: [render/README.md](../render/README.md). Public API docs follow the Rust skill doc-* rules; see [mathlib/AGENTS.md](../mathlib/AGENTS.md#documentation).
 
 ## Architecture
 
@@ -165,4 +165,4 @@ See [render/README.md](../render/README.md) and [render/demo/README.md](../rende
 
 ## Conventions
 
-Same as mathlib: run `cargo fmt` and `cargo clippy` in the render crate; add or update tests when changing behavior; document public API per the Rust doc conventions in [AGENTS.md](../AGENTS.md#documentation).
+Same as mathlib: run `cargo fmt` and `cargo clippy` in the render crate; add or update tests when changing behavior; document public API per the Rust doc conventions in [mathlib/AGENTS.md](../mathlib/AGENTS.md#documentation).

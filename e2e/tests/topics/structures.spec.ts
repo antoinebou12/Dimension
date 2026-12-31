@@ -69,8 +69,9 @@ test('quadtree: a search tests few points, and a full cell splits', async ({ pag
   expect(number(await read('tests').textContent())).toBeLessThan(30);
   await press(demo, 'Remove all points');
   await expect(read('cells')).toHaveText('1');
-  const box = (await demo.locator('canvas').first().boundingBox())!;
-  for (let i = 0; i < 5; i++) await page.mouse.click(box.x + box.width * (0.3 + 0.1 * i), box.y + box.height * 0.4);
+  const canvas = demo.locator('canvas').first();
+  const { width, height } = (await canvas.boundingBox())!;
+  for (let i = 0; i < 5; i++) await canvas.click({ position: { x: width * (0.3 + 0.1 * i), y: height * 0.4 } });
   await drawn(page);
   expect(number(await read('cells').textContent())).toBeGreaterThanOrEqual(4);
   await expect(demo.locator('.caption')).toContainText('so it split into four');

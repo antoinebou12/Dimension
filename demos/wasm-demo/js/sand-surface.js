@@ -11,14 +11,19 @@ const SUN = normalize([-0.62, 0.72, -0.5]);
 const SAND = [`${PROJECT}
 uniform highp sampler2D heights;
 uniform float spacing, rim;
+uniform vec3 mud;
 out vec3 place, facing;
 float at(ivec2 p) { return texelFetch(heights, clamp(p, ivec2(0), textureSize(heights, 0) - 1), 0).r; }
 void main() {
   ivec2 size = textureSize(heights, 0);
   ivec2 p = ivec2(gl_VertexID % size.x, gl_VertexID / size.x);
-  float slopeX = at(p + ivec2(1, 0)) - at(p - ivec2(1, 0));
-  float slopeZ = at(p + ivec2(0, 1)) - at(p - ivec2(0, 1));
-  facing = normalize(vec3(-slopeX, 2.0 * spacing, -slopeZ));
+  // A steep wall in mud is a staircase of columns. The columns beside it count too, or each step would show as a stripe.
+  vec2 slope = vec2(0.0);
+  for (int k = -1; k <= 1; k++) {
+    float share = k == 0 ? 1.0 - 0.5 * mud.x : 0.25 * mud.x;
+    slope += share * vec2(at(p + ivec2(1, k)) - at(p + ivec2(-1, k)), at(p + ivec2(k, 1)) - at(p + ivec2(k, -1)));
+  }
+  facing = normalize(vec3(-slope.x, 2.0 * spacing, -slope.y));
   // The columns at the border reach to the wall, and never look higher than it.
   vec2 side = vec2(equal(p, size - 1)) - vec2(equal(p, ivec2(0)));
   float height = side == vec2(0.0) ? at(p) : min(at(p), rim);
@@ -173,8 +178,8 @@ export class SandSurface {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    look(gl, this.sand, view);
     const { at } = this.sand;
+    this.look(this.sand);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, this.columns, this.rows, 0, gl.RED, gl.FLOAT, heights);
     gl.uniform1f(at.spacing, this.spacing);
     gl.uniform1f(at.rim, this.rim);
@@ -190,11 +195,17 @@ export class SandSurface {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.triangles);
     gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
 
-    look(gl, this.solid, view);
+    this.look(this.solid);
     gl.uniform1f(this.solid.at.lift, 0);
     gl.uniform3fv(this.solid.at.sun, sun);
     for (const item of items) this.put(item);
     view.push(-1e3, (c) => c.drawImage(canvas, 0, 0, view.width, view.height));
+  }
+
+  /** Starts a program. `look` does not know about the tilt of the view. */
+  look(shape) {
+    look(this.gl, shape, this.view);
+    this.gl.uniformMatrix3fv(shape.at.look, false, this.view.matrix());
   }
 
   put({ mesh, place, turn = [1, 0, 0, 0], color, core = color }) {

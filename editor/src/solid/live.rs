@@ -29,6 +29,8 @@ struct Frame {
     /// Position, orientation, velocity and spin of each body.
     bodies: Vec<[f32; 13]>,
     points: Vec<Vec3>,
+    /// Velocity and temperature of the drops of all fluids.
+    drops: Vec<[f32; 4]>,
     /// What was pulled in each step since the key.
     pulls: Vec<Option<Held>>,
 }
@@ -87,6 +89,7 @@ impl Pose {
         let frame = &self.0;
         size_of_val(&frame.bodies[..])
             + size_of_val(&frame.points[..])
+            + size_of_val(&frame.drops[..])
             + size_of_val(&frame.pulls[..])
             + 200
     }
@@ -377,6 +380,15 @@ impl Solid {
             let ([a, b, c], [d, e, f]) = (b.v, b.omega);
             [x, y, z, w, i, j, k, a, b, c, d, e, f]
         };
+        let drops = |fluid: &physics::Fluid| {
+            let warm = fluid.heat.as_ref().map(|heat| heat.temperatures.clone());
+            let own = state.particles[fluid.range()].iter().enumerate();
+            let drops = own.map(move |(i, p)| {
+                let t = warm.as_ref().and_then(|t| t.get(i)).copied();
+                [p.v[0], p.v[1], p.v[2], t.unwrap_or_default()]
+            });
+            drops.collect::<Vec<_>>()
+        };
         // The pulls of a new key start with the next step.
         let since = (self.steps - key.step) as usize;
         let pulls = &self.pulls[self.pulls.len() - since..];
@@ -390,6 +402,7 @@ impl Solid {
             clock: self.clock,
             bodies: state.rigid_bodies.iter().map(body).collect(),
             points: state.particles.iter().map(|p| p.x).collect(),
+            drops: state.fluids.iter().flat_map(drops).collect(),
             pulls,
             key,
         }))
@@ -422,6 +435,17 @@ impl Solid {
         }
         for (particle, x) in self.world.state.particles.iter_mut().zip(&frame.points) {
             particle.x = *x;
+        }
+        let mut drops = frame.drops.iter();
+        for fluid in &mut self.world.state.fluids {
+            fluid.forget();
+            let own = &mut self.world.state.particles[fluid.range()];
+            for (i, (particle, [a, b, c, t])) in own.iter_mut().zip(&mut drops).enumerate() {
+                particle.v = [*a, *b, *c];
+                if let Some(now) = fluid.heat.as_mut().and_then(|h| h.temperatures.get_mut(i)) {
+                    *now = *t;
+                }
+            }
         }
         let PhysicsWorld {
             state,
@@ -651,6 +675,7 @@ fn take_particles(
     let Some(new) = actor.particles.clone() else {
         return;
     };
+    let old_fluid = old.fluid;
     if let Some(old) = old.particles.clone().filter(|r| r.len() == new.len()) {
         let from = &old_world.state.particles[old];
         for (p, was) in world.state.particles[new].iter_mut().zip(from) {
@@ -658,6 +683,13 @@ fn take_particles(
                 Some(way) => (way.apply(was.x), [0.0; 3]),
                 None => (was.x, was.v),
             };
+        }
+        if let (Some(new), Some(old)) = (actor.fluid, old_fluid)
+            && let Some(new) = &mut world.state.fluids[new].heat
+            && let Some(old) = &old_world.state.fluids[old].heat
+            && new.reference == old.reference
+        {
+            new.temperatures.clone_from(&old.temperatures);
         }
         return;
     }

@@ -14,7 +14,7 @@ export const uvMap = (tab) => () => {
   const note = h("p", { class: "note" });
   section.inner.append(h("div", { class: "uv" }, canvas, h("div", {}, whole)), note);
   let view = { zoom: 1, x: 0, y: 0 };
-  let shown = { lines: new Float32Array(), recipe: null, ink: "" };
+  let shown = { lines: new Float32Array(), picture: null, ink: "" };
   let drawn = "", waiting = 0;
   const paint = () => {
     whole.hidden = view.zoom === 1 && !view.x && !view.y;
@@ -49,22 +49,36 @@ export const uvMap = (tab) => () => {
   return { ...section, update: () => {
     const node = selected()[0];
     if (!node) return;
-    const recipe = fieldsOf("material").find((f) => f.type === "texture")?.value ?? null;
+    const material = fieldsOf("material");
+    const recipe = material.find((f) => f.type === "texture")?.value ?? null;
+    const color = material.find((f) => f.path === "material.color")?.value ?? null;
     const ink = getComputedStyle(document.documentElement).getPropertyValue("--space").trim();
-    const key = `${state().space}|${node.id}|${state().edits}|${ink}|${JSON.stringify(recipe)}`;
+    const key = `${state().space}|${node.id}|${state().edits}|${ink}|${color}|${JSON.stringify(recipe)}`;
     if (key === drawn) return;
     drawn = key;
     let lines = new Float32Array();
     try {
       lines = studio.uvLines(node.id);
     } catch { /* it has no mesh */ }
-    shown = { lines, recipe, ink };
+    shown = { lines, picture: recipe && tinted(texturePicture(recipe, 256), color), ink };
     paint();
     setText(note, lines.length ? `${lines.length / 4} edges. Drag to move, wheel to zoom.` : "This object has no texture coordinates yet. The tab UV unwraps it.");
   } };
 };
 
-function draw(canvas, { lines, recipe, ink }, view) {
+/** The texture as the object shows it: its color multiplies the texture. Null if there is no picture. */
+function tinted(picture, color) {
+  if (!(picture instanceof HTMLCanvasElement)) return null;
+  if (color) {
+    const g = picture.getContext("2d");
+    g.globalCompositeOperation = "multiply";
+    g.fillStyle = color;
+    g.fillRect(0, 0, picture.width, picture.height);
+  }
+  return picture;
+}
+
+function draw(canvas, { lines, picture, ink }, view) {
   const g = canvas.getContext("2d");
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, SIZE, SIZE);
@@ -72,15 +86,13 @@ function draw(canvas, { lines, recipe, ink }, view) {
   const unit = (SIZE / tiles) * view.zoom;
   // The texture repeats over the whole plane, so all of it that is in sight is filled.
   const cell = (at) => Math.floor(-at / unit);
-  const picture = recipe && texturePicture(recipe, 256);
-  const isPicture = picture instanceof HTMLCanvasElement;
   const inSight = Math.ceil(SIZE / unit) + 1;
   for (let j = cell(view.y); j < cell(view.y) + inSight; j++) for (let i = cell(view.x); i < cell(view.x) + inSight; i++) {
     const [x, y] = [view.x + i * unit, view.y + j * unit];
     // What is not one of the textures that the map uses is fainter.
     const inside = i >= 0 && j >= 0 && i < tiles && j < tiles;
-    if (isPicture) {
-      g.globalAlpha = inside ? 0.6 : 0.15;
+    if (picture) {
+      g.globalAlpha = inside ? 0.85 : 0.2;
       g.drawImage(picture, x, y, unit, unit);
     } else {
       // A checkerboard, as the UV shading shows it on the mesh.

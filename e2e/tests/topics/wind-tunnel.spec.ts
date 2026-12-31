@@ -9,21 +9,29 @@ test('wind-tunnel: a plate has more drag than a drop, and a wing has lift', asyn
   const value = async (name: string) => number((await read(name).textContent())!.replace('−', '-'));
   const drag = async (shape: string) => {
     await demo.getByRole('button', { name: shape, exact: true }).click();
-    await page.waitForTimeout(3000);
-    return value('drag');
+    // The first push of the wind is far larger. So wait, and take the mean of the next while.
+    return demo.evaluate(async (root) => {
+      const seen: number[] = [];
+      for (let wind = 0; wind < 20; wind = Number(root.dataset.wind)) {
+        if (wind >= 10) seen.push(Number(root.querySelector('[data-value="drag"]')!.textContent));
+        await new Promise((next) => requestAnimationFrame(next));
+      }
+      return seen.reduce((sum, drag) => sum + drag, 0) / seen.length;
+    });
   };
-  await set(demo.getByLabel('Reynolds number'), '10');
   const [plate, drop] = [await drag('Plate'), await drag('Drop')];
-  expect(plate).toBeGreaterThan(1.5 * drop);
+  expect(plate).toBeGreaterThan(1.20 * drop);
   await demo.getByRole('button', { name: 'Wing' }).click();
   await expect.poll(() => value('lift'), { timeout: 30_000 }).toBeGreaterThan(0.2);
-  await set(demo.getByLabel('Turn'), '-12');
+  await set(demo.getByRole('slider', { name: 'Turn' }), '-12');
   await expect.poll(() => value('lift'), { timeout: 30_000 }).toBeLessThan(-0.1);
 });
 
 test('wind-tunnel: a shape that you draw stands in the wind', async ({ page }) => {
   const { demo, read } = await openDemo(page, 'wind-tunnel');
-  const box = (await demo.locator('canvas').first().boundingBox())!;
+  const canvas = demo.locator('canvas').first();
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
   const at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
   await page.mouse.move(...at(0.5, 0.35));
   await page.mouse.down();

@@ -14,6 +14,12 @@
 //! those of its neighbors. Walls and bodies push fluid particles like any other particle, and
 //! are pushed back: buoyancy needs no extra code.
 
+mod liquids;
+mod thick;
+
+pub use liquids::{LIQUIDS, Liquid};
+pub use thick::{Flow, Heat};
+
 use crate::math_util::{V3, add, len, len_sq, mul_add, sub};
 use crate::particle::Particle;
 use mathlib::cpu::x4::f32x4;
@@ -36,8 +42,24 @@ pub struct Fluid {
     /// Distance between particles at rest density, in meters.
     pub spacing: f32,
     /// Share of the velocity difference to its neighbors that a particle loses per substep,
-    /// in \[0, 1\]. Water is near 0.01, honey near 0.5.
+    /// in \[0, 1\]. Water is near 0.01. It stands for the small whirls that the particles do not
+    /// show, and calms thin fluids. For thick ones there is [`Self::flow`].
     pub viscosity: f32,
+    /// How thick it is, in units that can be looked up. Without it, only [`Self::viscosity`] counts.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub flow: Option<Flow>,
+    /// Temperature of each particle, for fluids that get thicker as they cool.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub heat: Option<Heat>,
+    /// Friction on walls and bodies, as a share of theirs. Water slides (0), honey sticks (1).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub grip: f32,
+    /// Shear around each particle in 1/s, from the last substep. Only fluids with a [`Flow`] have it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub rates: Vec<f32>,
+    /// What the thickness changed of each speed in the last substep. The next one starts from it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub drag: Vec<V3>,
 }
 
 impl Fluid {
@@ -49,6 +71,11 @@ impl Fluid {
             num_particles,
             spacing,
             viscosity: 0.01,
+            flow: None,
+            heat: None,
+            grip: 0.0,
+            rates: Vec::new(),
+            drag: Vec::new(),
         }
     }
 
@@ -57,6 +84,27 @@ impl Fluid {
     pub fn with_viscosity(mut self, viscosity: f32) -> Self {
         self.viscosity = viscosity;
         self
+    }
+
+    /// Makes the fluid as thick as `flow` says.
+    #[must_use]
+    pub fn with_flow(mut self, flow: Flow) -> Self {
+        self.flow = Some(flow);
+        self
+    }
+
+    /// How thick the particle `i` of this fluid is now, in Pa·s.
+    #[must_use]
+    pub fn viscosity_of(&self, i: usize) -> f32 {
+        let warm = self.heat.as_ref().map_or(1.0, |heat| heat.factor(i));
+        let rate = self.rates.get(i).copied().unwrap_or(0.0);
+        self.flow.map_or(0.0, |flow| warm * flow.viscosity(rate))
+    }
+
+    /// Drops what came from the last substep, after the particles were put somewhere else.
+    pub fn forget(&mut self) {
+        self.rates.clear();
+        self.drag.clear();
     }
 
     /// Indices of the particles.
@@ -121,6 +169,8 @@ struct Kernel {
     slope_scale: f32,
     /// ε of the density constraint.
     relaxation: f32,
+    /// Weights times squared distances along one axis, for a lattice at rest.
+    moment: f32,
 }
 
 impl Kernel {
@@ -131,6 +181,7 @@ impl Kernel {
             weight_scale: 1.0,
             slope_scale: 0.0,
             relaxation: 0.0,
+            moment: 0.0,
         };
         let reach = REACH.ceil() as i32;
         let lattice = move || {
@@ -145,6 +196,10 @@ impl Kernel {
         kernel.slope_scale = 64.0 / 7.0 * kernel.weight_scale * radius.powi(3);
         let stiffness: f32 = distances().map(|r| kernel.slope(r).powi(2)).sum();
         kernel.relaxation = RELAXATION * stiffness;
+        kernel.moment = distances()
+            .map(|r| kernel.weight(r * r) * r * r)
+            .sum::<f32>()
+            / 3.0;
         kernel
     }
 
@@ -152,6 +207,15 @@ impl Kernel {
     fn weight(&self, r2: f32) -> f32 {
         let d = (self.radius * self.radius - r2).max(0.0);
         self.weight_scale * d * d * d
+    }
+
+    /// For four partners of place `i`: how far `i` is from them, and their weights.
+    fn four(&self, at: &[Vec<f32>; 3], i: usize, places: [usize; 4]) -> ([f32x4; 3], f32x4) {
+        let d = [0, 1, 2].map(|k| f32x4::splat(at[k][i]) - gather(&at[k], places));
+        let inner =
+            f32x4::splat(self.radius * self.radius) - (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        let inner = inner.fast_max(f32x4::ZERO);
+        (d, f32x4::splat(self.weight_scale) * inner * inner * inner)
     }
 
     /// Size of the spiky gradient. Unlike poly6 it stays large when particles get very close.
@@ -316,6 +380,7 @@ pub(crate) struct FluidSolver {
     lambda: Vec<f32>,
     velocity: [Vec<f32>; 3],
     change: Vec<V3>,
+    thick: thick::Thick,
 }
 
 impl FluidSolver {

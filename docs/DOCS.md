@@ -2,7 +2,7 @@
 
 **mathlib** is a Rust linear algebra crate in the Dimension repo. It provides dense and sparse matrices, vectors, SVD decomposition, and 3D math helpers under the `mathlib` namespace.
 
-For AI/LLM context see [docs/claude.md](claude.md) and [AGENTS.md](../AGENTS.md). Domain taxonomy: [docs/domains.md](domains.md). Unified WASM website (build/serve, GitHub Pages): [docs/website.md](website.md).
+The short version is [mathlib/AGENTS.md](../mathlib/AGENTS.md), the map of the whole repository [AGENTS.md](../AGENTS.md). Domain taxonomy: [docs/domains.md](domains.md). Unified WASM website (build/serve, GitHub Pages): [docs/website.md](website.md).
 
 ## Domain organization
 
@@ -10,7 +10,7 @@ The codebase is organized by **domain**: linear (solvers, decompositions, simple
 
 ## Documentation standards
 
-Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public, doc-examples-section, doc-errors-section). See [AGENTS.md](../AGENTS.md#documentation) for the full documentation checklist.
+Public API documentation follows the Rust skill doc-* rules (e.g. doc-all-public, doc-examples-section, doc-errors-section). See [mathlib/AGENTS.md](../mathlib/AGENTS.md#documentation).
 
 ## Overview
 

@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bodies can break when something hits them hard enough, and the pieces collide with everything.
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
+- Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
+- Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
+- The path tracer can draw the viewport itself (key 7), and one choice sets its quality.
 - A timeline records the simulation, replays it, and goes on from any moment.
 - A physics panel stays open next to the running simulation: solvers, gravity, steps, contacts, three levels of quality, and what the debug view shows. Every setting acts at the next step.
 - The page goes back to where you came from, and the scene of each space is there again at the next visit.
@@ -24,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: scene files have the version 3. Files of the version 2 still open.
 - **BREAKING**: the desktop window with SDL3 (`editor_sdl3`) is gone.
 - `editor` and `exchange` need no outside library for their data any more. `parse::json` reads and writes JSON, with `#[derive(ToJson, FromJson)]` from the new crate `parse/derive`.
+- `physics::fluid` solves thick and non-Newtonian liquids, with heat. `collision::HeightField` is a new shape. Both have a page that explains them.
+- The folder `.skill` holds the only skills, and each folder has an `AGENTS.md` that says where things are.
 - New crate `exchange`, new modules `physics::flat` (2D rigid bodies), `geometry::{uv, decal, path, shatter}`, `algorithms::rendering::{sky, mesh_tracing, tone}` and `algorithms::mechanics::micro_wear`, each with a page that explains it.
 
 ### Fixed
