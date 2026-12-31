@@ -16,6 +16,7 @@ pub struct Backdrop {
     pub texels: Arc<Vec<u32>>,
     /// The plain and the hills. Rooms have none.
     pub ground: Option<Ground>,
+    /// The clouds. Rooms and closed skies have none.
     pub cover: Option<Cover>,
 }
 

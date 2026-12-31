@@ -480,14 +480,17 @@ fn sweep(line: &[Vec3], radius: f32, closed: bool) -> Surface {
     let mut surface = build.done();
     surface.face_outward();
     const EACH: usize = 4;
+    // A part has fewer corners and is straight. A bit wider, it takes as much room as the tube.
+    const WIDER: f32 = 1.08;
+    let end_of_part = |k: usize| {
+        let corners = rings[k].iter().step_by(2);
+        corners.map(move |p| [0, 1, 2].map(|c| line[k][c] + WIDER * (p[c] - line[k][c])))
+    };
     surface.parts = (0..pieces)
         .step_by(EACH)
         .map(|i| {
             let end = (i + EACH).min(pieces) % count;
-            let ends = [&rings[i], &rings[end]];
-            ends.into_iter()
-                .flat_map(|ring| ring.iter().step_by(2).copied())
-                .collect()
+            end_of_part(i).chain(end_of_part(end)).collect()
         })
         .collect();
     surface
@@ -1047,7 +1050,21 @@ mod tests {
             let volume = shape.surface.volume();
             assert!(shape.is_closed() && volume > 0.0, "{kind:?} {volume}");
             assert!(shape.surface.check().is_ok(), "{kind:?}");
-            if !shape.surface.parts.is_empty() {
+            if matches!(kind, Kind::Text { .. }) {
+                // The strokes of letters overlap, so only their size can be compared.
+                let size = |points: &mut dyn Iterator<Item = &Vec3>| {
+                    let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
+                    for p in points {
+                        low = [0, 1, 2].map(|c| low[c].min(p[c]));
+                        high = [0, 1, 2].map(|c| high[c].max(p[c]));
+                    }
+                    sub(high, low)
+                };
+                let parts = size(&mut shape.surface.parts.iter().flatten());
+                let whole = size(&mut shape.surface.points.iter());
+                let close = |c: usize| (parts[c] / whole[c] - 1.0).abs() < 0.1;
+                assert!((0..3).all(close), "{kind:?}: {parts:?} of {whole:?}");
+            } else if !shape.surface.parts.is_empty() {
                 let parts = Compound::from_corners(&shape.surface.parts).unwrap();
                 let filled: f32 = parts
                     .parts

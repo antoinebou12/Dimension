@@ -26,7 +26,7 @@ impl Small {
         Self {
             width: sky.width as i32,
             height: sky.height as i32,
-            light: (sky.rgb.chunks_exact(3))
+            light: (sky.rgb.as_chunks::<3>().0.iter())
                 .map(|c| f3(log(c[0]), log(c[1]), log(c[2])))
                 .collect(),
         }
