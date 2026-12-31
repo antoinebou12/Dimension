@@ -1,0 +1,27 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Pendulum wave", "space": "2d"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Nine pendulums start together. In 30 s, the longest one swings 10 times, the next one 11 times, up to 18. They drift apart into waves, and after one round they are together again."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "set", "path": "world.sleep", "value": false},
+    {"type": "add", "kind": "rectangle", "name": "Beam", "set": {"transform.position": [0, 3.4], "shape.size": [1.6, 0.24], "physics.motion": "static", "material.color": "#7585ad"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 10", "set": {"transform.position": [-0.9229, 1.4208], "shape.radius": 0.158, "physics.layer": 1, "material.color": "#ef6b73"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 11", "set": {"transform.position": [-0.7627, 1.7643], "shape.radius": 0.141, "physics.layer": 1, "material.color": "#ff7a59"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 12", "set": {"transform.position": [-0.6409, 2.0256], "shape.radius": 0.128, "physics.layer": 1, "material.color": "#ffc24b"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 13", "set": {"transform.position": [-0.5461, 2.2289], "shape.radius": 0.118, "physics.layer": 1, "material.color": "#b6d94c"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 14", "set": {"transform.position": [-0.4709, 2.3902], "shape.radius": 0.11, "physics.layer": 1, "material.color": "#3fc380"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 15", "set": {"transform.position": [-0.4102, 2.5204], "shape.radius": 0.104, "physics.layer": 1, "material.color": "#35c2c9"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 16", "set": {"transform.position": [-0.3605, 2.6269], "shape.radius": 0.098, "physics.layer": 1, "material.color": "#5b8def"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 17", "set": {"transform.position": [-0.3193, 2.7152], "shape.radius": 0.094, "physics.layer": 1, "material.color": "#8a7bd1"}},
+    {"type": "add", "kind": "circle", "name": "Pendulum 18", "set": {"transform.position": [-0.2848, 2.7891], "shape.radius": 0.09, "physics.layer": 1, "material.color": "#f2679b"}},
+    {"type": "joint", "a": 2, "b": 3, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 4, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 5, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 6, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 7, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 8, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 9, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 10, "kind": "cord"},
+    {"type": "joint", "a": 2, "b": 11, "kind": "cord"}
+  ]}}
+]

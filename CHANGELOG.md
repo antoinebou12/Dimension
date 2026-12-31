@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
 - The skies are new: air that scatters light, clouds that the sun lights, a sun, a moon and stars, a studio and a hall. The background gets sharp within some seconds.
 - An object can have another shading than the scene. New shadings: Gooch, hatching, watercolor, halftone, X-ray and blueprint, and pixel art for the whole picture.
+- Scenarios have a list of their own next to the demo scenes, in the menu, in the search and in the start window. Ten are new, five in 3D and five in 2D, and a test checks what each one shows.
 - Clouds and fog as objects, more primitives and noises, letters as solids, and decals that lie on several objects.
 - Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
 - Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.

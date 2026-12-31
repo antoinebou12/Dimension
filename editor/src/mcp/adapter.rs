@@ -4,6 +4,7 @@ use super::params::{Args, Form};
 use crate::command::{Command, SelectMode};
 use crate::export::FORMATS;
 use crate::flat::Flat;
+use crate::scenarios::{self, SCENARIOS};
 use crate::solid::Solid;
 use crate::space::{Catalog, CatalogItem, Space};
 use crate::studio::Studio;
@@ -18,23 +19,6 @@ type Answer = Result<Value, String>;
 /// A call stops after this time, so that a heavy scene cannot block the client.
 const LONGEST_RUN: Duration = Duration::from_secs(20);
 const LONGEST_PICTURE: Duration = Duration::from_secs(10);
-
-macro_rules! scenarios {
-    ($($name:literal),*) => {
-        [$(($name, include_str!(concat!("../../scenarios/", $name, ".dimension.json")))),*]
-    };
-}
-
-/// Scenes that the calls in `calls/` built with these tools.
-const SCENARIOS: [(&str, &str); 7] = scenarios![
-    "arm-pick-path",
-    "cans-and-balls",
-    "domino-curve",
-    "lava-valley",
-    "sheet-over-ball",
-    "stairs-fall",
-    "three-materials"
-];
 
 // ---- What there is
 
@@ -70,7 +54,7 @@ pub(super) fn kinds() -> Vec<&'static str> {
 
 pub(super) fn presets() -> Vec<&'static str> {
     let core = catalogs().into_iter().flat_map(|(_, all)| all.presets);
-    let own = SCENARIOS.iter().map(|(name, _)| *name);
+    let own = SCENARIOS.iter().map(|s| s.item.id);
     own.chain(ids(core)).collect()
 }
 
@@ -88,15 +72,15 @@ pub(super) fn imports() -> Vec<&'static str> {
 }
 
 pub(super) fn scenario(name: &str) -> Option<&'static str> {
-    SCENARIOS.iter().find(|s| s.0 == name).map(|s| s.1)
+    scenarios::find(name, None).map(|s| s.text)
 }
 
-/// Names of the scenarios and what they show.
-pub(super) fn scenarios() -> impl Iterator<Item = (&'static str, String)> {
-    SCENARIOS.iter().map(|(name, text)| {
-        let scene: Value = parse::json::from_str(text).unwrap_or_default();
-        let [title, about] = ["name", "description"].map(|k| scene[k].as_str().unwrap_or_default());
-        (*name, format!("{title}. {about}"))
+/// Names of the scenarios, their space, and what they show.
+pub(super) fn scenarios() -> impl Iterator<Item = (&'static str, &'static str, String)> {
+    SCENARIOS.iter().map(|s| {
+        let scene = s.scene().unwrap_or_default();
+        let about = scene["description"].as_str().unwrap_or(s.item.hint);
+        (s.item.id, s.space, format!("{}. {about}", s.item.label))
     })
 }
 
@@ -107,7 +91,7 @@ pub(super) fn schema(args: &Args, commands: &[Form]) -> Answer {
     }
     let mut kinds = Map::new();
     let mut presets: Vec<Value> = scenarios()
-        .map(|(name, about)| json!({"name": name, "space": Solid::NAME, "about": about}))
+        .map(|(name, space, about)| json!({"name": name, "space": space, "about": about}))
         .collect();
     for (space, mut catalog) in catalogs() {
         for i in std::mem::take(&mut catalog.presets) {
@@ -190,18 +174,10 @@ pub(super) fn blank(args: &Args) -> Result<Scene, String> {
 }
 
 pub(super) fn open(args: &Args) -> Result<Scene, String> {
-    let name = args.text("name").unwrap_or_default();
-    let space = args.text("space");
-    let own = scenario(name).filter(|_| space != Some(Flat::NAME));
     let mut scene = Scene::new();
-    scene.run(match own {
-        Some(text) => Command::Load {
-            json: parse::json::from_str(text).map_err(|e| e.to_string())?,
-        },
-        None => Command::LoadPreset {
-            name: name.into(),
-            space: space.map(Into::into),
-        },
+    scene.run(Command::LoadPreset {
+        name: args.text("name").unwrap_or_default().into(),
+        space: args.text("space").map(Into::into),
     })?;
     Ok(scene)
 }

@@ -1,0 +1,25 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "One knot in eight styles"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "The same knot eight times, each with a drawing style of its own. They turn without gravity, so you see each style from all sides."},
+    {"type": "set", "path": "sky.preset", "value": "studio"},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#c9ced8"},
+    {"type": "add", "kind": "cylinder", "name": "Base 1", "set": {"transform.position": [-2.85, 0.1, -1.7], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "Toon", "set": {"transform.position": [-2.85, 1.02, -1.7], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#ef6b73", "material.shading": "toon"}},
+    {"type": "add", "kind": "cylinder", "name": "Base 2", "set": {"transform.position": [-0.95, 0.1, -1.7], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "Hatching", "set": {"transform.position": [-0.95, 1.02, -1.7], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#d8c7a3", "material.shading": "hatching"}},
+    {"type": "add", "kind": "cylinder", "name": "Base 3", "set": {"transform.position": [0.95, 0.1, -1.7], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "Halftone", "set": {"transform.position": [0.95, 1.02, -1.7], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#f2b33d", "material.shading": "halftone"}},
+    {"type": "add", "kind": "cylinder", "name": "Base 4", "set": {"transform.position": [2.85, 0.1, -1.7], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "Gooch", "set": {"transform.position": [2.85, 1.02, -1.7], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#5b8def", "material.shading": "gooch"}},
+    {"type": "add", "kind": "cylinder", "name": "Base 5", "set": {"transform.position": [-2.85, 0.1, 1.3], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "Ink", "set": {"transform.position": [-2.85, 1.02, 1.3], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#f4f1e8", "material.shading": "ink"}},
+    {"type": "add", "kind": "cylinder", "name": "Base 6", "set": {"transform.position": [-0.95, 0.1, 1.3], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "Blueprint", "set": {"transform.position": [-0.95, 1.02, 1.3], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#3a6fd8", "material.shading": "blueprint"}},
+    {"type": "add", "kind": "cylinder", "name": "Base 7", "set": {"transform.position": [0.95, 0.1, 1.3], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "X-ray", "set": {"transform.position": [0.95, 1.02, 1.3], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#7ee0ff", "material.shading": "xray"}},
+    {"type": "add", "kind": "cylinder", "name": "Base 8", "set": {"transform.position": [2.85, 0.1, 1.3], "shape.radius": 0.62, "shape.height": 0.2, "physics.motion": "static", "material.color": "#eef1f6"}},
+    {"type": "add", "kind": "knot", "name": "Realistic", "set": {"transform.position": [2.85, 1.02, 1.3], "transform.rotation": [90, 0, 0], "transform.scale": [0.8, 0.8, 0.8], "physics.gravity": 0, "physics.spin": [0, 40, 0], "material.color": "#d9a441", "material.shading": "pbr", "material.metal": 1, "material.roughness": 0.25}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [0, 5.2, 7.4], "camera.target": [0, 0.55, -0.1], "camera.fov": 42, "camera.active": true}}
+  ]}}
+]

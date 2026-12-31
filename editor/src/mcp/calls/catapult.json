@@ -1,0 +1,30 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Catapult", "space": "2d"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "A heavy weight on the short arm falls and swings the long arm up. The arm stops at an angle of its hinge, the stone flies on and hits the tower."},
+    {"type": "set", "path": "world.substeps", "value": 8},
+    {"type": "add", "kind": "rectangle", "name": "Stand", "set": {"transform.position": [-6, 1.05], "shape.size": [0.3, 2.1], "physics.motion": "static", "physics.layer": 2, "material.color": "#7585ad"}},
+    {"type": "add", "kind": "rectangle", "name": "Arm", "set": {"transform.position": [-7.0177, 1.5641], "transform.rotation": 32, "shape.size": [4.8, 0.16], "physics.density": 300, "physics.layer": 2, "material.color": "#c98d54", "material.pattern": "wood"}},
+    {"type": "add", "kind": "rectangle", "name": "Lip", "set": {"transform.position": [-9.1081, 0.4937], "transform.rotation": 32, "shape.size": [0.12, 0.34], "physics.density": 300, "physics.layer": 2, "material.color": "#c98d54"}},
+    {"type": "add", "kind": "rectangle", "name": "Weight", "set": {"transform.position": [-4.9718, 2.2529], "transform.rotation": 32, "shape.size": [0.8, 0.8], "physics.density": 9500, "physics.layer": 2, "material.color": "#4a5677"}},
+    {"type": "add", "kind": "circle", "name": "Stone", "set": {"transform.position": [-8.9406, 0.7163], "shape.radius": 0.2, "physics.density": 2400, "material.color": "#7c8798"}},
+    {"type": "joint", "a": 2, "b": 3, "kind": "hinge", "anchor": [-6, 2.2, 0], "limits": [-85, 5]},
+    {"type": "joint", "a": 3, "b": 4, "kind": "fixed", "anchor": [-9.0021, 0.3241, 0]},
+    {"type": "joint", "a": 3, "b": 5, "kind": "fixed", "anchor": [-5.2368, 2.6769, 0]},
+    {"type": "add", "kind": "crate", "name": "Crate 1", "set": {"transform.position": [3.5, 0.3], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 2", "set": {"transform.position": [4.12, 0.3], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 3", "set": {"transform.position": [4.74, 0.3], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 4", "set": {"transform.position": [3.5, 0.9], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 5", "set": {"transform.position": [4.12, 0.9], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 6", "set": {"transform.position": [4.74, 0.9], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 7", "set": {"transform.position": [3.5, 1.5], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 8", "set": {"transform.position": [4.12, 1.5], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 9", "set": {"transform.position": [4.74, 1.5], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 10", "set": {"transform.position": [3.5, 2.1], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 11", "set": {"transform.position": [4.12, 2.1], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 12", "set": {"transform.position": [4.74, 2.1], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 13", "set": {"transform.position": [3.5, 2.7], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 14", "set": {"transform.position": [4.12, 2.7], "shape.size": [0.6, 0.6], "physics.density": 60}},
+    {"type": "add", "kind": "crate", "name": "Crate 15", "set": {"transform.position": [4.74, 2.7], "shape.size": [0.6, 0.6], "physics.density": 60}}
+  ]}}
+]

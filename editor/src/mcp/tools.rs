@@ -452,7 +452,7 @@ pub(super) fn resources() -> Vec<Value> {
         one("studio://stats", "stats", "Counts, time, energy and warnings of that scene."),
     ];
     let scenarios = adapter::scenarios();
-    all.extend(scenarios.map(|(name, about)| one(&format!("studio://scenario/{name}"), name, &about)));
+    all.extend(scenarios.map(|(name, _, about)| one(&format!("studio://scenario/{name}"), name, &about)));
     all
 }
 

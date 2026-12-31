@@ -191,7 +191,7 @@ export const addItems = () => catalog().groups.map((g) => ({
   label: g.label, icon: g.icon, group: g.id,
   items: g.items.map((i) => ({ label: i.label, icon: i.icon, group: g.id, run: () => addKind(i.id), testid: `add-${i.id}` })),
 }));
-export const sceneItems = (space) => catalog().presets.filter((p) => p.space === space).map((p) => ({ label: p.label, icon: p.icon, run: () => openScene(p) }));
+const sceneItems = (list, space) => catalog()[list].filter((p) => p.space === space).map((p) => ({ label: p.label, icon: p.icon, run: () => openScene(p), testid: `open-${p.id}` }));
 const optionItems = (field) => field?.options.map((o) => ({ label: o.label, icon: o.icon, checked: o.value === field.value, radio: true, run: () => setField(field, o.value) })) ?? [];
 const toggleItems = (fields) => fields.map((f) => ({ label: f.label, icon: f.icon, checked: f.value, run: () => setField(f, !f.value) }));
 const recentItems = () => {
@@ -199,12 +199,12 @@ const recentItems = () => {
   return list.length ? list.map((r) => ({ label: r.name, icon: r.space === "2d" ? "polygon" : "cube", run: () => openRecent(r) })) : [{ label: "Nothing yet", icon: "clock", disabled: true }];
 };
 /** The scenes of the space you are in come first. */
-const sceneMenu = () => (solid() ? ["3d", "2d"] : ["2d", "3d"]).flatMap((space) => [{ heading: `${space.toUpperCase()} scenes` }, ...sceneItems(space)]);
+const sceneMenu = (list) => () => (solid() ? ["3d", "2d"] : ["2d", "3d"]).flatMap((space) => [{ heading: space.toUpperCase() }, ...sceneItems(list, space)]);
 
 const mesh = () => items("smooth", "subdivide", "decimate", "remesh", "tetrahedralize");
 const shapes = () => items("union", "difference", "intersection");
 export const MENUS = [
-  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Open scene", icon: "folder", items: sceneMenu }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "offline", "share") },
+  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Demo scenes", icon: "folder", items: sceneMenu("presets") }, { label: "Scenarios", icon: "marker", items: sceneMenu("scenarios") }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "offline", "share") },
   { label: "Edit", items: () => items("undo", "redo", "-", "duplicate", "rename", "delete", "-", "select-all", "select-none", "-", "palette") },
   { label: "Add", items: addItems },
   { label: "Object", items: () => items("focus", "-", "group", "ungroup", "free", "-", "show", "lock", "collide", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: shapes }, { label: "Mesh", icon: "mesh", items: mesh }] : []), "follow", "fracture", "tool-cut", "heights") },

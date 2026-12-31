@@ -361,12 +361,23 @@ test('a link holds the whole scene, and a reload keeps the work', async ({ page,
   expect(opened.tree.map((n) => n.name)).toEqual(tree.map((n) => n.name));
 });
 
+test('scenarios have a menu of their own, and one of 2D opens in 2D', async ({ page }) => {
+  await open(page, 'start=3d&tutorial=0');
+  await page.getByRole('menuitem', { name: 'File' }).click();
+  await page.getByRole('menuitem', { name: 'Scenarios' }).click();
+  await expect(id(page, 'open-rolling-race')).toBeVisible();
+  await id(page, 'open-stone-arch').click();
+  await expect.poll(async () => (await state(page)).name).toBe('Arch without mortar');
+  expect((await state(page)).space).toBe('2d');
+});
+
 test('the start window opens scenes, and the tour can be followed to its end', async ({ page }) => {
   await open(page);
   const welcome = page.getByTestId('welcome');
   await expect(welcome).toBeVisible();
-  const presets: { id: string }[] = await page.evaluate(() => (window as any).DimensionStudio.catalog().presets);
-  await expect(welcome.locator('.scene-card')).toHaveCount(presets.length);
+  const lists: Record<string, unknown[]> = await page.evaluate(() => (window as any).DimensionStudio.catalog());
+  for (const list of ['presets', 'scenarios'])
+    await expect(welcome.locator(`[data-list=${list}] .scene-card`)).toHaveCount(lists[list].length);
   await welcome.locator('[data-of="3d"] .scene-card').first().click();
   await page.getByTestId('invite-start').click();
 

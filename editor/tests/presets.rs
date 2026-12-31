@@ -1,4 +1,4 @@
-//! Every ready scene runs for 20 s and stays sane. `cargo test -p editor --test presets -- --nocapture`
+//! Every demo scene runs for 20 s and stays sane. `cargo test -p editor --test presets -- --nocapture`
 //! prints the table.
 
 use editor::flat::Flat;
@@ -284,7 +284,6 @@ fn every_3d_scene_stays_sane() {
     all_are_sane::<Solid>(|name| match name {
         "wrecking-ball" => moving(&["Chain", "Ball"]),
         "springs-and-rods" => moving(&["Soft spring", "Stiff spring", "Rod", "Chain", "Rope"]),
-        "asymmetric-friction-race" => moving(&["Pendulum Spring"]),
         // It rolls away on the flat floor.
         "friction-ramp" => moving(&["Ball"]),
         "soft-tet-drop" => moving(&["Ball", "Bracket"]),
