@@ -19,8 +19,10 @@
 
   <section class="section graph-section">
     <div class="section-title">Everything together</div>
-    <h2><span class="badge">1</span> Pick a scene and a solver</h2>
+    <h2><span class="badge">1</span> Control a shared physics world</h2>
     <p>Sixty times a second, a physics engine finds what touches, works out the forces, and moves everything. This is the Rust engine of the Dimension library, compiled to WebAssembly.</p>
+    <p>Try the pool with water, then open <b>Materials and motion</b> and pick honey. Changing liquid restarts the scene with the new density. Other controls work live. Press <b>Step</b> to pause and advance by 1/60 s. Choose Normal to resume.</p>
+    <p>Substeps split the time interval. Iterations repeat the solve within each substep. Try 4 × 2 and 2 × 4 on the wrecking ball and compare the chain and time per step. NeDO uses 2 × 8 for the pool. Switching back restores your settings.</p>
     <div class="demo" data-demo="playground"></div>
   </section>
 
