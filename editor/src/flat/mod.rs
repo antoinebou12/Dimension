@@ -38,6 +38,8 @@ pub struct Flat {
     old: Option<Sim>,
     restarts: u64,
     stiffness: f32,
+    /// Collects changes, and whether there is one.
+    gathers: Option<bool>,
 }
 
 impl Flat {
@@ -48,6 +50,7 @@ impl Flat {
             old: None,
             restarts: 0,
             stiffness: 0.5,
+            gathers: None,
         }
     }
 
@@ -113,9 +116,21 @@ impl Space for Flat {
         &self.document
     }
 
+    fn moves_like(&self, document: &Document) -> bool {
+        self.document.moves_like(document)
+    }
+
     fn set_document(&mut self, document: Document) {
+        let same = self.document.has_same_bodies(&document);
         self.document = document;
-        self.restart();
+        if same {
+            self.with_sim(|sim, doc| {
+                sim.repaint(doc, |_| true);
+                sim.tune(doc);
+            });
+        } else {
+            self.restart();
+        }
     }
 
     fn to_json(&self) -> Value {
@@ -126,7 +141,8 @@ impl Space for Flat {
         let document: Document =
             FromJson::from_json(json.clone()).map_err(|e| format!("The scene file: {e}"))?;
         document.check()?;
-        self.set_document(document);
+        self.document = document;
+        self.restart();
         Ok(())
     }
 
@@ -147,7 +163,8 @@ impl Space for Flat {
             let all: Vec<&str> = scenes::SCENES.iter().map(|s| s.id).collect();
             format!("name: \"{name}\" is not one of {}", all.join(", "))
         })?;
-        self.set_document(document);
+        self.document = document;
+        self.restart();
         Ok(())
     }
 
@@ -232,6 +249,18 @@ impl Space for Flat {
 
     fn pose_bytes(pose: &Pose) -> usize {
         pose.bytes()
+    }
+
+    fn shared_bytes(pose: &Pose) -> (usize, usize) {
+        let base = pose.base();
+        (std::sync::Arc::as_ptr(base).addr(), base.bytes())
+    }
+
+    fn gather(&mut self, on: bool) {
+        if !on && self.gathers == Some(true) {
+            self.with_sim(|sim, doc| sim.tune(doc));
+        }
+        self.gathers = on.then_some(false);
     }
 
     fn stats(&self) -> SpaceStats {

@@ -36,8 +36,10 @@ function read() {
   const revision = studio.revision();
   if (revision === seen) return;
   seen = revision;
-  const space = now?.space;
-  now = parse(studio.state());
+  const { space, tree, tree_key } = now ?? {};
+  now = parse(studio.state(tree_key));
+  // With thousands of objects the tree is most of the state, so Rust leaves it out while it is the same.
+  now.tree ??= tree;
   if (now.space !== space) offers = parse(studio.catalog());
 }
 
@@ -135,5 +137,9 @@ function tell() {
   for (const f of watchers) f(now, changed);
 }
 
-export const nodeOf = (id) => now.tree.find((n) => n.id === id) ?? null;
+let index = { tree: null, nodes: new Map() };
+export function nodeOf(id) {
+  if (index.tree !== now.tree) index = { tree: now.tree, nodes: new Map(now.tree.map((n) => [n.id, n])) };
+  return index.nodes.get(id) ?? null;
+}
 export const selected = () => now.selection.map(nodeOf).filter(Boolean);

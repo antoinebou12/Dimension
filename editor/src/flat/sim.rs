@@ -53,6 +53,16 @@ pub struct Base {
     pub items: Vec<Item>,
 }
 
+impl Base {
+    pub fn bytes(&self) -> usize {
+        let world = &self.world;
+        size_of_val(&world.bodies[..])
+            + size_of_val(&world.joints[..])
+            + size_of_val(&world.grains.position[..]) * 4
+            + size_of_val(&self.items[..])
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Move {
     position: Vec2,
@@ -282,7 +292,15 @@ impl Sim {
             };
             let p = &node.physics;
             match &item.part {
-                Part::Body { body, .. } => self.tune_body(*body, node),
+                Part::Body { body, .. } => {
+                    let own = &mut self.world.bodies[*body];
+                    own.group = p.layer;
+                    own.kind = kind_of(p.motion);
+                    if own.kind == flat::Kind::Static {
+                        (own.velocity, own.spin) = (Vec2::ZERO, 0.0);
+                    }
+                    self.tune_body(*body, node);
+                }
                 Part::Chain(chain) => {
                     for &body in &chain.bodies {
                         self.tune_body(body, node);
@@ -309,6 +327,17 @@ impl Sim {
             }
         }
         self.world.wake_all();
+    }
+
+    /// Gives a body the speed of the document, as if it started now.
+    pub fn push(&mut self, node: &Node) {
+        let p = &node.physics;
+        if let Some(Part::Body { body, .. }) = self.item(node.id).map(|item| item.part.clone())
+            && p.motion != Motion::Static
+        {
+            let own = &mut self.world.bodies[body];
+            (own.velocity, own.spin) = (p.velocity.into(), p.spin.to_radians());
+        }
     }
 
     fn tune_body(&mut self, body: usize, node: &Node) {
@@ -688,14 +717,18 @@ fn mean(points: impl Iterator<Item = Vec2>) -> Vec2 {
     sum * (1.0 / count.max(1.0))
 }
 
+fn kind_of(motion: Motion) -> flat::Kind {
+    match motion {
+        Motion::Static => flat::Kind::Static,
+        Motion::Kinematic => flat::Kind::Kinematic,
+        Motion::Dynamic | Motion::Soft => flat::Kind::Dynamic,
+    }
+}
+
 fn body_of(node: &Node) -> BodyDef {
     let p = &node.physics;
     BodyDef {
-        kind: match p.motion {
-            Motion::Static => flat::Kind::Static,
-            Motion::Kinematic => flat::Kind::Kinematic,
-            Motion::Dynamic | Motion::Soft => flat::Kind::Dynamic,
-        },
+        kind: kind_of(p.motion),
         position: node.transform.position.into(),
         angle: node.transform.rotation.to_radians(),
         velocity: p.velocity.into(),

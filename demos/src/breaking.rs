@@ -14,6 +14,8 @@ const BALL_MASS: f32 = 20.0;
 const TARGET_MASS: f32 = 40.0;
 /// Share of the speed of the hit that drives the pieces apart.
 const BURST: f32 = 0.12;
+/// How fast loose pieces get slower, by air and by rubbing on each other, in 1/s.
+const DRAG: f32 = 1.0;
 
 /// Triangles with corners of their own, seen from the center of mass of a body.
 struct Part {
@@ -190,9 +192,11 @@ impl BreakingScene {
         let density = TARGET_MASS / self.solid.volume();
         let mut parts = Vec::with_capacity(cells.len());
         for cell in cells {
-            let Some(body) = whole.piece(&cell.mesh.positions, &cell.mesh.indices, density) else {
+            let Some(mut body) = whole.piece(&cell.mesh.positions, &cell.mesh.indices, density)
+            else {
                 continue;
             };
+            body.damping = [DRAG; 2];
             let center = whole.to_local(body.x);
             let on_plane = |t: &[[f32; 3]; 3]| {
                 let near = |(n, offset): &([f32; 3], f32)| {
@@ -254,6 +258,21 @@ mod tests {
             // A wall that breaks takes less speed from the ball than one that holds.
             let holds = throw(shape, 1e3, 14.0);
             assert!(hard.ball_speed() > holds.ball_speed(), "{shape}");
+        }
+    }
+
+    #[test]
+    fn the_pieces_come_to_rest() {
+        for shape in ["wall", "column", "ball"] {
+            let mut scene = throw(shape, 2.5, 14.0);
+            (0..150).for_each(|_| scene.step());
+            let awake = |scene: &BreakingScene| {
+                let bodies = &scene.world.state.rigid_bodies;
+                let moves = |p: &&Part| !bodies[p.body].sleeping;
+                scene.parts.iter().filter(moves).count()
+            };
+            assert!(awake(&scene) <= 2, "{shape}: {} still move", awake(&scene));
+            assert!(scene.world.deepest_overlap() < 2e-3, "{shape}");
         }
     }
 }

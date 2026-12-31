@@ -96,3 +96,17 @@ fn a_box_slides_as_far_as_friction_allows() {
     assert!((way / expected - 1.0).abs() < 0.03, "{way} not {expected}");
     assert!(length(bodies[0].velocity) < 1e-6);
 }
+
+#[test]
+fn a_splinter_that_turns_fast_keeps_its_energy() {
+    let inertia = [[2e-9, 0.0, 0.0], [0.0, 3e-8, 0.0], [0.0, 0.0, 3.1e-8]];
+    let mut splinter = RigidBody::new([0.0; 3], 1e-3, inertia);
+    splinter.spin = [40.0, 200.0, 150.0];
+    let before = (splinter.energy(), splinter.angular_momentum());
+    for _ in 0..1000 {
+        splinter.advance(1.0 / 240.0);
+    }
+    assert!((splinter.energy() / before.0 - 1.0).abs() < 0.02);
+    let after = splinter.angular_momentum();
+    assert!((0..3).all(|k| (after[k] - before.1[k]).abs() < 1e-9));
+}
