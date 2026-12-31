@@ -311,6 +311,38 @@ fn a_heavy_ball_does_not_stretch_a_light_chain(kind: SolverKind) {
     }
 }
 
+/// A fixed body in the middle of a chain is let go. From then on, its two joints act on each other,
+/// and the upper ones carry the ball.
+fn a_chain_holds_when_its_fixed_middle_is_let_go(kind: SolverKind) {
+    let mut w = world(kind);
+    let link = |w: &mut PhysicsWorld, i: usize, mass: f32| {
+        w.add_capsule([0.0, -0.4 * i as f32 - 0.2, 0.0], 0.04, 0.16, mass)
+    };
+    let mut links = vec![w.add_sphere([0.0, 0.1, 0.0], 0.05, 0.0)];
+    links.extend(
+        [0.3, 0.0, 0.3]
+            .iter()
+            .enumerate()
+            .map(|(i, &m)| link(&mut w, i, m)),
+    );
+    links.push(w.add_sphere([0.0, -1.6, 0.0], 0.4, 300.0));
+    for (i, pair) in links.windows(2).enumerate() {
+        w.add_ball_joint(pair[0], pair[1], [0.0, -0.4 * i as f32, 0.0]);
+    }
+    for _ in 0..10 {
+        w.step(DT);
+    }
+    let free = w.state.rigid_bodies[links[1]].clone();
+    let middle = &mut w.state.rigid_bodies[links[2]];
+    (middle.inv_mass, middle.inv_inertia) = (free.inv_mass, free.inv_inertia);
+    middle.wake();
+    for step in 0..120 {
+        w.step(DT);
+        let gap = w.joint_error();
+        assert!(gap < 0.002, "a joint is open by {gap} m at step {step}");
+    }
+}
+
 /// Four rods in a closed loop. In a plane, some of their equations repeat each other.
 fn a_closed_loop_of_hinges_swings_in_its_plane(kind: SolverKind) {
     let mut w = world(kind);
@@ -658,6 +690,7 @@ with_every_solver! {
     a_fast_ball_does_not_tunnel_through_a_thin_wall,
     a_pendulum_keeps_its_length_and_energy,
     a_heavy_ball_does_not_stretch_a_light_chain,
+    a_chain_holds_when_its_fixed_middle_is_let_go,
     a_closed_loop_of_hinges_swings_in_its_plane,
     a_hinge_turns_only_about_its_axis,
     hinge_limits_and_welds_hold,

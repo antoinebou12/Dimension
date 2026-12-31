@@ -45,6 +45,8 @@ enum Source {
 struct Joint {
     source: Source,
     ends: [usize; 2],
+    /// Which ends can move. Only through those do joints act on each other.
+    free: [bool; 2],
     rows: usize,
 }
 
@@ -127,6 +129,7 @@ impl JointSystem {
             .map(|(i, c)| Joint {
                 source: Source::Ball(i),
                 ends: [c.body_a, c.body_b],
+                free: [free(c.body_a), free(c.body_b)],
                 rows: 3,
             });
         let hinges = constraints.hinges.iter().enumerate();
@@ -135,6 +138,7 @@ impl JointSystem {
             .map(|(i, c)| Joint {
                 source: Source::Hinge(i),
                 ends: [c.body_a, c.body_b],
+                free: [free(c.body_a), free(c.body_b)],
                 rows: if c.limits.is_some_and(|[low, high]| low >= high) {
                     6
                 } else {
@@ -150,17 +154,19 @@ impl JointSystem {
         }
         self.balls = vec![false; constraints.balls.len()];
         self.hinges = vec![false; constraints.hinges.len()];
-        self.arrange(&given, bodies);
+        self.arrange(&given, bodies.len());
         self.given = given;
     }
 
     /// Orders the joints so that those which share a body are close to each other.
-    fn arrange(&mut self, given: &[Joint], bodies: &[SolverBody]) {
+    fn arrange(&mut self, given: &[Joint], bodies: usize) {
         // A body that cannot move passes nothing on.
-        let mut on_body: Vec<Vec<usize>> = vec![Vec::new(); bodies.len()];
+        let mut on_body: Vec<Vec<usize>> = vec![Vec::new(); bodies];
         for (j, joint) in given.iter().enumerate() {
-            for end in joint.ends.into_iter().filter(|&e| bodies[e].inv_mass > 0.0) {
-                on_body[end].push(j);
+            for (end, free) in joint.ends.into_iter().zip(joint.free) {
+                if free {
+                    on_body[end].push(j);
+                }
             }
         }
         let near = |j: usize| {
