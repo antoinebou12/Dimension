@@ -2,6 +2,7 @@
 
 use super::Solid;
 use super::build::{Actor, Cast, Link, Place, build};
+use super::crew::Crew;
 use super::document::{Document, Kind};
 use super::figure;
 use super::robot::drive;
@@ -29,6 +30,9 @@ struct Frame {
     /// Position, orientation, velocity and spin of each body.
     bodies: Vec<[f32; 13]>,
     points: Vec<Vec3>,
+    crew: Crew,
+    /// Velocity and temperature of the drops of all fluids.
+    drops: Vec<[f32; 4]>,
     /// What was pulled in each step since the key.
     pulls: Vec<Option<Held>>,
 }
@@ -40,6 +44,7 @@ pub(super) struct KeyFrame {
     step: u64,
     clock: f32,
     wear: BTreeMap<u32, Arc<Rubbing>>,
+    crew: Crew,
 }
 
 /// What the user pulls.
@@ -87,7 +92,9 @@ impl Pose {
         let frame = &self.0;
         size_of_val(&frame.bodies[..])
             + size_of_val(&frame.points[..])
+            + size_of_val(&frame.drops[..])
             + size_of_val(&frame.pulls[..])
+            + frame.crew.bytes()
             + 200
     }
 
@@ -137,6 +144,8 @@ impl Solid {
         *self.key.get_mut() = None;
         self.restarts += 1;
         self.start_robots();
+        self.crew = Crew::default();
+        self.man_robots();
     }
 
     /// Robots and figures start where their paths do.
@@ -165,6 +174,7 @@ impl Solid {
         if !carry.moved.is_empty() || !self.cast.riders.is_empty() {
             self.start_robots();
         }
+        self.man_robots();
     }
 
     /// Makes the world of a document in which everything goes on as it was. `broken` is the number
@@ -265,6 +275,7 @@ impl Solid {
     fn one_step(&mut self, held: Option<&Held>) {
         let dt = self.cast.doc.world.dt();
         self.push_robots(dt);
+        self.drive_vehicles(dt);
         self.brush();
         if let Some(held) = held {
             held.pull(&mut self.world, dt);
@@ -274,6 +285,7 @@ impl Solid {
         self.clock += dt;
         self.rub(dt);
         self.shatter();
+        self.sense(dt);
     }
 
     /// Bodies of robots and figures, with the places where they should be at a time.
@@ -368,6 +380,7 @@ impl Solid {
                 step: self.steps,
                 clock: self.clock,
                 wear: self.wear.clone(),
+                crew: self.crew.clone(),
             }));
         }
         let key = slot.clone().expect("made above");
@@ -376,6 +389,15 @@ impl Solid {
             let ([x, y, z], [w, i, j, k]) = (b.x, b.q);
             let ([a, b, c], [d, e, f]) = (b.v, b.omega);
             [x, y, z, w, i, j, k, a, b, c, d, e, f]
+        };
+        let drops = |fluid: &physics::Fluid| {
+            let warm = fluid.heat.as_ref().map(|heat| heat.temperatures.clone());
+            let own = state.particles[fluid.range()].iter().enumerate();
+            let drops = own.map(move |(i, p)| {
+                let t = warm.as_ref().and_then(|t| t.get(i)).copied();
+                [p.v[0], p.v[1], p.v[2], t.unwrap_or_default()]
+            });
+            drops.collect::<Vec<_>>()
         };
         // The pulls of a new key start with the next step.
         let since = (self.steps - key.step) as usize;
@@ -390,6 +412,8 @@ impl Solid {
             clock: self.clock,
             bodies: state.rigid_bodies.iter().map(body).collect(),
             points: state.particles.iter().map(|p| p.x).collect(),
+            crew: self.crew.clone(),
+            drops: state.fluids.iter().flat_map(drops).collect(),
             pulls,
             key,
         }))
@@ -423,6 +447,17 @@ impl Solid {
         for (particle, x) in self.world.state.particles.iter_mut().zip(&frame.points) {
             particle.x = *x;
         }
+        let mut drops = frame.drops.iter();
+        for fluid in &mut self.world.state.fluids {
+            fluid.forget();
+            let own = &mut self.world.state.particles[fluid.range()];
+            for (i, (particle, [a, b, c, t])) in own.iter_mut().zip(&mut drops).enumerate() {
+                particle.v = [*a, *b, *c];
+                if let Some(now) = fluid.heat.as_mut().and_then(|h| h.temperatures.get_mut(i)) {
+                    *now = *t;
+                }
+            }
+        }
         let PhysicsWorld {
             state,
             integrator,
@@ -430,6 +465,7 @@ impl Solid {
             ..
         } = &mut self.world;
         pipeline.update_rigid(state, &mut integrator.rigid_contacts, state.config.dt);
+        self.crew = frame.crew.clone();
         (self.steps, self.clock) = (frame.step, frame.clock);
         self.held = None;
         self.shown = Some(pose.clone());
@@ -446,6 +482,7 @@ impl Solid {
         self.world.restore(&key.snapshot);
         self.cast = key.cast.clone();
         self.wear = key.wear.clone();
+        self.crew = key.crew.clone();
         (self.steps, self.clock) = (key.step, key.clock);
         for i in 0..(step - key.step) as usize {
             self.one_step(pulls.get(i).and_then(Option::as_ref));
@@ -651,6 +688,7 @@ fn take_particles(
     let Some(new) = actor.particles.clone() else {
         return;
     };
+    let old_fluid = old.fluid;
     if let Some(old) = old.particles.clone().filter(|r| r.len() == new.len()) {
         let from = &old_world.state.particles[old];
         for (p, was) in world.state.particles[new].iter_mut().zip(from) {
@@ -658,6 +696,13 @@ fn take_particles(
                 Some(way) => (way.apply(was.x), [0.0; 3]),
                 None => (was.x, was.v),
             };
+        }
+        if let (Some(new), Some(old)) = (actor.fluid, old_fluid)
+            && let Some(new) = &mut world.state.fluids[new].heat
+            && let Some(old) = &old_world.state.fluids[old].heat
+            && new.reference == old.reference
+        {
+            new.temperatures.clone_from(&old.temperatures);
         }
         return;
     }

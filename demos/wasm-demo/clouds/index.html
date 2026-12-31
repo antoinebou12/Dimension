@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Clouds</title>
+  <meta name="description" content="How games draw a sky full of clouds: a small cube of noise, a walk along each ray, and light that gets lost in the water.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Clouds</h1>
+  <p class="subtitle">How do you draw a thing that has no surface? <a href="../../index.html#rendering">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Look up</div>
+    <h2><span class="badge">1</span> A sky out of one small cube</h2>
+    <p>All of these clouds come from a cube of 64 × 64 × 64 places with random numbers. It repeats without a seam. For each pixel, a ray walks through the layer of clouds and asks at each step: how much water is here, and how much sun?</p>
+    <p>Drag the picture to look around. Let the sun go down, and take away one part after another.</p>
+    <div class="demo" data-demo="clouds"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">One pixel</div>
+    <h2><span class="badge">2</span> The walk of one ray</h2>
+    <p>This is a slice through the clouds from the side. The eye is on the left. At each step, a short way in the direction of the sun tells how much sunlight arrives. A large dot means that this step gives much light to the pixel.</p>
+    <p>Drag the two ends of the ray. Then use only a few steps, and see how the ray misses parts of the cloud.</p>
+    <div class="demo" data-demo="clouds-ray"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> From noise to a cloud</h2>
+    <ol>
+      <li><strong>Heads.</strong> <a href="../noise-kinds/">Worley noise</a> is high near random points, so it looks like a heap of balls. Perlin noise is a smooth up and down. Added together, the balls of the first fill the hills of the second.</li>
+      <li><strong>Shape.</strong> Clouds are flat below and round above. So the noise is multiplied with a curve over the height.</li>
+      <li><strong>Cover.</strong> Only what is above a limit is a cloud. If you lower the limit, the clouds grow until they touch.</li>
+      <li><strong>Edges.</strong> The same cube, four times as fine, takes a little away. Because it raises the limit, thin parts lose the most.</li>
+    </ol>
+    <h3>The light</h3>
+    <div class="formulas explained">
+      <div class="formula"><var>left</var> = e<sup>−<var>density</var> · <var>way</var></sup></div>
+      <div>The law of Beer. Each meter of fog takes away the same <em>part</em> of the light that is still there. Two meters let through the square of what one meter does.</div>
+      <div class="formula"><var>pixel</var> = Σ <var>left</var> · (1 − e<sup>−<var>density</var> · <var>step</var></sup>) · <var>sun</var></div>
+      <div>Each step adds the light that it catches from the sun and sends to the eye. Only the part that gets through all steps before it counts. For even fog, this is exact with any number of steps.</div>
+      <div class="formula"><var>phase</var> = <span class="fraction"><span>1 − <var>g</var>²</span><i>/</i><span>(1 + <var>g</var>² − 2<var>g</var> · cos <var>θ</var>)<sup>3/2</sup></span></span></div>
+      <div>Drops do not send light to all sides the same way. Most of it goes almost straight on. <var>θ</var> is the angle between its old and its new direction. With <var>g</var> = 0.78, clouds near the sun get a bright edge.</div>
+      <div class="formula"><var>sun</var> = <span>Σ</span> <var>a</var><sup><var>n</var></sup> · e<sup>−<var>b</var><sup><var>n</var></sup> · <var>loss</var></sup></div>
+      <div>In a real cloud, light meets hundreds of drops before it comes out. To follow that takes minutes, see <a href="../path-tracing/">path tracing</a>. This sum is a trick from film: light that has met more drops is weaker, but it gets deeper into the cloud.</div>
+    </div>
+    <h3>How to make it fast</h3>
+    <ul>
+      <li>Ask the coarse noise first. Where it says “sky”, skip the fine noise and the way to the sun.</li>
+      <li>Stop as soon as almost no light gets through.</li>
+      <li>Start each ray at another place in its first step. The error is then a fine grain and not a band, and the eye forgives grain.</li>
+      <li>Draw fewer pixels and enlarge the picture. Clouds are soft, so hardly anybody sees it. This page does that if your graphics card is slow.</li>
+      <li>Games also draw only a part of the pixels in each picture, and move the others along from the last one. This page does not do that.</li>
+    </ul>
+    <h3>What is not real</h3>
+    <p>The blue of the sky is a simple mix of colors. Clouds here do not form or rain, they only fly by. And the ground gets no shadow from them.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::clouds</code> with <code>Cube</code>, <code>Weather::density</code> and <code>march</code></p>
+    <ul class="sources">
+      <li>A. Schneider and N. Vos, <a href="https://advances.realtimerendering.com/s2015/index.html">The Real-time Volumetric Cloudscapes of Horizon: Zero Dawn</a>, 2015, the way of this page</li>
+      <li>M. Wrenninge, C. Kulla and V. Lundqvist, <a href="https://doi.org/10.1145/2504459.2504518">Oz: The Great and Volumetric</a>, 2013, the trick for many bounces</li>
+      <li>L. G. Henyey and J. L. Greenstein, <a href="https://doi.org/10.1086/144246">Diffuse radiation in the Galaxy</a>, 1941, the phase</li>
+      <li>S. Worley, <a href="https://doi.org/10.1145/237170.237267">A cellular texture basis function</a>, 1996</li>
+      <li>K. Perlin, <a href="https://doi.org/10.1145/325165.325247">An image synthesizer</a>, 1985</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

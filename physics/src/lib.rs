@@ -39,6 +39,7 @@ pub mod inspect;
 pub mod integration;
 pub mod islands;
 pub mod joint;
+mod joint_system;
 mod math_util;
 pub mod nedo;
 pub mod neohookean;
@@ -84,7 +85,7 @@ pub use character::{BodyCharacter, Bump, Character, Footing};
 pub use constraint::{Constraint, DistanceConstraint, PinConstraint, PlaneConstraint};
 pub use contact::ContactConstraint;
 pub use events::{Events, Hit};
-pub use fluid::Fluid;
+pub use fluid::{Flow, Fluid, Heat, LIQUIDS, Liquid};
 pub use hair::{Followers, Hair, HairConfig, HairStyle, Hold, scalp};
 pub use hooks::SubstepHooks;
 pub use integration::{

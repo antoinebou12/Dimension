@@ -20,6 +20,7 @@ use crate::body_constraint::{
     RigidSpringConstraint,
 };
 use crate::joint::Joint;
+use crate::joint_system::JointSystem;
 use crate::math_util::{
     Mat3, Quat, V3, add, add_point_mobility, any_perpendicular, clamp_length2, conjugate, cross,
     dot, len, len_sq, mat_vec, mul_add, neg, rotate, rotate_inv, rotate_tensor, scale, solve3, sub,
@@ -549,7 +550,11 @@ impl RevoluteConstraint {
         b.twist(p, -1.0);
     }
 
-    fn solve(&mut self, a: &mut SolverBody, b: &mut SolverBody, h: f32, soft: Option<Softness>) {
+    /// Without `whole`, only the limits are left to do.
+    fn solve(&mut self, [a, b]: [&mut SolverBody; 2], h: f32, soft: Option<Softness>, whole: bool) {
+        if !whole && self.limits.is_none_or(|[lower, upper]| lower >= upper) {
+            return;
+        }
         let f = self.frame(&a.q, &b.q);
         let s = soft.unwrap_or(Softness::RIGID);
         let any = [f32::NEG_INFINITY, f32::INFINITY];
@@ -574,6 +579,9 @@ impl RevoluteConstraint {
                 };
                 solve_angular_row(a, b, f.axis, bias, s, *l, range)
             };
+        }
+        if !whole {
+            return;
         }
         for i in 0..2 {
             let bias = s.bias_rate * dot(f.misalignment, f.swing[i]);
@@ -649,6 +657,7 @@ pub(crate) struct RigidSolver {
     gyros: Vec<Gyro>,
     inertias: Vec<Inertia>,
     rows: Vec<ContactRow>,
+    system: JointSystem,
     positions: PositionSolver,
     last_h: f32,
 }
@@ -660,6 +669,10 @@ impl RigidSolver {
             last_h,
             ..Self::default()
         }
+    }
+
+    pub fn joint_factor(&self) -> (&[usize], &[f64]) {
+        self.system.factor()
     }
 
     pub fn last_h(&self) -> f32 {
@@ -715,6 +728,11 @@ impl RigidSolver {
         for c in joints.joints.iter_mut() {
             c.lambda = c.lambda.map(|l| l * warm);
         }
+        if config.rigid_bilateral_solver == RigidBilateralSolver::Direct {
+            self.system.collect(joints, &self.bodies);
+        } else {
+            self.system.clear();
+        }
         self.rows.clear();
         self.rows.extend(
             joints
@@ -726,7 +744,9 @@ impl RigidSolver {
 
     /// Advances all bodies by one substep of length `h`.
     pub fn substep(&mut self, joints: &mut RigidConstraints<'_>, config: &PhysicsConfig, h: f32) {
+        self.system.release(&mut self.bodies);
         self.integrate_velocities(config, h);
+        self.system.steady(joints, &mut self.bodies, h);
         for j in joints.joints.iter_mut().filter(|j| !j.disabled) {
             j.begin_substep(&self.bodies[j.body_a], &self.bodies[j.body_b]);
         }
@@ -739,8 +759,9 @@ impl RigidSolver {
             self.solve_impulses(joints, config, h);
         } else {
             let (bodies, rows) = (&mut self.bodies, &mut self.rows);
+            let system = &mut self.system;
             self.positions
-                .substep(bodies, &self.inertias, joints, rows, config, h);
+                .substep(bodies, &self.inertias, joints, rows, system, config, h);
         }
         for row in &mut self.rows {
             row.total = add(row.total, row.lambda);
@@ -771,6 +792,7 @@ impl RigidSolver {
         };
 
         let use_cg = config.rigid_bilateral_solver == RigidBilateralSolver::ConjugateGradient;
+        self.system.prepare(joints, &self.bodies);
         for i in 0..config.solver_iterations.max(1) {
             if use_cg && i == 0 {
                 let gamma = config.constraint_gamma;
@@ -800,16 +822,45 @@ impl RigidSolver {
             b.q = turn(&b.q, scale(b.w, h));
         }
 
-        for i in 0..config.stabilization_iterations {
+        self.relax(joints, config, h, config.stabilization_iterations);
+    }
+
+    /// Takes away speeds that lead into a contact or out of a joint, and moves nothing.
+    fn relax(
+        &mut self,
+        joints: &mut RigidConstraints<'_>,
+        config: &PhysicsConfig,
+        h: f32,
+        times: u32,
+    ) {
+        // The bodies have moved since the joints were solved last.
+        self.system.prepare(joints, &self.bodies);
+        let use_cg = config.rigid_bilateral_solver == RigidBilateralSolver::ConjugateGradient;
+        for i in 0..times {
             if use_cg && i == 0 {
                 crate::schur_cg::solve_ball_joints(joints.balls, &mut self.bodies, config, h, 0.0);
             }
             self.solve_joints(joints, h, None, !use_cg);
             for row in &mut self.rows {
                 if !row.is_idle() {
-                    row.solve(&mut self.bodies, h, None, max_push);
+                    row.solve(&mut self.bodies, h, None, 0.0);
                 }
             }
+        }
+    }
+
+    /// Lets floors, walls and joints answer the last push of the particles. A body that water
+    /// presses against a wall would seem to move into it otherwise.
+    pub fn answer(&mut self, joints: &mut RigidConstraints<'_>, config: &PhysicsConfig, h: f32) {
+        if config.solver != SolverKind::SoftStep {
+            return;
+        }
+        for row in &mut self.rows {
+            row.total = sub(row.total, row.lambda);
+        }
+        self.relax(joints, config, h, config.solver_iterations.max(1));
+        for row in &mut self.rows {
+            row.total = add(row.total, row.lambda);
         }
     }
 
@@ -935,13 +986,21 @@ impl RigidSolver {
                 c.solve(a, b, h, soft);
             }
         }
-        for c in joints.hinges.iter_mut().filter(|c| !c.disabled) {
-            if let Some([a, b]) = pair(bodies, c.body_a, c.body_b) {
-                c.solve(a, b, h, soft);
+        let system = &mut self.system;
+        for (i, c) in joints.hinges.iter_mut().enumerate() {
+            if c.disabled {
+                continue;
+            }
+            if let Some(ends) = pair(bodies, c.body_a, c.body_b) {
+                c.solve(ends, h, soft, !system.has_hinge(i));
             }
         }
+        system.solve(joints, bodies, soft.unwrap_or(Softness::RIGID));
         if balls {
-            for c in joints.balls.iter_mut() {
+            for (i, c) in joints.balls.iter_mut().enumerate() {
+                if system.has_ball(i) {
+                    continue;
+                }
                 if let Some([a, b]) = pair(bodies, c.body_a, c.body_b) {
                     c.joint().solve(a, b, &mut c.lambda_accum, h, soft);
                 }

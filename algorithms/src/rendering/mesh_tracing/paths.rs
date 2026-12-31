@@ -5,9 +5,10 @@
 //! Shaded Display*, 1980; S. Zhukov and others, *An Ambient Light Illumination Model*, 1998.
 
 use super::bvh::Ray;
-use super::lights::share;
+use super::lights::Mixing;
+use super::photons::PhotonMap;
 use super::samples::Samples;
-use super::surface::Surface;
+use super::surface::{Surface, faded};
 use super::world::{World, off};
 use crate::rendering::float3::{F3, circle, f3};
 use crate::rendering::sky::irradiance_from;
@@ -28,8 +29,10 @@ pub(super) struct Found {
 pub(super) struct Rules {
     pub bounces: u32,
     pub clamp: f32,
-    /// Send rays to the lights, and do not only wait for a path to meet them.
-    pub ask: bool,
+    pub mixing: Mixing,
+    /// Light that glass has bent onto a rough surface. It takes many samples. Without it, lamps
+    /// shine straight through glass.
+    pub caustics: bool,
     pub hide_sky: bool,
     /// Distance at which corners stop being dark.
     pub reach: f32,
@@ -38,7 +41,7 @@ pub(super) struct Rules {
 }
 
 /// More see-through layers than this end a path.
-const LAYERS: u32 = 64;
+pub(super) const LAYERS: u32 = 64;
 
 impl Found {
     fn new() -> Self {
@@ -60,7 +63,7 @@ impl Found {
 
 /// Start of a ray that leaves a surface.
 #[inline]
-fn start(surface: &Surface, direction: F3) -> F3 {
+pub(super) fn start(surface: &Surface, direction: F3) -> F3 {
     if direction.dot(surface.normal) > 0.0 {
         off(surface.above, surface.flat)
     } else {
@@ -79,9 +82,13 @@ fn limited(light: F3, most: f32) -> F3 {
 
 /// The path tracer. Each surface asks the lights, and the path goes on at random. A light that both
 /// ways can find counts a part from each.
+///
+/// With photons, the path leaves out what they bring: light of lamps that mirrors or glass throw on
+/// a surface which scatters it.
 pub(super) fn path(
     world: &World,
     rules: &Rules,
+    photons: Option<&PhotonMap>,
     mut ray: Ray,
     samples: &mut Samples<'_>,
     rays: &mut u64,
@@ -95,13 +102,19 @@ pub(super) fn path(
     let mut depth = 0;
     let mut layers = 0;
     let mut sharp = true;
+    // The path was scattered before, and since then it only met mirrors and glass.
+    let (mut scattered, mut led) = (false, false);
+    // The last surface has asked its lamps straight through glass, and not only around it.
+    let mut straight = false;
+    let mut fades: Option<F3> = None;
     loop {
         *rays += 1;
         let hit = world.closest(&ray, f32::INFINITY);
         let most = if depth > 1 { rules.clamp } else { 0.0 };
-        if depth > 0 && !world.lights.lamps.is_empty() {
+        if depth > 0 && !led && !world.lights.lamps.is_empty() {
             let limit = hit.map_or(f32::INFINITY, |h| h.distance);
-            let light = world.lights.met(from, ray.direction, limit, chance, asked);
+            let chances = [chance, asked];
+            let light = (world.lights).met(rules.mixing, from, ray.direction, limit, chances);
             found.light += limited(weight * light, most);
         }
         let Some(hit) = hit else {
@@ -112,7 +125,7 @@ pub(super) fn path(
                     dome.behind(ray.direction)
                 } else {
                     let (light, own) = dome.look(ray.direction, sharp);
-                    limited(weight * light * share(chance, own * asked), most)
+                    limited(weight * light * rules.mixing.met(chance, own * asked), most)
                 };
             }
             return found;
@@ -123,17 +136,20 @@ pub(super) fn path(
             if layers > LAYERS {
                 return found;
             }
-            ray = Ray::new(off(surface.point, -surface.flat), ray.direction);
+            ray = Ray::new(off(surface.point, -surface.flat), ray.direction, ray.time);
             continue;
         }
         let distance = (surface.point - from).length();
+        if let Some(rate) = fades {
+            weight = weight * faded(rate, distance);
+        }
         if depth == 0 {
             found.see(&surface, distance);
         }
-        if surface.emission.largest() > 0.0 {
+        if surface.emission.largest() > 0.0 && !led {
             let cos = ray.direction.dot(surface.flat);
             let own = world.lights.glow_chance(surface.emission, distance, cos);
-            let part = share(chance, own * asked);
+            let part = rules.mixing.met(chance, own * asked);
             found.light += limited(weight * surface.emission * part, most);
         }
         // The last turn only looks for lights, so that both ways to find them stay complete.
@@ -141,10 +157,20 @@ pub(super) fn path(
             return found;
         }
 
+        let collects = photons.filter(|_| !surface.focuses());
+        if let Some(photons) = collects {
+            let light = photons.collect(&surface, rules.bounces - depth);
+            let most = if depth > 0 { rules.clamp } else { 0.0 };
+            found.light += limited(weight * light, most);
+        }
+        // Here, photons already have the light of the lamps.
+        let leads = photons.is_some() && scattered && surface.focuses();
         sharp = surface.is_sharp();
         let groups = world.lights.groups();
+        let before = asked;
+        let glass = surface.is_glass();
         asked = 0.0;
-        if rules.ask && groups > 0 && surface.asks_lamps() {
+        if rules.mixing != Mixing::Surfaces && groups > 0 && surface.asks_lamps() {
             let most = if depth > 0 { rules.clamp } else { 0.0 };
             // Later turns ask one group only, because their noise is hardly visible.
             let some = if depth == 0 {
@@ -156,28 +182,32 @@ pub(super) fn path(
             asked = some.len() as f32 / groups as f32;
             let origin = surface.above;
             for group in some {
+                if leads && !(group == 0 && world.lights.dome.is_some()) {
+                    continue;
+                }
                 let choice = samples.one();
                 let random = samples.pair();
                 let Some(way) = world.lights.way(group, origin, sharp, choice, random) else {
                     continue;
                 };
                 let (color, likely) = surface.reflect(way.direction);
-                if color.largest() <= 0.0 {
+                let was_asked = straight && glass && way.direction.dot(surface.normal) < 0.0;
+                if color.largest() <= 0.0 || was_asked {
                     continue;
                 }
                 *rays += 1;
-                let shadow = Ray::new(start(&surface, way.direction), way.direction);
-                let free = world.free(&shadow, &way);
-                if free <= 0.0 {
+                let shadow = Ray::new(start(&surface, way.direction), way.direction, ray.time);
+                let free = world.free(&shadow, &way, !rules.caustics && !glass);
+                if free.largest() <= 0.0 {
                     continue;
                 }
                 let strength = if way.chance.is_infinite() {
                     1.0 / asked
                 } else {
                     let own = way.chance * asked;
-                    share(own, likely) / own
+                    rules.mixing.asked(own, likely) / own
                 };
-                let light = weight * color * way.light * (strength * free);
+                let light = weight * color * way.light * free * strength;
                 found.light += limited(light, most);
             }
         }
@@ -187,7 +217,21 @@ pub(super) fn path(
             return found;
         };
         weight = weight * turn.weight;
-        chance = turn.chance;
+        if turn.through {
+            let enters = !surface.is_inside();
+            fades = surface.fading().filter(|_| enters);
+        }
+        if turn.through && straight {
+            asked = before;
+        } else {
+            chance = turn.chance;
+            straight = asked > 0.0 && !rules.caustics && !glass;
+        }
+        if photons.is_some() {
+            let keeps = surface.focuses() || turn.chance.is_infinite();
+            led = keeps && scattered;
+            scattered |= !keeps;
+        }
         // Russian roulette: weak paths end, and the others get stronger.
         if depth > 1 {
             let stays = weight.largest().min(1.0);
@@ -197,7 +241,7 @@ pub(super) fn path(
             weight = weight * (1.0 / stays);
         }
         from = start(&surface, turn.direction);
-        ray = Ray::new(from, turn.direction);
+        ray = Ray::new(from, turn.direction, ray.time);
         depth += 1;
     }
 }
@@ -248,8 +292,8 @@ fn whitted_light(
             let (color, _) = surface.reflect(way.direction);
             if color.largest() > 0.0 && way.light.largest() > 0.0 {
                 *rays += 1;
-                let shadow = Ray::new(start(&surface, way.direction), way.direction);
-                light += color * way.light * world.free(&shadow, &way);
+                let shadow = Ray::new(start(&surface, way.direction), way.direction, ray.time);
+                light += color * way.light * world.free(&shadow, &way, !rules.caustics);
             }
         }
         let mut look = |direction: F3, part: F3| {
@@ -259,7 +303,7 @@ fn whitted_light(
             if depth >= rules.bounces {
                 return ambient(direction) * part;
             }
-            let ray = Ray::new(start(&surface, direction), direction);
+            let ray = Ray::new(start(&surface, direction), direction, ray.time);
             whitted_light(world, rules, ray, depth + 1, None, rays) * part
         };
         let mirrored = surface.mirrored();
@@ -278,7 +322,7 @@ fn whitted_light(
         if left < 1e-3 {
             return sum;
         }
-        ray = Ray::new(off(surface.point, -surface.flat), ray.direction);
+        ray = Ray::new(off(surface.point, -surface.flat), ray.direction, ray.time);
     }
     sum
 }
@@ -309,7 +353,7 @@ pub(super) fn occlusion(
     let local = f3(radius * cos, radius * sin, up);
     let direction = (a * local.x + b * local.y + surface.normal * local.z).unit();
     *rays += 1;
-    let way = Ray::new(start(&surface, direction), direction);
+    let way = Ray::new(start(&surface, direction), direction, ray.time);
     if !world.is_near(&way, rules.reach) {
         found.light = F3::ONE;
     }

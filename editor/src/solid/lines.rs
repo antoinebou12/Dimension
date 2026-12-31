@@ -4,10 +4,11 @@ use super::Solid;
 use super::build::{Actor, Place};
 use super::document::{Document, Kind};
 use super::draw::tint;
+use super::sensors::sides;
 use super::store::Store;
 use crate::space::{Drawing, Space};
 use crate::viewport::math::{
-    Quat, Vec3, X, Y, Z, add, beside, cross, dot, length, mul, scale, sub, turn, unit,
+    Quat, Vec3, X, Y, Z, add, beside, dot, length, mul, scale, sub, turn, unit,
 };
 use physics::{CollisionShape, WorldShape, inspect::JointKind};
 use render::studio::OverlayVertex;
@@ -15,17 +16,18 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 const ORANGE: Vec3 = [1.0, 0.35, 0.05];
-const YELLOW: Vec3 = [1.0, 0.75, 0.1];
+pub const YELLOW: Vec3 = [1.0, 0.75, 0.1];
 const CYAN: Vec3 = [0.05, 0.7, 1.0];
 const VIOLET: Vec3 = [0.6, 0.25, 1.0];
-const GREEN: Vec3 = [0.1, 0.9, 0.35];
-const BLUE: Vec3 = [0.15, 0.3, 0.9];
+pub const GREEN: Vec3 = [0.1, 0.9, 0.35];
+pub const BLUE: Vec3 = [0.15, 0.3, 0.9];
+pub const RED: Vec3 = [1.0, 0.12, 0.1];
 const WHITE: Vec3 = [0.9, 0.9, 0.9];
 
-struct Ink<'a>(&'a mut Vec<OverlayVertex>);
+pub struct Ink<'a>(pub &'a mut Vec<OverlayVertex>);
 
 impl Ink<'_> {
-    fn line(&mut self, a: Vec3, b: Vec3, color: Vec3, alpha: f32) {
+    pub fn line(&mut self, a: Vec3, b: Vec3, color: Vec3, alpha: f32) {
         let [r, g, bl] = color;
         self.0.extend([a, b].map(|position| OverlayVertex {
             position,
@@ -40,7 +42,7 @@ impl Ink<'_> {
         }
     }
 
-    fn arrow(&mut self, from: Vec3, way: Vec3, color: Vec3) {
+    pub fn arrow(&mut self, from: Vec3, way: Vec3, color: Vec3) {
         let long = length(way);
         let Some(along) = unit(way).filter(|_| long > 1e-3) else {
             return;
@@ -66,7 +68,7 @@ impl Ink<'_> {
         }
     }
 
-    fn circle(&mut self, center: Vec3, [u, v]: [Vec3; 2], color: Vec3, alpha: f32) {
+    pub fn circle(&mut self, center: Vec3, [u, v]: [Vec3; 2], color: Vec3, alpha: f32) {
         let at = |i: u32| {
             let (sin, cos) = (TAU * i as f32 / 24.0).sin_cos();
             add(center, add(scale(u, cos), scale(v, sin)))
@@ -136,6 +138,19 @@ impl Ink<'_> {
                 }
             }
             CollisionShape::Polyhedron(solid) => self.solid(solid, place, GREEN),
+            CollisionShape::HeightField(field) => {
+                for i in 0..field.count()[0] {
+                    for k in 0..field.count()[1] {
+                        let at = |i, k| place.apply(field.corner(i, k));
+                        if i > 0 {
+                            self.line(at(i - 1, k), at(i, k), GREEN, 0.7);
+                        }
+                        if k > 0 {
+                            self.line(at(i, k - 1), at(i, k), GREEN, 0.7);
+                        }
+                    }
+                }
+            }
             CollisionShape::Compound(all) => {
                 for (k, (solid, center)) in all.parts.iter().enumerate() {
                     let at = Place {
@@ -355,21 +370,23 @@ impl Solid {
     }
 
     fn draw_camera(&self, id: u32, scene: &Document, out: &mut Drawing) {
-        let Some(Kind::Camera { fov, target, .. }) = scene.node(id).map(|n| &n.kind) else {
+        let Some(node) = scene.node(id) else {
+            return;
+        };
+        let (Kind::Camera { fov, .. }, Some(target)) = (&node.kind, self.aim(node)) else {
             return;
         };
         let Some(at) = self.place(id).map(|p| p.at) else {
             return;
         };
-        let along = unit(sub(*target, at)).unwrap_or([0.0, 0.0, -1.0]);
+        let along = unit(sub(target, at)).unwrap_or([0.0, 0.0, -1.0]);
         // Who looks through it would only see its frame.
-        let looks = unit(sub(*target, out.eye)).unwrap_or([0.0; 3]);
+        let looks = unit(sub(target, out.eye)).unwrap_or([0.0; 3]);
         if dot(along, looks) > 0.998 || length(sub(at, out.eye)) < 0.8 {
             return;
         }
         let mut ink = Ink(&mut out.lines);
-        let right = unit(cross(along, Y)).unwrap_or(X);
-        let up = cross(right, along);
+        let [right, up] = sides(along);
         let half = 0.35 * (0.5 * fov.to_radians()).tan();
         let corner = |x: f32, y: f32| {
             let side = add(scale(right, 1.6 * half * x), scale(up, half * y));

@@ -1,9 +1,10 @@
 // Everything the page can do, once: menus, keys, the command palette and the window of shortcuts read this list.
 import { act, byIcon, catalog, choiceOf, fieldsOf, nodeOf, selected, setField, state, studio } from "./bridge.js";
+import { hasMaps, mapOn, toggleMap } from "./map.js";
 import { cameraFromView, isFlying, pictureOn, toggleCameraView, toggleFly, togglePicture } from "./camera.js";
 import { $ } from "./dom.js";
 import { showExport } from "./exporter.js";
-import { importFiles, newScene, openFile, openRecent, openScene, saveScene, shareScene } from "./files.js";
+import { importFiles, importHeights, newScene, openFile, openRecent, openScene, saveScene, shareScene } from "./files.js";
 import { showOffline } from "./offline.js";
 import { showPalette } from "./palette.js";
 import { physicsOpen, togglePhysics } from "./physics.js";
@@ -13,6 +14,7 @@ import { nudge, setRecording } from "./timeline.js";
 import { toast } from "./toast.js";
 import { renameInTree, setAll } from "./tree.js";
 import { startTour } from "./tour.js";
+import { isTraced, toggleTraced } from "./traced.js";
 import { layout, toggleSide, toggleTime } from "./layout.js";
 import { showWelcome } from "./welcome.js";
 
@@ -71,8 +73,8 @@ function toggleCollision() {
   act({ type: "batch", label: value === "none" ? "Collision off" : "Collision on", commands: ids.map((id) => ({ type: "set", id, path: COLLIDES, value })) });
 }
 
-const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"]];
-const onlySolid = ["path"];
+const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"], ["sculpt", "Sculpt", "B"]];
+const onlySolid = ["path", "sculpt"];
 export const TOOLS = tools.map(([name, label, keys]) => ({ name, label, keys, solid: onlySolid.includes(name) }));
 
 /** By part. `enabled` and `checked` are asked at each opening. `solid` marks what only the 3D space has. */
@@ -115,6 +117,7 @@ const PARTS = {
     difference: { label: "Subtract", icon: "difference", solid, enabled: two, run: () => combine("difference") },
     intersection: { label: "Intersect", icon: "intersection", solid, enabled: two, run: () => combine("intersection") },
     follow: { label: "Follow path", icon: "path", solid, enabled: () => paths().length === 1 && state().selection.length > 1, run: followPath },
+    heights: { label: "Terrain from picture…", icon: "terrain", solid, run: () => importHeights() },
     fracture: { label: "Fracture", icon: "fracture", solid, enabled: any, run: send("fracture", { pieces: 8 }) },
     smooth: { label: "Smooth", icon: "smooth", solid, enabled: any, run: send("smooth") },
     subdivide: { label: "Subdivide", icon: "subdivide", solid, enabled: any, run: send("subdivide") },
@@ -130,10 +133,12 @@ const PARTS = {
     top: { label: "Top", icon: "top", keys: "3", solid, run: view("top") },
     perspective: { label: "Perspective", icon: "perspective", keys: "4", solid, run: view("perspective") },
     orthographic: { label: "Orthographic", icon: "orthographic", keys: "5", solid, run: view("orthographic") },
+    traced: { label: "Path traced view", icon: "light-path", keys: "7", solid, checked: isTraced, run: () => toggleTraced() },
   },
   Camera: {
     camera: { label: "Camera view", icon: "camera", keys: "6", solid, checked: () => state().camera_view, run: toggleCameraView },
     "camera-picture": { label: "Camera picture", icon: "image", keys: "Shift+P", solid, checked: () => pictureOn(), run: () => togglePicture() },
+    "map-picture": { label: "Robot map", icon: "slam", keys: "Shift+M", solid, checked: () => mapOn(), run: () => toggleMap() },
     "camera-from-view": { label: "Camera from this view", icon: "marker", keys: "Shift+C", solid, run: cameraFromView },
     fly: { label: "Fly", icon: "fly", keys: "Shift+F", solid, checked: () => isFlying(), run: () => toggleFly() },
   },
@@ -160,7 +165,7 @@ const PARTS = {
     import: { label: "Import model…", icon: "import", keys: "Ctrl+I", run: () => importFiles() },
     export: { label: "Export…", icon: "export", keys: "Ctrl+E", run: showExport },
     share: { label: "Copy link", icon: "share", run: shareScene },
-    offline: { label: "Render image…", icon: "offline", keys: "F12", solid, run: showOffline },
+    offline: { label: "Render offline…", icon: "offline", keys: "F12", solid, run: showOffline },
   },
 };
 export const COMMANDS = {};
@@ -199,14 +204,14 @@ const sceneMenu = () => (solid() ? ["3d", "2d"] : ["2d", "3d"]).flatMap((space) 
 const mesh = () => items("smooth", "subdivide", "decimate", "remesh", "tetrahedralize");
 const shapes = () => items("union", "difference", "intersection");
 export const MENUS = [
-  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Open scene", icon: "folder", items: sceneMenu }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "share", "-", "offline") },
+  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Open scene", icon: "folder", items: sceneMenu }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "offline", "share") },
   { label: "Edit", items: () => items("undo", "redo", "-", "duplicate", "rename", "delete", "-", "select-all", "select-none", "-", "palette") },
   { label: "Add", items: addItems },
-  { label: "Object", items: () => items("focus", "-", "group", "ungroup", "free", "-", "show", "lock", "collide", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: shapes }, { label: "Mesh", icon: "mesh", items: mesh }] : []), "follow", "fracture", "tool-cut") },
+  { label: "Object", items: () => items("focus", "-", "group", "ungroup", "free", "-", "show", "lock", "collide", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: shapes }, { label: "Mesh", icon: "mesh", items: mesh }] : []), "follow", "fracture", "tool-cut", "heights") },
   { label: "Simulation", items: () => items("play", "step", "reset", "-", "record", "replay", "loop", "resume", "clear") },
   { label: "Physics", panel: "physics", run: () => togglePhysics(), isOpen: () => physicsOpen() },
-  { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "offline") },
-  { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "focus", "front", "right", "top", "perspective", "orthographic", ...(solid() ? ["-", "camera", "camera-picture", "camera-from-view", "fly"] : []), "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
+  { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "traced", "offline") },
+  { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "focus", "front", "right", "top", "perspective", "orthographic", ...(solid() ? ["-", "camera", "camera-picture", "camera-from-view", "fly", ...(hasMaps() ? ["map-picture"] : [])] : []), "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
   { label: "Help", items: () => items("tutorial", "shortcuts", "palette", "-", "demos") },
 ];
 const ICONS = { File: "file", Edit: "pencil", Add: "plus", Object: "cube", Simulation: "play", Physics: "physics", Render: "render", View: "eye", Help: "help" };

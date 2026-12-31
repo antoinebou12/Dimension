@@ -6,13 +6,13 @@ import { caption, choice, controls, digits, h, readouts, stage } from "../ui.js"
 import { icon, iconButton } from "../icons.js";
 import { SandSurface } from "../sand-surface.js";
 import { sphere } from "../cloth-skin.js";
-import { solid } from "../solids.js";
-import { boxShape, diskShape, rodShape } from "../shapes.js";
-import { add, axisAngle, length, multiply, normalize } from "../math.js";
+import { rodShape } from "../shapes.js";
+import { striped, tray, wheelShape } from "../sand-things.js";
+import { axisAngle, length, multiply, normalize } from "../math.js";
 
 const [COLUMNS, ROWS, SPACING, DEPTH] = [160, 120, 0.003, 0.04];
 const [WIDTH, LENGTH] = [COLUMNS * SPACING, ROWS * SPACING];
-const [WALL, RIM] = [0.008, 0.05];
+const RIM = 0.05;
 /** The radius of a tip, the height of its lower end, the number of tips and their distance. */
 const TIPS = { rake: [0.006, 0.031, 5, 0.022], finger: [0.009, 0.02, 1, 0] };
 const TOOLS = { ball: "Throw a ball", wheel: "Drive a wheel", rake: "Rake", finger: "Finger", pour: "Pour sand" };
@@ -26,8 +26,6 @@ const HINTS = {
 const BALLS = { wood: [600, "Wood"], glass: [2500, "Glass"], steel: [7850, "Steel"] };
 const RADIUS = 0.025;
 const WHEEL = { radius: 0.036, width: 0.026, mass: 0.3 };
-/** Bars on the wheel, as in the code of the sand. */
-const BARS = 12;
 
 export function mount(root, { SandLab }) {
   const face = (id) => h("span", { title: TOOLS[id], role: "img", "aria-label": TOOLS[id] }, icon(id));
@@ -48,11 +46,8 @@ export function mount(root, { SandLab }) {
   const say = caption(root);
 
   const ball = striped(sphere(RADIUS, 16, 36));
-  const wheel = wheelShape();
-  const walls = [-1, 1].flatMap((side) => [
-    { mesh: boxShape([WIDTH / 2 + WALL, RIM / 2, WALL / 2]), place: [WIDTH / 2, RIM / 2 - 0.002, LENGTH / 2 + (side * (LENGTH + WALL)) / 2] },
-    { mesh: boxShape([WALL / 2, RIM / 2, LENGTH / 2]), place: [WIDTH / 2 + (side * (WIDTH + WALL)) / 2, RIM / 2 - 0.002, LENGTH / 2] },
-  ]);
+  const wheel = wheelShape(WHEEL);
+  const walls = tray(WIDTH, LENGTH, RIM);
   const [tip, handle] = [rodShape(0.02, 0.0045), rodShape(0.05, 0.004)];
   let lab, heights, turn, hold, clock, auto, volume;
 
@@ -227,36 +222,4 @@ export function mount(root, { SandLab }) {
       report(sliding);
     },
   };
-}
-
-/** The same ball with light stripes, so that one sees it roll. */
-function striped({ points, triangles }) {
-  const light = (corners) => {
-    const [x, , z] = corners.reduce(add);
-    return Math.floor((Math.atan2(z, x) / Math.PI + 1) * 3) % 2 === 1;
-  };
-  return solid(points, triangles, light);
-}
-
-/** A wheel around the z axis, with bars on its tire and an orange rim. */
-function wheelShape() {
-  const steps = 8;
-  const outline = Array.from({ length: BARS * steps }, (_, i) => {
-    const turn = (2 * Math.PI * (i + 0.5)) / (BARS * steps);
-    const radius = (i % steps < steps / 2 ? 1 : 0.94) * WHEEL.radius;
-    return [radius * Math.sin(turn), -radius * Math.cos(turn)];
-  });
-  const round = (radius) => Array.from({ length: 40 }, (_, i) => [radius * Math.cos((i * Math.PI) / 20), radius * Math.sin((i * Math.PI) / 20)]);
-  const parts = [
-    diskShape(outline, WHEEL.width / 2),
-    diskShape(round(0.62 * WHEEL.radius), WHEEL.width / 2 + 0.0012),
-    diskShape(round(0.17 * WHEEL.radius), WHEEL.width / 2 + 0.004),
-  ];
-  const [points, triangles] = [[], []];
-  for (const part of parts) {
-    triangles.push(...part.triangles.map((v) => v + points.length));
-    points.push(...part.points);
-  }
-  const rim = new Set(parts[1].points);
-  return solid(points, triangles, (corners) => rim.has(corners[0]));
 }

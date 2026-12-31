@@ -22,12 +22,14 @@
 use std::collections::HashSet;
 
 use crate::body::{CollisionShape, RigidBody};
+use crate::fluid::{Fluid, LIQUIDS};
 use crate::math_util::{add, dot, mul_add, scale};
 use crate::soft_cut::Blade;
 use crate::softbody::SoftBody;
-use crate::state::{SoftSolverKind, SolverKind};
+use crate::state::{RigidBilateralSolver, SoftSolverKind, SolverKind};
 use crate::tet::TetMesh;
 use crate::world::VERTEX_RADIUS;
+use collision::HeightField;
 use wasm_bindgen::prelude::*;
 
 /// Numbers per body in [`PhysicsWorld::transforms`].
@@ -128,6 +130,11 @@ impl PhysicsWorld {
                 "soft body {index} does not exist, there are {count}"
             ))
         })
+    }
+
+    fn fluid(&mut self, index: usize) -> Result<&mut Fluid, JsError> {
+        let fluid = self.inner.state.fluids.get_mut(index);
+        fluid.ok_or_else(|| JsError::new("no such fluid"))
     }
 
     fn pair(&mut self, a: usize, b: usize) -> Result<(), JsError> {
@@ -430,6 +437,47 @@ impl PhysicsWorld {
         Ok(self.inner.add_fluid_box(x, count, spacing, density))
     }
 
+    /// Gives a fluid the thickness of a liquid from [`LIQUIDS`], for example `"honey"`.
+    #[wasm_bindgen(js_name = fillFluid)]
+    pub fn fill_fluid(&mut self, index: usize, liquid: &str) -> Result<(), JsError> {
+        let known = LIQUIDS.iter().find(|l| l.name == liquid);
+        let known = known.ok_or_else(|| {
+            let names = LIQUIDS.map(|l| l.name).join(", ");
+            JsError::new(&format!("liquid must be one of {names}, got {liquid:?}"))
+        })?;
+        self.fluid(index)?.fill_with(known);
+        Ok(())
+    }
+
+    /// Share of the difference to the air that a drop at the surface loses in a second.
+    #[wasm_bindgen(js_name = setCooling)]
+    pub fn set_cooling(&mut self, index: usize, share: f32) -> Result<(), JsError> {
+        if !(share.is_finite() && share >= 0.0) {
+            return Err(JsError::new("cooling must be zero or a positive number"));
+        }
+        let heat = self.fluid(index)?.heat.as_mut();
+        heat.ok_or_else(|| JsError::new("this fluid has no temperature"))?
+            .cooling = share;
+        Ok(())
+    }
+
+    /// Adds a fixed terrain of `count` corners along x and z, with the heights row after row.
+    #[wasm_bindgen(js_name = addTerrain)]
+    pub fn add_terrain(
+        &mut self,
+        position: &[f32],
+        count: &[u32],
+        spacing: &[f32],
+        heights: Vec<f32>,
+    ) -> Result<usize, JsError> {
+        let (x, spacing) = (vector("position", position)?, vector("spacing", spacing)?);
+        let count = <[u32; 2]>::try_from(count).ok();
+        let field = count
+            .and_then(|count| HeightField::new(count.map(|c| c as usize), spacing, heights))
+            .ok_or_else(|| JsError::new("the heights do not fit count and spacing"))?;
+        Ok(self.inner.add_terrain(x, field))
+    }
+
     /// Joins two bodies at a point, like a shoulder.
     #[wasm_bindgen(js_name = addBallJoint)]
     pub fn add_ball_joint(&mut self, a: usize, b: usize, anchor: &[f32]) -> Result<usize, JsError> {
@@ -587,6 +635,24 @@ impl PhysicsWorld {
         Ok(())
     }
 
+    /// How joints are solved: `"direct"` (all at once), `"pgs"` (one after the other) or `"cg"`.
+    #[wasm_bindgen(getter, js_name = jointSolver)]
+    #[must_use]
+    pub fn joint_solver(&self) -> String {
+        let kind = self.inner.state.config.rigid_bilateral_solver;
+        kind.name().into()
+    }
+
+    /// Selects how joints are solved.
+    #[wasm_bindgen(setter, js_name = jointSolver)]
+    pub fn set_joint_solver(&mut self, name: &str) -> Result<(), JsError> {
+        let kind = RigidBilateralSolver::from_name(name)
+            .ok_or_else(|| JsError::new(&format!("unknown joint solver {name:?}")))?;
+        self.inner.state.config.rigid_bilateral_solver = kind;
+        self.inner.state.wake_all();
+        Ok(())
+    }
+
     /// Soft-body solver: `"vbd"`, `"xpbd"` or `"neural"`.
     #[wasm_bindgen(getter, js_name = softSolver)]
     #[must_use]
@@ -692,7 +758,7 @@ impl PhysicsWorld {
         let bodies = self.inner.state.rigid_bodies.iter();
         bodies
             .flat_map(|b| match b.shape {
-                CollisionShape::HalfSpace => [0.0; 4],
+                CollisionShape::HalfSpace | CollisionShape::HeightField(_) => [0.0; 4],
                 CollisionShape::Sphere { radius } => [1.0, radius, 0.0, 0.0],
                 CollisionShape::Capsule {
                     radius,
@@ -814,6 +880,25 @@ impl PhysicsWorld {
         let fluid = self.inner.state.fluids.get(index);
         let fluid = fluid.ok_or_else(|| JsError::new("no such fluid"))?;
         Ok(fluid.densities(&self.inner.state.particles))
+    }
+
+    /// How thick each particle of a fluid feels now, in pascal seconds.
+    #[wasm_bindgen(js_name = fluidThickness)]
+    pub fn fluid_thickness(&self, index: usize) -> Result<Vec<f32>, JsError> {
+        let fluid = self.inner.state.fluids.get(index);
+        let fluid = fluid.ok_or_else(|| JsError::new("no such fluid"))?;
+        Ok((0..fluid.range().len())
+            .map(|i| fluid.viscosity_of(i))
+            .collect())
+    }
+
+    /// Temperature of each particle in °C. Empty for fluids without one.
+    #[wasm_bindgen(js_name = fluidTemperatures)]
+    pub fn fluid_temperatures(&self, index: usize) -> Result<Vec<f32>, JsError> {
+        let fluid = self.inner.state.fluids.get(index);
+        let fluid = fluid.ok_or_else(|| JsError::new("no such fluid"))?;
+        let heat = fluid.heat.as_ref();
+        Ok(heat.map_or_else(Vec::new, |heat| heat.temperatures.clone()))
     }
 
     /// Contacts of the last step, seven numbers each: point, normal and normal impulse (N·s).

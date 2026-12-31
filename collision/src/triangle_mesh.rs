@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Surfaces that bend by less than this count as flat (cosine of 5°).
-const FLAT: f32 = 0.9962;
+pub(crate) const FLAT: f32 = 0.9962;
 
 /// Triangles with a search tree and the edges that can be touched. Meant for fixed bodies.
 ///
@@ -298,9 +298,11 @@ fn closest_on_triangle(p: V3, corners: &[V3; 3]) -> V3 {
 }
 
 /// One triangle as a flat convex shape.
-struct Triangle {
-    corners: [V3; 3],
-    normal: V3,
+pub(crate) struct Triangle {
+    pub corners: [V3; 3],
+    pub normal: V3,
+    /// Bit `k` is set if the edge from corner `k` to the next one can be touched.
+    pub active: u8,
 }
 
 impl Support for Triangle {
@@ -385,12 +387,14 @@ impl PlacedMesh {
         Triangle {
             corners: self.mesh.corners(i).map(|p| self.to_world(p)),
             normal: self.turn(self.mesh.normals[i as usize]),
+            active: self.mesh.active[i as usize],
         }
     }
 
-    fn near(&self, bounds: &Aabb, visit: impl FnMut(u32)) {
+    fn near(&self, bounds: &Aabb, mut visit: impl FnMut(Triangle)) {
         let local = turned_box(bounds, |p| self.to_local(p));
-        self.mesh.tree.for_each_overlap(&local, visit);
+        let tree = &self.mesh.tree;
+        tree.for_each_overlap(&local, |i| visit(self.triangle(i)));
     }
 
     /// Calls `found` with the contacts between `shape` and the mesh, one manifold per direction.
@@ -403,40 +407,15 @@ impl PlacedMesh {
         margin: f32,
         found: &mut dyn FnMut(&Manifold),
     ) {
-        let wide = Aabb::new(
-            bounds.min.map(|c| c - margin),
-            bounds.max.map(|c| c + margin),
-        );
-        let middle = scale(add(bounds.min, bounds.max), 0.5);
-        let mut all: Vec<Manifold> = Vec::new();
-        self.near(&wide, |i| {
-            let active = self.mesh.active[i as usize];
-            all.extend(touch(shape, middle, &self.triangle(i), active, margin));
-        });
-        // The triangles of a flat floor push in the same direction, so they count as one.
-        all.sort_by(|a, b| b.depth().total_cmp(&a.depth()));
-        let mut points = Vec::new();
-        while let Some(first) = all.first().copied() {
-            points.clear();
-            all.retain(|m| {
-                let same = dot(m.normal, first.normal) > 0.9995;
-                if same {
-                    points.extend(m.points().iter().map(|p| (p.on_a, p.separation)));
-                }
-                !same
-            });
-            if let Some(m) = Manifold::reduce(first.normal, &points) {
-                found(&m);
-            }
-        }
+        touch_all(shape, bounds, margin, found, |b, visit| self.near(b, visit));
     }
 
     /// Whether `shape` touches a triangle from either side.
     #[must_use]
     pub fn overlaps(&self, shape: &impl Support, bounds: &Aabb) -> bool {
         let mut hit = false;
-        self.near(bounds, |i| {
-            hit = hit || convex_contact(shape, &self.triangle(i), 0.0).is_some();
+        self.near(bounds, |t| {
+            hit = hit || convex_contact(shape, &t, 0.0).is_some();
         });
         hit
     }
@@ -450,48 +429,84 @@ impl PlacedMesh {
     /// Like [`cast`](Self::cast), for a shape that may also turn.
     #[must_use]
     pub fn sweep(&self, shape: &impl Support, bounds: &Aabb, motion: &Motion) -> Option<CastHit> {
-        let turns = motion.turn != [0.0; 3];
-        let start = if turns {
-            // A ball around the pivot holds the shape at every angle.
-            let far = [bounds.min, bounds.max].map(|p| sub(p, motion.center).map(f32::abs));
-            let r = len([0, 1, 2].map(|k| far[0][k].max(far[1][k])));
-            Aabb::new(motion.center.map(|c| c - r), motion.center.map(|c| c + r))
-        } else {
-            *bounds
-        };
-        let (low, high) = (add(start.min, motion.slide), add(start.max, motion.slide));
-        let mut best: Option<CastHit> = None;
-        self.near(&around(&[start.min, start.max, low, high]), |i| {
-            let t = self.triangle(i);
-            if !turns && dot(t.normal, motion.slide) >= 0.0 {
-                return;
-            }
-            let hit = sweep(shape, motion, &t).filter(|h| dot(h.normal, t.normal) > -1e-3);
-            if let Some(hit) = hit {
-                let sooner = |b: &CastHit| (hit.fraction, -hit.depth) < (b.fraction, -b.depth);
-                if best.as_ref().is_none_or(sooner) {
-                    best = Some(hit);
-                }
-            }
-        });
-        best
+        sweep_all(shape, bounds, motion, |b, visit| self.near(b, visit))
     }
 }
 
-fn turned_box(b: &Aabb, place: impl Fn(V3) -> V3) -> Aabb {
+/// Contacts of a shape with the triangles that `near` visits in a box, one manifold per direction.
+pub(crate) fn touch_all(
+    shape: &impl Patch,
+    bounds: &Aabb,
+    margin: f32,
+    found: &mut dyn FnMut(&Manifold),
+    near: impl Fn(&Aabb, &mut dyn FnMut(Triangle)),
+) {
+    let wide = Aabb::new(
+        bounds.min.map(|c| c - margin),
+        bounds.max.map(|c| c + margin),
+    );
+    let middle = scale(add(bounds.min, bounds.max), 0.5);
+    let mut all: Vec<Manifold> = Vec::new();
+    near(&wide, &mut |t| all.extend(touch(shape, middle, &t, margin)));
+    // The triangles of a flat floor push in the same direction, so they count as one.
+    all.sort_by(|a, b| b.depth().total_cmp(&a.depth()));
+    let mut points = Vec::new();
+    while let Some(first) = all.first().copied() {
+        points.clear();
+        all.retain(|m| {
+            let same = dot(m.normal, first.normal) > 0.9995;
+            if same {
+                points.extend(m.points().iter().map(|p| (p.on_a, p.separation)));
+            }
+            !same
+        });
+        if let Some(m) = Manifold::reduce(first.normal, &points) {
+            found(&m);
+        }
+    }
+}
+
+/// Where a shape first touches the outside of one of the triangles that `near` visits in a box.
+pub(crate) fn sweep_all(
+    shape: &impl Support,
+    bounds: &Aabb,
+    motion: &Motion,
+    near: impl Fn(&Aabb, &mut dyn FnMut(Triangle)),
+) -> Option<CastHit> {
+    let turns = motion.turn != [0.0; 3];
+    let start = if turns {
+        // A ball around the pivot holds the shape at every angle.
+        let far = [bounds.min, bounds.max].map(|p| sub(p, motion.center).map(f32::abs));
+        let r = len([0, 1, 2].map(|k| far[0][k].max(far[1][k])));
+        Aabb::new(motion.center.map(|c| c - r), motion.center.map(|c| c + r))
+    } else {
+        *bounds
+    };
+    let (low, high) = (add(start.min, motion.slide), add(start.max, motion.slide));
+    let mut best: Option<CastHit> = None;
+    near(&around(&[start.min, start.max, low, high]), &mut |t| {
+        if !turns && dot(t.normal, motion.slide) >= 0.0 {
+            return;
+        }
+        let hit = sweep(shape, motion, &t).filter(|h| dot(h.normal, t.normal) > -1e-3);
+        if let Some(hit) = hit {
+            let sooner = |b: &CastHit| (hit.fraction, -hit.depth) < (b.fraction, -b.depth);
+            if best.as_ref().is_none_or(sooner) {
+                best = Some(hit);
+            }
+        }
+    });
+    best
+}
+
+pub(crate) fn turned_box(b: &Aabb, place: impl Fn(V3) -> V3) -> Aabb {
     let corner = |i: usize| [0, 1, 2].map(|k| if i >> k & 1 == 1 { b.max[k] } else { b.min[k] });
     let corners: [V3; 8] = std::array::from_fn(|i| place(corner(i)));
     around(&corners)
 }
 
 /// Contact of a shape with one triangle, with the normal into the triangle.
-fn touch(
-    shape: &impl Patch,
-    middle: V3,
-    t: &Triangle,
-    active: u8,
-    margin: f32,
-) -> Option<Manifold> {
+fn touch(shape: &impl Patch, middle: V3, t: &Triangle, margin: f32) -> Option<Manifold> {
     let into = neg(t.normal);
     let from_plane = |p: V3| dot(sub(p, t.corners[0]), t.normal);
     let lowest = from_plane(shape.support(into)) - shape.margin();
@@ -503,7 +518,7 @@ fn touch(
     let sideways = dot(single.normal, into) < FLAT;
     if sideways && lowest > -shape.margin() - 1e-3 && dot(single.normal, into) > -1e-3 {
         let s = shares(single.points()[0].on_b, &t.corners);
-        let touched = |k: usize| s[(k + 2) % 3] < 1e-3 && active >> k & 1 == 1;
+        let touched = |k: usize| s[(k + 2) % 3] < 1e-3 && t.active >> k & 1 == 1;
         if (0..3).any(touched) {
             return Some(single);
         }

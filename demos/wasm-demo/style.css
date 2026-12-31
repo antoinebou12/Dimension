@@ -72,6 +72,8 @@ dfn { font-style: normal; font-weight: 600; color: var(--text); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; align-items: start; }
 .triple { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; }
 .main-side { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr); gap: 1rem 1.25rem; align-items: start; }
+.main-side.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.with-icon { display: inline-flex; align-items: center; gap: 0.4rem; }
 .key { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 0.45em; }
 .example-selector { margin-bottom: 0.75rem; }
 
@@ -161,7 +163,7 @@ button.bar-row { cursor: pointer; }
 .bar-row[aria-current] { background: var(--bg); border-radius: 4px; font-weight: 600; }
 
 @media (max-width: 52rem) {
-  .main-side { grid-template-columns: minmax(0, 1fr); }
+  .main-side, .main-side.even { grid-template-columns: minmax(0, 1fr); }
   .section { padding: 1rem; }
   .stage { height: 19rem; }
   .stage.tall { height: 22rem; }
@@ -264,6 +266,7 @@ textarea, .text-field { width: 100%; resize: vertical; }
 .stage.paint { cursor: crosshair; touch-action: none; }
 .stage.wide { height: auto; aspect-ratio: 15 / 8; }
 .stage.photo { height: auto; aspect-ratio: 8 / 5; }
+.stage.figure { height: auto; aspect-ratio: 10 / 9; }
 .stage.square { height: auto; aspect-ratio: 1; max-width: 34rem; }
 /* The colors of glow() in fields.js. */
 .heat-scale { display: flex; white-space: nowrap; gap: 0.6rem; align-items: center; margin: 0.5rem 0; font-size: 0.85rem; }
@@ -297,6 +300,10 @@ textarea, .text-field { width: 100%; resize: vertical; }
 .formula.live { font-variant-numeric: tabular-nums; }
 .formula.live, .symbols { border-top: 1px solid var(--border); }
 .formula sub, .formula sup { line-height: 0; }
+/* An italic letter leans over its box, and the T of a transposed matrix would touch it. */
+.formula sup { margin-left: 0.07em; }
+b + sup { margin-left: 0.12em; }
+var + sup, i + sup { margin-left: 0.18em; }
 math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif; font-size: 1.08em; color: var(--text); }
 math[display="block"] { margin: 0.4rem 0; overflow-x: auto; max-width: 100%; padding: 0.15rem 0; }
 .formulas.explained { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 1.2rem; align-items: center; }
@@ -396,7 +403,7 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 /* Shaders: a program with the numbers of its lines on the left and their values on the right. */
 .shader-lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 0.5rem 1.25rem; align-items: start; margin-bottom: 0.9rem; }
 .shader-lab .caption { margin-top: 0; min-height: 3.6em; }
-.control:has(> input[size]), .control input[size] { min-width: 0; max-width: 100%; }
+.control:has(> input[size]), .control input[size], .control:has(> select), .control select { min-width: 0; max-width: 100%; }
 .code-box { --row: 1.3rem; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) 10.2rem; font: 0.8rem/1.3rem ui-monospace, "Cascadia Code", Menlo, monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .code-lines, .code-values { list-style: none; margin: 0; padding: 0.4rem 0; }
 .code-lines li, .code-values li { height: var(--row); margin: 0; padding: 0; }
@@ -563,6 +570,51 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 .tools button:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
 .toolbar .end { margin-left: auto; }
 @media (pointer: coarse) { .tools button { width: 2.6rem; height: 2.6rem; } }
+
+/* kinematics: tables that compare methods, joints between their limits, and small poses to pick from */
+.duel { width: 100%; }
+.duel td { min-width: 5.5rem; }
+.duel thead th, .race thead th, .wraps th { white-space: normal; vertical-align: bottom; }
+.duel thead th:first-child, .race thead th:first-child, .wraps thead th:first-child { text-align: left; }
+@media (max-width: 40rem) { .duel td { min-width: 4.4rem; } .duel th, .duel td, .wraps th, .wraps td { padding-right: 0.4rem; } }
+.duel .best, .race .best { font-weight: 700; color: var(--text); }
+.duel .best::before { content: "✓ "; color: var(--good); }
+.race { width: 100%; min-width: 33rem; }
+.race button { padding: 0.15rem 0.5rem; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.race button[aria-pressed="true"] { border-color: var(--accent0); box-shadow: inset 0 0 0 1px var(--accent0); }
+.race td { width: 21%; }
+.race small { display: block; font-weight: 400; color: var(--muted); }
+.race i { display: block; height: 0.35rem; margin: 0.15rem 0 0 auto; border-radius: 3px; background: var(--shape); }
+.race .best i { background: var(--s1); }
+.joint-bars { display: grid; gap: 0.3rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.joint-bars > div { display: grid; grid-template-columns: 1rem minmax(0, 1fr) 3.7rem; gap: 0.6rem; align-items: center; }
+.joint-bars span { color: var(--muted); }
+.joint-bars output { padding-right: 0.3rem; text-align: right; }
+.joint-bars b { position: relative; height: 0.5rem; border-radius: 4px; background: var(--border); }
+.joint-bars i { position: absolute; top: -0.15rem; width: 0.8rem; height: 0.8rem; margin-left: -0.4rem; border-radius: 50%; background: var(--s1); }
+.joint-bars.legs i { top: 0; left: 0; height: 100%; margin: 0; border-radius: 4px; }
+.reach-scale { display: flex; align-items: center; gap: 0.6rem; margin: 0.5rem 0; font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+.reach-scale i { flex: 0 1 14rem; height: 0.7rem; border-radius: 3px; background: linear-gradient(to right, var(--seq-0), var(--seq-1)); }
+.pose-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.6rem; }
+.pose-grid button { padding: 0; font: inherit; font-size: 0.75rem; color: var(--muted); background: none; border: 2px solid transparent; border-radius: var(--radius); cursor: pointer; }
+.pose-grid button:hover { border-color: var(--border); }
+.pose-grid [aria-pressed="true"] { color: var(--text); border-color: var(--s1); }
+.stage.mini { height: 7rem; pointer-events: none; }
+/* Rendering and modeling: rows of icons, a color after each layer, and the numbers of a node. */
+.icon-row { gap: 0.3rem; align-items: center; margin: 0.35rem 0; }
+.icon-row > span { min-width: 3.6rem; font-size: 0.85rem; color: var(--muted); }
+.icon-row button { padding: 0.25rem 0.4rem; min-height: 2rem; line-height: 0; }
+.icon-row + .tree { margin: 0.6rem 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.3rem; }
+.node-numbers .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.4rem 1rem; }
+.node-numbers input { width: 100%; margin: 0; }
+.icon-row + .tree .tree-line { display: flex; align-items: center; gap: 0.45rem; }
+.tree-line svg { width: 1.05rem; height: 1.05rem; flex: none; }
+/* Four pictures to compare: in a row, or two by two. */
+.picture-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+@media (max-width: 62rem) { .picture-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.layers { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; list-style: none; margin: 0.75rem 0; padding: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.layers li { display: flex; align-items: center; gap: 0.45rem; }
+.layers i { width: 2.2rem; height: 1.4rem; border-radius: 4px; border: 1px solid var(--border); }
 
 /* Buttons on a picture for those without a keyboard. */
 .with-pad { position: relative; }

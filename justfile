@@ -238,8 +238,20 @@ build-editor-wasm: _wasm-render-deps
     {{_set_editor}} cargo build --profile release-wasm --target wasm32-unknown-unknown
     wasm-bindgen target/wasm32-unknown-unknown/release-wasm/editor.wasm --out-dir editor/wasm-demo/pkg --target web --out-name editor
 
+# MCP server of the Studio, so that an AI assistant can build scenes. Clients start it by .mcp.json
+build-mcp:
+    cargo build --release -p editor --bin dimension-studio-mcp
+
+# Settings for a client that does not read .mcp.json, such as one outside of this folder
+mcp-settings: build-mcp
+    @node -e "console.log(JSON.stringify({mcpServers:{'dimension-studio':{command:require('path').resolve('target/release/dimension-studio-mcp'+(process.platform=='win32'?'.exe':''))}}},null,2))"
+
 wasm-editor-demo: build-editor-wasm
     just _serve-demo editor
+
+# Pictures and animations of Studio scenes on all cores, e.g. `just render scene.dimension.json -o out.png`
+render *args:
+    cargo run --release -p editor --bin dimension-render -- {{args}}
 
 # Writers for glTF, USD, OBJ, STL, PNG and the ECS format
 test-exchange:

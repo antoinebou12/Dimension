@@ -24,7 +24,7 @@ const chord = (event) => {
 /** Escape ends one thing at a time: flying, then a tool that waits for a click, then the selection. */
 function escape() {
   if (isFlying()) return toggleFly(false);
-  if (["cut", "decal", "path", "grab"].includes(state().tool)) return act({ type: "tool", name: "select" });
+  if (["cut", "decal", "path", "sculpt", "grab"].includes(state().tool)) return act({ type: "tool", name: "select" });
   invoke("select-none");
 }
 

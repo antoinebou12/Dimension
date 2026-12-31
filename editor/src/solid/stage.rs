@@ -3,14 +3,15 @@
 use super::build::{Actor, Part, Place};
 use super::document::{Color, Kind, Material, Node, Uv, UvMethod};
 use super::draw::{coil, paint, soft_surface};
+use super::land::{self, Cover};
 use super::shape::Key;
 use super::store::Store;
-use super::{Pose, Solid};
+use super::{Pose, Solid, vehicle};
 use crate::space::Image;
 use crate::viewport::math::{Quat, Vec3, X, about, add, mul, scale, turn, unit, up_to};
 use exchange::stage::{
     Body, Clip, Environment, Light, LightKind, Material as Surface, Mesh, Node as Object, Shape,
-    Stage, Track,
+    Stage, Texture, Track,
 };
 use physics::{CollisionShape, PhysicsWorld, RigidBody};
 use render::studio::{LightKind as Shines, MeshData};
@@ -78,6 +79,7 @@ impl Solid {
             world: PhysicsWorld::new(),
             cast: self.cast.clone(),
             wear: self.wear.clone(),
+            crew: self.crew.clone(),
             pulls: Vec::new(),
             held: None,
             key: RefCell::new(None),
@@ -174,19 +176,31 @@ impl Writer {
         if let Kind::Decal { .. } = node.kind {
             return look.decal_piece(store, node, place).into_iter().collect();
         }
+        if let Some((shape, place)) = look.sensor_case(node) {
+            let form = store.form(&shape).into_iter();
+            let case = form.map(|form| Found {
+                key: (form.key, 0),
+                place,
+                body: None,
+                form: Form::Still(plain(&store.look(&form, &node.uv).mesh)),
+            });
+            return case.collect();
+        }
         let Some(actor) = look.cast.actor(node.id) else {
             return Vec::new();
         };
         let mut out = Vec::new();
         for (number, part) in actor.parts.iter().enumerate() {
             let body = &look.world.state.rigid_bodies[part.body];
+            // A vehicle has many bits at one body.
+            let first = actor.parts.iter().position(|p| p.body == part.body) == Some(number);
             let mut key = Key::new();
             key.add(part.form.key);
             part.size.iter().for_each(|v| key.number(*v));
             out.push(Found {
                 key: (key.done(), number),
-                place: part.place(body),
-                body: Some(rigid(node, body)),
+                place: look.part_place(node, number, part),
+                body: first.then(|| rigid(node, body)),
                 form: Form::Still(part_mesh(store, node, part)),
             });
         }
@@ -213,7 +227,7 @@ impl Writer {
             });
         }
         if let Some(fluid) = actor.fluid {
-            let radius = 0.55 * look.world.state.fluids[fluid].spacing;
+            let radius = super::liquid::DROP * look.world.state.fluids[fluid].spacing;
             let (points, mesh) = drops(&look.points_of(actor), radius);
             out.push(Found {
                 key: (points.len() as u64, 0),
@@ -248,8 +262,16 @@ impl Writer {
                 mesh.normals.iter_mut().for_each(|n| *n = turn(back.q, *n));
             }
             self.stage.meshes.push(mesh);
-            let same = self.things[thing].pieces.first().map(|p| p.material);
-            let material = same.unwrap_or_else(|| self.material(&node));
+            // The wheels of a vehicle look different from its body.
+            let look = vehicle::dress(&node, found.key.1);
+            let mut pieces = self.things[thing].pieces.iter();
+            let same = pieces.find(|p| vehicle::dress(&node, p.key.1) == look);
+            let same = same.map(|p| p.material);
+            let material = same.unwrap_or_else(|| {
+                let mut dressed = (*node).clone();
+                dressed.material = look.unwrap_or(dressed.material);
+                self.material(&dressed)
+            });
             let pieces = &mut self.things[thing].pieces;
             pieces.push(Piece {
                 key: found.key,
@@ -294,6 +316,10 @@ impl Writer {
             (&node.material, node.uv)
         };
         let maps = store.images(material);
+        let land = part_of_land(node).and_then(|grid| {
+            let part = self.look.cast.actor(node.id)?.parts.first()?;
+            Some(painted(&store.look(&part.form, &node.uv).mesh, grid).1)
+        });
         let mut paint = paint(material, &uv, maps.is_some());
         let mut maps = maps.map(|m| m.map(Some)).unwrap_or_default();
         if node.physics.wear
@@ -311,7 +337,12 @@ impl Writer {
                 stage.textures.len() - 1
             }))
         };
-        let [base_map, normal_map, orm_map] = maps.map(&mut texture);
+        let [mut base_map, normal_map, orm_map] = maps.map(&mut texture);
+        if let Some(land) = land {
+            self.stage.textures.push(land);
+            base_map = Some(self.stage.textures.len() - 1);
+            paint.uv_scale = [1.0; 2];
+        }
         self.stage.materials.push(Surface {
             name: node.name.clone(),
             base_color: paint.base_color,
@@ -610,7 +641,11 @@ impl Solid {
 }
 
 fn part_mesh(store: &mut Store, node: &Node, part: &Part) -> Mesh {
-    let mut mesh = plain(&store.look(&part.form, &node.uv).mesh);
+    let data = store.look(&part.form, &node.uv).mesh;
+    let mut mesh = plain(&data);
+    if let Some(grid) = part_of_land(node) {
+        mesh.uvs = painted(&data, grid).0;
+    }
     if part.size != [1.0; 3] {
         let [x, y, z] = part.size;
         mesh.positions
@@ -621,6 +656,49 @@ fn part_mesh(store: &mut Store, node: &Node, part: &Part) -> Mesh {
         }
     }
     mesh
+}
+
+/// Size and corners of a terrain that has the colors of a land and no texture.
+fn part_of_land(node: &Node) -> Option<(Vec3, [usize; 2])> {
+    match &node.kind {
+        Kind::Terrain {
+            size, cells, cover, ..
+        } if *cover != Cover::None && node.material.texture.is_none() => {
+            Some((*size, land::count(*size, *cells)))
+        }
+        _ => None,
+    }
+}
+
+/// Files know no colors of corners. A land is a grid, so a picture with a pixel for each corner holds
+/// them, with one more row for its walls. Also gives the place of each vertex in it.
+fn painted(data: &MeshData, (size, [nx, nz]): (Vec3, [usize; 2])) -> (Vec<[f32; 2]>, Texture) {
+    let mut rgba = vec![255; 4 * nx * (nz + 1)];
+    let place = |p: f32, side: f32, n: usize| {
+        let at = (p / side + 0.5) * (n - 1) as f32;
+        (at.round() as usize).min(n - 1)
+    };
+    let uvs = data.vertices.iter().map(|v| {
+        let i = place(v.position[0], size[0], nx);
+        let is_wall = v.normal[1] <= 1e-4;
+        let j = if is_wall {
+            nz
+        } else {
+            place(v.position[2], size[2], nz)
+        };
+        let [r, g, b, _] = v.color;
+        rgba[4 * (j * nx + i)..][..3].copy_from_slice(&Color::from_linear([r, g, b]).0);
+        let middle = |k: usize, n: usize| (k as f32 + 0.5) / n as f32;
+        [middle(i, nx), middle(j, nz + 1)]
+    });
+    let uvs = uvs.collect();
+    let texture = Texture {
+        name: "land".into(),
+        width: nx as u32,
+        height: nz as u32 + 1,
+        rgba,
+    };
+    (uvs, texture)
 }
 
 fn plain(data: &MeshData) -> Mesh {

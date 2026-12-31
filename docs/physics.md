@@ -78,7 +78,7 @@ Without `self_collision`, a soft body only collides with others, and its own end
 
 ## Shapes
 
-A `CollisionShape` is a sphere, box, capsule, tapered capsule, cylinder (or cone), convex solid, group of shapes, triangle mesh or half-space. A `Group` has several `Part`s, each with its own place, and `RigidBody::from_parts` finds its center of mass. A mesh does not move by itself and is for ground: `add_ground_mesh`. Fast bodies are stopped before they pass through something, also when they turn.
+A `CollisionShape` is a sphere, box, capsule, tapered capsule, cylinder (or cone), convex solid, group of shapes, triangle mesh, height field or half-space. A `Group` has several `Part`s, each with its own place, and `RigidBody::from_parts` finds its center of mass. A mesh or a height field does not move by itself and is for ground: `add_ground_mesh` and `add_terrain`. Fast bodies are stopped before they pass through something, also when they turn.
 
 ```rust
 use physics::{CollisionShape, Part, PhysicsWorld, RigidBody};
@@ -155,6 +155,16 @@ Rigid bodies, `PhysicsConfig::solver`. `with_solver` also sets substeps and iter
 | `Xpbd` | positions | simplicity | long chains, heavy loads, loses energy | 10 × 2 |
 | `Avbd` | one body at a time (augmented vertex block descent) | heavy on light bodies | loses energy when things swing; a tower twice as high needs four times the iterations | 2 × 24 |
 
+Ball joints, hinges and welds, `PhysicsConfig::rigid_bilateral_solver`:
+
+| `RigidBilateralSolver` | Method |
+|---|---|
+| `Direct` (default) | All joints are one system, solved with sparse Cholesky factors. A heavy load does not stretch a light chain, with any of the three solvers above. Light links under a strong pull get a little more inertia, so that they do not shake. |
+| `Pgs` | One joint after the other. Cheaper for hundreds of joints in a dense net, and `Direct` falls back to it there. |
+| `ConjugateGradient` | Ball joints together, only with `SoftStep`. |
+
+The page [All joints at once](../demos/wasm-demo/joint-system/index.html) explains it.
+
 Soft bodies, `PhysicsConfig::soft_solver`:
 
 | `SoftSolverKind` | Method |
@@ -223,7 +233,7 @@ just wasm-physics-demo    # browser with WebGPU
 - `use_avbd` is now `solver: SolverKind`.
 - `RevoluteConstraint` leaves the hinge free to turn. Use `add_weld` for a fixed connection.
 - The `predicted_*` fields of bodies and particles are gone; solvers keep that state themselves.
-- `RigidBilateralSolver::ConjugateGradient` applies to ball joints with `SoftStep`.
+- `RigidBilateralSolver::Direct` solves all rigid joints at once and is the default. `Pgs` is the earlier way.
 
 ## References
 

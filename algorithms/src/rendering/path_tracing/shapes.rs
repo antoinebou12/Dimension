@@ -24,6 +24,15 @@ pub enum Shape {
     },
     /// A parallelogram. Make it with [`Shape::quad`].
     Quad(Quad),
+    /// The wall of an upright pipe: open at both ends, and too thin to have an inside.
+    Tube {
+        /// The center.
+        center: Vec3,
+        /// The distance from the axis.
+        radius: f64,
+        /// Half of the height.
+        half: f64,
+    },
 }
 
 /// A parallelogram, prepared for fast tests against rays.
@@ -85,7 +94,7 @@ impl Shape {
     #[inline]
     #[must_use]
     pub fn is_solid(&self) -> bool {
-        !matches!(self, Self::Quad(_))
+        !matches!(self, Self::Quad(_) | Self::Tube { .. })
     }
 
     /// How far the ray flies until it hits the shape, if that is less than `limit`.
@@ -123,6 +132,27 @@ impl Shape {
                 let on_it = |m: Vec3| (0.0..=1.0).contains(&place.dot(m));
                 (on_it(q.measures[0]) && on_it(q.measures[1])).then_some(t)
             }
+            Self::Tube {
+                center,
+                radius,
+                half,
+            } => {
+                let (way, step) = (*center - ray.origin, ray.direction);
+                // Seen from above, the pipe is a circle.
+                let across = step.x * step.x + step.z * step.z;
+                let middle = (way.x * step.x + way.z * step.z) / across;
+                let inside = (radius * radius - way.x * way.x - way.z * way.z) / across;
+                let square = middle * middle + inside;
+                // A ray along the axis gives no number here, and it misses the wall.
+                if square.is_nan() || square < 0.0 {
+                    return None;
+                }
+                let root = square.sqrt();
+                let on_it = |t: f64| (step.y * t - way.y).abs() <= *half;
+                [middle - root, middle + root]
+                    .into_iter()
+                    .find(|&t| ahead(t) && on_it(t))
+            }
         }
     }
 
@@ -145,6 +175,10 @@ impl Shape {
                 }
             }
             Self::Quad(q) => q.normal,
+            Self::Tube { center, radius, .. } => {
+                let way = (point - *center) * (1.0 / radius);
+                vec3(way.x, 0.0, way.z)
+            }
         }
     }
 
@@ -155,6 +189,7 @@ impl Shape {
             Self::Sphere { radius, .. } => 4.0 * PI * radius * radius,
             Self::Block { half, .. } => 8.0 * (half.x * half.y + half.y * half.z + half.z * half.x),
             Self::Quad(q) => q.area,
+            Self::Tube { radius, half, .. } => 4.0 * PI * radius * half,
         }
     }
 
@@ -185,6 +220,112 @@ impl Shape {
                 *center + on_side * *half
             }
             Self::Quad(q) => q.corner + q.sides[0] * a + q.sides[1] * b,
+            Self::Tube {
+                center,
+                radius,
+                half,
+            } => {
+                let (sin, cos) = (TAU * a).sin_cos();
+                *center + vec3(radius * cos, (2.0 * b - 1.0) * half, radius * sin)
+            }
         }
+    }
+
+    /// A ball around the shape: its center and its radius.
+    #[must_use]
+    pub fn surrounding_ball(&self) -> (Vec3, f64) {
+        match self {
+            Self::Sphere { center, radius } => (*center, *radius),
+            Self::Block { center, half } => (*center, half.length()),
+            Self::Quad(q) => {
+                let [u, v] = q.sides;
+                let far = (u + v).length().max((u - v).length());
+                (q.corner + (u + v) * 0.5, 0.5 * far)
+            }
+            Self::Tube {
+                center,
+                radius,
+                half,
+            } => (*center, radius.hypot(*half)),
+        }
+    }
+
+    /// A random point of the shape to aim at from another point, and the chance of that direction
+    /// per solid angle.
+    ///
+    /// From outside, a ball is a round spot, and each direction into the spot is equally likely. So
+    /// no try is lost on the back of the ball. For other shapes, each piece of the surface is
+    /// equally likely.
+    #[must_use]
+    pub fn aim(&self, from: Vec3, random: &mut Pcg32) -> (Vec3, f64) {
+        if let Self::Sphere { center, radius } = self
+            && let Some(spot) = Spot::of(*center - from, *radius)
+        {
+            let to_center = *center - from;
+            let direction = spot.pick(random);
+            let middle = to_center.dot(direction);
+            let square = middle * middle - to_center.dot(to_center) + radius * radius;
+            let point = from + direction * (middle - square.max(0.0).sqrt());
+            return (point, spot.chance());
+        }
+        let point = self.random_point(random);
+        (point, self.chance_to_aim(from, point))
+    }
+
+    /// The chance per solid angle that [`Shape::aim`] picks the direction to a point that it can
+    /// see.
+    #[must_use]
+    pub fn chance_to_aim(&self, from: Vec3, point: Vec3) -> f64 {
+        if let Self::Sphere { center, radius } = self
+            && let Some(spot) = Spot::of(*center - from, *radius)
+        {
+            return spot.chance();
+        }
+        let way = point - from;
+        let square = way.dot(way);
+        // A small piece of the surface fills cos / distance² of the view.
+        let cos = self.normal(point).dot(way).abs() / square.sqrt();
+        square / (cos * self.area())
+    }
+}
+
+/// All directions in which a ball is, seen from outside.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Spot {
+    /// The direction to the middle, with length 1.
+    middle: Vec3,
+    /// 1 minus the cosine of the angle between the middle and the edge.
+    size: f64,
+}
+
+impl Spot {
+    /// Nothing if the point is inside of the ball.
+    pub(crate) fn of(to_center: Vec3, radius: f64) -> Option<Self> {
+        let square = to_center.dot(to_center);
+        let sin_square = radius * radius / square;
+        (sin_square < 1.0).then(|| Self {
+            middle: to_center * (1.0 / square.sqrt()),
+            // The same as 1 − cos, but exact for tiny spots.
+            size: sin_square / (1.0 + (1.0 - sin_square).sqrt()),
+        })
+    }
+
+    /// The chance of each direction per solid angle, if all are equally likely.
+    pub(crate) fn chance(&self) -> f64 {
+        1.0 / (TAU * self.size)
+    }
+
+    /// True if a direction of length 1 goes into the spot.
+    pub(crate) fn contains(&self, direction: Vec3) -> bool {
+        direction.dot(self.middle) >= 1.0 - self.size
+    }
+
+    /// A random direction into the spot, all equally likely.
+    pub(crate) fn pick(&self, random: &mut Pcg32) -> Vec3 {
+        let away = random.unit() * self.size;
+        let radius = (away * (2.0 - away)).sqrt();
+        let (sin, cos) = (TAU * random.unit()).sin_cos();
+        let (a, b) = self.middle.frame();
+        a * (radius * cos) + b * (radius * sin) + self.middle * (1.0 - away)
     }
 }

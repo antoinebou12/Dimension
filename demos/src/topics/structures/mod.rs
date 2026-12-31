@@ -6,6 +6,7 @@ mod compression;
 mod ecs;
 mod hash_table;
 mod morton;
+mod quadtree;
 mod search_tree;
 mod sorting;
 mod string_search;

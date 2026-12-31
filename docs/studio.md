@@ -8,17 +8,19 @@ A 2D and 3D editor for simulations that runs in the browser. Physics, geometry, 
 |---|---|
 | `editor/` | Documents, commands, undo, timeline, the inspector as data, WASM bindings. |
 | `editor/src/solid/` | The 3D space: bodies, soft bodies, fluids, lights, decals, cuts. |
+| `editor/src/solid/vehicle.rs`, `sensors.rs`, `mapping.rs`, `crew.rs` | Cars and robots, LiDAR and depth cameras, and SLAM from `algorithms::robots::slam`. |
 | `editor/src/flat/` | The 2D space, with documents, tools and a solver of its own. |
 | `editor/src/studio.rs` | `Studio`: a desk per space, the screen and the path tracer. `wasm.rs` wraps it for the page. |
 | `editor/src/desk.rs`, `timeline.rs` | Undo, selection, tools and clock around a space, and the recording. The same for 2D and 3D. |
 | `editor/src/viewport/` | Camera, picking, handles, cut line. Turns the pointer into commands. |
 | `editor/src/screen.rs`, `offline.rs`, `export.rs` | From a space to the graphics card, to the path tracer and into files. |
+| `editor/src/offline/` | The program `dimension-render`, see [offline-rendering.md](offline-rendering.md). |
 | `render/src/studio/` | The renderer. The same WGSL runs on WebGPU and on WebGL2. |
 | `physics/src/flat/` | 2D rigid bodies with their own contacts and solver. |
 | `physics/src/inspect.rs` | Contacts, islands and boxes of the 3D world, for the debug view. |
 | `geometry/src/uv.rs`, `decal.rs` | UV unwrapping, and projection of decals. |
 | `algorithms/src/rendering/sky.rs` | HDR skies: presets, `.hdr` files, spherical harmonics, sampling. |
-| `algorithms/src/rendering/mesh_tracing.rs` | Path tracer for triangles, for offline pictures. |
+| `algorithms/src/rendering/mesh_tracing.rs` | Path tracer for triangles, with photon mapping, for offline pictures. |
 | `algorithms/src/mechanics/micro_wear.rs` | Wear at the peaks that really touch. |
 | `exchange/` | glTF, USD, OBJ, STL, PNG and the ECS format. Knows nothing of the editor. |
 | `editor/src/mcp/` | MCP server: an AI assistant builds scenes with the same commands. |
@@ -37,7 +39,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `undo`, `redo` | | |
 | `select` | `ids`, `mode?: "replace" \| "add" \| "toggle"` | Not undone. |
 | `select_all` | | Not undone. |
-| `add` | `kind`, `at?`, `name?`, `set?: {path: value}` | Adds something from the catalog, resting on the point `at`, and selects it. `set` changes its properties in the same step. It still rests there with another size, and if one property is wrong, nothing is added. Returns `{ids}`. |
+| `add` | `kind`, `at?`, `name?`, `set?: {path: value}` | Adds something from the catalog, resting on the point `at`, and selects it. `set` changes its properties in the same step. It still rests there with another size, and if one property is wrong, nothing is added. A LiDAR, a camera or SLAM goes onto the selected vehicle or robot arm. Returns `{ids}`. |
 | `batch` | `commands: [...]`, `label?` | Runs a list as one step of undo. If one fails, none of them stays, the message names its number, and a running simulation goes on. Returns the list of results. |
 | `duplicate`, `delete` | `ids?` | The selection, if `ids` is missing. |
 | `rename` | `id`, `name` | |
@@ -48,6 +50,8 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `cut` | 3D: `origin`, `normal`, `into?`, `depth?`, `until?`, `kerf?`, `ids?`. 2D: `from`, `to`, `depth?`, `until?`, `ids?` | `depth` from 0 to 1 is the share of the body that the blade goes through, in the direction `into`. 1 is a complete cut. `until` is a point where the blade stops, in place of `depth`. `kerf` is the width of the blade. Returns `{complete, partial, soft, joints, springs, pieces, message}`. |
 | `joint` | `a`, `b`, `kind: "hinge" \| "motor" \| "fixed" \| "spring"`, `anchor?`, `axis?`, `limits?: [low, high]` | Connects two bodies. 3D also has `"ball"`, and 2D has `"distance"` and `"cord"`. Returns `{ids}`. |
 | `path` | `points: [[x, y, z], ...]`, `id?`, `closed?` | 3D: draws a curve, or adds points to the end of the path `id`. Objects follow it with their properties `follow.*`. Returns `{ids}`. |
+| `sculpt` | `points: [[x, y, z], ...]`, `id?`, `brush?: "raise" \| "lower" \| "smooth" \| "flatten"`, `radius?`, `amount?` | 3D: moves a brush over a terrain along these points. `amount` is in meters to raise or lower, and a share from 0 to 1 to smooth or flatten. |
+| `heights` | `count: [x, z]`, `heights: [...]`, `id?` | 3D: gives a terrain these heights in meters, row after row along x. |
 | `boolean` | `a`, `b`, `op: "union" \| "difference" \| "intersection"` | |
 | `fracture` | `id?`, `pieces`, `seed?` | Breaks a body into pieces. |
 | `unwrap` | `id?`, `method: "charts" \| "box" \| "planar" \| "cylinder" \| "sphere"` | New texture coordinates. |
@@ -59,7 +63,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `seek` | `frame` or `time` | Shows a recorded frame, or the one nearest to a time in seconds. Not undone. |
 | `replay` | | Plays the recording from its start. Counts as one replay. Not undone. |
 | `resume` | | Goes on simulating from the frame that is shown, and forgets the later frames. Not undone. |
-| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path"` | Not undone. |
+| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path" \| "sculpt"` | Not undone. |
 | `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic" \| "free"` | `free` goes back from the camera to where the view was. Not undone. |
 | `camera_from_view` | | 3D: the camera of the scene takes the place of the view. Makes a camera if there is none. |
 
@@ -82,6 +86,7 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `catalog()` | JSON for the active space: what can be added, skies, shadings, texture recipes, export formats. The scenes of both spaces, each with its `space`. |
 | `state(known?)` | JSON: scene tree, selection, tool, timeline. Read it again when `revision()` changes. With the last `tree_key`, the tree is left out while it is the same. |
 | `revision()` | Number that grows with every change of `state` or of the document. |
+| `pictureKey()` | Text that stays the same as long as the path tracer would draw the same picture. Selecting something does not change it. |
 | `inspect(tab, id?)` | JSON: the fields of one tab of the inspector, for the selection or for `id`, without selecting it. |
 | `stats()` | JSON: counters and times. Cheap enough for every frame. |
 | `bodies()` | JSON list of everything that can move, as it is at this step: `{id, name, position, rotation, velocity, spin, awake, island}`. |
@@ -91,7 +96,10 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `attach(canvas, backend)` | Promise. `backend` is `"auto"`, `"webgpu"` or `"webgl2"`. A canvas keeps its first kind of context, so changing the backend needs a new canvas. |
 | `resize(width, height, scale)` | CSS pixels and device pixel ratio. |
 | `draw()` | Draws the viewport. |
-| `drawCamera()` | Draws what the camera of the scene sees, for a small picture. `false` if there is no camera. Call `draw()` in the same task. |
+| `drawCamera(id?)` | Draws what a camera sees, for a small picture: the one of the scene, or the camera `id`. `false` if there is no camera. Call `draw()` in the same task. |
+| `maps()` | JSON list with a report for each SLAM: `{id, robot, sensor, name, error, wheel_error, key_frames, loops, version, corner, cell, size, places}`. Lengths are meters. `places` are the true one, the one of the wheels alone and the estimate, each as `[x, z, angle]`. |
+| `mapPicture(id)` | RGBA of a map from above, `size` cells wide and high. |
+| `mapLines(id)` | `Float32Array` of `x1, z1, x2, z2, kind`: 0 the true way, 1 the way of the wheels, 2 a link between key frames, 3 a link that closes a loop. |
 | `setFlying(on)`, `fly(right, up, ahead)` | While flying, dragging turns the head. `fly` moves the view by meters. |
 | `pointer(kind, x, y, button, buttons, keys)` | `kind` is `"down"`, `"move"`, `"up"`, `"double"` or `"leave"`; `keys` has the bits shift 1, control 2, alt 4. Returns JSON `{changed, cursor, popover, message, readout}`. `popover: {id, x, y}` asks for the window of a clicked object, `readout` is the size of the present drag, such as `1.25 m`, and what does not apply is `null`. |
 | `place(x, y)` | `[x, y, z]` of the scene under a point of the viewport, or an empty array. For dropping something there. |
@@ -106,6 +114,8 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `offlineStart(options, scene?)` | Prepares the path tracer, for the present state or for the bytes of `offlineScene`. `options.camera` shows the scene without moving the view of the person: `{eye, target, fov}` with degrees, or `{view: "top" \| "front" \| "right" \| "all"}`. |
 | `offlineSample(ms)` | Traces for some time. Returns JSON `{samples, target, progress, noise, done, rays, ms, width, height}`. |
 | `offlinePixels()` | RGBA of the picture so far. |
+| `offlineCommand(file, output, frames, fps)` | The command that renders a saved file like the path tracer here, with all settings, the camera and the time. `frames` is for an animation. |
+| `offlineFilm()` | `Uint8Array` of a `.dimshot` file: the recording for `dimension-render`. |
 
 ### `state()`
 
@@ -167,7 +177,7 @@ Settings, looks, names and the tree change nothing about the past, so the record
 
 `js/bridge.js` is the only file that talks to Rust. `COMMANDS` in `js/commands.js` has every action once, with its icon, its key and the part it belongs to: menus, keys, the palette (`Ctrl+K`) and the window of shortcuts read it, so a new entry shows up in all of them. `editor/#shortcuts` opens that window from a link.
 
-The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`.
+The physics panel (`js/physics.js`) shows fields of `inspect("world")` and `inspect("debug")`. Its presets are fields of type `button` whose `command` is a `batch` of `set`. Setting `world.solver` also sets the substeps and iterations that suit the new solver, for the same quality.
 
 The page keeps the scene of each space in the browser (`js/store.js`), and brings both back at the next visit.
 
@@ -183,6 +193,32 @@ A cut takes a thin slab out of the body and then counts the loose parts. One par
 
 A body with `physics.breaks` falls to pieces when a hit changes its speed by more than `physics.strength`, in m/s. The solver gives the push of each contact, and `fracture_criterion` weighs what goes along and across. `geometry::shatter` cuts the body into Voronoi cells, small ones near the hit. The rest of the push goes back to both bodies, because the body gave way before it arrived. The pieces live only in the running simulation: the document keeps the whole body, so `reset` makes it whole again.
 
+## Liquids
+
+A liquid is a block of drops. `water.liquid` picks water, oil, honey, ketchup, toothpaste, starch in water, concrete or lava, and sets the numbers behind it:
+
+- `water.thickness` is the viscosity in Pa·s. `physics::fluid` solves for it implicitly, so honey needs no smaller steps than water.
+- `water.yield_stress` holds the liquid like a solid below a stress in Pa, and `water.power` makes it thinner or thicker when it is stirred.
+- `water.temperature`, `water.cooling` and `water.decade` let lava lose heat at its surface and get stiff.
+
+Two liquids push each other aside. They do not mix, and no heat goes from one to the other.
+
+`geometry::LiquidSurface` puts a surface around the drops. The live renderer takes light away along the way through the liquid, and the path tracer bends and colors it. `water.drops` shows the drops instead, and `debug.fluid` colors them by speed, crowding, thickness or heat.
+
+[Its page](../demos/wasm-demo/thick-fluids/index.html) explains the forces.
+
+## Terrain
+
+A terrain is a table of heights over a block. `shape.land` picks how it is made and `shape.seed` changes it. The brush of `sculpt` and a picture from the menu "Object" go on top. What was dug stays when the numbers of the land change.
+
+`collision::HeightField` looks only at the triangles below a body, so a large terrain costs no more than a small one. It has no underside: what gets below the surface is pushed up. [Its page](../demos/wasm-demo/terrain/index.html) shows which triangles are looked at.
+
+## Path tracer
+
+"Render image" makes a picture of any size in the background. "Path traced view" (key 7) draws the viewport itself this way: it waits until nothing changes, then the picture gets clearer over the live one. Both use the settings of the tab `offline`. `offline.quality` sets samples, bounces and caustics together: `draft`, `good`, `fine` or `glass`.
+
+`crew.js` shares a picture between up to eight workers. Each has a WASM and a copy of the scene of its own, because the website cannot give them a common memory, and traces every n-th tile (`Tracer::share`). They send only tiles that changed. At the end one worker gets the sums of the others (`Tracer::join`) and takes the noise out, so the picture is the same as from a single worker. If only the camera moves, the workers keep the scene and its ray tree (`Tracer::aim`), and the new picture starts at once.
+
 ## Paths
 
 A path is a few points and a kind of curve: straight, smooth (through the points) or loose (a B-spline near them). `geometry::path::Route` turns it into short lines with a table of lengths, so that everything on it has an even speed.
@@ -190,6 +226,19 @@ A path is a few points and a kind of curve: straight, smooth (through the points
 Rigid bodies, groups, lights and cameras can follow a path, with everything below them in the tree. `follow.path` is the id of the path. The others are `follow.speed` in m/s, `follow.start` from 0 to 1, `follow.height`, `follow.turn` and `follow.back`. A body on a path is moved by its speed and not by jumps, so it pushes, carries and wakes what it touches, and nothing stops it. Where it is depends only on the time, so a replay ends at the same places. Dragging it moves its start along the path.
 
 While the view is that of the camera, it goes along when the camera follows a path. Turning or moving the view lets go.
+
+## Robots
+
+The group "Robots" of the menu "Add" has a car, a robot, a LiDAR and SLAM. A sensor is an object like any other. It belongs to the object above it in the tree and moves with it, so it can be dragged, turned, copied, moved to another vehicle, or mounted on the hand of a robot arm.
+
+- **Vehicles** drive along a path, explore by themselves, or stand still: `vehicle.drive`, `vehicle.path`, `vehicle.speed`, `vehicle.turning`.
+- **LiDAR** casts real rays at the shapes of the physics: `lidar.beams`, `lidar.channels`, `lidar.fov`, `lidar.vertical`, `lidar.range`, `lidar.rate`, `lidar.noise`.
+- **Cameras** measure distances too when `camera.depth` is more than 0 beams.
+- **SLAM** uses one of the sensors of its robot (`slam.sensor`) and wheels with an error (`slam.wheel_error`). `slam.method` chooses what it trusts: the wheels alone, also the scans, or also the loops. It never sees the true place, which is only there to compare. The map is flat, so it is less exact on a terrain.
+
+All of it acts while the simulation runs. A change that the old map would not fit, such as another sensor or another size of its cells, starts a new map. What the robots know is part of every recorded frame, so an earlier moment shows the map of that moment, and going on from there gives the same map again.
+
+The scenes "Mapping a city" and "Mapping a flat" show it. The [page about SLAM](https://antoinebou12.github.io/Dimension/demos/slam/) explains the algorithm.
 
 ## Files
 
@@ -202,8 +251,11 @@ While the view is that of the camera, it goes along when the camera follows a pa
 | `.obj`, `.stl` | Meshes at the present frame. |
 | `.png` | The viewport, or the picture of the path tracer. |
 | `.csv` | Poses and velocities of all bodies at each step. |
+| `.dimshot` | The recording for the program [`dimension-render`](offline-rendering.md), which makes pictures and animations on all cores. |
 
 ## MCP server
+
+Start it as [the README of the editor](../editor/README.md#mcp-server) says; `.mcp.json` at the root of the repository has the settings.
 
 `editor/src/mcp.rs` speaks the protocol, one JSON-RPC message per line: revision 2026-07-28 without a handshake, and 2025-11-25, 2025-06-18 and 2024-11-05 with one. `mcp/tools.rs` is the table of all tools and of the commands of `edit_scene`, `mcp/params.rs` checks arguments and writes their JSON schemas, and `mcp/adapter.rs` is the only file that knows the Studio.
 

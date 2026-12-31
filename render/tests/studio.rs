@@ -323,6 +323,53 @@ fn glass_bends_what_is_behind_it() {
     }
 }
 
+/// Light that goes through water fades with the length of its way, which ends early at a body inside.
+#[test]
+fn deep_water_takes_light_away() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ball = renderer.add_mesh(&ball());
+    let water = Material {
+        base_color: [0.5, 0.5, 0.5, 0.0],
+        roughness: 0.05,
+        refraction: 1.33,
+        clear: 1.0,
+        ..Material::default()
+    };
+    let glowing = Material {
+        base_color: [0.0, 0.0, 0.0, 1.0],
+        emissive: [0.8; 3],
+        ..Material::default()
+    };
+    let sized = |size: f32, z: f32| {
+        let mut body = at(ball, [0.0, 0.0, z], glowing);
+        (0..3).for_each(|k| body.transform[k][k] = size);
+        body
+    };
+    // The ball is 2 m thick, and the light of a body in its middle comes 0.75 m far.
+    for (behind, way) in [(sized(6.0, -9.0), 2.0), (sized(0.25, 0.0), 0.75)] {
+        for samples in [1, 4] {
+            let instances = [at(ball, [0.0; 3], water), behind];
+            let settings = ViewSettings {
+                environment: 0.0,
+                samples,
+                ..bare()
+            };
+            let frame = Frame {
+                instances: &instances,
+                ..empty(from_front(false), settings)
+            };
+            let seen = light(&picture(&mut renderer, &frame), 100, 100);
+            let wanted = 0.8 * 0.5_f32.powf(way);
+            assert!(
+                (seen - wanted).abs() < 0.02,
+                "{seen} after {way} m, not {wanted}"
+            );
+        }
+    }
+}
+
 /// wgpu panics on a wrong use of the graphics card, so drawing is the test.
 #[test]
 fn all_settings_draw() {

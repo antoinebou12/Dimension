@@ -12,5 +12,4 @@ node_modules
 mathlib/coverage
 coverage
 **/coverage
-.cursor
 *.log

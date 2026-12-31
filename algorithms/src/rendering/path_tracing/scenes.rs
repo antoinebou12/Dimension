@@ -4,11 +4,11 @@ use super::{Base, Camera, MEASURED, Material, Medium, Object, Scene, Shape};
 use crate::rendering::vector::{Vec3, vec3};
 
 /// A flat piece that sends light into all directions.
-fn painted(corner: Vec3, u: Vec3, v: Vec3, color: Vec3) -> Object {
+pub(super) fn painted(corner: Vec3, u: Vec3, v: Vec3, color: Vec3) -> Object {
     Object::new(Shape::quad(corner, u, v), Material::Diffuse(color))
 }
 
-fn sphere(center: Vec3, radius: f64) -> Shape {
+pub(super) fn sphere(center: Vec3, radius: f64) -> Shape {
     Shape::Sphere { center, radius }
 }
 
@@ -20,6 +20,18 @@ fn sphere(center: Vec3, radius: f64) -> Shape {
 /// neighbors, and the bright spot under the glass.
 #[must_use]
 pub fn cornell_box() -> (Scene, Camera) {
+    room(vec![Object::lamp(
+        Shape::quad(
+            vec3(-0.3, 1.999, -0.3),
+            vec3(0.6, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.6),
+        ),
+        vec3(17.0, 15.0, 12.0),
+    )])
+}
+
+/// The room of [`cornell_box`] with other lamps.
+pub(super) fn room(lamps: Vec<Object>) -> (Scene, Camera) {
     let (right, up, deep) = (
         vec3(2.0, 0.0, 0.0),
         vec3(0.0, 2.0, 0.0),
@@ -33,21 +45,16 @@ pub fn cornell_box() -> (Scene, Camera) {
         painted(low, right, up, white),
         painted(low, up, deep, vec3(0.72, 0.24, 0.09)),
         painted(low + right, deep, up, vec3(0.1, 0.32, 0.68)),
-        Object::lamp(
-            Shape::quad(
-                vec3(-0.3, 1.999, -0.3),
-                vec3(0.6, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.6),
-            ),
-            vec3(17.0, 15.0, 12.0),
-        ),
+    ];
+    objects.extend(lamps);
+    objects.extend([
         Object::new(
             sphere(vec3(0.42, 0.421, -0.35), 0.42),
             Material::Mirror(vec3(0.95, 0.95, 0.95)),
         ),
         // The balls float a little. If the floor were inside of the glass, light could not get out.
         Object::new(sphere(vec3(-0.05, 0.271, 0.5), 0.27), Material::Glass(1.5)),
-    ];
+    ]);
     // The block has no bottom, because nobody can see it.
     let (a, b) = (vec3(0.55, 0.0, 0.17), vec3(0.17, 0.0, -0.55));
     let (base, tall) = (vec3(-0.83, 0.0, -0.17), vec3(0.0, 1.15, 0.0));

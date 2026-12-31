@@ -12,6 +12,7 @@ pub mod friction;
 pub mod friction_heat;
 pub mod grain_size;
 pub mod integrators;
+pub mod journal;
 pub mod lubrication;
 pub mod manifolds;
 pub mod micro_wear;

@@ -128,6 +128,22 @@ fn a_box_rests_on_a_jelly() {
     );
 }
 
+/// A load pushes after the ground has answered, so the ground has to answer once more.
+#[test]
+fn a_light_box_under_a_heavy_load_is_at_rest() {
+    let mut w = PhysicsWorld::new();
+    w.add_ground(0.0);
+    let light = w.add_box([0.0, 0.2, 0.0], [0.2; 3], 1.0);
+    for [x, z] in [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]] {
+        let load = Particle::new([x, 0.45, z], 1.25).with_radius(0.05);
+        w.state.particles.push(load);
+    }
+    run(&mut w, 0.5);
+    let light = &w.state.rigid_bodies[light];
+    assert!((light.x[1] - 0.2).abs() < 0.01, "{:?}", light.x);
+    assert!(light.v[1].abs() < 0.03, "{:?}", light.v);
+}
+
 #[test]
 fn soft_and_rigid_bodies_exchange_momentum() {
     let mut w = PhysicsWorld::new();

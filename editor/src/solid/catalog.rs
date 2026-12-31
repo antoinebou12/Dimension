@@ -2,9 +2,12 @@
 
 use super::build::{Place, extent, turned_bounds};
 use super::document::{
-    Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle, quat,
+    Chassis, Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle,
+    quat,
 };
 use super::draw::union;
+use super::land::{self, Land};
+use super::liquid;
 use super::store::Store;
 use crate::space::{CatalogGroup, CatalogItem};
 use crate::texture::Recipe;
@@ -19,7 +22,7 @@ const fn item(
     CatalogItem::new(id, label, icon, hint)
 }
 
-const SHAPES: [CatalogItem; 14] = [
+const SHAPES: [CatalogItem; 15] = [
     item("box", "Box", "cube", "A box of one meter"),
     item("sphere", "Ball", "sphere", ""),
     item("capsule", "Capsule", "capsule", ""),
@@ -39,6 +42,12 @@ const SHAPES: [CatalogItem; 14] = [
         "Two shapes joined or cut in a grid",
     ),
     item("ground", "Ground", "ground", "Holds everything"),
+    item(
+        "terrain",
+        "Terrain",
+        "terrain",
+        "Hills, dunes or a volcano, and a brush to change them",
+    ),
 ];
 
 const SETS: [CatalogItem; 7] = [
@@ -61,12 +70,14 @@ const SETS: [CatalogItem; 7] = [
     item("figure", "Stick figure", "robot", "Muscles move its limbs"),
 ];
 
-const SOFT: [CatalogItem; 5] = [
+const SOFT: [CatalogItem; 7] = [
     item("jelly", "Jelly", "jelly", "A soft block"),
     item("soft-ball", "Soft ball", "soft", ""),
     item("cloth", "Cloth", "cloth", "Thin, and held along one edge"),
     item("sheet", "Sheet", "sheet", "A thin soft plate"),
-    item("water", "Water", "water", "Particles that flow"),
+    item("water", "Water", "water", "It can become any other liquid"),
+    item("honey", "Honey", "honey", "Thick, and it sticks"),
+    item("lava", "Lava", "lava", "It gets stiff while it cools"),
 ];
 
 const LINKS: [CatalogItem; 4] = [
@@ -81,6 +92,28 @@ const LIGHTS: [CatalogItem; 4] = [
     item("spot", "Spot light", "spot", "A cone of light"),
     item("sun", "Sun", "sun", "Parallel light"),
     item("camera", "Camera", "camera", "A view to come back to"),
+];
+
+const ROBOTS: [CatalogItem; 4] = [
+    item(
+        "car",
+        "Car",
+        "car",
+        "Drives where there is room, or along a path",
+    ),
+    item("rover", "Robot", "rover", "Turns on the spot"),
+    item(
+        "lidar",
+        "LiDAR",
+        "lidar",
+        "Measures distances with a laser. It goes on the selected robot",
+    ),
+    item(
+        "slam",
+        "SLAM",
+        "slam",
+        "The brain of a robot: it draws a map and finds itself on it",
+    ),
 ];
 
 const OTHERS: [CatalogItem; 4] = [
@@ -100,6 +133,7 @@ pub fn groups() -> Vec<CatalogGroup> {
     vec![
         group("shapes", "Shapes", "cube", &SHAPES),
         group("sets", "Prefabs", "layers", &SETS),
+        group("robots", "Robots", "rover", &ROBOTS),
         group("soft", "Soft & fluid", "jelly", &SOFT),
         group("links", "Joints", "spring", &LINKS),
         group("lights", "Lights", "light", &LIGHTS),
@@ -108,7 +142,7 @@ pub fn groups() -> Vec<CatalogGroup> {
 }
 
 fn label(kind: &str) -> Option<&'static str> {
-    let all = [&SHAPES[..], &SETS, &SOFT, &LINKS, &LIGHTS, &OTHERS];
+    let all = [&SHAPES[..], &SETS, &ROBOTS, &SOFT, &LINKS, &LIGHTS, &OTHERS];
     all.into_iter()
         .flatten()
         .find(|i| i.id == kind)
@@ -357,6 +391,13 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
                 n.physics.motion = Motion::Static;
             });
         }
+        "terrain" => {
+            m.add(name, land::usual(Land::Hills), |n| {
+                n.material = plain([0xff; 3], 0.95);
+                n.physics.motion = Motion::Static;
+                n.physics.friction = 0.8;
+            });
+        }
         "jelly" | "soft-ball" => {
             let kind = if kind == "jelly" {
                 Kind::Box {
@@ -392,13 +433,13 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
             });
         }
         "water" => {
-            let water = Kind::Water {
-                count: [10, 10, 10],
-                spacing: 0.1,
-                density: 1000.0,
-                viscosity: 0.02,
-            };
-            m.add(name, water, |n| n.material = plain([0x2f, 0x8f, 0xe8], 0.1));
+            let pool = liquid::pool(&physics::LIQUIDS[0], [10, 10, 10], 0.1);
+            m.add(name, pool, |n| n.material = liquid::material(kind));
+        }
+        "honey" | "lava" => {
+            let known = liquid::named(kind).unwrap_or(&physics::LIQUIDS[0]);
+            let pool = liquid::pool(known, [10, 10, 10], 0.05);
+            m.add(name, pool, |n| n.material = liquid::material(kind));
         }
         "spring" => {
             let spring = Kind::Spring {
@@ -444,6 +485,7 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
                 fov: 45.0,
                 target: [0.0, 0.5, 0.0],
                 active: false,
+                depth: 0.0,
             };
             m.add(name, camera, |n| n.transform.position = [0.0, 1.5, 0.0]);
         }
@@ -492,6 +534,28 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
             m.add(name, figure, |n| {
                 n.material = paint;
                 n.physics.motion = Motion::Kinematic;
+            });
+        }
+        "car" | "rover" => {
+            let (chassis, mass) = match kind {
+                "car" => (Chassis::Car, 25.0),
+                _ => (Chassis::Rover, 8.0),
+            };
+            let paint = Material {
+                coat: 0.8,
+                ..plain(color, 0.35)
+            };
+            body(Kind::vehicle(chassis), paint, mass);
+        }
+        "lidar" => {
+            m.add(name, Kind::lidar(), |n| {
+                n.material = plain([0x2f, 0xd3, 0xe8], 0.4);
+                n.transform.position[1] = 0.3;
+            });
+        }
+        "slam" => {
+            m.add(name, Kind::slam(), |n| {
+                n.material = plain([0x3d, 0x7b, 0xff], 0.6);
             });
         }
         "wall" => wall(m, name),

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering: Photon mapping</title>
+  <meta name="description" content="Photons fly from the lamp and leave marks. Where many of them are close together, it is bright, also behind glass and in a golden ring.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Rendering: Photon mapping</h1>
+  <p class="subtitle">How do you find light that glass and mirrors have bent on its way? <a href="../../index.html#offline">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">First, from the lamp</div>
+    <h2><span class="badge">1</span> Photons leave marks</h2>
+    <p>A glass of water in the sun draws bright lines on the table. Such light is called a <dfn>caustic</dfn>. A <a href="../path-tracing/">path tracer</a> starts at the eye and has to hit the small lamp by chance through the glass. Photon mapping starts at the lamp instead. It sends out many <dfn>photons</dfn>, small packets with the same amount of light, and follows them until they hit something with paint on it. There they leave a mark: the place, the direction, and the color.</p>
+    <div class="demo" data-demo="photon-mapping"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Then, from the eye</div>
+    <h2><span class="badge">2</span> Count the marks in a circle</h2>
+    <p>For the picture, one ray goes from the eye through each pixel. Where it meets paint, the program collects the marks in a small circle. The more light is in there, the brighter the place. The light that comes straight from the lamp is computed with <a href="../mis/">rays to the lamp</a>, because that is sharper.</p>
+    <p>Move the pointer over the table, for example into the bright spot of the glass ball. Then change the radius. A small circle has few photons and gives spots, and a large one blurs the edges. Only more photons help against both.</p>
+    <div class="demo" data-demo="photon-gather"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Against the clock</div>
+    <h2><span class="badge">3</span> A smaller circle in each round</h2>
+    <p>One map can never be perfect, and more photons soon fill the memory. <dfn>Progressive photon mapping</dfn> throws the map away after each round, sends new photons, makes the circle a little smaller, and shows the average of all rounds. The noise and the blur both go to zero. All three pictures get the same time.</p>
+    <div class="demo" data-demo="photon-progressive"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> From marks to brightness</h2>
+    <p>The brightness of a place is the light that lands on it per area. So the program adds up the light <var>Φ</var> of the photons in the circle, times the share that the paint sends to the eye, and divides by the area:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>L</var> ≈ <span class="fraction"><span>1</span><i>/</i><span>π <var>r</var>²</span></span> Σ <var>k</var> · <span class="fraction"><span>color</span><i>/</i><span>π</span></span> · <var>Φ</var></div>
+      <div>Matte paint sends the light evenly in all directions, so its share is the color divided by π.</div>
+      <div class="formula"><var>k</var> = 2 (1 − <var>d</var>² / <var>r</var>²)</div>
+      <div>Photons near the edge count less. Here <var>d</var> is the distance from the middle. The 2 makes up for that, so that the total stays right.</div>
+      <div class="formula">noise ≈ 1 / √<var>n</var></div>
+      <div>With <var>n</var> photons in the circle. For half of the noise, you need four times as many.</div>
+      <div class="formula"><var>r</var>²<sub><var>i</var>+1</sub> = <var>r</var>²<sub><var>i</var></sub> · <span class="fraction"><span><var>i</var> + α</span><i>/</i><span><var>i</var> + 1</span></span></div>
+      <div>The rule of progressive photon mapping, with α = 0.7. The circle shrinks so slowly that each round still collects enough photons, and yet it goes to zero in the end.</div>
+    </div>
+    <ol>
+      <li>Pick a random point on a lamp and a direction. Most photons aim at glass and mirrors here, and each of those carries less light, so the total stays right.</li>
+      <li>Follow the photon. On paint, store it. Then chance decides, with the color of the paint, whether it goes on or is swallowed. This is called <dfn>Russian roulette</dfn>.</li>
+      <li>Sort all marks into the cells of a grid, each one as large as the circle. Then only the cells around a place have to be searched.</li>
+      <li>Send rays from the eye. Glass and mirrors send them on. At the first paint, collect.</li>
+    </ol>
+    <h3>What is left out</h3>
+    <p>The circle also collects marks on the wrong side of a thin wall or around a corner, which looks like light that leaks. Real programs collect the soft light of the room with an extra bounce, called final gathering. Newer renderers join photons with paths from the eye and give both a <a href="../mis/">weight</a>. This is called vertex connection and merging.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::photon_mapping</code> with <code>shoot</code>, <code>PhotonMap</code>, <code>next_radius</code> and <code>trace</code>, and <code>light_methods::Painting</code> for the picture</p>
+    <ul class="sources">
+      <li>H. W. Jensen, <a href="https://doi.org/10.1007/978-3-7091-7484-5_3">Global Illumination using Photon Maps</a>, 1996</li>
+      <li>T. Hachisuka, S. Ogaki and H. W. Jensen, <a href="https://doi.org/10.1145/1409060.1409083">Progressive Photon Mapping</a>, 2008</li>
+      <li>C. Knaus and M. Zwicker, <a href="https://doi.org/10.1145/1966394.1966404">Progressive Photon Mapping: A Probabilistic Approach</a>, 2011, with the rule for the radius that is used here</li>
+      <li>I. Georgiev, J. Křivánek, T. Davidovič and P. Slusallek, <a href="https://doi.org/10.1145/2366145.2366211">Light Transport Simulation with Vertex Connection and Merging</a>, 2012</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

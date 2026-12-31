@@ -1,6 +1,6 @@
-# physics — Agent summary
+# physics
 
-Rigid bodies, soft bodies, fluids and particles in one world. User guide: [docs/physics.md](../docs/physics.md).
+Rigid bodies, soft bodies, liquids and particles in one world. User guide: [docs/physics.md](../docs/physics.md).
 
 ## Layout
 
@@ -15,6 +15,9 @@ Rigid bodies, soft bodies, fluids and particles in one world. User guide: [docs/
 | `src/particle_solver.rs` | Particles against bodies and each other |
 | `src/vbd.rs`, `src/neohookean.rs`, `src/nedo.rs`, `src/soft_step.rs` | Soft-body solvers, and a step-by-step runner for all three |
 | `src/fluid.rs` | Position Based Fluids |
+| `src/fluid/thick.rs` | Thick liquids: honey, ketchup, starch, and lava that gets stiff while it cools |
+| `src/fluid/liquids.rs` | `LIQUIDS`: the numbers of water, oil, honey and so on. A new liquid is one entry. |
+| `src/flat/` | The 2D world of the Studio, with a solver of its own |
 | `src/sleep.rs`, `src/islands.rs` | Islands and sleeping |
 | `src/schur_cg.rs` | Conjugate gradient for ball joints |
 | `src/soft_cut.rs` | Cuts soft bodies along a plane: `TetMesh::split_by_plane`, `PhysicsWorld::cut_soft_body` |
@@ -31,6 +34,7 @@ Rigid bodies, soft bodies, fluids and particles in one world. User guide: [docs/
 | `tests/solids.rs` | Bodies from meshes, cutting them, and piles of the pieces |
 | `tests/soft_cut.rs` | Cutting soft bodies with all three soft solvers |
 | `tests/self_collision.rs` | Soft bodies that feel themselves |
+| `tests/terrain.rs` | Bodies and liquids on height fields |
 | `tests/joints.rs`, `tests/world_queries.rs` | Joints and motors; shapes, sensors, events and queries |
 | `tests/figures.rs`, `tests/vehicles.rs`, `tests/hair.rs` | Characters and ragdolls; vehicles; hair |
 | `tests/stability.rs` | Every scene with all three rigid solvers. Run it after any solver change. |

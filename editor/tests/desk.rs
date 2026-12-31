@@ -330,6 +330,31 @@ fn settings_act_while_it_runs() {
     }
 }
 
+#[test]
+fn a_chosen_quality_goes_along_to_another_solver() {
+    let mut studio = open("3d");
+    let field = |studio: &Studio, key: &str, wanted: &str| {
+        let panel = studio.inspect("world", None).unwrap();
+        let sections = panel["sections"].as_array().unwrap().iter();
+        let mut fields = sections.flat_map(|s| s["fields"].as_array().unwrap());
+        fields.find(|f| f[key] == wanted).unwrap().clone()
+    };
+    for label in ["Fast", "Balanced", "Precise"] {
+        let command = field(&studio, "label", label)["command"].clone();
+        run(&mut studio, command);
+        for solver in ["xpbd", "avbd", "soft-step"] {
+            let set = json!({"type": "set", "path": "world.solver", "value": solver});
+            run(&mut studio, set);
+            let command = field(&studio, "label", label)["command"].clone();
+            for set in command["commands"].as_array().unwrap() {
+                let path = set["path"].as_str().unwrap();
+                let now = field(&studio, "path", path)["value"].as_f64();
+                assert_eq!(now, set["value"].as_f64(), "{label}, {solver}: {path}");
+            }
+        }
+    }
+}
+
 /// The page keeps the scene of each space, and brings both back.
 #[test]
 fn both_spaces_come_back_as_they_were_left() {

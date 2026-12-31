@@ -41,10 +41,16 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Path tracing with direct light and Russian roulette | [`path_tracing`](src/rendering/path_tracing.rs) | [path-tracing](https://antoinebou12.github.io/Dimension/demos/path-tracing/) |
+| Multiple importance sampling: two ways to find light, with a weight for each | [`mis`](src/rendering/path_tracing/mis.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
+| Photon mapping, also with a radius that shrinks | [`photon_mapping`](src/rendering/photon_mapping.rs) | [photon-mapping](https://antoinebou12.github.io/Dimension/demos/photon-mapping/) |
+| Four ways to paint the same scene, in small steps | [`light_methods`](src/rendering/light_methods.rs) | [mis](https://antoinebou12.github.io/Dimension/demos/mis/) |
+| Particles for real-time pictures: birth, forces, sorting, and pictures of puffs | [`particles`](src/rendering/particles.rs) | [particles](https://antoinebou12.github.io/Dimension/demos/particles/) |
+| Styles of drawing: cartoon, pen strokes, printed dots, oil paint, large pixels | [`styles`](src/rendering/styles.rs) | [render-styles](https://antoinebou12.github.io/Dimension/demos/render-styles/) |
+| Clouds: a cube of noise, and the light along a ray | [`clouds`](src/rendering/clouds.rs) | [clouds](https://antoinebou12.github.io/Dimension/demos/clouds/) |
 | What light does in metal, glass, milk, marble, skin, soap film and clear coat | [`path_tracing/materials`](src/rendering/path_tracing/materials.rs) | [materials](https://antoinebou12.github.io/Dimension/demos/materials/) |
 | Triangles, depth buffer, anti-aliasing, Bresenham lines | [`rasterizer`](src/rendering/rasterizer.rs), [`line`](src/rendering/line.rs) | [rasterizer](https://antoinebou12.github.io/Dimension/demos/rasterizer/) |
 | Light from a picture of the sky: HDR files, computed skies, spherical harmonics, the sun, rays by brightness, curves from light to screen | [`sky`](src/rendering/sky.rs), [`tone`](src/rendering/tone.rs) | [hdr-lighting](https://antoinebou12.github.io/Dimension/demos/hdr-lighting/), [3D scenes](https://antoinebou12.github.io/Dimension/render/) |
-| Path tracer for meshes: textures, metal, glass, coat, lamps, denoiser | [`mesh_tracing`](src/rendering/mesh_tracing.rs) | [hdr-lighting](https://antoinebou12.github.io/Dimension/demos/hdr-lighting/) |
+| Path tracer for meshes: textures, metal, glass, coat, lamps, photon mapping, motion blur, denoiser | [`mesh_tracing`](src/rendering/mesh_tracing.rs) | [hdr-lighting](https://antoinebou12.github.io/Dimension/demos/hdr-lighting/) |
 | Reflection on rough surfaces (GGX) | [`microfacet`](src/rendering/microfacet.rs) | [microfacet](https://antoinebou12.github.io/Dimension/demos/microfacet/) |
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/demos/gaussian-splatting/) |
 | Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/demos/compute-shaders/) |
@@ -71,6 +77,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
+| Modeling with distances: a tree of shapes, and its shader | [`field_modeling`](src/shapes/field_modeling.rs) | [sdf-modeling](https://antoinebou12.github.io/Dimension/demos/sdf-modeling/) |
 | B-spline curves and surfaces with weights (Bézier, NURBS) | [`b_spline`](src/shapes/b_spline.rs) | [b-spline](https://antoinebou12.github.io/Dimension/demos/b-spline/) |
 | Subdivision surfaces of Catmull and Clark, with sharp edges | [`subdivision`](src/shapes/subdivision.rs) | [subdivision](https://antoinebou12.github.io/Dimension/demos/subdivision/) |
 | Delaunay triangles, Voronoi cells, and signs without rounding | [`delaunay`](src/shapes/delaunay.rs), [`predicates`](src/shapes/predicates.rs), points to try in [`scatter`](src/shapes/scatter.rs) | [delaunay](https://antoinebou12.github.io/Dimension/demos/delaunay/) |
@@ -106,14 +113,16 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Vertex block descent (VBD) | [`vbd`](src/mechanics/vbd.rs) | [vbd](https://antoinebou12.github.io/Dimension/demos/vbd/) |
 | Threads and cloth that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs), [`ogc_3d`](src/mechanics/ogc_3d.rs) | [ogc](https://antoinebou12.github.io/Dimension/demos/ogc/) |
 | A pad on a film of oil, in 2D and in 3D (Reynolds, Stribeck) | [`lubrication`](src/mechanics/lubrication.rs) | [lubrication](https://antoinebou12.github.io/Dimension/demos/lubrication/) |
+| A shaft that turns in a hole with oil: the journal bearing | [`journal`](src/mechanics/journal.rs) | [lubrication](https://antoinebou12.github.io/Dimension/demos/lubrication/) |
 | Balls on a floor with a map of its bounciness | [`restitution`](src/mechanics/restitution.rs) | [restitution](https://antoinebou12.github.io/Dimension/demos/restitution/) |
 | Wind that pushes a flag and tips over boxes | [`wind`](src/mechanics/wind.rs) | [wind](https://antoinebou12.github.io/Dimension/demos/wind/) |
+| Air around any shape on a grid, with drag, lift and a vortex street (CFD) | [`wind_tunnel`](src/simulation/wind_tunnel.rs) | [wind-tunnel](https://antoinebou12.github.io/Dimension/demos/wind-tunnel/) |
 | A suction cup that leaks and opens from one side | [`suction_cup`](src/mechanics/suction_cup.rs) | [suction-cup](https://antoinebou12.github.io/Dimension/demos/suction-cup/) |
 | Finite elements: a rubber bar out of triangles | [`fem`](src/mechanics/fem.rs) | [fem](https://antoinebou12.github.io/Dimension/demos/fem/) |
 | Grains in a funnel (discrete element method) | [`dem`](src/mechanics/dem.rs) | [dem](https://antoinebou12.github.io/Dimension/demos/dem/) |
 | Grains in 3D: heaps, an hourglass and a shaken box | [`dem_3d`](src/mechanics/dem_3d.rs) | [dem-3d](https://antoinebou12.github.io/Dimension/demos/dem-3d/) |
-| Muscles on a skeleton: an arm that lifts weights, and a soft muscle that bulges | [`muscle`](src/mechanics/muscle.rs), [`arm`](src/mechanics/muscle/arm.rs), [`flesh`](src/mechanics/muscle/flesh.rs) | [muscles](https://antoinebou12.github.io/Dimension/demos/muscles/) |
-| Muscles with elastic tendons: a biceps against a triceps in space | [`tendon`](src/mechanics/muscle/tendon.rs), [`elbow`](src/mechanics/muscle/elbow.rs) | [muscle-tendon](https://antoinebou12.github.io/Dimension/demos/muscle-tendon/) |
+| Muscles on a skeleton: an arm that lifts weights, a soft muscle that bulges, and slanted fibers | [`muscle`](src/mechanics/muscle.rs), [`arm`](src/mechanics/muscle/arm.rs), [`flesh`](src/mechanics/muscle/flesh.rs), [`pennate`](src/mechanics/muscle/pennate.rs) | [muscles](https://antoinebou12.github.io/Dimension/demos/muscles/) |
+| Muscles with elastic tendons: a biceps against a triceps in space, and how they get tired | [`tendon`](src/mechanics/muscle/tendon.rs), [`elbow`](src/mechanics/muscle/elbow.rs), [`fatigue`](src/mechanics/muscle/fatigue.rs) | [muscle-tendon](https://antoinebou12.github.io/Dimension/demos/muscle-tendon/) |
 | Constraints of rigid bodies: joints, contacts with friction, rounds and the exact forces | [`constraints`](src/mechanics/constraints.rs) | [constraints](https://antoinebou12.github.io/Dimension/demos/constraints/) |
 | Size of grains: mixtures, packing, flow out of a hole and the price | [`grain_size`](src/mechanics/grain_size.rs) | [grain-size](https://antoinebou12.github.io/Dimension/demos/grain-size/) |
 
@@ -133,6 +142,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Rods that bend and twist (Cosserat) | [`rod`](src/simulation/rod.rs) | [rods](https://antoinebou12.github.io/Dimension/demos/rods/) |
 | Thin shells: sheets that resist bending | [`shell`](src/simulation/shell.rs) | [shells](https://antoinebou12.github.io/Dimension/demos/shells/) |
 | Metal that stays bent (von Mises): a tube under a press, and balls that hit cans | [`shell`](src/simulation/shell.rs), [`impact`](src/simulation/impact.rs), [`rigid_body`](src/mechanics/rigid_body.rs) | [metal](https://antoinebou12.github.io/Dimension/demos/metal/) |
+| The tip of a crack: opening, sliding, tearing, and the energy of Griffith | [`modes`](src/mechanics/fracture/modes.rs) | [fracture](https://antoinebou12.github.io/Dimension/demos/fracture/#modes) |
+| Cracks in glass, wood and brick walls, spring by spring | [`patterns`](src/mechanics/fracture/patterns.rs) | [fracture](https://antoinebou12.github.io/Dimension/demos/fracture/#patterns) |
 | Things that break: glued pieces with a price for each crack, a testing machine and Mohr's circle | [`fracture`](src/mechanics/fracture.rs), [`pieces`](src/mechanics/fracture/pieces.rs), [`crash`](src/mechanics/fracture/crash.rs), [`testing`](src/mechanics/fracture/testing.rs) | [fracture](https://antoinebou12.github.io/Dimension/demos/fracture/) |
 | Skin on a skeleton: linear blending, and eight ways on the same arm | [`skinning`](src/simulation/skinning.rs), [`skinning/arm`](src/simulation/skinning/arm.rs) | [skinning](https://antoinebou12.github.io/Dimension/demos/skinning/) |
 | Skin that moves on circles, with and without a bulge | [`DualQuaternion`](src/simulation/skinning.rs) | [dual-quaternions](https://antoinebou12.github.io/Dimension/demos/dual-quaternions/) |
@@ -142,6 +153,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Soft flesh between bone and skin | [`flesh`](src/simulation/flesh.rs) | [soft-skin](https://antoinebou12.github.io/Dimension/demos/soft-skin/) |
 | One beam with points, a grid, energies and constraints | [`methods`](src/simulation/methods.rs), [`points`](src/simulation/methods/points.rs), [`hybrid`](src/simulation/methods/hybrid.rs), [`energy`](src/simulation/methods/energy.rs), [`constraints`](src/simulation/methods/constraints.rs) | [simulation-methods](https://antoinebou12.github.io/Dimension/demos/simulation-methods/) |
 | Sand as a map of heights, with heaps, tracks and a rake | [`sand_map`](src/simulation/sand_map.rs) | [sand-height-map](https://antoinebou12.github.io/Dimension/demos/sand-height-map/) |
+| Mud from dry sand to slurry: yield stress, viscosity, slopes, wheels and boots | [`mud`](src/simulation/mud.rs), [`mud_map`](src/simulation/mud_map.rs) | [mud](https://antoinebou12.github.io/Dimension/demos/mud/) |
 | Water as a height field | [`height_field`](src/simulation/height_field.rs) | [height-field](https://antoinebou12.github.io/Dimension/demos/height-field/) |
 | Shallow water: dam breaks, floods and tsunamis (finite volumes) | [`shallow_water`](src/simulation/shallow_water.rs) | [shallow-water](https://antoinebou12.github.io/Dimension/demos/shallow-water/) |
 | Stable fluids: smoke on a grid | [`stable_fluids`](src/simulation/stable_fluids.rs) | [stable-fluids](https://antoinebou12.github.io/Dimension/demos/stable-fluids/) |
@@ -210,8 +222,14 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 
 | Algorithm | Code | Page |
 |---|---|---|
+| Forward kinematics: Denavit and Hartenberg, and the product of exponentials | [`chain`](src/robots/chain.rs) | [forward-kinematics](https://antoinebou12.github.io/Dimension/demos/forward-kinematics/) |
+| What an arm can reach, and from which sides | [`workspace`](src/robots/workspace.rs) | [workspace](https://antoinebou12.github.io/Dimension/demos/workspace/) |
+| Ellipsoids of speed and force, and damping near singular poses | [`manipulability`](src/robots/manipulability.rs) | [manipulability](https://antoinebou12.github.io/Dimension/demos/manipulability/) |
+| Seven joints: a second task that the hand does not feel | [`redundancy`](src/robots/redundancy.rs) | [redundancy](https://antoinebou12.github.io/Dimension/demos/redundancy/) |
+| A plate on six legs: lengths from the pose, and all poses from the lengths | [`parallel`](src/robots/parallel.rs) | [parallel-robot](https://antoinebou12.github.io/Dimension/demos/parallel-robot/) |
 | Robots as text: a small XML reader, links, joints and checks | [`urdf`](src/robots/urdf.rs), [`xml`](src/robots/xml.rs), [`pose`](src/robots/pose.rs) | [urdf](https://antoinebou12.github.io/Dimension/demos/urdf/) |
 | Robot simulator: dynamics of a tree of joints, motors, friction, and a model that fits the real robot | [`dynamics`](src/robots/dynamics.rs), [`simulator`](src/robots/simulator.rs), [`sim_to_real`](src/robots/sim_to_real.rs) | [robot-sim](https://antoinebou12.github.io/Dimension/demos/robot-sim/) |
+| SLAM: a map of an unknown place from a laser and wheels that slip. Scan matching, an occupancy grid, a pose graph | [`slam`](src/robots/slam.rs), [`matching`](src/robots/slam/matching.rs), [`map`](src/robots/slam/map.rs), [`graph`](src/robots/slam/graph.rs) | [slam](https://antoinebou12.github.io/Dimension/demos/slam/) |
 | A way for an arm around obstacles: RRT-Connect, shortcuts, and planning on a rule | [`planning`](src/robots/planning.rs) | [config-space](https://antoinebou12.github.io/Dimension/demos/config-space/) |
 
 **Learning from reward** (`learning`)
@@ -256,6 +274,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Algorithm | Code | Page |
 |---|---|---|
 | Morton and Hilbert codes | [`morton`](src/structures/morton.rs) | [morton](https://antoinebou12.github.io/Dimension/demos/morton/) |
+| Quadtree with moving boxes, and a loose one | [`quadtree`](src/structures/quadtree.rs) | [quadtree](https://antoinebou12.github.io/Dimension/demos/quadtree/) |
 | Sorting: from insertion sort to radix sort | [`sorting`](src/structures/sorting.rs) | [sorting](https://antoinebou12.github.io/Dimension/demos/sorting/) |
 | Balanced search tree (AVL) | [`search_tree`](src/structures/search_tree.rs) | [balanced-tree](https://antoinebou12.github.io/Dimension/demos/balanced-tree/) |
 | B+ tree in pages, like a database index | [`b_plus_tree`](src/structures/b_plus_tree.rs) | [b-tree](https://antoinebou12.github.io/Dimension/demos/b-tree/) |

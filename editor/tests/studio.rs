@@ -12,9 +12,9 @@ fn run(studio: &mut Studio, command: Value) -> Value {
     parse::json::from_str(&result).unwrap()
 }
 
-/// A field of the inspector, by its path.
+/// A field of the inspector, by its path. The id 0 stands for the scene.
 fn field(studio: &Studio, tab: &str, id: u64, path: &str) -> Value {
-    let panel = studio.inspect(tab, Some(id as u32)).unwrap();
+    let panel = studio.inspect(tab, (id > 0).then_some(id as u32)).unwrap();
     let sections = panel["sections"].as_array().unwrap();
     let mut fields = sections
         .iter()
@@ -385,6 +385,23 @@ fn exported_files_come_back_as_the_same_bodies() {
 }
 
 #[test]
+fn an_exported_terrain_keeps_the_colors_of_its_land() {
+    let mut studio = Studio::new();
+    run(&mut studio, json!({"type": "new_scene", "space": "3d"}));
+    let snow = json!({"shape.land": "mountains", "shape.cover": "snow"});
+    let add = json!({"type": "add", "kind": "terrain", "name": "Alps", "set": snow});
+    run(&mut studio, add);
+    let glb = studio.export_file("glb", "{}").unwrap();
+    let stage = exchange::read_glb(&glb).unwrap();
+    let alps = stage.materials.iter().find(|m| m.name == "Alps").unwrap();
+    let picture = &stage.textures[alps.base_map.unwrap()];
+    let bright = |pixel: &&[u8; 4]| pixel[..3].iter().all(|v| *v > 200);
+    let pixels = picture.rgba.as_chunks::<4>().0;
+    let snow = pixels.iter().filter(bright).count();
+    assert!(snow > pixels.len() / 50 && snow < pixels.len() / 2);
+}
+
+#[test]
 fn an_imported_robot_hangs_on_its_joints() {
     let arm = r#"<robot name="arm">
         <link name="base"><visual><geometry><box size="0.4 0.4 0.2"/></geometry></visual></link>
@@ -548,6 +565,59 @@ fn a_picture_is_taken_from_the_camera_that_was_asked_for() {
                 .is_err()
         );
     }
+}
+
+#[test]
+fn a_turned_view_needs_no_new_scene() {
+    let mut studio = Studio::new();
+    run(
+        &mut studio,
+        json!({"type": "load_preset", "name": "sandbox"}),
+    );
+    let options = json!({"width": 40, "height": 30, "samples": 2, "denoise": false});
+    let trace = |studio: &mut Studio| {
+        while studio.offline_sample(50.0).unwrap()["done"] != true {}
+        studio.offline_pixels().unwrap()
+    };
+    let key = |studio: &Studio| {
+        let key = studio.picture_key();
+        key.split_once('|').map(|(scene, _)| scene.to_owned())
+    };
+    studio.offline_start(&options, None).unwrap();
+    let (before, scene) = (trace(&mut studio), key(&studio));
+    run(&mut studio, json!({"type": "view", "name": "top"}));
+    // The camera needs a moment to get there.
+    studio.tick(1000.0);
+    assert_eq!(key(&studio), scene);
+    let look = studio.offline_look();
+    studio.offline_job().unwrap().turn(&look).unwrap();
+    let turned = trace(&mut studio);
+    studio.offline_start(&options, None).unwrap();
+    assert!(turned == trace(&mut studio));
+    assert!(turned != before);
+}
+
+#[test]
+fn the_traced_view_starts_again_only_if_the_picture_changes() {
+    let mut studio = Studio::new();
+    run(&mut studio, json!({"type": "new_scene", "space": "3d"}));
+    let added = run(&mut studio, json!({"type": "add", "kind": "sphere"}));
+    let mut changes = |command: Value| {
+        let before = studio.picture_key();
+        run(&mut studio, command);
+        studio.tick(1000.0);
+        studio.picture_key() != before
+    };
+    assert!(!changes(json!({"type": "select", "ids": added["ids"]})));
+    assert!(!changes(json!({"type": "tool", "name": "move"})));
+    assert!(changes(json!({"type": "view", "name": "top"})));
+    assert!(changes(json!({"type": "step"})));
+    let fine = json!({"type": "set", "path": "offline.quality", "value": "glass"});
+    assert!(changes(fine));
+    assert_eq!(field(&studio, "offline", 0, "offline.caustics"), true);
+    let own = json!({"type": "set", "path": "offline.samples", "value": 77});
+    run(&mut studio, own);
+    assert_eq!(field(&studio, "offline", 0, "offline.quality"), "custom");
 }
 
 #[test]

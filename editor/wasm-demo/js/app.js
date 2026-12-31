@@ -6,6 +6,7 @@ import { autosave, listenForDrops, openAddress } from "./files.js";
 import { buildInspector } from "./inspector.js";
 import { buildSide } from "./layout.js";
 import { buildPhysics } from "./physics.js";
+import { buildMap, paintMap } from "./map.js";
 import { listenForKeys, showShortcuts } from "./shortcuts.js";
 import { buildShelf } from "./shelf.js";
 import { buildStatus } from "./status.js";
@@ -16,6 +17,7 @@ import { buildTopbar } from "./topbar.js";
 import { inviteToTour } from "./tour.js";
 import { buildTree } from "./tree.js";
 import { buildViewbar } from "./viewbar.js";
+import { traceView } from "./traced.js";
 import { attach, buildViewport, drawIfNew, redraw, resize } from "./viewport.js";
 import { showWelcome } from "./welcome.js";
 
@@ -34,6 +36,7 @@ async function start() {
   buildSide(buildTree(), buildInspector());
   buildViewport();
   buildCamera();
+  buildMap();
   buildViewbar();
   buildTimeline();
   buildStatus();
@@ -56,7 +59,9 @@ async function start() {
     try {
       if (frame(ms)) redraw();
       paintCamera(stats().time);
+      paintMap();
       drawIfNew(now);
+      traceView(now);
       failed = 0;
     } catch (error) {
       console.error(error);

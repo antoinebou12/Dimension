@@ -3,12 +3,14 @@
 use super::document::{Collides, Document, Joined, Kind, Motion, Node, Pins, RopeStyle, Transform};
 use super::figure::{self, PARTS};
 use super::robot::Robot;
-use super::route::{Rider, leader};
-use super::shape::{Shape, TetData, Tets, box_uvs};
+use super::route::{self, Rider, leader};
+use super::shape::{Shape, TetData, Tets, bounds_of, box_uvs};
 use super::store::{Collider, How, Store};
+use super::{land, liquid, vehicle};
 use crate::viewport::math::{
     Quat, Vec3, X, Y, about, add, inverse, length, mul, scale, sub, turn, unit,
 };
+use geometry::path::Route;
 use physics::{CollisionShape, PhysicsWorld, RigidBody, TetMesh, Wound};
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::FRAC_PI_2;
@@ -154,6 +156,8 @@ pub struct Cast {
     /// Object and first body of each stick figure.
     pub figures: Vec<(u32, usize)>,
     pub notes: Vec<(u32, String)>,
+    /// Vehicle and the path that it drives along.
+    tracks: Vec<(u32, Route)>,
     by_id: HashMap<u32, usize>,
     /// Object of each body, and the number of its part.
     pub owners: Vec<(u32, usize)>,
@@ -170,14 +174,28 @@ impl Cast {
 
     /// Whether something else than the document says where it is before the first step.
     pub fn is_led(&self, id: u32) -> bool {
-        self.robots.iter().any(|r| r.links().any(|l| l == id))
+        let mut above = std::iter::successors(Some(id), |id| self.doc.node(*id)?.parent).take(70);
+        !self.robots.is_empty()
+            && above.any(|id| self.robots.iter().any(|r| r.links().any(|l| l == id)))
             || !self.riders.is_empty()
                 && leader(&self.doc, id).is_some_and(|lead| self.rider(lead).is_some())
+    }
+
+    pub fn track(&self, id: u32) -> Option<&Route> {
+        self.tracks.iter().find(|t| t.0 == id).map(|t| &t.1)
     }
 
     pub fn note(&self, id: u32) -> Option<&str> {
         self.notes.iter().find(|n| n.0 == id).map(|n| n.1.as_str())
     }
+}
+
+fn track(doc: &Document, node: &Node) -> Option<(u32, Route)> {
+    let Kind::Vehicle { path, .. } = node.kind else {
+        return None;
+    };
+    let route = route::of(doc.node(path?)?)?;
+    (route.length() > 0.1).then_some((node.id, route))
 }
 
 struct Builder<'a> {
@@ -209,6 +227,7 @@ pub fn build(
         riders,
         figures: Vec::new(),
         notes: Vec::new(),
+        tracks: doc.nodes.iter().filter_map(|n| track(doc, n)).collect(),
         by_id: HashMap::new(),
         owners: Vec::new(),
     };
@@ -223,6 +242,7 @@ pub fn build(
     for node in &doc.nodes {
         builder.add(node, driven.contains(&node.id));
     }
+    builder.make_room();
     builder.world.hold_rest_pose();
     settle(&mut builder.world, &builder.cast);
     for node in &doc.nodes {
@@ -242,6 +262,19 @@ pub fn build(
 }
 
 impl Builder<'_> {
+    fn make_room(&mut self) {
+        for actor in &self.cast.actors {
+            let node = self.cast.doc.node(actor.id);
+            if let (Some(Kind::Water { count, spacing, .. }), Some(drops), Some(place)) =
+                (node.map(|n| &n.kind), &actor.particles, &actor.rest)
+            {
+                let count = count.map(|n| n.max(1) as usize);
+                let up = sub(place.apply([0.0, *spacing, 0.0]), place.at);
+                liquid::make_room(&mut self.world, drops.clone(), count, up);
+            }
+        }
+    }
+
     fn place_actor(&mut self, actor: Actor) {
         for (k, part) in actor.parts.iter().enumerate() {
             let owners = &mut self.cast.owners;
@@ -270,7 +303,7 @@ impl Builder<'_> {
             Collides::Same => (own, own),
             Collides::None => (0, 0),
         };
-        if matches!(node.kind, Kind::Ground { .. }) {
+        if matches!(node.kind, Kind::Ground { .. } | Kind::Terrain { .. }) {
             body.groups = u32::MAX;
         }
         self.world.add_body(body)
@@ -299,6 +332,26 @@ impl Builder<'_> {
                     rest: place,
                 });
             }
+            Kind::Terrain { .. } => {
+                let form = self.store.form(&node.kind);
+                let field = form
+                    .as_ref()
+                    .and_then(|form| land::field(&node.kind, &form.surface, size));
+                let (Some(form), Some(field)) = (form, field) else {
+                    return self.note(node, "The terrain has no size");
+                };
+                let ground = CollisionShape::HeightField(Arc::new(field));
+                let ground = RigidBody::kinematic(place.at, ground).with_orientation(place.q);
+                let body = self.body(node, ground);
+                actor.parts.push(Part {
+                    body,
+                    form,
+                    size,
+                    turn: STILL,
+                    offset: [0.0; 3],
+                    rest: place,
+                });
+            }
             Kind::Sheet {
                 size: [x, z],
                 thickness,
@@ -322,14 +375,14 @@ impl Builder<'_> {
                 count,
                 spacing,
                 density,
-                viscosity,
+                ..
             } => {
                 let count = count.map(|n| n.max(1) as usize);
                 let first = self.world.state.particles.len();
                 let index = self
                     .world
                     .add_fluid_box([0.0; 3], count, *spacing, *density);
-                self.world.state.fluids[index].viscosity = *viscosity;
+                liquid::fill(&mut self.world.state.fluids[index], &node.kind);
                 for p in &mut self.world.state.particles[first..] {
                     p.x = place.apply(p.x);
                     p.v = node.physics.velocity;
@@ -372,6 +425,7 @@ impl Builder<'_> {
                 }
             }
             Kind::Rope { .. } => self.add_rope(node, &mut actor, place),
+            Kind::Vehicle { .. } => self.add_vehicle(node, &mut actor, place),
             Kind::Figure {
                 arm,
                 leg,
@@ -493,6 +547,41 @@ impl Builder<'_> {
         mass
     }
 
+    /// All bits of a vehicle are drawn at one body, which slides as if it had wheels.
+    fn add_vehicle(&mut self, node: &Node, actor: &mut Actor, place: Place) {
+        const PLAIN: Vec3 = [1.0; 3];
+        let kind = vehicle::grown(node);
+        let Some(hull) = vehicle::hull(&kind) else {
+            return;
+        };
+        let form = self.store.form(&hull);
+        let collider = form.and_then(|form| self.store.collider(&hull, &form, PLAIN));
+        let Some(collider) = collider else {
+            return self.note(node, "It has no size");
+        };
+        let moves = node.physics.motion == Motion::Dynamic;
+        actor.mass = node.physics.mass;
+        let mass = if moves { actor.mass } else { 0.0 };
+        let index = self.body(node, collider.body(place.at, place.q, mass));
+        let body = &mut self.world.state.rigid_bodies[index];
+        (body.friction, body.rolling_friction) = (0.0, 0.0);
+        for bit in vehicle::bits(&kind) {
+            if let Some(form) = self.store.form(&bit.kind) {
+                actor.parts.push(Part {
+                    body: index,
+                    form,
+                    size: PLAIN,
+                    turn: bit.q,
+                    offset: bit.at,
+                    rest: place,
+                });
+            }
+        }
+        if moves {
+            self.start_moving(node, &actor.parts[..1]);
+        }
+    }
+
     fn add_rope(&mut self, node: &Node, actor: &mut Actor, place: Place) {
         let Kind::Rope {
             style,
@@ -581,7 +670,7 @@ impl Builder<'_> {
             length(sub(p[1], p[0])) + length(sub(p[2], p[0])) + length(sub(p[3], p[0]))
         };
         let edges = data.tets.iter().map(edge).sum::<f32>() / (3 * data.tets.len()) as f32;
-        let [low, high] = super::shape::bounds_of(&data.points);
+        let [low, high] = bounds_of(&data.points);
         // Balls larger than the body is thick would push through to the other side.
         let thin = [0, 1, 2]
             .map(|k| high[k] - low[k])
@@ -828,6 +917,11 @@ pub fn extent(node: &Node, store: &mut Store) -> Option<[Vec3; 2]> {
     let around = |half: Vec3| Some([scale(half, -1.0), half]);
     match &node.kind {
         Kind::Ground { .. } => Some([[0.0; 3]; 2]),
+        kind @ Kind::Terrain { .. } => {
+            let form = store.form(kind)?;
+            let ends = bounds_of(&form.surface.points);
+            Some(ends.map(|p| [0, 1, 2].map(|k| p[k] * size[k])))
+        }
         Kind::Sheet {
             size: [x, z],
             thickness,
@@ -847,6 +941,7 @@ pub fn extent(node: &Node, store: &mut Store) -> Option<[Vec3; 2]> {
             Some([[-r, -length, -r], [r, *radius, r]])
         }
         Kind::Figure { .. } => Some([[-0.6, -0.9, -0.2], [0.6, 0.95, 0.2]]),
+        Kind::Vehicle { size: whole, .. } => around([0, 1, 2].map(|k| 0.5 * whole[k] * size[k])),
         kind if kind.is_body() => {
             let form = match kind {
                 Kind::Mesh => node.shape.clone(),
@@ -866,5 +961,5 @@ pub fn extent(node: &Node, store: &mut Store) -> Option<[Vec3; 2]> {
 pub fn turned_bounds(place: &Place, [low, high]: [Vec3; 2]) -> [Vec3; 2] {
     let corner =
         |i: usize| place.apply([0, 1, 2].map(|k| if i >> k & 1 == 0 { low[k] } else { high[k] }));
-    super::shape::bounds_of(&[0, 1, 2, 3, 4, 5, 6, 7].map(corner))
+    bounds_of(&[0, 1, 2, 3, 4, 5, 6, 7].map(corner))
 }

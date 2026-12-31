@@ -28,7 +28,7 @@ use std::collections::HashSet;
 #[must_use]
 pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> {
     use WorldShape::{
-        Box, Capsule, Compound, Cylinder, Group, HalfSpace, Mesh, Polyhedron, Sphere,
+        Box, Capsule, Compound, Cylinder, Group, HalfSpace, HeightField, Mesh, Polyhedron, Sphere,
         TaperedCapsule,
     };
     match (a, b) {
@@ -48,9 +48,9 @@ pub fn collide(a: &WorldShape, b: &WorldShape, margin: f32) -> Option<Manifold> 
         (Polyhedron(a), HalfSpace(b)) => polyhedron_half_space(a, b, margin),
         (Cylinder(a), HalfSpace(b)) => cylinder_half_space(a, b, margin),
         (TaperedCapsule(a), HalfSpace(b)) => tapered_capsule_half_space(a, b, margin),
-        (HalfSpace(_) | Mesh(_), HalfSpace(_) | Mesh(_)) => None,
+        (HalfSpace(_) | Mesh(_) | HeightField(_), HalfSpace(_) | Mesh(_) | HeightField(_)) => None,
         (Compound(_) | Group(_), _) => deepest(a, b, margin),
-        (_, Mesh(_)) if a.convex().is_some() => deepest(a, b, margin),
+        (_, Mesh(_) | HeightField(_)) if a.convex().is_some() => deepest(a, b, margin),
         (Cylinder(_) | TaperedCapsule(_), _) if b.convex().is_some() => {
             patch_contact(&a.convex()?, &b.convex()?, margin)
         }
@@ -76,14 +76,16 @@ pub(crate) fn collide_parts(
     margin: f32,
     found: &mut dyn FnMut(&Manifold),
 ) {
-    use WorldShape::{Compound, Group, HalfSpace, Mesh, Polyhedron};
+    use WorldShape::{
+        Box, Capsule, Compound, Group, HalfSpace, HeightField, Mesh, Polyhedron, Sphere,
+    };
     let close = |p: Option<Aabb>, other: &WorldShape| match (p, other.aabb()) {
         (Some(p), Some(bounds)) => grow(p, margin).intersects(&bounds),
         _ => true,
     };
     let near = |p: &PlacedPolyhedron, other: &WorldShape| close(Some(p.aabb()), other);
     match (a, b) {
-        (HalfSpace(_) | Mesh(_), HalfSpace(_) | Mesh(_)) => {}
+        (HalfSpace(_) | Mesh(_) | HeightField(_), HalfSpace(_) | Mesh(_) | HeightField(_)) => {}
         (Group(parts), _) => {
             for p in parts.iter().filter(|p| close(p.aabb(), b)) {
                 collide_parts(p, b, margin, found);
@@ -109,7 +111,20 @@ pub(crate) fn collide_parts(
                 mesh.contacts(&solid, &bounds, margin, found);
             }
         }
-        (Mesh(_), _) => collide_parts(b, a, margin, &mut |m| found(&m.flipped())),
+        (Sphere(ball), HeightField(ground)) => ground.touch_sphere(ball, margin, found),
+        (Capsule(capsule), HeightField(ground)) => ground.touch_capsule(capsule, margin, found),
+        (Polyhedron(solid), HeightField(ground)) => ground.touch_polyhedron(solid, margin, found),
+        (Box(solid), HeightField(ground)) => {
+            ground.touch_polyhedron(&PlacedPolyhedron::from_obb(solid), margin, found);
+        }
+        (_, HeightField(ground)) => {
+            if let (Some(solid), Some(bounds)) = (a.convex(), a.aabb()) {
+                ground.touch_round(&solid, &bounds, margin, found);
+            }
+        }
+        (Mesh(_) | HeightField(_), _) => {
+            collide_parts(b, a, margin, &mut |m| found(&m.flipped()));
+        }
         _ => {
             if let Some(manifold) = collide(a, b, margin) {
                 found(&manifold);
@@ -329,7 +344,17 @@ impl CollisionPipeline {
             };
             match shape.aabb() {
                 Some(bounds) => {
-                    let bounds = grow(bounds, margin(state, b, dt));
+                    let margin = margin(state, b, dt);
+                    let bounds = grow(bounds, margin);
+                    // The bounds of a terrain hold all the air over its valleys.
+                    let mut add = |particle: usize| {
+                        let p = &state.particles[particle];
+                        let reach = p.radius + extra + len(p.v) * dt + margin;
+                        match &shape {
+                            WorldShape::HeightField(land) if !land.near(p.x, reach) => {}
+                            _ => add(particle),
+                        }
+                    };
                     solid.for_each_overlap(&bounds, &mut add);
                     fluid.for_each_overlap(&bounds, &mut add);
                 }
@@ -359,15 +384,47 @@ impl CollisionPipeline {
                 fluid.for_each_overlap(ball, |j| add(*i, j));
             }
         }
-        if state.fluids.len() > 1 {
-            BvhTree::build(&fluid_balls).for_each_pair(&mut add);
-        }
+        between_fluids(state, &fluid_balls, &mut add);
         pairs.sort_unstable();
     }
 
     /// Finds which vertices of soft bodies may touch the surface of another soft body.
     pub fn update_soft(&mut self, state: &PhysicsState, contacts: &mut Vec<SoftContact>, dt: f32) {
         self.soft.update(state, contacts, dt);
+    }
+}
+
+/// Pairs of drops from two fluids. Only those where the bounds of both overlap can be close.
+fn between_fluids(
+    state: &PhysicsState,
+    balls: &[(usize, Aabb)],
+    mut add: impl FnMut(usize, usize),
+) {
+    if state.fluids.len() < 2 {
+        return;
+    }
+    let place = |i: usize| balls.partition_point(|(k, _)| *k < i);
+    let whole = |fluid: &crate::fluid::Fluid| {
+        let own = &balls[place(fluid.range().start)..place(fluid.range().end)];
+        let bounds = own.iter().map(|(_, ball)| *ball).reduce(|a, b| Aabb {
+            min: [0, 1, 2].map(|k| a.min[k].min(b.min[k])),
+            max: [0, 1, 2].map(|k| a.max[k].max(b.max[k])),
+        });
+        bounds.map(|bounds| (own, bounds))
+    };
+    let parts: Vec<_> = state.fluids.iter().filter_map(whole).collect();
+    let near = |all: &[(usize, Aabb)], bounds: &Aabb| -> Vec<(usize, Aabb)> {
+        let close = all.iter().filter(|(_, ball)| ball.intersects(bounds));
+        close.cloned().collect()
+    };
+    for (k, (own, bounds)) in parts.iter().enumerate() {
+        for (others, theirs) in parts[k + 1..].iter().filter(|p| p.1.intersects(bounds)) {
+            let (own, others) = (near(own, theirs), near(others, bounds));
+            let others = Balls::new(&others, own.len(), false);
+            for (i, ball) in &own {
+                others.for_each_overlap(ball, |j| add(*i, j));
+            }
+        }
     }
 }
 

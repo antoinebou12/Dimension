@@ -115,7 +115,7 @@ const COMMANDS: &[Form] = &[
         name: "set",
         about: "Changes one property of an object, or of the scene if there is no id.",
         takes: &[&[
-            may("id", ID, "The object. Leave it out for a property of the scene, such as world.gravity, world.solver, sky.preset or description."),
+            may("id", ID, "The object. Leave it out for a property of the scene, such as world.gravity, world.solver, sky.preset, offline.quality or description."),
             must("path", Text(100), "As get_node and studio_schema list it. Every object also has name, visible (true or false) and, in 3D, comment."),
             must("value", Any, "A number, a text, true or false, or a list, as get_node shows it. Colors are \"#rrggbb\", angles are degrees."),
         ]],
@@ -170,6 +170,24 @@ const COMMANDS: &[Form] = &[
             must("points", Points(200, FAR), "The points [x, y, z] in m that it goes through, in order."),
             may("id", ID, "A path that gets these points at its end. Without it, a new path is made."),
             may("closed", Flag, "Whether it goes back to its first point."),
+        ]],
+    },
+    Form {
+        name: "sculpt",
+        about: "3D: shapes a terrain along a line. The numbers of the land, such as shape.land, shape.seed and shape.rain, can still change, and what was dug stays.",
+        takes: &[LAST, &[
+            must("points", Points(200, FAR), "The points [x, y, z] in m that the brush goes along, or a single one. Seen from above, so y only matters for flatten."),
+            may("brush", Choice(|| vec!["raise", "lower", "smooth", "flatten"]), "Normally raise."),
+            may("radius", Number(0.01, 1_000.0), "Of the brush in m. Normally a 10th of the longer side of the terrain."),
+            may("amount", Number(0.0, 1_000.0), "raise and lower: m in the middle of the line. smooth and flatten: from 0 to 1, normally 0.5."),
+        ]],
+    },
+    Form {
+        name: "heights",
+        about: "3D: gives a terrain these heights instead of its land, such as from a map.",
+        takes: &[LAST, &[
+            must("count", Numbers(2, 2.0, 257.0), "How many heights along x and along z."),
+            must("heights", Any, "count[0] times count[1] numbers in m, row after row along x, from the smallest z on. The bottom of the land is 0."),
         ]],
     },
     Form {
@@ -294,7 +312,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "render_screenshot", effect: Destroys,
-        about: "Draws a 3D scene as it is now with the path tracer, and returns a PNG picture. It takes up to 10 s; the answer says how many samples per pixel it reached. It draws no 2D scenes.",
+        about: "Draws a 3D scene as it is now with the path tracer, and returns a PNG picture. It takes up to 10 s; the answer says how many samples per pixel it reached. The settings of the scene count too, such as offline.bounces, offline.caustics and offline.aperture. It draws no 2D scenes.",
         takes: &[SCENE, &[
             may("width", Whole(16, 1_920), "Pixels, normally 640."),
             may("height", Whole(16, 1_920), "Pixels, normally 400."),

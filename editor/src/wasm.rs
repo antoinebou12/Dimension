@@ -1,5 +1,6 @@
 //! The class `Studio` for JavaScript. It only converts types, see [`crate::studio::Studio`].
 
+use crate::offline::Job;
 use crate::viewport::{Pointer, PointerKind};
 use render::studio::{BackendKind, StudioRenderer};
 use std::cell::RefCell;
@@ -60,6 +61,11 @@ impl Studio {
         self.inner.borrow().revision() as f64
     }
 
+    #[wasm_bindgen(js_name = pictureKey)]
+    pub fn picture_key(&self) -> String {
+        self.inner.borrow().picture_key()
+    }
+
     pub fn inspect(&self, tab: &str, id: Option<u32>) -> Text {
         let panel = self.inner.borrow().inspect(tab, id);
         panel.map(|panel| panel.to_string()).map_err(error)
@@ -118,8 +124,8 @@ impl Studio {
     }
 
     #[wasm_bindgen(js_name = drawCamera)]
-    pub fn draw_camera(&self) -> Result<bool, JsError> {
-        self.inner.borrow_mut().draw_camera().map_err(error)
+    pub fn draw_camera(&self, id: Option<u32>) -> Result<bool, JsError> {
+        self.inner.borrow_mut().draw_camera(id).map_err(error)
     }
 
     #[wasm_bindgen(js_name = setFlying)]
@@ -202,14 +208,49 @@ impl Studio {
         crate::studio::Studio::sky_pixels(name, width, height).map_err(error)
     }
 
+    /// What the robots with SLAM know, as a list of reports.
+    pub fn maps(&self) -> String {
+        self.inner.borrow().maps().to_string()
+    }
+
+    /// The map of a robot as RGBA, row by row from the smallest Z.
+    #[wasm_bindgen(js_name = mapPicture)]
+    pub fn map_picture(&self, id: u32) -> Vec<u8> {
+        self.inner.borrow().map_picture(id)
+    }
+
+    /// Five numbers per line: X and Z of both ends, and what the line is.
+    #[wasm_bindgen(js_name = mapLines)]
+    pub fn map_lines(&self, id: u32) -> Vec<f32> {
+        self.inner.borrow().map_lines(id)
+    }
+
     #[wasm_bindgen(js_name = uvLines)]
     pub fn uv_lines(&self, id: u32) -> Vec<f32> {
         self.inner.borrow().uv_lines(id)
     }
 
     #[wasm_bindgen(js_name = offlineScene)]
-    pub fn offline_scene(&self) -> Vec<u8> {
-        self.inner.borrow().offline_scene()
+    pub fn offline_scene(&self) -> Result<Vec<u8>, JsError> {
+        self.inner.borrow_mut().offline_scene().map_err(error)
+    }
+
+    /// The recording for the program `dimension-render`.
+    #[wasm_bindgen(js_name = offlineFilm)]
+    pub fn offline_film(&self) -> Result<Vec<u8>, JsError> {
+        self.inner.borrow_mut().offline_film().map_err(error)
+    }
+
+    /// The command that renders `file` like the path tracer here.
+    #[wasm_bindgen(js_name = offlineCommand)]
+    pub fn offline_command(
+        &self,
+        file: &str,
+        output: &str,
+        frames: Option<u32>,
+        fps: f32,
+    ) -> String {
+        (self.inner.borrow()).offline_command(file, output, frames, fps)
     }
 
     /// `options` is an object, or JSON.
@@ -235,6 +276,44 @@ impl Studio {
 
     #[wasm_bindgen(js_name = offlinePixels)]
     pub fn offline_pixels(&self) -> Result<Vec<u8>, JsError> {
-        self.inner.borrow().offline_pixels().map_err(error)
+        self.inner.borrow_mut().offline_pixels().map_err(error)
+    }
+
+    /// See [`Job::share`](crate::offline::Job::share).
+    #[wasm_bindgen(js_name = offlineShare)]
+    pub fn offline_share(&self, index: usize, count: usize) -> Result<(), JsError> {
+        self.job(|job| Ok(job.share(index, count)))
+    }
+
+    /// Where the user looks from, for `offlineTurn`.
+    #[wasm_bindgen(js_name = offlineLook)]
+    pub fn offline_look(&self) -> String {
+        self.inner.borrow_mut().offline_look()
+    }
+
+    #[wasm_bindgen(js_name = offlineTurn)]
+    pub fn offline_turn(&self, look: &str) -> Result<(), JsError> {
+        self.job(|job| job.turn(look))
+    }
+
+    /// See [`Job::news`](crate::offline::Job::news).
+    #[wasm_bindgen(js_name = offlineNews)]
+    pub fn offline_news(&self) -> Result<Vec<u8>, JsError> {
+        self.job(|job| Ok(job.news()))
+    }
+
+    #[wasm_bindgen(js_name = offlineSums)]
+    pub fn offline_sums(&self) -> Result<Vec<f32>, JsError> {
+        self.job(|job| Ok(job.sums()))
+    }
+
+    #[wasm_bindgen(js_name = offlineJoin)]
+    pub fn offline_join(&self, index: usize, count: usize, sums: &[f32]) -> Result<(), JsError> {
+        self.job(|job| job.join(index, count, sums))
+    }
+
+    fn job<T>(&self, ask: impl FnOnce(&mut Job) -> Result<T, String>) -> Result<T, JsError> {
+        let mut studio = self.inner.borrow_mut();
+        studio.offline_job().and_then(ask).map_err(error)
     }
 }

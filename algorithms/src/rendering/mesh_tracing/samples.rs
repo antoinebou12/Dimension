@@ -106,6 +106,26 @@ impl Source {
     }
 }
 
+impl Source {
+    /// Numbers for one photon. All rounds together are one long row of points.
+    pub fn photon(&self, round: u32, count: usize, index: usize) -> Samples<'_> {
+        let index = round.wrapping_mul(count as u32).wrapping_add(index as u32);
+        Samples {
+            source: self,
+            pixel: [0; 2],
+            hash: mix(!self.seed),
+            index,
+            dimension: 0,
+            random: Pcg32::with_stream(u64::from(index), !u64::from(self.seed)),
+        }
+    }
+
+    /// A time between 0 and 1 for a whole round, evenly spread over the rounds.
+    pub fn time(&self, round: u32) -> f32 {
+        unit(scramble(round.reverse_bits(), mix(self.seed ^ 0x71ce)))
+    }
+}
+
 impl Samples<'_> {
     /// Two numbers that belong together, for example for a direction.
     #[inline]

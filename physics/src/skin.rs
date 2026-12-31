@@ -84,6 +84,11 @@ impl CollisionShape {
                 let corner = |v: u32| mesh.positions()[v as usize];
                 mesh.triangles().iter().map(|t| t.map(corner)).collect()
             }
+            Self::HeightField(field) => {
+                let wide = field.count()[0];
+                let corner = |v: usize| field.corner(v % wide, v / wide);
+                field.triangles().map(|t| t.map(corner)).collect()
+            }
         }
     }
 }

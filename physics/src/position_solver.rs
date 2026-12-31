@@ -18,6 +18,7 @@
 //! the motion that only came from correcting positions.
 
 use crate::joint::Law;
+use crate::joint_system::JointSystem;
 use crate::math_util::{
     Quat, V3, add, clamp_length2, conjugate, cross, dot, len, mat_vec, mul_add, rotate,
     rotation_vector, scale, solve3, sub, turn,
@@ -336,12 +337,14 @@ pub(crate) struct PositionSolver {
 
 impl PositionSolver {
     /// Advances bodies whose velocities already contain gravity by one substep.
+    #[allow(clippy::too_many_arguments)]
     pub fn substep(
         &mut self,
         bodies: &mut [SolverBody],
         inertias: &[Inertia],
         joints: &mut RigidConstraints<'_>,
         contacts: &mut [ContactRow],
+        system: &mut JointSystem,
         config: &PhysicsConfig,
         h: f32,
     ) {
@@ -364,6 +367,11 @@ impl PositionSolver {
                 self.xpbd_sweep(&scene, bodies, h, i % 2 == 1);
             }
         }
+        // The sweeps pass a load along a chain only a bit at a time. This closes what they left.
+        system.project(joints, bodies);
+        for i in system.ends() {
+            self.refresh_turn(i, &bodies[i].q);
+        }
         self.read_velocities(bodies, config, h);
         if config.solver == SolverKind::Avbd && config.post_stabilize {
             // The velocities are final, so removing the old errors now adds no energy.
@@ -371,6 +379,7 @@ impl PositionSolver {
         }
         self.carry_slip(joints, contacts, bodies);
         self.write_back(joints, contacts, h);
+        system.credit(joints, h);
         for c in contacts.iter_mut().filter(|c| !c.is_idle()) {
             if config.solver == SolverKind::Avbd {
                 c.settle(bodies, h);

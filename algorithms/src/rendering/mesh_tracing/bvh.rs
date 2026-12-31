@@ -19,11 +19,13 @@ pub(super) struct Ray {
     inverse: [f32; 3],
     /// Side of a box where the ray comes in, along each axis: 0 for the low one.
     side: [usize; 3],
+    /// From 0, where the shutter opens, to 1.
+    pub time: f32,
 }
 
 impl Ray {
     #[inline]
-    pub fn new(origin: F3, direction: F3) -> Self {
+    pub fn new(origin: F3, direction: F3, time: f32) -> Self {
         // Never zero, so that no box test has to multiply zero with infinity.
         let turn = |d: f32| {
             1.0 / if d.abs() < 1e-18 {
@@ -38,6 +40,7 @@ impl Ray {
             direction,
             inverse,
             side: inverse.map(|d| usize::from(d < 0.0)),
+            time,
         }
     }
 }
@@ -140,6 +143,9 @@ pub(super) struct Bvh {
     bounds: [F3; 2],
     nodes: Vec<Node>,
     triangles: Vec<Triangle>,
+    /// How the corner and the sides of each triangle change until the shutter closes. Empty if
+    /// nothing moves.
+    moves: Vec<[F3; 3]>,
 }
 
 fn part(v: F3, axis: usize) -> f32 {
@@ -185,19 +191,44 @@ impl Triangle {
     }
 }
 
+/// A box around each triangle, large enough for its way while the shutter is open.
+fn boxes(points: &[F3], corners: &[[u32; 3]], moves: &[[F3; 2]]) -> Vec<Bounds> {
+    let around = |[a, b, c]: [F3; 3]| Bounds {
+        low: a.min(b).min(c),
+        high: a.max(b).max(c),
+    };
+    let still = corners
+        .iter()
+        .map(|t| around(t.map(|i| points[i as usize])));
+    if moves.is_empty() {
+        return still.collect();
+    }
+    let end = |i: u32| points[i as usize] + moves[i as usize][0];
+    let both = still.zip(corners).map(|(mut all, t)| {
+        all.add(around(t.map(end)));
+        all
+    });
+    both.collect()
+}
+
+/// How the corner and the sides of each triangle change, in the order of the tree.
+fn ways(corners: &[[u32; 3]], moves: &[[F3; 2]], order: &[(Bounds, u32)]) -> Vec<[F3; 3]> {
+    if moves.is_empty() {
+        return Vec::new();
+    }
+    let way = |(_, i): &(Bounds, u32)| {
+        let [a, b, c] = corners[*i as usize].map(|i| moves[i as usize][0]);
+        [a, b - a, c - a]
+    };
+    order.iter().map(way).collect()
+}
+
 impl Bvh {
-    pub fn new(points: &[F3], corners: &[[u32; 3]]) -> Self {
-        let bounds: Vec<Bounds> = corners
-            .iter()
-            .map(|t| {
-                let [a, b, c] = t.map(|i| points[i as usize]);
-                Bounds {
-                    low: a.min(b).min(c),
-                    high: a.max(b).max(c),
-                }
-            })
-            .collect();
-        let mut order: Vec<u32> = (0..corners.len() as u32).collect();
+    /// `moves` has the way of each point while the shutter is open, or nothing.
+    pub fn new(points: &[F3], corners: &[[u32; 3]], moves: &[[F3; 2]]) -> Self {
+        // The boxes themselves are sorted, because jumping through the memory takes longer.
+        let boxes = boxes(points, corners, moves).into_iter();
+        let mut order: Vec<(Bounds, u32)> = boxes.zip(0..).collect();
         let empty = Branch {
             bounds: Bounds::EMPTY,
             first: 0,
@@ -208,10 +239,9 @@ impl Bvh {
         while let Some((branch, start, end, depth)) = todo.pop() {
             let mut all = Bounds::EMPTY;
             let mut middles = Bounds::EMPTY;
-            for i in &order[start..end] {
-                let b = bounds[*i as usize];
+            for (b, _) in &order[start..end] {
                 let m = b.middle();
-                all.add(b);
+                all.add(*b);
                 middles.add(Bounds { low: m, high: m });
             }
             branches[branch] = Branch {
@@ -219,7 +249,7 @@ impl Bvh {
                 first: start as u32,
                 count: (end - start) as u32,
             };
-            let Some(cut) = split(&mut order[start..end], &bounds, all, middles, depth) else {
+            let Some(cut) = split(&mut order[start..end], all, middles, depth) else {
                 continue;
             };
             let child = branches.len();
@@ -231,7 +261,7 @@ impl Bvh {
         }
         let triangles = order
             .iter()
-            .map(|i| {
+            .map(|(_, i)| {
                 let [a, b, c] = corners[*i as usize].map(|i| points[i as usize]);
                 Triangle {
                     corner: a,
@@ -242,6 +272,7 @@ impl Bvh {
             .collect();
         let all = branches[0].bounds;
         Self {
+            moves: ways(corners, moves, &order),
             bounds: if corners.is_empty() {
                 [F3::ZERO; 2]
             } else {
@@ -277,11 +308,30 @@ impl Bvh {
                 continue;
             }
             if count > 0 {
-                let first = first as usize;
-                for triangle in &self.triangles[first..first + count as usize] {
-                    limit = visit(triangle, limit);
-                    if limit < 0.0 {
-                        return;
+                let all = first as usize..(first + count) as usize;
+                if self.moves.is_empty() {
+                    for triangle in &self.triangles[all] {
+                        limit = visit(triangle, limit);
+                        if limit < 0.0 {
+                            return;
+                        }
+                    }
+                } else {
+                    for (triangle, [corner, a, b]) in
+                        self.triangles[all.clone()].iter().zip(&self.moves[all])
+                    {
+                        let now = Triangle {
+                            corner: triangle.corner + *corner * ray.time,
+                            sides: [
+                                triangle.sides[0] + *a * ray.time,
+                                triangle.sides[1] + *b * ray.time,
+                            ],
+                            index: triangle.index,
+                        };
+                        limit = visit(&now, limit);
+                        if limit < 0.0 {
+                            return;
+                        }
                     }
                 }
                 continue;
@@ -372,48 +422,53 @@ fn join(branches: &[Branch]) -> Vec<Node> {
 
 /// Sorts the triangles of a node into two groups and returns the size of the first one, or nothing
 /// if a leaf is cheaper.
-fn split(
-    order: &mut [u32],
-    bounds: &[Bounds],
-    all: Bounds,
-    middles: Bounds,
-    depth: usize,
-) -> Option<usize> {
+fn split(order: &mut [(Bounds, u32)], all: Bounds, middles: Bounds, depth: usize) -> Option<usize> {
     let count = order.len();
     if count <= 2 {
         return None;
     }
     let size = middles.high - middles.low;
-    let middle = |i: u32| bounds[i as usize].middle();
     let mut best = (f32::INFINITY, 0, 0);
-    let bin = |axis: usize, i: u32| {
-        let t = (part(middle(i), axis) - part(middles.low, axis)) / part(size, axis);
+    let bin = |axis: usize, middle: F3| {
+        let t = (part(middle, axis) - part(middles.low, axis)) / part(size, axis);
         ((t * BINS as f32) as usize).min(BINS - 1)
     };
     if depth < DEEP {
-        for axis in 0..3 {
-            if part(size, axis) <= 0.0 {
-                continue;
-            }
-            let mut bins = [(Bounds::EMPTY, 0_usize); BINS];
-            for i in order.iter() {
-                let bin = &mut bins[bin(axis, *i)];
-                bin.0.add(bounds[*i as usize]);
+        let wide = [0, 1, 2].map(|axis| part(size, axis) > 0.0);
+        let mut all_bins = [[(Bounds::EMPTY, 0_usize); BINS]; 3];
+        for (bounds, _) in order.iter() {
+            let middle = bounds.middle();
+            for axis in (0..3).filter(|axis| wide[*axis]) {
+                let bin = &mut all_bins[axis][bin(axis, middle)];
+                bin.0.add(*bounds);
                 bin.1 += 1;
             }
+        }
+        for (axis, bins) in all_bins.iter().enumerate() {
+            if !wide[axis] {
+                continue;
+            }
+            // A cut behind an empty bin is the same as the cut before it.
             let mut right = [(0.0, 0); BINS];
             let mut sum = (Bounds::EMPTY, 0);
+            let mut area = 0.0;
             for k in (1..BINS).rev() {
-                sum.0.add(bins[k].0);
-                sum.1 += bins[k].1;
-                right[k] = (sum.0.area(), sum.1);
+                if bins[k].1 > 0 {
+                    sum.0.add(bins[k].0);
+                    sum.1 += bins[k].1;
+                    area = sum.0.area();
+                }
+                right[k] = (area, sum.1);
             }
             let mut sum = (Bounds::EMPTY, 0);
             for k in 1..BINS {
+                if bins[k - 1].1 == 0 {
+                    continue;
+                }
                 sum.0.add(bins[k - 1].0);
                 sum.1 += bins[k - 1].1;
-                if sum.1 == 0 || right[k].1 == 0 {
-                    continue;
+                if right[k].1 == 0 {
+                    break;
                 }
                 let cost = sum.0.area() * sum.1 as f32 + right[k].0 * right[k].1 as f32;
                 if cost < best.0 {
@@ -428,7 +483,7 @@ fn split(
     if cost.is_finite() && (cost < leaf || count > 8) {
         let mut cut = 0;
         for i in 0..count {
-            if bin(axis, order[i]) < edge {
+            if bin(axis, order[i].0.middle()) < edge {
                 order.swap(i, cut);
                 cut += 1;
             }
@@ -468,14 +523,14 @@ mod tests {
         let corners: Vec<[u32; 3]> = (0..points.len() as u32 / 3)
             .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
             .collect();
-        let tree = Bvh::new(&points, &corners);
+        let tree = Bvh::new(&points, &corners, &[]);
         let mut hits = 0;
         for i in 0..2000 {
             let mut direction = point(1.0);
             if i % 4 == 0 {
                 direction = f3(0.0, -1.0, 0.0);
             }
-            let ray = Ray::new(point(2.0), direction);
+            let ray = Ray::new(point(2.0), direction, 0.0);
             let mut limit = f32::INFINITY;
             for triangle in &tree.triangles {
                 if let Some(hit) = triangle.hit(&ray, limit) {

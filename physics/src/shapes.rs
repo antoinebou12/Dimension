@@ -157,13 +157,17 @@ impl WorldShape {
             Self::Polyhedron(p) => Some(p),
             Self::Cylinder(c) => Some(c),
             Self::TaperedCapsule(c) => Some(c),
-            Self::Compound(_) | Self::Group(_) | Self::Mesh(_) | Self::HalfSpace(_) => None,
+            Self::Compound(_)
+            | Self::Group(_)
+            | Self::Mesh(_)
+            | Self::HeightField(_)
+            | Self::HalfSpace(_) => None,
         }
     }
 
     /// Moves this shape through `motion` and returns where it first touches `target`.
     ///
-    /// Meshes and half-spaces can be hit, but do not move.
+    /// Meshes, terrains and half-spaces can be hit, but do not move.
     #[must_use]
     pub fn sweep(&self, motion: &Motion, target: &Self) -> Option<CastHit> {
         let first = |hits: &mut dyn Iterator<Item = CastHit>| {
@@ -193,6 +197,7 @@ impl WorldShape {
             }
             (_, Self::HalfSpace(plane)) => sweep_half_space(&self.convex()?, motion, plane),
             (_, Self::Mesh(mesh)) => mesh.sweep(&self.convex()?, &self.aabb()?, motion),
+            (_, Self::HeightField(ground)) => ground.sweep(&self.convex()?, &self.aabb()?, motion),
             _ => sweep(&self.convex()?, motion, &target.convex()?),
         }
     }

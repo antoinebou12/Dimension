@@ -177,7 +177,7 @@ impl SandLab {
         };
         let angles = match roller.shape {
             Shape::Wheel { heading, turn, .. } => [heading, turn],
-            Shape::Ball { .. } => [0.0; 2],
+            Shape::Ball { .. } | Shape::Sole { .. } => [0.0; 2],
         };
         [
             &roller.place[..],

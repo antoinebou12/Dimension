@@ -1,9 +1,10 @@
 //! PNG pictures with 8 bits per channel.
 //!
-//! W3C, *Portable Network Graphics (PNG) Specification*, third edition.
+//! W3C, *Portable Network Graphics (PNG) Specification*, third edition, also for moving pictures.
 
 use crate::deflate::{crc32, unzlib, zlib};
 use crate::error::{ExchangeError, file};
+use std::io::{self, Write};
 
 const START: [u8; 8] = *b"\x89PNG\r\n\x1a\n";
 /// Larger pictures are refused, so that a small file cannot ask for a lot of memory.
@@ -19,8 +20,23 @@ pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     assert!(columns * rows > 0, "a picture needs pixels");
     assert_eq!(rgba.len(), 4 * columns * rows, "4 bytes for each pixel");
     let opaque = rgba.iter().skip(3).step_by(4).all(|&alpha| alpha == 255);
-    let size = if opaque { 3 } else { 4 };
+    let mut out = START.to_vec();
+    chunk(&mut out, b"IHDR", &header(width, height, !opaque));
+    chunk(&mut out, b"IDAT", &zlib(&filter(columns, rgba, !opaque)));
+    chunk(&mut out, b"IEND", &[]);
+    out
+}
 
+fn header(width: u32, height: u32, alpha: bool) -> Vec<u8> {
+    let mut header = [width.to_be_bytes(), height.to_be_bytes()].concat();
+    header.extend([8, if alpha { 6 } else { 2 }, 0, 0, 0]);
+    header
+}
+
+/// The rows as differences that compress well, each after the number of its filter.
+fn filter(columns: usize, rgba: &[u8], alpha: bool) -> Vec<u8> {
+    let rows = rgba.len() / (4 * columns);
+    let size = if alpha { 4 } else { 3 };
     let mut filtered = Vec::with_capacity(rows * (1 + size * columns));
     let mut above = vec![0; size * columns];
     let mut candidate = vec![0; size * columns];
@@ -51,14 +67,79 @@ pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
         filtered.extend_from_slice(&best);
         above = line;
     }
+    filtered
+}
 
-    let mut out = START.to_vec();
-    let mut header = [width.to_be_bytes(), height.to_be_bytes()].concat();
-    header.extend([8, if opaque { 2 } else { 6 }, 0, 0, 0]);
-    chunk(&mut out, b"IHDR", &header);
-    chunk(&mut out, b"IDAT", &zlib(&filtered));
-    chunk(&mut out, b"IEND", &[]);
-    out
+/// A moving picture that starts over at its end. Browsers show it like any other PNG file.
+///
+/// The frames go out one by one, so that a long film needs no memory.
+pub struct AnimatedPng<W: Write> {
+    out: W,
+    size: [u32; 2],
+    alpha: bool,
+    /// Milliseconds times ten.
+    delay: u16,
+    left: u32,
+    /// Chunks that belong to frames so far.
+    number: u32,
+}
+
+impl<W: Write> AnimatedPng<W> {
+    /// Starts a film with exactly this many frames.
+    pub fn new(mut out: W, size: [u32; 2], alpha: bool, frames: u32, fps: f32) -> io::Result<Self> {
+        let mut bytes = START.to_vec();
+        chunk(&mut bytes, b"IHDR", &header(size[0], size[1], alpha));
+        let control = [frames.to_be_bytes(), 0_u32.to_be_bytes()].concat();
+        chunk(&mut bytes, b"acTL", &control);
+        out.write_all(&bytes)?;
+        Ok(Self {
+            out,
+            size,
+            alpha,
+            delay: (10_000.0 / fps).round().clamp(1.0, 65_535.0) as u16,
+            left: frames,
+            number: 0,
+        })
+    }
+
+    /// Adds a frame as RGBA. The last one also ends the file.
+    ///
+    /// # Panics
+    ///
+    /// If `rgba` does not have 4 bytes for each pixel, or if there are too many frames.
+    pub fn add(&mut self, rgba: &[u8]) -> io::Result<()> {
+        let [width, height] = self.size;
+        let pixels = width as usize * height as usize;
+        assert_eq!(rgba.len(), 4 * pixels, "4 bytes for each pixel");
+        assert!(self.left > 0, "more frames than promised");
+        let mut control = Vec::new();
+        for value in [self.number, width, height, 0, 0] {
+            control.extend(value.to_be_bytes());
+        }
+        control.extend([self.delay.to_be_bytes(), 10_000_u16.to_be_bytes()].concat());
+        // Each frame replaces all of the one before.
+        control.extend([0, 0]);
+        let data = zlib(&filter(width as usize, rgba, self.alpha));
+        let mut bytes = Vec::new();
+        chunk(&mut bytes, b"fcTL", &control);
+        if self.number == 0 {
+            chunk(&mut bytes, b"IDAT", &data);
+            self.number = 1;
+        } else {
+            let body = [&(self.number + 1).to_be_bytes()[..], &data].concat();
+            chunk(&mut bytes, b"fdAT", &body);
+            self.number += 2;
+        }
+        self.left -= 1;
+        if self.left == 0 {
+            chunk(&mut bytes, b"IEND", &[]);
+        }
+        self.out.write_all(&bytes)?;
+        if self.left == 0 {
+            self.out.flush()?;
+        }
+        Ok(())
+    }
 }
 
 /// Reads RGB and RGBA pictures with 8 bits per channel, such as those of [`encode_png`]. Returns
@@ -153,4 +234,42 @@ fn chunk(out: &mut Vec<u8>, name: &[u8; 4], body: &[u8]) {
     out.extend_from_slice(name);
     out.extend_from_slice(body);
     out.extend(crc32(&[name, body]).to_be_bytes());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_frame_of_a_film_is_a_picture() {
+        let frames = [[10, 20, 30, 255], [200, 0, 5, 255], [1, 2, 3, 255]].map(|c| c.repeat(6));
+        let mut film = AnimatedPng::new(Vec::new(), [3, 2], false, 3, 25.0).unwrap();
+        for frame in &frames {
+            film.add(frame).unwrap();
+        }
+        let mut rest = &film.out[START.len()..];
+        let (mut number, mut pictures) = (0_u32, Vec::new());
+        while !rest.is_empty() {
+            let word = |at: usize| u32::from_be_bytes(rest[at..at + 4].try_into().unwrap());
+            let end = 8 + word(0) as usize;
+            let data = match &rest[4..8] {
+                b"IDAT" => Some(&rest[8..end]),
+                b"fdAT" => Some(&rest[12..end]),
+                _ => None,
+            };
+            if matches!(&rest[4..8], b"fcTL" | b"fdAT") {
+                assert_eq!(word(8), number, "the numbers have no gaps");
+                number += 1;
+            }
+            if let Some(data) = data {
+                let mut file = START.to_vec();
+                chunk(&mut file, b"IHDR", &header(3, 2, false));
+                chunk(&mut file, b"IDAT", data);
+                chunk(&mut file, b"IEND", &[]);
+                pictures.push(decode_png(&file).unwrap().2);
+            }
+            rest = &rest[end + 4..];
+        }
+        assert_eq!(pictures, frames);
+    }
 }

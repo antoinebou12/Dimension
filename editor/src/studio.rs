@@ -6,13 +6,14 @@ use crate::command::Command;
 use crate::desk::Desk;
 use crate::export::{ExportOptions, FORMATS, export};
 use crate::flat::Flat;
-use crate::offline::{Job, Shot};
+use crate::offline::arguments::{Moment, command};
+use crate::offline::{Job, Look, Shot};
 use crate::screen::Screen;
 use crate::solid::Solid;
 use crate::space::{Catalog, CatalogItem, Drawing, Space};
 use crate::texture::{self, Recipe};
-use crate::viewport::Pointer;
 use crate::viewport::camera::Camera;
+use crate::viewport::{Pointer, Viewport};
 use parse::json::{Value, json};
 use render::studio::StudioRenderer;
 
@@ -37,6 +38,10 @@ macro_rules! on {
         }
     };
 }
+
+/// Bytes of a recording for `dimension-render`. The memory of a page ends at 4 GB, and packing needs
+/// it twice.
+const MOST_FILM: usize = 1 << 30;
 
 pub struct Studio {
     solid: Desk<Solid>,
@@ -165,6 +170,11 @@ impl Studio {
         self.solid.revision() + self.flat.revision() + self.turns
     }
 
+    /// Stays the same as long as the path tracer would draw the same picture.
+    pub fn picture_key(&self) -> String {
+        on!(self, desk => format!("{} {}", self.turns, desk.picture_key()))
+    }
+
     pub fn inspect(&self, tab: &str, id: Option<u32>) -> Result<Value, String> {
         on!(self, desk => desk.inspect(tab, id)).map(|panel| json!(panel))
     }
@@ -231,13 +241,17 @@ impl Studio {
         })
     }
 
-    /// Draws what the camera of the scene sees, without any marks. The middle of the picture, 16 to
+    /// Draws what the camera `id`, or else the one in use, sees, without any marks. The middle of the picture, 16 to
     /// 9, is that of the camera. False if there is no camera. The next [`Self::draw`] draws over it.
-    pub fn draw_camera(&mut self) -> Result<bool, String> {
+    pub fn draw_camera(&mut self, id: Option<u32>) -> Result<bool, String> {
         let screen = self.screen.as_mut().ok_or("There is no canvas yet")?;
         let space = &self.solid.space;
         let shape = self.size[0] / self.size[1];
-        let eye = space.camera().filter(|_| !self.in_2d);
+        let eye = match id {
+            Some(id) => space.camera_of(id),
+            None => space.camera(),
+        };
+        let eye = eye.filter(|_| !self.in_2d);
         let eye = eye
             .and_then(|(at, target, fov)| Camera::seen_from(at, target, fov.to_radians(), shape));
         let Some(eye) = eye else {
@@ -245,6 +259,7 @@ impl Studio {
         };
         let mut drawing = Drawing {
             eye: eye.position,
+            bare: true,
             ..Drawing::default()
         };
         space.draw(&[], &mut drawing);
@@ -378,6 +393,18 @@ impl Studio {
         Ok(sky.pixels(width, height))
     }
 
+    pub fn maps(&self) -> Value {
+        on!(self, desk => desk.space.maps())
+    }
+
+    pub fn map_picture(&self, id: u32) -> Vec<u8> {
+        on!(self, desk => desk.space.map_picture(id))
+    }
+
+    pub fn map_lines(&self, id: u32) -> Vec<f32> {
+        on!(self, desk => desk.space.map_lines(id))
+    }
+
     pub fn uv_lines(&self, id: u32) -> Vec<f32> {
         on!(self, desk => desk.space.uv_lines(id))
     }
@@ -385,40 +412,139 @@ impl Studio {
     // ---- The path tracer
 
     /// What the path tracer needs of the present state, for [`Studio::offline_start`].
-    pub fn offline_scene(&self) -> Vec<u8> {
-        self.shot().to_bytes()
+    pub fn offline_scene(&mut self) -> Result<Vec<u8>, String> {
+        Ok(self.shot_in_motion()?.to_bytes())
     }
 
-    fn shot(&self) -> Shot {
-        on!(self, desk => {
-            let mut drawing = Drawing::default();
-            desk.space.draw(&[], &mut drawing);
-            let (sky, eye, view) = (desk.space.sky(), desk.view.eye(), desk.space.view());
-            let bounds = desk.space.bounds(None);
-            Shot::new(&drawing, &sky, eye, &view, bounds, desk.space.offline())
-        })
+    /// The present state for the path tracer.
+    pub fn shot(&mut self) -> Result<Shot, String> {
+        if self.in_2d {
+            return Err("The path tracer draws only the 3D space".into());
+        }
+        let desk = &mut self.solid;
+        Ok(shot_of(&desk.space, &mut desk.view).at(desk.time()))
+    }
+
+    /// A shot whose bodies go on as fast as they are now, while the shutter is open.
+    fn shot_in_motion(&mut self) -> Result<Shot, String> {
+        let mut shot = self.shot()?;
+        let shutter = shot.options(&Value::Null)?.shutter;
+        if shutter > 0.0 {
+            shot.drift(&self.solid.space.bodies(), shutter);
+        }
+        Ok(shot)
+    }
+
+    /// The recording as a file for `dimension-render`, or only the present state without one.
+    pub fn offline_film(&mut self) -> Result<Vec<u8>, String> {
+        let first = self.shot()?;
+        let frames = self.solid.timeline.frames();
+        if frames.len() < 2 {
+            return Ok(first.at(0.0).to_bytes());
+        }
+        // Another copy of the scene shows the frames, so that this one can go on.
+        let (mut space, mut view) = (Solid::new(), self.solid.view.clone());
+        space.load_json(&self.solid.space.to_json())?;
+        let (mut shots, mut bytes) = (Vec::new(), 0);
+        for frame in frames {
+            space.show(&frame.pose);
+            let shot = shot_of(&space, &mut view).at(frame.time);
+            bytes += shot.new_bytes(shots.last());
+            if bytes > MOST_FILM {
+                return Err(format!(
+                    "Only the first {:.1} of {:.1} seconds fit into a file. Save the scene, and \
+                     the program simulates it again",
+                    frame.time,
+                    self.solid.timeline.duration()
+                ));
+            }
+            shots.push(shot);
+        }
+        Ok(Shot::pack(&shots))
+    }
+
+    /// The command for `dimension-render` that gives the picture of the path tracer here, or an
+    /// animation with so many frames of the simulation.
+    pub fn offline_command(
+        &self,
+        file: &str,
+        output: &str,
+        frames: Option<u32>,
+        fps: f32,
+    ) -> String {
+        let desk = &self.solid;
+        let eye = desk.view.eye();
+        let height = if eye.orthographic {
+            eye.height
+        } else {
+            eye.height.to_degrees()
+        };
+        let moment = Moment {
+            // The camera of the scene can move, and the program looks through it by itself.
+            camera: (frames.is_none() || !desk.view.is_camera()).then_some((
+                eye.position,
+                eye.target,
+                height,
+                eye.orthographic,
+            )),
+            time: if frames.is_some() { 0.0 } else { desk.time() },
+            frames: frames.map(|count| 0..count.max(1)),
+            fps,
+        };
+        command(file, output, &desk.space.offline(), &moment)
+    }
+
+    /// Seconds of one step of the simulation.
+    pub fn dt(&self) -> f32 {
+        on!(self, desk => desk.space.dt())
     }
 
     pub fn offline_start(&mut self, options: &Value, scene: Option<&[u8]>) -> Result<(), String> {
         self.job = None;
         let shot = match scene {
             Some(bytes) => Shot::from_bytes(bytes)?,
-            None if self.in_2d => return Err("The path tracer draws only the 3D space".into()),
-            None => self.shot(),
+            None => self.shot_in_motion()?,
         };
         self.job = Some(shot.start(options)?);
         Ok(())
     }
 
-    pub fn offline_sample(&mut self, ms: f64) -> Result<Value, String> {
-        let job = self.job.as_mut().ok_or("Call offlineStart first")?;
-        Ok(job.sample(ms))
+    /// Where the user looks from now, for [`Job::turn`].
+    pub fn offline_look(&mut self) -> String {
+        on!(self, mut desk => {
+            desk.view.follow(&desk.space);
+            let bounds = desk.space.bounds(None);
+            let look = Look::new(desk.view.eye(), &desk.space.view(), bounds);
+            json!(look).to_string()
+        })
     }
 
-    pub fn offline_pixels(&self) -> Result<Vec<u8>, String> {
-        let job = self.job.as_ref().ok_or("Call offlineStart first")?;
-        Ok(job.pixels())
+    pub fn offline_job(&mut self) -> Result<&mut Job, String> {
+        let job = self.job.as_mut();
+        job.ok_or_else(|| "Call offlineStart first".into())
     }
+
+    pub fn offline_sample(&mut self, ms: f64) -> Result<Value, String> {
+        Ok(self.offline_job()?.sample(ms))
+    }
+
+    pub fn offline_pixels(&mut self) -> Result<Vec<u8>, String> {
+        Ok(self.offline_job()?.pixels())
+    }
+}
+
+fn shot_of(space: &Solid, view: &mut Viewport) -> Shot {
+    view.follow(space);
+    let eye = view.eye();
+    let mut drawing = Drawing {
+        eye: eye.position,
+        bare: true,
+        ..Drawing::default()
+    };
+    space.draw(&[], &mut drawing);
+    let bounds = space.bounds(None);
+    let (sky, settings) = (space.sky(), space.view());
+    Shot::new(&drawing, &sky, eye, &settings, bounds, space.offline())
 }
 
 fn text_of<S: Space>(space: &S) -> String {

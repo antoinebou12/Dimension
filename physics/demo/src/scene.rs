@@ -278,6 +278,7 @@ impl PhysicsScene {
                 CollisionShape::Box { .. } => "box",
                 CollisionShape::Capsule { .. } => "capsule",
                 CollisionShape::HalfSpace => "plane",
+                CollisionShape::HeightField(_) => "terrain",
                 _ => "solid",
             };
             let state = if body.sleeping { " asleep" } else { "" };

@@ -54,6 +54,10 @@ impl Solver {
         }
     }
 
+    pub fn joint_factor(&self) -> (&[usize], &[f64]) {
+        self.rigid.joint_factor()
+    }
+
     pub fn particles_were_cut(
         &mut self,
         body: usize,
@@ -92,6 +96,9 @@ impl Solver {
             self.particles
                 .substep(state, particle_constraints, &mut self.rigid.bodies, h);
             hooks.on_post_substep(substep, h);
+        }
+        if !particle_constraints.contacts.is_empty() {
+            self.rigid.answer(joints, &state.config, h);
         }
         let still = threshold * dt;
         self.rigid

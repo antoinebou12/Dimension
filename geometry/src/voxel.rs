@@ -404,7 +404,7 @@ fn cut_ring(ring: &[usize]) -> Option<Vec<[usize; 3]>> {
 }
 
 /// Marching cubes over `size` corners. `place` gives their position and `value` is negative inside.
-fn polygonize(
+pub(crate) fn polygonize(
     size: [usize; 3],
     place: impl Fn([usize; 3]) -> V3,
     value: impl Fn([usize; 3]) -> f32,
@@ -414,24 +414,40 @@ fn polygonize(
     if size.iter().any(|&n| n < 2) {
         return mesh;
     }
-    let layer =
-        |k: usize| -> Vec<f32> { (0..nx * ny).map(|c| value([c % nx, c / nx, k])).collect() };
+    let layer = |k: usize, out: &mut Vec<f32>| {
+        out.clear();
+        for j in 0..ny {
+            out.extend((0..nx).map(|i| value([i, j, k])));
+        }
+    };
     // Two layers of corner values, and the vertices on the three edges that start at each corner.
-    let empty = || vec![[u32::MAX; 3]; nx * ny];
-    let (mut values, mut vertices) = ([Vec::new(), layer(0)], [empty(), empty()]);
+    let mut values = [Vec::new(), Vec::new()];
+    let mut vertices = [(); 2].map(|()| vec![[u32::MAX; 3]; nx * ny]);
+    layer(0, &mut values[1]);
     for k in 0..nz - 1 {
         values.swap(0, 1);
-        values[1] = layer(k + 1);
+        layer(k + 1, &mut values[1]);
         vertices.swap(0, 1);
-        vertices[1] = empty();
+        vertices[1].fill([u32::MAX; 3]);
         for j in 0..ny - 1 {
+            let [low, high] = [0, 1].map(|z| &values[z][j * nx..(j + 2) * nx]);
+            // The four corners of a cell at column `i`, as every other bit.
+            let side = |i: usize| {
+                let four = [low[i], low[i + nx], high[i], high[i + nx]];
+                let [a, b, c, d] = four.map(|v| usize::from(v < 0.0));
+                a | b << 2 | c << 4 | d << 6
+            };
+            let mut solid = side(0) << 1;
             for i in 0..nx - 1 {
+                solid = solid >> 1 & 0x55 | side(i + 1) << 1;
+                if solid == 0 || solid == 0xff {
+                    continue;
+                }
                 let corner = |c: usize| [i + (c & 1), j + (c >> 1 & 1), c >> 2];
                 let at = |c: usize| {
                     let [x, y, z] = corner(c);
                     values[z][y * nx + x]
                 };
-                let solid = (0..8).fold(0, |bits, c| bits | usize::from(at(c) < 0.0) << c);
                 for triangle in &CASES[solid] {
                     mesh.indices.push(triangle.map(|e| {
                         let [a, b] = edge_ends(e);

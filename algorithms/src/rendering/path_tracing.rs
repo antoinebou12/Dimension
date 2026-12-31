@@ -17,13 +17,18 @@ use super::vector::{Vec3, vec3};
 use crate::statistic::Pcg32;
 use std::f64::consts::{PI, TAU};
 
+mod light_scenes;
 mod materials;
+pub mod mis;
 mod rough;
 mod scenes;
 mod shapes;
 
+pub use light_scenes::{caustics, hidden_lamp, plates};
+pub(crate) use materials::Lobe;
 pub use materials::{Base, MEASURED, Material, Measured, Medium, film_reflection, pane_reflection};
 pub use scenes::{Exhibit, cornell_box, furnace, gallery, sample_scene};
+pub(crate) use shapes::Spot;
 pub use shapes::{Quad, Shape};
 
 /// Hits that are closer than this belong to the surface where the ray starts.
@@ -172,6 +177,26 @@ impl Scene {
         nearest
     }
 
+    /// The objects that glow.
+    #[must_use]
+    pub fn lamps(&self) -> &[Object] {
+        &self.lamps
+    }
+
+    /// True if nothing is between two points.
+    #[inline]
+    #[must_use]
+    pub fn sees(&self, from: Vec3, to: Vec3) -> bool {
+        let way = to - from;
+        let distance = way.length();
+        let ray = Ray {
+            origin: from,
+            direction: way * (1.0 / distance),
+        };
+        let limit = distance * (1.0 - 1e-6);
+        !(self.objects.iter()).any(|object| object.shape.hit(&ray, limit).is_some())
+    }
+
     /// Light from a random point of a random lamp that a white surface sends on, and the point.
     ///
     /// This replaces "all directions" by "all points of the lamp". A small piece of the lamp fills
@@ -202,7 +227,7 @@ impl Scene {
 
 /// Russian roulette: ends paths that carry little light, and lets the survivors carry the light of
 /// the others. The average stays the same.
-fn survives(weight: &mut Vec3, random: &mut Pcg32) -> bool {
+pub(crate) fn survives(weight: &mut Vec3, random: &mut Pcg32) -> bool {
     let chance = weight.largest().min(1.0);
     if random.unit() >= chance {
         return false;
@@ -345,7 +370,7 @@ pub fn trace(
 ///
 /// That is exactly how a diffuse surface weights light, so the cosine cancels out.
 #[inline]
-fn cosine_direction(normal: Vec3, random: &mut Pcg32) -> Vec3 {
+pub(crate) fn cosine_direction(normal: Vec3, random: &mut Pcg32) -> Vec3 {
     let square = random.unit();
     let (sin, cos) = (TAU * random.unit()).sin_cos();
     let radius = square.sqrt();

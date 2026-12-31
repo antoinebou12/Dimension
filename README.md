@@ -160,7 +160,7 @@ linear.solve([[2, 1], [1, 3]], [3, 5])   # [0.8, 1.4]
 language.edit_distance("kitten", "sitting")   # 3
 ```
 
-Many crates have optional features such as `simd`, `parallel` (native only), `gpu` and `wasm`. See [AGENTS.md](AGENTS.md#features).
+Many crates have optional features such as `simd`, `parallel` (native only), `gpu` and `wasm`. See [mathlib/AGENTS.md](mathlib/AGENTS.md#features).
 
 ## Build and run
 
@@ -188,7 +188,8 @@ just website-serve    # open http://localhost:3000
 
 - [docs/DOCS.md](docs/DOCS.md): how mathlib is built and how to use it
 - [docs/dev-tools.md](docs/dev-tools.md): setup, checks and coverage
-- [AGENTS.md](AGENTS.md): a map of all modules, also for AI assistants
+- [AGENTS.md](AGENTS.md): the map of the repository. Every folder has one with its key files, rules and commands, for people and for AI assistants.
+- [The MCP server](editor/README.md#mcp-server): let an AI assistant build and run scenes in Dimension Studio
 - [CHANGELOG.md](CHANGELOG.md): what changed
 - Full API: `cargo doc -p mathlib --open`, or the name of another crate
 
