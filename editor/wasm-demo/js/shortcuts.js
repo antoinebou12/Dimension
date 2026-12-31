@@ -6,6 +6,7 @@ import { copyText, h, iconButton } from "./dom.js";
 import { icon } from "./icons.js";
 import { blocked, dialog } from "./popover.js";
 import { toast } from "./toast.js";
+import { toggleUv, uvOpen } from "./uv.js";
 import { HINTS } from "./viewbar.js";
 
 /** Other keys for the same command. */
@@ -21,10 +22,11 @@ const chord = (event) => {
   return `${event.ctrlKey || event.metaKey ? "ctrl+" : ""}${shift ? "shift+" : ""}${key}`;
 };
 
-/** Escape ends one thing at a time: flying, then a tool that waits for a click, then the selection. */
+/** Escape ends one thing at a time: flying, then a tool that waits for a click, then the large UV map, then the selection. */
 function escape() {
   if (isFlying()) return toggleFly(false);
   if (["cut", "decal", "path", "sculpt", "grab"].includes(state().tool)) return act({ type: "tool", name: "select" });
+  if (uvOpen()) return toggleUv(false);
   invoke("select-none");
 }
 

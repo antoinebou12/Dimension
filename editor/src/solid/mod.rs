@@ -9,6 +9,7 @@ mod cut;
 pub(crate) mod document;
 mod draw;
 mod edit;
+mod faces;
 mod figure;
 mod import;
 mod land;
@@ -40,7 +41,7 @@ pub use live::Pose;
 
 use crate::command::Command;
 use crate::space::{
-    Catalog, Drawing, Grab, Hit, Moving, Panel, Sky, Space, SpaceStats, Tab, TreeNode,
+    Catalog, Drawing, Face, Grab, Hit, Moving, Panel, Sky, Space, SpaceStats, Tab, TreeNode,
 };
 use crate::viewport::math::{Vec3, dot};
 use build::Cast;
@@ -605,22 +606,27 @@ impl Space for Solid {
     fn uv_lines(&self, id: u32) -> Vec<f32> {
         self.edges_of_map(id)
     }
+
+    fn faces_on_map(&self, id: u32, at: [f32; 2]) -> Vec<u32> {
+        self.find_on_map(id, at)
+    }
+
+    fn face_under(&self, id: u32, origin: Vec3, direction: Vec3) -> Option<u32> {
+        self.find_under(id, origin, direction)
+    }
+
+    fn face(&self, id: u32, number: u32) -> Option<Face> {
+        self.face_of(id, number)
+    }
 }
 
 impl Solid {
     /// Edges of the texture map of an object, each once.
     fn edges_of_map(&self, id: u32) -> Vec<f32> {
         const MOST: usize = 60_000;
-        let Some(node) = self.scene().node(id) else {
+        let Some((uvs, repeat)) = self.map_of(id) else {
             return Vec::new();
         };
-        let soft = self.cast.actor(id).and_then(|a| a.soft.as_ref());
-        let uvs = match (soft, self.form_of(node)) {
-            (Some(soft), _) => soft.uvs.clone(),
-            (None, Some(form)) => self.store.borrow_mut().look(&form, &node.uv).uvs,
-            _ => return Vec::new(),
-        };
-        let repeat = node.uv.repeat;
         let mut seen = HashSet::new();
         let mut lines = Vec::new();
         for uv in uvs.iter() {

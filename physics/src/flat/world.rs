@@ -298,6 +298,7 @@ impl World {
         let may_touch = |a: usize, b: usize| {
             let (x, y) = (&bodies[a], &bodies[b]);
             (x.kind == Kind::Dynamic || y.kind == Kind::Dynamic)
+                && (x.collides && y.collides)
                 && (x.group == 0 || x.group != y.group)
                 && apart.binary_search(&(a.min(b), a.max(b))).is_err()
         };

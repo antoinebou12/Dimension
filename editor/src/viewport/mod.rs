@@ -385,6 +385,23 @@ impl Viewport {
         }
     }
 
+    /// Marks a triangle, also through what stands in front of it.
+    pub fn mark(&self, corners: [Vec3; 3], out: &mut Drawing) {
+        const COLOR: Vec3 = [1.0, 0.83, 0.28];
+        let lens = self.camera.lens();
+        let [a, b, c] = corners;
+        let mut pen = Pen::new(&lens, scale(add(add(a, b), c), 1.0 / 3.0), out);
+        pen.triangle(corners, COLOR, 0.45);
+        for [from, to] in [[a, b], [b, c], [c, a]] {
+            pen.ribbon(from, to, 2.5, COLOR, 1.0);
+        }
+    }
+
+    /// Origin and direction of what is seen at a point.
+    pub fn ray(&self, x: f32, y: f32) -> (Vec3, Vec3) {
+        self.camera.lens().ray(x, y)
+    }
+
     fn handles<S: Space>(&self, space: &S, context: &Context) -> Option<Handles> {
         if let Gesture::Handle { drag, objects } = &self.gesture {
             let place = space.placement(objects.first()?.id)?;

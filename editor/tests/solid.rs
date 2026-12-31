@@ -152,6 +152,29 @@ fn a_ray_finds_what_is_drawn() {
 }
 
 #[test]
+fn a_triangle_is_the_same_on_the_map_and_on_the_object() {
+    let mut solid = Solid::new();
+    let id = add(&mut solid, "box", [0.0; 3]);
+    solid.set(Some(id), "uv.repeat", &json!(2.0)).unwrap();
+    let above = |solid: &Solid| {
+        let number = solid.face_under(id, [0.3, 5.0, 0.2], [0.0, -1.0, 0.0]);
+        let face = solid.face(id, number.unwrap()).unwrap();
+        assert!(face.world.iter().all(|p| (p[1] - 1.0).abs() < 1e-4));
+        (number.unwrap(), solid.faces_on_map(id, face.inside()))
+    };
+
+    // The six sides of a box lie over each other.
+    let (top, found) = above(&solid);
+    assert!(found.contains(&top) && found.len() == 6, "{found:?}");
+
+    // Laid out side by side, each place has one.
+    solid.set(Some(id), "uv.method", &json!("charts")).unwrap();
+    let (top, found) = above(&solid);
+    assert_eq!(found, [top]);
+    assert!(solid.faces_on_map(id, [-9.0, 0.5]).is_empty());
+}
+
+#[test]
 fn an_edit_does_not_stop_the_simulation() {
     let mut solid = Solid::new();
     let low = add(&mut solid, "box", [0.0; 3]);

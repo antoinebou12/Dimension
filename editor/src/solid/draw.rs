@@ -841,6 +841,21 @@ fn ray_ball(origin: Vec3, direction: Vec3, center: Vec3, radius: f32) -> Option<
         .filter(|d| *d > 0.0)
 }
 
+/// Distance and triangle where a ray in the world meets a shape.
+pub fn ray_face(
+    form: &Shape,
+    size: Vec3,
+    place: &Place,
+    origin: Vec3,
+    direction: Vec3,
+) -> Option<(f32, u32)> {
+    let back = inverse(place.q);
+    let shrink = |v: Vec3| [0, 1, 2].map(|k| v[k] / size[k]);
+    let from = shrink(turn(back, sub(origin, place.at)));
+    // The distance stays the same, because the direction shrinks with the shape.
+    form.ray(from, shrink(turn(back, direction)))
+}
+
 /// Distance and normal in the world where a ray meets a shape.
 pub fn ray_form(
     form: &Shape,
@@ -849,13 +864,10 @@ pub fn ray_form(
     origin: Vec3,
     direction: Vec3,
 ) -> Option<(f32, Vec3)> {
-    let back = inverse(place.q);
-    let shrink = |v: Vec3| [0, 1, 2].map(|k| v[k] / size[k]);
-    let from = shrink(turn(back, sub(origin, place.at)));
-    // The distance stays the same, because the direction shrinks with the shape.
-    let (distance, t) = form.ray(from, shrink(turn(back, direction)))?;
+    let (distance, t) = ray_face(form, size, place, origin, direction)?;
     let [a, b, c] = form.surface.corners(t as usize);
-    let normal = shrink(cross(sub(b, a), sub(c, a)));
+    let normal = cross(sub(b, a), sub(c, a));
+    let normal = [0, 1, 2].map(|k| normal[k] / size[k]);
     Some((distance, turn(place.q, normal)))
 }
 

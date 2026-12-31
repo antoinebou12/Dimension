@@ -62,6 +62,8 @@ pub struct Desk<S: Space> {
     dirty: bool,
     /// Grows with each change of the document.
     edits: u64,
+    /// A triangle of the texture map, with its object.
+    face: Option<(u32, u32)>,
     /// What is locked, and the scenery, for this revision.
     fixed: Option<(u64, [Vec<u32>; 2])>,
 }
@@ -92,6 +94,7 @@ impl<S: Space> Desk<S> {
             quiet: 0,
             dirty: false,
             edits: 0,
+            face: None,
             fixed: None,
         };
         desk.look_home();
@@ -905,7 +908,39 @@ impl<S: Space> Desk<S> {
             scenery: &scenery,
         };
         self.view.decorate(&self.space, &context, &mut drawing);
+        let face = self.face.filter(|(id, _)| self.selection.contains(id));
+        if let Some(face) = face.and_then(|(id, number)| self.space.face(id, number)) {
+            self.view.mark(face.world, &mut drawing);
+        }
         drawing
+    }
+
+    /// Marks the triangle of the texture map at a point of the map, or else at a point of the
+    /// viewport. Returns its number and its corners in the map.
+    pub fn mark_face(
+        &mut self,
+        id: u32,
+        at: [f32; 2],
+        on_map: bool,
+    ) -> Option<(u32, usize, [[f32; 2]; 3])> {
+        let number = if on_map {
+            let all = self.space.faces_on_map(id, at);
+            let last = self.face.filter(|f| f.0 == id).map(|f| f.1);
+            // Where several lie over each other, another click takes the next one.
+            let next = all.iter().find(|t| Some(**t) > last).or(all.first());
+            next.copied()
+        } else {
+            let (origin, direction) = self.view.ray(at[0], at[1]);
+            self.space.face_under(id, origin, direction)
+        };
+        self.face = number.map(|number| (id, number));
+        let face = self.space.face(id, number?)?;
+        let count = self.space.faces_on_map(id, face.inside()).len();
+        Some((number?, count.max(1), face.map))
+    }
+
+    pub fn forget_face(&mut self) {
+        self.face = None;
     }
 
     // ---- What the page shows
