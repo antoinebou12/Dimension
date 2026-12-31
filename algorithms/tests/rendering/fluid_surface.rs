@@ -42,5 +42,5 @@ fn a_drop_in_front_keeps_its_border() {
     };
     assert!(off(Filter::Blur) > 20.0);
     assert!(off(Filter::Bilateral) < RADIUS);
-    assert!(off(Filter::NarrowRange) < 1.3 * RADIUS);
+    assert!(off(Filter::NarrowRange) < 1.5 * RADIUS);
 }

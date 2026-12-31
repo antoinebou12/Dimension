@@ -38,10 +38,10 @@
       <div class="formula"><var>z</var>′ = <span class="fraction"><span>∑ <var>w<sub>i</sub></var> min(<var>z<sub>i</sub></var>, <var>z</var> + <var>μ</var>)</span><span>∑ <var>w<sub>i</sub></var></span></span></div>
     </div>
     <p>So the border of a drop gets round, as if the water went on behind it, and it stays where it is. A neighbor counts only if the pixel on the other side has water, too. Otherwise the mean would lean to one side at each border.</p>
-    <p>A filter over an area of 29 × 29 pixels reads 841 distances. This program filters the rows and then the columns, which reads 58. The result is not quite the same, but nobody sees it.</p>
+    <p>A filter over an area of 37 × 37 pixels reads 1369 distances. This program filters the rows and then the columns, which reads 74. The result is not quite the same, but nobody sees it. A second round with half of the reach takes away what is left of the balls.</p>
 
     <h3>From distance to light</h3>
-    <p>The difference between the left and the right neighbor gives a slope, and so does the one between above and below. At a border, only the closer neighbor counts. Water bends light, so the pixel shows the tiles a bit to the side, by the slope times the thickness. Where the surface is steep, it reflects the sky. And on the way through the water, red goes first:</p>
+    <p>The difference between the left and the right neighbor gives a slope, and so does the one between above and below. At a border, only the closer neighbor counts. Water bends light, so the pixel shows the tiles a bit to the side, by the slope times the thickness. Where the surface is steep, it reflects the sky. On the way through the water, red goes first. The thickness needs only a simple blur: without it, each ball leaves a stain. At the borders, where it is thin, the water fades out:</p>
     <div class="formulas">
       <div class="formula">color = tiles · e<sup>−<var>σ</var> · thickness</sup> + deep water · (1 − e<sup>−<var>σ</var> · thickness</sup>)</div>
     </div>

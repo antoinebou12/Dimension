@@ -85,32 +85,68 @@ impl Front {
     }
 
     /// Averages the distances up to `reach` pixels away, first along the rows and then along the
-    /// columns.
+    /// columns. A second round with half of the reach takes away what is left of the balls. The ways
+    /// get a blur, or each ball would leave a stain.
     #[must_use]
     pub fn smoothed(&self, filter: Filter, reach: usize) -> Self {
         let mut front = self.clone();
-        if reach > 0 {
+        for reach in [reach, reach / 2].into_iter().filter(|r| *r > 0) {
             front.average(filter, reach, 1);
             front.average(filter, reach, self.width);
         }
+        if reach > 0 {
+            front.blur_ways(1);
+            front.blur_ways(self.width);
+        }
         front
+    }
+
+    /// Weights of a bell curve for the neighbors 1, 2, … pixels away.
+    fn bell(reach: usize) -> Vec<f32> {
+        let narrow = -2.0 / (reach * reach) as f32;
+        (1..=reach)
+            .map(|i| (narrow * (i * i) as f32).exp())
+            .collect()
+    }
+
+    /// Place of a pixel in its row or column, and the length of that.
+    fn along(&self, at: usize, stride: usize) -> (usize, usize) {
+        if stride == 1 {
+            (at % self.width, self.width)
+        } else {
+            (at / self.width, self.height)
+        }
+    }
+
+    fn blur_ways(&mut self, stride: usize) {
+        let bell = Self::bell((1.6 * self.radius).ceil().max(1.0) as usize);
+        let whole = 1.0 + 2.0 * bell.iter().sum::<f32>();
+        let old = self.ways.clone();
+        for (at, &here) in old.iter().enumerate() {
+            let (place, end) = self.along(at, stride);
+            let mut sum = here;
+            for (i, weight) in (1..).zip(&bell) {
+                if i <= place {
+                    sum += weight * old[at - i * stride];
+                }
+                if place + i < end {
+                    sum += weight * old[at + i * stride];
+                }
+            }
+            self.ways[at] = sum / whole;
+        }
     }
 
     /// `stride` is the distance of neighbors in the list of pixels.
     fn average(&mut self, filter: Filter, reach: usize, stride: usize) {
         let old = self.depths.clone();
         let radius = self.radius;
-        let narrow = -2.0 / (reach * reach) as f32;
-        for (at, depth) in self.depths.iter_mut().enumerate() {
-            let here = old[at];
+        let bell = Self::bell(reach);
+        for (at, &here) in old.iter().enumerate() {
             if !here.is_finite() {
                 continue;
             }
-            let (place, end) = if stride == 1 {
-                (at % self.width, self.width)
-            } else {
-                (at / self.width, self.height)
-            };
+            let (place, end) = self.along(at, stride);
             let (mut sum, mut weights) = (here, 1.0);
             for i in 1..=reach.min(place).min(end - 1 - place) {
                 let pair = [old[at - i * stride], old[at + i * stride]];
@@ -118,16 +154,16 @@ impl Front {
                 if pair.iter().any(|d| !d.is_finite()) {
                     continue;
                 }
-                let near = narrow * (i * i) as f32;
+                let near = bell[i - 1];
                 match filter {
                     Filter::Blur => {
-                        sum += near.exp() * (pair[0] + pair[1]);
-                        weights += 2.0 * near.exp();
+                        sum += near * (pair[0] + pair[1]);
+                        weights += 2.0 * near;
                     }
                     Filter::Bilateral => {
                         for d in pair {
                             let off = (d - here) / radius;
-                            let weight = (near - off * off).exp();
+                            let weight = near * (-off * off).exp();
                             sum += weight * d;
                             weights += weight;
                         }
@@ -137,12 +173,12 @@ impl Front {
                             continue;
                         }
                         let most = here + 1.2 * radius;
-                        sum += near.exp() * (pair[0].min(most) + pair[1].min(most));
-                        weights += 2.0 * near.exp();
+                        sum += near * (pair[0].min(most) + pair[1].min(most));
+                        weights += 2.0 * near;
                     }
                 }
             }
-            *depth = sum / weights;
+            self.depths[at] = sum / weights;
         }
     }
 

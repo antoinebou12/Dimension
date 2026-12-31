@@ -10,7 +10,7 @@ const STEPS = {
   1: ["Distance", "For each pixel, keep only the distance to the nearest ball. Bright is near."],
   2: ["Smooth distance", "Each pixel takes a mean of its neighbors. The bumps melt into one surface, but drops in front of it must not melt into the water behind them."],
   3: ["Slopes", "Neighbors with different distances form a slope. Its direction, here as a color, says where light goes."],
-  4: ["Thickness", "The ways of a ray through all balls add up. Where the water is deep, less light comes through."],
+  4: ["Thickness", "The ways of a ray through all balls add up, and a simple blur takes the stains away. Where the water is deep, less light comes through."],
   5: ["Water", "The slope bends the view of the tiles and reflects the sky, and the thickness gives the color."],
 };
 const FILTERS = [["2", "Narrow range"], ["1", "Bilateral"], ["0", "Simple blur"]];
@@ -27,8 +27,8 @@ export function mount(root, { Splash }) {
     pause.textContent = moving ? "Pause" : "Play";
   });
   const filter = row.select("Filter", FILTERS, "2", () => change());
-  const reach = row.slider("Reach of the filter", { min: 0, max: 30, value: 14, format: (v) => `${v} pixels` }, () => change());
-  const spacing = row.slider("Distance of the particles", { min: 5, max: 14, value: 8, format: (v) => `${v} pixels` }, () => start());
+  const reach = row.slider("Reach of the filter", { min: 0, max: 36, value: 18, format: (v) => `${v} pixels` }, () => change());
+  const spacing = row.slider("Distance of the particles", { min: 6, max: 18, value: 10, format: (v) => `${v} pixels` }, () => start());
   const out = readouts(root, { count: "Particles", time: "Time for a picture" });
   const chart = lineChart(root, { title: "Distance along the orange line", x: "Place", y: "Distance", height: 170 });
   const view = new View(canvas, { flat: true });

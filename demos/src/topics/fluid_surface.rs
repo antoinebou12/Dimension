@@ -4,8 +4,10 @@ use algorithms::images::noise::perlin_noise;
 use algorithms::rendering::fluid_surface::{Filter, Front};
 use wasm_bindgen::prelude::*;
 
-const WIDTH: usize = 320;
-const HEIGHT: usize = 180;
+const WIDTH: usize = 400;
+const HEIGHT: usize = 225;
+/// The scene has 320 × 180 units.
+const SCALE: f32 = 1.25;
 const FLOOR: f32 = 160.0;
 
 /// Water in a tank with waves, and a jet that falls into it.
@@ -23,7 +25,7 @@ impl Splash {
     /// `spacing` is the distance of the particles in pixels.
     #[wasm_bindgen(constructor)]
     pub fn new(spacing: f32) -> Self {
-        let radius = 0.75 * spacing.clamp(4.0, 16.0);
+        let radius = 0.75 * spacing.clamp(5.0, 20.0);
         let front = Front::new(WIDTH, HEIGHT, &[], radius);
         Self {
             particles: Vec::new(),
@@ -49,14 +51,15 @@ impl Splash {
     /// Moves the particles to where they are after `time` seconds.
     #[wasm_bindgen(js_name = moveTo)]
     pub fn move_to(&mut self, time: f32) {
-        let spacing = self.radius / 0.75;
+        let spacing = self.radius / (0.75 * SCALE);
         // The tank is seen from a bit above: what is farther away is higher in the picture.
-        let seen =
-            |x: f32, up: f32, back: f32| [x, FLOOR - up - 0.38 * back, 60.0 + back - 0.3 * up];
+        let seen = |x: f32, up: f32, back: f32| {
+            [x, FLOOR - up - 0.38 * back, 60.0 + back - 0.3 * up].map(|v| SCALE * v)
+        };
         self.particles.clear();
         let shake = |i: usize, slot: u32| {
             let own = perlin_noise(0.37 * i as f64, 0.4 * f64::from(time) + 0.5, slot);
-            0.5 * spacing * own as f32
+            0.3 * spacing * own as f32
         };
         let (columns, rows) = ((280.0 / spacing) as usize, (130.0 / spacing) as usize);
         for i in 0..columns * rows {
@@ -71,7 +74,7 @@ impl Splash {
             // Only what can be seen: the upper layers, and all of them at the front.
             for layer in 0..if back < 2.0 * spacing { layers } else { 2 } {
                 let k = 7 * i + layer;
-                let up = (level - layer as f32 * spacing).max(0.0);
+                let up = (level - layer as f32 * spacing).max(0.6 * spacing);
                 self.particles
                     .push(seen(x + shake(k, 1), up + shake(k, 2), back + shake(k, 3)));
             }
@@ -122,15 +125,16 @@ impl Splash {
 
     fn pixel(&self, step: u32, x: usize, y: usize) -> [f32; 3] {
         let front = if step < 2 { &self.front } else { &self.smooth };
+        let place = [x, y].map(|v| v as f32 / SCALE);
         let (Some(depth), Some(n)) = (front.depth(x, y), front.normal(x, y)) else {
             return if matches!(step, 0 | 5) {
-                behind(x as f32, y as f32)
+                behind(place)
             } else {
                 [0.07, 0.08, 0.10]
             };
         };
         let lit = (-0.35 * n[0] - 0.65 * n[1] + 0.67 * n[2]).max(0.0);
-        let gray = [1.0 - (depth - 5.0) / 190.0; 3];
+        let gray = [1.0 - (depth / SCALE - 5.0) / 190.0; 3];
         match step {
             0 => [0.16, 0.42, 0.78].map(|v| v * (0.35 + 0.75 * lit)),
             1 | 2 => gray,
@@ -138,10 +142,13 @@ impl Splash {
             4 => [self.clear(front, x, y); 3],
             _ => {
                 let left = self.clear(front, x, y);
-                let bend = 0.25 * front.way(x, y).min(60.0);
-                let below = behind(x as f32 - bend * n[0], y as f32 - bend * n[1]);
+                let bend = 0.25 * (front.way(x, y) / SCALE).min(60.0);
+                let below = behind([0, 1].map(|k| place[k] - bend * n[k]));
                 let mirror = 0.03 + 0.97 * (1.0 - n[2]).powi(4);
-                let shine = lit.powi(90);
+                // Thin borders let the picture behind them through, and have no lights.
+                let thick = front.way(x, y) / self.radius;
+                let shine = lit.powi(90) * (0.45 * thick - 0.6).clamp(0.0, 1.0);
+                let (cover, bare) = ((1.1 * thick).min(1.0), behind(place));
                 let sky = 0.55 - 0.45 * n[1];
                 let deep = [0.03, 0.27, 0.38];
                 let sky = [0.75 * sky, 0.88 * sky, sky];
@@ -149,7 +156,8 @@ impl Splash {
                     // Red goes first.
                     let left = left.powf([1.0, 0.45, 0.32][k]);
                     let inside = below[k] * left + deep[k] * (1.0 - left);
-                    inside * (1.0 - mirror) + sky[k] * mirror + shine
+                    let water = inside * (1.0 - mirror) + sky[k] * mirror + shine;
+                    water * cover + bare[k] * (1.0 - cover)
                 })
             }
         }
@@ -157,12 +165,12 @@ impl Splash {
 
     /// Share of red light that comes through.
     fn clear(&self, front: &Front, x: usize, y: usize) -> f32 {
-        (-0.018 * front.way(x, y)).exp()
+        (-0.018 * front.way(x, y) / SCALE).exp()
     }
 }
 
 /// Tiles on the floor and on the wall behind the water.
-fn behind(x: f32, y: f32) -> [f32; 3] {
+fn behind([x, y]: [f32; 2]) -> [f32; 3] {
     const EDGE: f32 = 104.0;
     let (u, v, light) = if y > EDGE {
         let far = 60.0 / (y - EDGE + 26.0);
