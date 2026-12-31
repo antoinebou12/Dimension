@@ -162,3 +162,31 @@ pub fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
         a[0] * b[1] - a[1] * b[0],
     ]
 }
+
+/// The turn that leads from one rotation to another, as its axis times its angle in radians, seen
+/// from outside.
+#[must_use]
+pub fn turn_from(from: &Matrix, to: &Matrix) -> [f64; 3] {
+    let way = product(to, &transposed(from));
+    // The part of the matrix that changes its sign on the diagonal is the axis times the sine.
+    let axis = [
+        0.5 * (way[2][1] - way[1][2]),
+        0.5 * (way[0][2] - way[2][0]),
+        0.5 * (way[1][0] - way[0][1]),
+    ];
+    let sin = dot(axis, axis).sqrt();
+    let cos = 0.5 * (way[0][0] + way[1][1] + way[2][2] - 1.0);
+    if sin > 1e-9 {
+        return scaled(axis, sin.atan2(cos) / sin);
+    }
+    if cos > 0.0 {
+        return axis;
+    }
+    // Half a turn: the matrix is 2 a aᵀ − I.
+    let k = AXES
+        .max_by(|a, b| way[*a][*a].total_cmp(&way[*b][*b]))
+        .unwrap_or(0);
+    let length = (0.5 * (way[k][k] + 1.0)).sqrt();
+    let half = std::f64::consts::PI * 0.5 / length;
+    std::array::from_fn(|i| half * (way[i][k] + if i == k { 1.0 } else { 0.0 }))
+}

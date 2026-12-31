@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematics: Plate on six legs</title>
+  <meta name="description" content="A Stewart platform moves a plate with six legs. From the pose to the lengths of the legs there is a short formula, but the way back needs Newton's method, and it has many answers.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Kinematics: Plate on six legs</h1>
+  <p class="subtitle">Here the way back to the motors is easy, and the way forward is hard. <a href="../../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Easy</div>
+    <h2><span class="badge">1</span> From the pose to the legs</h2>
+    <p>Flight simulators, telescopes and machines that test tires stand on six legs like this. All legs work side by side, so they share the load, and the errors of the joints do not add up as in an arm. Move the plate, and see how long each leg has to be.</p>
+    <div class="demo" data-demo="parallel-robot"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Hard</div>
+    <h2><span class="badge">2</span> From the legs to the pose</h2>
+    <p>Now the other way around: the lengths of the legs are given. Where is the plate? Watch how the program starts with a guess and corrects it. Then let it look for all poses that fit.</p>
+    <div class="demo" data-demo="parallel-forward"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The opposite of an arm</h2>
+    <p>In an arm, the joints form a row. Going from the angles to the hand is a simple product (see <a href="../forward-kinematics/">forward kinematics</a>), and the way back is hard. Here it is just the opposite.</p>
+
+    <h3>The lengths</h3>
+    <p>Leg <var>i</var> starts at the point <b>b</b><sub>i</sub> on the ground and ends at the point <b>p</b><sub>i</sub> of the plate. The plate has the place <b>t</b> and the turn <b>R</b>:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>l</var><sub>i</sub> = | <b>t</b> + <b>R p</b><sub>i</sub> − <b>b</b><sub>i</sub> |</div>
+      <div>One line for each leg, and no leg needs to know the others.</div>
+    </div>
+
+    <h3>The way back</h3>
+    <p>Six lengths give six equations for six unknowns, but they are not linear, because the turn is inside. Newton’s method pretends that they are. If the plate moves a little, each length changes by a part of this motion. These parts form a matrix <b>J</b> with six rows:</p>
+    <div class="formulas explained">
+      <div class="formula">row <var>i</var> = ( <b>n</b><sub>i</sub> , <b>R p</b><sub>i</sub> × <b>n</b><sub>i</sub> )</div>
+      <div><b>n</b><sub>i</sub> is the direction of the leg. The first part is for moving, and the second one for turning.</div>
+      <div class="formula"><b>J</b> <b>x</b> = <b>l</b><sub>wanted</sub> − <b>l</b></div>
+      <div>Solve this for the step <b>x</b>, move the plate, and repeat. If the error grows, go only half as far.</div>
+    </div>
+    <p>A real platform does this many times per second. It knows where it was a moment ago, and that is a very good first guess. So two or three rounds are enough.</p>
+
+    <h3>Up to 40 answers</h3>
+    <p>With a bad guess, the method can end in another pose with the same lengths. For a platform of any shape there can be up to 40 poses, some of them only as complex numbers. Raghavan found this number with a computer in 1993, and Dietmaier showed a platform with 40 real ones in 1998. The page looks for them by starting at many random guesses. That finds most of them quickly, but it never proves that there are no more.</p>
+    <p>On the way from one such pose to another there are often places where <b>J</b> cannot be solved. There, the plate can give way although no leg changes its length. Real platforms must keep away from them.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::parallel</code> with <code>Platform::lengths</code>, <code>Platform::step</code>, <code>Platform::walk</code> and <code>Search::try_one</code></p>
+    <ul class="sources">
+      <li>V. Gough and S. Whitehall, Universal Tyre Test Machine, 1962, for the first machine of this kind</li>
+      <li>D. Stewart, <a href="https://doi.org/10.1243/PIME_PROC_1965_180_029_02">A Platform with Six Degrees of Freedom</a>, 1965</li>
+      <li>M. Raghavan, <a href="https://doi.org/10.1115/1.2919188">The Stewart Platform of General Geometry Has 40 Configurations</a>, 1993</li>
+      <li>P. Dietmaier, <a href="https://doi.org/10.1007/978-94-015-9064-8_1">The Stewart-Gough Platform of General Geometry can have 40 Real Postures</a>, 1998</li>
+      <li>J.-P. Merlet, <a href="https://doi.org/10.1007/1-4020-4133-0">Parallel Robots</a>, 2006</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

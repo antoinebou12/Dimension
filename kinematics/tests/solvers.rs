@@ -1,8 +1,9 @@
 //! Every IK solver on the same poses, checked against the arm itself and not the solver's word.
 
 use kinematics::{
-    Armature, CcdIk, FabrikIk, FabrikSqpIk, HalleyIk, HessianIk, JacobianIk, JointData,
-    JointVariant, PrismaticJoint, Revolute2dJoint, RevoluteJoint, SphericalJoint, hessian_snapshot,
+    Armature, CcdIk, FabrikIk, FabrikSqpIk, Follower, HalleyIk, HessianIk, IkMethod, JacobianIk,
+    JointData, JointVariant, PrismaticJoint, Revolute2dJoint, RevoluteJoint, SphericalJoint,
+    hessian_snapshot,
 };
 use mathlib::cg::{matrix4f_identity, vector3};
 use mathlib::{Matrix4f, Quat4f, Vector3f};
@@ -240,5 +241,59 @@ fn hessian_matches_second_differences() {
                 "H[{i}][{j}] is {got}, measured {measured}"
             );
         }
+    }
+}
+
+/// Three sides of a triangle leave no choice for the angle of the elbow.
+#[test]
+fn an_arm_with_two_links_obeys_the_law_of_cosines() {
+    let (a, b) = (1.0_f32, 0.7_f32);
+    for method in IkMethod::ALL {
+        for (x, y) in [(1.2, 0.4), (-0.3, 0.9), (0.5, -1.1)] {
+            let hinge = |x: f32| JointVariant::Revolute2d(Revolute2dJoint::at(x, 0.0, 0.8));
+            let mut arm = chain([hinge(0.0), hinge(a), hinge(b)]);
+            let end = method.solve_to(&mut arm, 2, vector3(x, y, 0.0), 100, 1e-5);
+            assert!(
+                end.distance < 1e-4 && end.iterations <= 100,
+                "{method:?}: {end:?}"
+            );
+            let cosine = (x * x + y * y - a * a - b * b) / (2.0 * a * b);
+            let elbow = arm.pack()[1];
+            assert!((elbow.cos() - cosine).abs() < 1e-3, "{method:?}: {elbow}");
+        }
+    }
+}
+
+#[test]
+fn every_method_follows_a_moving_target() {
+    for method in IkMethod::ALL {
+        let mut arm = Follower::new(planar(&[0.5, 0.4, 0.4, 0.3, 0.0]), 4, method);
+        let target = |step: usize| {
+            let angle = 0.02 * step as f32;
+            vector3(1.4 + 0.8 * angle.cos(), 1.6 + 0.8 * angle.sin(), 0.0)
+        };
+        for _ in 0..30 {
+            arm.step(target(0));
+        }
+        let (mut iterations, mut jolt) = (0, 0.0_f32);
+        for step in 1..=315 {
+            let before = arm.arm().pack();
+            arm.rehearse(target(step), 3);
+            assert_eq!(before, arm.arm().pack(), "a rehearsal moves nothing");
+            let end = arm.step(target(step));
+            let real = distance(arm.arm(), 4, &target(step));
+            assert!(
+                real < 2e-3 && (real - end.distance).abs() < 1e-4,
+                "{method:?}: {end:?}"
+            );
+            iterations += end.iterations;
+            jolt = jolt.max(end.jolt);
+        }
+        // The target moves 16 mm at a time, so few iterations and small changes are enough.
+        assert!(iterations <= 6 * 315, "{method:?}: {iterations}");
+        // Newton's step is long along turns that hardly move the tip, so this method sometimes jumps
+        // to another pose with the tip in the same place. No other one does.
+        let calm = jolt < 0.05;
+        assert_eq!(calm, method != IkMethod::Hessian, "{method:?}: {jolt}");
     }
 }

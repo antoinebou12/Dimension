@@ -18,12 +18,16 @@
 use wasm_bindgen::prelude::*;
 
 use crate::armature::{Armature, JointData, JointVariant};
-use crate::ik::{CcdIk, FabrikIk, FabrikPass, IkMethod, JacobianIk};
+use crate::ik::{CcdIk, FabrikIk, FabrikPass, Follower, IkMethod, JacobianIk};
 use crate::joints::{
     Prismatic2dJoint, PrismaticJoint, Revolute2dJoint, RevoluteJoint, SphericalJoint,
 };
 use mathlib::Vector3f;
 use mathlib::cg::vector3;
+
+fn method_named(name: &str) -> Result<IkMethod, JsError> {
+    IkMethod::from_name(name).ok_or_else(|| JsError::new(&format!("Unknown IK method {name:?}")))
+}
 
 /// Armature accessible from JavaScript: joints, forward kinematics and inverse kinematics.
 #[wasm_bindgen]
@@ -258,8 +262,7 @@ impl WasmArmature {
         max_iters: usize,
     ) -> Result<f32, JsError> {
         self.check_node(tip)?;
-        let method = IkMethod::from_name(method)
-            .ok_or_else(|| JsError::new(&format!("Unknown IK method {method:?}")))?;
+        let method = method_named(method)?;
         Ok(method.solve(&mut self.inner, tip, vector3(x, y, z), max_iters))
     }
 
@@ -341,5 +344,77 @@ impl WasmArmature {
     #[wasm_bindgen(getter, js_name = numNodes)]
     pub fn num_nodes(&self) -> usize {
         self.inner.tree().num_nodes()
+    }
+}
+
+/// An arm that follows a moving target with one method. See [`Follower`].
+#[wasm_bindgen]
+pub struct WasmFollower {
+    inner: Follower,
+}
+
+#[wasm_bindgen]
+impl WasmFollower {
+    /// Takes a copy of the arm. `tip` is the node that has to reach the target.
+    #[wasm_bindgen(constructor)]
+    pub fn new(arm: &WasmArmature, tip: usize, method: &str) -> Result<WasmFollower, JsError> {
+        arm.check_node(tip)?;
+        let inner = Follower::new(arm.inner.clone(), tip, method_named(method)?);
+        Ok(Self { inner })
+    }
+
+    /// Changes the method, the most iterations in one step, and the distance that is good enough.
+    pub fn set(&mut self, method: &str, max_iters: usize, tolerance: f32) -> Result<(), JsError> {
+        self.inner.method = method_named(method)?;
+        self.inner.max_iters = max_iters;
+        self.inner.tolerance = tolerance;
+        Ok(())
+    }
+
+    /// Moves toward the target. Returns the distance that is left, the iterations, the largest turn
+    /// of a joint and the largest jolt in radians, and the number of joints at a limit.
+    pub fn step(&mut self, x: f32, y: f32, z: f32) -> Vec<f32> {
+        let s = self.inner.step(vector3(x, y, z));
+        vec![
+            s.distance,
+            s.iterations as f32,
+            s.turn,
+            s.jolt,
+            s.at_limit as f32,
+        ]
+    }
+
+    /// Solves the same step several times without moving the arm, to measure how long it takes.
+    pub fn rehearse(&self, x: f32, y: f32, z: f32, times: usize) {
+        self.inner.rehearse(vector3(x, y, z), times);
+    }
+
+    /// Puts the joints somewhere, in the order of [`WasmArmature::pack`], and forgets how they moved.
+    pub fn place(&mut self, joints: &[f32]) {
+        self.inner.place(joints);
+    }
+
+    /// The state of the joints.
+    #[must_use]
+    pub fn pack(&self) -> Vec<f32> {
+        self.inner.arm().pack()
+    }
+
+    /// For every node its position, and then the axis of its hinge in the world, or three zeros.
+    #[must_use]
+    pub fn hinges(&self) -> Vec<f32> {
+        let nodes = &self.inner.arm().tree().nodes;
+        let mut out = Vec::with_capacity(6 * nodes.len());
+        for node in nodes {
+            let m = &node.data.world_transform;
+            let axis = match &node.data.joint {
+                JointVariant::Revolute(j) => [j.axis.0, j.axis.1, j.axis.2],
+                JointVariant::Revolute2d(_) => [0.0, 0.0, 1.0],
+                _ => [0.0; 3],
+            };
+            out.extend([0, 1, 2].map(|r| m.get(r, 3)));
+            out.extend([0, 1, 2].map(|r| (0..3).map(|c| m.get(r, c) * axis[c]).sum::<f32>()));
+        }
+        out
     }
 }

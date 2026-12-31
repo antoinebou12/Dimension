@@ -37,6 +37,7 @@ pub struct JacobianIk<'a> {
     damping: f64,
     /// Cap on step size (inf-norm of d_theta in radians); None = no cap.
     max_delta_rad: Option<f32>,
+    iterations: usize,
 }
 
 impl<'a> JacobianIk<'a> {
@@ -50,6 +51,7 @@ impl<'a> JacobianIk<'a> {
             tolerance: 1e-5,
             damping: 1e-2,
             max_delta_rad: Some(0.5),
+            iterations: 0,
         }
     }
 
@@ -86,6 +88,12 @@ impl<'a> JacobianIk<'a> {
         self.target = target;
     }
 
+    /// Iterations of the last [`solve`](Self::solve).
+    #[must_use]
+    pub fn iterations(&self) -> usize {
+        self.iterations
+    }
+
     /// Performs one or more IK steps; returns final error magnitude.
     ///
     /// Stops when error is below tolerance, or when relative improvement is below
@@ -99,7 +107,15 @@ impl<'a> JacobianIk<'a> {
         let path = self.armature.path_to(self.end_effector_idx);
         let target = [0, 1, 2].map(|k| self.target.get(k));
         util::unlock(self.armature, &path, target);
-        for _ in 0..self.max_iters {
+        let start =
+            self.delta_to_target(&self.armature.end_effector_position(self.end_effector_idx));
+        let start = self.norm3(start.get(0), start.get(1), start.get(2));
+        self.iterations = 0;
+        if start < self.tolerance {
+            return start;
+        }
+        while self.iterations < self.max_iters {
+            self.iterations += 1;
             let err = self.step(&mut current_damping);
             if err < self.tolerance {
                 return err;

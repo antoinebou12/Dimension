@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematics: Fast and stuck directions</title>
+  <meta name="description" content="An ellipsoid shows in which directions the hand of a robot arm is fast, and where it is strong. Drag it into a singular pose, and see why damping keeps the joints calm there.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Kinematics: Fast and stuck directions</h1>
+  <p class="subtitle">Why does a robot arm get stuck in some poses? <a href="../../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Manipulability</div>
+    <h2><span class="badge">1</span> An ellipsoid around the hand</h2>
+    <p>Stretch out your arm and move your hand to the side: easy. Now push it farther out: it does not go. A robot arm is the same. The ellipsoid shows how fast the hand can go in each direction if the joints turn at a fixed total speed. Drag the hand in the picture or on the map, and watch when the ellipsoid gets flat.</p>
+    <div class="demo" data-demo="manipulability"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Singular poses</div>
+    <h2><span class="badge">2</span> A straight line past the waist</h2>
+    <p>The hand moves along a straight line with a steady speed. That looks harmless, but the line passes close to the axis of the waist. Compare what the joints have to do with and without damping, and then bring the line closer.</p>
+    <div class="demo" data-demo="manipulability-line"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> A matrix that turns angles into motion</h2>
+    <p>The <dfn>Jacobian</dfn> <b>J</b> has one column for each joint: the speed of the hand if this joint alone turns with 1 rad/s. For a hinge, this is its axis crossed with the arrow from the hinge to the hand.</p>
+    <div class="formulas explained">
+      <div class="formula"><b>v</b> = <b>J</b> <b>q̇</b></div>
+      <div>Speeds of the joints <b>q̇</b> become the speed of the hand <b>v</b>.</div>
+      <div class="formula"><b>J J</b><sup>T</sup> <b>u</b><sub>i</sub> = <var>σ</var><sub>i</sub><sup>2</sup> <b>u</b><sub>i</sub></div>
+      <div>The ellipsoid has the axes <b>u</b><sub>i</sub>, and each is <var>σ</var><sub>i</sub> long. These are the singular values of <b>J</b>.</div>
+      <div class="formula"><var>w</var> = <span>√</span>det(<b>J J</b><sup>T</sup>) = <var>σ</var><sub>1</sub> <var>σ</var><sub>2</sub> <var>σ</var><sub>3</sub></div>
+      <div>Yoshikawa’s measure: the volume of the ellipsoid, up to a constant factor. The map shows it.</div>
+    </div>
+
+    <h3>Fast or strong, not both</h3>
+    <p>Energy does not come from nothing. What the motors put in is torque times speed, and what the hand gives is force times speed. So where the hand is slow, it is strong. The ellipsoid of forces has the same axes, but their lengths are 1/<var>σ</var>. You use it when you carry a heavy bag with a straight arm.</p>
+
+    <h3>Singular poses</h3>
+    <p>If one <var>σ</var> becomes 0, the hand cannot move along that axis at all, no matter what the joints do. This arm has two kinds of such poses: when the elbow is straight or folded, and when the hand is right above the waist. For this arm there is even a short formula. With the lengths <var>a</var> and <var>b</var> of both links, the angle <var>q</var><sub>3</sub> of the elbow, and the distance <var>r</var> of the hand from the axis of the waist, it is <var>w</var> = <var>a</var> · <var>b</var> · |sin <var>q</var><sub>3</sub>| · <var>r</var>.</p>
+
+    <h3>Why damping helps</h3>
+    <p>To follow a line, the program needs the speeds of the joints for a speed of the hand. Along each axis it has to divide by <var>σ</var>, and close to a singular pose that becomes huge. <dfn>Damped least squares</dfn> looks for a compromise. It makes the sum of two things as small as possible: the squared error of the hand, and the squared speed of the joints times <var>λ</var><sup>2</sup>.</p>
+    <div class="formulas explained">
+      <div class="formula"><b>q̇</b> = <b>J</b><sup>T</sup> (<b>J J</b><sup>T</sup> + <var>λ</var><sup>2</sup> <b>I</b>)<sup>−1</sup> <b>v</b></div>
+      <div>Along each axis, 1/<var>σ</var> becomes <var>σ</var>/(<var>σ</var><sup>2</sup> + <var>λ</var><sup>2</sup>). This is never more than 1/(2<var>λ</var>).</div>
+    </div>
+    <p>If <var>σ</var> is much larger than <var>λ</var>, almost nothing changes. If it is smaller, the arm gives up on this one direction and stays calm. The price is that the hand is a little late even where all is well. So many robots turn the damping on only when the shortest axis gets shorter than a limit. The <a href="../ik-compare/">Jacobian method</a> for inverse kinematics uses the same idea.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::manipulability</code> with <code>Ellipsoid::of_speeds</code>, <code>Ellipsoid::measure</code>, <code>joint_speeds</code> and <code>drive</code></p>
+    <ul class="sources">
+      <li>T. Yoshikawa, <a href="https://doi.org/10.1177/027836498500400201">Manipulability of Robotic Mechanisms</a>, 1985, for the ellipsoid and its volume</li>
+      <li>Y. Nakamura and H. Hanafusa, <a href="https://doi.org/10.1115/1.3143764">Inverse Kinematic Solutions With Singularity Robustness for Robot Manipulator Control</a>, 1986, for the damping and when to turn it on</li>
+      <li>C. Wampler, <a href="https://doi.org/10.1109/TSMC.1986.289285">Manipulator Inverse Kinematic Solutions Based on Vector Formulations and Damped Least-Squares Methods</a>, 1986</li>
+      <li>K. Lynch and F. Park, <a href="https://hades.mech.northwestern.edu/index.php/Modern_Robotics">Modern Robotics</a>, 2017, free as a PDF, chapter 5</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
