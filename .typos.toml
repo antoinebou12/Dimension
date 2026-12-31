@@ -51,6 +51,7 @@ Strang = "Strang"     # author of the book about wavelets
 sur = "sur"           # French title of the paper about Cholesky
 normales = "normales"
 paeth = "paeth"       # filter of PNG files, named after its inventor
+textureLod = "textureLod" # GLSL function
 
 # Case insensitive, matches inside word.
 [default.extend-words]
@@ -63,6 +64,7 @@ gti = "gti" # e.g. gti320-style format name
 Nd = "Nd"   # NdArray, NdArrayDevice (Burn/ndarray backend names)
 consts = "consts"   # std::f32::consts / std::f64::consts (Rust API)
 metalness = "metalness"   # how much a surface reflects like metal, a usual word in rendering
+mis = "mis"               # multiple importance sampling
 
 # WGSL shaders (render/shaders/*.wgsl)
 [type.wgsl]

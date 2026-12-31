@@ -14,6 +14,7 @@ mod mechanics {
     mod friction_heat;
     mod grain_size;
     mod integrators;
+    mod journal;
     mod lubrication;
     mod manifolds;
     mod micro_wear;
@@ -21,6 +22,7 @@ mod mechanics {
     mod ogc;
     mod ogc_3d;
     mod orbits;
+    mod pennate;
     mod pile;
     mod restitution;
     mod rigid_body;

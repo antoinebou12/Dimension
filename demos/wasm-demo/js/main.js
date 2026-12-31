@@ -2,6 +2,7 @@
 
 import init, * as wasm from "../pkg/demos.js";
 import { readColors } from "./view.js";
+import { pace } from "./pace.js";
 
 const running = new Map();
 
@@ -57,6 +58,7 @@ async function main() {
   let last = performance.now();
   const frame = (now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
+    pace((now - last) / 1000);
     last = now;
     for (const root of visible) {
       const demo = running.get(root);

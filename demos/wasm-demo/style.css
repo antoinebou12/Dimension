@@ -300,6 +300,10 @@ textarea, .text-field { width: 100%; resize: vertical; }
 .formula.live { font-variant-numeric: tabular-nums; }
 .formula.live, .symbols { border-top: 1px solid var(--border); }
 .formula sub, .formula sup { line-height: 0; }
+/* An italic letter leans over its box, and the T of a transposed matrix would touch it. */
+.formula sup { margin-left: 0.07em; }
+b + sup { margin-left: 0.12em; }
+var + sup, i + sup { margin-left: 0.18em; }
 math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif; font-size: 1.08em; color: var(--text); }
 math[display="block"] { margin: 0.4rem 0; overflow-x: auto; max-width: 100%; padding: 0.15rem 0; }
 .formulas.explained { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 1.2rem; align-items: center; }
@@ -596,3 +600,18 @@ pre.formula { white-space: pre; margin-bottom: 1rem; }
 .pose-grid button:hover { border-color: var(--border); }
 .pose-grid [aria-pressed="true"] { color: var(--text); border-color: var(--s1); }
 .stage.mini { height: 7rem; pointer-events: none; }
+/* Rendering and modeling: rows of icons, a color after each layer, and the numbers of a node. */
+.icon-row { gap: 0.3rem; align-items: center; margin: 0.35rem 0; }
+.icon-row > span { min-width: 3.6rem; font-size: 0.85rem; color: var(--muted); }
+.icon-row button { padding: 0.25rem 0.4rem; min-height: 2rem; line-height: 0; }
+.icon-row + .tree { margin: 0.6rem 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.3rem; }
+.node-numbers .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.4rem 1rem; }
+.node-numbers input { width: 100%; margin: 0; }
+.icon-row + .tree .tree-line { display: flex; align-items: center; gap: 0.45rem; }
+.tree-line svg { width: 1.05rem; height: 1.05rem; flex: none; }
+/* Four pictures to compare: in a row, or two by two. */
+.picture-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+@media (max-width: 62rem) { .picture-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.layers { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; list-style: none; margin: 0.75rem 0; padding: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.layers li { display: flex; align-items: center; gap: 0.45rem; }
+.layers i { width: 2.2rem; height: 1.4rem; border-radius: 4px; border: 1px solid var(--border); }

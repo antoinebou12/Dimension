@@ -1,5 +1,6 @@
-//! Bindings of `algorithms::mechanics::lubrication`.
+//! Bindings of `algorithms::mechanics::{lubrication, journal}`.
 
+use algorithms::mechanics::journal::{Bearing, Journal};
 use algorithms::mechanics::lubrication::{self, FloatingPad, Pad, Regime};
 use wasm_bindgen::prelude::*;
 
@@ -161,4 +162,93 @@ pub fn pad_width_curve(entry: f64, ratios: &[f64]) -> Result<Vec<f64>, String> {
         within(ratio, 0.01, 1000.0, "the ratio of width to length")?;
     }
     Ok(lubrication::width_curve(entry, ratios))
+}
+
+/// A shaft that turns in a hole with oil.
+#[wasm_bindgen]
+pub struct OilBearing {
+    bearing: Bearing,
+}
+
+#[wasm_bindgen]
+impl OilBearing {
+    /// Radius of the shaft, length of the bearing, and gap all around in meters.
+    #[wasm_bindgen(constructor)]
+    pub fn new(radius: f64, width: f64, clearance: f64) -> Result<Self, String> {
+        let journal = Journal {
+            radius: within(radius, 1e-3, 1.0, "the radius")?,
+            width: within(width, 1e-3, 1.0, "the width")?,
+            clearance: within(clearance, 1e-6, 1e-3, "the clearance")?,
+            viscosity: 0.05,
+            spin: 1.0,
+            roughness: 1e-6,
+        };
+        Ok(Self {
+            bearing: Bearing::new(journal, [0.0, -1.0]),
+        })
+    }
+
+    /// Newtons along x and y, turns per second, viscosity in Pa·s, and roughness in meters.
+    pub fn set(
+        &mut self,
+        x: f64,
+        y: f64,
+        turns: f64,
+        viscosity: f64,
+        roughness: f64,
+    ) -> Result<(), String> {
+        self.bearing.load = [
+            within(x, -1e7, 1e7, "the load")?,
+            within(y, -1e7, 1e7, "the load")?,
+        ];
+        let journal = &mut self.bearing.journal;
+        journal.spin = std::f64::consts::TAU * within(turns, 0.0, 1e4, "the speed")?;
+        journal.viscosity = within(viscosity, 1e-4, 10.0, "the viscosity")?;
+        journal.roughness = within(roughness, 1e-8, 1e-4, "the roughness")?;
+        Ok(())
+    }
+
+    pub fn step(&mut self, seconds: f64) {
+        if seconds > 0.0 && seconds.is_finite() {
+            self.bearing.step(seconds.min(1.0));
+        }
+    }
+
+    /// Goes to the place where the shaft stays.
+    pub fn settle(&mut self) {
+        self.bearing.settle();
+    }
+
+    /// Middle of the shaft in meters (x and y), smallest gap, smallest gap divided by the roughness,
+    /// newtons that the bumps carry, and friction divided by the load.
+    pub fn state(&self) -> Vec<f64> {
+        let [x, y] = self.bearing.center();
+        vec![
+            x,
+            y,
+            self.bearing.lowest(),
+            self.bearing.film_ratio(),
+            self.bearing.contact_load(),
+            self.bearing.coefficient(),
+        ]
+    }
+
+    /// Name of the regime.
+    pub fn regime(&self) -> String {
+        Regime::of(self.bearing.film_ratio()).name().to_string()
+    }
+
+    /// Pressures in pascals at `around` angles for each of `along` places from one side to the other.
+    pub fn pressures(&self, around: usize, along: usize) -> Result<Vec<f64>, String> {
+        within(around as f64, 2.0, 1000.0, "the number of angles")?;
+        within(along as f64, 1.0, 200.0, "the number of places")?;
+        let turn = std::f64::consts::TAU / around as f64;
+        Ok((0..along)
+            .flat_map(|k| (0..around).map(move |i| (i, k)))
+            .map(|(i, k)| {
+                let place = (k as f64 + 0.5) / along as f64;
+                self.bearing.pressure(turn * i as f64, place)
+            })
+            .collect())
+    }
 }

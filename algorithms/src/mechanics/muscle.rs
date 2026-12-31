@@ -10,13 +10,17 @@
 //! - [`flesh`] is a muscle as soft matter, which gets thick when it gets short.
 //! - [`tendon`] is the elastic string between a muscle and its bone.
 //! - [`elbow`] is a joint in space with two muscles that work against each other.
+//! - [`fatigue`] is how a muscle gets tired and recovers.
+//! - [`pennate`] is a muscle whose fibers run at an angle, which makes it stronger and slower.
 //!
 //! The curves are from D. G. Thelen, *Adjustment of muscle mechanics model parameters to simulate
 //! dynamic contractions in older adults*, 2003.
 
 pub mod arm;
 pub mod elbow;
+pub mod fatigue;
 pub mod flesh;
+pub mod pennate;
 pub mod tendon;
 
 /// A place or an arrow in the plane.

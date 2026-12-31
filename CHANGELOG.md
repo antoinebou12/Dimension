@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
 - Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
 - Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
-- The path tracer can draw the viewport itself (key 7), and one choice sets its quality.
+- The path tracer can draw the viewport itself (key 7), and one choice sets its quality. Up to eight workers share the picture, and a new view starts at once.
 - A timeline records the simulation, replays it, and goes on from any moment.
 - A physics panel stays open next to the running simulation: solvers, gravity, steps, contacts, three levels of quality, and what the debug view shows. Every setting acts at the next step.
 - The page goes back to where you came from, and the scene of each space is there again at the next visit.
@@ -124,6 +124,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `algorithms::structures::quadtree`: boxes that move, with searches in a box, the nearest item and all pairs that touch
 - `algorithms::simulation::mud` and `mud_map`: soil from dry sand to slurry, with a limit for its stress and a viscosity, for layers, maps of heights and material points
 - `algorithms::simulation::wind_tunnel`: air around any shape in 2D, with its drag, its lift and how often vortices leave
+- `algorithms::mechanics::muscle::pennate` and `fatigue`: slanted fibers, and how long a muscle can hold
+- `algorithms::mechanics::journal`: a shaft that turns in a film of oil
+- `algorithms::mechanics::fracture::modes` and `patterns`: the field around the tip of a crack, the energy of Griffith, and cracks in glass, wood and bricks
 - `algorithms::mechanics::dem_3d`: grains in 3D with friction in every direction and resistance against rolling, with a heap, an hourglass and a shaken box
 - `physics::PhysicsWorld::cut_soft_body_with` and `TetMesh::split_by_blade`: cuts that end inside of a soft body. The body opens but stays in one piece, and the two sides of the cut collide
 

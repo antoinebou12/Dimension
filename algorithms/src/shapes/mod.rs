@@ -4,6 +4,7 @@ pub mod b_spline;
 pub mod decimation;
 pub mod delaunay;
 pub mod fast_voxels;
+pub mod field_modeling;
 pub mod predicates;
 pub mod scatter;
 pub mod slicing;

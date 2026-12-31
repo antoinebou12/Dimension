@@ -1,5 +1,6 @@
 //! The class `Studio` for JavaScript. It only converts types, see [`crate::studio::Studio`].
 
+use crate::offline::Job;
 use crate::viewport::{Pointer, PointerKind};
 use render::studio::{BackendKind, StudioRenderer};
 use std::cell::RefCell;
@@ -275,6 +276,44 @@ impl Studio {
 
     #[wasm_bindgen(js_name = offlinePixels)]
     pub fn offline_pixels(&self) -> Result<Vec<u8>, JsError> {
-        self.inner.borrow().offline_pixels().map_err(error)
+        self.inner.borrow_mut().offline_pixels().map_err(error)
+    }
+
+    /// See [`Job::share`](crate::offline::Job::share).
+    #[wasm_bindgen(js_name = offlineShare)]
+    pub fn offline_share(&self, index: usize, count: usize) -> Result<(), JsError> {
+        self.job(|job| Ok(job.share(index, count)))
+    }
+
+    /// Where the user looks from, for `offlineTurn`.
+    #[wasm_bindgen(js_name = offlineLook)]
+    pub fn offline_look(&self) -> String {
+        self.inner.borrow_mut().offline_look()
+    }
+
+    #[wasm_bindgen(js_name = offlineTurn)]
+    pub fn offline_turn(&self, look: &str) -> Result<(), JsError> {
+        self.job(|job| job.turn(look))
+    }
+
+    /// See [`Job::news`](crate::offline::Job::news).
+    #[wasm_bindgen(js_name = offlineNews)]
+    pub fn offline_news(&self) -> Result<Vec<u8>, JsError> {
+        self.job(|job| Ok(job.news()))
+    }
+
+    #[wasm_bindgen(js_name = offlineSums)]
+    pub fn offline_sums(&self) -> Result<Vec<f32>, JsError> {
+        self.job(|job| Ok(job.sums()))
+    }
+
+    #[wasm_bindgen(js_name = offlineJoin)]
+    pub fn offline_join(&self, index: usize, count: usize, sums: &[f32]) -> Result<(), JsError> {
+        self.job(|job| job.join(index, count, sums))
+    }
+
+    fn job<T>(&self, ask: impl FnOnce(&mut Job) -> Result<T, String>) -> Result<T, JsError> {
+        let mut studio = self.inner.borrow_mut();
+        studio.offline_job().and_then(ask).map_err(error)
     }
 }

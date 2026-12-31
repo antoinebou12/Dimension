@@ -62,6 +62,12 @@ const DEMOS = {
   manipulability: { zoom: 1.5 },
   redundancy: { wait: 2200, zoom: 1.35 },
   "parallel-robot": { wait: 2500, zoom: 1.15 },
+  mis: { wait: 4000 },
+  "photon-mapping": { wait: 4000 },
+  particles: { wait: 3500 },
+  "render-styles": { wait: 600 },
+  clouds: { wait: 1500 },
+  "sdf-modeling": { wait: 1500 },
   smoothing: { act: slide("Step", 0), zoom: 1.05 },
   remesh: { act: slide("Pass", 4), zoom: 1.05 },
   voxels: { act: slide("Step", 99), zoom: 1.05 },
@@ -211,7 +217,7 @@ diffusion: { wait: 4000 },
   "soft-skin": { wait: 2500, zoom: 1.05 },
   "simulation-methods": { page: "simulation-methods/#meet", demo: "methods-meet", wait: 750, zoom: 1.9 },
   "height-field": { wait: 2500, zoom: 1.2 },
-  "shallow-water": { act: async (demo) => demo.getByRole("button", { name: "Break the dam" }).click(), wait: 4500, zoom: 1.15 },
+  "shallow-water": { act: async (demo) => demo.getByRole("button", { name: "Break the dam" }).click(), wait: 4500, zoom: 1.3 },
   "stable-fluids": { wait: 14000 },
   kernels: { page: "kernels/#dam", demo: "kernels-dam", wait: 700 },
   flip: { wait: 1500 },
@@ -224,7 +230,7 @@ diffusion: { wait: 4000 },
   orbits: { wait: 9000, zoom: 1.35 },
   vbd: { demo: "vbd-moves", act: slide("Move", 38), zoom: 1.32 },
   ogc: { demo: "ogc-3d", act: frames(400), zoom: 1.2 },
-  lubrication: { demo: "lubrication-3d", wait: 1500, zoom: 1.15 },
+  lubrication: { demo: "journal", wait: 3500 },
   restitution: { demo: "restitution-3d", wait: 850, zoom: 1.08 },
   wind: { demo: "wind-3d", wait: 2500, zoom: 1.15 },
   "wind-tunnel": { wait: 14000, zoom: 1.5 },
@@ -247,8 +253,8 @@ diffusion: { wait: 4000 },
   "dem-3d": { wait: 9500, zoom: 1.15 },
   mud: { wait: 6200, zoom: 1.3 },
   "sand-height-map": { act: async (demo) => demo.getByRole("button", { name: "Drive a wheel" }).click(), wait: 6500, zoom: 1.3 },
-  muscles: { wait: 8000, zoom: 1.3 },
-  "muscle-tendon": { act: slide("Weight", 6), wait: 2500, zoom: 1.35 },
+  muscles: { wait: 3000 },
+  "muscle-tendon": { act: slide("Weight", 6), wait: 2500, zoom: 1.1 },
   "gradient-descent": { demo: "gradient-descent-race", wait: 5000, zoom: 1.2 },
   adam: { act: slide("Step", 4), zoom: 1.15 },
   newton: { demo: "newton-map", wait: 3000 },
@@ -483,6 +489,11 @@ async function each(items, work) {
     for (let item = queue.shift(); item; item = queue.shift()) {
       const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
       page.on("pageerror", (e) => console.error(item[0], e.message));
+      // This browser has no graphics card, and the pages would draw coarser because of that.
+      await page.route("**/js/pace.js", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()).replace("[0.04, 0.35]", "[Infinity, 1]") });
+      });
       try {
         await work(page, ...item);
       } catch (error) {

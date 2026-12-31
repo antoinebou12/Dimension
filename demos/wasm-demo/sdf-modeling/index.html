@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Modeling with distances</title>
+  <meta name="description" content="Join, cut, melt, twist and repeat shapes with one line of math each. Build your own model as a tree and save it for a 3D printer.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Modeling with distances</h1>
+  <p class="subtitle">How do you build a mug from two cylinders, a ring and a few minus signs? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Build something</div>
+    <h2><span class="badge">1</span> A tree of shapes</h2>
+    <p>A <a href="../sdf/">distance field</a> is a function that tells for each point how far away the surface is. Inside, the number is negative. This page shows why it is so good for modeling: to combine two shapes, you combine two numbers.</p>
+    <p>Pick a node in the tree and change its numbers. Add shapes, and wrap them in operations. In the slice below, the circle around the pointer shows the distance: nothing of the model is inside of it.</p>
+    <div class="demo" data-demo="sdf-modeling"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">2</span> One line for each operation</h2>
+    <p>Say <var>a</var> and <var>b</var> are the distances to two shapes, and <var>d</var> is the distance to a shape that is ready.</p>
+    <div class="formulas explained">
+      <div class="formula">join: min(<var>a</var>, <var>b</var>)</div>
+      <div>The nearest surface belongs to one of the two, so the smaller distance is right.</div>
+      <div class="formula">overlap: max(<var>a</var>, <var>b</var>)</div>
+      <div>You are inside of both shapes only if both numbers are negative.</div>
+      <div class="formula">cut: max(<var>a</var>, −<var>b</var>)</div>
+      <div>A minus sign turns a shape inside out. So a cut is an overlap with everything that is not <var>b</var>.</div>
+      <div class="formula">melt: min(<var>a</var>, <var>b</var>) − <span class="fraction"><span><var>k</var></span><i>/</i><span>4</span></span> · max(1 − <span class="fraction"><span>|<var>a</var> − <var>b</var>|</span><i>/</i><span><var>k</var></span></span>, 0)²</div>
+      <div>Where both surfaces are about equally near, take off a little more. This fills the corner between them like glue. With <var>k</var> you choose how wide that is.</div>
+      <div class="formula">round: <var>d</var> − <var>r</var></div>
+      <div>All points at the distance <var>r</var> become the new surface. Around a corner they form a part of a ball.</div>
+      <div class="formula">shell: |<var>d</var>| − <var>t</var> / 2</div>
+      <div>Points near the old surface are inside now, on both sides of it. A shell of a shell gives an onion.</div>
+    </div>
+    <h3>Bend space, not the shape</h3>
+    <p>Move, turn, repeat and twist do not touch the distance. They change the <em>question</em>. To move a shape one meter to the right, ask one meter further to the left. To repeat it, fold space like paper: subtract the nearest multiple of the step from the place, and every copy asks the same shape. So a hundred columns cost as much as one.</p>
+    <p>The twist turns each height by another angle, and that stretches space. The number is then no longer a distance, and a ray could jump through the surface. So the program divides it by the largest stretch, √(1 + <var>w</var>² <var>r</var>²), where <var>w</var> is the twist per meter and <var>r</var> the distance from the axis. Turn on “Steps of the rays” to see the price.</p>
+    <h3>To the screen</h3>
+    <ol>
+      <li>The program writes the tree as a <a href="../shaders/">shader</a>, one line per node. The numbers stay outside, so a slider needs no new shader.</li>
+      <li>For each pixel, a ray starts at the eye. It asks for the distance and jumps that far. Nothing can be hit on the way. It ends when the distance is almost zero. This is <a href="../sdf/">sphere tracing</a>.</li>
+      <li>The direction in which the distance grows fastest is the normal, and with it comes the light. Shadows are rays to the lamp, and the smallest distance on their way makes them soft.</li>
+    </ol>
+    <h3>To a mesh</h3>
+    <p>Printers and games want triangles. So the program asks at the corners of a grid, and <a href="../marching-cubes/">marching cubes</a> puts triangles between corners inside and outside. Look at the edge of the mug with few cells: sharp edges get lost, because marching cubes only puts corners on the lines of the grid.</p>
+    <h3>What is not exact</h3>
+    <p>After an overlap, a cut or a melt, the number can be smaller than the real distance. That is safe for rays and only costs steps. But “round” after a cut does not give perfect round edges everywhere. If you need the exact solid, for example for a machine part, use <a href="../csg/">cut and join on meshes</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::shapes::field_modeling</code> with <code>Node::sample</code> and <code>Node::glsl</code>, and <code>geometry::isosurface</code> for the triangles</p>
+    <ul class="sources">
+      <li>J. C. Hart, <a href="https://doi.org/10.1007/s003710050084">Sphere Tracing: A Geometric Method for the Antialiased Ray Tracing of Implicit Surfaces</a>, 1996</li>
+      <li>I. Quilez, <a href="https://iquilezles.org/articles/distfunctions/">Distance functions</a> and <a href="https://iquilezles.org/articles/smin/">Smooth minimum</a>, the best collection of such formulas</li>
+      <li>A. Ricci, <a href="https://doi.org/10.1093/comjnl/16.2.157">A Constructive Geometry for Computer Graphics</a>, 1973, with min and max and the first melt</li>
+      <li>W. E. Lorensen and H. E. Cline, <a href="https://doi.org/10.1145/37401.37422">Marching Cubes</a>, 1987</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

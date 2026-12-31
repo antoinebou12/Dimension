@@ -9,6 +9,7 @@ demos({
   'muscles-force': 'muscles',
   'muscles-signal': 'muscles',
   'muscles-flesh': 'muscles',
+  'muscles-pennate': 'muscles',
 });
 
 const NAMES = ['Front shoulder', 'Back shoulder', 'Biceps', 'Brachialis', 'Long triceps', 'Short triceps'];
@@ -24,15 +25,29 @@ test('muscles: the hand follows the ring, and the muscles pull much harder than 
   await expect.poll(async () => number(await read('times').textContent())).toBeGreaterThan(5);
   await expect(demo.locator('.caption')).toContainText('holds still');
   const before = await active('Front shoulder');
-  const box = (await demo.locator('canvas').boundingBox())!;
-  const size = Math.min(box.width / 1.12, box.height / 1.1);
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.move(x + 0.124 * size, y + 0.05 * size);
+  // The camera follows the arm, so look for the ring: the pointer becomes a hand around it. Take the
+  // middle, because the camera may still move a little.
+  const canvas = demo.locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const [x, y, wide, high] = await canvas.evaluate((c) => {
+    const box = c.getBoundingClientRect();
+    const hits: number[][] = [];
+    for (let y = box.top + 20; y < box.bottom; y += 25) {
+      for (let x = box.left + 20; x < box.right; x += 25) {
+        c.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y }));
+        if (c.style.cursor === 'grab') hits.push([x, y]);
+      }
+    }
+    if (!hits.length) throw new Error('there is no ring');
+    const middle = [0, 1].map((k) => hits.reduce((sum, hit) => sum + hit[k], 0) / hits.length);
+    return [...middle, box.width, box.height];
+  });
+  await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 0.4 * size, y - 0.1 * size, { steps: 5 });
+  await page.mouse.move(x + 0.45 * wide, y - 0.2 * high, { steps: 5 });
   await page.mouse.up();
   // Farther away from the body, the same weight is harder to hold.
-  await expect(demo.locator('.caption')).toContainText('on its way');
+  await expect.poll(() => active('Front shoulder'), { timeout: 20_000 }).toBeGreaterThan(before + 15);
   await expect(demo.locator('.caption')).toContainText('holds still', { timeout: 20_000 });
   expect(await active('Front shoulder')).toBeGreaterThan(before + 15);
 });
@@ -180,4 +195,31 @@ test('muscles-flesh: an active muscle gets thick because it keeps its volume', a
   await expect.poll(() => value('volume'), { timeout: 30_000 }).toBeGreaterThan(97);
   await set(demo.getByRole('slider', { name: 'Weight' }), '20');
   await expect.poll(() => value('length'), { timeout: 30_000 }).toBeGreaterThan(80);
+});
+
+test('muscles-pennate: slanted fibers hold more and lift by less', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'muscles', 'muscles-pennate');
+  const value = async (name: string) => number(await read(name).textContent());
+  await set(demo.getByLabel('Angle of the fibers'), '35');
+  await expect.poll(() => value('up2')).toBeGreaterThan(1);
+  expect(await value('slanted')).toBeGreaterThan(1.7 * (await value('straight')));
+  await expect.poll(() => value('up'), { timeout: 20_000 }).toBeGreaterThan(1.3 * (await value('up2')));
+  await set(demo.getByRole('slider', { name: 'Weight' }), '35');
+  await expect(demo.locator('.caption')).toContainText('Too heavy for the straight fibers');
+});
+
+test('muscle-tendon: a tired biceps gets a stronger signal, until the arm goes down', async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { demo, read } = await openDemo(page, 'muscle-tendon');
+  const value = async (name: string) => number(await read(name).textContent());
+  await set(demo.getByLabel('Weight in the hand'), '8');
+  await expect(read('angle')).toHaveText('90°', { timeout: 30_000 });
+  await demo.getByLabel('They get tired').check();
+  await expect.poll(() => value('left'), { timeout: 40_000 }).toBeLessThan(80);
+  await expect.poll(() => value('angle'), { timeout: 60_000 }).toBeLessThan(75);
+  // Fresh again.
+  await demo.getByLabel('They get tired').uncheck();
+  await expect(read('left')).toHaveText('100 %');
 });

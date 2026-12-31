@@ -276,8 +276,7 @@ pub struct Job {
     backdrop: Option<[[f32; 3]; 2]>,
     /// The first row of the part, and the height of the whole picture.
     rows: [usize; 2],
-    denoise: bool,
-    target: u32,
+    options: Options,
     done: bool,
     ms: f64,
     /// Object of each material.
@@ -287,7 +286,7 @@ pub struct Job {
 impl Job {
     pub(super) fn new(
         tracer: Tracer,
-        options: &Options,
+        options: Options,
         look: &Look,
         backdrop: Option<[[f32; 3]; 2]>,
         ids: Vec<u32>,
@@ -302,12 +301,51 @@ impl Job {
                 options.crop.map_or(0, |[_, top, _, _]| top as usize),
                 options.height as usize,
             ],
-            denoise: options.denoise,
-            target: options.samples,
+            options,
             done: false,
             ms,
             ids,
         }
+    }
+
+    /// Leaves the picture to `count` jobs. This one takes every `count`-th tile from `index` on.
+    pub fn share(&mut self, index: usize, count: usize) {
+        self.tracer.share(index, count);
+        (self.done, self.ms) = (false, 0.0);
+    }
+
+    /// Looks at the same scene from the place of another [`Look`].
+    pub fn turn(&mut self, look: &str) -> Result<(), String> {
+        let mut look: Look = parse::json::from_str(look).map_err(|e| format!("look: {e}"))?;
+        self.options.change(&mut look)?;
+        let camera = look.camera(&self.options);
+        self.tracer.aim(&camera).map_err(|e| e.to_string())?;
+        (self.done, self.ms) = (false, 0.0);
+        Ok(())
+    }
+
+    pub fn sums(&self) -> Vec<f32> {
+        self.tracer.sums()
+    }
+
+    /// Takes over what another job found with its [`share`](Self::share).
+    pub fn join(&mut self, index: usize, count: usize, sums: &[f32]) -> Result<(), String> {
+        let joined = self.tracer.join(index, count, sums);
+        joined.map_err(|e| e.to_string())
+    }
+
+    /// The tiles that changed since the last call. Each has its left, top, width and height as
+    /// 16-bit numbers and then RGBA.
+    pub fn news(&mut self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for mut piece in self.tracer.news(self.exposure, self.curve) {
+            self.back(&mut piece.pixels, piece.width, piece.top);
+            let height = piece.pixels.len() / (4 * piece.width);
+            let place = [piece.left, piece.top, piece.width, height];
+            out.extend(place.into_iter().flat_map(|v| (v as u16).to_le_bytes()));
+            out.extend(piece.pixels);
+        }
+        out
     }
 
     /// Traces for about `ms` milliseconds.
@@ -318,14 +356,15 @@ impl Job {
         }
         self.ms += clock::now() - start;
         // Taking the noise out is slow, so only the last picture gets it.
-        self.tracer.set_denoise(self.denoise && self.done);
+        self.tracer.set_denoise(self.options.denoise && self.done);
         let [width, height] = self.tracer.size();
         json!({
             "samples": self.tracer.samples(),
-            "target": self.target,
+            "target": self.options.samples,
             "progress": self.tracer.progress(),
             "noise": self.tracer.noise(),
             "done": self.done,
+            "denoise": self.options.denoise,
             "rays": self.tracer.rays(),
             "ms": self.ms,
             "width": width,
@@ -349,30 +388,35 @@ impl Job {
 
     /// The finished picture as linear RGB, without its noise if the settings say so.
     pub fn film(&mut self, threads: usize) -> Vec<f32> {
-        self.tracer.set_denoise(self.denoise);
+        self.tracer.set_denoise(self.options.denoise);
         self.tracer.film_with(threads)
     }
 
     /// RGBA for a screen, from linear light.
     pub fn develop(&self, film: &[f32]) -> Vec<u8> {
         let mut rgba = self.tracer.developed(film, self.exposure, self.curve);
-        if let Some([top, bottom]) = self.backdrop {
-            let [width, _] = self.tracer.size();
-            let [first, height] = self.rows;
-            for (y, row) in rgba.chunks_exact_mut(4 * width).enumerate() {
-                let down = ((first + y) as f32 + 0.5) / height as f32;
-                let color = [0, 1, 2].map(|k| 255.0 * (top[k] + (bottom[k] - top[k]) * down));
-                for pixel in row.as_chunks_mut::<4>().0 {
-                    let share = f32::from(pixel[3]) / 255.0;
-                    for k in 0..3 {
-                        let mixed = f32::from(pixel[k]) * share + color[k] * (1.0 - share);
-                        pixel[k] = mixed.round() as u8;
-                    }
-                    pixel[3] = 255;
+        self.back(&mut rgba, self.tracer.size()[0], 0);
+        rgba
+    }
+
+    /// Puts the backdrop behind rows of the part, the first of which is row `start`.
+    fn back(&self, rgba: &mut [u8], width: usize, start: usize) {
+        let Some([top, bottom]) = self.backdrop else {
+            return;
+        };
+        let [first, height] = self.rows;
+        for (y, row) in rgba.chunks_exact_mut(4 * width).enumerate() {
+            let down = ((first + start + y) as f32 + 0.5) / height as f32;
+            let color = [0, 1, 2].map(|k| 255.0 * (top[k] + (bottom[k] - top[k]) * down));
+            for pixel in row.as_chunks_mut::<4>().0 {
+                let share = f32::from(pixel[3]) / 255.0;
+                for k in 0..3 {
+                    let mixed = f32::from(pixel[k]) * share + color[k] * (1.0 - share);
+                    pixel[k] = mixed.round() as u8;
                 }
+                pixel[3] = 255;
             }
         }
-        rgba
     }
 
     /// Distance in meters and number of the object behind each pixel. The background is infinitely

@@ -130,6 +130,13 @@ impl ShallowLab {
         cells.map(|i| self.water.speed(i)[0] as f32).collect()
     }
 
+    /// Speed of the water along x and z, one pair for each cell.
+    pub fn flows(&self) -> Vec<f32> {
+        let cells = 0..self.water.depth.len();
+        let speeds = cells.flat_map(|i| self.water.speed(i));
+        speeds.map(|v| v as f32).collect()
+    }
+
     /// Speed of the water divided by the speed of its waves.
     pub fn froudes(&self) -> Vec<f32> {
         let cells = 0..self.water.depth.len();
