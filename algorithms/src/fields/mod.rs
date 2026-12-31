@@ -1,9 +1,10 @@
-//! Electric and magnetic fields, waves, and heat.
+//! Electric and magnetic fields, lightning, waves, and heat.
 
 pub mod blending;
 pub mod boris;
 pub mod diffusion;
 pub mod electric;
+pub mod lightning;
 pub mod lines;
 pub mod magnetic;
 pub mod magnets;

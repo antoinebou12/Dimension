@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Burning wood</title>
+  <meta name="description" content="How a computer burns wood: heat turns it into gas and char, the gas burns in the air above, and the logs heat each other. Light a pile, put it out with water or glass, and see why a thick beam survives a fire.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Burning wood</h1>
+  <p class="subtitle">Why does one log go out, and three keep burning? <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Fire</div>
+    <h2><span class="badge">1</span> Light it</h2>
+    <p>Heat breaks wood down into flammable <dfn>gas</dfn> and solid <dfn>char</dfn>. The gas burns where it meets enough oxygen above the logs. The flames heat nearby wood, which releases more gas. The char can keep glowing after the flames die down.</p>
+    <p>A burner starts the fire. Then hold the pointer on the wood to heat it yourself, or take the drop and pour water.</p>
+    <div class="demo" data-demo="burning-wood"></div>
+    <h3>Things to try</h3>
+    <ul>
+      <li>Burn one log. Without the burner, its flames get smaller and smaller, and it goes out with three quarters of the wood left. Then look at the pile: the logs in the middle keep each other hot.</li>
+      <li>A fire needs wood, air and heat. Take each one away: wait until the wood is used up, put the glass box over it, or pour water.</li>
+      <li>Put the glass box on, and wait until the flames are small. Then take it off. The gas gets air and burns again. In a house on fire, this can happen when somebody opens a door, and it is called a backdraft.</li>
+      <li>Set the water in the wood to 70 %, as in a tree that was just cut.</li>
+      <li>Let the wind blow. It brings air, but it also blows the heat away.</li>
+    </ul>
+  </section>
+
+  <section id="beam" class="section graph-section">
+    <div class="section-title">Beam</div>
+    <h2><span class="badge">2</span> Why a thick beam survives</h2>
+    <p>One face of each 100 mm beam sits in a furnace that follows the ISO 834 temperature curve. The first beam keeps its insulating layer of char. The simulation brushes the char off the second beam every minute.</p>
+    <div class="demo" data-demo="burning-wood-beam"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Three things that exchange heat</h2>
+    <p>The air is a grid like on the page about <a href="../stable-fluids/">stable fluids</a>, and the wood is made of cells of the same grid. Each cell of air knows its heat, its gas and its used oxygen. Each cell of wood knows its temperature, and how much of it is still wood, char and water.</p>
+    <div class="formulas explained">
+      <div class="formula"><var>a</var> = <var>g</var> (<var>T</var> − <var>T</var><sub>0</sub>) / <var>T</var></div><div><dfn>hot air rises</dfn>, because it is thinner than the cold air around it. At 1000 °C, one liter weighs only a quarter</div>
+      <div class="formula"><var>q</var> = <var>k</var> (<var>T</var><sub>1</sub> − <var>T</var><sub>2</sub>) / <var>d</var></div><div>heat <dfn>goes through the wood</dfn> from hot to cold. The number <var>k</var> is 0.13 for wood and 0.07 for char, and 50 for steel</div>
+      <div class="formula"><var>q</var> = <var>σ</var> (<var>T</var><sub>1</sub><sup>4</sup> − <var>T</var><sub>2</sub><sup>4</sup>)</div><div>everything hot <dfn>sends out light</dfn>, and twice the temperature sends sixteen times as much. This decides whether a fire lives</div>
+      <div class="formula">d<var>m</var> = −<var>m</var> · <var>r</var>(<var>T</var>) d<var>t</var></div><div>wood <dfn>falls apart</dfn>. The speed <var>r</var> is 0 below 200 °C and full at 450 °C. A quarter of the mass stays as char</div>
+      <div class="formula">1 kg gas + 4 kg air → 12 MJ</div><div>the gas <dfn>burns</dfn> if it is hot, and if the oxygen that is left is enough for a hot flame. So a fire goes out long before all oxygen is gone</div>
+    </div>
+    <div class="columns">
+      <div>
+        <h3>Logs that look at each other</h3>
+        <p>Every side of the wood sends eight rays into the scene and adds up what glows there: other wood, flames, or the cold night. One log sees the night almost everywhere. Two logs with a gap see each other, and the heat stays between them.</p>
+      </div>
+      <div>
+        <h3>Two clocks</h3>
+        <p>Air changes within a second, and a log burns for an hour. So the wood lives 60 times faster here. In each second, the air still gets the gas of only one second of wood. The flames keep their true size, and you do not have to wait.</p>
+      </div>
+      <div>
+        <h3>Color of the flames</h3>
+        <p>Flames are yellow because of soot that glows, and coals are red because they are less hot. Both colors come from the law of Max Planck and from how the eye mixes light. Their brightness differs by a factor of thousands, so the picture squeezes it, as your eye does.</p>
+      </div>
+    </div>
+
+    <h3>Is the result right?</h3>
+    <p>The beam that keeps its char loses an average of 0.68 mm of wood per minute over the first half hour and 0.63 mm per minute over the first hour. The Eurocode 5 reference rate is 0.65 mm per minute. The tests also check mass balance and compare a dry pile with a single log, wet logs, a covered fire and a fire doused with water.</p>
+
+    <h3>What is left out</h3>
+    <p>This 2D slice treats the logs as infinitely long. Air cannot enter from the front or back. The model uses one fuel gas and omits sparks, cracking char and rolling logs. The beam comparison illustrates insulation and cannot establish a safe fire rating.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::burning</code> with <code>Wood</code> for one piece, <code>Beam</code> and <code>Fire</code>. The air is <code>stable_fluids::Fluid</code> with <code>lift</code> for hot air and <code>carry</code> for heat, gas and oxygen. The colors are <code>rendering::glow</code>. The page about <a href="../diffusion/">heat</a> shows how heat spreads, and <a href="../falling-sand/">Falling sand</a> has a fire from one simple rule.</p>
+    <ul class="sources">
+      <li>Liu, Klein, Rist, Pałubicki, Pirk, Michels, <a href="https://arxiv.org/abs/2412.16735">FlameForge: Combustion of Generalized Wooden Structures</a>, 2024, for wood that turns into gas and char on a grid</li>
+      <li>EN 1995-1-2, Eurocode 5: Design of timber structures, Structural fire design, 2004, for the 0.65 mm per minute</li>
+      <li>Stam, <a href="https://doi.org/10.1145/311535.311548">Stable Fluids</a>, 1999, for the air</li>
+      <li>Wyman, Sloan, Shirley, Simple Analytic Approximations to the CIE XYZ Color Matching Functions, Journal of Computer Graphics Techniques, 2013, for the color of hot things</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

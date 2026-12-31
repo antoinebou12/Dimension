@@ -2,6 +2,7 @@
 
 mod simulation {
     mod balloon;
+    mod burning;
     mod capsules;
     mod cellular;
     mod cloth;
@@ -40,6 +41,8 @@ mod simulation {
     mod trampoline;
     mod verlet;
     mod viscosity;
+    mod weather;
     mod wet_cloth;
+    mod wildfire;
     mod wind_tunnel;
 }

@@ -216,3 +216,32 @@ fn a_line_follows_a_whirl_and_ends_at_the_border() {
     assert!((28..=32).contains(&line.len()), "{}", line.len());
     assert!(line.iter().all(|&[x, y]| x < 4.0 && y == 2.0));
 }
+
+#[test]
+fn covector_transport_follows_a_sheared_segment() {
+    // u = y, v = 0. The backward map (x - t*y, y) tilts a vertical
+    // segment. Its circulation per unit length becomes -t*y.
+    let mut flow = Fluid::tank(20, 20, 0.1);
+    for (i, u) in flow.right.iter_mut().enumerate() {
+        *u = ((i / 20) as f32 + 0.5) * 0.1;
+    }
+    flow.move_covector(0.05);
+    let i = 10 * 20 + 10;
+    assert!((flow.right[i] - 1.05).abs() < 1e-6);
+    assert!((flow.up[i] + 0.05).abs() < 1e-6);
+}
+
+#[test]
+fn covector_zero_step_preserves_every_edge() {
+    let mut flow = random_tank(19, 15);
+    let old = flow.clone();
+    flow.move_covector(0.0);
+    for (a, b) in flow
+        .right
+        .iter()
+        .chain(&flow.up)
+        .zip(old.right.iter().chain(&old.up))
+    {
+        assert!((a - b).abs() < 2e-6);
+    }
+}
