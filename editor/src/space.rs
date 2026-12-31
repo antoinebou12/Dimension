@@ -2,10 +2,11 @@
 //! the timeline, and the viewport draws what a space puts into a [`Drawing`].
 
 use crate::command::Command;
+use algorithms::rendering::sky::Backdrop;
 use exchange::Stage;
 use exchange::stage::Texture;
 use parse::json::{ToJson, Value};
-use render::studio::{Light, MeshData, OverlayVertex, Particle, ViewSettings};
+use render::studio::{Light, MeshData, OverlayVertex, Particle, ViewSettings, Volume};
 use std::sync::Arc;
 
 pub trait Space: Sized {
@@ -29,6 +30,12 @@ pub trait Space: Sized {
     fn load_preset(&mut self, name: &str) -> Result<(), String>;
 
     fn tree(&self) -> Vec<TreeNode>;
+    /// What is locked, and the scenery. Asked for in every picture.
+    fn fixed(&self) -> [Vec<u32>; 2] {
+        let tree = self.tree();
+        let ids = |which: fn(&&TreeNode) -> bool| tree.iter().filter(which).map(|n| n.id).collect();
+        [ids(|n| n.locked), ids(|n| n.group == "environment")]
+    }
     fn tabs(&self, selection: &[u32]) -> Vec<Tab>;
     fn inspect(&self, tab: &str, selection: &[u32]) -> Result<Panel, String>;
 
@@ -69,8 +76,14 @@ pub trait Space: Sized {
 
     fn view(&self) -> ViewSettings;
     fn sky(&self) -> Sky;
+    /// Works on a sharper picture of the sky for about this many milliseconds.
+    fn polish_sky(&self, _ms: f64) {}
     /// Also draws what the debug view shows: contacts, islands, boxes, joints, velocities.
     fn draw(&self, selection: &[u32], out: &mut Drawing);
+    /// Like [`Space::draw`], but with meshes for what the renderer draws in the space of the screen.
+    fn draw_still(&self, out: &mut Drawing) {
+        self.draw(&[], out);
+    }
     fn pick(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<Hit>;
     /// Center and half size of an object, or of everything without an id.
     fn bounds(&self, id: Option<u32>) -> Option<[[f32; 3]; 2]>;
@@ -293,6 +306,10 @@ pub struct Sky {
     pub width: u32,
     pub height: u32,
     pub rgb: Arc<Vec<f32>>,
+    /// The same sky with more pixels, for mirrors and exports. It takes a moment to paint.
+    pub sharp: Option<Arc<Sky>>,
+    /// What is behind the scene, with even more pixels.
+    pub backdrop: Option<Arc<Backdrop>>,
 }
 
 /// A picture with a key that changes with its content.
@@ -326,6 +343,9 @@ pub struct Drawing {
     pub items: Vec<Item>,
     pub lights: Vec<Light>,
     pub particles: Vec<Particle>,
+    /// Particles of liquids, which become one surface. See [`render::studio::Frame::fluid`].
+    pub fluid: Vec<Particle>,
+    pub volumes: Vec<Volume>,
     pub lines: Vec<OverlayVertex>,
     pub lines_on_top: Vec<OverlayVertex>,
     pub triangles_on_top: Vec<OverlayVertex>,

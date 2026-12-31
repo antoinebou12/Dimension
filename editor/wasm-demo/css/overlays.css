@@ -23,6 +23,7 @@
 .listbox { display: grid; max-height: min(320px, 60vh); overflow: auto; }
 .listbox > button { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 9px 3px 6px; border-radius: var(--r-s); }
 .listbox small { display: block; color: var(--ink-3); }
+.listbox .ball { width: 22px; height: 22px; flex: none; }
 .listbox > button:hover, .listbox > button:focus-visible { background: var(--slab-3); }
 .listbox > button[aria-selected="true"] { background: color-mix(in srgb, var(--space) 24%, transparent); }
 

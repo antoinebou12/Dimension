@@ -37,6 +37,17 @@ pub struct Kind {
     pub surface: [f32; 4],
 }
 
+/// Looks of noise.
+const NOISES: &[(&str, &str)] = &[
+    ("layers", "Layers"),
+    ("ridged", "Ridges"),
+    ("billow", "Billows"),
+    ("warped", "Warped twice"),
+    ("cells", "Cells"),
+    ("cracks", "Cell borders"),
+    ("sparse", "Waves"),
+    ("curl", "Swirls"),
+];
 const ROWS: &[(&str, &str)] = &[("running", "Shifted"), ("stacked", "Stacked")];
 
 pub const KINDS: &[Kind] = &[
@@ -57,7 +68,7 @@ pub const KINDS: &[Kind] = &[
         label: "Noise",
         icon: "noise",
         decal: false,
-        styles: &[],
+        styles: NOISES,
         knobs: &[SEED, scale("Size", 32.0), DETAIL, GAIN, WARP, CONTRAST],
         colors: &[
             ("Low", "#1d2b53"),

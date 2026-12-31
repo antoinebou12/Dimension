@@ -2,15 +2,20 @@
 
 use super::document::SkyPart;
 use super::shape::Key;
-use crate::space;
 use crate::viewport::math::{Vec3, Y, about, scale, turn};
-use algorithms::rendering::sky::{PRESETS, Sky};
+use crate::{clock, space};
+use algorithms::rendering::sky::{PRESETS, Sky, SkyPainter};
 use exchange::base64;
 use parse::json::{FromJson, JsonError, ToJson, Value};
-use render::studio::{Light, LightKind};
+use render::studio::{Light, LightKind, SkyDisk};
 use std::sync::Arc;
 
-const WIDTH: usize = 512;
+/// Pixels around the horizon: at once for the light, then for mirrors, and for the largest background.
+const FIRST: usize = 256;
+const MIDDLE: usize = 1024;
+const LARGEST: usize = 4096;
+/// Radius of the sun as an angle.
+const SUN: f32 = 0.00465;
 
 pub fn names() -> impl Iterator<Item = &'static str> {
     PRESETS.iter().map(|p| p.0)
@@ -55,12 +60,32 @@ impl FromJson for Picture {
     }
 }
 
-/// The picture of one sky, and the sun that was taken out of it.
-#[derive(Clone, Debug)]
+fn gray() -> Sky {
+    Sky {
+        width: 2,
+        height: 1,
+        rgb: vec![0.5; 6],
+    }
+}
+
+/// The picture of one sky, and the sun that is not in it.
 pub struct Painted {
     of: u64,
     pub sky: space::Sky,
     sun: Option<(Vec3, Vec3)>,
+    /// The sun or the moon to draw into the background.
+    pub disk: Option<SkyDisk>,
+    pub stars: f32,
+    /// Works on a sharper picture, and what comes next.
+    painter: Option<(SkyPainter, Step)>,
+}
+
+/// Sharper pictures of a sky, each from the one before.
+#[derive(Clone, Copy)]
+enum Step {
+    /// The background with this many pixels around the horizon.
+    Backdrop(usize),
+    Mirrors,
 }
 
 impl Painted {
@@ -83,29 +108,113 @@ impl Painted {
             .picture
             .as_ref()
             .and_then(|p| Sky::read_hdr(&p.bytes).ok());
-        let full = own.or_else(|| Sky::preset(&part.preset, WIDTH));
-        let full = full.unwrap_or_else(|| Sky {
-            width: 2,
-            height: 1,
-            rgb: vec![0.5; 6],
-        });
-        let sun = full.brightest().filter(|_| part.sun);
-        let sky = if sun.is_some() {
-            full.without_sun()
-        } else {
-            full
-        };
         let of = Self::key(part);
+        let picture = |sky: Sky| space::Sky {
+            key: of,
+            width: sky.width as u32,
+            height: sky.height as u32,
+            rgb: Arc::new(sky.rgb),
+            sharp: None,
+            backdrop: None,
+        };
+        let disk = |direction, irradiance, radius| SkyDisk {
+            direction,
+            irradiance,
+            radius,
+        };
+        if let Some(full) = own {
+            let sun = full.brightest();
+            let still = full.without_sun();
+            let wide = 2 * MIDDLE;
+            let painter =
+                (full.width < wide).then(|| (SkyPainter::enlarge(&still, wide), Step::Mirrors));
+            return Self {
+                of,
+                sun: sun.filter(|_| part.sun),
+                disk: sun.map(|(toward, light)| disk(toward, light, SUN)),
+                stars: 0.0,
+                painter,
+                sky: picture(if part.sun { still } else { full }),
+            };
+        }
+        let Some(mut painter) = SkyPainter::new(&part.preset, FIRST) else {
+            return Self {
+                of,
+                sun: None,
+                disk: None,
+                stars: 0.0,
+                painter: None,
+                sky: picture(gray()),
+            };
+        };
+        painter.paint(usize::MAX);
+        let mut first = painter.sky();
+        if !part.sun {
+            // Without a light of its own, the sun has to be in the picture that gives the light.
+            first = Sky::preset(&part.preset, FIRST);
+        }
+        let backdrop = painter.backdrop().map(Arc::new);
+        let light = painter.disk();
+        painter.restart_backdrop(MIDDLE);
+        // Everything is white in it.
+        let is_plain = part.preset == "white";
         Self {
             of,
-            sun,
+            sun: light
+                .filter(|_| part.sun)
+                .map(|disk| (disk.direction, disk.irradiance)),
+            disk: light.map(|d| disk(d.direction, d.irradiance, d.radius)),
+            stars: painter.stars(),
+            painter: (!is_plain).then_some((painter, Step::Backdrop(MIDDLE))),
             sky: space::Sky {
-                key: of,
-                width: sky.width as u32,
-                height: sky.height as u32,
-                rgb: Arc::new(sky.rgb),
+                backdrop,
+                ..picture(first.unwrap_or_else(gray))
             },
         }
+    }
+
+    /// Paints for about this many milliseconds.
+    pub fn polish(&mut self, ms: f64) {
+        let Some((painter, step)) = &mut self.painter else {
+            return;
+        };
+        let start = clock::now();
+        while !painter.paint(1) {
+            if clock::now() - start > ms {
+                return;
+            }
+        }
+        let next = match *step {
+            Step::Backdrop(width) => {
+                self.sky.backdrop = painter.backdrop().map(Arc::new);
+                match width {
+                    MIDDLE => Some(Step::Mirrors),
+                    LARGEST => None,
+                    _ => Some(Step::Backdrop(2 * width)),
+                }
+            }
+            Step::Mirrors => {
+                if let Some(sky) = painter.sky() {
+                    self.sky.sharp = Some(Arc::new(space::Sky {
+                        key: !self.of,
+                        width: sky.width as u32,
+                        height: sky.height as u32,
+                        rgb: Arc::new(sky.rgb),
+                        ..space::Sky::default()
+                    }));
+                }
+                painter.backdrop().map(|_| Step::Backdrop(2 * MIDDLE))
+            }
+        };
+        let Some(next) = next else {
+            self.painter = None;
+            return;
+        };
+        match next {
+            Step::Backdrop(width) => painter.restart_backdrop(width),
+            Step::Mirrors => painter.restart(MIDDLE),
+        }
+        *step = next;
     }
 
     pub fn light(&self, part: &SkyPart) -> Option<Light> {

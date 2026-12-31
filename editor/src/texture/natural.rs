@@ -35,14 +35,101 @@ fn bender(r: &Recipe, grain: Grain, period: i32, salt: u32) -> impl Fn(f32, f32)
     }
 }
 
+/// Noise in the style of the recipe, from about −1 to 1. The formulas are on the page `noise-kinds`.
+fn pattern(r: &Recipe, grain: Grain, n: i32) -> Box<dyn Fn(f32, f32) -> f32> {
+    let smooth = |salt| grain.layers([n; 2], r.detail, r.gain, salt);
+    // Each layer by itself, to fold it before they are added.
+    let folded = |fold: fn(f32) -> f32| {
+        let gain = r.gain;
+        let octaves: Vec<_> = (0..r.detail)
+            .take_while(|&k| k == 0 || (n << k) <= grain.size as i32 / 2)
+            .map(|k| {
+                (
+                    gain.powi(k as i32),
+                    grain.layers([n << k; 2], 1, 1.0, 3 + k),
+                )
+            })
+            .collect();
+        let whole: f32 = octaves.iter().map(|(part, _)| part).sum();
+        Box::new(move |u: f32, v: f32| {
+            let sum: f32 = octaves
+                .iter()
+                .map(|(part, layer)| part * fold(layer.around(u, v).abs().min(1.0)))
+                .sum();
+            2.0 * sum / whole - 1.0
+        })
+    };
+    match r.style.as_str() {
+        "ridged" => folded(|height| (1.0 - height) * (1.0 - height)),
+        "billow" => folded(|height| 1.6 * height),
+        "warped" => {
+            let ways = [21, 22, 23, 24].map(|salt| grain.layers([n; 2], 3, 0.5, salt));
+            let last = smooth(3);
+            let reach = 0.55 / n as f32;
+            Box::new(move |u, v| {
+                let (a, b) = (ways[0].around(u, v), ways[1].around(u, v));
+                let (x, y) = (u + reach * a, v + reach * b);
+                let (a, b) = (ways[2].around(x, y), ways[3].around(x, y));
+                last.around(u + reach * a, v + reach * b)
+            })
+        }
+        "cells" => {
+            let cells = grain.cells(n, 3);
+            Box::new(move |u, v| 1.0 - 2.0 * cells.at(u, v).distance.min(1.0))
+        }
+        "cracks" => {
+            let cells = grain.cells(n, 3);
+            Box::new(move |u, v| 2.0 * ramp(0.0, 0.28, cells.at(u, v).border) - 1.0)
+        }
+        "sparse" => {
+            // One small piece of a wave around each point, all in about the same direction.
+            let seed = grain.salted(3);
+            Box::new(move |u, v| {
+                let ((i, x), (j, y)) = (split(u * n as f32), split(v * n as f32));
+                let mut sum = 0.0;
+                for (a, b) in (-1..=1).flat_map(|b| (-1..=1).map(move |a| (a, b))) {
+                    let own = |salt: i32| {
+                        let (column, row) = ((i + a).rem_euclid(n), (j + b).rem_euclid(n));
+                        random(column, 8 * row + salt, seed)
+                    };
+                    for k in [0, 4] {
+                        let (dx, dy) = (x - a as f32 - own(k), y - b as f32 - own(k + 1));
+                        let near = (1.0 - dx * dx - dy * dy).max(0.0);
+                        let angle = 0.6 + 0.9 * (own(k + 2) - 0.5);
+                        let phase = 4.0 * TAU * (dx * angle.cos() + dy * angle.sin());
+                        sum += near * near * (phase + TAU * own(k + 3)).cos();
+                    }
+                }
+                0.8 * sum
+            })
+        }
+        "curl" => {
+            // Speed of the flow that goes around the hills. R. Bridson et al., 2007.
+            let hills = grain.layers([n; 2], r.detail.min(4), r.gain, 3);
+            let step = (0.03 / n as f32).max(grain.pixel());
+            Box::new(move |u, v| {
+                let slope =
+                    |a: f32, b: f32| hills.around(u + a, v + b) - hills.around(u - a, v - b);
+                let (x, y) = (slope(step, 0.0), slope(0.0, step));
+                let speed = (x * x + y * y).sqrt() / (2.0 * step * n as f32);
+                0.45 * speed - 1.0
+            })
+        }
+        _ => {
+            let layers = smooth(3);
+            Box::new(move |u, v| layers.around(u, v))
+        }
+    }
+}
+
 fn noise(r: &Recipe, grain: Grain) -> Surface<'_> {
     let [low, middle, high] = r.rgb();
     let n = r.count();
     let bend = bender(r, grain, n, 1);
-    let layers = grain.layers([n; 2], r.detail, r.gain, 3);
+    let pattern = pattern(r, grain, n);
     Box::new(move |u, v| {
         let (x, y) = bend(u, v);
-        let value = (0.5 + r.contrast * layers.around(x, y) * 0.6).clamp(0.0, 1.0);
+        let value = (0.5 + r.contrast * pattern(x, y) * 0.6).clamp(0.0, 1.0);
         let color = if value < 0.5 {
             blend(low, middle, 2.0 * value)
         } else {

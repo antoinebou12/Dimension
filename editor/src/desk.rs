@@ -595,20 +595,13 @@ impl<S: Space> Desk<S> {
 
     // ---- The picture
 
-    /// What is locked, and the scenery.
-    fn fixed(&self) -> [Vec<u32>; 2] {
-        let tree = self.space.tree();
-        let ids = |which: fn(&&TreeNode) -> bool| tree.iter().filter(which).map(|n| n.id).collect();
-        [ids(|n| n.locked), ids(|n| n.group == "environment")]
-    }
-
     pub fn pointer(&mut self, input: Pointer) -> Result<Value, String> {
         match input.kind {
             PointerKind::Down => self.held = true,
             PointerKind::Up | PointerKind::Leave => self.held = false,
             PointerKind::Move | PointerKind::Double => {}
         }
-        let [locked, scenery] = self.fixed();
+        let [locked, scenery] = self.space.fixed();
         let context = Context {
             tool: self.tool,
             options: &self.options,
@@ -653,7 +646,7 @@ impl<S: Space> Desk<S> {
     }
 
     pub fn drawing(&mut self) -> Drawing {
-        let [locked, scenery] = self.fixed();
+        let [locked, scenery] = self.space.fixed();
         self.view.follow(&self.space);
         let mut drawing = Drawing {
             eye: self.view.eye().position,

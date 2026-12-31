@@ -19,7 +19,10 @@ pub struct Screen {
     meshes: HashMap<u64, Upload>,
     /// By key, and whether the colors are sRGB.
     textures: HashMap<(u64, bool), TextureId>,
+    /// The sky that gives the light, the one in mirrors, and the width of the one in the background.
     sky: Option<u64>,
+    sharp: Option<u64>,
+    backdrop: usize,
     report: FrameReport,
     ms: f32,
 }
@@ -31,6 +34,8 @@ impl Screen {
             meshes: HashMap::new(),
             textures: HashMap::new(),
             sky: None,
+            sharp: None,
+            backdrop: 0,
             report: FrameReport::default(),
             ms: 0.0,
         }
@@ -70,6 +75,20 @@ impl Screen {
         if self.sky != Some(sky.key) && !sky.rgb.is_empty() {
             self.renderer.set_sky(sky.width, sky.height, &sky.rgb);
             self.sky = Some(sky.key);
+            (self.sharp, self.backdrop) = (None, 0);
+        }
+        if let Some(sharp) = &sky.sharp
+            && self.sharp != Some(sharp.key)
+        {
+            self.renderer
+                .sharpen_sky(sharp.width, sharp.height, &sharp.rgb);
+            self.sharp = Some(sharp.key);
+        }
+        if let Some(backdrop) = &sky.backdrop
+            && self.backdrop != backdrop.width
+        {
+            self.renderer.set_backdrop(backdrop);
+            self.backdrop = backdrop.width;
         }
         self.upload_meshes(drawing);
         self.drop_textures(drawing);
@@ -95,6 +114,8 @@ impl Screen {
             instances: &instances,
             lights: &drawing.lights,
             particles: &drawing.particles,
+            fluid: &drawing.fluid,
+            volumes: &drawing.volumes,
             lines: &drawing.lines,
             lines_on_top: &drawing.lines_on_top,
             triangles_on_top: &drawing.triangles_on_top,

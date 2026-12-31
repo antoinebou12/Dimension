@@ -63,6 +63,7 @@ impl Solid {
                     | Kind::Light { .. }
                     | Kind::Camera { .. }
                     | Kind::Decal { .. }
+                    | Kind::Cloud { .. }
                     | Kind::Path { .. }
             )
         })

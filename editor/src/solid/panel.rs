@@ -259,6 +259,7 @@ fn has_material(kind: &Kind) -> bool {
             | Kind::Camera { .. }
             | Kind::Robot { .. }
             | Kind::Path { .. }
+            | Kind::Cloud { .. }
     )
 }
 
@@ -269,7 +270,7 @@ fn has_physics(kind: &Kind) -> bool {
 fn can_follow(node: &Node) -> bool {
     let free = matches!(
         node.kind,
-        Kind::Group | Kind::Light { .. } | Kind::Camera { .. }
+        Kind::Group | Kind::Light { .. } | Kind::Camera { .. } | Kind::Cloud { .. }
     );
     free || node.kind.is_body() && !node.is_soft()
 }
@@ -287,7 +288,7 @@ impl Solid {
                 let [kind, icon, group] = node.kind.words();
                 let soft = node.is_soft();
                 let color = match &node.kind {
-                    Kind::Light { color, .. } => *color,
+                    Kind::Light { color, .. } | Kind::Cloud { color, .. } => *color,
                     _ => node.material.color,
                 };
                 TreeNode {
@@ -435,8 +436,12 @@ impl Solid {
             "light" => sheets.add("light", "Light", "light", props::of_kind(&node.kind)),
             "decal" => sheets.add("decal", "Decal", "decal", props::of_kind(&node.kind)),
             "material" => {
-                if !matches!(node.kind, Kind::Decal { .. }) {
+                if let Kind::Water { .. } = node.kind {
+                    let props = [props::SURFACE[0], props::SURFACE[5]];
+                    sheets.add("surface", "Liquid", "water", &props);
+                } else if !matches!(node.kind, Kind::Decal { .. }) {
                     let mut fields = vec![finish_field(node)];
+                    fields.extend(sheets.reader.fields(&[props::SHADING]));
                     fields.extend(sheets.reader.fields(props::SURFACE));
                     sheets.push("surface", "Surface", "material", fields);
                     sheets.add("texture", "Texture", "texture", props::PICTURE);
@@ -689,7 +694,7 @@ impl Solid {
 fn sky_icon(id: &str) -> &'static str {
     match id {
         "day" => "sun",
-        "sunset" => "sky",
+        "sunset" | "dusk" => "sky",
         "overcast" => "smooth",
         "night" => "moon",
         "workshop" => "wall",
@@ -716,7 +721,7 @@ pub fn shading_items() -> Vec<crate::space::CatalogItem> {
 
 /// Paths that change only what one sees.
 pub fn is_look(path: &str) -> bool {
-    const LOOKS: [&str; 4] = ["material.", "uv.", "camera.", "light."];
+    const LOOKS: [&str; 5] = ["material.", "uv.", "camera.", "light.", "cloud."];
     LOOKS.iter().any(|start| path.starts_with(start)) || path.starts_with("decal.")
 }
 
@@ -731,6 +736,7 @@ fn same_node(a: &Node, b: &Node) -> bool {
     let kinds = match (&a.kind, &b.kind) {
         (Kind::Light { .. }, Kind::Light { .. })
         | (Kind::Camera { .. }, Kind::Camera { .. })
+        | (Kind::Cloud { .. }, Kind::Cloud { .. })
         | (Kind::Decal { .. }, Kind::Decal { .. }) => {
             let still = a.follow.path.is_none() || a.transform == b.transform;
             return a.id == b.id && a.follow == b.follow && still;

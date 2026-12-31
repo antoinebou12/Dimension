@@ -27,6 +27,7 @@ mod sky;
 mod stage;
 mod store;
 mod tools;
+mod water;
 pub mod wear;
 
 pub use document::Document;
@@ -306,6 +307,15 @@ impl Space for Solid {
         self.tree_nodes()
     }
 
+    fn fixed(&self) -> [Vec<u32>; 2] {
+        let nodes = || self.doc.nodes.iter();
+        let scenery = nodes().filter(|n| n.kind.words()[2] == "environment");
+        [
+            nodes().filter(|n| n.locked).map(|n| n.id).collect(),
+            scenery.map(|n| n.id).collect(),
+        ]
+    }
+
     fn tabs(&self, selection: &[u32]) -> Vec<Tab> {
         self.tabs_for(selection)
     }
@@ -422,7 +432,17 @@ impl Space for Solid {
     }
 
     fn view(&self) -> ViewSettings {
-        self.doc.view()
+        let store = &mut *self.store.borrow_mut();
+        let painted = store.sky(&self.doc.sky);
+        ViewSettings {
+            sky_disk: painted.disk,
+            stars: painted.stars,
+            ..self.doc.view()
+        }
+    }
+
+    fn polish_sky(&self, ms: f64) {
+        self.store.borrow_mut().polish_sky(ms);
     }
 
     fn sky(&self) -> Sky {
@@ -431,6 +451,10 @@ impl Space for Solid {
 
     fn draw(&self, selection: &[u32], out: &mut Drawing) {
         self.draw_all(selection, out);
+    }
+
+    fn draw_still(&self, out: &mut Drawing) {
+        Solid::draw_still(self, out);
     }
 
     fn pick(&self, origin: Vec3, direction: Vec3) -> Option<Hit> {

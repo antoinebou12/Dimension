@@ -44,15 +44,11 @@ fn everything_in_the_menu_rests_where_it_is_put_and_moves() {
                 "{}",
                 item.id
             );
-            let things = drawing(&solid).items.len() + drawing(&solid).particles.len();
+            let count = |out: &Drawing| out.items.len() + out.fluid.len() + out.volumes.len();
+            let things = count(&drawing(&solid));
             steps(&mut solid, 60);
             let after = drawing(&solid);
-            assert_eq!(
-                things,
-                after.items.len() + after.particles.len(),
-                "{}",
-                item.id
-            );
+            assert_eq!(things, count(&after), "{}", item.id);
             assert!(solid.stats().energy.is_finite(), "{}", item.id);
             for item in &after.items {
                 assert!(item.transform.iter().flatten().all(|v| v.is_finite()));
@@ -218,7 +214,9 @@ fn ids(answer: &Value) -> Vec<u32> {
 
 #[test]
 fn a_cut_keeps_mass_and_momentum() {
-    for kind in ["box", "sphere", "gear", "torus", "table"] {
+    for kind in [
+        "box", "sphere", "gear", "torus", "table", "rounded", "prism", "platonic", "tube", "knot",
+    ] {
         let mut solid = Solid::new();
         let id = add(&mut solid, kind, [0.0, 4.0, 0.0]);
         solid

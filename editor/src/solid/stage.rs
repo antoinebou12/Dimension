@@ -334,15 +334,16 @@ impl Writer {
         }
         let store = &mut *self.look.store.borrow_mut();
         let painted = store.sky(part);
+        let picture = painted.sky.sharp.as_deref().unwrap_or(&painted.sky);
         self.stage.environment = Some(Environment {
             name: if part.picture.is_some() {
                 "own".into()
             } else {
                 part.preset.clone()
             },
-            width: painted.sky.width,
-            height: painted.sky.height,
-            rgb: painted.sky.rgb.to_vec(),
+            width: picture.width,
+            height: picture.height,
+            rgb: picture.rgb.to_vec(),
             intensity: part.strength,
             turn: part.turn.to_radians(),
         });

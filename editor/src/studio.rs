@@ -15,6 +15,9 @@ use crate::viewport::Pointer;
 use parse::json::{Value, json};
 use render::studio::StudioRenderer;
 
+/// Time per picture for painting the sky, until it is sharp.
+const SKY_MS: f64 = 7.0;
+
 /// Runs the same expression for the desk of the active space.
 macro_rules! on {
     ($studio:ident, $desk:ident => $body:expr) => {
@@ -219,6 +222,7 @@ impl Studio {
             let start = clock::now();
             let drawing = desk.drawing();
             self.build_ms += ((clock::now() - start) as f32 - self.build_ms) * 0.1;
+            desk.space.polish_sky(SKY_MS);
             let (eye, view, sky) = (desk.view.eye(), desk.space.view(), desk.space.sky());
             screen.show(&drawing, eye, view, &sky, desk.selection())
         })
@@ -327,10 +331,11 @@ impl Studio {
     fn shot(&self) -> Shot {
         on!(self, desk => {
             let mut drawing = Drawing::default();
-            desk.space.draw(&[], &mut drawing);
+            desk.space.draw_still(&mut drawing);
             let (sky, eye, view) = (desk.space.sky(), desk.view.eye(), desk.space.view());
+            let sky = sky.sharp.as_deref().unwrap_or(&sky);
             let bounds = desk.space.bounds(None);
-            Shot::new(&drawing, &sky, eye, &view, bounds, desk.space.offline())
+            Shot::new(&drawing, sky, eye, &view, bounds, desk.space.offline())
         })
     }
 
