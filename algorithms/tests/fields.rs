@@ -5,6 +5,7 @@ mod fields {
     mod boris;
     mod diffusion;
     mod electric;
+    mod iron;
     mod lightning;
     mod lines;
     mod magnetic;

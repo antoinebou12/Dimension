@@ -181,7 +181,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Lightning | [`lightning`](src/fields/lightning.rs) | [lightning](https://antoinebou12.github.io/Dimension/demos/lightning/) |
 | Electric field of point charges | [`electric`](src/fields/electric.rs), [`lines`](src/fields/lines.rs) | [electric-field](https://antoinebou12.github.io/Dimension/demos/electric-field/) |
 | Magnetic field of wires, and a charge in it (Boris) | [`magnetic`](src/fields/magnetic.rs), [`boris`](src/fields/boris.rs) | [magnetic-field](https://antoinebou12.github.io/Dimension/demos/magnetic-field/) |
-| Magnets that pull and turn each other | [`magnets`](src/fields/magnets.rs) | [magnets](https://antoinebou12.github.io/Dimension/demos/magnets/) |
+| Magnets that pull and turn each other | [`magnets`](src/fields/magnets.rs), [`iron`](src/fields/iron.rs) | [magnets](https://antoinebou12.github.io/Dimension/demos/magnets/) |
 | The wave equation in 1D and 2D | [`waves`](src/fields/waves.rs) | [waves](https://antoinebou12.github.io/Dimension/demos/waves/) |
 | Heat and Poisson: conjugate gradients, multigrid, photo montage | [`diffusion`](src/fields/diffusion.rs), [`multigrid`](src/fields/multigrid.rs), [`blending`](src/fields/blending.rs) | [diffusion](https://antoinebou12.github.io/Dimension/demos/diffusion/) |
 | Spots and stripes from two substances (Gray and Scott, Turing) | [`reaction_diffusion`](src/fields/reaction_diffusion.rs) | [reaction-diffusion](https://antoinebou12.github.io/Dimension/demos/reaction-diffusion/) |
