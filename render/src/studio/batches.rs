@@ -20,7 +20,7 @@ pub(super) struct InstanceData {
     emissive: [f32; 4],
     uv_scale: [f32; 4],
     tint: [f32; 4],
-    relief: f32,
+    relief: [f32; 2],
 }
 pod!(InstanceData: rows, base, surface, emissive, uv_scale, tint, relief);
 
@@ -58,7 +58,14 @@ impl InstanceData {
             ],
             // 24 bits, the most that a float keeps.
             tint: [tr, tg, tb, (flags + bend) as f32],
-            relief: material.relief,
+            relief: [
+                material.relief,
+                if is_deep(instance) {
+                    material.clear
+                } else {
+                    0.0
+                },
+            ],
         }
     }
 }
@@ -68,6 +75,8 @@ impl InstanceData {
 pub(super) struct Batch {
     pub mesh: MeshId,
     pub maps: Maps,
+    /// Its color depends on the way through it.
+    pub deep: bool,
     pub first: u32,
     pub count: u32,
 }
@@ -83,6 +92,8 @@ pub(super) struct Plan {
     pub selected: Vec<Batch>,
     /// Some glass in the picture bends the light.
     pub bends: bool,
+    /// The way through some glass counts.
+    pub deep: bool,
     /// One list per tile of the shadow atlas.
     pub casters: [Vec<Batch>; 4],
     /// Around all meshes.
@@ -105,7 +116,7 @@ struct Placed {
     thickness: f32,
 }
 
-type Key = (u32, [u32; 3]);
+type Key = (u32, [u32; 3], bool);
 
 /// Later instances lie this share of their distance nearer to the eye than the one before. Without
 /// that, faces at the same place would show through each other in patches that change with the view.
@@ -114,11 +125,11 @@ const RANKS: usize = 16;
 
 fn mesh_and_maps(instance: &Instance) -> Key {
     let maps = maps_of(&instance.material).map(|id| id.map_or(0, |id| id.0));
-    (instance.mesh.0, maps)
+    (instance.mesh.0, maps, is_deep(instance))
 }
 
 fn mesh_only(instance: &Instance) -> Key {
-    (instance.mesh.0, [0; 3])
+    (instance.mesh.0, [0; 3], false)
 }
 
 impl Plan {
@@ -175,6 +186,7 @@ impl Plan {
         });
         let seen = self.placed.iter().filter(|p| p.visible);
         self.bends = seen.map(|p| &instances[p.index]).any(bends);
+        self.deep = self.glass.iter().any(|batch| batch.deep);
     }
 
     /// Everything that throws a shadow into one tile of the atlas.
@@ -205,6 +217,7 @@ impl Plan {
             batches.push(Batch {
                 mesh: group[0].0.mesh,
                 maps: maps_of(&group[0].0.material),
+                deep: is_deep(group[0].0),
                 first: self.data.len() as u32,
                 count: group.len() as u32,
             });
@@ -224,6 +237,10 @@ fn is_clear(instance: &Instance) -> bool {
 
 fn bends(instance: &Instance) -> bool {
     is_clear(instance) && !instance.decal && instance.material.refraction > 1.005
+}
+
+fn is_deep(instance: &Instance) -> bool {
+    bends(instance) && instance.material.clear > 0.0
 }
 
 fn dot3(column: [f32; 4]) -> f32 {

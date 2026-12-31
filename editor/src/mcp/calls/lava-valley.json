@@ -1,0 +1,18 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Lava valley"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Lava runs down a valley that was dug with a brush. It gets thicker as it cools, while water from the other side fills the hollow at the end."},
+    {"type": "set", "path": "sky.preset", "value": "sunset"},
+    {"type": "set", "id": 1, "path": "material.color", "value": "#4d4744"},
+    {"type": "add", "kind": "terrain", "name": "Land", "at": [0, 0, 0], "set": {"shape.size": [8, 1.6, 8], "shape.land": "flat", "shape.cover": "ash", "shape.cells": 96}},
+    {"type": "sculpt", "points": [[-3.2, 1.6, -2.6]], "brush": "raise", "radius": 6.5, "amount": 1.2},
+    {"type": "sculpt", "points": [[-3.0, 1.6, -2.4], [-1.5, 1.6, -1.3], [0.2, 1.6, -0.2]], "brush": "lower", "radius": 1.2, "amount": 0.9},
+    {"type": "sculpt", "points": [[0.9, 1.6, 0.6]], "brush": "lower", "radius": 2.6, "amount": 1.35},
+    {"type": "sculpt", "points": [[2.5, 1.6, 1.9], [1.7, 1.6, 1.3]], "brush": "lower", "radius": 1.0, "amount": 0.35}
+  ]}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "add", "kind": "lava", "name": "Lava", "at": [-2.6, 2.1, -2.0], "set": {"water.count": [11, 10, 11], "water.spacing": 0.09, "water.temperature": 1250, "water.thickness": 40, "water.cooling": 0.1}},
+    {"type": "add", "kind": "water", "name": "Water", "at": [2.2, 1.2, 1.6], "set": {"water.count": [9, 8, 9], "water.spacing": 0.09}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [4.6, 4.8, 5.4], "camera.target": [-0.2, 0.9, -0.1], "camera.fov": 45, "camera.active": true}}
+  ]}}
+]

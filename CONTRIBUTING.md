@@ -1,14 +1,14 @@
 # Contributing to Dimension
 
-Thanks for your interest in contributing. This project hosts **mathlib**, a Rust linear algebra library.
+Thanks for your interest in contributing. [AGENTS.md](AGENTS.md) is the map of the repository, and every folder has one with its key files, rules and commands.
 
 ## Getting started
 
-All code lives in the **mathlib/** crate. From the repo root:
+From the root of the repository, with the crate that you change instead of `mathlib`:
 
 ```bash
-cd mathlib && cargo build
-cd mathlib && cargo test
+cargo build -p mathlib
+cargo test -p mathlib
 ```
 
 Optional: use [just](https://github.com/casey/just) from the repo root (see `justfile`) for common tasks. For a containerized dev environment, see [.devcontainer](.devcontainer/). For pre-commit hooks (fmt, clippy, typos), see [.pre-commit-config.yaml](.pre-commit-config.yaml) and [docs/dev-tools.md](docs/dev-tools.md).
@@ -17,21 +17,21 @@ Optional: use [just](https://github.com/casey/just) from the repo root (see `jus
 
 1. **Fork and clone** the repository.
 2. **Create a branch** for your change (e.g. `fix/svd-edge-case`, `feat/sparse-format`).
-3. **Make your changes** in `mathlib/`. Keep formatting and style consistent with the existing codebase.
+3. **Make your changes.** Keep formatting and style consistent with the existing codebase.
 4. **Run tests and lints:**
    ```bash
-   cd mathlib && cargo test
-   cd mathlib && cargo clippy
-   cd mathlib && cargo fmt -- --check
+   cargo test -p mathlib -p demos
+   cargo clippy -p mathlib --all-targets --no-deps -- -D warnings
+   cargo fmt --all -- --check
    ```
 5. **Submit a pull request** with a clear description of the change and why it’s needed.
 
 ## Code style
 
-* Follow Rust standard formatting: `cargo fmt` in `mathlib/`.
-* Respect existing patterns in the crate (e.g. in `mathlib/src/`, `mathlib/tests/`).
+* Follow Rust standard formatting: `cargo fmt --all`.
+* Respect existing patterns in the crate.
 * Add or update tests when changing behavior; run benchmarks if touching performance-critical paths.
-* Follow Rust skill doc-* rules for documentation (see [AGENTS.md](AGENTS.md#documentation)).
+* Follow Rust skill doc-* rules for documentation (see [mathlib/AGENTS.md](mathlib/AGENTS.md#documentation)).
 
 **Note:** `cargo bench` runs the lib test binary with `--bench`, so unit tests are reported as "ignored" (skipped). To run unit tests and then benchmarks, use `cargo test && cargo bench` or `just bench-check` from the repo root.
 

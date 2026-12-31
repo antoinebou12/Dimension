@@ -2,7 +2,7 @@
 
 **collision** is a top-level crate in the Dimension repo for collision detection and spatial queries: AABB (3D and 2D), ray casting (ray–AABB, ray–triangle, ray–segment, ray–sphere, ray–OBB, ray–capsule; 2D: ray_aabb_2d, ray_circle_2d), view frustum extraction and AABB culling, point-cloud AABB and bounding sphere, world_aabb transform, and spatial acceleration structures (BSP tree, BVH). Contacts between spheres, capsules, boxes, half-spaces, convex hulls and distance fields, as manifolds with up to four points. Bounds: AABB, sphere and k-DOP (6, 14, 18 or 26 sides). Shapes: sphere, OBB, capsule, `ConvexHull`, `HalfSpace`, `Sdf`; 2D: Aabb2, Circle, convex_hull_2d, point_in_polygon_2d.
 
-For project context see [AGENTS.md](../AGENTS.md).
+The short version is [collision/AGENTS.md](../collision/AGENTS.md).
 
 ## Layout
 

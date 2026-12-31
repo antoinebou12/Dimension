@@ -19,7 +19,8 @@ struct Corner {
     @location(11) uv_scale: vec4f,
     // Color, and the flags.
     @location(12) tint: vec4f,
-    @location(13) relief: f32,
+    // Depth of the relief, and the way in meters after which light has taken on the color.
+    @location(13) relief: vec2f,
 }
 
 struct Point {
@@ -30,9 +31,9 @@ struct Point {
     @location(3) uv: vec2f,
     @location(4) base: vec4f,
     @location(5) @interpolate(flat) surface: vec4f,
-    @location(6) @interpolate(flat) emissive: vec4f,
+    @location(6) emissive: vec4f,
     @location(7) @interpolate(flat) tint: vec4f,
-    @location(8) @interpolate(flat) relief: f32,
+    @location(8) @interpolate(flat) relief: vec2f,
 }
 
 fn placed(c: Corner) -> vec3f {
@@ -66,6 +67,9 @@ fn vs_mesh(c: Corner) -> Point {
         world = pulled(world, 0.0008);
     }
     let mirror = select(1.0, -1.0, has_flag(c.tint, MIRRORED));
+    let is_solid = c.base.w >= 0.999 && !has_flag(c.tint, DECAL);
+    let glow = select(1.0, c.color.w, is_solid);
+    let opacity = select(min(c.base.w * c.color.w, 1.0), 1.0, is_solid);
     let t = c.tangent.xyz;
     let tangent = vec3f(dot(c.row0.xyz, t), dot(c.row1.xyz, t), dot(c.row2.xyz, t));
     return Point(
@@ -74,9 +78,9 @@ fn vs_mesh(c: Corner) -> Point {
         turned_normal(c, c.normal) * mirror,
         vec4f(tangent / max(length(tangent), 1e-20), c.tangent.w * mirror),
         c.uv * c.uv_scale.xy,
-        c.base * c.color,
+        vec4f(c.base.rgb * c.color.rgb, opacity),
         c.surface,
-        c.emissive,
+        vec4f(c.emissive.rgb * glow, c.emissive.w),
         c.tint,
         c.relief);
 }
@@ -105,6 +109,25 @@ fn vs_edge(c: Corner) -> Edge {
 @fragment
 fn fs_wire(e: Edge) -> @location(0) vec4f {
     return vec4f(0.03, 0.035, 0.05, 1.0) * e.opacity;
+}
+
+struct Place {
+    @builtin(position) position: vec4f,
+    @location(0) distance: f32,
+}
+
+@vertex
+fn vs_place(c: Corner) -> Place {
+    let world = placed(c);
+    return Place(view.view_projection * vec4f(world, 1.0), distance_along_view(world));
+}
+
+// The back sides minus the front sides of a closed mesh are the way through it. Each ray meets as
+// many of both, so the distance to the target cancels out and keeps the numbers small.
+@fragment
+fn fs_thickness(p: Place, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    let distance = p.distance - view.forward.w;
+    return vec4f(select(distance, -distance, front), 0.0, 0.0, 0.0);
 }
 
 @fragment

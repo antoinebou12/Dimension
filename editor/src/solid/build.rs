@@ -4,8 +4,9 @@ use super::document::{Collides, Document, Joined, Kind, Motion, Node, Pins, Rope
 use super::figure::{self, PARTS};
 use super::robot::Robot;
 use super::route::{Rider, leader};
-use super::shape::{Shape, TetData, Tets, box_uvs};
+use super::shape::{Shape, TetData, Tets, bounds_of, box_uvs};
 use super::store::{Collider, How, Store};
+use super::{land, liquid};
 use crate::viewport::math::{
     Quat, Vec3, X, Y, about, add, inverse, length, mul, scale, sub, turn, unit,
 };
@@ -223,6 +224,7 @@ pub fn build(
     for node in &doc.nodes {
         builder.add(node, driven.contains(&node.id));
     }
+    builder.make_room();
     builder.world.hold_rest_pose();
     settle(&mut builder.world, &builder.cast);
     for node in &doc.nodes {
@@ -242,6 +244,19 @@ pub fn build(
 }
 
 impl Builder<'_> {
+    fn make_room(&mut self) {
+        for actor in &self.cast.actors {
+            let node = self.cast.doc.node(actor.id);
+            if let (Some(Kind::Water { count, spacing, .. }), Some(drops), Some(place)) =
+                (node.map(|n| &n.kind), &actor.particles, &actor.rest)
+            {
+                let count = count.map(|n| n.max(1) as usize);
+                let up = sub(place.apply([0.0, *spacing, 0.0]), place.at);
+                liquid::make_room(&mut self.world, drops.clone(), count, up);
+            }
+        }
+    }
+
     fn place_actor(&mut self, actor: Actor) {
         for (k, part) in actor.parts.iter().enumerate() {
             let owners = &mut self.cast.owners;
@@ -270,7 +285,7 @@ impl Builder<'_> {
             Collides::Same => (own, own),
             Collides::None => (0, 0),
         };
-        if matches!(node.kind, Kind::Ground { .. }) {
+        if matches!(node.kind, Kind::Ground { .. } | Kind::Terrain { .. }) {
             body.groups = u32::MAX;
         }
         self.world.add_body(body)
@@ -299,6 +314,26 @@ impl Builder<'_> {
                     rest: place,
                 });
             }
+            Kind::Terrain { .. } => {
+                let form = self.store.form(&node.kind);
+                let field = form
+                    .as_ref()
+                    .and_then(|form| land::field(&node.kind, &form.surface, size));
+                let (Some(form), Some(field)) = (form, field) else {
+                    return self.note(node, "The terrain has no size");
+                };
+                let ground = CollisionShape::HeightField(Arc::new(field));
+                let ground = RigidBody::kinematic(place.at, ground).with_orientation(place.q);
+                let body = self.body(node, ground);
+                actor.parts.push(Part {
+                    body,
+                    form,
+                    size,
+                    turn: STILL,
+                    offset: [0.0; 3],
+                    rest: place,
+                });
+            }
             Kind::Sheet {
                 size: [x, z],
                 thickness,
@@ -322,14 +357,14 @@ impl Builder<'_> {
                 count,
                 spacing,
                 density,
-                viscosity,
+                ..
             } => {
                 let count = count.map(|n| n.max(1) as usize);
                 let first = self.world.state.particles.len();
                 let index = self
                     .world
                     .add_fluid_box([0.0; 3], count, *spacing, *density);
-                self.world.state.fluids[index].viscosity = *viscosity;
+                liquid::fill(&mut self.world.state.fluids[index], &node.kind);
                 for p in &mut self.world.state.particles[first..] {
                     p.x = place.apply(p.x);
                     p.v = node.physics.velocity;
@@ -581,7 +616,7 @@ impl Builder<'_> {
             length(sub(p[1], p[0])) + length(sub(p[2], p[0])) + length(sub(p[3], p[0]))
         };
         let edges = data.tets.iter().map(edge).sum::<f32>() / (3 * data.tets.len()) as f32;
-        let [low, high] = super::shape::bounds_of(&data.points);
+        let [low, high] = bounds_of(&data.points);
         // Balls larger than the body is thick would push through to the other side.
         let thin = [0, 1, 2]
             .map(|k| high[k] - low[k])
@@ -828,6 +863,11 @@ pub fn extent(node: &Node, store: &mut Store) -> Option<[Vec3; 2]> {
     let around = |half: Vec3| Some([scale(half, -1.0), half]);
     match &node.kind {
         Kind::Ground { .. } => Some([[0.0; 3]; 2]),
+        kind @ Kind::Terrain { .. } => {
+            let form = store.form(kind)?;
+            let ends = bounds_of(&form.surface.points);
+            Some(ends.map(|p| [0, 1, 2].map(|k| p[k] * size[k])))
+        }
         Kind::Sheet {
             size: [x, z],
             thickness,
@@ -866,5 +906,5 @@ pub fn extent(node: &Node, store: &mut Store) -> Option<[Vec3; 2]> {
 pub fn turned_bounds(place: &Place, [low, high]: [Vec3; 2]) -> [Vec3; 2] {
     let corner =
         |i: usize| place.apply([0, 1, 2].map(|k| if i >> k & 1 == 0 { low[k] } else { high[k] }));
-    super::shape::bounds_of(&[0, 1, 2, 3, 4, 5, 6, 7].map(corner))
+    bounds_of(&[0, 1, 2, 3, 4, 5, 6, 7].map(corner))
 }

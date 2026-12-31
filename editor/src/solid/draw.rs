@@ -4,6 +4,7 @@ use super::Solid;
 use super::build::{Actor, Place, SoftPart, turned_bounds};
 use super::cut::projector;
 use super::document::{Color, Document, Kind, Lamp, Material, Node, Uv, UvMethod};
+use super::liquid::DROP;
 use super::look;
 use super::route;
 use super::shape::{Key, Shape, Surface, blend, bounds_of};
@@ -16,7 +17,8 @@ use collision::ray_triangle;
 use exchange::stage::Texture;
 use geometry::TriMesh;
 use geometry::decal::{DecalMesh, Projector, project_decal};
-use render::studio::{Light, LightKind, MeshData, Particle};
+use physics::CollisionShape;
+use render::studio::{Light, LightKind, MeshData};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -67,6 +69,7 @@ pub fn paint(material: &Material, uv: &Uv, textured: bool) -> render::studio::Ma
         } else {
             1.0
         },
+        clear: material.clear,
         metallic: material.metal,
         roughness: material.roughness,
         emissive: scale(material.glow_color.linear(), material.glow),
@@ -134,7 +137,7 @@ fn decal_mesh(decal: &DecalMesh, points: &[Vec3], normals: &[Vec3]) -> MeshData 
         .iter()
         .map(|t| t.map(|i| normals[i as usize]))
         .collect();
-    look::assemble(points, triangles, &uvs, &normals, |_| false)
+    look::assemble(points, triangles, &uvs, &normals, |_, _| [1.0; 4])
 }
 
 /// The surface of a soft body as it is now, at the outside of the balls of its vertices, with the
@@ -244,15 +247,7 @@ impl Solid {
         let material = &node.material;
         let state = &self.world.state;
         if let Some(fluid) = actor.fluid {
-            let fluid = &state.fluids[fluid];
-            let [r, g, b] = material.color.linear();
-            out.particles
-                .extend(state.particles[fluid.range()].iter().map(|p| Particle {
-                    center: p.x,
-                    radius: 0.55 * fluid.spacing,
-                    color: [r, g, b, material.opacity],
-                }));
-            return;
+            return self.draw_fluid(store, node, fluid, out);
         }
         let maps = store.images(material);
         let mut paint = paint(material, &node.uv, maps.is_some());
@@ -290,8 +285,8 @@ impl Solid {
             let mut key = Key::new();
             key.add(soft.tets.key);
             points.iter().flatten().for_each(|v| key.number(*v));
-            let is_cut = |t: usize| soft.cut[t];
-            let mesh = look::assemble(&points, &soft.triangles, &soft.uvs, &normals, is_cut);
+            let shade = |t: usize, _| look::cut_shade(soft.cut[t]);
+            let mesh = look::assemble(&points, &soft.triangles, &soft.uvs, &normals, shade);
             item(key.done(), Arc::new(mesh), matrix(&Place::HOME, [1.0; 3]));
         }
         if let Some(transform) = self.coil_of(node, actor) {
@@ -610,7 +605,17 @@ impl Solid {
     ) {
         let state = &self.world.state;
         for part in &actor.parts {
-            let place = part.place(&state.rigid_bodies[part.body]);
+            let body = &state.rigid_bodies[part.body];
+            if let CollisionShape::HeightField(_) = body.shape {
+                // The grid finds it without a tree, which each stroke of the brush would make anew.
+                let ground = body.world_shape();
+                if let Some(distance) = ground.ray_intersect(origin, direction) {
+                    let at = add(origin, scale(direction, distance));
+                    keep(id, distance, ground.closest(at).1);
+                }
+                continue;
+            }
+            let place = part.place(body);
             if let Some((distance, normal)) =
                 ray_form(&part.form, part.size, &place, origin, direction)
             {
@@ -629,7 +634,7 @@ impl Solid {
         if let Some(fluid) = actor.fluid {
             let fluid = &state.fluids[fluid];
             for p in &state.particles[fluid.range()] {
-                if let Some(distance) = ray_ball(origin, direction, p.x, 0.55 * fluid.spacing) {
+                if let Some(distance) = ray_ball(origin, direction, p.x, DROP * fluid.spacing) {
                     let point = add(origin, scale(direction, distance));
                     keep(id, distance, sub(point, p.x));
                 }
