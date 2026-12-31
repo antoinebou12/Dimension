@@ -179,7 +179,7 @@ fn harbor(kit: &mut Kit) {
     kit.doc.water.spacing = 0.13;
     kit.put(
         node("Water", Kind::Water { size: [9.9, 2.0] })
-            .at(0.0, 1.05)
+            .at(0.0, 1.0)
             .painted("#3a94fa"),
     );
     let hull = Kind::Polygon {
@@ -379,7 +379,8 @@ fn machine(kit: &mut Kit) {
         .painted("#a47bf0")
         .density(150.0);
     let paddle = kit.put(paddle.with(|n| n.physics.layer = 5));
-    kit.change(third, |n| n.physics.layer = 5);
+    // The arms pass in front of the large gear. The weld keeps them apart from the small one.
+    kit.change(second, |n| n.physics.layer = 5);
     kit.tie(
         "Weld",
         Link::Weld,
@@ -442,7 +443,7 @@ fn pyramid(kit: &mut Kit) {
     let rows = 12;
     for row in 0..rows {
         for k in 0..rows - row {
-            let x = (k as f32 - 0.5 * (rows - row - 1) as f32) * size * 1.06;
+            let x = (k as f32 - 0.5 * (rows - row - 1) as f32) * (size + 0.002);
             let y = (row as f32 + 0.5) * size;
             kit.put(
                 rectangle("Box", size, size)
@@ -451,6 +452,10 @@ fn pyramid(kit: &mut Kit) {
             );
         }
     }
+    // The joints of the chain are solved one after the other. Short steps, stiff joints and few
+    // links keep it from getting longer under the ball.
+    let world = &mut kit.doc.world;
+    (world.substeps, world.contact_hertz, world.joint_hertz) = (16, 120.0, 240.0);
     let (x, y) = (-3.4, 8.0);
     let ball = circle("Wrecking ball", 0.75)
         .at(x - 5.6, y - 1.2)
@@ -463,7 +468,7 @@ fn pyramid(kit: &mut Kit) {
         Hold::World(x, y),
         Hold::Body(ball, x - 4.87, y - 1.04),
         |j| {
-            (j.parts, j.thickness) = (16, 0.14);
+            (j.parts, j.thickness, j.friction) = (12, 0.14, 800.0);
         },
     );
     kit.change(rope, |n| n.material.color = color("#aab6d0"));
@@ -568,6 +573,10 @@ fn jelly(kit: &mut Kit) {
 
 fn dominoes(kit: &mut Kit) {
     kit.floor(30.0, FLOOR);
+    for x in [-14.8, 14.8] {
+        let stop = rectangle("Stop", 0.4, 0.8).at(x, 0.4).fixed();
+        kit.put(stop.painted("#7585ad"));
+    }
     let shelf = rectangle("Shelf", 9.0, 0.22)
         .at(-0.6, 3.0)
         .fixed()

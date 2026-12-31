@@ -706,6 +706,11 @@ impl<S: Space> Desk<S> {
         }
     }
 
+    /// Seconds since the start of the simulation, as it is shown now.
+    pub fn time(&self) -> f32 {
+        self.time
+    }
+
     /// Goes on from the frame that is shown, and forgets the later ones.
     fn go_live(&mut self) -> Option<Tail<S::Pose>> {
         if self.timeline.mode != Mode::Replay {

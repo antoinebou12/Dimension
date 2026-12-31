@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The page goes back to where you came from, and the scene of each space is there again at the next visit.
 - The recording has a switch and a limit of memory. Hiding, locking or renaming something leaves it alone.
 - A live picture of what the camera sees, flying through the scene, groups, and a window with all shortcuts at `editor/#shortcuts`.
+- The program `dimension-render` renders scenes and recordings on all cores: PNG, HDR, OpenEXR and animated PNG, with depth, normals, colors and object numbers. It goes on where it stopped. See [docs/offline-rendering.md](docs/offline-rendering.md).
+- The path tracer has photon mapping for light behind glass, blur of moving bodies, glass that gets darker with its thickness, shadows of point lamps, and it can stop early where the picture is good enough.
 - Export of the scene with its recording as glTF, USD or tables of entities. Import of glTF, USD, URDF, OBJ, STL and HDR skies.
 - **BREAKING**: the MCP server has 16 new tools in place of the 19 old ones. It speaks four revisions of the protocol, up to 2026-07-28, and keeps several scenes open. See [docs/studio.md](docs/studio.md#mcp-server).
 - **BREAKING**: scene files have the version 3. Files of the version 2 still open.
@@ -31,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `physics::fluid` solves thick and non-Newtonian liquids, with heat. `collision::HeightField` is a new shape. Both have a page that explains them.
 - The folder `.skill` holds the only skills, and each folder has an `AGENTS.md` that says where things are.
 - New crate `exchange`, new modules `physics::flat` (2D rigid bodies), `geometry::{uv, decal, path, shatter}`, `algorithms::rendering::{sky, mesh_tracing, tone}` and `algorithms::mechanics::micro_wear`, each with a page that explains it.
+- `physics` solves ball joints, hinges and welds together as one sparse system, `RigidBilateralSolver::Direct`. It is the default now, so a heavy ball does not stretch a light chain. `Pgs` is the earlier way, and the Studio has the choice in its world settings.
+- Ropes and chains of the 2D space can have friction between their parts, so that they do not rattle.
 
 ### Fixed
 
@@ -113,6 +117,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `geometry::topology`: holes, borders and sides of a mesh, the shortest loops around its holes, curvature by missing angles, and rubber bands on a surface
 - `algorithms::simulation::shallow_water`: water that flows over uneven ground, with dry land, dams that break, rivers that jump and lakes that stay calm
 - `algorithms::mechanics::muscle`: muscles that move a skeleton, with an arm that lifts weights, the split of the work between its six muscles, and a soft muscle that bulges
+- `algorithms::structures::quadtree`: boxes that move, with searches in a box, the nearest item and all pairs that touch
+- `algorithms::simulation::mud` and `mud_map`: soil from dry sand to slurry, with a limit for its stress and a viscosity, for layers, maps of heights and material points
+- `algorithms::simulation::wind_tunnel`: air around any shape in 2D, with its drag, its lift and how often vortices leave
 - `algorithms::mechanics::dem_3d`: grains in 3D with friction in every direction and resistance against rolling, with a heap, an hourglass and a shaken box
 - `physics::PhysicsWorld::cut_soft_body_with` and `TetMesh::split_by_blade`: cuts that end inside of a soft body. The body opens but stays in one piece, and the two sides of the cut collide
 

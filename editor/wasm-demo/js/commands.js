@@ -165,7 +165,7 @@ const PARTS = {
     import: { label: "Import model…", icon: "import", keys: "Ctrl+I", run: () => importFiles() },
     export: { label: "Export…", icon: "export", keys: "Ctrl+E", run: showExport },
     share: { label: "Copy link", icon: "share", run: shareScene },
-    offline: { label: "Render image…", icon: "offline", keys: "F12", solid, run: showOffline },
+    offline: { label: "Render offline…", icon: "offline", keys: "F12", solid, run: showOffline },
   },
 };
 export const COMMANDS = {};
@@ -204,7 +204,7 @@ const sceneMenu = () => (solid() ? ["3d", "2d"] : ["2d", "3d"]).flatMap((space) 
 const mesh = () => items("smooth", "subdivide", "decimate", "remesh", "tetrahedralize");
 const shapes = () => items("union", "difference", "intersection");
 export const MENUS = [
-  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Open scene", icon: "folder", items: sceneMenu }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "share", "-", "offline") },
+  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Open scene", icon: "folder", items: sceneMenu }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "offline", "share") },
   { label: "Edit", items: () => items("undo", "redo", "-", "duplicate", "rename", "delete", "-", "select-all", "select-none", "-", "palette") },
   { label: "Add", items: addItems },
   { label: "Object", items: () => items("focus", "-", "group", "ungroup", "free", "-", "show", "lock", "collide", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: shapes }, { label: "Mesh", icon: "mesh", items: mesh }] : []), "follow", "fracture", "tool-cut", "heights") },

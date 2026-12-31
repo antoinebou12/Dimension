@@ -19,11 +19,13 @@ pub(super) struct Ray {
     inverse: [f32; 3],
     /// Side of a box where the ray comes in, along each axis: 0 for the low one.
     side: [usize; 3],
+    /// From 0, where the shutter opens, to 1.
+    pub time: f32,
 }
 
 impl Ray {
     #[inline]
-    pub fn new(origin: F3, direction: F3) -> Self {
+    pub fn new(origin: F3, direction: F3, time: f32) -> Self {
         // Never zero, so that no box test has to multiply zero with infinity.
         let turn = |d: f32| {
             1.0 / if d.abs() < 1e-18 {
@@ -38,6 +40,7 @@ impl Ray {
             direction,
             inverse,
             side: inverse.map(|d| usize::from(d < 0.0)),
+            time,
         }
     }
 }
@@ -140,6 +143,9 @@ pub(super) struct Bvh {
     bounds: [F3; 2],
     nodes: Vec<Node>,
     triangles: Vec<Triangle>,
+    /// How the corner and the sides of each triangle change until the shutter closes. Empty if
+    /// nothing moves.
+    moves: Vec<[F3; 3]>,
 }
 
 fn part(v: F3, axis: usize) -> f32 {
@@ -185,18 +191,44 @@ impl Triangle {
     }
 }
 
+/// A box around each triangle, large enough for its way while the shutter is open.
+fn boxes(points: &[F3], corners: &[[u32; 3]], moves: &[[F3; 2]]) -> Vec<Bounds> {
+    let around = |[a, b, c]: [F3; 3]| Bounds {
+        low: a.min(b).min(c),
+        high: a.max(b).max(c),
+    };
+    let still = corners
+        .iter()
+        .map(|t| around(t.map(|i| points[i as usize])));
+    if moves.is_empty() {
+        return still.collect();
+    }
+    let end = |i: u32| points[i as usize] + moves[i as usize][0];
+    let both = still.zip(corners).map(|(mut all, t)| {
+        all.add(around(t.map(end)));
+        all
+    });
+    both.collect()
+}
+
+/// How the corner and the sides of each triangle change, in the order of the tree.
+fn ways(corners: &[[u32; 3]], moves: &[[F3; 2]], order: &[(Bounds, u32)]) -> Vec<[F3; 3]> {
+    if moves.is_empty() {
+        return Vec::new();
+    }
+    let way = |(_, i): &(Bounds, u32)| {
+        let [a, b, c] = corners[*i as usize].map(|i| moves[i as usize][0]);
+        [a, b - a, c - a]
+    };
+    order.iter().map(way).collect()
+}
+
 impl Bvh {
-    pub fn new(points: &[F3], corners: &[[u32; 3]]) -> Self {
+    /// `moves` has the way of each point while the shutter is open, or nothing.
+    pub fn new(points: &[F3], corners: &[[u32; 3]], moves: &[[F3; 2]]) -> Self {
         // The boxes themselves are sorted, because jumping through the memory takes longer.
-        let boxes = corners.iter().zip(0..).map(|(t, index)| {
-            let [a, b, c] = t.map(|i| points[i as usize]);
-            let bounds = Bounds {
-                low: a.min(b).min(c),
-                high: a.max(b).max(c),
-            };
-            (bounds, index)
-        });
-        let mut order: Vec<(Bounds, u32)> = boxes.collect();
+        let boxes = boxes(points, corners, moves).into_iter();
+        let mut order: Vec<(Bounds, u32)> = boxes.zip(0..).collect();
         let empty = Branch {
             bounds: Bounds::EMPTY,
             first: 0,
@@ -240,6 +272,7 @@ impl Bvh {
             .collect();
         let all = branches[0].bounds;
         Self {
+            moves: ways(corners, moves, &order),
             bounds: if corners.is_empty() {
                 [F3::ZERO; 2]
             } else {
@@ -275,11 +308,30 @@ impl Bvh {
                 continue;
             }
             if count > 0 {
-                let first = first as usize;
-                for triangle in &self.triangles[first..first + count as usize] {
-                    limit = visit(triangle, limit);
-                    if limit < 0.0 {
-                        return;
+                let all = first as usize..(first + count) as usize;
+                if self.moves.is_empty() {
+                    for triangle in &self.triangles[all] {
+                        limit = visit(triangle, limit);
+                        if limit < 0.0 {
+                            return;
+                        }
+                    }
+                } else {
+                    for (triangle, [corner, a, b]) in
+                        self.triangles[all.clone()].iter().zip(&self.moves[all])
+                    {
+                        let now = Triangle {
+                            corner: triangle.corner + *corner * ray.time,
+                            sides: [
+                                triangle.sides[0] + *a * ray.time,
+                                triangle.sides[1] + *b * ray.time,
+                            ],
+                            index: triangle.index,
+                        };
+                        limit = visit(&now, limit);
+                        if limit < 0.0 {
+                            return;
+                        }
                     }
                 }
                 continue;
@@ -471,14 +523,14 @@ mod tests {
         let corners: Vec<[u32; 3]> = (0..points.len() as u32 / 3)
             .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
             .collect();
-        let tree = Bvh::new(&points, &corners);
+        let tree = Bvh::new(&points, &corners, &[]);
         let mut hits = 0;
         for i in 0..2000 {
             let mut direction = point(1.0);
             if i % 4 == 0 {
                 direction = f3(0.0, -1.0, 0.0);
             }
-            let ray = Ray::new(point(2.0), direction);
+            let ray = Ray::new(point(2.0), direction, 0.0);
             let mut limit = f32::INFINITY;
             for triangle in &tree.triangles {
                 if let Some(hit) = triangle.hit(&ray, limit) {

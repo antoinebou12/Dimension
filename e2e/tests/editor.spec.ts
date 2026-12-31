@@ -430,6 +430,31 @@ test('renders a picture in the background and imports a dropped model', async ({
   await expect(page.getByTestId('toast').filter({ hasText: /ms|s\)/ })).toBeVisible();
 });
 
+test('shows the command that renders the scene on all cores', async ({ page }) => {
+  await openStack(page);
+  await id(page, 'export').click();
+  await page.getByTestId('export-offline').click();
+  const command = page.getByTestId('offline-command');
+  await expect(command).toContainText(/^dimension-render \S+\.dimension\.json -o \S+\.png --size 1280x720 --samples 256 /);
+  await run(page, { type: 'set', path: 'offline.samples', value: 64 });
+  await run(page, { type: 'set', path: 'offline.integrator', value: 'photons' });
+  await expect(command).toContainText('--samples 64 --integrator photons');
+  await page.getByRole('radio', { name: 'Animation' }).click();
+  await expect(command).toContainText('--frames 0..150 --fps 30');
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const above = (await page.getByRole('radio', { name: '60', exact: true }).boundingBox())!;
+    expect((await command.boundingBox())!.y, `${width} pixels`).toBeGreaterThanOrEqual(above.y + above.height);
+    if (width > 820) continue;
+    const save = (await page.getByTestId('offline-file').boundingBox())!;
+    const settings = (await page.locator('.offline .scroll').boundingBox())!;
+    expect(settings.y, 'settings below the buttons').toBeGreaterThanOrEqual(save.y + save.height);
+  }
+  const [scene] = await Promise.all([page.waitForEvent('download'), page.getByTestId('offline-file').click()]);
+  expect(await command.textContent()).toContain(scene.suggestedFilename());
+  expect(JSON.parse(readFileSync(await scene.path(), 'utf8')).offline.samples).toBe(64);
+});
+
 test('digs in a terrain with the brush, and shows the view path traced', async ({ page }) => {
   await open(page, 'start=3d&tutorial=0');
   await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat' } });

@@ -1,4 +1,4 @@
-//! Jelly, snow, sand, paste and water with one method: particles and a grid (MPM).
+//! Jelly, snow, sand, mud, paste and water with one method: particles and a grid (MPM).
 //!
 //! The particles are pieces of material. Each one knows its place, its speed and how much it is
 //! stretched. But they do not know their neighbors. So in each step, they write their mass, their
@@ -11,6 +11,8 @@
 //!
 //! After Hu et al., "A Moving Least Squares Material Point Method" (2018), with snow after
 //! Stomakhin et al. (2013) and sand after Klar et al. (2016).
+
+use super::mud::Mud;
 
 /// How a material answers when it is stretched, squeezed or sheared.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,6 +35,18 @@ pub enum Law {
         yield_stress: f32,
         /// How strongly it resists when it flows, in pascal seconds.
         viscosity: f32,
+    },
+    /// Sand and paste in one: solid up to a limit that grows with the pressure, and thick liquid
+    /// above it.
+    Mud {
+        /// Shear stress in pascals that it bears without any pressure. It tears at the same pull.
+        cohesion: f32,
+        /// Angle of the friction between its grains, in radians.
+        friction: f32,
+        /// Stress above the limit for a shear rate of one per second, in pascals.
+        viscosity: f32,
+        /// 1 for a Bingham fluid. Below 1, it gets thinner the faster it is sheared.
+        index: f32,
     },
     /// Resists squeezing and quick shearing, and remembers no shape.
     Liquid {
@@ -105,6 +119,23 @@ impl Material {
         }
     }
 
+    /// Mud with any amount of water. It is much softer than real mud as long as it does not flow.
+    #[must_use]
+    pub const fn mud(mud: &Mud) -> Self {
+        let law = Law::Mud {
+            cohesion: mud.cohesion as f32,
+            friction: mud.friction as f32,
+            viscosity: mud.viscosity as f32,
+            index: mud.index as f32,
+        };
+        Self {
+            density: mud.density as f32,
+            shear: 50_000.0,
+            bulk: 100_000.0,
+            law,
+        }
+    }
+
     /// Water, but much easier to squeeze.
     #[must_use]
     pub const fn water() -> Self {
@@ -157,7 +188,7 @@ impl Material {
                 compose([along(a), along(b)], direction)
             }
             // Both use the logarithm of the stretch, because it treats half and double alike.
-            Law::Sand { .. } | Law::Paste { .. } => {
+            Law::Sand { .. } | Law::Paste { .. } | Law::Mud { .. } => {
                 let ([a, b], direction) = stretches(particle.shape);
                 let (a, b) = (a.ln(), b.ln());
                 let along = |e: f32| 2.0 * shear * e + bulk * (a + b);
@@ -248,9 +279,51 @@ impl Material {
                 let (middle, shear) = (f32::midpoint(a, b), limit * (a - b) / 2.0);
                 [(middle + shear).exp(), (middle - shear).exp()]
             }
+            Law::Mud {
+                cohesion,
+                friction,
+                viscosity,
+                index,
+            } => {
+                let shift = particle.memory / 2.0;
+                let (a, b) = (a.ln() + shift, b.ln() + shift);
+                // Pulled apart by more than its cohesion, it tears, and the gap has to close first.
+                let stiff = self.bulk + self.shear;
+                let volume = (a + b).min(cohesion / stiff);
+                particle.memory = a + b - volume;
+                let stress = self.shear * (a - b);
+                let limit = cohesion * friction.cos() - stiff * volume * friction.sin();
+                let share = if stress > limit {
+                    (limit + creep(stress - limit, self.shear * time, viscosity, index)) / stress
+                } else {
+                    1.0
+                };
+                let shear = share * (a - b) / 2.0;
+                [(volume / 2.0 + shear).exp(), (volume / 2.0 - shear).exp()]
+            }
         };
         particle.shape = compose([new[0] * new[0], new[1] * new[1]], direction);
     }
+}
+
+/// What is left of a stress above the limit after a moment. The flow lets go of `fade` pascals for
+/// each unit of shear, and the viscosity holds against it.
+///
+/// The rate r solves viscosity·rⁿ + fade·r = above.
+pub(super) fn creep(above: f32, fade: f32, viscosity: f32, index: f32) -> f32 {
+    let viscosity = viscosity.max(1e-6);
+    if index == 1.0 {
+        return above * viscosity / (viscosity + fade);
+    }
+    let half = 0.5 * above;
+    let mut rate = (half / fade.max(1e-9)).min((half / viscosity).powf(1.0 / index));
+    rate = rate.max(1e-9);
+    for _ in 0..6 {
+        let thick = viscosity * rate.powf(index);
+        let slope = index * thick / rate + fade;
+        rate = (rate + (above - thick - fade * rate) / slope).max(0.1 * rate);
+    }
+    (above - fade * rate).clamp(0.0, above)
 }
 
 /// The largest and the smallest stretch of a shape, and where the largest one points. The direction
@@ -290,7 +363,7 @@ pub struct Particle {
     /// Remembered stretch as `F·Fᵀ`: `[xx, xy, yy]`, with `[1, 0, 1]` at rest. It has no rotation,
     /// because turning costs no force.
     pub shape: [f32; 3],
-    /// Snow: volume that it lost for good, compared to 1. Sand: room between the grains.
+    /// Snow: volume that it lost for good, compared to 1. Sand and mud: room between the grains.
     /// Liquid: how full its surroundings are, with 1 at rest.
     pub memory: f32,
     /// Number of the material.
@@ -301,7 +374,7 @@ impl Particle {
     /// A particle at rest that is not stretched.
     #[must_use]
     pub const fn new(place: [f32; 2], speed: [f32; 2], material: usize, law: Law) -> Self {
-        let memory = if matches!(law, Law::Sand { .. }) {
+        let memory = if matches!(law, Law::Sand { .. } | Law::Mud { .. }) {
             0.0
         } else {
             1.0
@@ -555,7 +628,7 @@ impl Mpm {
         // open between the rows. So they start a little out of line. Water has to start evenly,
         // because it presses where its points are close together.
         let shift = match law {
-            Law::Sand { .. } | Law::Paste { .. } => 0.5,
+            Law::Sand { .. } | Law::Paste { .. } | Law::Mud { .. } => 0.5,
             Law::Jelly | Law::Snow { .. } | Law::Liquid { .. } => 0.0,
         };
         for j in 0..count(1) {

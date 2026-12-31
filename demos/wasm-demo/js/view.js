@@ -59,11 +59,15 @@ const BOX_FACES = [
   [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
 ];
 
+/** Turns a point around the z axis. */
+export const lean = (x, y, angle) => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+
 export class View {
   /**
    * @param canvas the canvas to draw on
    * @param options `target` is the point in the middle and `fit` the half width and height around
-   *   it that must stay visible. `flat` looks straight at the XY plane.
+   *   it that must stay visible. `flat` looks straight at the XY plane. `tilt` may turn everything
+   *   around the z axis through the target, in radians, so that the right side goes down.
    */
   constructor(canvas, { target = [0, 0, 0], fit = [4, 3], yaw = 0.6, pitch = 0.35, flat = false, orbit = !flat } = {}) {
     Object.assign(this, { canvas, target, fit, yaw, pitch, flat });
@@ -118,8 +122,9 @@ export class View {
   }
 
   toView(p) {
-    const [x, y, z] = sub(p, this.target);
+    let [x, y, z] = sub(p, this.target);
     if (this.flat) return [x, y, z];
+    if (this.tilt) [x, y] = lean(x, y, -this.tilt);
     const [sy, cy, sp, cp] = [Math.sin(this.yaw), Math.cos(this.yaw), Math.sin(this.pitch), Math.cos(this.pitch)];
     const depth = sy * x + cy * z;
     return [cy * x - sy * z, cp * y - sp * depth, sp * y + cp * depth];
@@ -129,7 +134,14 @@ export class View {
     if (this.flat) return [x, y, z];
     const [sy, cy, sp, cp] = [Math.sin(this.yaw), Math.cos(this.yaw), Math.sin(this.pitch), Math.cos(this.pitch)];
     const [up, depth] = [cp * y + sp * z, cp * z - sp * y];
-    return [cy * x + sy * depth, up, cy * depth - sy * x];
+    const [side, front] = [cy * x + sy * depth, cy * depth - sy * x];
+    return [...(this.tilt ? lean(side, up, this.tilt) : [side, up]), front];
+  }
+
+  /** Columns of the matrix that `toView` applies, for WebGL. */
+  matrix() {
+    const at = this.toView(this.target);
+    return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap((axis) => sub(this.toView(add(this.target, axis)), at));
   }
 
   /** Screen position, depth (larger = closer) and pixels per unit at that depth. */

@@ -134,6 +134,10 @@ impl XpbdIntegrator {
         self.soft_contacts.clear();
     }
 
+    pub(crate) fn joint_factor(&self) -> (&[usize], &[f64]) {
+        self.solver.joint_factor()
+    }
+
     pub(crate) fn memory(&self) -> Memory {
         self.solver.memory()
     }
