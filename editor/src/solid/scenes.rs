@@ -7,7 +7,7 @@ use super::catalog::{self, Maker, PALETTE, plain, steel, textured};
 use super::cut::Blade;
 use super::document::{
     Collides, Color, Curve, Document, Follow, Joined, Kind, Lamp, Material, Motion, Pins,
-    RopeStyle, SkyPart, Uv, UvMethod,
+    RopeStyle, SHEET_DRAG, SkyPart, Uv, UvMethod,
 };
 use super::import::add_robot;
 use super::land::{self, Cover, Land};
@@ -383,7 +383,8 @@ impl Set<'_> {
             n.transform.position = at;
             n.material = material;
             n.physics.motion = Motion::Soft;
-            (n.soft.young, n.soft.density, n.soft.damping) = (young, density, 0.3);
+            (n.soft.young, n.soft.density) = (young, density);
+            (n.soft.damping, n.soft.drag) = (0.3, SHEET_DRAG);
         })
     }
 

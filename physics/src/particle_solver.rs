@@ -344,9 +344,11 @@ impl ParticleSolver {
             p.v = scale(sub(next, p.x), keep / h);
             p.x = next;
         }
-        for (solver, body) in self.softs.iter().zip(&state.soft_bodies) {
+        for (solver, body) in self.softs.iter_mut().zip(&state.soft_bodies) {
             let range = body.particle_offset..body.particle_offset + body.num_vertices;
-            solver.damp(body, &mut state.particles[range], h);
+            let particles = &mut state.particles[range];
+            solver.damp(body, particles, h);
+            solver.brake(body, particles, h);
         }
         for (solver, fluid) in self.fluids.iter_mut().zip(&mut state.fluids) {
             let range = fluid.range();

@@ -3,7 +3,7 @@
 use super::build::{Place, extent, turned_bounds};
 use super::document::{
     Chassis, Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle,
-    quat,
+    SHEET_DRAG, quat,
 };
 use super::draw::union;
 use super::land::{self, Land};
@@ -427,6 +427,7 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
                 n.physics.motion = Motion::Soft;
                 n.soft.young = if cloth { 60_000.0 } else { 80_000.0 };
                 n.soft.density = 400.0;
+                n.soft.drag = SHEET_DRAG;
                 if cloth {
                     n.transform.position[1] = 2.0;
                 }

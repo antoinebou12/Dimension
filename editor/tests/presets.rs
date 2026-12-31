@@ -1,4 +1,4 @@
-//! Every ready scene runs for 20 s and stays sane. `cargo test -p editor --test presets -- --nocapture`
+//! Every ready scene runs for 20 s, and for 60 s with cloth, jelly or liquids, and stays sane. `cargo test -p editor --test presets -- --nocapture`
 //! prints the table.
 
 use editor::flat::Flat;
@@ -7,7 +7,8 @@ use editor::space::{Moving, Space};
 use parse::json::Value;
 use std::collections::HashMap;
 
-const SECONDS: f32 = 20.0;
+/// Seconds with rigid bodies only, and with particles. A curtain once blew up after 21 s.
+const SECONDS: [f32; 2] = [20.0, 60.0];
 
 /// What went wrong the most in one run.
 #[derive(Debug, Default)]
@@ -76,7 +77,8 @@ fn watch<S: Space>(name: &str) -> Report {
     space.reset();
     let doc = space.to_json();
     let ropes = ropes(&doc);
-    let steps = (SECONDS / space.dt()).round() as usize;
+    let seconds = SECONDS[usize::from(space.stats().particles > 0)];
+    let steps = (seconds / space.dt()).round() as usize;
     let mut report = Report {
         name: format!("{} {name}", S::NAME),
         finite: true,
@@ -162,7 +164,7 @@ fn watch<S: Space>(name: &str) -> Report {
 struct Lively {
     /// Motors, springs and water that is pressed at the start put energy in.
     driven: bool,
-    /// Names of bodies that may still move after 20 s.
+    /// Names of bodies that may still move at the end.
     moving: &'static [&'static str],
 }
 
@@ -288,9 +290,6 @@ fn every_3d_scene_stays_sane() {
         // It rolls away on the flat floor.
         "friction-ramp" => moving(&["Ball"]),
         "soft-tet-drop" => moving(&["Ball", "Bracket"]),
-        "cloth" => moving(&["Curtain", "Hammock", "Ball"]),
-        // A fault to repair, and the repair takes the name out here: the curtain blows up after 21 s.
-        "water-and-thin" => moving(&["Curtain"]),
         // Nothing brakes water on a floor, its `grip` is 0.
         "liquids" | "canyon-river" => moving(&["Water"]),
         // They roll out on the flat floor, and the last one rests after 55 s.
