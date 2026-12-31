@@ -9,6 +9,7 @@ mod structures {
     mod hashing;
     mod morton;
     mod multigrid_broadphase;
+    mod quadtree;
     mod search_tree;
     mod sorting;
     mod string_search;

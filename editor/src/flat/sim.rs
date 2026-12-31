@@ -892,10 +892,15 @@ fn chain(
             joints.push(None);
             continue;
         }
+        // A motor that wants to stand still is dry friction.
+        let inner = 0 < k && k < count && joint.friction > 0.0;
         let link = Tie::Hinge {
             at: points[k],
             limits: None,
-            motor: None,
+            motor: inner.then_some(Motor {
+                speed: 0.0,
+                torque: joint.friction,
+            }),
             spring: None,
         };
         let (first, second) = match second {

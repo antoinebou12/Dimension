@@ -669,6 +669,8 @@ pub struct Joint {
     /// Parts of a rope, a chain or a bridge.
     pub parts: u32,
     pub thickness: f32,
+    /// Largest torque with which a part resists turning against the next one.
+    pub friction: f32,
     /// Force at which it breaks, or 0.
     pub breaks: f32,
     /// Whether the two bodies collide with each other.
@@ -695,6 +697,7 @@ impl Default for Joint {
             high: 45.0,
             parts: 12,
             thickness: 0.12,
+            friction: 0.0,
             breaks: 0.0,
             collide: false,
             snapped: Vec::new(),
