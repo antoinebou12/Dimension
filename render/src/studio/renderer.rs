@@ -2,15 +2,16 @@
 
 use std::collections::HashMap;
 
+use algorithms::rendering::sky::Backdrop;
 use wgpu::{BindingResource, BufferUsages};
 
-use super::batches::Plan;
+use super::batches::{Batch, Plan};
 use super::connect::Screen;
-use super::environment::{Baker, Environment};
+use super::environment::{Baker, Environment, Scenery};
 use super::gpu::{Gpu, Stream, Texture, Uniform, HDR, PICTURE};
 use super::meshes::Mesh;
 use super::pipelines::{
-    screen_pipeline, BallPipelines, Layouts, ScenePipelines, ShapePipelines, COVERAGE,
+    screen_pipeline, BallPipelines, Layouts, ScenePipelines, ShapePipelines, OPEN,
 };
 use super::readback::Reading;
 use super::shaders::Modules;
@@ -18,8 +19,9 @@ use super::shadows::TILES;
 use super::targets::Targets;
 use super::textures::Textures;
 use super::timer::Timer;
-use super::types::{MeshData, MeshId, Particle, TextureId};
+use super::types::{Frame, MeshData, MeshId, Particle, TextureId};
 use super::uniforms::{FinishData, OverlayData, SceneData, ViewData};
+use super::volumes::{Noise, Volumes};
 use crate::error::RenderError;
 
 /// Draws the scenes of the studio, into a canvas or without one.
@@ -34,6 +36,8 @@ pub struct StudioRenderer {
     /// For one and for four samples per pixel.
     pub(super) scene: [Option<ScenePipelines>; 2],
     pub(super) balls: [Option<BallPipelines>; 2],
+    pub(super) volumes: Option<Volumes>,
+    noise: Noise,
     pub(super) finish: FinishPipelines,
     baker: Baker,
     pub(super) environment: Environment,
@@ -48,6 +52,9 @@ pub struct StudioRenderer {
     pub(super) finish_data: Uniform<FinishData>,
     pub(super) overlay_data: Uniform<OverlayData>,
     pub(super) shadow_atlas: Texture,
+    pub(super) cast: Option<Cast>,
+    /// The atlas does not show what is in the scene now.
+    pub(super) old_shadows: bool,
     shadow_sampler: wgpu::Sampler,
     pub(super) streams: Streams,
     pub(super) plan: Plan,
@@ -64,10 +71,22 @@ pub(super) struct ViewSlot {
 
 pub(super) struct Streams {
     pub instances: Stream,
+    pub casters: Stream,
     pub balls: Stream,
     pub lines: Stream,
     pub lines_on_top: Stream,
     pub triangles_on_top: Stream,
+}
+
+/// The view of a tile in the shadow atlas, its corner and its side.
+type CastTile = ([[f32; 4]; 4], [u32; 2], u32);
+
+/// The tiles of the shadow atlas with their places, and the batches in them.
+#[derive(PartialEq)]
+pub(super) struct Cast {
+    pub atlas: [u32; 2],
+    pub tiles: [Option<CastTile>; TILES],
+    pub batches: [Vec<Batch>; TILES],
 }
 
 /// Passes over the whole picture.
@@ -170,7 +189,7 @@ impl StudioRenderer {
             color: over,
             alpha: over,
         });
-        let occlusion = |entry| screen_pipeline(device, &modules.occlusion, entry, COVERAGE, None);
+        let occlusion = |entry| screen_pipeline(device, &modules.occlusion, entry, OPEN, None);
         let present =
             |entry, format, blend| screen_pipeline(device, &modules.present, entry, format, blend);
         let view_slot = || {
@@ -184,6 +203,8 @@ impl StudioRenderer {
             shape: ShapePipelines::new(&gpu, &modules, &layouts),
             scene: [None, None],
             balls: [None, None],
+            volumes: None,
+            noise: Noise::empty(&gpu),
             finish: FinishPipelines {
                 occlusion: occlusion("fs_occlusion"),
                 blur_across: occlusion("fs_blur_across"),
@@ -210,6 +231,8 @@ impl StudioRenderer {
             finish_data: gpu.uniform("finish"),
             overlay_data: gpu.uniform("overlay"),
             shadow_atlas: shadow_atlas(&gpu, [1, 1]),
+            cast: None,
+            old_shadows: true,
             shadow_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("shadow"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -219,6 +242,7 @@ impl StudioRenderer {
             }),
             streams: Streams {
                 instances: vertices("instances"),
+                casters: vertices("casters"),
                 balls: vertices("balls"),
                 lines: vertices("lines"),
                 lines_on_top: vertices("lines on top"),
@@ -293,6 +317,7 @@ impl StudioRenderer {
     pub fn update_mesh(&mut self, id: MeshId, mesh: &MeshData) {
         if let Some(old) = self.meshes.get_mut(&id) {
             old.update(&self.gpu, mesh);
+            self.old_shadows = true;
         }
     }
 
@@ -325,6 +350,23 @@ impl StudioRenderer {
         self.groups.scene = None;
     }
 
+    /// Replaces the picture that mirrors and the background show by a larger one of the same sky. The
+    /// light in the scene stays as it is, which makes this much cheaper than [`Self::set_sky`].
+    ///
+    /// # Panics
+    /// Panics if `rgb` does not have three numbers per pixel.
+    pub fn sharpen_sky(&mut self, width: u32, height: u32, rgb: &[f32]) {
+        self.environment.sky = super::environment::panorama(&self.gpu, width, height, rgb);
+        self.groups.scene = None;
+    }
+
+    /// Sets what is behind the scene. The hills in it are drawn for each pixel of the screen. It stays
+    /// until the next [`Self::set_sky`].
+    pub fn set_backdrop(&mut self, backdrop: &Backdrop) {
+        self.environment.scenery = Some(Scenery::new(&self.gpu, backdrop));
+        self.groups.scene = None;
+    }
+
     /// Reads the last picture back. In a browser, await the result; natively,
     /// [`crate::block_on`] waits for it. The renderer is free in the meantime.
     ///
@@ -339,7 +381,22 @@ impl StudioRenderer {
     }
 
     /// Makes the pipelines and the bind groups that this picture needs and that do not exist yet.
-    pub(super) fn prepare_scene(&mut self, samples: u32, with_balls: bool) {
+    pub(super) fn prepare_scene(&mut self, samples: u32, frame: &Frame<'_>) {
+        let with_balls = !frame.particles.is_empty();
+        let (gpu, modules, layouts) = (&self.gpu, &self.modules, &self.layouts);
+        if !frame.volumes.is_empty() {
+            let volumes = self
+                .volumes
+                .get_or_insert_with(|| Volumes::new(gpu, modules, layouts, samples));
+            volumes.resample(gpu, modules, layouts, samples);
+            volumes.write(gpu, layouts, frame.volumes);
+        }
+        let scenery = self.environment.scenery.as_ref();
+        let has_clouds = !frame.volumes.is_empty() || scenery.is_some_and(|s| s.has_clouds);
+        if self.noise.is_empty && has_clouds {
+            self.noise = Noise::new(gpu);
+            self.groups.scene = None;
+        }
         let balls = &mut self.balls[usize::from(samples > 1)];
         if with_balls && balls.is_none() {
             *balls = Some(BallPipelines::new(
@@ -368,6 +425,9 @@ impl StudioRenderer {
             let geometry = targets.geometry.as_ref().map_or(white, |g| &g.map);
             let behind = targets.behind.as_ref().unwrap_or(white);
             let thickness = targets.thickness.as_ref().unwrap_or(white);
+            let sky = &self.environment.sky;
+            let [noise, repeating] = self.noise.read();
+            let ridges = scenery.and_then(|s| s.ridges.as_ref()).unwrap_or(white);
             self.groups.scene = Some(self.gpu.bind(
                 "scene",
                 &self.layouts.scene,
@@ -377,7 +437,7 @@ impl StudioRenderer {
                     (2, self.shadow_atlas.read()),
                     (3, sampler(&self.shadow_sampler)),
                     (4, self.environment.reflections.read()),
-                    (5, self.environment.sky.read()),
+                    (5, sky.read()),
                     (6, self.baker.table.read()),
                     (7, sampler(&self.baker.sampler)),
                     (8, sampler(&self.baker.sky_sampler)),
@@ -385,6 +445,10 @@ impl StudioRenderer {
                     (10, geometry.read()),
                     (11, behind.read()),
                     (12, thickness.read()),
+                    (13, scenery.map_or(sky, |s| &s.air).read()),
+                    (14, ridges.read()),
+                    (15, noise),
+                    (16, repeating),
                 ],
             ));
         }
@@ -469,6 +533,7 @@ impl StudioRenderer {
             "compose",
             &finish.compose,
             &[
+                (0, self.view.data.read()),
                 (1, self.finish_data.read()),
                 (2, light.read()),
                 (3, smooth()),

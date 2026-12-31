@@ -13,15 +13,30 @@ const OVERLAYS = ["grid", "wireframe", "shadow"];
 const switches = (tab, names) => (names ? byIcon(tab, ...names) : fieldsOf(tab)).filter((f) => f.type === "toggle");
 
 const skies = new Map();
+/** Skies that wait for their picture. Each one takes a moment, so there is one per frame. */
+const waiting = [];
+function paintNext() {
+  waiting.shift()?.();
+  if (waiting.length) requestAnimationFrame(paintNext);
+}
 export function skyPicture(id, w = 96, height = 48) {
-  if (!skies.has(id)) {
+  const canvas = h("canvas", { class: "sky", "aria-hidden": "true" });
+  const show = () => {
     try {
-      skies.set(id, studio.skyPixels(id, w, height));
+      if (!skies.has(id)) skies.set(id, studio.skyPixels(id, w, height));
+      paint(canvas, skies.get(id), w, height);
     } catch {
-      return icon("sky");
+      canvas.replaceWith(icon("sky"));
     }
+  };
+  if (skies.has(id)) {
+    show();
+  } else {
+    [canvas.width, canvas.height] = [w, height];
+    waiting.push(show);
+    if (waiting.length === 1) requestAnimationFrame(paintNext);
   }
-  return paint(h("canvas", { class: "sky", "aria-hidden": "true" }), skies.get(id), w, height);
+  return canvas;
 }
 
 export function buildViewbar() {

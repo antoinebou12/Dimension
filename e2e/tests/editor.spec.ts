@@ -845,3 +845,49 @@ test('several rows are dragged into a group and out again', async ({ page }) => 
   await page.keyboard.press('Control+z');
   await expect.poll(held).toBe(4);
 });
+
+test('an object gets its own shading, and clouds have settings', async ({ page }) => {
+  await openStack(page);
+  const canvas = async () => (await id(page, 'canvas').screenshot()).toString('base64');
+  const body = (await state(page)).tree.find((n) => n.group === 'rigid')!;
+  await run(page, { type: 'select', ids: [body.id] });
+  await id(page, 'tab-material').click();
+  const shading = page.getByTestId('inspector').getByRole('button', { name: 'Shading' });
+  await expect(shading).toHaveText(/scene/i);
+  const before = await canvas();
+  await shading.click();
+  await page.getByRole('listbox', { name: 'Shading' }).getByRole('option', { name: 'Hatching' }).click();
+  await expect.poll(async () => (await field(page, 'material', 'material.shading')).value).toBe('hatching');
+  expect((await field(page, 'render', 'render.shading')).value).toBe('pbr');
+  await expect.poll(canvas).not.toBe(before);
+
+  await run(page, { type: 'add', kind: 'cloud', at: [3, 0, 0] });
+  await id(page, 'tab-object').click();
+  await expect(page.getByTestId('inspector').getByText('Wind', { exact: true })).toBeVisible();
+});
+
+test('the sky gets sharp while nothing moves', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, 'start=3d&tutorial=0');
+  const isReady = () => page.evaluate(() => {
+    const stats = (window as any).DimensionStudio.stats();
+    return (typeof stats === 'string' ? JSON.parse(stats) : stats).sky_ready;
+  });
+  await run(page, { type: 'set', path: 'sky.preset', value: 'studio' });
+  await expect.poll(isReady).toBe(false);
+  await expect.poll(isReady, { timeout: 90_000 }).toBe(true);
+});
+
+test('all skies one after the other leave the scene as it is', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openStack(page);
+  const before = await nodes(page);
+  const skies = await page.evaluate(() => (window as any).DimensionStudio.catalog().skies.map((sky: any) => sky.id ?? sky.value ?? sky));
+  expect(skies.length).toBeGreaterThan(7);
+  for (const sky of skies) {
+    await run(page, { type: 'set', path: 'sky.preset', value: sky });
+    await page.waitForTimeout(1500);
+  }
+  expect(await nodes(page)).toBe(before);
+  await expect(page.getByTestId('no-gpu')).toHaveCount(0);
+});

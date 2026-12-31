@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offline rendering: The colors of the sky</title>
+  <meta name="description" content="Why the sky is blue and the evening sun is red: air and haze that scatter light, a sky for any height of the sun, and clouds.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Offline rendering: The colors of the sky</h1>
+  <p class="subtitle">Why is the sky blue and the evening red? <a href="../../index.html#offline">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">From noon to night</div>
+    <h2><span class="badge">1</span> One formula for all times of the day</h2>
+    <p>No photo is used here, and no color of the sky is written down in the program. It only knows how much red, green and blue the air scatters, and how fast the air gets thinner with height. Move the sun down and see the sky change. Below the horizon, the sun still shines on the air high above you.</p>
+    <p>Then raise the haze. Dust and tiny drops scatter all colors alike, so the sky gets white, most of all around the sun.</p>
+    <div class="demo" data-demo="sky"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">The way through the air</div>
+    <h2><span class="badge">2</span> Where the blue goes</h2>
+    <p>In the evening, sunlight comes in flat and crosses up to forty times as much air as at noon. Blue is scattered away on the first part of this way, and it makes the sky blue for somebody else. Drag the ray. The earth is drawn much smaller than it is, but the kilometers and the colors are right.</p>
+    <div class="demo" data-demo="sky-way"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Lose some, gain some</h2>
+    <p>The molecules of the air are much smaller than the waves of light. Then the scattering grows with the fourth power of the frequency (<dfn>Rayleigh scattering</dfn>), and blue is scattered about six times as much as red. On its way, light loses a part <var>σ</var> per kilometer, so after the length <var>s</var>, this share is left:</p>
+    <div class="formulas">
+      <div class="formula"><var>T</var> = e<sup>−∫ <var>σ</var> d<var>s</var></sup></div>
+    </div>
+    <p>To find the color of a direction, the program walks along the ray in 32 steps. At each one it asks how much sunlight arrives there, how much of it turns toward the eye, and how much of that is left at the eye:</p>
+    <div class="formulas">
+      <div class="formula"><var>L</var> = ∫ <var>T</var>(eye) · <var>σ</var> · ( <var>p</var> · <var>T</var>(sun) + <var>Ψ</var> ) d<var>s</var></div>
+    </div>
+    <p>Here <var>p</var> says in which directions the light goes. Air sends it forward and back alike. Haze sends most of it forward, and this is the glow around the sun.</p>
+
+    <h3>Light that turns more than once</h3>
+    <p>With one turn only, the evening sky is too dark and too yellow. But following every path with two, three or ten turns takes forever. Hillaire found a short cut. If one more turn keeps the share <var>f</var> of the light, all turns together are 1 + <var>f</var> + <var>f</var>² + … = 1 / (1 − <var>f</var>). This is <var>Ψ</var>, and a table with 32 × 12 entries is enough for it.</p>
+
+    <h3>Why dusk is blue</h3>
+    <p>When the sun is gone, its light passes flat through the ozone 25 km above the ground, twice as far as it seems. Ozone takes orange and leaves blue. Without it, the sky above you would be yellow at dusk.</p>
+
+    <h3>Clouds</h3>
+    <p>A cloud is a place where <a href="../noise-kinds/">noise</a> is above a limit. The ray walks through this layer and does the same as in the air. At each step inside a cloud, five more steps toward the sun say how much light is left there. Drops scatter light hundreds of times, and that makes a cloud white. Drops form where the air gets cold enough, at one height, so the base of such a cloud is flat. The program adds a second and a third turn as light that goes deeper and spreads more, as Wrenninge and others did for a film.</p>
+
+    <h3>What is left out</h3>
+    <p>The picture has three colors in place of the whole spectrum. Clouds throw no shadow on the ground, and there are no beams of light. Some rows get painted in each frame, so that the page stays quick. The <a href="../../editor/">Studio</a> lights its scenes with these skies, see also <a href="../hdr-lighting/">light from a picture of the sky</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::rendering::sky</code> with <code>SkyPainter::weather</code>, <code>Weather</code> and <code>sunlight</code>. The air is in <code>sky/air.rs</code>, the clouds are in <code>sky/clouds.rs</code>, and their noise is <code>images::cloud_noise</code></p>
+    <ul class="sources">
+      <li>S. Hillaire, <a href="https://doi.org/10.1111/cgf.14050">A Scalable and Production Ready Sky and Atmosphere Rendering Technique</a>, 2020</li>
+      <li>E. Bruneton and F. Neyret, <a href="https://doi.org/10.1111/j.1467-8659.2008.01245.x">Precomputed Atmospheric Scattering</a>, 2008, about the first tables for the whole sky</li>
+      <li>A. Schneider and N. Vos, <a href="https://advances.realtimerendering.com/s2015/">The Real-time Volumetric Cloudscapes of Horizon Zero Dawn</a>, 2015</li>
+      <li>M. Wrenninge, C. Kulla and V. Lundqvist, <a href="https://doi.org/10.1145/2504459.2504518">Oz: The Great and Volumetric</a>, 2013</li>
+    </ul>
+  </section>
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

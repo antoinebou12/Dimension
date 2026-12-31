@@ -19,7 +19,7 @@ A 2D and 3D editor for simulations that runs in the browser. Physics, geometry, 
 | `physics/src/flat/` | 2D rigid bodies with their own contacts and solver. |
 | `physics/src/inspect.rs` | Contacts, islands and boxes of the 3D world, for the debug view. |
 | `geometry/src/uv.rs`, `decal.rs` | UV unwrapping, and projection of decals. |
-| `algorithms/src/rendering/sky.rs` | HDR skies: presets, `.hdr` files, spherical harmonics, sampling. |
+| `algorithms/src/rendering/sky.rs` | HDR skies: air that scatters light, clouds, rooms, `.hdr` files, upscaling, spherical harmonics, sampling. |
 | `algorithms/src/rendering/mesh_tracing.rs` | Path tracer for triangles, with photon mapping, for offline pictures. |
 | `algorithms/src/mechanics/micro_wear.rs` | Wear at the peaks that really touch. |
 | `exchange/` | glTF, USD, OBJ, STL, PNG and the ECS format. Knows nothing of the editor. |
@@ -96,6 +96,7 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `attach(canvas, backend)` | Promise. `backend` is `"auto"`, `"webgpu"` or `"webgl2"`. A canvas keeps its first kind of context, so changing the backend needs a new canvas. |
 | `resize(width, height, scale)` | CSS pixels and device pixel ratio. |
 | `draw()` | Draws the viewport. |
+| `polish()` | Paints a sharper sky for some milliseconds. Call it in frames without `draw()`. `true` if the viewport should be drawn again. |
 | `drawCamera(id?)` | Draws what a camera sees, for a small picture: the one of the scene, or the camera `id`. `false` if there is no camera. Call `draw()` in the same task. |
 | `maps()` | JSON list with a report for each SLAM: `{id, robot, sensor, name, error, wheel_error, key_frames, loops, version, corner, cell, size, places}`. Lengths are meters. `places` are the true one, the one of the wheels alone and the estimate, each as `[x, z, angle]`. |
 | `mapPicture(id)` | RGBA of a map from above, `size` cells wide and high. |
@@ -160,12 +161,12 @@ The `path` of these fields is a key of the recipe. The page changes the recipe i
 ```json
 { "time": 2.0, "steps": 120, "nodes": 9, "bodies": 7, "awake": 4, "particles": 240, "soft_bodies": 1,
   "tets": 96, "joints": 0, "contacts": 18, "islands": 3, "energy": 12.5, "solver": "soft-step",
-  "frame": 120, "frames": 120, "replays": 0, "step_ms": 0.8, "build_ms": 0.3, "draw_ms": 0.4,
+  "frame": 120, "frames": 120, "replays": 0, "step_ms": 0.8, "build_ms": 0.3, "draw_ms": 0.4, "sky_ready": true,
   "gpu": { "backend": "webgpu", "adapter": "NVIDIA", "ms": 1.2, "draw_calls": 14, "triangles": 8200, "bytes": 52428800 },
   "wasm_bytes": 33554432, "recording_bytes": 1048576, "recording_limit": 201326592, "recording_stride": 1 }
 ```
 
-The page adds frames per second and the memory of JavaScript. Browsers do not tell a page the load of the whole computer.
+`sky_ready` is false while a sharper sky is still being painted. The page adds frames per second and the memory of JavaScript. Browsers do not tell a page the load of the whole computer.
 
 ## Recording
 
@@ -226,6 +227,13 @@ A path is a few points and a kind of curve: straight, smooth (through the points
 Rigid bodies, groups, lights and cameras can follow a path, with everything below them in the tree. `follow.path` is the id of the path. The others are `follow.speed` in m/s, `follow.start` from 0 to 1, `follow.height`, `follow.turn` and `follow.back`. A body on a path is moved by its speed and not by jumps, so it pushes, carries and wakes what it touches, and nothing stops it. Where it is depends only on the time, so a replay ends at the same places. Dragging it moves its start along the path.
 
 While the view is that of the camera, it goes along when the camera follows a path. Turning or moving the view lets go.
+
+## Looks
+
+- **Shading**: `render.shading` is the style of the whole scene, and `material.shading` the one of an object. `"scene"` follows the scene. Objects with the same mesh still go into one draw call, because the style is a number of the instance. Styles with ink also draw borders, and those of an object end at that object.
+- **Skies**: a picture with 256 × 128 pixels lights the scene at once. For some milliseconds per frame, a painter then works on sharper ones: one with 1024 × 512 pixels for mirrors and exports, and one for the background, with 1024 and 2048 pixels around the horizon, and 4096 for rooms. The largest ones look again only at the borders of the one before. The background shader adds what a picture of the whole horizon is too coarse for: noise moves the borders of the clouds and the light on their lumps, and the hills, the trees on them, the sun, the moon and the stars are drawn for each pixel of the screen. See the page `demos/sky`. A `.hdr` file with fewer than 2048 pixels is enlarged along its borders.
+- **Clouds and fog**: boxes with noise (`cloud.*`). The shader walks through the box, `cloud.steps` steps along each ray. They have no body, and the path tracer leaves them out.
+- The ground fades into the horizon from `shape.size` on, and goes on forever for the physics.
 
 ## Robots
 

@@ -1,6 +1,7 @@
 //! Compression, filters and edges of images, and pictures that come from numbers alone.
 
 pub mod blue_noise;
+pub mod cloud_noise;
 pub mod curl_noise;
 pub mod dithering;
 pub mod edges;

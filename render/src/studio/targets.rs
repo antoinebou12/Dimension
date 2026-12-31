@@ -4,7 +4,7 @@
 use wgpu::{TextureFormat, TextureUsages};
 
 use super::gpu::{Gpu, Shape, Texture, DEPTH, HDR, PICTURE};
-use super::pipelines::COVERAGE;
+use super::pipelines::{COVERAGE, OPEN};
 
 /// A target that may have several samples per pixel, and the texture with their mean.
 pub(super) struct Smooth {
@@ -128,7 +128,7 @@ impl Targets {
             new = true;
         }
         if extras.occlusion && self.occlusion.is_none() {
-            let shape = || Shape::target(width.div_ceil(2), height.div_ceil(2), COVERAGE);
+            let shape = || Shape::target(width.div_ceil(2), height.div_ceil(2), OPEN);
             self.occlusion = Some([(); 2].map(|()| gpu.texture("occlusion", &shape())));
             new = true;
         }

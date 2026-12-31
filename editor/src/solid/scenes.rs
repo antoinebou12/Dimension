@@ -344,7 +344,11 @@ impl Set<'_> {
         };
     }
 
-    fn floor(&mut self, material: Material, repeat: f32) {
+    fn floor(&mut self, mut material: Material, repeat: f32) {
+        if let Some(recipe) = &mut material.texture {
+            calm(recipe);
+        }
+        let repeat = 1.4 * repeat;
         self.maker.change(1, |floor| {
             floor.material = material;
             floor.uv.repeat = repeat;
@@ -462,6 +466,8 @@ impl Set<'_> {
             picture,
             size,
             depth: 0.5 * size,
+            wide: false,
+            layer: 0,
         };
         self.maker.add("Sign", decal, |n| {
             n.parent = Some(on);
@@ -516,6 +522,23 @@ fn tinted(id: &str, color: u32) -> Material {
     Material {
         color: rgb(color),
         ..textured(id)
+    }
+}
+
+/// Less contrast, because a floor should not draw attention away from what stands on it.
+fn calm(recipe: &mut Recipe) {
+    recipe.contrast *= 0.5;
+    let Some((first, others)) = recipe.colors.split_first_mut() else {
+        return;
+    };
+    let Some(Color(main)) = Color::parse(first) else {
+        return;
+    };
+    for other in others {
+        if let Some(Color(color)) = Color::parse(other) {
+            let near = |k: usize| ((2 * u16::from(main[k]) + u16::from(color[k])) / 3) as u8;
+            *other = Color([0, 1, 2].map(near)).hex();
+        }
     }
 }
 
@@ -1394,6 +1417,20 @@ fn water(s: &mut Set<'_>) {
     s.floor(tinted("tiles", 0xaebccb), 0.5);
     let glass = pane();
     let tank = s.maker.group("Tank");
+    // A frame, because clear glass can hardly be seen.
+    let steel = plain([0x2c, 0x33, 0x3d], 0.35);
+    let bars = [
+        ([1.32, 0.52, 0.64], [0.07, 1.04, 0.07]),
+        ([1.32, 0.52, -0.64], [0.07, 1.04, 0.07]),
+        ([-1.32, 0.52, 0.64], [0.07, 1.04, 0.07]),
+        ([-1.32, 0.52, -0.64], [0.07, 1.04, 0.07]),
+        ([0.0, 0.025, 0.64], [2.57, 0.05, 0.07]),
+        ([0.0, 0.025, -0.64], [2.57, 0.05, 0.07]),
+        ([1.32, 0.025, 0.0], [0.07, 0.05, 1.21]),
+        ([-1.32, 0.025, 0.0], [0.07, 0.05, 1.21]),
+    ];
+    let bars = bars.map(|(at, size)| s.fixed("Frame", Kind::Box { size }, at, steel.clone()));
+    s.under(tank, &bars);
     let sides = [
         ([1.32, 0.5, 0.0], [0.04, 1.0, 1.24]),
         ([-1.32, 0.5, 0.0], [0.04, 1.0, 1.24]),

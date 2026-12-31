@@ -55,6 +55,8 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | 3D Gaussian splatting, and learning splats from a picture | [`gaussian_splatting`](src/rendering/gaussian_splatting.rs), [`splat_fitting`](src/rendering/splat_fitting.rs), [`splat_scene`](src/rendering/splat_scene.rs) | [gaussian-splatting](https://antoinebou12.github.io/Dimension/demos/gaussian-splatting/) |
 | Work for a graphics card: groups, shared memory, sums in pairs | [`compute`](src/rendering/compute.rs) | [compute-shaders](https://antoinebou12.github.io/Dimension/demos/compute-shaders/) |
 | Decals: pictures on any surface, projected or as clipped triangles | [`decals`](src/rendering/decals.rs) | [decals](https://antoinebou12.github.io/Dimension/demos/decals/) |
+| One surface from the particles of a liquid: smooth distances with sharp borders | [`fluid_surface`](src/rendering/fluid_surface.rs) | [water-surface](https://antoinebou12.github.io/Dimension/demos/water-surface/) |
+| Blue sky, red sun and clouds: air that scatters light once and many times | [`sky/air`](src/rendering/sky/air.rs), [`sky/clouds`](src/rendering/sky/clouds.rs) | [sky](https://antoinebou12.github.io/Dimension/demos/sky/) |
 | Letters from pen strokes, and their distances in one texture | [`lettering`](src/rendering/lettering.rs) | [lettering](https://antoinebou12.github.io/Dimension/demos/lettering/) |
 | Ink lines from color, distance and normals (Sobel, Roberts cross) | [`edge_shader`](src/rendering/edge_shader.rs) | [edge-shader](https://antoinebou12.github.io/Dimension/demos/edge-shader/) |
 | A shader language: words, tree, and 128 pixels at a time | [`shader`](src/rendering/shader) | [shaders](https://antoinebou12.github.io/Dimension/demos/shaders/) |

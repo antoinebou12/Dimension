@@ -6,7 +6,9 @@ const MESH: &str = include_str!("../../shaders/studio/mesh.wgsl");
 const MESH_LIGHT: &str = include_str!("../../shaders/studio/mesh_light.wgsl");
 const BALL: &str = include_str!("../../shaders/studio/ball.wgsl");
 const BALL_LIGHT: &str = include_str!("../../shaders/studio/ball_light.wgsl");
-const BACKGROUND: &str = include_str!("../../shaders/studio/background.wgsl");
+const STYLE: &str = include_str!("../../shaders/studio/style.wgsl");
+const SKY: &str = include_str!("../../shaders/studio/sky.wgsl");
+const VOLUME: &str = include_str!("../../shaders/studio/volume.wgsl");
 const ENVIRONMENT: &str = include_str!("../../shaders/studio/environment.wgsl");
 const OCCLUSION: &str = include_str!("../../shaders/studio/occlusion.wgsl");
 const PRESENT: &str = include_str!("../../shaders/studio/present.wgsl");
@@ -20,8 +22,9 @@ pub fn shader_modules() -> Vec<(&'static str, String)> {
         ("shape", [VIEW, MESH, BALL].concat()),
         (
             "scene",
-            [VIEW, LIGHT, MESH, MESH_LIGHT, BALL, BALL_LIGHT, BACKGROUND].concat(),
+            [VIEW, LIGHT, STYLE, SKY, MESH, MESH_LIGHT, BALL, BALL_LIGHT].concat(),
         ),
+        ("volume", [VIEW, LIGHT, VOLUME].concat()),
         ("environment", [VIEW, ENVIRONMENT].concat()),
         ("occlusion", [VIEW, OCCLUSION].concat()),
         ("present", [VIEW, PRESENT].concat()),
@@ -33,6 +36,7 @@ pub fn shader_modules() -> Vec<(&'static str, String)> {
 pub(super) struct Modules {
     pub shape: wgpu::ShaderModule,
     pub scene: wgpu::ShaderModule,
+    pub volume: wgpu::ShaderModule,
     pub environment: wgpu::ShaderModule,
     pub occlusion: wgpu::ShaderModule,
     pub present: wgpu::ShaderModule,
@@ -51,6 +55,7 @@ impl Modules {
         Self {
             shape: next(),
             scene: next(),
+            volume: next(),
             environment: next(),
             occlusion: next(),
             present: next(),
