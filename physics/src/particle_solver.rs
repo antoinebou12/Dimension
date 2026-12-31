@@ -4,7 +4,7 @@
 //! motion (position-based dynamics). Soft-body vertices are corrected by [`crate::vbd`], loose
 //! particles by their [`Constraint`]s, one constraint after the other.
 
-use crate::body::{RigidBody, WorldShape};
+use crate::body::{CollisionShape, RigidBody, WorldShape};
 use crate::constraint::Constraint;
 use crate::fluid::FluidSolver;
 use crate::math_util::{V3, cross, dot, len, len_sq, mat_vec, mul_add, scale, sub, turn};
@@ -178,18 +178,22 @@ impl ParticleSolver {
     ) {
         let limit = MAX_SEPARATION_SPEED * h;
         self.contact_overlap.clear();
+        let mut placed = Placed::default();
         for contact in c.contacts {
             let s = &mut bodies[contact.body];
             let p = &mut state.particles[contact.particle];
-            let shape = WorldShape::new(&state.rigid_bodies[contact.body].shape, s.x, &s.q);
-            let (distance, n) = shape.closest(p.x);
+            let shape = &state.rigid_bodies[contact.body].shape;
+            let (distance, n) = placed.of(contact.body, shape, s).closest(p.x);
             let overlap = (p.radius - distance).max(0.0);
             let weight = p.inv_mass + s.inv_mass;
             let mut left = 0.0;
             if overlap > 0.0 && weight > 0.0 {
                 let push = overlap.min(limit);
                 p.x = mul_add(p.x, n, push * p.inv_mass / weight);
-                s.x = mul_add(s.x, n, -push * s.inv_mass / weight);
+                if s.inv_mass > 0.0 {
+                    s.x = mul_add(s.x, n, -push * s.inv_mass / weight);
+                    placed = Placed::default();
+                }
                 left = overlap - push;
             }
             self.contact_overlap.push(left);
@@ -456,16 +460,12 @@ impl ParticleSolver {
         bodies: &mut [SolverBody],
         h: f32,
     ) {
-        // The contacts of a body follow each other, and most bodies stay where they are.
-        let mut placed: Option<(usize, WorldShape)> = None;
+        let mut placed = Placed::default();
         for (k, contact) in contacts.iter().enumerate() {
             let s = &mut bodies[contact.body];
-            let shape = match placed.take() {
-                Some((body, shape)) if body == contact.body => shape,
-                _ => WorldShape::new(&state.rigid_bodies[contact.body].shape, s.x, &s.q),
-            };
-            if !self.solve_contact(state, k, *contact, &shape, s, h) {
-                placed = Some((contact.body, shape));
+            let shape = placed.of(contact.body, &state.rigid_bodies[contact.body].shape, s);
+            if self.solve_contact(state, k, *contact, shape, s, h) {
+                placed = Placed::default();
             }
         }
     }
@@ -539,6 +539,19 @@ impl ParticleSolver {
         if iteration == 0 {
             before.clone_from(last);
         }
+    }
+}
+
+/// The body of the last contact in its place. The contacts of a body follow each other, and most
+/// bodies stay where they are.
+#[derive(Default)]
+struct Placed(Option<(usize, WorldShape)>);
+
+impl Placed {
+    fn of(&mut self, body: usize, shape: &CollisionShape, s: &SolverBody) -> &WorldShape {
+        let known = self.0.take().filter(|(last, _)| *last == body);
+        let new = || (body, WorldShape::new(shape, s.x, &s.q));
+        &self.0.insert(known.unwrap_or_else(new)).1
     }
 }
 
