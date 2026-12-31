@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robots: SLAM</title>
+  <meta name="description" content="A robot draws a map of an unknown office and finds itself on it. Watch wheels that slip, a laser scan that slides onto its walls, and a loop that corrects the whole way back.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Robots: SLAM</h1>
+  <p class="subtitle">How does a robot find its way without a map? <a href="../../index.html#robots">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">The whole thing</div>
+    <h2><span class="badge">1</span> A robot in an unknown office</h2>
+    <p>To draw a map, you have to know where you are. To know where you are, you need a map. A robot in a new place has neither. <dfn>SLAM</dfn> stands for simultaneous localization and mapping: it finds both at the same time.</p>
+    <p>The left picture is the truth, which the robot never sees. The right one is what it thinks. Its wheels slip a little, and its <dfn>LiDAR</dfn>, a laser that turns around, measures the distance to the walls. Let it drive one lap with each of the three methods. Then drag an orange crate somewhere else, and see how the map changes its mind.</p>
+    <div class="demo" data-demo="slam-drive"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Scan matching</div>
+    <h2><span class="badge">2</span> The scan slides onto its walls</h2>
+    <p>The robot has taken two scans, the second one from another place. If you find the shift and the turn that puts one on the other, you know how the robot moved. Each point looks for the closest wall, all of them pull together, and the scan moves. Then the points look again.</p>
+    <p>Drag the scan away and press “Play”. The ellipse shows how sure the answer is, many times larger than it is. In the corridor, it becomes a long line: the walls look the same everywhere, so the scan can slide along them.</p>
+    <div class="demo" data-demo="slam-match"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Closing the loop</div>
+    <h2><span class="badge">3</span> One look back corrects everything</h2>
+    <p>Each match is a bit wrong, and after a long way the errors have added up. But when the robot comes back to a place that it knows, it can measure the whole error at once. Think of the links between the places as springs. The last one pulls the end to the start, and all others give way a little.</p>
+    <p>Close the loop, and go through the rounds. The color shows the tension of each link. Before the loop there is none, although the way is wrong: a chain with a loose end is always content.</p>
+    <div class="demo" data-demo="slam-loop"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> Two sensors with opposite faults</h2>
+    <h3>Wheels: smooth, but they drift</h3>
+    <p>Counting the turns of the wheels is called <dfn>dead reckoning</dfn>. From one moment to the next it is very good. But nothing ever corrects it. An error in the angle is the worst, because from then on the robot drives in a wrong direction. The program keeps a <dfn>covariance</dfn>, a small table that says how far off the guess may be, and it grows with every motion. The page about the <a href="../kalman/">Kalman filter</a> shows how this works.</p>
+
+    <h3>Laser: exact, but only nearby</h3>
+    <p>The program computes the direction of the wall at each point from its neighbors. Then it only counts the distance <em>across</em> the wall. The beams never hit the same spots twice, so a point must be free to slide along it. It looks for the shift and turn <var>T</var> with the smallest sum:</p>
+    <div class="formulas">
+      <div class="formula">Σ ( <b>n</b> · ( <var>T</var> <b>p</b> − <b>q</b> ) )<sup>2</sup> + how far <var>T</var> is from what the wheels say</div>
+      <div><b>p</b> is a point of the scan, <b>q</b> the closest known point, and <b>n</b> the direction across the wall there. This is <dfn>ICP</dfn>, iterative closest point, with the distance from a point to a line. The second part decides where the walls say nothing.</div>
+    </div>
+    <p>The page about <a href="../../pointsetregistration/">point sets</a> shows the same idea without walls.</p>
+
+    <h3>The map: every beam votes</h3>
+    <p>The map is a grid. A beam that ends in a cell votes for a wall, and all cells on its way get a vote against one. A cell does not store the chance <var>p</var> of a wall itself, but its <dfn>log odds</dfn>. With them, the rule of Bayes is a plain sum:</p>
+    <div class="formulas">
+      <div class="formula"><var>l</var> = ln <span class="fraction"><span><var>p</var></span><span>1 − <var>p</var></span></span> &nbsp; and with each beam &nbsp; <var>l</var> ← <var>l</var> + 0.85 &nbsp; or &nbsp; <var>l</var> ← <var>l</var> − 0.4</div>
+      <div>Zero means that nobody knows. The sum stops at ±3.5, a chance of 97%. Without this limit, a wall that was seen a thousand times would need a thousand votes to disappear.</div>
+    </div>
+
+    <h3>The graph: all places at once</h3>
+    <p>Every 60 cm, the robot remembers a scan as a <dfn>key frame</dfn>. The key frames and the motions between them form a <dfn>pose graph</dfn>. The program looks for the places with the least tension in all links, where a sure measurement counts as a stiff spring:</p>
+    <div class="formulas">
+      <div class="formula">Σ <b>e</b><sup>T</sup> <b>W</b> <b>e</b></div>
+      <div><b>e</b> is what is left if you drive a link forth as measured and back as it is now. <b>W</b> is the inverse of the covariance.</div>
+    </div>
+    <p>The method of Gauss and Newton replaces this sum by a bowl, goes to its lowest point, and repeats that. The lowest point comes from <a href="../conjugate-gradient/">conjugate gradient</a>, which only needs one walk over the links per step. Afterwards, the map is drawn again from all key frames.</p>
+
+    <h3>What can go wrong</h3>
+    <div class="scroll-x"><table class="compare">
+      <thead><tr><th></th><th>What happens</th><th>What helps</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">A long corridor</th><td>the scan slides along it</td><td>the wheels decide this direction</td></tr>
+        <tr><th scope="row">Two rooms that look alike</th><td>a wrong loop bends the whole map</td><td>only try places close to the guess</td></tr>
+        <tr><th scope="row">People and doors</th><td>walls that are not there later</td><td>votes with a limit, and less pull from far points</td></tr>
+        <tr><th scope="row">A glass wall</th><td>the laser looks through it</td><td>another sensor</td></tr>
+      </tbody>
+    </table></div>
+    <p>A camera that measures distances works in the same way, but it only looks ahead. In <a href="../../editor/?start=slam-city">Dimension Studio</a>, you can put both on a car or on a robot and let it drive through a room that you built.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::slam</code> with <code>Slam::step</code>, <code>slam::matching</code> with <code>marks</code>, <code>improve</code> and <code>align</code>, <code>slam::graph</code> with <code>Graph::relax</code>, <code>slam::map</code> with <code>Map::draw</code>, and <code>slam::practice</code> with the office</p>
+    <ul class="sources">
+      <li>F. Lu and E. Milios, <a href="https://doi.org/10.1023/A:1008854305733">Globally Consistent Range Scan Alignment for Environment Mapping</a>, 1997</li>
+      <li>G. Grisetti, R. Kümmerle, C. Stachniss and W. Burgard, <a href="https://doi.org/10.1109/MITS.2010.939925">A Tutorial on Graph-Based SLAM</a>, 2010</li>
+      <li>A. Censi, <a href="https://doi.org/10.1109/ROBOT.2008.4543181">An ICP Variant Using a Point-to-Line Metric</a>, 2008</li>
+      <li>H. Moravec and A. Elfes, <a href="https://doi.org/10.1109/ROBOT.1985.1087316">High Resolution Maps from Wide Angle Sonar</a>, 1985</li>
+      <li>S. Thrun, W. Burgard and D. Fox, <a href="https://mitpress.mit.edu/9780262201629/probabilistic-robotics/">Probabilistic Robotics</a>, 2005, chapters 5, 9 and 11</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

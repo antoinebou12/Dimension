@@ -6,6 +6,15 @@ use mathlib::cg::new_translation;
 use super::{CcdIk, FabrikIk, FabrikSqpIk, HalleyIk, HessianIk, JacobianIk};
 use crate::armature::Armature;
 
+/// What a solver has done.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Solution {
+    /// Distance that is left between the tip and the target.
+    pub distance: f32,
+    /// How many iterations it took.
+    pub iterations: usize,
+}
+
 /// The available IK methods, for menus and comparisons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum IkMethod {
@@ -79,30 +88,51 @@ impl IkMethod {
         target: Vector3f,
         max_iters: usize,
     ) -> f32 {
+        let tolerance = if self == Self::Halley { 1e-4 } else { 1e-5 };
+        self.solve_to(armature, tip, target, max_iters, tolerance)
+            .distance
+    }
+
+    /// Like [`solve`](Self::solve), but stops within `tolerance` of the target and counts the
+    /// iterations, so that methods can be compared.
+    pub fn solve_to(
+        self,
+        armature: &mut Armature,
+        tip: usize,
+        target: Vector3f,
+        max_iters: usize,
+        tolerance: f32,
+    ) -> Solution {
+        macro_rules! run {
+            ($solver:expr) => {{
+                let mut solver = $solver.with_tolerance(tolerance);
+                let distance = solver.solve();
+                Solution {
+                    distance,
+                    iterations: solver.iterations(),
+                }
+            }};
+        }
         match self {
-            Self::Fabrik => FabrikIk::new(armature, tip, target)
-                .with_max_iters(max_iters)
-                .solve(),
+            Self::Fabrik => run!(FabrikIk::new(armature, tip, target).with_max_iters(max_iters)),
             Self::FabrikSqp => {
                 let first = max_iters.min(10);
-                FabrikSqpIk::new(armature, tip, target)
-                    .with_nl(first)
-                    .with_max_iters_fallback(max_iters - first)
-                    .solve()
+                run!(
+                    FabrikSqpIk::new(armature, tip, target)
+                        .with_nl(first)
+                        .with_max_iters_fallback(max_iters - first)
+                )
             }
-            Self::Ccd => CcdIk::new(armature, tip, target)
-                .with_max_iters(max_iters)
-                .solve(),
-            Self::Jacobian => JacobianIk::new(armature, tip, target)
-                .with_max_iters(max_iters)
-                .solve(),
-            Self::Halley => HalleyIk::new(armature, tip, new_translation(&target))
-                .with_position_only(true)
-                .with_max_iters(max_iters)
-                .solve(),
-            Self::Hessian => HessianIk::new(armature, tip, target)
-                .with_max_iters(max_iters)
-                .solve(),
+            Self::Ccd => run!(CcdIk::new(armature, tip, target).with_max_iters(max_iters)),
+            Self::Jacobian => {
+                run!(JacobianIk::new(armature, tip, target).with_max_iters(max_iters))
+            }
+            Self::Halley => run!(
+                HalleyIk::new(armature, tip, new_translation(&target))
+                    .with_position_only(true)
+                    .with_max_iters(max_iters)
+            ),
+            Self::Hessian => run!(HessianIk::new(armature, tip, target).with_max_iters(max_iters)),
         }
     }
 }

@@ -70,6 +70,7 @@ pub struct FabrikIk<'a> {
     end_effector_idx: usize,
     target: V3,
     settings: Settings,
+    iterations: usize,
 }
 
 struct Settings {
@@ -92,6 +93,7 @@ impl<'a> FabrikIk<'a> {
                 stagnation_threshold: 1e-4,
                 cones: Vec::new(),
             },
+            iterations: 0,
         }
     }
 
@@ -135,6 +137,12 @@ impl<'a> FabrikIk<'a> {
         self
     }
 
+    /// Iterations of the last [`solve`](Self::solve).
+    #[must_use]
+    pub fn iterations(&self) -> usize {
+        self.iterations
+    }
+
     /// Moves the arm toward the target. Returns the remaining distance of the tip.
     pub fn solve(&mut self) -> f32 {
         self.solve_with(|_, _| {})
@@ -142,9 +150,13 @@ impl<'a> FabrikIk<'a> {
 
     /// Like [`solve`](Self::solve), and shows every pass to `watch`: which pass it was, and the
     /// points as pairs of node index and position.
-    pub fn solve_with(&mut self, watch: impl FnMut(FabrikPass, &[(usize, [f32; 3])])) -> f32 {
+    pub fn solve_with(&mut self, mut watch: impl FnMut(FabrikPass, &[(usize, [f32; 3])])) -> f32 {
         let targets = [(self.end_effector_idx, self.target)];
-        reach(self.armature, &targets, &self.settings, watch)
+        self.iterations = 0;
+        reach(self.armature, &targets, &self.settings, |pass, points| {
+            self.iterations += usize::from(pass == FabrikPass::WriteBack);
+            watch(pass, points);
+        })
     }
 
     /// Solves for several tips at once, given as pairs of node index and target position.

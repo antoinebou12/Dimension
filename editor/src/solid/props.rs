@@ -470,6 +470,183 @@ const CAMERA: &[Prop] = &[
         "The view starts here",
         Toggle,
     ),
+    prop(
+        "camera.depth",
+        "Depth",
+        "ruler",
+        "How far it measures distances, for SLAM. 0 for a plain camera",
+        Slider(0.0, 40.0, 0.5, M),
+    ),
+];
+const CHASSIS: Options = &[("car", "Car", "car"), ("rover", "Robot", "rover")];
+const DRIVES: Options = &[
+    ("explore", "Explore", "focus"),
+    ("path", "Path", "path"),
+    ("stop", "Stand", "stop"),
+];
+pub const VEHICLE: &[Prop] = &[
+    prop(
+        "vehicle.chassis",
+        "Kind",
+        "car",
+        "",
+        Control::Choice(CHASSIS),
+    ),
+    prop(
+        "vehicle.size",
+        "Size",
+        "ruler",
+        "Length, height and width",
+        Vector(0.05, 50.0, 0.01, M, 3),
+    ),
+    prop(
+        "vehicle.wheel",
+        "Wheels",
+        "circle",
+        "Radius",
+        Slider(0.02, 5.0, 0.01, M),
+    ),
+];
+pub const DRIVE: Prop = prop(
+    "vehicle.drive",
+    "Drives",
+    "marker",
+    "Explore goes where there is room",
+    Control::Choice(DRIVES),
+);
+pub const ROUTE: Prop = prop(
+    "vehicle.path",
+    "Path",
+    "path",
+    "Move its points to change the way",
+    Control::Path,
+);
+pub const PACE: &[Prop] = &[
+    prop(
+        "vehicle.speed",
+        "Speed",
+        "speed",
+        "",
+        Slider(0.0, 20.0, 0.05, "m/s"),
+    ),
+    prop(
+        "vehicle.turning",
+        "Turning",
+        "rotate",
+        "How fast it turns at most",
+        Slider(5.0, 360.0, 1.0, "°/s"),
+    ),
+];
+const DRIVES_BY: &[Prop] = &[DRIVE, ROUTE, PACE[0], PACE[1]];
+const LIDAR: &[Prop] = &[
+    prop(
+        "lidar.beams",
+        "Beams",
+        "lidar",
+        "In one turn",
+        Count(8, 720),
+    ),
+    prop(
+        "lidar.channels",
+        "Rings",
+        "layers",
+        "One above the other. SLAM uses the middle one",
+        Count(1, 16),
+    ),
+    prop(
+        "lidar.fov",
+        "Angle",
+        "rotate",
+        "Its middle is straight ahead",
+        Slider(10.0, 360.0, 1.0, "°"),
+    ),
+    prop(
+        "lidar.vertical",
+        "Up & down",
+        "swap",
+        "Angle from the lowest ring to the highest",
+        Slider(0.0, 90.0, 1.0, "°"),
+    ),
+    prop(
+        "lidar.range",
+        "Range",
+        "ruler",
+        "",
+        Slider(0.5, 100.0, 0.5, M),
+    ),
+    prop(
+        "lidar.rate",
+        "Rate",
+        "clock",
+        "Turns per second",
+        Slider(1.0, 30.0, 1.0, "Hz"),
+    ),
+    prop(
+        "lidar.noise",
+        "Error",
+        "dice",
+        "Typical error of a distance",
+        Slider(0.0, 0.3, 0.005, M),
+    ),
+    prop("lidar.points", "Show points", "dots", "", Toggle),
+];
+const SENSORS: Options = &[("lidar", "LiDAR", "lidar"), ("camera", "Camera", "camera")];
+const AGAINST: Options = &[
+    ("wheels", "Wheels", "circle"),
+    ("matching", "Walls", "wall"),
+    ("loops", "Loops", "loop"),
+];
+const SLAM: &[Prop] = &[
+    prop(
+        "slam.method",
+        "Trusts",
+        "slam",
+        "Its wheels, also the walls it sees, or also places that it knows",
+        Control::Choice(AGAINST),
+    ),
+    prop(
+        "slam.sensor",
+        "Sees with",
+        "eye",
+        "Without one of this kind it takes the other",
+        Control::Choice(SENSORS),
+    ),
+    prop(
+        "slam.wheel_error",
+        "Wheel error",
+        "dice",
+        "Share of each motion that the wheels get wrong",
+        Slider(0.0, 0.3, 0.01, ""),
+    ),
+    prop(
+        "slam.cell",
+        "Cell",
+        "grid",
+        "Side of a cell of the map",
+        Slider(0.05, 0.5, 0.01, M),
+    ),
+    prop(
+        "slam.key_distance",
+        "Keep every",
+        "marker",
+        "Way between two scans that it keeps",
+        Slider(0.2, 5.0, 0.1, M),
+    ),
+    prop(
+        "slam.loop_radius",
+        "Looks around",
+        "loop",
+        "Known places within this distance are tried",
+        Slider(0.5, 10.0, 0.1, M),
+    ),
+    prop("slam.map", "Show map", "slam", "", Toggle),
+    prop(
+        "slam.ways",
+        "Show ways",
+        "path",
+        "Green: true. Red: what the wheels say. Blue: what the robot thinks",
+        Toggle,
+    ),
 ];
 const FIGURE: &[Prop] = &[
     prop(
@@ -782,6 +959,9 @@ pub fn of_kind(kind: &Kind) -> &'static [Prop] {
         Kind::Figure { .. } => FIGURE,
         Kind::Robot { .. } => ROBOT,
         Kind::Path { .. } => PATH,
+        Kind::Vehicle { .. } => VEHICLE,
+        Kind::Lidar { .. } => LIDAR,
+        Kind::Slam { .. } => SLAM,
         Kind::Decal { .. } => DECAL,
         Kind::Light { lamp, .. } => match lamp {
             Lamp::Sun => SUN,
@@ -1825,7 +2005,13 @@ fn node_props(node: &Node) -> impl Iterator<Item = &'static Prop> {
         FOLLOW,
     ];
     let own = of_kind(&node.kind).iter();
-    own.chain(OTHERS.into_iter().flatten()).chain(SOFT)
+    let drives: &[Prop] = match node.kind {
+        Kind::Vehicle { .. } => DRIVES_BY,
+        _ => &[],
+    };
+    own.chain(drives)
+        .chain(OTHERS.into_iter().flatten())
+        .chain(SOFT)
 }
 
 fn unknown<'a>(path: &str, all: impl Iterator<Item = &'a Prop>) -> String {
