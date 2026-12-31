@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: All joints at once</title>
+  <meta name="description" content="Why a heavy ball stretches a light chain, and how one system of equations for all joints holds it: a sparse matrix, a good order, and links that do not shake.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: All joints at once</h1>
+  <p class="subtitle">How does a light chain hold a heavy ball? <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A wrecking ball</div>
+    <h2><span class="badge">1</span> The same chain, solved in two ways</h2>
+    <p>Both chains have the same links and the same ball. On the left, the program repairs the joints one by one. Each repair opens the next joint a little, and the weight of the ball climbs up the chain only one link per round. On the right, it writes down one equation for each joint and solves all of them together.</p>
+    <p>Make the ball heavier or the chain longer. The left chain stretches like rubber, and the right one keeps its length.</p>
+    <div class="demo" data-demo="joint-system"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Inside</div>
+    <h2><span class="badge">2</span> A matrix that is almost empty</h2>
+    <p>Each joint is a point where two bodies must stay together, so it has three equations. Two joints only disturb each other if they hold the same body. All other places of the matrix are zero. In a good order, the places that are not zero lie close to the diagonal, and solving never fills in anything outside of the colored area.</p>
+    <p>Try the other machines. In a chain, each joint has two neighbors. In a net, there are many ways around, so the band gets wider.</p>
+    <div class="demo" data-demo="joint-matrix"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> One system for all pushes</h2>
+    <p>The unknowns are the pushes <var>λ</var> in all joints. A push changes the speed of its two bodies, and each joint wants that its two sides do not move apart:</p>
+    <div class="formulas">
+      <div class="formula">(<var>J</var> <var>M</var><sup>−1</sup> <var>J</var><sup>T</sup>) <var>λ</var> = −<var>J</var> <var>v</var></div>
+    </div>
+    <p>Here <var>v</var> holds the speeds of all bodies, and <var>J</var> <var>v</var> is how fast each joint opens. <var>M</var><sup>−1</sup> tells how easily each body moves and turns. The matrix in brackets tells how much a push in one joint opens another one. The page <a href="../constraints/">Constraints</a> derives this for a single joint.</p>
+    <ol class="algorithm">
+      <li><code>put the joints into a good order</code><span>only when joints change</span></li>
+      <li><code><b>for each</b> small step</code></li>
+      <li style="--in: 1"><code>fill the matrix</code><span>pairs of joints with a common body</span></li>
+      <li style="--in: 1"><code>split it into L · L<sup>T</sup></code><span>only between the first stored column and the diagonal</span></li>
+      <li style="--in: 1"><code>solve L · y = −J · v, then L<sup>T</sup> · λ = y</code></li>
+      <li style="--in: 1"><code>push all bodies</code></li>
+    </ol>
+    <div class="columns">
+      <div>
+        <h3>The factor</h3>
+        <p>The matrix is symmetric, and it is never negative in any direction. So it is the product of a triangle <var>L</var> and its mirror image, which is the method of <dfn>Cholesky</dfn>. A triangle is easy to solve: the first row has one unknown, and each next row only adds one more.</p>
+      </div>
+      <div>
+        <h3>The order</h3>
+        <p>Cuthill and McKee walk through the machine from one end, layer by layer, and give out the numbers on the way. So neighbors get numbers that are close to each other. For a chain with <var>n</var> joints, the work then grows with <var>n</var> and not with <var>n</var><sup>3</sup>.</p>
+      </div>
+      <div>
+        <h3>Loops</h3>
+        <p>In a closed loop of hinges, some equations say the same thing twice. Then nothing is left on the diagonal when their turn comes. The program notices that and gives such a row no push of its own.</p>
+      </div>
+    </div>
+
+    <h3>Links that shake</h3>
+    <p>Exact pushes are not enough. A light link between two strong pulls is like the string of a guitar: the harder the pull, the faster it vibrates. If a link swings back in less time than one small step, each step overshoots more than the one before, and the chain flies apart.</p>
+    <p>A pull <var>f</var> at both ends of a link of length 2<var>r</var> turns it back like a spring of the stiffness 2<var>f</var><var>r</var>. A step of length <var>h</var> can follow this spring if the link has at least this moment of inertia:</p>
+    <div class="formulas">
+      <div class="formula"><var>I</var> ≥ <var>h</var><sup>2</sup> · Σ <var>f</var><var>r</var></div>
+    </div>
+    <p>So the program makes links that are too light a bit harder to turn, only across their length and only while they are pulled that hard. Their mass stays the same, and the ball swings as before. Andrews, Teichmann and Kry call the cause <dfn>geometric stiffness</dfn>.</p>
+
+    <h3>What it does not do</h3>
+    <p>Contacts can only push and not pull, so they are not equations. They still go one after the other, see <a href="../pgs/">Projected Gauss-Seidel</a>. If hundreds of joints form a dense net, the band gets so wide that the rounds are cheaper. The engine counts the work beforehand and then goes back to them.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::RigidBilateralSolver::Direct</code>, in the file <code>physics/src/joint_system.rs</code></p>
+    <ul class="sources">
+      <li>D. Baraff, <a href="https://doi.org/10.1145/237170.237226">Linear-time dynamics using Lagrange multipliers</a>, 1996</li>
+      <li>E. Cuthill and J. McKee, <a href="https://doi.org/10.1145/800195.805928">Reducing the bandwidth of sparse symmetric matrices</a>, 1969</li>
+      <li>S. Andrews, M. Teichmann and P. Kry, <a href="https://doi.org/10.1111/cgf.13122">Geometric stiffness for real-time constrained multibody dynamics</a>, 2017</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../joints/">← Joints</a>
+    <a href="../solvers/">Rigid solvers →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>
