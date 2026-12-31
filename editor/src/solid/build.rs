@@ -723,6 +723,7 @@ impl Builder<'_> {
         );
         let body = &mut self.world.state.soft_bodies[index];
         body.damping = soft.damping;
+        body.drag = soft.drag;
         body.self_collision = soft.self_collision;
         let three = |t: &[u32; 3]| t.map(|i| i as usize);
         body.cut_faces = data.cut_faces.iter().map(three).collect();

@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `physics`: a hanging sheet gained energy and flew apart, in the scene of the water after 21 s. The two sides of a sheet are solved together now.
+- Sheets have an air drag, so they swing out and come to rest, and glide when they fall flat. Any soft object can have one.
+- `physics`: a body that a step cannot compute goes back to where it was, instead of stopping the whole scene. The debug tab of the Studio names it.
 - `collision`: `Manifold` keeps the points that overlap before those that only come near. Solids with many corners, such as the pieces of something broken, rocked and sank on the floor for ever.
 - `algorithms`: `RigidBody::advance` keeps the energy of a body that turns fast, and overlapping parts in `fracture::crash` move apart without getting faster. Shards come to rest now.
 - `physics`: a body that water or a load pressed against a wall or the floor seemed to move, although it was held, and so it never fell asleep. Contacts and joints now answer once more after the last push of the particles.

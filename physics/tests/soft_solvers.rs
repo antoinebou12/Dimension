@@ -1,6 +1,6 @@
 //! The three soft-body solvers work on the same energy, so they must agree on the answer.
 
-use physics::{PhysicsWorld, SoftSolverKind, SoftStep};
+use physics::{PhysicsWorld, SoftSolverKind, SoftStep, TetMesh};
 
 /// A jelly cube that is twisted and squeezed, with its lower face held.
 fn deformed(young: f32) -> PhysicsWorld {
@@ -15,6 +15,52 @@ fn deformed(young: f32) -> PhysicsWorld {
         p.x = [cos * x - sin * z, 0.9 * y - 0.05, sin * x + cos * z];
     }
     w
+}
+
+/// A curtain of 1.4 m and 1 cm thick that is held at one edge and stands out at 50 degrees.
+fn curtain() -> PhysicsWorld {
+    let (mut points, mesh) = TetMesh::cells([14, 1, 14], 0.1, |_| true);
+    for p in &mut points {
+        p[1] *= 0.1;
+    }
+    let mesh = TetMesh::from_vertices_and_tets(&points, mesh.tets);
+    let (sin, cos) = 40_f32.to_radians().sin_cos();
+    let turned: Vec<[f32; 3]> = points
+        .iter()
+        .map(|[x, y, z]| [*x, cos * y - sin * z, sin * y + cos * z])
+        .collect();
+    let mut w = PhysicsWorld::new();
+    w.add_soft_mesh(&turned, mesh, 0.005, 400.0, 6e4, 0.35);
+    for (p, rest) in w.state.particles.iter_mut().zip(&points) {
+        if rest[2] < 0.001 {
+            p.inv_mass = 0.0;
+        }
+    }
+    w
+}
+
+/// Two sweeps have to solve a sheet well enough. An error that is left adds energy.
+#[test]
+fn a_hanging_sheet_never_gains_energy() {
+    let mut w = curtain();
+    w.state.soft_bodies[0].damping = 0.3;
+    // For a short step, the energy of the solver is that of the motion and of the deformation.
+    let energy =
+        |w: &PhysicsWorld| SoftStep::new(&w.state, 0, 1e-3).energy() + w.state.potential_energy();
+    let mut last = energy(&w);
+    for second in 1..=60 {
+        for _ in 0..60 {
+            w.step(1.0 / 60.0);
+        }
+        let now = energy(&w);
+        assert!(
+            now < last + 0.1,
+            "{last} J became {now} J in second {second}"
+        );
+        last = now;
+    }
+    let speed = (2.0 * w.state.kinetic_energy() / 8.0).sqrt();
+    assert!(speed < 0.5, "still swings at {speed} m/s");
 }
 
 #[test]
@@ -46,17 +92,71 @@ fn the_gradient_is_the_derivative_of_the_energy() {
 
 #[test]
 fn vertex_block_descent_never_raises_the_energy() {
-    let w = deformed(1e5);
-    let mut step = SoftStep::new(&w.state, 0, 1.0 / 60.0);
-    let mut last = step.energy();
-    for i in 0..40 {
-        step.iterate(SoftSolverKind::Vbd);
-        let now = step.energy();
-        assert!(
-            now <= last + 1e-4 * last.abs(),
-            "iteration {i}: {last} became {now}"
-        );
-        last = now;
+    let mut seed = 7_u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / 2_f32.powi(23) - 1.0
+    };
+    let moved = |mut w: PhysicsWorld, to: &mut dyn FnMut([f32; 3]) -> [f32; 3]| {
+        for p in w.state.particles.iter_mut().filter(|p| p.inv_mass > 0.0) {
+            p.x = to(p.x);
+        }
+        w
+    };
+    // Along the normal of the sheet, from its middle.
+    let (sin, cos) = 40_f32.to_radians().sin_cos();
+    let across = |[x, y, z]: [f32; 3], share: f32| {
+        let off = share * (cos * y + sin * z - 0.005);
+        [x, y - off * cos, z - off * sin]
+    };
+    let mut splinters = deformed(1e5);
+    for (normal, offset) in [
+        ([1.0, 0.2, 0.1], 0.03),
+        ([0.1, 1.0, 0.3], 0.02),
+        ([0.3, 0.1, 1.0], 0.01),
+    ] {
+        for body in 0..splinters.state.soft_bodies.len() {
+            splinters.cut_soft_body(body, normal, offset).unwrap();
+        }
+    }
+    let cases = [
+        ("jelly", deformed(1e5)),
+        (
+            "bent sheet",
+            moved(curtain(), &mut |[x, y, z]| {
+                [0.95 * x, y + 0.02 * (9.0 * x).sin() * z, z]
+            }),
+        ),
+        ("flat sheet", moved(curtain(), &mut |x| across(x, 0.99))),
+        (
+            "sheet with places inside out",
+            moved(curtain(), &mut |x| {
+                across(x, if (5.0 * x[0]).fract() < 0.5 { 2.0 } else { 0.0 })
+            }),
+        ),
+        (
+            "torn sheet",
+            moved(curtain(), &mut |x| x.map(|c| c + 0.05 * random())),
+        ),
+        (
+            "splinters",
+            moved(splinters, &mut |x| x.map(|c| c + 0.1 * random())),
+        ),
+    ];
+    for (name, w) in cases {
+        for body in 0..w.state.soft_bodies.len() {
+            let mut step = SoftStep::new(&w.state, body, 1.0 / 60.0);
+            let mut last = step.energy();
+            for i in 0..40 {
+                step.iterate(SoftSolverKind::Vbd);
+                let now = step.energy();
+                assert!(
+                    now <= last + 1e-4 * last.abs(),
+                    "{name} {body}, iteration {i}: {last} became {now}"
+                );
+                last = now;
+            }
+        }
     }
 }
 
@@ -183,4 +283,27 @@ fn the_network_is_replaced_only_when_it_makes_things_worse() {
         "{} of 40",
         step.neural_rejected()
     );
+}
+
+#[test]
+fn air_holds_a_flat_sheet_and_lets_one_on_its_edge_through() {
+    let fall = |angle: f32, drag: f32| {
+        let mut w = curtain();
+        w.state.soft_bodies[0].drag = drag;
+        let (sin, cos) = (angle - 40.0).to_radians().sin_cos();
+        for p in &mut w.state.particles {
+            let [x, y, z] = p.x;
+            p.x = [x, cos * y - sin * z, sin * y + cos * z];
+            p.inv_mass = 1.0 / 0.02;
+        }
+        for _ in 0..60 {
+            w.step(1.0 / 60.0);
+        }
+        let v = w.state.particles.iter().map(|p| p.v[1]);
+        -v.sum::<f32>() / w.state.particles.len() as f32
+    };
+    let free = fall(0.0, 0.0);
+    let (flat, edge) = (fall(0.0, 1.0), fall(90.0, 1.0));
+    assert!(flat < 0.4 * free, "flat {flat} m/s, free {free} m/s");
+    assert!(edge > 0.9 * free, "on its edge {edge} m/s, free {free} m/s");
 }

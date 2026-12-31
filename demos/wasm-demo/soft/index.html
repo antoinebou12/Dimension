@@ -38,7 +38,7 @@
     <div class="columns">
       <div>
         <h3><i class="key" style="background: var(--s1)"></i>VBD</h3>
-        <p><b>Vertex block descent</b> visits one vertex at a time and moves it to the best place while its neighbors hold still. That is a 3 × 3 system, solved exactly. The energy goes down with every visit, so it cannot blow up.</p>
+        <p><b>Vertex block descent</b> visits one vertex at a time and moves it to the best place while its neighbors hold still. That is a 3 × 3 system, solved exactly. The energy of the step goes down with every visit.</p>
       </div>
       <div>
         <h3><i class="key" style="background: var(--s2)"></i>XPBD</h3>
@@ -49,6 +49,14 @@
         <p>A <b>neural deformable optimizer</b> looks at the forces in the whole mesh and proposes a step for every vertex at once. A small network was trained to make those steps count. <a href="../nedo/">Look inside</a>.</p>
       </div>
     </div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Thin sheets</div>
+    <h2><span class="badge">4</span> Two sides that move together</h2>
+    <p>Cloth is one layer of tetrahedra. Each vertex on its front has a partner on its back, and the two hold each other much more than anything around them does. When VBD moves only one of them, the partner keeps it where it was. After two sweeps, a sheet of 1 cm has hardly moved.</p>
+    <p>What is left unsolved acts like a force from nowhere. It added a bit of energy in every step, until a hanging curtain flew apart after 20 seconds. So VBD solves such a pair as one 6 × 6 system: it eliminates the first vertex, solves 3 × 3 numbers for the second, and puts it back in.</p>
+    <div class="demo" data-demo="soft-pairs"></div>
   </section>
 
   <section class="section">
