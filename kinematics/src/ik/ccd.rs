@@ -19,6 +19,7 @@ pub struct CcdIk<'a> {
     max_iters: usize,
     tolerance: f32,
     max_rotation_rad: f32,
+    iterations: usize,
 }
 
 impl<'a> CcdIk<'a> {
@@ -31,6 +32,7 @@ impl<'a> CcdIk<'a> {
             max_iters: 20,
             tolerance: 1e-5,
             max_rotation_rad: std::f32::consts::PI,
+            iterations: 0,
         }
     }
 
@@ -56,6 +58,12 @@ impl<'a> CcdIk<'a> {
         self
     }
 
+    /// Iterations of the last [`solve`](Self::solve).
+    #[must_use]
+    pub fn iterations(&self) -> usize {
+        self.iterations
+    }
+
     /// Moves the arm toward the target. Returns the remaining distance of the tip.
     pub fn solve(&mut self) -> f32 {
         self.solve_with(|_, _| {})
@@ -69,10 +77,12 @@ impl<'a> CcdIk<'a> {
         if path.len() > 1 {
             util::unlock(self.armature, &path, self.target);
         }
-        for _ in 0..self.max_iters {
+        self.iterations = 0;
+        while self.iterations < self.max_iters {
             if self.error() <= self.tolerance {
                 break;
             }
+            self.iterations += 1;
             for &joint in path[..path.len() - 1].iter().rev() {
                 self.visit(joint);
                 watch(joint, self.armature);

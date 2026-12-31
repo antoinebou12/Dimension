@@ -604,8 +604,12 @@ impl Shapes<'_> {
         range: std::ops::Range<u32>,
         count: &mut Count,
     ) {
+        // An empty range can start at the end of the buffer, where there is nothing to take.
+        if range.is_empty() {
+            return;
+        }
         let offset = u64::from(range.start) * size_of::<Particle>() as u64;
-        if let (false, Some(buffer)) = (range.is_empty(), self.balls.from(offset)) {
+        if let Some(buffer) = self.balls.from(offset) {
             pass.set_vertex_buffer(0, buffer);
             pass.draw(0..6, 0..range.end - range.start);
             count.add(1, 2 * (range.end - range.start));

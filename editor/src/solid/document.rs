@@ -776,6 +776,9 @@ pub enum Kind {
         fov: f32,
         target: Vec3,
         active: bool,
+        /// How far it measures distances, or 0.
+        #[json(default)]
+        depth: f32,
     },
     Decal {
         picture: Recipe,
@@ -799,6 +802,78 @@ pub enum Kind {
         curve: Curve,
         closed: bool,
     },
+    /// Drives by itself. What is below it in the tree rides on it.
+    Vehicle {
+        chassis: Chassis,
+        /// Length, height and width.
+        size: Vec3,
+        /// Radius of the wheels.
+        wheel: f32,
+        drive: Drive,
+        path: Option<u32>,
+        speed: f32,
+        /// Degrees per second.
+        turning: f32,
+    },
+    /// A laser scanner. It turns about its Y axis and starts to look along X.
+    Lidar {
+        beams: u32,
+        channels: u32,
+        fov: f32,
+        vertical: f32,
+        range: f32,
+        rate: f32,
+        noise: f32,
+        points: bool,
+    },
+    /// The brain of the robot that it belongs to.
+    Slam {
+        sensor: Sensor,
+        method: Against,
+        /// Share of each motion that the wheels get wrong.
+        wheel_error: f32,
+        cell: f32,
+        key_distance: f32,
+        loop_radius: f32,
+        map: bool,
+        ways: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Chassis {
+    #[default]
+    Car,
+    Rover,
+}
+
+/// Who holds the steering wheel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Drive {
+    #[default]
+    Explore,
+    Path,
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Sensor {
+    #[default]
+    Lidar,
+    Camera,
+}
+
+/// What a robot does against the errors of its wheels. Each one also does what those before do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Against {
+    Wheels,
+    Matching,
+    #[default]
+    Loops,
 }
 
 fn one() -> f32 {
@@ -863,6 +938,57 @@ impl Kind {
         }
     }
 
+    pub fn vehicle(chassis: Chassis) -> Self {
+        let (size, wheel) = match chassis {
+            Chassis::Car => ([0.95, 0.42, 0.52], 0.12),
+            Chassis::Rover => ([0.46, 0.36, 0.46], 0.09),
+        };
+        Self::Vehicle {
+            chassis,
+            size,
+            wheel,
+            drive: Drive::Explore,
+            path: None,
+            speed: 1.2,
+            turning: 110.0,
+        }
+    }
+
+    pub fn lidar() -> Self {
+        Self::Lidar {
+            beams: 240,
+            channels: 1,
+            fov: 360.0,
+            vertical: 30.0,
+            range: 12.0,
+            rate: 10.0,
+            noise: 0.015,
+            points: true,
+        }
+    }
+
+    pub fn slam() -> Self {
+        Self::Slam {
+            sensor: Sensor::Lidar,
+            method: Against::Loops,
+            wheel_error: 0.08,
+            cell: 0.1,
+            key_distance: 0.6,
+            loop_radius: 2.5,
+            map: true,
+            ways: true,
+        }
+    }
+
+    /// Whether it measures distances.
+    pub fn measures(&self) -> bool {
+        match self {
+            Self::Lidar { .. } => true,
+            Self::Camera { depth, .. } => *depth > 0.0,
+            _ => false,
+        }
+    }
+
     pub fn voxel() -> Self {
         Self::Voxel {
             op: "subtract".into(),
@@ -918,6 +1044,12 @@ impl Kind {
             Self::Figure { .. } => ["figure", "robot", "rigid"],
             Self::Robot { .. } => ["robot", "robot", "empty"],
             Self::Path { .. } => ["path", "path", "empty"],
+            Self::Vehicle { chassis, .. } => match chassis {
+                Chassis::Car => ["car", "car", "rigid"],
+                Chassis::Rover => ["rover", "rover", "rigid"],
+            },
+            Self::Lidar { .. } => ["lidar", "lidar", "sensor"],
+            Self::Slam { .. } => ["slam", "slam", "sensor"],
         }
     }
 
@@ -1018,13 +1150,26 @@ impl Default for World {
 }
 
 impl World {
-    /// Takes over the numbers of substeps and iterations that suit the solver.
-    pub fn use_solver(&mut self, name: &str) {
-        let solver = SolverKind::from_name(name).unwrap_or_default();
+    /// Substeps and iterations that suit a solver, for a share of the usual work.
+    pub fn effort(solver: &str, share: f32) -> [u32; 2] {
+        let solver = SolverKind::from_name(solver).unwrap_or_default();
         let config = PhysicsConfig::default().with_solver(solver);
-        self.solver = solver.name().into();
-        self.substeps = config.substeps;
-        self.iterations = config.solver_iterations;
+        [(config.substeps, 60.0), (config.solver_iterations, 100.0)]
+            .map(|(count, most)| (count as f32 * share).round().clamp(1.0, most) as u32)
+    }
+
+    /// Takes over the numbers of substeps and iterations that suit the solver. If they were half or
+    /// twice of what suited the last one, they are again.
+    pub fn use_solver(&mut self, name: &str) {
+        let now = [self.substeps, self.iterations];
+        let share = [1.0, 0.5, 2.0]
+            .into_iter()
+            .find(|share| Self::effort(&self.solver, *share) == now);
+        self.solver = SolverKind::from_name(name)
+            .unwrap_or_default()
+            .name()
+            .into();
+        [self.substeps, self.iterations] = Self::effort(&self.solver, share.unwrap_or(1.0));
     }
 
     pub fn dt(&self) -> f32 {

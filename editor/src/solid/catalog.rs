@@ -2,7 +2,8 @@
 
 use super::build::{Place, extent, turned_bounds};
 use super::document::{
-    Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle, quat,
+    Chassis, Color, Curve, Document, Joined, Kind, Lamp, Material, Motion, Node, Pins, RopeStyle,
+    quat,
 };
 use super::draw::union;
 use super::land::{self, Land};
@@ -93,6 +94,28 @@ const LIGHTS: [CatalogItem; 4] = [
     item("camera", "Camera", "camera", "A view to come back to"),
 ];
 
+const ROBOTS: [CatalogItem; 4] = [
+    item(
+        "car",
+        "Car",
+        "car",
+        "Drives where there is room, or along a path",
+    ),
+    item("rover", "Robot", "rover", "Turns on the spot"),
+    item(
+        "lidar",
+        "LiDAR",
+        "lidar",
+        "Measures distances with a laser. It goes on the selected robot",
+    ),
+    item(
+        "slam",
+        "SLAM",
+        "slam",
+        "The brain of a robot: it draws a map and finds itself on it",
+    ),
+];
+
 const OTHERS: [CatalogItem; 4] = [
     item("path", "Path", "path", "A curve that objects can follow"),
     item("loop", "Round path", "loop", "A closed curve"),
@@ -110,6 +133,7 @@ pub fn groups() -> Vec<CatalogGroup> {
     vec![
         group("shapes", "Shapes", "cube", &SHAPES),
         group("sets", "Prefabs", "layers", &SETS),
+        group("robots", "Robots", "rover", &ROBOTS),
         group("soft", "Soft & fluid", "jelly", &SOFT),
         group("links", "Joints", "spring", &LINKS),
         group("lights", "Lights", "light", &LIGHTS),
@@ -118,7 +142,7 @@ pub fn groups() -> Vec<CatalogGroup> {
 }
 
 fn label(kind: &str) -> Option<&'static str> {
-    let all = [&SHAPES[..], &SETS, &SOFT, &LINKS, &LIGHTS, &OTHERS];
+    let all = [&SHAPES[..], &SETS, &ROBOTS, &SOFT, &LINKS, &LIGHTS, &OTHERS];
     all.into_iter()
         .flatten()
         .find(|i| i.id == kind)
@@ -461,6 +485,7 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
                 fov: 45.0,
                 target: [0.0, 0.5, 0.0],
                 active: false,
+                depth: 0.0,
             };
             m.add(name, camera, |n| n.transform.position = [0.0, 1.5, 0.0]);
         }
@@ -509,6 +534,28 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
             m.add(name, figure, |n| {
                 n.material = paint;
                 n.physics.motion = Motion::Kinematic;
+            });
+        }
+        "car" | "rover" => {
+            let (chassis, mass) = match kind {
+                "car" => (Chassis::Car, 25.0),
+                _ => (Chassis::Rover, 8.0),
+            };
+            let paint = Material {
+                coat: 0.8,
+                ..plain(color, 0.35)
+            };
+            body(Kind::vehicle(chassis), paint, mass);
+        }
+        "lidar" => {
+            m.add(name, Kind::lidar(), |n| {
+                n.material = plain([0x2f, 0xd3, 0xe8], 0.4);
+                n.transform.position[1] = 0.3;
+            });
+        }
+        "slam" => {
+            m.add(name, Kind::slam(), |n| {
+                n.material = plain([0x3d, 0x7b, 0xff], 0.6);
             });
         }
         "wall" => wall(m, name),

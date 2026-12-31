@@ -15,7 +15,7 @@ tests ───────────────┘
 | `command.rs` | Everything that one can ask for. A menu, a key, a test and an AI assistant use the same commands. |
 | `studio.rs`, `desk.rs`, `timeline.rs` | The two desks; selection, undo and recording around a space |
 | `space.rs` | The trait `Space`: what 2D and 3D have in common. They share no solver. |
-| `solid/` | 3D. `props.rs` fields, `catalog.rs` what can be added, `build.rs` bodies for the physics, `draw.rs` the picture, `scenes.rs` ready scenes, `land.rs` terrain, `liquid.rs` liquids |
+| `solid/` | 3D. `props.rs` fields, `catalog.rs` what can be added, `build.rs` bodies for the physics, `draw.rs` the picture, `scenes.rs` ready scenes, `land.rs` terrain, `liquid.rs` liquids, `vehicle.rs`, `sensors.rs`, `mapping.rs` and `crew.rs` robots with LiDAR and SLAM |
 | `flat/` | 2D, with the same split |
 | `viewport/` | Camera, picking, handles, brush. It changes nothing by itself. |
 | `offline.rs` | The path tracer: its settings, and the scene as bytes for a worker |

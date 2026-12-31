@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rigid and soft bodies can be cut partly or completely, in both spaces.
 - Bodies can break when something hits them hard enough, and the pieces collide with everything.
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
+- Robots: cars and robots that drive along paths or explore, with LiDAR and depth cameras to mount on them or on a robot arm, and SLAM that draws a map from what they measure. A small map shows it next to the true way.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
 - Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
 - Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
@@ -46,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Perspective3::inverse_matrix` used an inverse that only fits rigid matrices, so `unproject_point` and `screen_to_view_ray` were wrong.
 - `CsgCut` and `csg_union`, `csg_intersection`, `csg_difference` could return a mesh with a hole if faces almost lay in one plane. They now try another direction, and return an error if none gives a closed mesh.
 - `render`: the panels had no text, because the font file held a web page with an error message. Measuring the time of the graphics card crashed after a few frames, and the features `sdl3` and `material` did not compile together.
+- `render`: the studio renderer stopped when the number of points grew to exactly the size of their buffer.
 - With the feature `simd`, adding, subtracting and scaling lists checked every single index, and was slower than the plain loop. It is now up to 3 times as fast.
 - `svm` and `svm_rbf` stopped before the best solution, and could put points on the wrong side that a line separates easily. The check of the class -1 was wrong. Both now share one solver, and a test proves its results with the duality gap. If the training stops at `max_iters`, the bias now belongs to the last weights.
 - `gpu`: the product of two matrices on the graphics card was wrong if the result was not square. Whole blocks of rows or columns stayed 0.
@@ -89,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Algorithms from scratch
 - New crate `algorithms` without any dependency: rendering and shaders, images, shapes, sound, mechanics, simulation (springs, cloth, ropes, rods, shells, metal, joints, skinning, fluids, snow and sand), fields, statistics, optimization, robots, learning from reward, slopes of programs, clustering, data structures, graphs, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - `algorithms::graphs`: shortest ways in any direction with Zeta* and with nested ellipses, jump point search, contraction hierarchies, RRT* in an ellipse, spanning trees, largest flow and smallest cut, strong components, plans for tasks, and groups in networks
+- `algorithms::robots::{chain, workspace, manipulability, redundancy, parallel}`: forward kinematics in two ways, what an arm can reach, ellipsoids and damping, arms with seven joints, and a plate on six legs. `kinematics::Follower` compares methods for inverse kinematics on a moving target
 - `algorithms::rendering::lettering`: letters made of pen strokes, and an atlas with distances that keeps them sharp at every size
 - `algorithms::structures::compression::deflate`: the packing of PNG and ZIP files, in both directions
 - `parse::image::ImageData::to_png`

@@ -15,6 +15,7 @@ Build a scene, let it run, cut it, render it, and take it to Blender. The Studio
 | **Liquids** | Water, oil, honey, ketchup, toothpaste, starch, concrete and lava, with a real surface. |
 | **Terrain** | Seven kinds of land, a brush to dig and raise, or the heights of a picture. |
 | **Paths** | Draw a curve on the floor, and bodies, lamps or the camera follow it. |
+| **Robots** | Cars and robots with LiDAR and cameras that draw a map with SLAM. Every sensor can be mounted, moved and changed while they drive. |
 | **Timeline** | Records while it runs. Replay it, jump to any moment, and go on from there. |
 | **Light** | HDR skies as presets or from a file, and lights that you can take and move. |
 | **Rendering** | Several shadings for the live picture, and a path tracer for the final one, also right in the viewport. |

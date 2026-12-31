@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinematics: Workspace</title>
+  <meta name="description" content="Which places can a robot arm reach, and where can its hand point in every direction? A cloud of random poses shows the region in 3D, and a flat arm shows its exact rings.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Kinematics: Workspace</h1>
+  <p class="subtitle">Which places can the hand reach, and from which sides? <a href="../../index.html#kinematics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Reach in space</div>
+    <h2><span class="badge">1</span> A cloud of random poses</h2>
+    <p>Before you bolt a robot to the floor, you want to know what it can reach. The page gives the joints random angles, over and over, and marks where the hand ends up. The color tells from how many sides the hand has been there. To grab a cup you need one good direction, but to turn a screw anywhere, you need all of them.</p>
+    <div class="demo" data-demo="workspace"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Reach in a plane</div>
+    <h2><span class="badge">2</span> Rings of a flat arm</h2>
+    <p>For a flat arm with three links, a drawing with a compass is enough. Drag the green tip of the hand, or the wrist. The dashed circle has all places where the wrist could be, and the orange part of it is where the first two links really get.</p>
+    <div class="demo" data-demo="workspace-flat"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Two regions</h2>
+    <p>The <dfn>reachable workspace</dfn> has every place that the hand can touch in some way. The <dfn>dexterous workspace</dfn> is the part of it where the hand can also point in every direction. It is always smaller, and for many arms it is empty.</p>
+
+    <h3>With a compass</h3>
+    <p>Two links with the lengths <var>a</var> and <var>b</var> bring the wrist to every distance from |<var>a</var> − <var>b</var>| to <var>a</var> + <var>b</var>. The hand with the length <var>h</var> adds a circle around that:</p>
+    <div class="formulas explained">
+      <div class="formula"><var>r</var> ≤ <var>a</var> + <var>b</var> + <var>h</var></div>
+      <div>reachable, with the arm stretched out</div>
+      <div class="formula">|<var>a</var> − <var>b</var>| + <var>h</var> ≤ <var>r</var> ≤ <var>a</var> + <var>b</var> − <var>h</var></div>
+      <div>dexterous, because the whole circle of the wrist around the tip has to fit into the ring of the first two links</div>
+    </div>
+    <p>So a long hand reaches farther, but it can turn freely in fewer places. Try it with the sliders. If the hand is longer than |<var>a</var> − <var>b</var>|, there is a second free region around the base.</p>
+
+    <h3>With random poses</h3>
+    <p>In space, with limits for every joint, nobody wants to work out the formulas. The program cuts the space into small cubes. For each random pose, it finds the cube of the hand and notes one of 32 directions there. The share of these directions gives the color. This is a <dfn>Monte Carlo</dfn> method: it is simple, it works for every arm, and it gets better with more poses.</p>
+    <p>It has a weakness. Random angles do not spread the hand evenly. Close to the outer edge the arm has to be almost straight, and few random poses are. So the edge appears last, and with too few poses the region looks smaller than it is. A cube without a color means only that no pose has hit it yet.</p>
+    <p>The page does not check whether the arm bumps into itself or into the floor. A real robot loses some more places to that.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::robots::workspace</code> with <code>ReachMap::add</code>, <code>FlatArm::dexterous</code> and <code>FlatArm::directions</code>. The tests compare the random poses with the rings.</p>
+    <ul class="sources">
+      <li>A. Kumar and K. Waldron, <a href="https://doi.org/10.1115/1.3254968">The Workspaces of a Mechanical Manipulator</a>, 1981, for both regions</li>
+      <li>J. Rastegar and D. Perel, <a href="https://doi.org/10.1115/1.2912630">Generation of Manipulator Workspace Boundary Geometry Using the Monte Carlo Method and Interactive Computer Graphics</a>, 1990</li>
+      <li>F. Zacharias, C. Borst and G. Hirzinger, <a href="https://doi.org/10.1109/IROS.2007.4399105">Capturing Robot Workspace Structure: Representing Robot Capabilities</a>, 2007, for the share of the directions as a color</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

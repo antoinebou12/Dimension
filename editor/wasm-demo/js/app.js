@@ -6,6 +6,7 @@ import { autosave, listenForDrops, openAddress } from "./files.js";
 import { buildInspector } from "./inspector.js";
 import { buildSide } from "./layout.js";
 import { buildPhysics } from "./physics.js";
+import { buildMap, paintMap } from "./map.js";
 import { listenForKeys, showShortcuts } from "./shortcuts.js";
 import { buildShelf } from "./shelf.js";
 import { buildStatus } from "./status.js";
@@ -35,6 +36,7 @@ async function start() {
   buildSide(buildTree(), buildInspector());
   buildViewport();
   buildCamera();
+  buildMap();
   buildViewbar();
   buildTimeline();
   buildStatus();
@@ -57,6 +59,7 @@ async function start() {
     try {
       if (frame(ms)) redraw();
       paintCamera(stats().time);
+      paintMap();
       drawIfNew(now);
       traceView(now);
       failed = 0;

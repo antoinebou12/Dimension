@@ -29,6 +29,7 @@ pub struct HalleyIk<'a> {
     min_step_norm: f32,
     /// When true, zero the angular error component so the solver focuses only on position.
     position_only: bool,
+    iterations: usize,
 }
 
 impl<'a> HalleyIk<'a> {
@@ -45,6 +46,7 @@ impl<'a> HalleyIk<'a> {
             max_angular_step: 0.25,
             min_step_norm: 1e-6,
             position_only: false,
+            iterations: 0,
         }
     }
 
@@ -98,6 +100,12 @@ impl<'a> HalleyIk<'a> {
         self.target = target;
     }
 
+    /// Iterations of the last [`solve`](Self::solve).
+    #[must_use]
+    pub fn iterations(&self) -> usize {
+        self.iterations
+    }
+
     /// Runs Halley iterations, returning the final pose error magnitude.
     pub fn solve(&mut self) -> f32 {
         let mut best_err = f32::MAX;
@@ -109,7 +117,8 @@ impl<'a> HalleyIk<'a> {
         }
         let mut best_state = self.armature.pack();
 
-        for _ in 0..self.max_iters {
+        self.iterations = 0;
+        while self.iterations < self.max_iters {
             self.armature.update_kinematics();
             let current_tf = self.current_transform();
             let mut error = pose_twist_error(&current_tf, &self.target);
@@ -126,6 +135,7 @@ impl<'a> HalleyIk<'a> {
             if err_norm < self.tolerance {
                 break;
             }
+            self.iterations += 1;
 
             let path = self.armature.path_to(self.end_effector_idx);
             let dof_total: usize = path

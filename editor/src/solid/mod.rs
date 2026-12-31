@@ -4,6 +4,7 @@ mod breaking;
 mod build;
 mod catalog;
 mod convex;
+mod crew;
 mod cut;
 mod document;
 mod draw;
@@ -16,6 +17,7 @@ mod lines;
 mod liquid;
 mod live;
 mod look;
+mod mapping;
 mod now;
 mod panel;
 mod primitives;
@@ -24,11 +26,13 @@ mod robot;
 mod route;
 mod rubbing;
 mod scenes;
+mod sensors;
 mod shape;
 mod sky;
 mod stage;
 mod store;
 mod tools;
+mod vehicle;
 pub mod wear;
 
 pub use document::Document;
@@ -40,6 +44,7 @@ use crate::space::{
 };
 use crate::viewport::math::{Vec3, dot};
 use build::Cast;
+use crew::Crew;
 use document::{Kind, Motion, Node};
 use exchange::Stage;
 use live::{Carry, Held, KeyFrame};
@@ -67,6 +72,7 @@ pub struct Solid {
     steps: u64,
     clock: f32,
     wear: BTreeMap<u32, Arc<Rubbing>>,
+    crew: Crew,
     held: Option<Held>,
     stiffness: f32,
     pulls: Vec<Option<Held>>,
@@ -93,6 +99,7 @@ impl Solid {
             steps: 0,
             clock: 0.0,
             wear: BTreeMap::new(),
+            crew: Crew::default(),
             held: None,
             stiffness: 0.5,
             pulls: Vec::new(),
@@ -101,6 +108,7 @@ impl Solid {
             gathers: None,
         };
         solid.start_robots();
+        solid.man_robots();
         solid
     }
 
@@ -171,6 +179,12 @@ impl Solid {
             "material.texture" => {
                 catalog::set_texture(&mut node.material, props::recipe(path, value)?);
             }
+            "camera.target" => {
+                props::set_node(node, path, value)?;
+                if let Kind::Camera { target, .. } = &mut node.kind {
+                    *target = self.aim_from_start(id, *target);
+                }
+            }
             _ => {
                 let was_worn = node.physics.wear;
                 props::set_node(node, path, value)?;
@@ -179,13 +193,17 @@ impl Solid {
                 }
             }
         }
-        if let Some(target) = node.follow.path.filter(|_| path == "follow.path") {
+        let leader = match node.kind {
+            Kind::Vehicle { path: leader, .. } if path == "vehicle.path" => leader,
+            _ => node.follow.path.filter(|_| path == "follow.path"),
+        };
+        if let Some(target) = leader {
             let is_path = |n: &Arc<Node>| matches!(n.kind, Kind::Path { .. });
             if !doc.node(target).is_some_and(is_path) || doc.family(id).contains(&target) {
                 return Err(format!("{path}: {target} is not a path that it can follow"));
             }
         }
-        let look = panel::is_look(path)
+        let look = panel::is_look(path) && !doc.node(id).is_some_and(|n| n.kind.measures())
             || ["name", "comment", "visible", "locked"].contains(&path)
             || path.starts_with("path.") && !self.leads(id);
         if look && !self.shown_is_older() {
@@ -198,7 +216,15 @@ impl Solid {
             self.doc.nodes[slot] = node;
         }
         if !look {
-            let reshaped = path.starts_with("shape.") || path.starts_with("soft.detail");
+            let is_shape = |start: &&str| path.starts_with(start);
+            const SHAPES: [&str; 5] = [
+                "shape.",
+                "soft.detail",
+                "vehicle.chassis",
+                "vehicle.size",
+                "vehicle.wheel",
+            ];
+            let reshaped = SHAPES.iter().any(is_shape);
             let reshaped = reshaped || ["physics.motion", "follow.path"].contains(&path);
             self.rebuild(&Carry::default(), reshaped);
         }
@@ -208,7 +234,10 @@ impl Solid {
     /// Whether something follows this path.
     fn leads(&self, id: u32) -> bool {
         let mut nodes = self.doc.nodes.iter();
-        nodes.any(|n| n.follow.path == Some(id))
+        nodes.any(|n| {
+            n.follow.path == Some(id)
+                || matches!(n.kind, Kind::Vehicle { path, .. } if path == Some(id))
+        })
     }
 
     /// Whether the pose on screen is from before objects came or went.
@@ -346,7 +375,17 @@ impl Space for Solid {
         at: Option<Vec3>,
         name: Option<&str>,
     ) -> Result<Vec<u32>, String> {
-        self.add_kind(kind, at, name)
+        self.add_kind(kind, at, name, &[])
+    }
+
+    fn add_to(
+        &mut self,
+        selection: &[u32],
+        kind: &str,
+        at: Option<Vec3>,
+        name: Option<&str>,
+    ) -> Result<Vec<u32>, String> {
+        self.add_kind(kind, at, name, selection)
     }
 
     fn edit(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String> {
@@ -479,14 +518,30 @@ impl Space for Solid {
     }
 
     fn camera(&self) -> Option<(Vec3, Vec3, f32)> {
-        self.doc.nodes.iter().find_map(|n| match n.kind {
-            Kind::Camera {
-                fov,
-                target,
-                active: true,
-            } => Some((self.place(n.id)?.at, target, fov)),
-            _ => None,
-        })
+        let used = |n: &&Arc<Node>| matches!(n.kind, Kind::Camera { active: true, .. });
+        self.camera_of(self.doc.nodes.iter().find(used)?.id)
+    }
+
+    fn camera_of(&self, id: u32) -> Option<(Vec3, Vec3, f32)> {
+        let node = self.doc.node(id)?;
+        let Kind::Camera { fov, .. } = node.kind else {
+            return None;
+        };
+        Some((self.place(id)?.at, self.aim(node)?, fov))
+    }
+
+    fn maps(&self) -> Value {
+        self.map_reports().to_json()
+    }
+
+    fn map_picture(&self, id: u32) -> Vec<u8> {
+        self.known_map(id)
+            .map_or(Vec::new(), |known| known.picture())
+    }
+
+    fn map_lines(&self, id: u32) -> Vec<f32> {
+        let known = self.known_map(id);
+        known.map_or(Vec::new(), |known| known.lines().concat())
     }
 
     fn placement(&self, id: u32) -> Option<(Vec3, [f32; 4], Vec3)> {
@@ -528,13 +583,13 @@ impl Space for Solid {
     }
 
     fn uv_lines(&self, id: u32) -> Vec<f32> {
-        self.map_lines(id)
+        self.edges_of_map(id)
     }
 }
 
 impl Solid {
     /// Edges of the texture map of an object, each once.
-    fn map_lines(&self, id: u32) -> Vec<f32> {
+    fn edges_of_map(&self, id: u32) -> Vec<f32> {
         const MOST: usize = 60_000;
         let Some(node) = self.scene().node(id) else {
             return Vec::new();
@@ -618,6 +673,7 @@ impl Solid {
             self.cast.actor(*id).is_some()
                 || self.doc.node(*id).is_some_and(|n| {
                     matches!(n.kind, Kind::Robot { .. } | Kind::Joint { .. })
+                        || crew::is_crew(&n.kind)
                         || n.physics.motion == Motion::Soft
                         || n.follow.path.is_some()
                         || self.leads(*id)
