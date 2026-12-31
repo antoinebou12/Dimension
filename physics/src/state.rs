@@ -6,15 +6,39 @@ use crate::math_util::{dot, len_sq, mul_add};
 use crate::particle::Particle;
 use crate::softbody::SoftBody;
 
-/// Solver used for bilateral (positional) rigid constraints.
+/// How the joints between rigid bodies are solved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RigidBilateralSolver {
-    /// Projected Gauss–Seidel (sequential constraint solve).
-    #[default]
+    /// Projected Gauss–Seidel: one joint after the other. Weak when a chain of light bodies holds
+    /// a heavy one.
     Pgs,
-    /// Matrix-free conjugate gradient for the Schur complement system.
+    /// Matrix-free conjugate gradient for all ball joints at once, only with the soft-step solver.
     ConjugateGradient,
+    /// Exact factors of the system of all joints. A heavy load does not stretch a light chain.
+    #[default]
+    Direct,
+}
+
+impl RigidBilateralSolver {
+    /// All solvers, for menus and tests.
+    pub const ALL: [Self; 3] = [Self::Direct, Self::Pgs, Self::ConjugateGradient];
+
+    /// Short lowercase name: `"direct"`, `"pgs"` or `"cg"`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Pgs => "pgs",
+            Self::ConjugateGradient => "cg",
+        }
+    }
+
+    /// The solver with the given [`name`](Self::name).
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
 }
 
 /// Method that solves joints and contacts of rigid bodies.
@@ -119,7 +143,7 @@ pub struct PhysicsConfig {
     pub contact_restitution: f32,
     /// Rolling friction coefficient for spheres and capsules (0 = none).
     pub contact_rolling_friction: f32,
-    /// Solver for ball joints.
+    /// How joints are solved.
     pub rigid_bilateral_solver: RigidBilateralSolver,
     /// Max iterations for CG when `rigid_bilateral_solver` is `ConjugateGradient`.
     pub cg_max_iter: u32,

@@ -577,7 +577,7 @@ impl Default for RigidBody {
 }
 
 /// Inverse of an inertia tensor, or of an inverse one.
-fn inverse(tensor: &[f32; 9]) -> Option<[f32; 9]> {
+pub(crate) fn inverse(tensor: &[f32; 9]) -> Option<[f32; 9]> {
     // Scale first: the determinant of a heavy body's tensor is too small for a direct test.
     let size = tensor[0] + tensor[4] + tensor[8];
     if size.is_nan() || size <= 0.0 {
