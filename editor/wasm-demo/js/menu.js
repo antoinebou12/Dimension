@@ -93,14 +93,20 @@ export function menuBar(menus) {
   const show = (i) => {
     const at = (i + buttons.length) % buttons.length;
     buttons.forEach((b, k) => { b.tabIndex = k === at ? 0 : -1; });
+    // A panel is no menu, so the arrow keys only stop there.
+    if (!menus[at].items) {
+      closeAll();
+      buttons[at].focus();
+      return;
+    }
     showMenu(menus[at].items, buttons[at], { label: menus[at].label, step: (by) => show(at + by), testid: `menu-${menus[at].label.toLowerCase()}` });
     open = at;
   };
   const isOpen = () => buttons[open]?.getAttribute("aria-expanded") === "true";
   const buttons = menus.map((menu, i) => h("button", {
-    type: "button", role: "menuitem", tabIndex: i ? -1 : 0, "aria-haspopup": "menu", "aria-expanded": "false", text: menu.label,
-    onclick: () => (isOpen() && open === i ? closeAll() : show(i)),
-    onpointerenter: (event) => event.pointerType !== "touch" && isOpen() && open !== i && show(i),
+    type: "button", role: "menuitem", tabIndex: i ? -1 : 0, "aria-haspopup": menu.items ? "menu" : undefined, "aria-expanded": menu.items ? "false" : undefined, text: menu.label,
+    testid: `bar-${menu.label.toLowerCase()}`, onclick: () => (menu.run ? menu.run() : isOpen() && open === i ? closeAll() : show(i)),
+    onpointerenter: (event) => event.pointerType !== "touch" && menu.items && isOpen() && open !== i && show(i),
   }));
   const bar = h("div", { class: "menubar", role: "menubar", "aria-label": "Main menu", testid: "menubar" }, buttons);
   bar.addEventListener("keydown", (event) => {
@@ -110,7 +116,7 @@ export function menuBar(menus) {
       buttons.forEach((b, k) => { b.tabIndex = k === next ? 0 : -1; });
       buttons[next].focus();
     };
-    const handled = { ArrowRight: () => go(at + 1), ArrowLeft: () => go(at - 1), Home: () => go(0), End: () => go(-1), ArrowDown: () => show(at) }[event.key];
+    const handled = { ArrowRight: () => go(at + 1), ArrowLeft: () => go(at - 1), Home: () => go(0), End: () => go(-1), ArrowDown: () => (menus[at].run ?? show)(at) }[event.key];
     if (!handled || at < 0) return;
     event.preventDefault();
     handled();

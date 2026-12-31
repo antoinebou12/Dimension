@@ -16,6 +16,13 @@ const SERIES = [
   { id: "js", label: "Memory of JavaScript", icon: "code", unit: "MB", color: "--light", digits: 1 },
   { id: "vram", label: "Memory of the graphics card", icon: "layers", unit: "MB", color: "--joint", digits: 1 },
 ];
+/** What one frame spends its time on, `[id, label, color]`. The parts of the simulation come from Rust as `phases`. */
+const COSTS = [["step", "Simulation", "--rigid"], ["build", "Building the meshes", "--mesh"], ["draw", "Drawing commands", "--light"], ["gpu", "Graphics card", "--soft"]];
+const INNER = ["--rigid", "--fluid", "--decal", "--joint", "--light", "--mesh", "--soft", "--environment"];
+/** The last frames: time from picture to picture, and the first three costs. */
+const FRAMES = 240, WIDE = 4;
+const frameTimes = new Float32Array(FRAMES * WIDE);
+let frameAt = 0;
 const history = Object.fromEntries(SERIES.map((s) => [s.id, []]));
 export const lastOf = (id) => history[id].at(-1);
 const MB = 1024 * 1024;
@@ -43,7 +50,7 @@ export function buildStatus() {
   };
   const spark = h("canvas", { class: "spark", width: 96, height: 28, "aria-hidden": "true" });
   const cost = { fps: item("fps", "fps", "Frames per second", spark), cpu: item("cpu", "cpu", "Simulation and drawing on the processor"), gpu: item("gpu", "gpu", "Graphics card"), memory: item("memory", "memory", "Memory of the page") };
-  const performanceButton = h("button", { type: "button", class: "perf", "aria-label": "Performance", "aria-expanded": "false", testid: "perf", onclick: () => showGraphs(performanceButton) }, Object.values(cost).map((c) => c.el));
+  const performanceButton = h("button", { type: "button", class: "perf", "aria-label": "Timing", "aria-expanded": "false", testid: "perf", onclick: () => showGraphs(performanceButton) }, Object.values(cost).map((c) => c.el));
   const holds = [["time", "clock", "Time in the scene"], ["steps", "step", "Steps"], ["bodies", "cube", "Bodies, and how many are awake"], ["particles", "particles", "Particles"], ["contacts", "contact", "Contacts"], ["islands", "island", "Islands: groups that are solved on their own"], ["replays", "replay", "Replays"]]
     .map(([id, name, label]) => [id, item(id, name, label)]);
   $("status").append(performanceButton, h("span", { class: "grow" }), ...holds.map(([, i]) => i.el));
@@ -54,6 +61,7 @@ export function buildStatus() {
   setInterval(measureJs, 2000);
   measureJs();
   onFrame((ms, s) => {
+    frameTimes.set([ms, s.step_ms, s.build_ms, s.draw_ms], (frameAt++ % FRAMES) * WIDE);
     since += ms;
     frames += 1;
     if (since < 200) return;
@@ -79,6 +87,80 @@ export function buildStatus() {
     if (slow++ % 2 === 0) curve(spark, history.fps.slice(-48), "--good", 0);
     refreshGraphs?.();
   });
+}
+
+/** Each frame is one bar, stacked from its costs. The line is the time until the next picture came. */
+function paintFrames(canvas) {
+  const scale = Math.min(devicePixelRatio, 2);
+  const [w, ht] = [canvas.clientWidth, canvas.clientHeight];
+  if (!w) return;
+  canvas.width = w * scale;
+  canvas.height = ht * scale;
+  const g = canvas.getContext("2d");
+  g.scale(scale, scale);
+  const style = getComputedStyle(document.documentElement);
+  const color = (name) => style.getPropertyValue(name).trim();
+  const count = Math.min(frameAt, FRAMES);
+  const at = (i, k) => frameTimes[((frameAt - count + i) % FRAMES) * WIDE + k];
+  const all = Array.from({ length: count }, (_, i) => Math.max(at(i, 0), at(i, 1) + at(i, 2) + at(i, 3))).sort((a, b) => a - b);
+  // A single hitch must not flatten the rest.
+  const top = Math.max(20, (all[Math.floor(count * 0.97)] ?? 0) * 1.15);
+  const y = (ms) => ht - (Math.min(ms, top) / top) * (ht - 12);
+  // The names of the lines stand to the right of the bars.
+  const wide = w - 84;
+  const step = wide / FRAMES;
+  const x = (i) => wide - (count - i) * step;
+  for (let k = 1; k < WIDE; k++) {
+    g.fillStyle = color(COSTS[k - 1][2]);
+    for (let i = 0; i < count; i++) {
+      let below = 0;
+      for (let j = 1; j < k; j++) below += at(i, j);
+      const [a, b] = [y(below + at(i, k)), y(below)];
+      if (b - a > 0.2) g.fillRect(x(i), a, Math.max(1, step - 0.4), b - a);
+    }
+  }
+  g.font = `11px ${color("--font")}`;
+  g.textBaseline = "middle";
+  for (const [ms, text] of [[1000 / 60, "60 per second"], [1000 / 30, "30 per second"]]) {
+    if (ms > top) continue;
+    g.fillStyle = color("--line");
+    g.fillRect(0, Math.round(y(ms)), wide, 1);
+    g.fillStyle = color("--ink-3");
+    g.fillText(text, wide + 8, y(ms));
+  }
+  g.beginPath();
+  for (let i = 0; i < count; i++) g.lineTo(x(i) + step / 2, y(at(i, 0)));
+  g.strokeStyle = color("--ink");
+  g.lineWidth = 1.2;
+  g.lineJoin = "round";
+  g.stroke();
+}
+
+/** Bars for the costs of a frame, as means over half a second. The full width is one frame at 60 per second. */
+function phaseBars() {
+  const el = h("dl", { class: "phases", testid: "phases" });
+  const rows = new Map();
+  const means = new Map();
+  const mean = (id, ms) => { const old = means.get(id) ?? ms; const now = old + (ms - old) * 0.35; means.set(id, now); return now; };
+  return { el, update: (s) => {
+    const of = { step: s.step_ms, build: s.build_ms, draw: s.draw_ms, gpu: s.gpu?.ms };
+    const list = COSTS.flatMap(([id, label, color]) => [{ id, label, color, ms: of[id] ?? null },
+      ...(id === "step" ? s.phases ?? [] : []).map((p, i) => ({ id: `phase-${p.id}`, label: p.label, ms: p.ms, color: INNER[i % INNER.length], inner: true }))]);
+    for (const c of list) if (c.ms !== null) c.ms = mean(c.id, c.ms);
+    const full = Math.max(1000 / 60, ...list.filter((c) => !c.inner).map((c) => c.ms ?? 0));
+    for (const c of list) {
+      if (!rows.has(c.id)) {
+        const bar = h("i"), value = h("dd"), share = h("small");
+        rows.set(c.id, { bar, value, share, el: h("div", { class: c.inner ? "inner" : "", style: { "--of": `var(${c.color})` }, testid: `cost-${c.id}` }, h("dt", {}, h("i"), c.label), h("div", { class: "bar" }, bar), value, h("dd", {}, share)) });
+      }
+      const row = rows.get(c.id);
+      row.bar.style.width = `${((c.ms ?? 0) / full) * 100}%`;
+      setText(row.value, c.ms === null ? "–" : `${c.ms.toFixed(2)} ms`);
+      setText(row.share, c.ms === null ? "not measured" : `${((c.ms / (1000 / 60)) * 100).toFixed(0)} %`);
+    }
+    const wanted = list.map((c) => rows.get(c.id).el);
+    if (wanted.length !== el.childElementCount || wanted.some((r, i) => el.children[i] !== r)) el.replaceChildren(...wanted);
+  } };
 }
 
 function curve(canvas, values, color, low = 0) {
@@ -108,13 +190,21 @@ function curve(canvas, values, color, low = 0) {
 
 let refreshGraphs = null;
 export function showGraphs(owner) {
-  const rows = SERIES.map((s) => {
+  const rows = SERIES.filter((s) => !["step", "draw", "gpu"].includes(s.id)).map((s) => {
     const value = h("b", { class: "num" });
-    const canvas = h("canvas", { width: 480, height: 72 });
+    const canvas = h("canvas", { width: 360, height: 64 });
     return { s, value, canvas, el: h("div", { class: "graph", testid: `graph-${s.id}` }, h("div", {}, icon(s.icon, "s"), h("span", { text: s.label }), value), canvas) };
   });
   const card = h("p", { class: "card" });
+  const frames = h("canvas", { "aria-hidden": "true", testid: "frame-graph" });
+  const now = h("output");
+  const bars = phaseBars();
+  const stop = onFrame(() => paintFrames(frames));
   refreshGraphs = () => {
+    bars.update(stats());
+    const all = Array.from({ length: Math.min(frameAt, FRAMES) }, (_, i) => frameTimes[i * WIDE]).sort((a, b) => a - b);
+    const mean = all.reduce((a, b) => a + b, 0) / all.length;
+    setText(now, all.length ? `${mean.toFixed(1)} ms per frame, worst ${all.at(-1).toFixed(0)} ms` : "");
     for (const { s, value, canvas } of rows) {
       const last = history[s.id].at(-1);
       setText(value, last === undefined ? "not measured" : `${last.toFixed(s.digits)}${s.unit ? ` ${s.unit}` : ""}`);
@@ -124,8 +214,8 @@ export function showGraphs(owner) {
     const drawing = gpu ? `${cardName(gpu.adapter) || "Graphics card without a name"} with ${gpu.backend === "webgpu" ? "WebGPU" : "WebGL2"}: ${count(gpu.triangles)} triangles in ${count(gpu.draw_calls)} calls.` : "Nothing is drawn.";
     setText(card, `${drawing} Solver: ${solver}. Soft bodies: ${count(soft_bodies)}, tetrahedra: ${count(tets)}, joints: ${count(joints)}. The recording takes ${bytes(recording_bytes)}.`);
   };
-  const box = h("div", { class: "graphs" }, h("h3", {}, icon("fps", "s"), "Performance"), h("div", { class: "graph-grid" }, rows.map((r) => r.el)), card,
+  const box = h("div", { class: "graphs" }, h("header", {}, h("h3", {}, icon("fps", "s"), "Timing"), h("span", { class: "grow" }), now), h("div", { class: "frames" }, frames), bars.el, h("div", { class: "graph-grid" }, rows.map((r) => r.el)), card,
     h("p", { class: "note" }, icon("info", "s"), h("span", { text: "These are the costs of this page. A browser does not tell a page how busy the whole computer is, and some browsers do not measure the graphics card or JavaScript." })));
-  togglePopover(owner, box, { side: "top", label: "Performance", testid: "performance", onclose: () => { refreshGraphs = null; } });
+  togglePopover(owner, box, { side: "top", label: "Timing", testid: "performance", onclose: () => { refreshGraphs = null; stop(); } });
   refreshGraphs?.();
 }

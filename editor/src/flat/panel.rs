@@ -5,7 +5,7 @@ use super::document::{Document, Kind, Link, Motion, Node};
 use super::fields::{self as f, Prop, pointer};
 use super::shape;
 use super::sim::Part;
-use crate::space::{Field, Panel, Section, Tab};
+use crate::space::{Field, Panel, Section, Tab, gravity_presets, quality_presets};
 use parse::json::{ToJson, Value, json};
 use physics::flat::{Kind as Body, Shape};
 
@@ -171,8 +171,19 @@ pub fn inspect(space: &Flat, tab: &str, selection: &[u32]) -> Result<Panel, Stri
 }
 
 fn world(space: &Flat, s: &Reader) -> Vec<Section> {
+    let best = super::document::Rules::default();
+    let quality = quality_presets(|share, rate| {
+        let substeps = (best.substeps as f32 * share).round().clamp(1.0, 32.0);
+        vec![
+            ("world.rate", json!(rate)),
+            ("world.substeps", json!(substeps as u32)),
+        ]
+    });
+    let mut gravity = s.fields(f::GRAVITY);
+    gravity.extend(gravity_presets(|g| json!([0.0, -g])));
     let mut sections = vec![
-        section("gravity", "Gravity", "gravity", s.fields(f::GRAVITY)),
+        section("quality", "Quality", "speed", quality.into()),
+        section("gravity", "Gravity", "gravity", gravity),
         section("solver", "Time and solver", "step", s.fields(f::SOLVER)),
         section("contacts", "Contacts", "contact", s.fields(f::CONTACT)),
         section("joints", "Joints", "joint", s.fields(f::JOINTS)),

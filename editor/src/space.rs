@@ -4,7 +4,7 @@
 use crate::command::Command;
 use exchange::Stage;
 use exchange::stage::Texture;
-use parse::json::{ToJson, Value};
+use parse::json::{ToJson, Value, json};
 use render::studio::{Light, MeshData, OverlayVertex, Particle, ViewSettings};
 use std::sync::Arc;
 
@@ -52,7 +52,17 @@ pub trait Space: Sized {
     /// Shows a recorded pose. The simulation goes on from it with [`Space::resume`].
     fn show(&mut self, pose: &Self::Pose);
     fn resume(&mut self);
+    /// Memory of a pose without what it shares with others.
     fn pose_bytes(pose: &Self::Pose) -> usize;
+    /// The part that a pose shares with its neighbors: a number that tells one from another, and its
+    /// memory.
+    fn shared_bytes(pose: &Self::Pose) -> (usize, usize);
+
+    /// Whether the simulation would run the same with the other document.
+    fn moves_like(&self, document: &Self::Document) -> bool;
+
+    /// While this is on, changes of properties reach the simulation together, when it goes off.
+    fn gather(&mut self, on: bool);
 
     /// Another number each time that other objects are shown, without a command: something broke, or
     /// an older pose has objects that are gone now.
@@ -229,6 +239,52 @@ pub struct Choice {
     pub label: String,
     #[json(skip_if = str::is_empty)]
     pub icon: &'static str,
+}
+
+/// A button that changes several properties of the scene in one step.
+pub fn preset(
+    label: &'static str,
+    icon: &'static str,
+    hint: &'static str,
+    values: &[(&str, Value)],
+) -> Field {
+    let set = |(path, value): &(&str, Value)| json!({ "type": "set", "path": *path, "value": value.clone() });
+    let commands: Vec<Value> = values.iter().map(set).collect();
+    Field {
+        label,
+        kind: "button",
+        icon,
+        hint,
+        command: json!({ "type": "batch", "label": label, "commands": commands }),
+        ..Field::default()
+    }
+}
+
+/// Buttons for the pull of the Earth, of the Moon, and none. `down` makes the value of a space.
+pub fn gravity_presets(down: impl Fn(f32) -> Value) -> [Field; 3] {
+    [
+        ("Earth", "world", 9.81),
+        ("Moon", "moon", 1.62),
+        ("Zero", "gravity-off", 0.0),
+    ]
+    .map(|(label, icon, g)| preset(label, icon, "Gravity", &[("world.gravity", down(g))]))
+}
+
+/// Buttons that trade speed for precision, around the numbers that suit the solver. Each takes a
+/// share of the substeps and iterations, and the steps per second.
+pub fn quality_presets(values: impl Fn(f32, f32) -> Vec<(&'static str, Value)>) -> [Field; 3] {
+    [
+        ("Fast", "speed", "Half of the work", 0.5, 60.0),
+        ("Balanced", "check", "What suits the solver", 1.0, 60.0),
+        (
+            "Precise",
+            "ruler",
+            "For high stacks and long chains",
+            2.0,
+            120.0,
+        ),
+    ]
+    .map(|(label, icon, hint, share, rate)| preset(label, icon, hint, &values(share, rate)))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, ToJson)]

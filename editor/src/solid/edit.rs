@@ -319,7 +319,10 @@ impl Solid {
                 self.set_one(*id, "locked", &json!(value))?;
                 Ok(json!({}))
             }
-            Command::Reparent { id, parent } => self.reparent(*id, *parent),
+            Command::Reparent { id, ids, parent } => {
+                let ids = id.map(|id| vec![id]).or(ids.clone());
+                self.reparent(&some(&ids)?, *parent)
+            }
             Command::Path { points, id, closed } => {
                 self.draw_path(points, *id, closed.unwrap_or(false))
             }
@@ -473,27 +476,28 @@ impl Solid {
         Ok(json!({ "ids": [], "deleted": before - self.doc.nodes.len() }))
     }
 
-    fn reparent(&mut self, id: u32, parent: Option<u32>) -> Result<Value, String> {
-        let name = self.doc.get(id)?.name.clone();
+    fn reparent(&mut self, ids: &[u32], parent: Option<u32>) -> Result<Value, String> {
         if let Some(parent) = parent {
             self.doc.get(parent)?;
-            if self.doc.family(id).contains(&parent) {
+        }
+        let mut doc = self.doc.clone();
+        for &id in ids {
+            let name = &self.doc.get(id)?.name;
+            if parent.is_some_and(|parent| self.doc.family(id).contains(&parent)) {
                 return Err(format!("{name} cannot be below itself"));
             }
-        }
-        let place = self.place(id).unwrap_or(Place::HOME);
-        let mut doc = self.doc.clone();
-        if let Some(node) = doc.node_mut(id) {
+            let Some(node) = doc.node_mut(id) else {
+                continue;
+            };
             node.parent = parent;
-        }
-        doc.check()?;
-        let carried = self.carrier(id).is_none_or(|(carrier, _)| carrier != id);
-        if carried && self.steps > 0 {
-            let start = parent.map_or(place, |parent| self.to_start(parent, &place));
-            if let Some(node) = doc.node_mut(id) {
+            let carried = self.carrier(id).is_none_or(|(carrier, _)| carrier != id);
+            if carried && self.steps > 0 {
+                let place = self.place(id).unwrap_or(Place::HOME);
+                let start = parent.map_or(place, |parent| self.to_start(parent, &place));
                 start.write(&mut node.transform);
             }
         }
+        doc.check()?;
         self.doc = doc;
         self.rebuild(&Carry::default(), true);
         Ok(json!({}))
