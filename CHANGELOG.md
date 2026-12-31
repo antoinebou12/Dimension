@@ -118,6 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `geometry::geodesic`: heat on a mesh, distances along it and shortest paths, with a sparse Cholesky factorization
 - `geometry::reconstruct` and `geometry::scan`: a closed surface from the points of a scan (Poisson), and a scanner to make such points
 - `geometry::exact`: boolean operations on meshes with whole numbers, without any rounding between the cuts
+- `geometry::convex`: a solid with dents and holes as a few convex pieces, so that things can fall into a mug (approximate convex decomposition)
 - `geometry::topology`: holes, borders and sides of a mesh, the shortest loops around its holes, curvature by missing angles, and rubber bands on a surface
 - `algorithms::simulation::shallow_water`: water that flows over uneven ground, with dry land, dams that break, rivers that jump and lakes that stay calm
 - `algorithms::mechanics::muscle`: muscles that move a skeleton, with an arm that lifts weights, the split of the work between its six muscles, and a soft muscle that bulges

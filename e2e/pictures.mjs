@@ -82,6 +82,7 @@ const DEMOS = {
   "soft-cutting": { demo: "soft-cut", wait: 6500, zoom: 1.35 },
   topology: { act: slide("Step", 18), demo: "topology-loops", zoom: 0.95 },
   "partial-cutting": { demo: "partial-cut", wait: 6500, zoom: 1.25 },
+  "convex-pieces": { demo: "convex-pieces-drop", canvas: 1, act: async (demo) => demo.getByLabel("Show what collides").check(), wait: 9000, zoom: 1.2 },
   slicing: { demo: "slicing-print", act: slide("Layer", 36), wait: 900, zoom: 1.02 },
   "resin-slicing": { demo: "resin-print", act: slide("Layer", 24), wait: 900, zoom: 1.15 },
   morton: { act: slide("Position", 63), zoom: 1.85 },

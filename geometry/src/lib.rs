@@ -7,6 +7,7 @@
 //! - **CSG** — Boolean operations (union, intersection, difference) on watertight meshes.
 //! - **[Exact cutting](exact)**: the same boolean operations with whole numbers, without rounding.
 //! - **[Geodesics](geodesic)**: heat on a surface, distances along it and shortest paths.
+//! - **[Convex pieces](convex)**: a solid with dents and holes as a few convex ones.
 //! - **Cutting** — Splitting a solid along a plane, and into its loose parts.
 //! - **Remeshing** — Isotropic remeshing (split/collapse/flip/smooth).
 //! - **[Reconstruction](reconstruct)**: a closed mesh from a cloud of points, as a [scanner](scan)
@@ -20,6 +21,7 @@
 #![warn(missing_docs)]
 #![warn(rust_2018_idioms)]
 
+pub mod convex;
 pub mod csg;
 pub mod decal;
 pub mod error;
@@ -49,6 +51,7 @@ pub mod voxel;
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
+pub use convex::{convex_pieces, ConvexPiece, ConvexSettings};
 pub use csg::{csg_difference, csg_intersection, csg_union, CsgCut, CsgOp};
 pub use error::GeometryError;
 pub use half_edge::{FaceId, HalfEdge, HalfEdgeId, HalfEdgeMesh, HeFace, HeVertex, VertexId};
