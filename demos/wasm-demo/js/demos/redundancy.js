@@ -173,8 +173,8 @@ export function mount(root, { RedundantArm, SerialArm }) {
     const stuck = tint.findIndex((t) => t > 0.98);
     if (stuck >= 0) say(`Joint ${stuck + 1} is at its limit and stops. The others make up for it as well as they can.`);
     else say({
-      elbow: "The elbow goes around the line from the shoulder to the wrist. The hand does not move, although all joints turn.",
-      away: room > 0 ? "The arm gives way to the ball, and the hand keeps its place and its direction." : "The ball is too close. The elbow finds no way to make more room for it.",
+      elbow: circle.checked ? "The hand draws its circle, and the elbow still goes where it should." : "The elbow goes around the line from the shoulder to the wrist. Six joints turn, and the hand does not move. Only joint 4 keeps its angle, because the shoulder and the wrist stay equally far apart.",
+      away: room > 0 ? `The arm gives way to the ball, and the hand ${circle.checked ? "stays on its circle" : "keeps its place and its direction"}.` : "The ball is too close. The elbow finds no way to make more room for it.",
       middle: "The free motion brings the joints as close to the middle of their ranges as the hand allows. So it can go on longer in every direction.",
       nothing: "The joints only move if the hand needs it, and then as little as possible. Drag the hand.",
     }[wish.value]);

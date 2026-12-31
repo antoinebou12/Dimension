@@ -133,9 +133,10 @@ export function mount(root, { WasmArmature, WasmFollower }) {
       });
     }
     const done = runs[0].tried;
+    const { arrived } = runs.find((run) => run.id === shown);
     say(done < TARGETS
       ? `${done} of ${TARGETS} targets. Each method starts from the same pose every time.`
-      : `The arm can reach all ${TARGETS} targets. ${nameOf(shown)} got to ${runs.find((run) => run.id === shown).arrived} of them. Where it did not, it ran out of iterations or into a dead end. Click another method to see its targets.`);
+      : `The arm can reach all ${TARGETS} targets. ${nameOf(shown)} got to ${arrived === TARGETS ? "all" : arrived} of them. ${arrived < TARGETS ? "Where it did not, it ran out of iterations or into a dead end. " : ""}Click another method to see its targets.`);
     dirty = true;
   }
 

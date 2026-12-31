@@ -64,8 +64,9 @@ export function mount(root, { SixLegs }) {
         text.textContent = `${lengths[i].toFixed(3)} m`;
       });
       const bad = wrong.flatMap((is, i) => (is ? [i + 1] : []));
+      const how = [...new Set(bad.map((i) => (lengths[i - 1] < STROKE[0] ? "shorter" : "longer")))].join(" or ");
       say(bad.length
-        ? `Leg ${bad.join(", ")} would have to be ${lengths[bad[0] - 1] < STROKE[0] ? "shorter" : "longer"} than it can be. This pose is out of reach.`
+        ? `${bad.length > 1 ? "Legs" : "Leg"} ${bad.join(", ")} would have to be ${how} than possible. This pose is out of reach.`
         : "Each length is the distance between two points. So each motor knows its answer at once, without the other five.");
       dirty = view.dirty = false;
     },

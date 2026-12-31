@@ -110,8 +110,8 @@ export function mount(root, { SixLegs }) {
     if (picked) say("This pose has the same six lengths as all the others.");
     else if (step === 0) say(`The lengths are given, and the pose is not. The program starts with a guess. Here a leg is wrong by up to ${digits(100 * error, 2)} cm.`);
     else if (last && error < 1e-9) say("All legs fit. In each round, the number of correct digits about doubles.");
-    else if (last) say("It got stuck: no small step makes the legs fit better from here. Such a guess, or such lengths, have no answer. Try others.");
-    else say(`Round ${step}: pretend that the lengths change along straight lines, solve six equations for the move of the plate, and go there. The orange legs are not right yet.`);
+    else if (last) say("It got stuck: no small step makes the legs fit better from here. Either no pose has these lengths, or this guess leads nowhere. Try others.");
+    else say(`Round ${step}: pretend that the lengths change along straight lines, solve six equations for the move of the plate, and go there. ${fits ? "The error is too small to see now." : "The orange legs are not right yet."}`);
   }
 
   solve(true);
