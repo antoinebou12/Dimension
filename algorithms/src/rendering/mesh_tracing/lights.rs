@@ -15,17 +15,60 @@ pub(super) struct Way {
     pub casts_shadow: bool,
 }
 
-/// How much one of two ways to find the same light counts (the power heuristic of Veach).
-#[inline]
-pub(super) fn share(mine: f32, other: f32) -> f32 {
-    if mine.is_infinite() {
-        return 1.0;
+/// How the two ways to find a light share it. A path can ask the lights with a ray, and it can meet
+/// them by chance on its next turn.
+///
+/// E. Veach and L. Guibas, *Optimally Combining Sampling Techniques for Monte Carlo Rendering*, 1995.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mixing {
+    /// Both, with the power heuristic: each counts by the square of its chance.
+    #[default]
+    Power,
+    /// Both, with the balance heuristic: each counts by its chance.
+    Balance,
+    /// Only rays to the lights. Noisy for mirrors and for large lights that are near.
+    Lights,
+    /// Only turns by the material. Noisy for small lights, and blind for lights without a size.
+    Surfaces,
+}
+
+impl Mixing {
+    /// Share of a way with the chance `mine` if the other way finds the same light with `other`.
+    #[inline]
+    fn share(self, mine: f32, other: f32) -> f32 {
+        if mine.is_infinite() {
+            return 1.0;
+        }
+        if other.is_infinite() {
+            return 0.0;
+        }
+        let ratio = other / mine;
+        if self == Self::Balance {
+            1.0 / (1.0 + ratio)
+        } else {
+            1.0 / (1.0 + ratio * ratio)
+        }
     }
-    if other.is_infinite() {
-        return 0.0;
+
+    /// Share of a light that a path has met by chance.
+    #[inline]
+    pub(super) fn met(self, chance: f32, asked: f32) -> f32 {
+        match self {
+            // Nobody asks from a perfect mirror.
+            Self::Lights if asked > 0.0 && chance.is_finite() => 0.0,
+            Self::Lights | Self::Surfaces => 1.0,
+            _ => self.share(chance, asked),
+        }
     }
-    let ratio = other / mine;
-    1.0 / (1.0 + ratio * ratio)
+
+    /// Share of a light that was asked with a ray.
+    #[inline]
+    pub(super) fn asked(self, asked: f32, chance: f32) -> f32 {
+        match self {
+            Self::Lights => 1.0,
+            _ => self.share(asked, chance),
+        }
+    }
 }
 
 pub(super) struct Lamp {
@@ -320,6 +363,10 @@ impl Lights {
         lamp.arriving(from).brightness()
     }
 
+    pub fn glows(&self) -> bool {
+        !self.glowing.is_empty()
+    }
+
     /// The number of groups that have a light.
     #[inline]
     pub fn groups(&self) -> usize {
@@ -402,13 +449,20 @@ impl Lights {
     }
 
     /// Light of the lamps that a path meets by chance on its way from `from`.
-    pub fn met(&self, from: F3, direction: F3, limit: f32, chance: f32, asked: f32) -> F3 {
+    pub fn met(
+        &self,
+        mixing: Mixing,
+        from: F3,
+        direction: F3,
+        limit: f32,
+        [chance, asked]: [f32; 2],
+    ) -> F3 {
         let mut sum = F3::ZERO;
         for lamp in &self.lamps {
             if let Some((light, own)) = lamp.met(from, direction, limit) {
                 let total: f32 = self.lamps.iter().map(|l| self.weight(l, from)).sum();
                 let own = own * self.weight(lamp, from) / total.max(f32::MIN_POSITIVE);
-                sum += light * share(chance, own * asked);
+                sum += light * mixing.met(chance, own * asked);
             }
         }
         sum
