@@ -25,7 +25,7 @@ pub mod winding;
 
 pub use collision::wasm::{Bvh, Dop, Shape};
 pub use geometry::wasm::{MeshCut, Tetrahedra, Voxels, WasmRemesher, WasmTriMesh};
-pub use kinematics::wasm::WasmArmature;
+pub use kinematics::wasm::{WasmArmature, WasmFollower};
 pub use physics::wasm::PhysicsWorld;
 
 use wasm_bindgen::JsError;
