@@ -13,7 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rigid and soft bodies can be cut partly or completely, in both spaces.
 - Bodies can break when something hits them hard enough, and the pieces collide with everything.
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
+- Robots: cars and robots that drive along paths or explore, with LiDAR and depth cameras to mount on them or on a robot arm, and SLAM that draws a map from what they measure. A small map shows it next to the true way.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.
+- Liquids have a surface that bends and colors the light, instead of balls. There are eight kinds, from water to lava, and debug views for speed, crowding, thickness and heat.
+- Terrain: seven kinds of land, a brush, and heights from a picture. Bodies and liquids collide with it.
+- The path tracer can draw the viewport itself (key 7), and one choice sets its quality.
 - A timeline records the simulation, replays it, and goes on from any moment.
 - A physics panel stays open next to the running simulation: solvers, gravity, steps, contacts, three levels of quality, and what the debug view shows. Every setting acts at the next step.
 - The page goes back to where you came from, and the scene of each space is there again at the next visit.
@@ -24,7 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: scene files have the version 3. Files of the version 2 still open.
 - **BREAKING**: the desktop window with SDL3 (`editor_sdl3`) is gone.
 - `editor` and `exchange` need no outside library for their data any more. `parse::json` reads and writes JSON, with `#[derive(ToJson, FromJson)]` from the new crate `parse/derive`.
+- `physics::fluid` solves thick and non-Newtonian liquids, with heat. `collision::HeightField` is a new shape. Both have a page that explains them.
+- The folder `.skill` holds the only skills, and each folder has an `AGENTS.md` that says where things are.
 - New crate `exchange`, new modules `physics::flat` (2D rigid bodies), `geometry::{uv, decal, path, shatter}`, `algorithms::rendering::{sky, mesh_tracing, tone}` and `algorithms::mechanics::micro_wear`, each with a page that explains it.
+- `physics` solves ball joints, hinges and welds together as one sparse system, `RigidBilateralSolver::Direct`. It is the default now, so a heavy ball does not stretch a light chain. `Pgs` is the earlier way, and the Studio has the choice in its world settings.
+- Ropes and chains of the 2D space can have friction between their parts, so that they do not rattle.
 
 ### Fixed
 
@@ -39,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Perspective3::inverse_matrix` used an inverse that only fits rigid matrices, so `unproject_point` and `screen_to_view_ray` were wrong.
 - `CsgCut` and `csg_union`, `csg_intersection`, `csg_difference` could return a mesh with a hole if faces almost lay in one plane. They now try another direction, and return an error if none gives a closed mesh.
 - `render`: the panels had no text, because the font file held a web page with an error message. Measuring the time of the graphics card crashed after a few frames, and the features `sdl3` and `material` did not compile together.
+- `render`: the studio renderer stopped when the number of points grew to exactly the size of their buffer.
 - With the feature `simd`, adding, subtracting and scaling lists checked every single index, and was slower than the plain loop. It is now up to 3 times as fast.
 - `svm` and `svm_rbf` stopped before the best solution, and could put points on the wrong side that a line separates easily. The check of the class -1 was wrong. Both now share one solver, and a test proves its results with the duality gap. If the training stops at `max_iters`, the bias now belongs to the last weights.
 - `gpu`: the product of two matrices on the graphics card was wrong if the result was not square. Whole blocks of rows or columns stayed 0.
@@ -82,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Algorithms from scratch
 - New crate `algorithms` without any dependency: rendering and shaders, images, shapes, sound, mechanics, simulation (springs, cloth, ropes, rods, shells, metal, joints, skinning, fluids, snow and sand), fields, statistics, optimization, robots, learning from reward, slopes of programs, clustering, data structures, graphs, language, networks, distributed systems and circuits. Each algorithm has a page on the website.
 - `algorithms::graphs`: shortest ways in any direction with Zeta* and with nested ellipses, jump point search, contraction hierarchies, RRT* in an ellipse, spanning trees, largest flow and smallest cut, strong components, plans for tasks, and groups in networks
+- `algorithms::robots::{chain, workspace, manipulability, redundancy, parallel}`: forward kinematics in two ways, what an arm can reach, ellipsoids and damping, arms with seven joints, and a plate on six legs. `kinematics::Follower` compares methods for inverse kinematics on a moving target
 - `algorithms::rendering::lettering`: letters made of pen strokes, and an atlas with distances that keeps them sharp at every size
 - `algorithms::structures::compression::deflate`: the packing of PNG and ZIP files, in both directions
 - `parse::image::ImageData::to_png`
@@ -105,6 +115,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `geometry::topology`: holes, borders and sides of a mesh, the shortest loops around its holes, curvature by missing angles, and rubber bands on a surface
 - `algorithms::simulation::shallow_water`: water that flows over uneven ground, with dry land, dams that break, rivers that jump and lakes that stay calm
 - `algorithms::mechanics::muscle`: muscles that move a skeleton, with an arm that lifts weights, the split of the work between its six muscles, and a soft muscle that bulges
+- `algorithms::structures::quadtree`: boxes that move, with searches in a box, the nearest item and all pairs that touch
+- `algorithms::simulation::mud` and `mud_map`: soil from dry sand to slurry, with a limit for its stress and a viscosity, for layers, maps of heights and material points
+- `algorithms::simulation::wind_tunnel`: air around any shape in 2D, with its drag, its lift and how often vortices leave
 - `algorithms::mechanics::dem_3d`: grains in 3D with friction in every direction and resistance against rolling, with a heap, an hourglass and a shaken box
 - `physics::PhysicsWorld::cut_soft_body_with` and `TetMesh::split_by_blade`: cuts that end inside of a soft body. The body opens but stays in one piece, and the two sides of the cut collide
 

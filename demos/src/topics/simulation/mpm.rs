@@ -36,6 +36,7 @@ fn material(name: &str, stiffness: f32, limit: f32, viscosity: f32) -> Result<Ma
             viscosity,
         },
         Law::Liquid { .. } => Law::Liquid { viscosity },
+        Law::Mud { .. } => material.law,
     };
     Ok(material)
 }
@@ -93,6 +94,31 @@ impl MpmLab {
         self.world
             .set_material(number, material(name, stiffness, limit, viscosity)?);
         Ok(())
+    }
+
+    /// Adds mud and returns its number. Takes what `mudOfWater` returns.
+    #[wasm_bindgen(js_name = addMud)]
+    pub fn add_mud(&mut self, numbers: &[f64]) -> Result<usize, String> {
+        let mud = super::mud::mud(numbers)?;
+        Ok(self.world.add_material(Material::mud(&mud)))
+    }
+
+    /// Exchanges a material for mud. Takes what `mudOfWater` returns.
+    #[wasm_bindgen(js_name = setMud)]
+    pub fn set_mud(&mut self, number: usize, numbers: &[f64]) -> Result<(), String> {
+        check_index("material", number, self.world.materials().len())?;
+        let mud = super::mud::mud(numbers)?;
+        self.world.set_material(number, Material::mud(&mud));
+        Ok(())
+    }
+
+    /// How fast each particle is sheared, per second.
+    pub fn rates(&self) -> Vec<f32> {
+        let rate = |p: &Particle| {
+            let [xx, xy, yx, yy] = p.change;
+            (xx - yy).hypot(xy + yx)
+        };
+        self.world.particles.iter().map(rate).collect()
     }
 
     /// How heavy a material is, in kilograms per cubic meter.

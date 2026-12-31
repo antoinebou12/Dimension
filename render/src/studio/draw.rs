@@ -7,7 +7,7 @@ use super::gpu::Stream;
 use super::lens::Lens;
 use super::math::Frustum;
 use super::meshes::Mesh;
-use super::passes::{color, fixed_depth, fresh_depth, screen_pass};
+use super::passes::{color, fixed_depth, fresh_depth, same_depth, screen_pass};
 use super::renderer::{shadow_atlas, Groups, StudioRenderer};
 use super::shadows::ShadowPlan;
 use super::targets::{Extras, Targets};
@@ -61,11 +61,13 @@ impl StudioRenderer {
 
         let extras = Extras {
             sharp: settings.fxaa,
-            geometry: settings.shading == Shading::Toon || (settings.occlusion > 0.0 && !data),
+            geometry: settings.shading == Shading::Toon
+                || ((settings.occlusion > 0.0 || self.plan.deep) && !data),
             occlusion: settings.occlusion > 0.0 && !data,
             glow: settings.bloom > 0.0 && !data,
             mask: !self.plan.selected.is_empty(),
             behind: self.plan.bends && !data,
+            thickness: self.plan.deep && !data,
         };
         self.provide_targets(samples, extras);
         self.prepare_scene(samples, !frame.particles.is_empty());
@@ -308,6 +310,19 @@ impl StudioRenderer {
             shapes.draw_balls(&mut pass, 0..clear_from, &mut count);
         }
 
+        if let (true, Some(thickness)) = (extras.thickness, &targets.thickness) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("thickness"),
+                color_attachments: &[Some(color(&thickness.view, None, wgpu::Color::TRANSPARENT))],
+                ..Default::default()
+            });
+            pass.set_bind_group(0, &self.view.group, &[]);
+            pass.set_pipeline(&self.shape.thickness);
+            for batch in self.plan.glass.iter().filter(|batch| batch.deep) {
+                shapes.draw(&mut pass, std::slice::from_ref(batch), None, &mut count);
+            }
+        }
+
         if let (true, Some([first, second]), Some([find, across, down])) =
             (extras.occlusion, &targets.occlusion, &self.groups.occlusion)
         {
@@ -359,7 +374,11 @@ impl StudioRenderer {
             }
             let mut draw_glass = |pass: &mut wgpu::RenderPass<'_>| {
                 for batch in &self.plan.glass {
-                    for pipeline in [&scene.glass_back, &scene.glass_front] {
+                    let sides = [&scene.glass_back, &scene.glass_front];
+                    let nearest = [&scene.deep_glass];
+                    let deep = batch.deep && extras.behind;
+                    let pipelines: &[_] = if deep { &nearest } else { &sides };
+                    for pipeline in pipelines {
                         pass.set_pipeline(pipeline);
                         shapes.draw(pass, std::slice::from_ref(batch), maps, &mut count);
                     }
@@ -380,7 +399,7 @@ impl StudioRenderer {
                             Some(targets.light.attach_again()),
                             Some(targets.coverage.attach_again()),
                         ],
-                        depth_stencil_attachment: Some(fixed_depth(&targets.depth.view)),
+                        depth_stencil_attachment: Some(same_depth(&targets.depth.view)),
                         ..Default::default()
                     });
                     pass.set_bind_group(0, scene_group, &[]);
@@ -585,8 +604,12 @@ impl Shapes<'_> {
         range: std::ops::Range<u32>,
         count: &mut Count,
     ) {
+        // An empty range can start at the end of the buffer, where there is nothing to take.
+        if range.is_empty() {
+            return;
+        }
         let offset = u64::from(range.start) * size_of::<Particle>() as u64;
-        if let (false, Some(buffer)) = (range.is_empty(), self.balls.from(offset)) {
+        if let Some(buffer) = self.balls.from(offset) {
             pass.set_vertex_buffer(0, buffer);
             pass.draw(0..6, 0..range.end - range.start);
             count.add(1, 2 * (range.end - range.start));

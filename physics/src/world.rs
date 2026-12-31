@@ -13,6 +13,8 @@ use crate::rigid_solver::{RigidConstraints, capture_rest_poses};
 use crate::softbody::SoftBody;
 use crate::state::PhysicsState;
 use crate::tet::TetMesh;
+use collision::HeightField;
+use std::sync::Arc;
 
 /// Most steps [`PhysicsWorld::advance`] takes at once, so a slow frame cannot cause slower ones.
 const MAX_STEPS_PER_CALL: u32 = 4;
@@ -77,6 +79,12 @@ impl PhysicsWorld {
     pub fn add_ground(&mut self, height: f32) -> usize {
         let floor = RigidBody::kinematic([0.0, height, 0.0], CollisionShape::HalfSpace);
         self.add_body(floor)
+    }
+
+    /// Adds a fixed terrain. Everything below its surface is solid.
+    pub fn add_terrain(&mut self, position: [f32; 3], field: HeightField) -> usize {
+        let shape = CollisionShape::HeightField(Arc::new(field));
+        self.add_body(RigidBody::kinematic(position, shape))
     }
 
     /// Adds a ball. A mass of 0 makes it fixed.
@@ -378,6 +386,14 @@ impl PhysicsWorld {
             .map(|j| gap(j.body_a, j.body_b, j.r_a, j.r_b))
             .chain(hinges.map(|j| gap(j.body_a, j.body_b, j.r_a, j.r_b)))
             .fold(0.0, f32::max)
+    }
+
+    /// The Cholesky factor of all joints in the last step, with
+    /// [`RigidBilateralSolver::Direct`](crate::RigidBilateralSolver::Direct): the first column of
+    /// each row that is stored, and the rows up to the diagonal, one after the other.
+    #[must_use]
+    pub fn joint_factor(&self) -> (&[usize], &[f64]) {
+        self.integrator.joint_factor()
     }
 
     /// Deepest overlap between two rigid bodies that may collide, in meters.

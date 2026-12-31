@@ -10,6 +10,7 @@ Crate for forward and inverse kinematics. Uses mathlib Tree, Matrix4f, Vector3f,
 | `src/armature.rs` | Armature (Tree of JointData), update_kinematics, pack/unpack |
 | `src/ik/` | IK solvers: FABRIK, FABRIK + SQP, CCD, Jacobian (SVD), Halley/QuIK, Hessian (exact Hessian Newton) |
 | `src/ik/method.rs` | `IkMethod`: choose any of them at run time |
+| `src/ik/follow.rs` | `Follower`: follow a moving target, and measure how evenly the joints move |
 | `tests/solvers.rs` | The same goals for every method |
 
 ## IK solvers
@@ -37,7 +38,7 @@ A new method also needs a case in `IkMethod::ALL` and a description on its page 
 
 - `parallel` — batch update (not on wasm32)
 - `simd` — SIMD (works on wasm)
-- `wasm` — wasm-bindgen bindings; `WasmArmature` (see `src/wasm.rs`)
+- `wasm` — wasm-bindgen bindings; `WasmArmature` and `WasmFollower` (see `src/wasm.rs`)
 
 ## Conventions
 

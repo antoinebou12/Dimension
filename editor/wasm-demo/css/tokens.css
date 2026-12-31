@@ -31,6 +31,7 @@
   --soft: #ff8fb4;
   --fluid: #3cd2cb;
   --joint: #ff8b6b;
+  --sensor: #4fd6e8;
   --decal: #a6d95f;
   --empty: #a3abb5;
   --x: #ff7a76;
@@ -82,6 +83,7 @@
   --soft: #b42d63;
   --fluid: #00716c;
   --joint: #b0401d;
+  --sensor: #0a6b7a;
   --decal: #46710a;
   --empty: #5a636e;
   --x: #b72f2b;
@@ -97,5 +99,6 @@
 [data-group="soft"] { --group: var(--soft); }
 [data-group="fluid"] { --group: var(--fluid); }
 :is([data-group="joint"], [data-group="joints"], [data-group="links"]) { --group: var(--joint); }
+:is([data-group="sensor"], [data-group="robots"]) { --group: var(--sensor); }
 :is([data-group="decal"], [data-group="fruit"]) { --group: var(--decal); }
 :is([data-group="empty"], [data-group="others"]) { --group: var(--empty); }

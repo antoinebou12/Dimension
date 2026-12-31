@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data structures: Quadtree</title>
+  <meta name="description" content="A square that splits into four wherever it gets too full, to find points and collisions fast.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Data structures: Quadtree</h1>
+  <p class="subtitle">Small squares where a lot is going on, and large ones where nothing is. <a href="../../index.html#structures">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Points on a map</div>
+    <h2><span class="badge">1</span> Split what is too full</h2>
+    <p>Which of these points are inside the box? A list has to test all of them. A <dfn>quadtree</dfn> puts the points into one square, and cuts a square into four when it holds too many points. A search starts with the whole map. If a square does not touch the box, everything in it is skipped with one test.</p>
+    <p>Drag the box, or pick “Add points” and draw on the map.</p>
+    <div class="demo" data-demo="quadtree"></div>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Things that move</div>
+    <h2><span class="badge">2</span> Which discs touch?</h2>
+    <p>Every disc could touch every other one. With 1,000 discs, that makes 499,500 pairs, 60 times each second. With the tree, a disc is only compared to discs in the same square and in the squares around it.</p>
+    <p>A disc has a size, so it can lie across a line between two squares. Then it does not fit into either of them and stays one level higher, where everything below has to test it. A <dfn>loose</dfn> quadtree fixes this: each square reaches half of its width further to all sides. Now only the size of a disc decides about its level, and most moves do not change the tree at all.</p>
+    <div class="demo" data-demo="quadtree-crowd"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> Four rules</h2>
+    <ul>
+      <li><b>Add</b>: start at the top. Is the point left or right of the middle, and below or above? Go to that part, until a square has no parts. If it is now too full, cut it and hand its points down.</li>
+      <li><b>Search in a box</b>: leave out a square that does not touch the box. Take everything if the square lies inside of the box. Otherwise look into its four parts.</li>
+      <li><b>Nearest point</b>: look into the closest part first. Then skip each square that is farther away than the best point so far.</li>
+      <li><b>Move</b>: if the point is still in its square, there is nothing to do. If not, take it out and add it again. Four parts that are almost empty become one square again.</li>
+    </ul>
+    <p>A limit for the number of cuts is needed. Two points at the same place would split forever.</p>
+    <h3>When to use something else</h3>
+    <p>If everything has about the same size and is spread evenly, a plain grid is simpler and faster. A <a href="../bvh/">tree of boxes (BVH)</a> fits its boxes to the objects instead of cutting space in fixed places, which is better for objects of very different sizes. And if nothing moves, <a href="../morton/">Morton codes</a> give the same squares from a sorted list, without any pointers. In 3D, a cube has eight parts, and the tree is called an <dfn>octree</dfn>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::structures::quadtree::Quadtree</code> with <code>insert</code>, <code>remove</code>, <code>update</code>, <code>query</code>, <code>nearest</code> and <code>pairs</code></p>
+    <ul class="sources">
+      <li>Finkel and Bentley, <a href="https://doi.org/10.1007/BF00288933">Quad trees: a data structure for retrieval on composite keys</a>, 1974</li>
+      <li>Samet, <a href="https://doi.org/10.1145/356924.356930">The quadtree and related hierarchical data structures</a>, 1984</li>
+      <li>Ulrich, <em>Loose octrees</em>, in Game Programming Gems, 2000</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../morton/">← Morton codes</a>
+    <a href="../bvh/">Boxes in a tree →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

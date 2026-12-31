@@ -165,6 +165,11 @@ impl Studio {
         self.solid.revision() + self.flat.revision() + self.turns
     }
 
+    /// Stays the same as long as the path tracer would draw the same picture.
+    pub fn picture_key(&self) -> String {
+        on!(self, desk => format!("{} {}", self.turns, desk.picture_key()))
+    }
+
     pub fn inspect(&self, tab: &str, id: Option<u32>) -> Result<Value, String> {
         on!(self, desk => desk.inspect(tab, id)).map(|panel| json!(panel))
     }
@@ -231,13 +236,17 @@ impl Studio {
         })
     }
 
-    /// Draws what the camera of the scene sees, without any marks. The middle of the picture, 16 to
+    /// Draws what the camera `id`, or else the one in use, sees, without any marks. The middle of the picture, 16 to
     /// 9, is that of the camera. False if there is no camera. The next [`Self::draw`] draws over it.
-    pub fn draw_camera(&mut self) -> Result<bool, String> {
+    pub fn draw_camera(&mut self, id: Option<u32>) -> Result<bool, String> {
         let screen = self.screen.as_mut().ok_or("There is no canvas yet")?;
         let space = &self.solid.space;
         let shape = self.size[0] / self.size[1];
-        let eye = space.camera().filter(|_| !self.in_2d);
+        let eye = match id {
+            Some(id) => space.camera_of(id),
+            None => space.camera(),
+        };
+        let eye = eye.filter(|_| !self.in_2d);
         let eye = eye
             .and_then(|(at, target, fov)| Camera::seen_from(at, target, fov.to_radians(), shape));
         let Some(eye) = eye else {
@@ -245,6 +254,7 @@ impl Studio {
         };
         let mut drawing = Drawing {
             eye: eye.position,
+            bare: true,
             ..Drawing::default()
         };
         space.draw(&[], &mut drawing);
@@ -378,6 +388,18 @@ impl Studio {
         Ok(sky.pixels(width, height))
     }
 
+    pub fn maps(&self) -> Value {
+        on!(self, desk => desk.space.maps())
+    }
+
+    pub fn map_picture(&self, id: u32) -> Vec<u8> {
+        on!(self, desk => desk.space.map_picture(id))
+    }
+
+    pub fn map_lines(&self, id: u32) -> Vec<f32> {
+        on!(self, desk => desk.space.map_lines(id))
+    }
+
     pub fn uv_lines(&self, id: u32) -> Vec<f32> {
         on!(self, desk => desk.space.uv_lines(id))
     }
@@ -391,7 +413,10 @@ impl Studio {
 
     fn shot(&self) -> Shot {
         on!(self, desk => {
-            let mut drawing = Drawing::default();
+            let mut drawing = Drawing {
+                bare: true,
+                ..Drawing::default()
+            };
             desk.space.draw(&[], &mut drawing);
             let (sky, eye, view) = (desk.space.sky(), desk.view.eye(), desk.space.view());
             let bounds = desk.space.bounds(None);

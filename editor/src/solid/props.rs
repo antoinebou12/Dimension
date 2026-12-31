@@ -90,6 +90,68 @@ const GROUND: &[Prop] = &[prop(
     "It holds everything, however far",
     Slider(1.0, 500.0, 1.0, M),
 )];
+const TERRAIN: &[Prop] = &[
+    prop("shape.land", "Land", "terrain", "", Control::Choice(LANDS)),
+    prop(
+        "shape.size",
+        "Size",
+        "ruler",
+        "Width, height between the lowest and the highest place, and depth",
+        Vector(0.1, 1000.0, 0.1, M, 3),
+    ),
+    prop(
+        "shape.hills",
+        "Hills",
+        "layers",
+        "How many fit along the longer side",
+        Slider(0.5, 16.0, 0.1, ""),
+    ),
+    prop(
+        "shape.rough",
+        "Rough",
+        "noise",
+        "How strong the small hills on the large ones are",
+        Slider(0.1, 0.8, 0.01, ""),
+    ),
+    prop(
+        "shape.rain",
+        "Rain",
+        "water",
+        "Water carves valleys and leaves its sand below",
+        Slider(0.0, 1.0, 0.05, ""),
+    ),
+    prop("shape.seed", "Seed", "dice", "", Count(0, 9999)),
+    prop(
+        "shape.cells",
+        "Cells",
+        "grid",
+        "Along the longer side",
+        Count(8, super::land::MOST),
+    ),
+    prop(
+        "shape.cover",
+        "Cover",
+        "color",
+        "Colors by height and slope",
+        Control::Choice(COVERS),
+    ),
+];
+const LANDS: Options = &[
+    ("hills", "Hills", "terrain"),
+    ("mountains", "Mountains", "mountain"),
+    ("dunes", "Dunes", "dunes"),
+    ("volcano", "Volcano", "lava"),
+    ("island", "Island", "isle"),
+    ("canyon", "Canyon", "canyon"),
+    ("flat", "Flat", "ground"),
+];
+const COVERS: Options = &[
+    ("meadow", "Meadow", "terrain"),
+    ("snow", "Snow", "mountain"),
+    ("desert", "Desert", "dunes"),
+    ("ash", "Ash", "lava"),
+    ("none", "None", "material"),
+];
 const BOX: &[Prop] = &[prop("shape.size", "Size", "ruler", "", SIZE)];
 const SPHERE: &[Prop] = &[prop("shape.radius", "Radius", "ruler", "", LENGTH)];
 const ROUND: &[Prop] = &[
@@ -232,6 +294,19 @@ const PINS: Options = &[
     ("corners", "At the corners", "pin"),
     ("edge", "Along one edge", "pin"),
 ];
+/// The parts of [`WATER`]: the block, how it flows, and its heat.
+pub const LIQUID: [&[Prop]; 3] = {
+    let (shape, rest) = WATER.split_at(4);
+    let (flow, heat) = rest.split_at(5);
+    [shape, flow, heat]
+};
+const FLUID_VIEWS: Options = &[
+    ("off", "As it looks", "eye"),
+    ("speed", "Speed", "speed"),
+    ("crowding", "Crowding", "particles"),
+    ("thickness", "Thickness", "honey"),
+    ("heat", "Heat", "lava"),
+];
 const WATER: &[Prop] = &[
     prop(
         "water.count",
@@ -255,11 +330,67 @@ const WATER: &[Prop] = &[
         Slider(100.0, 5000.0, 10.0, "kg/m³"),
     ),
     prop(
+        "water.drops",
+        "As drops",
+        "particles",
+        "Shows its particles instead of its surface",
+        Toggle,
+    ),
+    prop(
+        "water.thickness",
+        "Thickness",
+        "honey",
+        "Viscosity: water 0.001, oil 0.08, honey 10",
+        Control::Number(0.0, 100_000.0, 0.001, "Pa·s"),
+    ),
+    prop(
+        "water.yield_stress",
+        "Holds",
+        "pin",
+        "Below this stress it stands like a solid: ketchup 20",
+        Control::Number(0.0, 100_000.0, 1.0, "Pa"),
+    ),
+    prop(
+        "water.power",
+        "Stirred",
+        "speed",
+        "Below 1 it gets thinner when it is stirred, above 1 thicker",
+        Slider(0.1, 3.0, 0.01, ""),
+    ),
+    prop(
+        "water.grip",
+        "Sticks",
+        "friction",
+        "0 slides along walls, 1 holds on to them",
+        PART,
+    ),
+    prop(
         "water.viscosity",
-        "Viscosity",
+        "Calms",
         "damping",
-        "Water 0.01, honey 0.5",
+        "Share of small whirls that it loses in each substep",
         Slider(0.0, 1.0, 0.005, ""),
+    ),
+    prop(
+        "water.temperature",
+        "At first",
+        "lava",
+        "",
+        Control::Number(-50.0, 3000.0, 10.0, "°C"),
+    ),
+    prop(
+        "water.decade",
+        "Stiffens",
+        "damping",
+        "So much colder makes it ten times as thick, 0 for never",
+        Control::Number(0.0, 1000.0, 5.0, "°C"),
+    ),
+    prop(
+        "water.cooling",
+        "Cools",
+        "wind",
+        "Share of its heat that the surface loses in a second",
+        Slider(0.0, 5.0, 0.01, "1/s"),
     ),
 ];
 const SPRING: &[Prop] = &[
@@ -337,6 +468,183 @@ const CAMERA: &[Prop] = &[
         "In use",
         "eye",
         "The view starts here",
+        Toggle,
+    ),
+    prop(
+        "camera.depth",
+        "Depth",
+        "ruler",
+        "How far it measures distances, for SLAM. 0 for a plain camera",
+        Slider(0.0, 40.0, 0.5, M),
+    ),
+];
+const CHASSIS: Options = &[("car", "Car", "car"), ("rover", "Robot", "rover")];
+const DRIVES: Options = &[
+    ("explore", "Explore", "focus"),
+    ("path", "Path", "path"),
+    ("stop", "Stand", "stop"),
+];
+pub const VEHICLE: &[Prop] = &[
+    prop(
+        "vehicle.chassis",
+        "Kind",
+        "car",
+        "",
+        Control::Choice(CHASSIS),
+    ),
+    prop(
+        "vehicle.size",
+        "Size",
+        "ruler",
+        "Length, height and width",
+        Vector(0.05, 50.0, 0.01, M, 3),
+    ),
+    prop(
+        "vehicle.wheel",
+        "Wheels",
+        "circle",
+        "Radius",
+        Slider(0.02, 5.0, 0.01, M),
+    ),
+];
+pub const DRIVE: Prop = prop(
+    "vehicle.drive",
+    "Drives",
+    "marker",
+    "Explore goes where there is room",
+    Control::Choice(DRIVES),
+);
+pub const ROUTE: Prop = prop(
+    "vehicle.path",
+    "Path",
+    "path",
+    "Move its points to change the way",
+    Control::Path,
+);
+pub const PACE: &[Prop] = &[
+    prop(
+        "vehicle.speed",
+        "Speed",
+        "speed",
+        "",
+        Slider(0.0, 20.0, 0.05, "m/s"),
+    ),
+    prop(
+        "vehicle.turning",
+        "Turning",
+        "rotate",
+        "How fast it turns at most",
+        Slider(5.0, 360.0, 1.0, "°/s"),
+    ),
+];
+const DRIVES_BY: &[Prop] = &[DRIVE, ROUTE, PACE[0], PACE[1]];
+const LIDAR: &[Prop] = &[
+    prop(
+        "lidar.beams",
+        "Beams",
+        "lidar",
+        "In one turn",
+        Count(8, 720),
+    ),
+    prop(
+        "lidar.channels",
+        "Rings",
+        "layers",
+        "One above the other. SLAM uses the middle one",
+        Count(1, 16),
+    ),
+    prop(
+        "lidar.fov",
+        "Angle",
+        "rotate",
+        "Its middle is straight ahead",
+        Slider(10.0, 360.0, 1.0, "°"),
+    ),
+    prop(
+        "lidar.vertical",
+        "Up & down",
+        "swap",
+        "Angle from the lowest ring to the highest",
+        Slider(0.0, 90.0, 1.0, "°"),
+    ),
+    prop(
+        "lidar.range",
+        "Range",
+        "ruler",
+        "",
+        Slider(0.5, 100.0, 0.5, M),
+    ),
+    prop(
+        "lidar.rate",
+        "Rate",
+        "clock",
+        "Turns per second",
+        Slider(1.0, 30.0, 1.0, "Hz"),
+    ),
+    prop(
+        "lidar.noise",
+        "Error",
+        "dice",
+        "Typical error of a distance",
+        Slider(0.0, 0.3, 0.005, M),
+    ),
+    prop("lidar.points", "Show points", "dots", "", Toggle),
+];
+const SENSORS: Options = &[("lidar", "LiDAR", "lidar"), ("camera", "Camera", "camera")];
+const AGAINST: Options = &[
+    ("wheels", "Wheels", "circle"),
+    ("matching", "Walls", "wall"),
+    ("loops", "Loops", "loop"),
+];
+const SLAM: &[Prop] = &[
+    prop(
+        "slam.method",
+        "Trusts",
+        "slam",
+        "Its wheels, also the walls it sees, or also places that it knows",
+        Control::Choice(AGAINST),
+    ),
+    prop(
+        "slam.sensor",
+        "Sees with",
+        "eye",
+        "Without one of this kind it takes the other",
+        Control::Choice(SENSORS),
+    ),
+    prop(
+        "slam.wheel_error",
+        "Wheel error",
+        "dice",
+        "Share of each motion that the wheels get wrong",
+        Slider(0.0, 0.3, 0.01, ""),
+    ),
+    prop(
+        "slam.cell",
+        "Cell",
+        "grid",
+        "Side of a cell of the map",
+        Slider(0.05, 0.5, 0.01, M),
+    ),
+    prop(
+        "slam.key_distance",
+        "Keep every",
+        "marker",
+        "Way between two scans that it keeps",
+        Slider(0.2, 5.0, 0.1, M),
+    ),
+    prop(
+        "slam.loop_radius",
+        "Looks around",
+        "loop",
+        "Known places within this distance are tried",
+        Slider(0.5, 10.0, 0.1, M),
+    ),
+    prop("slam.map", "Show map", "slam", "", Toggle),
+    prop(
+        "slam.ways",
+        "Show ways",
+        "path",
+        "Green: true. Red: what the wheels say. Blue: what the robot thinks",
         Toggle,
     ),
 ];
@@ -633,6 +941,7 @@ pub fn of_kind(kind: &Kind) -> &'static [Prop] {
     match kind {
         Kind::Group | Kind::Mesh => &[],
         Kind::Ground { .. } => GROUND,
+        Kind::Terrain { .. } => TERRAIN,
         Kind::Box { .. } | Kind::Ramp { .. } => BOX,
         Kind::Sphere { .. } => SPHERE,
         Kind::Capsule { .. } | Kind::Cylinder { .. } | Kind::Cone { .. } => ROUND,
@@ -650,6 +959,9 @@ pub fn of_kind(kind: &Kind) -> &'static [Prop] {
         Kind::Figure { .. } => FIGURE,
         Kind::Robot { .. } => ROBOT,
         Kind::Path { .. } => PATH,
+        Kind::Vehicle { .. } => VEHICLE,
+        Kind::Lidar { .. } => LIDAR,
+        Kind::Slam { .. } => SLAM,
         Kind::Decal { .. } => DECAL,
         Kind::Light { lamp, .. } => match lamp {
             Lamp::Sun => SUN,
@@ -733,6 +1045,13 @@ pub const GLASS: &[Prop] = &[
         "light",
         "Water 1.33, glass 1.5, diamond 2.4",
         Slider(1.0, 3.0, 0.01, ""),
+    ),
+    prop(
+        "material.clear",
+        "Depth of color",
+        "water",
+        "Way through it that gives light the color, 0 for any way",
+        Slider(0.0, 20.0, 0.01, M),
     ),
 ];
 
@@ -1028,6 +1347,7 @@ const SOFT_SOLVERS: Options = &[
     ("neural", "Neural", "soft"),
 ];
 const JOINT_SOLVERS: Options = &[
+    ("direct", "All at once", "joint"),
     ("pgs", "Gauss-Seidel", "joint"),
     ("cg", "Conjugate gradient", "joint"),
 ];
@@ -1188,7 +1508,7 @@ pub const WORLD: &[Section] = &[
                 "world.joint_solver",
                 "Joints",
                 "joint",
-                "For XPBD",
+                "All at once keeps a chain with a heavy load tight",
                 Control::Choice(JOINT_SOLVERS),
             ),
             prop(
@@ -1342,6 +1662,35 @@ const FILTERS: Options = &[
     ("box", "Box", "curve-box"),
 ];
 
+/// Id, label and icon, then samples, bounces and caustics.
+type Quality = (&'static str, &'static str, &'static str, [u32; 2], bool);
+pub const QUALITIES: [Quality; 4] = [
+    ("draft", "Draft", "clock", [32, 4], false),
+    ("good", "Good", "check", [256, 8], false),
+    ("fine", "Fine", "star", [1024, 12], false),
+    ("glass", "Glass and water", "crystal", [2048, 16], true),
+];
+
+pub fn quality_of(doc: &Document) -> &'static str {
+    let now = &doc.offline;
+    let same = |q: &&Quality| (q.3, q.4) == ([now.samples, now.bounces], now.caustics);
+    QUALITIES.iter().find(same).map_or("custom", |q| q.0)
+}
+
+fn set_quality(doc: &mut Document, value: &Value) -> Result<(), String> {
+    if value == "custom" {
+        return Ok(());
+    }
+    let found = QUALITIES.iter().find(|q| value == q.0);
+    let Some(&(_, _, _, [samples, bounces], caustics)) = found else {
+        let ids = QUALITIES.map(|q| q.0).join(", ");
+        return Err(format!("offline.quality: {value} is not one of {ids}"));
+    };
+    let now = &mut doc.offline;
+    (now.samples, now.bounces, now.caustics) = (samples, bounces, caustics);
+    Ok(())
+}
+
 pub const OFFLINE: &[Section] = &[
     (
         "size",
@@ -1385,6 +1734,13 @@ pub const OFFLINE: &[Section] = &[
                 Control::Choice(INTEGRATORS),
             ),
             prop("offline.bounces", "Bounces", "bounce", "", Count(0, 64)),
+            prop(
+                "offline.caustics",
+                "Caustics",
+                "water",
+                "Light that glass and water gather on a floor. It needs many samples",
+                Toggle,
+            ),
             prop(
                 "offline.reach",
                 "Reach",
@@ -1524,6 +1880,18 @@ pub const DEBUG: &[Section] = &[
             prop("debug.seams", "UV seams", "uv", "", Toggle),
         ],
     ),
+    (
+        "liquids",
+        "Liquids",
+        "water",
+        &[prop(
+            "debug.fluid",
+            "Drops show",
+            "water",
+            "Blue is little, red is much",
+            Control::Choice(FLUID_VIEWS),
+        )],
+    ),
 ];
 
 pub const SKY: &[Prop] = &[
@@ -1596,7 +1964,13 @@ fn node_props(node: &Node) -> impl Iterator<Item = &'static Prop> {
         FOLLOW,
     ];
     let own = of_kind(&node.kind).iter();
-    own.chain(OTHERS.into_iter().flatten()).chain(SOFT)
+    let drives: &[Prop] = match node.kind {
+        Kind::Vehicle { .. } => DRIVES_BY,
+        _ => &[],
+    };
+    own.chain(drives)
+        .chain(OTHERS.into_iter().flatten())
+        .chain(SOFT)
 }
 
 fn unknown<'a>(path: &str, all: impl Iterator<Item = &'a Prop>) -> String {
@@ -1622,7 +1996,12 @@ fn node_part(node: &Node, word: &str) -> Value {
         "physics" => ToJson::to_json(&node.physics),
         "soft" => ToJson::to_json(&node.soft),
         "follow" => ToJson::to_json(&node.follow),
-        _ => ToJson::to_json(&node.kind),
+        _ => {
+            // What was dug by hand can be large, and nothing here looks at it.
+            let mut kind = node.kind.clone();
+            super::land::take_hand(&mut kind);
+            ToJson::to_json(&kind)
+        }
     }
 }
 
@@ -1911,7 +2290,15 @@ pub fn set_node(node: &mut Node, path: &str, value: &Value) -> Result<(), String
         "physics" => write(&mut node.physics, path, value),
         "soft" => write(&mut node.soft, path, value),
         "follow" => write(&mut node.follow, path, value),
-        _ => write(&mut node.kind, path, value),
+        _ => {
+            let hand = super::land::take_hand(&mut node.kind);
+            let done = write(&mut node.kind, path, value);
+            if path == "shape.land" && done.is_ok() {
+                super::land::dress(&mut node.kind);
+            }
+            super::land::give_hand(&mut node.kind, hand);
+            done
+        }
     }
 }
 
@@ -1938,6 +2325,9 @@ pub fn check(doc: &Document) -> Result<(), String> {
 }
 
 pub fn set_scene(doc: &mut Document, path: &str, value: &Value) -> Result<(), String> {
+    if path == "offline.quality" {
+        return set_quality(doc, value);
+    }
     if path == "sky.preset" {
         if value == "own" && doc.sky.picture.is_some() {
             return Ok(());

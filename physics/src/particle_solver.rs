@@ -4,7 +4,7 @@
 //! motion (position-based dynamics). Soft-body vertices are corrected by [`crate::vbd`], loose
 //! particles by their [`Constraint`]s, one constraint after the other.
 
-use crate::body::{RigidBody, WorldShape};
+use crate::body::{CollisionShape, RigidBody, WorldShape};
 use crate::constraint::Constraint;
 use crate::fluid::FluidSolver;
 use crate::math_util::{V3, cross, dot, len, len_sq, mat_vec, mul_add, scale, sub, turn};
@@ -55,8 +55,8 @@ struct Touch {
 pub(crate) struct ParticleSolver {
     softs: Vec<SoftMemory>,
     fluids: Vec<FluidSolver>,
-    /// Fluid particles slide along everything.
-    slippery: Vec<bool>,
+    /// Share of the friction that each particle feels. Most fluids slide along everything.
+    grip: Vec<f32>,
     predicted: Vec<V3>,
     /// Where each particle would go without any constraint.
     goal: Vec<V3>,
@@ -146,10 +146,10 @@ impl ParticleSolver {
             .extend(state.particles[known..].iter().map(|p| p.v));
         self.fluids
             .resize_with(state.fluids.len(), FluidSolver::default);
-        self.slippery.clear();
-        self.slippery.resize(n, false);
+        self.grip.clear();
+        self.grip.resize(n, 1.0);
         for fluid in &state.fluids {
-            self.slippery[fluid.range()].fill(true);
+            self.grip[fluid.range()].fill(fluid.grip);
         }
         self.dx.resize(n, [0.0; 3]);
         self.affecting.resize(n, 0);
@@ -178,18 +178,22 @@ impl ParticleSolver {
     ) {
         let limit = MAX_SEPARATION_SPEED * h;
         self.contact_overlap.clear();
+        let mut placed = Placed::default();
         for contact in c.contacts {
             let s = &mut bodies[contact.body];
             let p = &mut state.particles[contact.particle];
-            let shape = WorldShape::new(&state.rigid_bodies[contact.body].shape, s.x, &s.q);
-            let (distance, n) = shape.closest(p.x);
+            let shape = &state.rigid_bodies[contact.body].shape;
+            let (distance, n) = placed.of(contact.body, shape, s).closest(p.x);
             let overlap = (p.radius - distance).max(0.0);
             let weight = p.inv_mass + s.inv_mass;
             let mut left = 0.0;
             if overlap > 0.0 && weight > 0.0 {
                 let push = overlap.min(limit);
                 p.x = mul_add(p.x, n, push * p.inv_mass / weight);
-                s.x = mul_add(s.x, n, -push * s.inv_mass / weight);
+                if s.inv_mass > 0.0 {
+                    s.x = mul_add(s.x, n, -push * s.inv_mass / weight);
+                    placed = Placed::default();
+                }
                 left = overlap - push;
             }
             self.contact_overlap.push(left);
@@ -324,9 +328,7 @@ impl ParticleSolver {
             self.solve_constraints(&state.particles, c.constraints, config.sor_omega);
             self.solve_pairs(&state.particles, c.pairs, config.contact_friction);
             self.solve_touches(&state.particles, config.contact_friction);
-            for (k, contact) in c.contacts.iter().enumerate() {
-                self.solve_contact(state, k, *contact, &mut bodies[contact.body], h);
-            }
+            self.solve_contacts(state, c.contacts, bodies, h);
         }
 
         let keep = 1.0 / (1.0 + h * state.config.damping.max(0.0));
@@ -346,13 +348,12 @@ impl ParticleSolver {
             let range = body.particle_offset..body.particle_offset + body.num_vertices;
             solver.damp(body, &mut state.particles[range], h);
         }
-        for (solver, fluid) in self.fluids.iter_mut().zip(&state.fluids) {
+        for (solver, fluid) in self.fluids.iter_mut().zip(&mut state.fluids) {
             let range = fluid.range();
-            solver.apply_viscosity(
-                fluid,
-                &mut state.particles[range.clone()],
-                &self.predicted[range],
-            );
+            let (particles, x) = (&mut state.particles[range.clone()], &self.predicted[range]);
+            solver.apply_viscosity(fluid, particles, x);
+            solver.apply_flow(fluid, particles, x, h);
+            solver.spread_heat(fluid, h);
         }
     }
 
@@ -434,8 +435,7 @@ impl ParticleSolver {
             };
             let n = scale(d, 1.0 / distance);
             let slip = sub(sub(self.predicted[i], a.x), sub(self.predicted[j], b.x));
-            let slides = self.slippery[i] || self.slippery[j];
-            let friction = if slides { 0.0 } else { friction };
+            let friction = self.grip[i].min(self.grip[j]) * friction;
             let drag = friction_step(slip, n, friction * depth.max(0.0));
             let push = mul_add(scale(n, normal), drag, 1.0 / weight);
             self.displace(i, push, a.inv_mass);
@@ -453,44 +453,71 @@ impl ParticleSolver {
         self.held[i] = true;
     }
 
-    /// Pushes a particle out of a rigid body and gives the body the opposite impulse.
+    fn solve_contacts(
+        &mut self,
+        state: &PhysicsState,
+        contacts: &[ParticleContact],
+        bodies: &mut [SolverBody],
+        h: f32,
+    ) {
+        let mut placed = Placed::default();
+        for (k, contact) in contacts.iter().enumerate() {
+            let s = &mut bodies[contact.body];
+            let shape = placed.of(contact.body, &state.rigid_bodies[contact.body].shape, s);
+            if self.solve_contact(state, k, *contact, shape, s, h) {
+                placed = Placed::default();
+            }
+        }
+    }
+
+    /// Pushes a particle out of a rigid body and gives the body the opposite impulse. Returns
+    /// whether the body has moved.
     fn solve_contact(
         &mut self,
         state: &PhysicsState,
         index: usize,
         contact: ParticleContact,
+        shape: &WorldShape,
         s: &mut SolverBody,
         h: f32,
-    ) {
+    ) -> bool {
         let i = contact.particle;
         let (p, body): (&Particle, &RigidBody) =
             (&state.particles[i], &state.rigid_bodies[contact.body]);
-        let (distance, n) = WorldShape::new(&body.shape, s.x, &s.q).closest(self.predicted[i]);
+        let (distance, n) = shape.closest(self.predicted[i]);
+        if !distance.is_finite() {
+            return false; // It has left the terrain.
+        }
         let depth = p.radius - self.contact_overlap[index] - distance;
+        if depth <= 0.0 && self.contact_push[index] <= 0.0 {
+            return false;
+        }
         let arm = sub(mul_add(self.predicted[i], n, -distance), s.x);
         let weight = p.inv_mass + s.mobility(arm, n);
         if weight <= 0.0 {
-            return;
+            return false;
         }
-        let Some(normal) = accumulate(&mut self.contact_push[index], depth / weight) else {
-            return;
-        };
-        let friction = if self.slippery[i] {
-            0.0
-        } else {
-            state.config.contact_friction * body.friction.max(0.0).sqrt()
-        };
+        // A push takes away the speed towards the surface. If it added some, a drop that slides
+        // below a steep wall of a terrain would be shot out of it.
         let slip = sub(sub(self.predicted[i], p.x), scale(s.velocity_at(arm), h));
+        let most = MAX_SEPARATION_SPEED * h - dot(slip, n);
+        let depth = depth.min(most.max(0.0));
+        let Some(normal) = accumulate(&mut self.contact_push[index], depth / weight) else {
+            return false;
+        };
+        let friction = self.grip[i] * state.config.contact_friction * body.friction.max(0.0).sqrt();
         let drag = friction_step(slip, n, friction * depth.max(0.0));
         // Mass times displacement: `w · push` moves the particle, the body gets the rest.
         let push = mul_add(scale(n, normal), drag, 1.0 / weight);
         self.displace(i, push, p.inv_mass);
-        if s.inv_mass > 0.0 {
+        let moves = s.inv_mass > 0.0;
+        if moves {
             s.push(push, arm, -1.0 / h);
             s.x = mul_add(s.x, push, -s.inv_mass);
             let twist = mat_vec(&s.inv_inertia, cross(arm, push));
             s.q = turn(&s.q, scale(twist, -1.0));
         }
+        moves
     }
 
     /// Chebyshev semi-iteration: extrapolates along the last two iterates.
@@ -512,6 +539,24 @@ impl ParticleSolver {
         if iteration == 0 {
             before.clone_from(last);
         }
+    }
+}
+
+/// The body of the last contact in its place. The contacts of a body follow each other, and most
+/// bodies stay where they are.
+#[derive(Default)]
+struct Placed {
+    body: usize,
+    shape: Option<WorldShape>,
+}
+
+impl Placed {
+    fn of(&mut self, body: usize, shape: &CollisionShape, s: &SolverBody) -> &WorldShape {
+        if self.body != body {
+            (self.body, self.shape) = (body, None);
+        }
+        let new = || WorldShape::new(shape, s.x, &s.q);
+        self.shape.get_or_insert_with(new)
     }
 }
 

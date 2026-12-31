@@ -1,7 +1,7 @@
 //! Textures with the size of the picture. The ones that not every picture needs are made on demand
 //! and stay until the size changes.
 
-use wgpu::TextureUsages;
+use wgpu::{TextureFormat, TextureUsages};
 
 use super::gpu::{Gpu, Shape, Texture, DEPTH, HDR, PICTURE};
 use super::pipelines::COVERAGE;
@@ -13,7 +13,7 @@ pub(super) struct Smooth {
 }
 
 impl Smooth {
-    fn new(gpu: &Gpu, label: &str, size: [u32; 2], format: wgpu::TextureFormat, n: u32) -> Self {
+    fn new(gpu: &Gpu, label: &str, size: [u32; 2], format: TextureFormat, n: u32) -> Self {
         let [width, height] = size;
         let mean = Shape::target(width, height, format).with_usage(TextureUsages::COPY_SRC);
         Self {
@@ -72,6 +72,8 @@ pub(super) struct Targets {
     pub mask: Option<Smooth>,
     /// The picture without glass, for the light that glass bends.
     pub behind: Option<Texture>,
+    /// Length of the way through water and the like.
+    pub thickness: Option<Texture>,
 }
 
 /// What a picture needs besides the targets that all pictures need.
@@ -83,6 +85,7 @@ pub(super) struct Extras {
     pub glow: bool,
     pub mask: bool,
     pub behind: bool,
+    pub thickness: bool,
 }
 
 impl Targets {
@@ -105,6 +108,7 @@ impl Targets {
             glow: None,
             mask: None,
             behind: None,
+            thickness: None,
         }
     }
 
@@ -140,6 +144,11 @@ impl Targets {
         }
         if extras.mask && self.mask.is_none() {
             self.mask = Some(Smooth::new(gpu, "mask", self.size, PICTURE, self.samples));
+            new = true;
+        }
+        if extras.thickness && self.thickness.is_none() {
+            let shape = Shape::target(width, height, TextureFormat::R16Float);
+            self.thickness = Some(gpu.texture("thickness", &shape));
             new = true;
         }
         if extras.behind && self.behind.is_none() {

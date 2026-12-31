@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Thick fluids</title>
+  <meta name="description" content="Water, honey, ketchup, toothpaste and lava made of particles, with a thickness that depends on speed and heat.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Thick fluids</h1>
+  <p class="subtitle">How do particles become honey, ketchup or lava? <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">A race</div>
+    <h2><span class="badge">1</span> Five liquids on a slope</h2>
+    <p>All five lanes hold the same number of particles, and the same program moves them. Only three numbers differ from liquid to liquid. Change the slope, and look at how thick each liquid feels while it moves.</p>
+    <div class="demo" data-demo="thick-fluids"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Three numbers</div>
+    <h2><span class="badge">2</span> One formula for all of them</h2>
+    <p>When layers of a liquid slide past each other, they resist. The stress <var>τ</var> depends on the rate of sliding <var>γ̇</var>:</p>
+    <div class="formulas explained">
+      <div class="formula"><math><mi>τ</mi><mo>=</mo><msub><mi>τ</mi><mn>0</mn></msub><mo>+</mo><mi>K</mi><mspace width="0.1em"/><msup><mover><mi>γ</mi><mo>˙</mo></mover><mi>n</mi></msup></math></div><div>the law of Herschel and Bulkley</div>
+    </div>
+    <div class="scroll-x"><table class="compare">
+      <thead><tr><th scope="col">Liquid</th><th scope="col">Limit τ<sub>0</sub> in Pa</th><th scope="col">Thickness K</th><th scope="col">Power n</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Water</th><td>0</td><td>0.001</td><td>1</td><td>Splashes</td></tr>
+        <tr><th scope="row">Honey</th><td>0</td><td>10</td><td>1</td><td>Flows slowly, but always</td></tr>
+        <tr><th scope="row">Ketchup</th><td>20</td><td>10</td><td>0.35</td><td>Gets thinner when it moves</td></tr>
+        <tr><th scope="row">Toothpaste</th><td>200</td><td>60</td><td>0.5</td><td>Stands still below its limit</td></tr>
+        <tr><th scope="row">Starch in water</th><td>0</td><td>10</td><td>2</td><td>Gets thicker when it moves</td></tr>
+      </tbody>
+    </table></div>
+    <p>The page <a href="../viscosity/">Viscosity</a> draws the curves of this formula and measures them with a ball.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">Heat</div>
+    <h2><span class="badge">3</span> Lava stops itself</h2>
+    <p>Each drop of this lava has a temperature. It loses heat to the air at the surface, and shares the rest with its neighbors. Colder drops are thicker. Set the cooling to zero and erupt again to see the difference.</p>
+    <div class="demo" data-demo="thick-fluids-lava"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> All speeds at once</h2>
+    <p>The particles first move like <a href="../fluid/">water</a>. Then neighbors drag each other along. The drag acts on the line between two particles, so it slows down sliding, but a drop that turns as a whole keeps turning.</p>
+    <div class="formulas">
+      <div class="formula"><math><msub><mi>v</mi><mi>i</mi></msub><mo>+</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>s</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><msub><mi>W</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mspace width="0.15em"/><mi>n</mi><mspace width="0.15em"/><mo>(</mo><mi>n</mi><mo>·</mo><mo>(</mo><msub><mi>v</mi><mi>i</mi></msub><mo>−</mo><msub><mi>v</mi><mi>j</mi></msub><mo>)</mo><mo>)</mo><mo>=</mo><msubsup><mi>v</mi><mi>i</mi><mo>*</mo></msubsup></math></div>
+    </div>
+    <p>Here v* are the speeds before, n points from one particle to the other, W is the <a href="../kernels/">kernel</a>, and s grows with the thickness. Taking the old speeds on the left side would be easier. But a thick liquid would then overshoot in each step and explode. So the program looks for new speeds that fit together. That is a large system of equations, and <a href="../conjugate-gradient/">conjugate gradients</a> solve it.</p>
+    <p>The search starts from the drag of the step before. A paste at rest needs nearly the same drag again, so one round is mostly enough instead of five. The thickness itself comes from how fast the neighborhood of each particle was sheared in the last step.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">Limits</div>
+    <h2><span class="badge">5</span> What is left out</h2>
+    <p>Below its limit, a real paste is solid. Here it is only very thick, so it creeps a little. Ketchup also remembers for a while that it was shaken, and that is missing. Lava forms a hard crust that breaks, and gas bubbles in it. This lava only gets thicker.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>physics::Fluid</code> with <code>Flow</code> for the three numbers, <code>Heat</code> for the temperatures, and <code>LIQUIDS</code> with eight liquids. The tests compare a sheared block with the formula. No library is used.</p>
+    <ul class="sources">
+      <li>Weiler, Koschier, Brand, Bender, A Physically Consistent Implicit Viscosity Solver for SPH Fluids, 2018</li>
+      <li>Herschel, Bulkley, Konsistenzmessungen von Gummi-Benzollösungen, 1926, for the formula</li>
+      <li>Macklin, Müller, <a href="https://mmacklin.com/pbf_sig_preprint.pdf">Position based fluids</a>, 2013</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

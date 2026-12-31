@@ -388,6 +388,44 @@ fn every_topic_has_a_button() {
 
 /// `.gitignore` drops HTML files unless a rule keeps them, and a dropped page only breaks the
 /// published website.
+/// Files that a text in Markdown links to, with the folder of the text in front.
+fn links(text: &Path) -> Vec<PathBuf> {
+    let content = fs::read_to_string(text).unwrap_or_else(|e| panic!("{}: {e}", text.display()));
+    let targets = content.split("](").skip(1);
+    targets
+        .filter_map(|rest| rest.split([')', '#']).next())
+        .filter(|target| !target.is_empty() && !target.contains("://"))
+        .map(|target| text.parent().unwrap().join(target))
+        .collect()
+}
+
+#[test]
+fn every_folder_has_a_guide_that_leads_somewhere() {
+    let map = links(&root().join("AGENTS.md"));
+    let mut guides = vec![root().join("AGENTS.md")];
+    for folder in fs::read_dir(root()).unwrap() {
+        let folder = folder.unwrap();
+        let name = folder.file_name().into_string().unwrap();
+        let ours = ["website", "e2e", "docs"].contains(&name.as_str());
+        if !ours && !folder.path().join("Cargo.toml").exists() {
+            continue;
+        }
+        let guide = root().join(&name).join("AGENTS.md");
+        assert!(guide.exists(), "{name} has no AGENTS.md");
+        assert!(map.contains(&guide), "AGENTS.md does not mention {name}");
+        guides.push(guide);
+    }
+    assert!(guides.len() > 15, "{guides:?}");
+    let skill = root().join(".skill/dimension-repo");
+    guides.extend(["SKILL.md", "studio-scenes.md"].map(|name| skill.join(name)));
+    for guide in guides {
+        for link in links(&guide) {
+            // A submodule that nobody has fetched is an empty folder.
+            assert!(link.exists(), "{}: {}", guide.display(), link.display());
+        }
+    }
+}
+
 #[test]
 fn git_keeps_every_page() {
     let hub = read("website/index.html");

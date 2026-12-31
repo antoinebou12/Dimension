@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Mud</title>
+  <meta name="description" content="Mud with yield stress and viscosity (Bingham, Herschel-Bulkley): boots that stick, wheels that dig in, and slopes that creep or stay.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Physics: Mud</h1>
+  <p class="subtitle">Solid until you push too hard <a href="../../index.html#granular">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">In 3D</div>
+    <h2><span class="badge">1</span> A box of mud</h2>
+    <p>Press on the mud to step in, and let go to pull the boot out. Mud bears you up to a limit, its <dfn>yield stress</dfn>. Above the limit it flows, and its <dfn>viscosity</dfn> says how fast. That is why you sink in slowly, and why the boot sticks: no air gets below the sole, so mud would have to flow in from the sides.</p>
+    <p>Now move the water slider. With no water, this is a box of sand. A little water makes it stronger. More water makes it mud, and then soup. Tilt the box to see which one runs out, and drive the wheel until it digs itself in.</p>
+    <div class="demo" data-demo="mud"></div>
+  </section>
+
+  <section id="slope" class="section graph-section">
+    <div class="section-title">In 2D</div>
+    <h2><span class="badge">2</span> Does the slope hold?</h2>
+    <p>Dry sand slides when a slope gets steeper than about 34°. How thick the layer is does not matter: twice the weight pulls twice as hard, but it also presses twice as hard, and so does the friction. Mud has no friction to help it. A thin layer sticks to a steep slope, and a thick one flows down a gentle one. This is why hills come down after rain.</p>
+    <p>Orange parts are sheared right now. In the mud, only the lower part is. The upper part rides on it as one piece, the <dfn>plug</dfn>.</p>
+    <div class="demo" data-demo="mud-slope"></div>
+  </section>
+
+  <section id="yield" class="section graph-section">
+    <div class="section-title">Why is it not sand?</div>
+    <h2><span class="badge">3</span> The limit as a picture</h2>
+    <p>Each point on the left is a state of the block: how hard it is pressed, and how hard it is sheared. Inside of the green area it stays solid. The border is called the <dfn>yield surface</dfn>. For sand it is a wedge, because grains that are pressed together rub harder. For mud it is a band. Drag the point over the border, and the block flows.</p>
+    <div class="demo" data-demo="mud-yield"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">4</span> One law for sand, mud and soup</h2>
+    <div class="formulas explained">
+      <div class="formula">τ<sub>y</sub> = c + p · tan φ</div><div>the shear stress it can bear: the cohesion c, plus friction from the pressure p</div>
+      <div class="formula">τ = τ<sub>y</sub> + K · γ̇<sup>n</sup></div><div>the stress while it is sheared with the rate γ̇. With n = 1 this is a Bingham fluid, and with a smaller n it gets thinner when it is stirred (Herschel-Bulkley)</div>
+      <div class="formula">sin(θ − φ) = c · cos φ / (ρ · g · h)</div><div>the steepest slope θ for a layer with the thickness h. Without cohesion, h does not matter</div>
+      <div class="formula">q = c · N<sub>c</sub> + ρ · g · d · N<sub>q</sub></div><div>the pressure below a boot at the depth d. For mud without friction, N<sub>c</sub> is 5.14 and N<sub>q</sub> is 1</div>
+    </div>
+    <div class="columns three">
+      <div>
+        <h3>Dry to damp</h3>
+        <p>Dry grains only have friction. A little water makes small bridges between them, and its surface pulls the grains together. This is what holds a sand castle.</p>
+      </div>
+      <div>
+        <h3>Damp to mud</h3>
+        <p>At about 40 % water, all gaps are full. More water pushes the grains apart. Then the water carries the pressure, the friction is gone, and only clay between the grains holds the mud together.</p>
+      </div>
+      <div>
+        <h3>Mud to slurry</h3>
+        <p>From here on, each 10 % of water makes the mud about 13 times weaker and 9 times thinner. The numbers were measured on real mudflows in Colorado.</p>
+      </div>
+    </div>
+    <h3>The box</h3>
+    <p>As on the page <a href="../sand-height-map/">Sand as a height map</a>, there is one height for each of 160 × 120 columns. Sand slides at once until it is flat enough. Mud takes its time: between two columns, the slope of the surface gives the stress at every depth, the law above gives the speed there, and the sum of the speeds is how much mud passes. The heights after a step are solved together, row by row and column by column, so that even thin slurry never overshoots.</p>
+    <h3>The slope</h3>
+    <p>The second picture uses the <a href="../mpm/">material point method</a>. Each particle remembers how it is squeezed and sheared. After every step, the stress is compared to the limit. What is above it flows away, as fast as the viscosity allows. The blue curve is the exact speed for an endless layer.</p>
+    <h3>What is left out</h3>
+    <p>The mud in the box has one height for each place and no momentum, so it does not splash. A real boot also pulls mud up with it. Water does not drain from the mud while you stand on it. Real clay also gets weaker while it is stirred and stronger while it rests. And soils differ: with more clay, the same strength needs much more water. For liquids that are thick but always flow, see <a href="../viscosity/">Viscosity</a>.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::simulation::mud::Mud</code> for the law, with <code>with_water</code>, <code>steepest</code>, <code>layer</code> and <code>bears</code>, <code>mud_map::MudMap</code> for the box, with <code>flow</code>, <code>roll</code>, <code>drive</code> and <code>tread</code>, and <code>Law::Mud</code> in <code>mpm</code> and <code>mpm3</code> for particles in 2D and 3D</p>
+    <ul class="sources">
+      <li>Bingham, <em>Fluidity and Plasticity</em>, 1922, and Herschel, Bulkley, <a href="https://doi.org/10.1007/BF01432034">Konsistenzmessungen von Gummi-Benzollösungen</a>, 1926</li>
+      <li>O'Brien, Julien, <a href="https://doi.org/10.1061/(ASCE)0733-9429(1988)114:8(877)">Laboratory Analysis of Mudflow Properties</a>, 1988, for the numbers with water</li>
+      <li>Liu, Mei, <a href="https://doi.org/10.1017/S0022112089002685">Slow spreading of a sheet of Bingham fluid on an inclined plane</a>, 1989, for the flow between columns</li>
+      <li>Klár et al., <a href="https://doi.org/10.1145/2897824.2925906">Drucker-Prager elastoplasticity for sand animation</a>, 2016, for particles with a yield surface</li>
+      <li>Terzaghi, <em>Theoretical Soil Mechanics</em>, 1943, for the pressure below a sole, and Bekker, <em>Theory of Land Locomotion</em>, 1956, for the wheel</li>
+    </ul>
+  </section>
+
+  <nav class="neighbors" aria-label="More algorithms">
+    <a href="../sand-height-map/">← Sand as a height map</a>
+    <a href="../viscosity/">Viscosity →</a>
+  </nav>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

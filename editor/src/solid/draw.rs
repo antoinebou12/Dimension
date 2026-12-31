@@ -1,13 +1,15 @@
 //! What the viewport gets to draw, and what a ray hits.
 
 use super::Solid;
-use super::build::{Actor, Place, SoftPart, turned_bounds};
+use super::build::{Actor, Part, Place, SoftPart, turned_bounds};
 use super::cut::projector;
 use super::document::{Color, Document, Kind, Lamp, Material, Node, Uv, UvMethod};
+use super::liquid::DROP;
 use super::look;
 use super::route;
 use super::shape::{Key, Shape, Surface, blend, bounds_of};
 use super::store::{Store, limit};
+use super::vehicle;
 use crate::space::{Drawing, Hit, Image, Item};
 use crate::viewport::math::{
     Vec3, Y, add, cross, dot, inverse, length, scale, sub, turn, unit, up_to,
@@ -16,7 +18,8 @@ use collision::ray_triangle;
 use exchange::stage::Texture;
 use geometry::TriMesh;
 use geometry::decal::{DecalMesh, Projector, project_decal};
-use render::studio::{Light, LightKind, MeshData, Particle};
+use physics::CollisionShape;
+use render::studio::{Light, LightKind, MeshData};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -67,6 +70,7 @@ pub fn paint(material: &Material, uv: &Uv, textured: bool) -> render::studio::Ma
         } else {
             1.0
         },
+        clear: material.clear,
         metallic: material.metal,
         roughness: material.roughness,
         emissive: scale(material.glow_color.linear(), material.glow),
@@ -134,7 +138,7 @@ fn decal_mesh(decal: &DecalMesh, points: &[Vec3], normals: &[Vec3]) -> MeshData 
         .iter()
         .map(|t| t.map(|i| normals[i as usize]))
         .collect();
-    look::assemble(points, triangles, &uvs, &normals, |_| false)
+    look::assemble(points, triangles, &uvs, &normals, |_, _| [1.0; 4])
 }
 
 /// The surface of a soft body as it is now, at the outside of the balls of its vertices, with the
@@ -205,6 +209,7 @@ impl Solid {
                 }
             }
         }
+        self.draw_crew(store, selection, out);
         self.draw_lines(store, scene, selection, out);
     }
 
@@ -242,17 +247,8 @@ impl Solid {
 
     fn draw_actor(&self, store: &mut Store, node: &Node, actor: &Actor, out: &mut Drawing) {
         let material = &node.material;
-        let state = &self.world.state;
         if let Some(fluid) = actor.fluid {
-            let fluid = &state.fluids[fluid];
-            let [r, g, b] = material.color.linear();
-            out.particles
-                .extend(state.particles[fluid.range()].iter().map(|p| Particle {
-                    center: p.x,
-                    radius: 0.55 * fluid.spacing,
-                    color: [r, g, b, material.opacity],
-                }));
-            return;
+            return self.draw_fluid(store, node, fluid, out);
         }
         let maps = store.images(material);
         let mut paint = paint(material, &node.uv, maps.is_some());
@@ -264,7 +260,7 @@ impl Solid {
             paint.base_color = [1.0, 1.0, 1.0, paint.base_color[3]];
             (paint.metallic, paint.roughness) = (1.0, 1.0);
         }
-        let mut item = |key: u64, mesh: Arc<MeshData>, transform| {
+        let mut item = |key: u64, mesh: Arc<MeshData>, transform, paint| {
             let [base_map, normal_map, orm_map] = maps.clone();
             out.items.push(Item {
                 id: node.id,
@@ -280,24 +276,42 @@ impl Solid {
                 decal: false,
             });
         };
-        for part in &actor.parts {
+        for (number, part) in actor.parts.iter().enumerate() {
             let look = store.look(&part.form, &node.uv);
-            let place = part.place(&state.rigid_bodies[part.body]);
-            item(look.key, look.mesh, matrix(&place, part.size));
+            let place = self.part_place(node, number, part);
+            let own = vehicle::dress(node, number).map(|m| self::paint(&m, &node.uv, false));
+            let paint = own.unwrap_or(paint);
+            item(look.key, look.mesh, matrix(&place, part.size), paint);
         }
         if let Some(soft) = &actor.soft {
             let (points, normals) = soft_surface(self.points_of(actor), soft);
             let mut key = Key::new();
             key.add(soft.tets.key);
             points.iter().flatten().for_each(|v| key.number(*v));
-            let is_cut = |t: usize| soft.cut[t];
-            let mesh = look::assemble(&points, &soft.triangles, &soft.uvs, &normals, is_cut);
-            item(key.done(), Arc::new(mesh), matrix(&Place::HOME, [1.0; 3]));
+            let shade = |t: usize, _| look::cut_shade(soft.cut[t]);
+            let mesh = look::assemble(&points, &soft.triangles, &soft.uvs, &normals, shade);
+            item(
+                key.done(),
+                Arc::new(mesh),
+                matrix(&Place::HOME, [1.0; 3]),
+                paint,
+            );
         }
         if let Some(transform) = self.coil_of(node, actor) {
             let mesh = store.coil.get_or_insert_with(|| Arc::new(coil())).clone();
-            item(1, mesh, transform);
+            item(1, mesh, transform, paint);
         }
+    }
+
+    /// Where a part is drawn. The wheels of a vehicle roll.
+    pub(super) fn part_place(&self, node: &Node, number: usize, part: &Part) -> Place {
+        let body = &self.world.state.rigid_bodies[part.body];
+        let turned = vehicle::rolled(node, number, self.rolled(node.id));
+        let Some(q) = turned else {
+            return part.place(body);
+        };
+        let inner = Place { at: part.offset, q };
+        Place::of_body(body).after(&inner)
     }
 
     pub(super) fn points_of(&self, actor: &Actor) -> Vec<Vec3> {
@@ -538,7 +552,10 @@ impl Solid {
                 let counts = |n: &&Arc<Node>| {
                     let far = matches!(
                         n.kind,
-                        Kind::Ground { .. } | Kind::Light { .. } | Kind::Camera { .. }
+                        Kind::Ground { .. }
+                            | Kind::Light { .. }
+                            | Kind::Camera { .. }
+                            | Kind::Slam { .. }
                     );
                     !far && scene.is_shown(n)
                 };
@@ -579,7 +596,7 @@ impl Solid {
             }
             let actor = self.cast.actor(node.id).filter(|a| a.rest.is_some());
             let Some(actor) = actor else {
-                let used = matches!(node.kind, Kind::Light { .. })
+                let used = matches!(node.kind, Kind::Light { .. } | Kind::Slam { .. })
                     || scene.nodes.iter().any(|n| n.parent == Some(node.id));
                 if let Some(place) = self.place(node.id).filter(|_| !used)
                     && let Some(distance) = ray_ball(origin, direction, place.at, DOT)
@@ -610,7 +627,17 @@ impl Solid {
     ) {
         let state = &self.world.state;
         for part in &actor.parts {
-            let place = part.place(&state.rigid_bodies[part.body]);
+            let body = &state.rigid_bodies[part.body];
+            if let CollisionShape::HeightField(_) = body.shape {
+                // The grid finds it without a tree, which each stroke of the brush would make anew.
+                let ground = body.world_shape();
+                if let Some(distance) = ground.ray_intersect(origin, direction) {
+                    let at = add(origin, scale(direction, distance));
+                    keep(id, distance, ground.closest(at).1);
+                }
+                continue;
+            }
+            let place = part.place(body);
             if let Some((distance, normal)) =
                 ray_form(&part.form, part.size, &place, origin, direction)
             {
@@ -629,7 +656,7 @@ impl Solid {
         if let Some(fluid) = actor.fluid {
             let fluid = &state.fluids[fluid];
             for p in &state.particles[fluid.range()] {
-                if let Some(distance) = ray_ball(origin, direction, p.x, 0.55 * fluid.spacing) {
+                if let Some(distance) = ray_ball(origin, direction, p.x, DROP * fluid.spacing) {
                     let point = add(origin, scale(direction, distance));
                     keep(id, distance, sub(point, p.x));
                 }

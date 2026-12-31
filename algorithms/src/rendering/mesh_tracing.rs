@@ -82,6 +82,9 @@ pub struct TraceSettings {
     pub sky_by_brightness: bool,
     /// Distance in meters at which [`Integrator::Occlusion`] stops to look.
     pub reach: f32,
+    /// Finds the light that glass and water gather on a floor, which takes many samples. Without
+    /// it, lamps and the sky shine through glass as if it did not bend their light.
+    pub caustics: bool,
 }
 
 impl Default for TraceSettings {
@@ -98,6 +101,7 @@ impl Default for TraceSettings {
             denoise: false,
             sky_by_brightness: true,
             reach: 1.0,
+            caustics: true,
         }
     }
 }
@@ -282,6 +286,7 @@ impl Tracer {
                 ask: settings.integrator != Integrator::Naive,
                 hide_sky: settings.transparent,
                 reach: settings.reach,
+                caustics: settings.caustics,
                 ambient,
             },
             source: Source::new(settings.sampler, settings.seed),
