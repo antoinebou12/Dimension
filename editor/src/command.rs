@@ -24,6 +24,19 @@ pub enum Tool {
     Decal,
     /// Draws paths.
     Path,
+    /// Raises and digs a terrain.
+    Sculpt,
+}
+
+/// What a brush does to the ground.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Brush {
+    #[default]
+    Raise,
+    Lower,
+    Smooth,
+    Flatten,
 }
 
 #[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
@@ -124,6 +137,28 @@ pub enum Command {
         id: Option<u32>,
         #[json(default)]
         closed: Option<bool>,
+    },
+    /// 3D: shapes a terrain along a line in the world.
+    Sculpt {
+        #[json(default)]
+        id: Option<u32>,
+        /// The brush goes along these, or rests on a single one.
+        points: Vec<[f32; 3]>,
+        #[json(default)]
+        brush: Brush,
+        /// In meters.
+        #[json(default)]
+        radius: Option<f32>,
+        /// Meters to raise or lower, or the share from 0 to 1 to smooth or flatten.
+        #[json(default)]
+        amount: Option<f32>,
+    },
+    /// 3D: gives a terrain these heights in meters, row after row along x.
+    Heights {
+        #[json(default)]
+        id: Option<u32>,
+        count: [u32; 2],
+        heights: Vec<f32>,
     },
     Boolean {
         a: u32,

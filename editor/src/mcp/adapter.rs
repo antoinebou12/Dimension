@@ -26,10 +26,11 @@ macro_rules! scenarios {
 }
 
 /// Scenes that the calls in `calls/` built with these tools.
-const SCENARIOS: [(&str, &str); 6] = scenarios![
+const SCENARIOS: [(&str, &str); 7] = scenarios![
     "arm-pick-path",
     "cans-and-balls",
     "domino-curve",
+    "lava-valley",
     "sheet-over-ball",
     "stairs-fall",
     "three-materials"

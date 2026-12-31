@@ -55,8 +55,8 @@ struct Touch {
 pub(crate) struct ParticleSolver {
     softs: Vec<SoftMemory>,
     fluids: Vec<FluidSolver>,
-    /// Fluid particles slide along everything.
-    slippery: Vec<bool>,
+    /// Share of the friction that each particle feels. Most fluids slide along everything.
+    grip: Vec<f32>,
     predicted: Vec<V3>,
     /// Where each particle would go without any constraint.
     goal: Vec<V3>,
@@ -146,10 +146,10 @@ impl ParticleSolver {
             .extend(state.particles[known..].iter().map(|p| p.v));
         self.fluids
             .resize_with(state.fluids.len(), FluidSolver::default);
-        self.slippery.clear();
-        self.slippery.resize(n, false);
+        self.grip.clear();
+        self.grip.resize(n, 1.0);
         for fluid in &state.fluids {
-            self.slippery[fluid.range()].fill(true);
+            self.grip[fluid.range()].fill(fluid.grip);
         }
         self.dx.resize(n, [0.0; 3]);
         self.affecting.resize(n, 0);
@@ -346,13 +346,12 @@ impl ParticleSolver {
             let range = body.particle_offset..body.particle_offset + body.num_vertices;
             solver.damp(body, &mut state.particles[range], h);
         }
-        for (solver, fluid) in self.fluids.iter_mut().zip(&state.fluids) {
+        for (solver, fluid) in self.fluids.iter_mut().zip(&mut state.fluids) {
             let range = fluid.range();
-            solver.apply_viscosity(
-                fluid,
-                &mut state.particles[range.clone()],
-                &self.predicted[range],
-            );
+            let (particles, x) = (&mut state.particles[range.clone()], &self.predicted[range]);
+            solver.apply_viscosity(fluid, particles, x);
+            solver.apply_flow(fluid, particles, x, h);
+            solver.spread_heat(fluid, h);
         }
     }
 
@@ -434,8 +433,7 @@ impl ParticleSolver {
             };
             let n = scale(d, 1.0 / distance);
             let slip = sub(sub(self.predicted[i], a.x), sub(self.predicted[j], b.x));
-            let slides = self.slippery[i] || self.slippery[j];
-            let friction = if slides { 0.0 } else { friction };
+            let friction = self.grip[i].min(self.grip[j]) * friction;
             let drag = friction_step(slip, n, friction * depth.max(0.0));
             let push = mul_add(scale(n, normal), drag, 1.0 / weight);
             self.displace(i, push, a.inv_mass);
@@ -466,21 +464,24 @@ impl ParticleSolver {
         let (p, body): (&Particle, &RigidBody) =
             (&state.particles[i], &state.rigid_bodies[contact.body]);
         let (distance, n) = WorldShape::new(&body.shape, s.x, &s.q).closest(self.predicted[i]);
+        if !distance.is_finite() {
+            return; // It has left the terrain.
+        }
         let depth = p.radius - self.contact_overlap[index] - distance;
         let arm = sub(mul_add(self.predicted[i], n, -distance), s.x);
         let weight = p.inv_mass + s.mobility(arm, n);
         if weight <= 0.0 {
             return;
         }
+        // A push takes away the speed towards the surface. If it added some, a drop that slides
+        // below a steep wall of a terrain would be shot out of it.
+        let slip = sub(sub(self.predicted[i], p.x), scale(s.velocity_at(arm), h));
+        let most = MAX_SEPARATION_SPEED * h - dot(slip, n);
+        let depth = depth.min(most.max(0.0));
         let Some(normal) = accumulate(&mut self.contact_push[index], depth / weight) else {
             return;
         };
-        let friction = if self.slippery[i] {
-            0.0
-        } else {
-            state.config.contact_friction * body.friction.max(0.0).sqrt()
-        };
-        let slip = sub(sub(self.predicted[i], p.x), scale(s.velocity_at(arm), h));
+        let friction = self.grip[i] * state.config.contact_friction * body.friction.max(0.0).sqrt();
         let drag = friction_step(slip, n, friction * depth.max(0.0));
         // Mass times displacement: `w · push` moves the particle, the body gets the rest.
         let push = mul_add(scale(n, normal), drag, 1.0 / weight);

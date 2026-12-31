@@ -6,8 +6,10 @@
 use crate::math_util::{
     V3, add, cross, len, mat_vec, mul_add, rotate, rotate_inv, rotate_tensor, scale, sub, turn,
 };
-use collision::{Aabb, Capsule, HalfSpace, MassProperties, Obb, PlacedPolyhedron, Polyhedron};
-use collision::{Sdf, Sphere};
+use collision::{
+    Aabb, Capsule, HalfSpace, HeightField, MassProperties, Obb, PlacedHeightField,
+    PlacedPolyhedron, Polyhedron, Sdf, Sphere,
+};
 use mathlib::math3d::{QUAT_IDENTITY, quat_normalize};
 use std::sync::Arc;
 
@@ -36,6 +38,8 @@ pub enum CollisionShape {
     Compound(Arc<Compound>),
     /// Everything below the body's local XZ plane: an infinite floor. Meant for fixed bodies.
     HalfSpace,
+    /// A terrain with everything below it. Meant for fixed bodies.
+    HeightField(Arc<HeightField>),
 }
 
 /// The convex parts of a [`CollisionShape::Compound`].
@@ -98,10 +102,11 @@ impl CollisionShape {
             Self::Polyhedron(solid) => solid.radius(),
             Self::Compound(all) => all.radius,
             Self::HalfSpace => f32::INFINITY,
+            Self::HeightField(field) => field.radius(),
         }
     }
 
-    /// Volume of the shape (zero for the infinite [`CollisionShape::HalfSpace`]).
+    /// Volume of the shape (zero for a floor and a terrain, which have no end).
     #[must_use]
     pub fn volume(&self) -> f32 {
         use std::f32::consts::PI;
@@ -117,7 +122,7 @@ impl CollisionShape {
                 let parts = all.parts.iter();
                 parts.map(|(solid, _)| solid.mass_properties().volume).sum()
             }
-            Self::HalfSpace => 0.0,
+            Self::HalfSpace | Self::HeightField(_) => 0.0,
         }
     }
 }
@@ -137,6 +142,8 @@ pub enum WorldShape {
     Compound(Vec<PlacedPolyhedron>),
     /// World-space half-space.
     HalfSpace(HalfSpace),
+    /// World-space terrain.
+    HeightField(PlacedHeightField),
 }
 
 impl WorldShape {
@@ -167,6 +174,11 @@ impl WorldShape {
                 let normal = rotate(q, [0.0, 1.0, 0.0]);
                 Self::HalfSpace(HalfSpace::new(normal, collision::vec3::dot(normal, x)))
             }
+            CollisionShape::HeightField(ref field) => Self::HeightField(PlacedHeightField {
+                field: field.clone(),
+                center: x,
+                q: *q,
+            }),
         }
     }
 
@@ -188,6 +200,7 @@ impl WorldShape {
                 })
             }
             Self::HalfSpace(_) => None,
+            Self::HeightField(field) => Some(field.aabb()),
         }
     }
 
@@ -205,6 +218,7 @@ impl WorldShape {
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .unwrap_or((f32::INFINITY, [0.0, 1.0, 0.0])),
             Self::HalfSpace(h) => (h.distance(p), h.normal),
+            Self::HeightField(field) => field.closest(p),
         }
     }
 
@@ -220,6 +234,7 @@ impl WorldShape {
                 .iter()
                 .filter_map(|p| p.ray_intersect(&origin, &dir))
                 .min_by(f32::total_cmp),
+            Self::HeightField(field) => field.ray_intersect(&origin, &dir),
             Self::HalfSpace(h) => {
                 let gap = h.signed_distance(origin);
                 let speed = collision::vec3::dot(h.normal, dir);
@@ -625,7 +640,7 @@ fn compute_inv_inertia(shape: &CollisionShape, mass: f32) -> [f32; 9] {
             let p = MassProperties::of_triangles(triangles);
             return inverse(&p.inertia.map(|i| i * mass / p.volume)).unwrap_or([0.0; 9]);
         }
-        CollisionShape::HalfSpace => return [0.0; 9],
+        CollisionShape::HalfSpace | CollisionShape::HeightField(_) => return [0.0; 9],
     };
     let [x, y, z] = diagonal.map(|i| if i > 0.0 { 1.0 / i } else { 0.0 });
     [x, 0.0, 0.0, 0.0, y, 0.0, 0.0, 0.0, z]

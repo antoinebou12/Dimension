@@ -2,8 +2,9 @@
 import { act, byIcon, catalog, choiceOf, fieldsOf, selected, setField, state } from "./bridge.js";
 import { $ } from "./dom.js";
 import { showExport } from "./exporter.js";
-import { importFiles, newScene, openFile, openRecent, openScene, saveScene, shareScene } from "./files.js";
+import { importFiles, importHeights, newScene, openFile, openRecent, openScene, saveScene, shareScene } from "./files.js";
 import { showOffline } from "./offline.js";
+import { isTraced, toggleTraced } from "./traced.js";
 import { showPalette } from "./palette.js";
 import { showShortcuts } from "./shortcuts.js";
 import { recent, setTheme, theme } from "./store.js";
@@ -42,8 +43,8 @@ function combine(op) {
   const [a, b] = state().selection;
   act({ type: "boolean", a, b, op });
 }
-const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"]];
-const onlySolid = ["path"];
+const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"], ["sculpt", "Sculpt", "B"]];
+const onlySolid = ["path", "sculpt"];
 export const TOOLS = tools.map(([name, label, keys]) => ({ name, label, keys, solid: onlySolid.includes(name) }));
 
 /** `enabled` and `checked` are asked at each opening. `solid` marks what only the 3D space has. */
@@ -72,6 +73,7 @@ export const COMMANDS = {
   union: { label: "Union", icon: "union", solid, enabled: () => state().selection.length === 2, run: () => combine("union") },
   difference: { label: "Subtract", icon: "difference", solid, enabled: () => state().selection.length === 2, run: () => combine("difference") },
   intersection: { label: "Intersect", icon: "intersection", solid, enabled: () => state().selection.length === 2, run: () => combine("intersection") },
+  heights: { label: "Terrain from picture…", icon: "terrain", solid, run: () => importHeights() },
   follow: { label: "Follow path", icon: "path", solid, enabled: () => paths().length === 1 && state().selection.length > 1, run: followPath },
   fracture: { label: "Fracture", icon: "fracture", solid, enabled: any, run: send("fracture", { pieces: 8 }) },
   smooth: { label: "Smooth", icon: "smooth", solid, enabled: any, run: send("smooth") },
@@ -90,6 +92,7 @@ export const COMMANDS = {
   clear: { label: "Clear recording", icon: "trash", enabled: () => live().frames > 0, run: send("timeline", { clear: true }) },
 
   offline: { label: "Render image…", icon: "offline", keys: "F12", solid, run: showOffline },
+  traced: { label: "Path traced view", icon: "light-path", keys: "7", solid, checked: isTraced, run: () => toggleTraced() },
 
   home: { label: "Frame all", icon: "home", keys: "0", run: view("home") },
   camera: { label: "Camera", icon: "camera", keys: "6", solid, run: view("camera") },
@@ -145,9 +148,9 @@ export const MENUS = [
   { label: "File", items: () => items("new-3d", "new-2d", "-", { label: "Open scene", icon: "folder", items: () => [{ heading: "3D" }, ...sceneItems("3d"), { heading: "2D" }, ...sceneItems("2d")] }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "share", "-", "offline") },
   { label: "Edit", items: () => items("undo", "redo", "-", "duplicate", "rename", "delete", "-", "select-all", "select-none", "-", "palette") },
   { label: "Add", items: addItems },
-  { label: "Object", items: () => items("focus", "show", "lock", "free", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: () => items("union", "difference", "intersection") }, { label: "Mesh", icon: "mesh", items: () => items("smooth", "subdivide", "decimate", "remesh", "tetrahedralize") }] : []), "follow", "fracture", "tool-cut") },
+  { label: "Object", items: () => items("focus", "show", "lock", "free", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: () => items("union", "difference", "intersection") }, { label: "Mesh", icon: "mesh", items: () => items("smooth", "subdivide", "decimate", "remesh", "tetrahedralize") }] : []), "follow", "fracture", "tool-cut", "heights") },
   { label: "Simulation", items: () => items("play", "step", "reset", "-", "record", "replay", "loop", "resume", "clear") },
-  { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "offline") },
+  { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "traced", "offline") },
   { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "camera", "focus", "front", "right", "top", "perspective", "orthographic", "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
   { label: "Help", items: () => items("tutorial", "shortcuts", "palette", "-", "demos") },
 ];

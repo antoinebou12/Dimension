@@ -382,6 +382,44 @@ test('renders a picture in the background and imports a dropped model', async ({
   await expect(page.getByTestId('toast').filter({ hasText: /ms|s\)/ })).toBeVisible();
 });
 
+test('digs in a terrain with the brush, and shows the view path traced', async ({ page }) => {
+  await open(page, 'start=3d&tutorial=0');
+  await run(page, { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat' } });
+  await run(page, { type: 'view', name: 'top' });
+  await page.waitForTimeout(500);
+  const box = (await id(page, 'canvas').boundingBox())!;
+  const [x, y] = [box.width / 2, box.height / 2];
+  const height = () => page.evaluate(([a, b]) => (window as any).DimensionStudio.studio.place(a, b)[1], [x, y]);
+  const flat = await height();
+  await page.keyboard.press('b');
+  const drag = async () => {
+    await page.mouse.move(box.x + x - 30, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + x + 30, box.y + y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag();
+  const raised = await height();
+  expect(raised).toBeGreaterThan(flat + 0.02);
+  await page.keyboard.down('Control');
+  await drag();
+  await page.keyboard.up('Control');
+  expect(await height()).toBeLessThan(raised - 0.02);
+
+  await run(page, { type: 'set', path: 'offline.samples', value: 4 });
+  await page.keyboard.press('7');
+  const traced = page.getByTestId('traced');
+  await expect(page.getByTestId('traced-note')).toHaveText('4 / 4', { timeout: 60_000 });
+  await expect(traced).toHaveClass(/shown/);
+  await run(page, { type: 'select', ids: [] });
+  await page.waitForTimeout(200);
+  await expect(traced).toHaveClass(/shown/);
+  await run(page, { type: 'view', name: 'front' });
+  await expect(traced).not.toHaveClass(/shown/);
+  await page.keyboard.press('7');
+  await expect(traced).toHaveCount(0);
+});
+
 test('everything can be reached on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await openStack(page);

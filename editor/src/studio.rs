@@ -158,6 +158,11 @@ impl Studio {
         self.solid.revision() + self.flat.revision() + self.turns
     }
 
+    /// Stays the same as long as the path tracer would draw the same picture.
+    pub fn picture_key(&self) -> String {
+        on!(self, desk => format!("{} {} {}", name_of(&desk.space), self.turns, desk.picture_key()))
+    }
+
     pub fn inspect(&self, tab: &str, id: Option<u32>) -> Result<Value, String> {
         on!(self, desk => desk.inspect(tab, id)).map(|panel| json!(panel))
     }

@@ -323,6 +323,16 @@ impl Solid {
             Command::Path { points, id, closed } => {
                 self.draw_path(points, *id, closed.unwrap_or(false))
             }
+            Command::Sculpt {
+                id,
+                points,
+                brush,
+                radius,
+                amount,
+            } => self.sculpt((*id, selection), points, *brush, *radius, *amount),
+            Command::Heights { id, count, heights } => {
+                self.set_heights((*id, selection), *count, heights)
+            }
             Command::Joint {
                 a,
                 b,

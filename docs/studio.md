@@ -47,6 +47,8 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `cut` | 3D: `origin`, `normal`, `into?`, `depth?`, `until?`, `kerf?`, `ids?`. 2D: `from`, `to`, `depth?`, `until?`, `ids?` | `depth` from 0 to 1 is the share of the body that the blade goes through, in the direction `into`. 1 is a complete cut. `until` is a point where the blade stops, in place of `depth`. `kerf` is the width of the blade. Returns `{complete, partial, soft, joints, springs, pieces, message}`. |
 | `joint` | `a`, `b`, `kind: "hinge" \| "motor" \| "fixed" \| "spring"`, `anchor?`, `axis?`, `limits?: [low, high]` | Connects two bodies. 3D also has `"ball"`, and 2D has `"distance"` and `"cord"`. Returns `{ids}`. |
 | `path` | `points: [[x, y, z], ...]`, `id?`, `closed?` | 3D: draws a curve, or adds points to the end of the path `id`. Objects follow it with their properties `follow.*`. Returns `{ids}`. |
+| `sculpt` | `points: [[x, y, z], ...]`, `id?`, `brush?: "raise" \| "lower" \| "smooth" \| "flatten"`, `radius?`, `amount?` | 3D: moves a brush over a terrain along these points. `amount` is in meters to raise or lower, and a share from 0 to 1 to smooth or flatten. |
+| `heights` | `count: [x, z]`, `heights: [...]`, `id?` | 3D: gives a terrain these heights in meters, row after row along x. |
 | `boolean` | `a`, `b`, `op: "union" \| "difference" \| "intersection"` | |
 | `fracture` | `id?`, `pieces`, `seed?` | Breaks a body into pieces. |
 | `unwrap` | `id?`, `method: "charts" \| "box" \| "planar" \| "cylinder" \| "sphere"` | New texture coordinates. |
@@ -58,7 +60,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `seek` | `frame` | Shows a recorded frame. Not undone. |
 | `replay` | | Plays the recording from its start. Counts as one replay. Not undone. |
 | `resume` | | Goes on simulating from the frame that is shown, and forgets the later frames. Not undone. |
-| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path"` | Not undone. |
+| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path" \| "sculpt"` | Not undone. |
 | `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic"` | Not undone. |
 
 Messages name the field, the value and the allowed range, for example `physics.mass: -2 is not between 0.001 and 100000`, so that a person or an assistant can correct the call.
@@ -80,6 +82,7 @@ studio.run('{"type":"add","kind":"sphere"}');   // string in, string out, throws
 | `catalog()` | JSON for the active space: what can be added, skies, shadings, texture recipes, export formats. The scenes of both spaces, each with its `space`. |
 | `state()` | JSON: scene tree, selection, tool, timeline. Read it again when `revision()` changes. |
 | `revision()` | Number that grows with every change of `state` or of the document. |
+| `pictureKey()` | Text that stays the same as long as the path tracer would draw the same picture. Selecting something does not change it. |
 | `inspect(tab, id?)` | JSON: the fields of one tab of the inspector, for the selection or for `id`, without selecting it. |
 | `stats()` | JSON: counters and times. Cheap enough for every frame. |
 | `bodies()` | JSON list of everything that can move, as it is at this step: `{id, name, position, rotation, velocity, spin, awake, island}`. |
@@ -163,6 +166,30 @@ A cut takes a thin slab out of the body and then counts the loose parts. One par
 
 A body with `physics.breaks` falls to pieces when a hit changes its speed by more than `physics.strength`, in m/s. The solver gives the push of each contact, and `fracture_criterion` weighs what goes along and across. `geometry::shatter` cuts the body into Voronoi cells, small ones near the hit. The rest of the push goes back to both bodies, because the body gave way before it arrived. The pieces live only in the running simulation: the document keeps the whole body, so `reset` makes it whole again.
 
+## Liquids
+
+A liquid is a block of drops. `water.liquid` picks water, oil, honey, ketchup, toothpaste, starch in water, concrete or lava, and sets the numbers behind it:
+
+- `water.thickness` is the viscosity in Pa·s. `physics::fluid` solves for it implicitly, so honey needs no smaller steps than water.
+- `water.yield_stress` holds the liquid like a solid below a stress in Pa, and `water.power` makes it thinner or thicker when it is stirred.
+- `water.temperature`, `water.cooling` and `water.decade` let lava lose heat at its surface and get stiff.
+
+Two liquids push each other aside. They do not mix, and no heat goes from one to the other.
+
+`geometry::LiquidSurface` puts a surface around the drops. The live renderer takes light away along the way through the liquid, and the path tracer bends and colors it. `water.drops` shows the drops instead, and `debug.fluid` colors them by speed, crowding, thickness or heat.
+
+[Its page](../demos/wasm-demo/thick-fluids/index.html) explains the forces.
+
+## Terrain
+
+A terrain is a table of heights over a block. `shape.land` picks how it is made and `shape.seed` changes it. The brush of `sculpt` and a picture from the menu "Object" go on top. What was dug stays when the numbers of the land change.
+
+`collision::HeightField` looks only at the triangles below a body, so a large terrain costs no more than a small one. It has no underside: what gets below the surface is pushed up. [Its page](../demos/wasm-demo/terrain/index.html) shows which triangles are looked at.
+
+## Path tracer
+
+"Render image" makes a picture of any size in a worker. "Path traced view" (key 7) draws the viewport itself this way: it waits until nothing changes, then the picture gets clearer over the live one. Both use the settings of the tab `offline`. `offline.quality` sets samples, bounces and caustics together: `draft`, `good`, `fine` or `glass`.
+
 ## Paths
 
 A path is a few points and a kind of curve: straight, smooth (through the points) or loose (a B-spline near them). `geometry::path::Route` turns it into short lines with a table of lengths, so that everything on it has an even speed.
@@ -184,6 +211,8 @@ While the view is that of the camera, it goes along when the camera follows a pa
 | `.csv` | Poses and velocities of all bodies at each step. |
 
 ## MCP server
+
+Start it as [the README of the editor](../editor/README.md#mcp-server) says; `.mcp.json` at the root of the repository has the settings.
 
 `editor/src/mcp.rs` speaks the protocol, one JSON-RPC message per line: revision 2026-07-28 without a handshake, and 2025-11-25, 2025-06-18 and 2024-11-05 with one. `mcp/tools.rs` is the table of all tools and of the commands of `edit_scene`, `mcp/params.rs` checks arguments and writes their JSON schemas, and `mcp/adapter.rs` is the only file that knows the Studio.
 

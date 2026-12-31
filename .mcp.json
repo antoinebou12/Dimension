@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "dimension-studio": {
+      "command": "cargo",
+      "args": ["run", "--quiet", "--release", "-p", "editor", "--bin", "dimension-studio-mcp"]
+    }
+  }
+}

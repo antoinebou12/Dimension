@@ -63,6 +63,15 @@ impl Manifold {
         self
     }
 
+    /// The same contact in another space: its normal there, and where each point goes.
+    pub(crate) fn mapped(mut self, normal: V3, place: impl Fn(V3) -> V3) -> Self {
+        self.normal = normal;
+        for p in &mut self.points[..self.len] {
+            (p.on_a, p.on_b) = (place(p.on_a), place(p.on_b));
+        }
+        self
+    }
+
     /// Adds the point whose position on A is `on_a`, `separation` away from B.
     pub(crate) fn push(&mut self, on_a: V3, separation: f32) {
         debug_assert!(self.len < MAX_MANIFOLD_POINTS);
