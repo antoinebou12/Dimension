@@ -34,6 +34,8 @@ export function mount(root, wasm) {
     const world = new wasm.PhysicsWorld();
     spec.build(world);
     world.solver = solver;
+    // Joints one after the other, as the contacts.
+    world.jointSolver = "pgs";
     world.setSleeping(false);
     world.substeps = sub;
     world.iterations = iterations;

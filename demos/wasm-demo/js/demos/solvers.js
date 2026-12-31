@@ -45,6 +45,8 @@ export function mount(root, wasm) {
       lane.world = new wasm.PhysicsWorld();
       s.build(lane.world);
       lane.world.solver = lane.solver.id;
+      // Joints one after the other, as the contacts.
+      lane.world.jointSolver = "pgs";
       lane.world.setSleeping(false);
       const color = lane.solver.color;
       lane.painter = new WorldPainter(lane.world, { colorOf: () => colors[color] });
