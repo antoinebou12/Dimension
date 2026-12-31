@@ -14,6 +14,7 @@ mod mechanics {
     mod friction_heat;
     mod grain_size;
     mod integrators;
+    mod journal;
     mod lubrication;
     mod manifolds;
     mod micro_wear;

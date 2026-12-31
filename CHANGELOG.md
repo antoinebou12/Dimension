@@ -109,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `algorithms::simulation::mud` and `mud_map`: soil from dry sand to slurry, with a limit for its stress and a viscosity, for layers, maps of heights and material points
 - `algorithms::simulation::wind_tunnel`: air around any shape in 2D, with its drag, its lift and how often vortices leave
 - `algorithms::mechanics::muscle::pennate` and `fatigue`: slanted fibers, and how long a muscle can hold
+- `algorithms::mechanics::journal`: a shaft that turns in a film of oil
 - `algorithms::mechanics::dem_3d`: grains in 3D with friction in every direction and resistance against rolling, with a heap, an hourglass and a shaken box
 - `physics::PhysicsWorld::cut_soft_body_with` and `TetMesh::split_by_blade`: cuts that end inside of a soft body. The body opens but stays in one piece, and the two sides of the cut collide
 

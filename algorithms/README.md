@@ -105,6 +105,7 @@ assert_eq!((prefix.to_string().as_str(), next_hop), ("10.1.0.0/16", 2));
 | Vertex block descent (VBD) | [`vbd`](src/mechanics/vbd.rs) | [vbd](https://antoinebou12.github.io/Dimension/demos/vbd/) |
 | Threads and cloth that never cross (offset geometric contact) | [`ogc`](src/mechanics/ogc.rs), [`ogc_3d`](src/mechanics/ogc_3d.rs) | [ogc](https://antoinebou12.github.io/Dimension/demos/ogc/) |
 | A pad on a film of oil, in 2D and in 3D (Reynolds, Stribeck) | [`lubrication`](src/mechanics/lubrication.rs) | [lubrication](https://antoinebou12.github.io/Dimension/demos/lubrication/) |
+| A shaft that turns in a hole with oil: the journal bearing | [`journal`](src/mechanics/journal.rs) | [lubrication](https://antoinebou12.github.io/Dimension/demos/lubrication/) |
 | Balls on a floor with a map of its bounciness | [`restitution`](src/mechanics/restitution.rs) | [restitution](https://antoinebou12.github.io/Dimension/demos/restitution/) |
 | Wind that pushes a flag and tips over boxes | [`wind`](src/mechanics/wind.rs) | [wind](https://antoinebou12.github.io/Dimension/demos/wind/) |
 | Air around any shape on a grid, with drag, lift and a vortex street (CFD) | [`wind_tunnel`](src/simulation/wind_tunnel.rs) | [wind-tunnel](https://antoinebou12.github.io/Dimension/demos/wind-tunnel/) |
