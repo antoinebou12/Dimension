@@ -167,7 +167,9 @@ pub fn shoot(
             };
             let point = from + ray.direction * distance;
             let lobe = object.material.lobe_at(point);
-            let stored = bounce > 0 && matches!(lobe, Some(Lobe::Matte(_)));
+            // Black things show no light, so their photons could only leak to what is close to them.
+            let stored =
+                bounce > 0 && matches!(lobe, Some(Lobe::Matte(color)) if color != Vec3::ZERO);
             visit(Flight {
                 photon,
                 from,

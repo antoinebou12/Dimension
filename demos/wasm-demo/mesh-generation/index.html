@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meshes: Models that make shapes</title>
+  <meta name="description" content="How a program on your own computer turns a word or a photo into a 3D model. With a tiny model that runs and learns in this page.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Meshes: Models that make shapes</h1>
+  <p class="subtitle">How does a program on your own computer turn a word or a photo into a 3D model? <a href="../../index.html#meshes">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+
+  <section class="section graph-section">
+    <div class="section-title">Make a shape</div>
+    <h2><span class="badge">1</span> From a word to triangles</h2>
+    <p>This is a toy. It has 7 thousand weights, knows five words, and has only ever seen 80 simple shapes. The large models have billions of weights. But the three steps are the same: noise becomes a code, the code becomes distances, and the distances become triangles.</p>
+    <p>Pick a word and watch the points. Then use fewer steps, and see how the shapes become alike.</p>
+    <div class="demo" data-demo="mesh-generation"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">What is a code?</div>
+    <h2><span class="badge">2</span> A map of shapes</h2>
+    <p>A mesh is a bad thing to learn: its corners have no order, and each mesh has another number of them. So the models work with a short list of numbers, the <strong>code</strong> or latent. Here it has two numbers, so all codes fit on a map. A second network, the <strong>decoder</strong>, gets the code and a place, and answers how far away the surface is.</p>
+    <p>Drag the ring from the balls to the chairs. The shape between them was in no example. Then press “Learn from zero”: the weights start as noise, and the network learns all shapes again, here in your browser.</p>
+    <div class="demo" data-demo="mesh-codes"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">How it works</div>
+    <h2><span class="badge">3</span> The parts of a large model</h2>
+    <ol>
+      <li><strong>Read the input.</strong> The background of the photo is removed. A network for pictures, usually DINOv2, cuts it into small squares and writes a list of numbers for each one. With text, many tools first paint a picture and go on with that.</li>
+      <li><strong>Make a code.</strong> A transformer starts with noise and moves it, step by step, to a code that fits to the picture. That is the first drawing above, with thousands of numbers instead of two. TripoSR skips this: it computes the code in one go, which is fast, but the back side then looks like an average.</li>
+      <li><strong>Decode it.</strong> Another network turns the code into <a href="../sdf-modeling/">distances</a> on a fine grid, often with 256 cells or more along each side. As in this toy, it asks first at few places, and then only near the surface.</li>
+      <li><strong>Triangles.</strong> <a href="../marching-cubes/">Marching cubes</a> puts them where the sign changes. The result has very many of them, so <a href="../decimation/">decimation</a> takes most of them away.</li>
+      <li><strong>Colors.</strong> The mesh is <a href="../uv-mapping/">cut open and laid flat</a>, which gives each triangle a place in a picture. A second model paints the object from several sides, and the program <em>bakes</em> these views into the picture.</li>
+    </ol>
+    <h3>What a code looks like</h3>
+    <div class="blocks">
+      <div><h3>Triplane</h3><p>Three pictures, one for each pair of axes. A place looks up its three shadows and adds them. Small, but thin things that lie behind each other mix. Used by TripoSR.</p></div>
+      <div><h3>A set of vectors</h3><p>Some thousand lists of numbers without places of their own. The decoder picks what it needs with <a href="../attention/">attention</a>. Used by TripoSG and Hunyuan3D.</p></div>
+      <div><h3>Voxels with vectors</h3><p>A coarse grid, but only the cells at the surface exist, and each one has its own numbers. Keeps details, and needs more memory. Used by TRELLIS.</p></div>
+    </div>
+    <h3>The two lessons</h3>
+    <div class="formulas explained">
+      <div class="formula">error = |<var>f</var>(<var>code</var>, <var>place</var>) − <var>distance</var>|</div>
+      <div>The decoder <var>f</var> sees random places near the surfaces of the examples. The slope of the error changes its weights, and the codes as well. Nobody tells it what the two numbers of a code mean. Shapes that are alike get similar codes, because that is easier for the network.</div>
+      <div class="formula">error = |<var>v</var>(<var>x</var>, <var>t</var>, <var>word</var>) − (<var>code</var> − <var>noise</var>)|², with <var>x</var> = (1 − <var>t</var>) · <var>noise</var> + <var>t</var> · <var>code</var></div>
+      <div>The flow <var>v</var> sees a place <var>x</var> on the straight line from a random point to a random code. It has to say in which direction the code lies. Many lines cross at each place, so it learns their average. This is called rectified flow, and diffusion is a close relative.</div>
+      <div class="formula"><var>x</var> ← <var>x</var> + <var>Δt</var> · <var>v</var>(<var>x</var>, <var>t</var>, <var>word</var>)</div>
+      <div>To make something new, start with noise and follow the directions. Large models take 20 to 50 such steps, and each one runs the whole transformer.</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title">On your computer</div>
+    <h2><span class="badge">4</span> Models that you can download</h2>
+    <p>The weights are free to download, and after that nothing leaves your computer. All of them expect an NVIDIA card. The memory is what the authors say on their own pages. Checked on 30 December 2026. This field changes every few months, so look at the links.</p>
+    <div class="wide-scroll">
+      <table class="rows">
+        <thead><tr><th>Model</th><th>How it makes the code</th><th>Memory of the card</th><th>License</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="https://github.com/VAST-AI-Research/TripoSR">TripoSR</a>, 2024</th><td>one pass, triplane</td><td>about 6 GB</td><td>MIT</td></tr>
+          <tr><th scope="row"><a href="https://github.com/microsoft/TRELLIS">TRELLIS</a>, 2024</th><td>flow, voxels with vectors, up to 2 billion weights</td><td>16 GB</td><td>MIT</td></tr>
+          <tr><th scope="row"><a href="https://github.com/VAST-AI-Research/TripoSG">TripoSG</a>, 2025</th><td>flow, 2048 vectors, 1.5 billion weights, no colors</td><td>8 GB</td><td>MIT</td></tr>
+          <tr><th scope="row"><a href="https://github.com/stepfun-ai/Step1X-3D">Step1X-3D</a>, 2025</th><td>flow, 1.3 billion weights for the shape and 3.5 for the colors</td><td>27 GB</td><td>Apache 2.0</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1">Hunyuan3D 2.1</a>, 2025</th><td>flow, 3.3 billion weights for the shape and 2 for the colors</td><td>10 GB for the shape, 29 GB with colors</td><td>its own, not for the EU, the UK and South Korea</td></tr>
+          <tr><th scope="row"><a href="https://github.com/facebookresearch/sam-3d-objects">SAM 3D Objects</a>, 2025</th><td>flow, takes one object out of a photo of a whole room</td><td>32 GB</td><td>SAM License</td></tr>
+          <tr><th scope="row"><a href="https://github.com/microsoft/TRELLIS.2">TRELLIS.2</a>, 2025</th><td>flow, voxels with vectors, 4 billion weights</td><td>24 GB</td><td>MIT</td></tr>
+          <tr><th scope="row"><a href="https://github.com/TencentARC/Pixal3D">Pixal3D</a>, 2026</th><td>TRELLIS.2, but each pixel of the photo is tied to its place in space</td><td>not stated, has a mode for less memory</td><td>MIT</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Why so much memory?</h3>
+    <p>One weight takes 2 bytes, so 4 billion weights are 8 GB before anything happens. The working numbers of the transformer come on top, and the decoder needs room for the fine grid. Programs save memory when they keep only the part on the card that works right now.</p>
+    <h3>What to expect</h3>
+    <ul>
+      <li><strong>Good:</strong> single things that you see completely: toys, furniture, statues, props for a game that stand in the background.</li>
+      <li><strong>Guessed:</strong> the back side and the inside. The model has not seen them and invents something likely.</li>
+      <li><strong>Bad:</strong> exact sizes, flat faces, screws and threads, readable text, thin wires. Use <a href="../sdf-modeling/">distances</a> or <a href="../csg/">cut and join</a> for parts that must fit.</li>
+      <li><strong>Work that stays:</strong> the triangles have no order that helps with animation. Expect to <a href="../remesh/">remesh</a>, close holes and look over the colors.</li>
+    </ul>
+    <p>Look at the license too, and at what the examples were. A shape that looks like a known figure can still belong to somebody.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-title">In the code</div>
+    <p><code>algorithms::learning::shape_model</code> with the <a href="../policy-gradient/">network</a> from <code>learning::network</code>, <a href="../adam/">Adam</a> for both lessons, and <code>geometry::isosurface</code> for the triangles. The weights on this page come from <code>cargo run --release -p demos --example train_shapes</code>.</p>
+    <ul class="sources">
+      <li>J. J. Park and others, <a href="https://arxiv.org/abs/1901.05103">DeepSDF: Learning Continuous Signed Distance Functions for Shape Representation</a>, 2019, the decoder of this page</li>
+      <li>X. Liu, C. Gong and Q. Liu, <a href="https://arxiv.org/abs/2209.03003">Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow</a>, 2022, the flow of this page</li>
+      <li>E. R. Chan and others, <a href="https://arxiv.org/abs/2112.07945">Efficient Geometry-aware 3D Generative Adversarial Networks</a>, 2021, the triplane</li>
+      <li>Y. Hong and others, <a href="https://arxiv.org/abs/2311.04400">LRM: Large Reconstruction Model for Single Image to 3D</a>, 2023, the way of TripoSR</li>
+      <li>D. Tochilkin and others, <a href="https://arxiv.org/abs/2403.02151">TripoSR</a>, 2024</li>
+      <li>J. Xiang and others, <a href="https://arxiv.org/abs/2412.01506">Structured 3D Latents for Scalable and Versatile 3D Generation</a>, 2024, and <a href="https://arxiv.org/abs/2512.14692">Native and Compact Structured Latents for 3D Generation</a>, 2025, TRELLIS and TRELLIS.2</li>
+      <li>Y. Li and others, <a href="https://arxiv.org/abs/2502.06608">TripoSG</a>, 2025</li>
+      <li>Tencent Hunyuan3D Team, <a href="https://arxiv.org/abs/2506.15442">Hunyuan3D 2.1</a>, 2025</li>
+      <li>W. Li and others, <a href="https://arxiv.org/abs/2505.07747">Step1X-3D</a>, 2025</li>
+      <li>SAM 3D Team, <a href="https://arxiv.org/abs/2511.16624">SAM 3D: 3Dfy Anything in Images</a>, 2025</li>
+      <li>D.-Y. Li and others, <a href="https://arxiv.org/abs/2605.10922">Pixal3D: Pixel-Aligned 3D Generation from Images</a>, 2026</li>
+    </ul>
+  </section>
+
+  <script type="module" src="../js/main.js"></script>
+</body>
+</html>

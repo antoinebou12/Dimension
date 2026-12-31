@@ -1,7 +1,7 @@
 // A sky with clouds from a small cube of noise, with a switch for each part of it.
 
 import { CloudPicture, SIDE, noiseOf } from "../cloud-picture.js";
-import { Stopwatch, caption, controls, readouts, stage } from "../ui.js";
+import { caption, controls, readouts, stage } from "../ui.js";
 import { View } from "../view.js";
 
 const PARTS = [
@@ -29,13 +29,13 @@ export function mount(root, { CloudNoise }) {
   const numbers = readouts(root, { noise: "Time for the noise", size: "Its size", draw: "Time for a picture", pixels: "Pixels" });
   const TEXT = "Drag to look around. Take away one part after another to see what it does.";
   const picture = new CloudPicture(view);
-  const watch = new Stopwatch();
+  let time = 0;
   // With the sun on the right, the light comes from the side and shows the shapes.
   let eye = [-0.3, 0.34];
   let drift = [0, 0, 0];
 
-  const { noise, time } = noiseOf(CloudNoise);
-  numbers.set({ noise: `${Math.round(time)} ms`, size: `${SIDE}³ places, ${(4 * SIDE ** 3) / 2 ** 20} MB` });
+  const { noise, time: made } = noiseOf(CloudNoise);
+  numbers.set({ noise: `${Math.round(made)} ms`, size: `${SIDE}³ places, ${(4 * SIDE ** 3) / 2 ** 20} MB` });
   picture.load(noise.bytes(), SIDE);
   say(picture.gl ? TEXT : "This browser has no WebGL 2, which draws the clouds.");
 
@@ -58,7 +58,7 @@ export function mount(root, { CloudNoise }) {
       if (!picture.gl) return;
       drift = [drift[0] + dt * wind.value, 0, drift[2] + 0.3 * dt * wind.value];
       const angle = (height.value * Math.PI) / 180;
-      watch.run(() => picture.draw({
+      const spent = picture.draw({
         yaw: eye[0],
         pitch: eye[1],
         sun: [0.38 * Math.cos(angle), Math.sin(angle), -0.925 * Math.cos(angle)],
@@ -68,8 +68,10 @@ export function mount(root, { CloudNoise }) {
         thick: thick.value,
         steps: steps.value,
         uses: Object.fromEntries(PARTS.map(([id]) => [id, boxes[id].checked])),
-      }));
-      numbers.set({ draw: `${watch.value.toFixed(1)} ms`, pixels: `${picture.canvas.width} × ${picture.canvas.height}` });
+      });
+      if (spent === null) return;
+      time += (spent - time) * (time ? 0.08 : 1);
+      numbers.set({ draw: `${time.toFixed(1)} ms`, pixels: `${picture.canvas.width} × ${picture.canvas.height}` });
     },
   };
 }
