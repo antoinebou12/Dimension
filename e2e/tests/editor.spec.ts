@@ -381,6 +381,22 @@ test('renders a picture in the background and imports a dropped model', async ({
   await expect(page.getByTestId('toast').filter({ hasText: /ms|s\)/ })).toBeVisible();
 });
 
+test('shows the command that renders the scene on all cores', async ({ page }) => {
+  await openStack(page);
+  await id(page, 'export').click();
+  await page.getByTestId('export-offline').click();
+  const command = page.getByTestId('offline-command');
+  await expect(command).toContainText(/^dimension-render \S+\.dimension\.json -o \S+\.png --size 1280x720 --samples 256 /);
+  await run(page, { type: 'set', path: 'offline.samples', value: 64 });
+  await run(page, { type: 'set', path: 'offline.integrator', value: 'photons' });
+  await expect(command).toContainText('--samples 64 --integrator photons');
+  await page.getByRole('radio', { name: 'Animation' }).click();
+  await expect(command).toContainText('--frames 0..150 --fps 30');
+  const [scene] = await Promise.all([page.waitForEvent('download'), page.getByTestId('offline-file').click()]);
+  expect(await command.textContent()).toContain(scene.suggestedFilename());
+  expect(JSON.parse(readFileSync(await scene.path(), 'utf8')).offline.samples).toBe(64);
+});
+
 test('everything can be reached on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await openStack(page);

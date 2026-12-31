@@ -4,6 +4,7 @@ import { bytes, copyText, debounce, download, errorText, h, painted, setAttr, se
 import { createField, segmented } from "./fields.js";
 import { fileName } from "./files.js";
 import { icon } from "./icons.js";
+import { showOffline } from "./offline.js";
 import { dialog } from "./popover.js";
 import { remember, remembered } from "./store.js";
 import { toast } from "./toast.js";
@@ -33,6 +34,7 @@ export function showExport() {
   const cards = formats.map((f) => h("button", { type: "button", role: "radio", class: "format", testid: `format-${f.id}`, onclick: () => choose(f) },
     icon(f.icon, "l"), h("b", { text: f.label }), h("span", { text: f.hint })));
   const list = h("div", { class: "formats", role: "radiogroup", "aria-label": "Format" }, cards);
+  const offline = state().space === "3d" && h("button", { type: "button", class: "btn", testid: "export-offline", tip: "With the path tracer, here or as a command for all cores", onclick: () => { window.close(); showOffline(); } }, icon("offline", "s"), "Render offline…");
   list.addEventListener("keydown", (event) => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!by) return;
@@ -49,7 +51,7 @@ export function showExport() {
 
   const window = dialog({ title: "Export", icon: "export", className: "export", testid: "export-dialog", onclose: () => { asked = -1; } },
     h("div", { class: "body" }, list, h("section", { class: "export-options" }, title, fields)),
-    h("footer", {}, h("div", { class: "file-size" }, icon("file", "s"), size), h("span", { class: "grow" }), copy, save));
+    h("footer", {}, h("div", { class: "file-size" }, icon("file", "s"), size), h("span", { class: "grow" }), offline, copy, save));
 
   const set = (key, value) => {
     options[key] = value;

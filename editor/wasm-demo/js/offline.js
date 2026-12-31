@@ -4,6 +4,7 @@ import { count, download, errorText, h, paint, setText } from "./dom.js";
 import { fieldList } from "./fields.js";
 import { fileName } from "./files.js";
 import { icon } from "./icons.js";
+import { offlineProgram } from "./offline-program.js";
 import { dialog } from "./popover.js";
 import { toast } from "./toast.js";
 
@@ -67,11 +68,12 @@ export function showOffline() {
   const lists = new Map();
   const start = h("button", { type: "button", class: "btn primary", testid: "offline-start", onclick: () => (job ? job.stop() : begin()) }, icon("play", "s"), h("span", { text: "Render" }));
   const save = h("button", { type: "button", class: "btn", testid: "offline-save", disabled: true, onclick: () => canvas.toBlob((blob) => { const name = fileName("-render.png"); download(name, blob); toast(`Saved ${name}`, "good", { icon: "image" }); }) }, icon("image", "s"), "Save PNG");
+  const program = offlineProgram();
   canvas.hidden = true;
   bar.hidden = true;
 
-  dialog({ title: "Render image", icon: "offline", className: "offline", testid: "offline-dialog", onclose: () => { job?.kill(); unwatch(); } },
-    h("div", { class: "body" }, h("div", { class: "offline-stage" }, canvas, empty, bar), fields),
+  dialog({ title: "Render offline", icon: "offline", className: "offline", testid: "offline-dialog", onclose: () => { job?.kill(); unwatch(); } },
+    h("div", { class: "body" }, h("div", { class: "offline-left" }, h("div", { class: "offline-stage" }, canvas, empty, bar), program.el), fields),
     h("footer", {}, note, h("span", { class: "grow" }), save, start));
 
   const show = () => {
@@ -83,6 +85,7 @@ export function showOffline() {
       }
       lists.get(part.id)(part.fields.filter((f) => f.type !== "button"));
     }
+    program.show();
   };
   const unwatch = onState(show);
   show();

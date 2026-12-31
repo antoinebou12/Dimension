@@ -89,7 +89,7 @@ export const COMMANDS = {
   loop: { label: "Loop", icon: "loop", checked: () => live().loop, run: () => act({ type: "timeline", loop: !live().loop }) },
   clear: { label: "Clear recording", icon: "trash", enabled: () => live().frames > 0, run: send("timeline", { clear: true }) },
 
-  offline: { label: "Render image…", icon: "offline", keys: "F12", solid, run: showOffline },
+  offline: { label: "Render offline…", icon: "offline", keys: "F12", solid, run: showOffline },
 
   home: { label: "Frame all", icon: "home", keys: "0", run: view("home") },
   camera: { label: "Camera", icon: "camera", keys: "6", solid, run: view("camera") },
@@ -142,7 +142,7 @@ const recentItems = () => {
 };
 
 export const MENUS = [
-  { label: "File", items: () => items("new-3d", "new-2d", "-", { label: "Open scene", icon: "folder", items: () => [{ heading: "3D" }, ...sceneItems("3d"), { heading: "2D" }, ...sceneItems("2d")] }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "share", "-", "offline") },
+  { label: "File", items: () => items("new-3d", "new-2d", "-", { label: "Open scene", icon: "folder", items: () => [{ heading: "3D" }, ...sceneItems("3d"), { heading: "2D" }, ...sceneItems("2d")] }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "offline", "share") },
   { label: "Edit", items: () => items("undo", "redo", "-", "duplicate", "rename", "delete", "-", "select-all", "select-none", "-", "palette") },
   { label: "Add", items: addItems },
   { label: "Object", items: () => items("focus", "show", "lock", "free", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: () => items("union", "difference", "intersection") }, { label: "Mesh", icon: "mesh", items: () => items("smooth", "subdivide", "decimate", "remesh", "tetrahedralize") }] : []), "follow", "fracture", "tool-cut") },
