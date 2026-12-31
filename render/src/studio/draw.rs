@@ -12,7 +12,7 @@ use super::renderer::{shadow_atlas, Cast, Groups, StudioRenderer};
 use super::shadows::ShadowPlan;
 use super::targets::{Extras, Targets};
 use super::textures::Textures;
-use super::types::{Frame, FrameReport, MeshId, OverlayVertex, Particle, Shading, Volume};
+use super::types::{Corner, Frame, FrameReport, MeshId, OverlayVertex, Particle, Shading, Volume};
 use super::uniforms::{shows_sky, FinishData, OverlayData, SceneData, ViewData, MAX_LIGHTS};
 use super::volumes::MOST;
 use crate::error::RenderError;
@@ -257,9 +257,10 @@ impl StudioRenderer {
         self.old_shadows |= self.streams.balls.write(gpu, balls);
         self.streams.lines.write(gpu, frame.lines);
         self.streams.lines_on_top.write(gpu, frame.lines_on_top);
-        self.streams
-            .triangles_on_top
-            .write(gpu, frame.triangles_on_top);
+        self.corners.clear();
+        self.corners
+            .extend(frame.triangles_on_top.iter().map(Corner::from));
+        self.streams.triangles_on_top.write(gpu, &self.corners);
     }
 
     fn encode(

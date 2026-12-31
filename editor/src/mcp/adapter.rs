@@ -52,6 +52,11 @@ pub(super) fn kinds() -> Vec<&'static str> {
     ids(catalogs().into_iter().flat_map(|(_, all)| items(all)))
 }
 
+/// What a body of the 2D space can be made of.
+pub(super) fn materials() -> Vec<&'static str> {
+    crate::flat::matter::CHOICES.iter().map(|c| c[0]).collect()
+}
+
 pub(super) fn presets() -> Vec<&'static str> {
     let core = catalogs().into_iter().flat_map(|(_, all)| all.presets);
     let own = SCENARIOS.iter().map(|s| s.item.id);

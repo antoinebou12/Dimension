@@ -29,6 +29,7 @@
     <div class="section-title">Throw and cut</div>
     <h2><span class="badge">2</span> Shapes with corners that point inside</h2>
     <p>A letter like C is <dfn>concave</dfn>, and the test above only works for convex shapes. So the program splits each letter into convex parts that move as one body. Draw a line to cut. A cut all the way makes two or more bodies, and each one keeps the speed that its material had. A cut halfway leaves a slit, and the letter stays in one piece. Cut again from the other side until both slits meet.</p>
+    <p>Switch on the convex parts to see them. The letter O has a <dfn>hole</dfn>, so its border is two loops, and a program that follows one of them never gets to the other. A <dfn>bridge</dfn> helps: a line without any width from the hole to the border, there and back. Now both loops are one. The program cuts off <dfn>ears</dfn>, corners that stick out and hold no other corner, until only triangles are left, and joins neighbors again as long as the parts stay convex.</p>
     <div class="demo" data-demo="rigid-2d"></div>
   </section>
 
@@ -82,11 +83,12 @@
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>physics::flat</code> with <code>World</code>, <code>collide_with</code>, <code>convex_parts</code>, <code>moments</code> and <code>Blade</code></p>
+    <p><code>physics::flat</code> with <code>World</code>, <code>collide_with</code>, <code>convex_parts</code>, <code>region_parts</code>, <code>moments</code> and <code>Blade</code></p>
     <ul class="sources">
       <li>E. Catto, <a href="https://box2d.org/files/ErinCatto_ContactManifolds_GDC2007.pdf">Contact Manifolds</a>, 2007, about reference and incident edges</li>
       <li>E. Catto, <a href="https://box2d.org/posts/2024/02/solver2d/">Solver2D</a>, 2024, about the soft step and other solvers for 2D</li>
       <li>S. Hertel and K. Mehlhorn, <a href="https://doi.org/10.1007/3-540-12689-9_105">Fast triangulation of simple polygons</a>, 1983, about joining triangles into convex parts</li>
+      <li>D. Eberly, <a href="https://www.geometrictools.com/Documentation/TriangulationByEarClipping.pdf">Triangulation by Ear Clipping</a>, 2002, about bridges to holes</li>
     </ul>
   </section>
 

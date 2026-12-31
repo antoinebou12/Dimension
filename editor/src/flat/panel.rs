@@ -288,7 +288,7 @@ fn object(space: &Flat, node: &Node, reader: &Reader) -> Vec<Section> {
     let mut fields = reader.fields(f::SHAPE);
     if matches!(node.kind, Kind::Polygon { .. } | Kind::Jelly { .. }) {
         let corners = match &node.kind {
-            Kind::Polygon { outlines } => outlines.iter().map(Vec::len).sum(),
+            Kind::Polygon { outlines, holes } => outlines.iter().chain(holes).map(Vec::len).sum(),
             Kind::Jelly { net } => net.points.len(),
             _ => 0,
         };
@@ -321,12 +321,13 @@ fn material(node: &Node, reader: &Reader) -> Vec<Section> {
             "material.border",
         ],
     };
-    vec![section(
-        "paint",
-        "Paint",
-        "palette",
-        reader.pick(f::MATERIAL, paths),
-    )]
+    let paint = section("paint", "Paint", "palette", reader.pick(f::MATERIAL, paths));
+    if node.kind.is_solid() {
+        let made_of = section("matter", "Made of", "material", reader.fields(f::MATTER));
+        vec![made_of, paint]
+    } else {
+        vec![paint]
+    }
 }
 
 fn physics(space: &Flat, node: &Node, reader: &Reader) -> Vec<Section> {
@@ -378,6 +379,15 @@ fn physics(space: &Flat, node: &Node, reader: &Reader) -> Vec<Section> {
         "friction",
         reader.pick(f::SURFACE, &surface),
     ));
+    if !soft && !chain {
+        let mut fields = reader.fields(f::BREAKING);
+        fields.truncate(if node.physics.breaks { fields.len() } else { 1 });
+        let pieces = space.sim().pieces(node.id);
+        if pieces > 0 {
+            fields.push(info("Broken", "shell", format!("{pieces} pieces")));
+        }
+        sections.push(section("breaking", "Breaking", "fracture", fields));
+    }
     if soft {
         let cut = matches!(node.kind, Kind::Jelly { .. });
         let mut paths = vec!["soft.stiffness", "soft.area", "soft.damping"];

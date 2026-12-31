@@ -1,8 +1,9 @@
 //! Outlines of the objects of the 2D space, and the nets of soft ones.
 
 use super::document::{Joint, Kind, Net, Node, Pinned};
+use crate::outline::{Knot, Ring, corners};
 use algorithms::shapes::delaunay::Triangulation;
-use physics::flat::{BodyDef, Bounds, Shape, SoftDef, Vec2, World, sin_cos, vec2};
+use physics::flat::{BodyDef, Bounds, Shape, SoftDef, Vec2, World, moments, sin_cos, vec2};
 use std::f32::consts::{PI, TAU};
 
 const MOST_CORNERS: usize = 4000;
@@ -21,6 +22,13 @@ fn ring(count: u32, radius: impl Fn(u32) -> f32) -> Vec<Vec2> {
         vec2(cos, sin) * radius(i)
     };
     (0..count).map(at).collect()
+}
+
+fn star(tips: u32, radius: f32, inner: f32) -> Vec<Vec2> {
+    ring(
+        2 * tips,
+        |i| if i % 2 == 0 { radius } else { radius * inner },
+    )
 }
 
 /// Rests on a side, not on a corner.
@@ -124,11 +132,7 @@ pub fn shapes(node: &Node) -> Vec<Shape> {
             tips,
             radius,
             inner,
-        } => {
-            vec![polygon(ring(2 * tips, |i| {
-                if i % 2 == 0 { *radius } else { radius * inner }
-            }))]
-        }
+        } => vec![polygon(star(*tips, *radius, *inner))],
         Kind::Gear {
             teeth,
             radius,
@@ -141,9 +145,20 @@ pub fn shapes(node: &Node) -> Vec<Shape> {
             angle,
         } => vec![polygon(bowl(*radius, *thickness, *angle))],
         Kind::Cross { radius, thickness } => vec![polygon(cross(*radius, *thickness))],
-        Kind::Polygon { outlines } => {
-            let read = |outline: &Vec<[f32; 2]>| outline.iter().map(|&p| p.into()).collect();
-            outlines.iter().map(|o| polygon(read(o))).collect()
+        Kind::Polygon { outlines, holes } => {
+            let mut all: Vec<Vec<Vec<Vec2>>> = outlines.iter().map(|o| vec![corners(o)]).collect();
+            for hole in holes.iter().map(|hole| corners(hole)) {
+                let around = |rings: &&mut Vec<Vec<Vec2>>| {
+                    let outline = polygon(rings[0].clone());
+                    hole.first().is_some_and(|&p| outline.distance(p) < 0.0)
+                };
+                // Without an outline around it, the first one gets it, and `check` tells about it.
+                let at = all.iter_mut().position(|rings| around(&rings)).unwrap_or(0);
+                if let Some(rings) = all.get_mut(at) {
+                    rings.push(hole);
+                }
+            }
+            all.into_iter().map(region).collect()
         }
         Kind::Group
         | Kind::Jelly { .. }
@@ -166,15 +181,56 @@ pub fn shapes(node: &Node) -> Vec<Shape> {
                 b: b * x,
                 radius: radius * x,
             },
-            other => polygon(
-                other
-                    .outline()
-                    .iter()
-                    .map(|p| vec2(p.x * x, p.y * y))
-                    .collect(),
-            ),
+            other => {
+                let mut rings = other.rings();
+                for p in rings.iter_mut().flatten() {
+                    *p = vec2(p.x * x, p.y * y);
+                }
+                region(rings)
+            }
         })
         .collect()
+}
+
+/// A shape from its outline and its holes, with the material on the left of all of them.
+fn region(mut rings: Vec<Vec<Vec2>>) -> Shape {
+    for (k, ring) in rings.iter_mut().enumerate() {
+        if (moments(ring).area < 0.0) != (k > 0) {
+            ring.reverse();
+        }
+    }
+    let points = rings.remove(0);
+    if rings.is_empty() {
+        polygon(points)
+    } else {
+        Shape::Region {
+            points,
+            holes: rings,
+        }
+    }
+}
+
+/// Points that people can move, in the frame of the object: the outline and its holes.
+pub fn knots(kind: &Kind) -> Vec<Ring> {
+    let plain = |points: Vec<Vec2>| vec![points.into_iter().map(Knot::from).collect()];
+    match kind {
+        Kind::Rectangle { size } => plain(Shape::rectangle(Vec2::from(*size) * 0.5).outline()),
+        Kind::Circle { radius } => {
+            vec![crate::outline::ellipse(Vec2::ZERO, vec2(*radius, *radius))]
+        }
+        Kind::Regular { sides, radius } => plain(regular(*sides, *radius)),
+        Kind::Star {
+            tips,
+            radius,
+            inner,
+        } => plain(star(*tips, *radius, *inner)),
+        Kind::Ramp { size } => plain(ramp(*size)),
+        Kind::Cross { radius, thickness } => plain(cross(*radius, *thickness)),
+        Kind::Polygon { outlines, holes } if outlines.len() == 1 => {
+            outlines.iter().chain(holes).cloned().collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn polygon(points: Vec<Vec2>) -> Shape {
@@ -312,8 +368,7 @@ fn fill(shapes: &[Shape], spacing: f32) -> Result<SoftDef, String> {
             points.push(p);
         }
     };
-    for shape in shapes {
-        let outline = shape.outline();
+    for outline in shapes.iter().flat_map(Shape::rings) {
         let n = outline.len();
         for i in 0..n {
             let [a, b, c] = [outline[(i + n - 1) % n], outline[i], outline[(i + 1) % n]];
@@ -399,10 +454,14 @@ pub fn check(node: &Node) -> Result<(), String> {
     if !size.iter().all(|s| s.is_finite() && *s >= 0.001) {
         return Err("transform.scale: it must be positive".into());
     }
-    if let Kind::Polygon { outlines } = &node.kind
-        && outlines.iter().map(Vec::len).sum::<usize>() > MOST_CORNERS
-    {
-        return Err(format!("shape.outlines: more than {MOST_CORNERS} corners"));
+    if let Kind::Polygon { outlines, holes } = &node.kind {
+        let rings = || outlines.iter().chain(holes);
+        // The curves only make sense if there are not too many of them.
+        if rings().map(Vec::len).sum::<usize>() > MOST_CORNERS
+            || rings().map(|ring| corners(ring).len()).sum::<usize>() > MOST_CORNERS
+        {
+            return Err(format!("shape.outlines: more than {MOST_CORNERS} corners"));
+        }
     }
     let count = match node.kind {
         Kind::Regular { sides, .. } => sides,

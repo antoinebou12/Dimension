@@ -104,7 +104,12 @@ export function inspect(tab, fresh = false) {
   return panels.get(tab);
 }
 export const fieldsOf = (tab) => inspect(tab)?.sections.flatMap((s) => s.fields) ?? [];
-export const setField = (field, value) => act({ type: "set", id: field.id, path: field.path, value });
+/** With several objects selected in 2D, what they are made of and how they move changes for all of them. */
+export function setField(field, value) {
+  const { selection, space } = now;
+  const all = space === "2d" && selection.length > 1 && field.id === selection[0] && /^(material|physics|soft)\./.test(field.path);
+  return act(all ? { type: "set_all", ids: selection, path: field.path, value } : { type: "set", id: field.id, path: field.path, value });
+}
 
 const near = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.every((v, i) => near(v, b[i])) : typeof a === "number" ? Math.abs(a - b) < 1e-3 : a === b);
 /** Whether the scene already has every value that a preset sets. */

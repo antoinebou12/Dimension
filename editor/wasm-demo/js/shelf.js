@@ -25,16 +25,20 @@ export function buildShelf() {
   onState((s, changed) => {
     if (changed("space")) {
       add.dataset.space = s.space;
-      buttons.forEach((b, i) => { b.hidden = TOOLS[i].solid && s.space === "2d"; });
+      buttons.forEach((b, i) => { b.hidden = !!TOOLS[i].space && TOOLS[i].space !== s.space; });
     }
     if (!changed("tool")) return;
     buttons.forEach((b, i) => setAttr(b, "aria-pressed", TOOLS[i].name === s.tool));
+    // On a phone the row is longer than the screen.
+    buttons.find((b, i) => TOOLS[i].name === s.tool)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (options?.tool !== s.tool) options?.close(false);
   });
 }
 
 /** What the active tool can be told, next to its button. A tool without options opens nothing. */
 function showOptions(owner) {
+  // Its options are always in sight, in drawbar.js.
+  if (state().tool === "draw") return;
   const panel = inspect("tool");
   const fields = panel?.sections.flatMap((s) => s.fields) ?? [];
   if (!fields.length) return;

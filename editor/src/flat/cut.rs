@@ -3,11 +3,12 @@
 
 use super::document::{Document, Kind, Node};
 use super::paint::Mesh;
-use super::shape::net_of;
+use super::shape::{self, net_of};
 use super::sim::{Chain, Item, Part, Sim};
+use crate::outline::Knot;
 use parse::json::{Value, json};
-use physics::flat::{Blade, Shape, Targets, Vec2, turning, vec2};
-use std::collections::HashMap;
+use physics::flat::{Blade, BodyCut, Shape, Targets, Vec2, turning, vec2};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// What a cut did, in numbers of objects.
@@ -64,9 +65,205 @@ impl Report {
 /// A piece, by the number of its body.
 struct Moved {
     id: u32,
-    /// The body that it was a part of.
-    from: usize,
-    origin: Vec2,
+    /// The object that it was a part of, with its scale.
+    was: u32,
+    scale: [f32; 2],
+    /// From its own origin to the one of that object.
+    shift: Vec2,
+    /// Whether it has the number of that object now.
+    first: bool,
+}
+
+/// Gives the pieces of bodies nodes and items of their own.
+struct Surgery {
+    items: Vec<Item>,
+    added: Vec<Item>,
+    moved: HashMap<usize, Moved>,
+    ids: Vec<u32>,
+}
+
+impl Surgery {
+    fn new(items: &[Item]) -> Self {
+        Self {
+            items: items.to_vec(),
+            added: Vec::new(),
+            moved: HashMap::new(),
+            ids: Vec::new(),
+        }
+    }
+
+    /// Replaces the item `i` by its pieces.
+    fn body(&mut self, doc: &mut Document, sim: &Sim, i: usize, one: &BodyCut, center: Vec2) {
+        let Part::Body { origin, .. } = self.items[i].part else {
+            return;
+        };
+        let id = self.items[i].node.id;
+        let old = doc.node(id).unwrap_or(&self.items[i].node).clone();
+        for (k, &body) in one.pieces.iter().enumerate() {
+            let geometry = &sim.world.bodies[body].geometry;
+            let mut node = piece(&old, &geometry.shapes, geometry.center, origin, center);
+            if k > 0 {
+                node.id = doc.next_id();
+                node.name = doc.free_name(&old.name);
+            }
+            let node = Arc::new(node);
+            let item = Item {
+                mesh: Some(Arc::new(Mesh::new(&node, doc.render.round))),
+                part: Part::Body {
+                    body,
+                    origin: geometry.center,
+                },
+                node: node.clone(),
+                whole: None,
+            };
+            let moved = Moved {
+                id: node.id,
+                was: id,
+                scale: old.transform.scale,
+                shift: origin - geometry.center,
+                first: k == 0,
+            };
+            self.moved.insert(body, moved);
+            if one.pieces.len() > 1 {
+                self.ids.push(node.id);
+            }
+            put(doc, node, k > 0);
+            if k == 0 {
+                self.items[i] = item;
+            } else {
+                self.added.push(item);
+            }
+        }
+    }
+
+    fn finish(mut self, doc: &mut Document, sim: &mut Sim, before: &[Item]) -> Vec<u32> {
+        move_ends(doc, sim, before, &self.moved);
+        self.items.append(&mut self.added);
+        // The other nodes of the scene may have changed too, such as the ends of joints.
+        for item in &mut self.items {
+            if let Some(node) = doc.node(item.node.id)
+                && item.mesh.is_none()
+            {
+                item.node = node.clone();
+            }
+        }
+        sim.rebase(self.items);
+        self.ids
+    }
+}
+
+/// Makes the pieces of broken bodies objects of the document, because a change needs them there.
+pub fn keep_pieces(doc: &mut Document, sim: &mut Sim) {
+    let base = sim.base.clone();
+    if base.items.iter().all(|item| item.whole.is_none()) {
+        return;
+    }
+    let mut work = Surgery::new(&base.items);
+    let mut known = HashSet::new();
+    for item in &mut work.items {
+        let (Some(whole), &Part::Body { body, origin }) = (item.whole.take(), &item.part) else {
+            continue;
+        };
+        let was = item.node.id;
+        let first = known.insert(was);
+        let mut node = Node::clone(&item.node);
+        if let Some(now) = doc.node(was) {
+            node.name.clone_from(&now.name);
+            (node.material.color, node.material.opacity) =
+                (now.material.color, now.material.opacity);
+        }
+        if !first {
+            node.id = doc.next_id();
+            node.name = doc.free_name(&node.name);
+        }
+        let moved = Moved {
+            id: node.id,
+            was,
+            scale: whole.node.transform.scale,
+            shift: whole.origin - origin,
+            first,
+        };
+        work.moved.insert(body, moved);
+        item.node = Arc::new(node);
+        put(doc, item.node.clone(), !first);
+    }
+    work.finish(doc, sim, &base.items);
+}
+
+/// Takes everything inside of an outline out of bodies. `hole` is the same outline as it was drawn,
+/// and `border` its corners, both in the world.
+pub fn cut_out(
+    doc: &mut Document,
+    sim: &mut Sim,
+    hole: &[Knot],
+    border: &[Vec2],
+    ids: Option<&[u32]>,
+) -> Result<(usize, Vec<u32>), String> {
+    sim.release();
+    let kept = (doc.clone(), sim.base.clone());
+    keep_pieces(doc, sim);
+    let base = sim.base.clone();
+    let mut owner: HashMap<usize, usize> = HashMap::new();
+    for (i, item) in base.items.iter().enumerate() {
+        let live = doc.node(item.node.id).unwrap_or(&item.node);
+        let wanted = match ids {
+            Some(ids) => ids.contains(&live.id),
+            None => !live.locked && doc.is_shown(live) && live.group() != "environment",
+        };
+        if let (Part::Body { body, .. }, true) = (&item.part, wanted) {
+            owner.insert(*body, i);
+        }
+    }
+    let mut targets: Vec<usize> = owner.keys().copied().collect();
+    targets.sort_unstable();
+    let failed = |e| format!("draw: {e}");
+    let before = |body: usize| (*base.world.bodies[body].geometry).clone();
+    let done = sim.world.cut_out(border, &targets).map_err(failed)?;
+    if done.is_empty() {
+        (*doc, sim.base) = kept;
+        return Ok((0, Vec::new()));
+    }
+    let mut work = Surgery::new(&base.items);
+    for one in &done.bodies {
+        let (i, old) = (owner[&one.body], before(one.body));
+        let Part::Body { origin, .. } = base.items[i].part else {
+            continue;
+        };
+        let new = &sim.world.bodies[one.body].geometry;
+        let node = doc.node(base.items[i].node.id).cloned();
+        // A hole inside leaves the points of the outline alone, so they can still be moved.
+        let inside = one.pieces.len() == 1
+            && matches!((&old.shapes[..], &new.shapes[..]), ([a], [b])
+                if b.rings().len() == a.rings().len() + 1 && b.outline() == a.outline());
+        let mut rings = match &node {
+            Some(node) if inside => shape::knots(&node.kind),
+            _ => Vec::new(),
+        };
+        if let (Some(node), false) = (node, rings.is_empty()) {
+            let place = sim.place(one.body, origin);
+            let [x, y] = node.transform.scale;
+            let local = |p: Vec2| {
+                let p = place.undo(p);
+                vec2(p.x / x, p.y / y)
+            };
+            let mut holes = rings.split_off(1);
+            holes.push(hole.iter().map(|k| k.map(local)).collect());
+            let mut node = Node::clone(&node);
+            node.kind = Kind::Polygon {
+                outlines: rings,
+                holes,
+            };
+            node.cuts += 1;
+            let node = Arc::new(node);
+            work.items[i].mesh = Some(Arc::new(Mesh::new(&node, doc.render.round)));
+            work.items[i].node = node.clone();
+            put(doc, node, false);
+            continue;
+        }
+        work.body(doc, sim, i, one, old.center - origin);
+    }
+    let count = done.bodies.len();
+    Ok((count, work.finish(doc, sim, &base.items)))
 }
 
 pub fn cut(
@@ -76,6 +273,8 @@ pub fn cut(
     ids: Option<&[u32]>,
 ) -> Result<Report, String> {
     sim.release();
+    let kept = (doc.clone(), sim.base.clone());
+    keep_pieces(doc, sim);
     let base = sim.base.clone();
     let wanted = |node: &Node| match ids {
         Some(ids) => ids.contains(&node.id),
@@ -139,66 +338,29 @@ pub fn cut(
         }
     }
     if report.is_empty() && done.is_empty() {
+        (*doc, sim.base) = kept;
         return Ok(report);
     }
 
-    let mut items = base.items.clone();
-    let mut added: Vec<Item> = Vec::new();
-    let mut moved: HashMap<usize, Moved> = HashMap::new();
+    let mut work = Surgery::new(&base.items);
     for one in &done.bodies {
         let i = owner[&one.body];
-        let Part::Body { origin, .. } = items[i].part else {
+        let Part::Body { origin, .. } = base.items[i].part else {
             continue;
         };
-        let id = items[i].node.id;
-        let old = doc.node(id).unwrap_or(&items[i].node).clone();
         if one.pieces.len() > 1 {
             report.complete += 1;
         } else {
             report.partial += 1;
         }
         let old_center = base.world.bodies[one.body].geometry.center - origin;
-        for (k, &body) in one.pieces.iter().enumerate() {
-            let geometry = sim.world.bodies[body].geometry.clone();
-            let mut node = piece(&old, &geometry.shapes, geometry.center, origin, old_center);
-            if k > 0 {
-                node.id = doc.next_id();
-                node.name = doc.free_name(&old.name);
-            }
-            let node = Arc::new(node);
-            let item = Item {
-                mesh: Some(Arc::new(Mesh::new(&node, doc.render.round))),
-                part: Part::Body {
-                    body,
-                    origin: geometry.center,
-                },
-                node: node.clone(),
-            };
-            let origin = geometry.center;
-            moved.insert(
-                body,
-                Moved {
-                    id: node.id,
-                    from: one.body,
-                    origin,
-                },
-            );
-            if one.pieces.len() > 1 {
-                report.pieces.push(node.id);
-            }
-            put(doc, node, k > 0);
-            if k == 0 {
-                items[i] = item;
-            } else {
-                added.push(item);
-            }
-        }
+        work.body(doc, sim, i, one, old_center);
     }
     for one in &done.softs {
         report.soft += 1;
         let i = soft_owner[&one.soft];
-        let id = items[i].node.id;
-        let old = doc.node(id).unwrap_or(&items[i].node).clone();
+        let id = work.items[i].node.id;
+        let old = doc.node(id).unwrap_or(&work.items[i].node).clone();
         for (k, &soft) in one.pieces.iter().enumerate() {
             let mut node = soft_piece(sim, &old, soft);
             if k > 0 {
@@ -207,32 +369,23 @@ pub fn cut(
             }
             let node = Arc::new(node);
             if one.pieces.len() > 1 {
-                report.pieces.push(node.id);
+                work.ids.push(node.id);
             }
             let item = Item {
                 node: node.clone(),
                 part: Part::Soft(soft),
                 mesh: None,
+                whole: None,
             };
             put(doc, node, k > 0);
             if k == 0 {
-                items[i] = item;
+                work.items[i] = item;
             } else {
-                added.push(item);
+                work.added.push(item);
             }
         }
     }
-    move_ends(doc, sim, &base.items, &moved);
-    items.extend(added);
-    // The other nodes of the scene may have changed too, such as the ends of joints.
-    for item in &mut items {
-        if let Some(node) = doc.node(item.node.id)
-            && item.mesh.is_none()
-        {
-            item.node = node.clone();
-        }
-    }
-    sim.rebase(items);
+    report.pieces = work.finish(doc, sim, &base.items);
     Ok(report)
 }
 
@@ -246,18 +399,15 @@ fn put(doc: &mut Document, node: Arc<Node>, new: bool) {
 
 /// The node of a piece. Shapes and `center` are in the frame of the body, in which the old object
 /// had its origin at `origin`.
-fn piece(old: &Node, shapes: &[Shape], center: Vec2, origin: Vec2, old_center: Vec2) -> Node {
+pub fn piece(old: &Node, shapes: &[Shape], center: Vec2, origin: Vec2, old_center: Vec2) -> Node {
     let mut node = old.clone();
-    let outlines = shapes
-        .iter()
-        .map(|shape| {
-            shape
-                .outline()
-                .iter()
-                .map(|&p| (p - center).into())
-                .collect()
-        })
-        .collect();
+    let (mut outlines, mut holes) = (Vec::new(), Vec::new());
+    for shape in shapes {
+        let points = |ring: Vec<Vec2>| ring.iter().map(|&p| Knot::from(p - center)).collect();
+        let mut rings = shape.rings().into_iter().map(points);
+        outlines.extend(rings.next());
+        holes.extend(rings);
+    }
     let place = old.transform.place();
     let way = center - origin;
     if old.material.extent == [0.0; 2] {
@@ -276,7 +426,7 @@ fn piece(old: &Node, shapes: &[Shape], center: Vec2, origin: Vec2, old_center: V
         place.rotation.apply(way - old_center),
     );
     node.physics.velocity = (Vec2::from(old.physics.velocity) + turn).into();
-    node.kind = Kind::Polygon { outlines };
+    node.kind = Kind::Polygon { outlines, holes };
     node.transform.position = place.apply(way).into();
     node.transform.scale = [1.0; 2];
     node.cuts += 1;
@@ -301,13 +451,6 @@ fn soft_piece(sim: &Sim, old: &Node, soft: usize) -> Node {
 
 /// Ends of joints go with the piece that holds them.
 fn move_ends(doc: &mut Document, sim: &Sim, items: &[Item], moved: &HashMap<usize, Moved>) {
-    let bodies: HashMap<u32, (usize, Vec2, &Arc<Node>)> = items
-        .iter()
-        .filter_map(|item| match item.part {
-            Part::Body { body, origin } => Some((item.node.id, (body, origin, &item.node))),
-            _ => None,
-        })
-        .collect();
     for item in items {
         let numbers = match &item.part {
             Part::Joint(joint) => [*joint; 2],
@@ -318,16 +461,16 @@ fn move_ends(doc: &mut Document, sim: &Sim, items: &[Item], moved: &HashMap<usiz
             continue;
         };
         for (end, number) in joint.ends_mut().into_iter().zip(numbers) {
-            let Some((body, origin, node)) = end.id.and_then(|id| bodies.get(&id)) else {
+            let Some(id) = end.id else {
                 continue;
             };
             let tied = number.map(|j| &sim.world.joints[j]);
             let held = tied.into_iter().flat_map(|j| j.a.into_iter().chain([j.b]));
-            let piece = held.filter_map(|b| moved.get(&b)).find(|m| m.from == *body);
+            let piece = held.filter_map(|b| moved.get(&b)).find(|m| m.was == id);
             // A joint that was cut before has no body any more, and stays with the first piece.
-            if let Some(piece) = piece.or_else(|| moved.get(body)) {
-                let at = *origin + node.transform.scaled(end.at.into());
-                (end.id, end.at) = (Some(piece.id), (at - piece.origin).into());
+            if let Some(piece) = piece.or_else(|| moved.values().find(|m| m.was == id && m.first)) {
+                let ([x, y], [a, b]) = (end.at, piece.scale);
+                (end.id, end.at) = (Some(piece.id), (vec2(x * a, y * b) + piece.shift).into());
             }
         }
     }

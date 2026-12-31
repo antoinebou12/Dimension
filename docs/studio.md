@@ -47,6 +47,8 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `group`, `ungroup` | `ids?` | Puts objects into a new group, or takes groups apart. Returns `{ids}` of the group, or of what it held. |
 | `show`, `lock` | `id`, `value` | |
 | `set` | `path`, `value`, `id?` | Changes one property of an object, or of the scene if `id` is missing. Paths that start with `tool.` are options of the tools, without undo. Dragging one slider is one step of undo. |
+| `set_all` | `path`, `value`, `ids?` | Changes one property of several objects, or of the selection, as far as they have it. Returns `{changed}`. |
+| `draw` | `points`, `holes?`, `smooth?`, `material?`, `name?`, `id?`, `cut?` | 2D: makes a body of an outline in the world, see [Drawing](#drawing-in-2d). With `id`, that body gets the outline. With `cut`, the outline goes out of `id`, or out of what it touches. Returns `{ids}`, or `{cut, pieces, message}`. |
 | `cut` | 3D: `origin`, `normal`, `into?`, `depth?`, `until?`, `kerf?`, `ids?`. 2D: `from`, `to`, `depth?`, `until?`, `ids?` | `depth` from 0 to 1 is the share of the body that the blade goes through, in the direction `into`. 1 is a complete cut. `until` is a point where the blade stops, in place of `depth`. `kerf` is the width of the blade. Returns `{complete, partial, soft, joints, springs, pieces, message}`. |
 | `joint` | `a`, `b`, `kind: "hinge" \| "motor" \| "fixed" \| "spring"`, `anchor?`, `axis?`, `limits?: [low, high]` | Connects two bodies. 3D also has `"ball"`, and 2D has `"distance"` and `"cord"`. Returns `{ids}`. |
 | `path` | `points: [[x, y, z], ...]`, `id?`, `closed?` | 3D: draws a curve, or adds points to the end of the path `id`. Objects follow it with their properties `follow.*`. Returns `{ids}`. |
@@ -63,7 +65,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `seek` | `frame` or `time` | Shows a recorded frame, or the one nearest to a time in seconds. Not undone. |
 | `replay` | | Plays the recording from its start. Counts as one replay. Not undone. |
 | `resume` | | Goes on simulating from the frame that is shown, and forgets the later frames. Not undone. |
-| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path" \| "sculpt"` | Not undone. |
+| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path" \| "sculpt" \| "draw"` | `path` and `sculpt` belong to 3D, `draw` to 2D. Not undone. |
 | `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic" \| "free"` | `free` goes back from the camera to where the view was. Not undone. |
 | `camera_from_view` | | 3D: the camera of the scene takes the place of the view. Makes a camera if there is none. |
 
@@ -191,6 +193,20 @@ The page keeps the scene of each space in the browser (`js/store.js`), and bring
 ## 2D and 3D are separate
 
 They share the commands and nothing else. The 3D space uses `physics::PhysicsWorld` with boxes, balls, capsules and convex hulls. The 2D space uses `physics::flat::World`: polygons, contacts by clipping edges, one angle instead of a quaternion, and cuts along a line through a polygon. Each has its own document, catalog, inspector and scenes.
+
+## Drawing in 2D
+
+A point of an outline is `[x, y]` for a corner. `[x, y, hx, hy]` is a round point: the line leaves along the handle `(hx, hy)` and arrives from the other side, so two neighbors make a cubic Bézier curve. Two more numbers give the handle behind another direction. `editor::outline` turns this into corners that are close enough together to look round, and a line drawn by hand into few points: the largest loop counts, sharp turns stay corners, and the rest gets handles.
+
+An outline may have corners that point inside, and holes. The solver only knows convex parts, so `physics::flat::region_parts` first joins each hole to the outline with a bridge of no width, then cuts off ears, and joins triangles again as long as the parts stay convex.
+
+The tool `draw` (key `E`) has five kinds of outlines and nine materials, `tool.draw.shape`, `tool.draw.material` and `tool.draw.cut`. It also moves the points of the selected body: drag a point or a handle, press on the line for a new point, double click to make a corner round, and control with a click takes a point away.
+
+## Materials in 2D
+
+`physics.material` is steel, wood, ice, rubber, glass, stone, foam or paper. It sets the density, the friction, the bounce, the rolling, the drag of the air, the strength and the look, and each of these can be changed afterwards. `plain` sets the numbers of a new body.
+
+`physics.breaks`, `physics.strength` and `physics.pieces` work as in 3D, only in the plane. The speed of a hit is the push of the contact, divided by the mass of the body. Wood breaks into splinters along its length, glass and ice into shards that point away from the hit, and the others into lumps. A cut or a new joint makes objects of the pieces, because a change needs them in the document.
 
 ## Cuts
 

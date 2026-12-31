@@ -1,13 +1,17 @@
 //! The 2D space: polygons, circles and capsules with a solver of their own, water, soft bodies,
 //! ropes and cuts. It shares nothing with the 3D space but the trait [`Space`].
 
+mod breaking;
 mod cut;
 pub mod document;
 mod draw;
+mod drawn;
 mod edit;
 mod fields;
 mod ink;
 pub mod kit;
+pub mod matter;
+mod matter_scenes;
 mod paint;
 mod panel;
 mod scenes;
@@ -20,6 +24,7 @@ pub use scenes::scene;
 pub use sim::Pose;
 
 use crate::command::Command;
+use crate::outline::Ring;
 use crate::space::{
     Catalog, CatalogItem, Drawing, Grab, Hit, Moving, Panel, Sky, Space, SpaceStats, Tab, TreeNode,
 };
@@ -28,7 +33,7 @@ use parse::json::{FromJson, ToJson, Value};
 use physics::flat::{Bounds, Vec2, vec2};
 use render::studio::ViewSettings;
 use sim::{Part, Sim};
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
 pub struct Flat {
     document: Document,
@@ -40,6 +45,8 @@ pub struct Flat {
     stiffness: f32,
     /// Collects changes, and whether there is one.
     gathers: Option<bool>,
+    /// The body that was picked last, to know which piece of a broken object is meant.
+    picked: Cell<Option<usize>>,
 }
 
 impl Flat {
@@ -51,6 +58,7 @@ impl Flat {
             restarts: 0,
             stiffness: 0.5,
             gathers: None,
+            picked: Cell::new(None),
         }
     }
 
@@ -75,7 +83,17 @@ impl Flat {
 
     fn mass(&self, id: u32) -> Option<f32> {
         let sim = self.sim();
-        sim.mass(sim.item(id)?)
+        sim.all(id)
+            .filter_map(|item| sim.mass(item))
+            .reduce(|a, b| a + b)
+    }
+
+    /// Makes the pieces of broken bodies objects of the document.
+    fn keep_pieces(&mut self) {
+        self.sim();
+        if let Some(sim) = self.sim.get_mut() {
+            cut::keep_pieces(&mut self.document, sim);
+        }
     }
 
     fn force(&self, id: u32) -> Option<f32> {
@@ -89,8 +107,10 @@ impl Flat {
     fn around(&self, id: u32) -> Option<Bounds> {
         let sim = self.sim();
         let family = self.document.family(id);
-        let items = family.iter().filter_map(|&id| sim.bounds(sim.item(id)?));
-        items.reduce(Bounds::union)
+        let items = family.iter().flat_map(|&id| sim.all(id));
+        items
+            .filter_map(|item| sim.bounds(item))
+            .reduce(Bounds::union)
     }
 }
 
@@ -149,7 +169,7 @@ impl Space for Flat {
     fn catalog() -> Catalog {
         Catalog {
             groups: kit::groups(),
-            presets: scenes::SCENES.to_vec(),
+            presets: scenes::all().cloned().collect(),
             skies: Vec::new(),
             shadings: fields::SHADINGS
                 .iter()
@@ -160,7 +180,7 @@ impl Space for Flat {
 
     fn load_preset(&mut self, name: &str) -> Result<(), String> {
         let document = scene(name).ok_or_else(|| {
-            let all: Vec<&str> = scenes::SCENES.iter().map(|s| s.id).collect();
+            let all: Vec<&str> = scenes::all().map(|s| s.id).collect();
             format!("name: \"{name}\" is not one of {}", all.join(", "))
         })?;
         self.document = document;
@@ -220,7 +240,10 @@ impl Space for Flat {
 
     fn step(&mut self) {
         let dt = self.dt();
-        self.with_sim(|sim, _| sim.step(dt));
+        self.with_sim(|sim, doc| {
+            sim.step(dt);
+            sim.shatter(doc);
+        });
     }
 
     fn reset(&mut self) {
@@ -229,6 +252,10 @@ impl Space for Flat {
 
     fn restarts(&self) -> u64 {
         self.restarts
+    }
+
+    fn objects(&self) -> u64 {
+        self.sim.get().map_or(0, |sim| sim.base.breaks.into())
     }
 
     fn capture(&self) -> Pose {
@@ -320,6 +347,11 @@ impl Space for Flat {
             origin[1] + direction[1] * distance,
         );
         let id = self.sim().at(&self.document, p)?;
+        self.picked
+            .set(self.sim().piece_at(id, p).and_then(|item| match item.part {
+                Part::Body { body, .. } => Some(body),
+                _ => None,
+            }));
         Some(Hit {
             id,
             distance,
@@ -365,10 +397,27 @@ impl Space for Flat {
 
     fn placement(&self, id: u32) -> Option<([f32; 3], [f32; 4], [f32; 3])> {
         let node = self.document.node(id)?;
-        let (position, angle) = self.sim().placement(&self.document, node);
+        let picked = self.picked.get();
+        let (position, angle) = self.sim().placement(&self.document, node, picked);
         let (sin, cos) = physics::flat::sin_cos(0.5 * angle);
         let [x, y] = node.transform.scale;
         Some((space3(position), [cos, 0.0, 0.0, sin], [x, y, 1.0]))
+    }
+
+    fn outline(&self, id: u32) -> Vec<Ring> {
+        let broken = self.sim().pieces(id) > 0;
+        let node = self.document.node(id).filter(|n| !n.is_soft() && !broken);
+        let mut rings = node.map_or(Vec::new(), |n| shape::knots(&n.kind));
+        if let (Some(node), Some((at, angle))) = (
+            node,
+            node.map(|n| self.sim().placement(&self.document, n, None)),
+        ) {
+            let place = physics::flat::Place::new(at, angle);
+            for knot in rings.iter_mut().flatten() {
+                *knot = knot.map(|p| place.apply(node.transform.scaled(p)));
+            }
+        }
+        rings
     }
 
     fn grab(&mut self, grab: Option<Grab>) {

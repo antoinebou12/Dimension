@@ -1,4 +1,5 @@
-//! Simple polygons, counterclockwise and without holes.
+//! Simple polygons, counterclockwise. The holes of a [`Shape::Region`](super::Shape::Region) go
+//! clockwise, so that the material is always left of a border.
 //!
 //! Convex parts come from ear clipping, and parts that stay convex together are joined again
 //! (Hertel and Mehlhorn 1983). A blade is subtracted by walking along both borders and changing
@@ -54,7 +55,7 @@ pub fn moments(points: &[Vec2]) -> Moments {
     }
 }
 
-fn size_of(points: &[Vec2]) -> f32 {
+pub(super) fn size_of(points: &[Vec2]) -> f32 {
     let b = Bounds::of(points.iter().copied());
     (b.max.x - b.min.x).max(b.max.y - b.min.y)
 }
@@ -133,12 +134,16 @@ pub fn convex_parts(points: &[Vec2]) -> Vec<Vec<usize>> {
     if is_convex(points) {
         return vec![(0..points.len()).collect()];
     }
-    join_convex(points, clip_ears(points))
+    parts_along(points, (0..points.len()).collect())
 }
 
-fn clip_ears(points: &[Vec2]) -> Vec<Vec<usize>> {
-    let mut left: Vec<usize> = (0..points.len()).collect();
-    let mut triangles = Vec::with_capacity(points.len() - 2);
+/// Splits a loop through some of the points into convex parts. It may pass a point twice.
+pub(super) fn parts_along(points: &[Vec2], along: Vec<usize>) -> Vec<Vec<usize>> {
+    join_convex(points, clip_ears(points, along))
+}
+
+fn clip_ears(points: &[Vec2], mut left: Vec<usize>) -> Vec<Vec<usize>> {
+    let mut triangles = Vec::with_capacity(left.len() - 2);
     while left.len() > 3 {
         let n = left.len();
         let corner = |i: usize| (left[(i + n - 1) % n], left[i], left[(i + 1) % n]);
@@ -167,13 +172,10 @@ fn clip_ears(points: &[Vec2]) -> Vec<Vec<usize>> {
                         || (pa - pc).cross(p - pc) < 0.0
                 })
         };
-        let best = |keep: &dyn Fn(usize) -> bool| {
-            (0..n)
-                .filter(|&i| keep(i))
-                .max_by(|&i, &j| quality(i).total_cmp(&quality(j)))
-        };
+        let mut order: Vec<(f32, usize)> = (0..n).map(|i| (quality(i), i)).collect();
+        order.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
         // Rounding can hide the last ears of a thin splinter, then the best corner has to do.
-        let ear = best(&is_ear).or_else(|| best(&|_| true)).unwrap_or(0);
+        let (_, ear) = *order.iter().find(|o| is_ear(o.1)).unwrap_or(&order[0]);
         let (a, b, c) = corner(ear);
         triangles.push(vec![a, b, c]);
         left.remove(ear);
@@ -234,17 +236,28 @@ fn distance_to_segment(p: P, a: P, b: P) -> f64 {
     (d[0] - t * e[0]).hypot(d[1] - t * e[1])
 }
 
-/// Takes the convex counterclockwise polygon `blade(k)` out of an outline. `k` counts up from 0
-/// until no corner of one lies on the border of the other, so `blade` should change a bit with it.
+fn is_inside(p: P, border: &[P]) -> bool {
+    let n = border.len();
+    let edges = (0..n).map(|i| (border[i], border[(i + 1) % n]));
+    let hits = edges
+        .filter(|(a, b)| (a[1] > p[1]) != (b[1] > p[1]))
+        .filter(|(a, b)| p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]));
+    hits.count() % 2 == 1
+}
+
+/// An outline counterclockwise and then its holes clockwise.
+pub(super) type Rings = Vec<Vec<Vec2>>;
+
+/// Takes the polygon `blade(k)` out of a shape. A clockwise one takes away everything around it.
+/// `k` counts up from 0 until no corner of one lies on the border of the other, so `blade` should
+/// change a bit with it.
 pub(super) fn subtract(
-    outline: &[Vec2],
+    rings: &[Vec<Vec2>],
     blade: impl Fn(u32) -> Vec<[f64; 2]>,
-) -> Result<Vec<Vec<Vec2>>, FlatError> {
-    let p: Vec<P> = outline
-        .iter()
-        .map(|v| [f64::from(v.x), f64::from(v.y)])
-        .collect();
-    let near = 1e-9 * f64::from(size_of(outline));
+) -> Result<Vec<Rings>, FlatError> {
+    let wide = |v: &Vec2| [f64::from(v.x), f64::from(v.y)];
+    let p: Vec<Vec<P>> = rings.iter().map(|r| r.iter().map(wide).collect()).collect();
+    let near = 1e-9 * f64::from(size_of(&rings[0]));
     let clear = |points: &[P], border: &[P]| {
         points.iter().all(|&v| {
             (0..border.len())
@@ -253,55 +266,62 @@ pub(super) fn subtract(
     };
     let q = (0..64)
         .map(blade)
-        .find(|q| clear(&p, q) && clear(q, &p))
+        .find(|q| p.iter().all(|p| clear(p, q) && clear(q, p)))
         .ok_or(FlatError::BadBlade)?;
 
     struct Crossing {
         point: P,
-        on_p: (usize, f64),
+        /// Ring, side and share of the side.
+        on_p: (usize, usize, f64),
         on_q: (usize, f64),
         leaves: bool,
     }
     let mut crossings = Vec::new();
-    for i in 0..p.len() {
-        let (a, d) = (p[i], sub(p[(i + 1) % p.len()], p[i]));
-        for j in 0..q.len() {
-            let (c, e) = (q[j], sub(q[(j + 1) % q.len()], q[j]));
-            let across = cross(d, e);
-            if across == 0.0 {
-                continue;
-            }
-            let t = cross(sub(c, a), e) / across;
-            let u = cross(sub(c, a), d) / across;
-            if (0.0..1.0).contains(&t) && (0.0..1.0).contains(&u) {
-                crossings.push(Crossing {
-                    point: [a[0] + t * d[0], a[1] + t * d[1]],
-                    on_p: (i, t),
-                    on_q: (j, u),
-                    // The inside of the blade is left of its edges.
-                    leaves: cross(e, d) < 0.0,
-                });
+    for (ring, p) in p.iter().enumerate() {
+        for i in 0..p.len() {
+            let (a, d) = (p[i], sub(p[(i + 1) % p.len()], p[i]));
+            for j in 0..q.len() {
+                let (c, e) = (q[j], sub(q[(j + 1) % q.len()], q[j]));
+                let across = cross(d, e);
+                if across == 0.0 {
+                    continue;
+                }
+                let t = cross(sub(c, a), e) / across;
+                let u = cross(sub(c, a), d) / across;
+                if (0.0..1.0).contains(&t) && (0.0..1.0).contains(&u) {
+                    crossings.push(Crossing {
+                        point: [a[0] + t * d[0], a[1] + t * d[1]],
+                        on_p: (ring, i, t),
+                        on_q: (j, u),
+                        // The inside of the blade is left of its edges.
+                        leaves: cross(e, d) < 0.0,
+                    });
+                }
             }
         }
     }
-    if crossings.is_empty() {
-        return Ok(vec![outline.to_vec()]);
-    }
-    let mut along_p: Vec<usize> = (0..crossings.len()).collect();
-    along_p.sort_by(|&a, &b| {
-        let (a, b) = (crossings[a].on_p, crossings[b].on_p);
-        a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+    // Sorted along the rings, so the crossings of one ring stay together.
+    crossings.sort_by(|a, b| {
+        let (a, b) = (a.on_p, b.on_p);
+        (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2))
     });
     let mut along_q: Vec<usize> = (0..crossings.len()).collect();
     along_q.sort_by(|&a, &b| {
         let (a, b) = (crossings[a].on_q, crossings[b].on_q);
         a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
     });
-    let place = |list: &[usize], c: usize| list.iter().position(|&k| k == c).unwrap_or(0);
+    let place = |c: usize| along_q.iter().position(|&k| k == c).unwrap_or(0);
+    let next_on_p = |at: usize| {
+        let ring = crossings[at].on_p.0;
+        let same = |k: &usize| crossings.get(*k).is_some_and(|c| c.on_p.0 == ring);
+        Some(at + 1)
+            .filter(same)
+            .unwrap_or_else(|| crossings.partition_point(|c| c.on_p.0 < ring))
+    };
 
     let mut used = vec![false; crossings.len()];
-    let mut loops = Vec::new();
-    for &start in &along_p {
+    let mut loops: Vec<Vec<P>> = Vec::new();
+    for start in 0..crossings.len() {
         if used[start] || !crossings[start].leaves {
             continue;
         }
@@ -311,17 +331,18 @@ pub(super) fn subtract(
         for _ in 0..crossings.len() {
             used[at] = true;
             points.push(crossings[at].point);
-            let next = along_p[(place(&along_p, at) + 1) % along_p.len()];
+            let next = next_on_p(at);
             let (from, to) = (crossings[at].on_p, crossings[next].on_p);
-            let corners = if to > from {
-                to.0 - from.0
+            let p = &p[from.0];
+            let corners = if (to.1, to.2) > (from.1, from.2) {
+                to.1 - from.1
             } else {
-                to.0 + p.len() - from.0
+                to.1 + p.len() - from.1
             };
-            points.extend((1..=corners).map(|k| p[(from.0 + k) % p.len()]));
+            points.extend((1..=corners).map(|k| p[(from.1 + k) % p.len()]));
             points.push(crossings[next].point);
 
-            let back = (place(&along_q, next) + along_q.len() - 1) % along_q.len();
+            let back = (place(next) + along_q.len() - 1) % along_q.len();
             let after = along_q[back];
             let (from, to) = (crossings[next].on_q, crossings[after].on_q);
             let corners = if to < from {
@@ -337,33 +358,64 @@ pub(super) fn subtract(
         }
         loops.push(points);
     }
-    let whole = moments(outline).area;
-    Ok(loops
-        .into_iter()
-        .map(|points| {
-            let points: Vec<_> = points
-                .iter()
-                .map(|p| vec2(p[0] as f32, p[1] as f32))
-                .collect();
-            tidy(&points)
-        })
-        .filter(|points| moments(points).area > 1e-4 * whole)
-        .collect())
+
+    let crossed = |ring: usize| crossings.iter().any(|c| c.on_p.0 == ring);
+    let narrow = |v: &P| vec2(v[0] as f32, v[1] as f32);
+    let around: f64 = (0..q.len())
+        .map(|i| cross(q[i], q[(i + 1) % q.len()]))
+        .sum();
+    let taken = |v: P| is_inside(v, &q) != (around < 0.0);
+    let whole = moments(&rings[0]).area;
+    let mut pieces: Vec<Rings> = Vec::new();
+    let mut holes: Rings = Vec::new();
+    let mut within = p.iter().map(|ring| is_inside(q[0], ring));
+    if crossings.is_empty() && within.next() == Some(true) && !within.any(|w| w) {
+        loops.push(q.iter().rev().copied().collect());
+    }
+    for (k, ring) in p.iter().enumerate() {
+        match k {
+            _ if crossed(k) || taken(ring[0]) => {}
+            0 => pieces.push(vec![rings[0].clone()]),
+            _ => holes.push(rings[k].clone()),
+        }
+    }
+    for points in loops {
+        let points: Vec<_> = points.iter().map(narrow).collect();
+        let area = moments(&points).area;
+        let mut ring = tidy(&points);
+        if area > 1e-4 * whole {
+            pieces.push(vec![ring]);
+        } else if area < -1e-6 * whole && !ring.is_empty() {
+            ring.reverse();
+            holes.push(ring);
+        }
+    }
+    for hole in holes {
+        let on = wide(&hole[0]);
+        let around = |piece: &&mut Rings| {
+            let outline: Vec<P> = piece[0].iter().map(wide).collect();
+            is_inside(on, &outline)
+        };
+        if let Some(piece) = pieces.iter_mut().find(around) {
+            piece.push(hole);
+        }
+    }
+    Ok(pieces)
 }
 
-/// Lengths along the line `from + t · direction` where it goes into and out of an outline, in
-/// pairs. `direction` is a unit vector.
-pub(super) fn chords(points: &[Vec2], from: Vec2, direction: Vec2) -> Vec<[f32; 2]> {
-    let n = points.len();
+/// Lengths along the line `from + t · direction` where it goes into and out of a shape, in pairs.
+/// `direction` is a unit vector.
+pub(super) fn chords(rings: &[Vec<Vec2>], from: Vec2, direction: Vec2) -> Vec<[f32; 2]> {
     // Which side a point is on, with a point on the line counted as left.
     let left = |p: Vec2| direction.cross(p - from) >= 0.0;
-    let mut hits: Vec<f32> = (0..n)
-        .filter_map(|i| {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            (left(a) != left(b)).then(|| {
-                let (sa, sb) = (direction.cross(a - from), direction.cross(b - from));
-                direction.dot(a.lerp(b, sa / (sa - sb)) - from)
-            })
+    let edges = rings
+        .iter()
+        .flat_map(|r| (0..r.len()).map(|i| (r[i], r[(i + 1) % r.len()])));
+    let mut hits: Vec<f32> = edges
+        .filter(|&(a, b)| left(a) != left(b))
+        .map(|(a, b)| {
+            let (sa, sb) = (direction.cross(a - from), direction.cross(b - from));
+            direction.dot(a.lerp(b, sa / (sa - sb)) - from)
         })
         .collect();
     hits.sort_by(f32::total_cmp);

@@ -6,6 +6,7 @@ import { copyText, h, iconButton } from "./dom.js";
 import { icon } from "./icons.js";
 import { blocked, dialog } from "./popover.js";
 import { toast } from "./toast.js";
+import { endSketch } from "./viewport.js";
 import { toggleUv, uvOpen } from "./uv.js";
 import { HINTS } from "./viewbar.js";
 
@@ -25,7 +26,9 @@ const chord = (event) => {
 /** Escape ends one thing at a time: flying, then a tool that waits for a click, then the large UV map, then the selection. */
 function escape() {
   if (isFlying()) return toggleFly(false);
-  if (["cut", "decal", "path", "sculpt", "grab"].includes(state().tool)) return act({ type: "tool", name: "select" });
+  // The points of an open outline go first, the tool stays.
+  if (state().sketching) return act({ type: "tool", name: "draw" });
+  if (["cut", "decal", "path", "sculpt", "grab", "draw"].includes(state().tool)) return act({ type: "tool", name: "select" });
   if (uvOpen()) return toggleUv(false);
   invoke("select-none");
 }
@@ -47,6 +50,7 @@ export function listenForKeys() {
     // Rows of buttons and sliders use the arrow keys themselves.
     if (/[←→]$/.test(keys) && focused?.matches("input, [role=radio], [role=menuitem], [role=tab], [role=separator]")) return;
     if (keys === "esc") return escape();
+    if (keys === "enter" && state().sketching) return endSketch();
     const name = map.get(keys);
     if (!name || (event.repeat && !REPEAT.has(name))) return;
     event.preventDefault();
@@ -58,7 +62,7 @@ export function listenForKeys() {
 /** What the mouse and the fingers do, `[action, icon, what to do]`. */
 const MOUSE = {
   "Mouse in the viewport": [
-    ["Select", "select", "Click"], ["Add to the selection", "plus", "Shift+Click"], ["In or out of the selection", "swap", "Ctrl+Click"], ["Select in a box", "group", "Shift+Drag"],
+    ["Select", "select", "Click"], ["Add to the selection", "plus", "Shift+Click"], ["In or out of the selection", "swap", "Ctrl+Click"], ["Select in a box", "group", "Shift+Drag"], ["End an outline", "check", "Enter"],
     ["Select nothing", "select", "Click on nothing"], ["Menu of an object", "menu", "Right click"], ["Move the view", "move", "Middle drag"], ["Zoom", "search", "Wheel"],
     ["Turn the view", "rotate", "Right drag", true], ["Fly", "fly", "Hold right + W A S D Q E", true], ["Fly faster", "speed", "Shift", true], ["Speed of flying", "speed", "Wheel while flying", true],
   ],

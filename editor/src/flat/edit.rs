@@ -6,12 +6,13 @@ use super::cut::cut;
 use super::document::{Document, End, Joint, Kind, Link, Node, Transform};
 use super::fields::{find, pair, pointer};
 use super::kit;
+use super::matter::Matter;
 use super::shape;
-use super::sim::{Part, Sim};
+use super::sim::{Item, Part, Sim};
 use crate::command::Command;
 use parse::json::{FromJson, ToJson, Value, json};
 use physics::flat::{Blade, Bounds, Vec2, sin_cos, vec2};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 const FAR: f32 = 1e5;
@@ -31,6 +32,7 @@ fn effect(path: &str) -> Effect {
     let (part, name) = path.split_once('.').unwrap_or((path, ""));
     match (part, name) {
         ("render", "round") | ("material", "pattern") => Effect::Repaint,
+        ("physics", "strength" | "pieces") => Effect::Nothing,
         ("render" | "debug" | "material" | "visible" | "locked", _) => Effect::Nothing,
         ("water", "spacing" | "density") => Effect::Restart,
         ("world" | "water", _) => Effect::Tune,
@@ -116,6 +118,15 @@ impl Flat {
                 let density = mass.as_f64().unwrap_or(0.0) as f32 / area;
                 self.document.get_mut(id)?.physics.density = density.clamp(1e-3, 1e8);
                 self.apply(Effect::Tune, Some(id));
+                return Ok(());
+            }
+            "physics.material" if old.kind.is_solid() => {
+                let value = find(path, true).ok_or("no material")?.read(value)?;
+                let matter = Matter::from_json(value).map_err(|e| format!("{path}: {e}"))?;
+                matter.give(self.document.get_mut(id)?);
+                self.apply(Effect::Repaint, Some(id));
+                let soft = old.is_soft();
+                self.apply(if soft { Effect::Restart } else { Effect::Tune }, Some(id));
                 return Ok(());
             }
             _ => {}
@@ -240,6 +251,9 @@ impl Flat {
         if at.is_some_and(|p| !p.is_finite() || p.length() > FAR) {
             return Err("at: the place is too far away".into());
         }
+        if at.is_some() && link_of(kind).is_some() {
+            self.keep_pieces();
+        }
         let nodes = match at.and_then(|p| self.attached(kind, p)) {
             Some(node) => vec![node],
             None => {
@@ -293,7 +307,7 @@ impl Flat {
     }
 
     /// Puts the nodes from `first` on into the running simulation.
-    fn join_running(&mut self, first: usize, count: usize) -> Result<(), String> {
+    pub(super) fn join_running(&mut self, first: usize, count: usize) -> Result<(), String> {
         let new = self.document.nodes[first..first + count].to_vec();
         for node in &new {
             shape::check(node).map_err(|e| format!("{}: {e}", node.name))?;
@@ -311,16 +325,7 @@ impl Flat {
 
     /// A joint that holds what is at a point.
     fn attached(&self, kind: &str, p: Vec2) -> Option<Node> {
-        let link = match kind {
-            "hinge" | "motor" => Link::Hinge,
-            "weld" => Link::Weld,
-            "spring" => Link::Spring,
-            "rod" => Link::Rod,
-            "cord" => Link::Cord,
-            "rope" => Link::Rope,
-            "chain" => Link::Chain,
-            _ => return None,
-        };
+        let link = link_of(kind)?;
         let sim = self.sim();
         let mut under = sim.items().iter().rev().filter_map(|item| match item.part {
             Part::Body { body, .. } if sim.world.bodies[body].contains(p) => Some(item.node.id),
@@ -497,6 +502,7 @@ impl Flat {
                 limits,
                 ..
             } => self.connect(*a, *b, kind, *anchor, *limits),
+            Command::Draw { .. } => self.drawn(command, selection),
             Command::Fracture { id, pieces, seed } => {
                 let id = id
                     .or(selection.first().copied())
@@ -527,7 +533,8 @@ impl Flat {
             if let Some(item) = self.sim().item(id) {
                 size = size.union(self.sim().bounds(item).unwrap_or(Bounds::EMPTY));
                 // A copy of a body starts where the body is now.
-                if let Part::Body { body, origin } = item.part {
+                if let (Part::Body { body, origin }, None) = (&item.part, &item.whole) {
+                    let (body, origin) = (*body, *origin);
                     let place = self.sim().place(body, origin);
                     node.transform.position = place.position.into();
                     node.transform.rotation = self.sim().world.bodies[body].angle.to_degrees();
@@ -598,6 +605,7 @@ impl Flat {
         if a == b {
             return Err("A joint needs two different bodies".into());
         }
+        self.keep_pieces();
         let mut boxes = [Bounds::EMPTY; 2];
         for (id, own) in [a, b].into_iter().zip(&mut boxes) {
             let node = self.document.get(id)?;
@@ -708,10 +716,15 @@ impl Flat {
     /// Colors and coefficients stay as they are now.
     pub(super) fn follow(&mut self) {
         let base = self.sim().base.clone();
-        let items: HashMap<u32, &Arc<Node>> = base
+        // A broken body was whole before, and is so again after a reset.
+        let node_of = |item: &'_ Item| match &item.whole {
+            Some(whole) => whole.node.clone(),
+            None => item.node.clone(),
+        };
+        let items: HashMap<u32, Arc<Node>> = base
             .items
             .iter()
-            .map(|item| (item.node.id, &item.node))
+            .map(|item| (item.node.id, node_of(item)))
             .collect();
         let mut nodes = Vec::with_capacity(base.items.len());
         for node in &self.document.nodes {
@@ -722,13 +735,28 @@ impl Flat {
                 Some(then) => nodes.push(merged(then, node)),
             }
         }
+        let mut known: HashSet<u32> = self.document.nodes.iter().map(|n| n.id).collect();
         for item in &base.items {
-            if self.document.node(item.node.id).is_none() {
-                nodes.push(item.node.clone());
+            if known.insert(item.node.id) {
+                nodes.push(node_of(item));
             }
         }
         self.document.nodes = nodes;
     }
+}
+
+/// The joint that a kind of the catalog adds to what is at a point.
+fn link_of(kind: &str) -> Option<Link> {
+    Some(match kind {
+        "hinge" | "motor" => Link::Hinge,
+        "weld" => Link::Weld,
+        "spring" => Link::Spring,
+        "rod" => Link::Rod,
+        "cord" => Link::Cord,
+        "rope" => Link::Rope,
+        "chain" => Link::Chain,
+        _ => return None,
+    })
 }
 
 fn merged(then: &Arc<Node>, now: &Arc<Node>) -> Arc<Node> {

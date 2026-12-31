@@ -190,3 +190,123 @@ fn changes_apply_to_the_running_simulation() {
     assert!(place(&space, block)[1] > y + 0.5);
     space.grab(None);
 }
+
+fn area_of(space: &Flat, id: u32) -> f32 {
+    let node = space.document().node(id).unwrap();
+    let panel = space.inspect("physics", &[id]).unwrap();
+    let mut fields = panel.sections.iter().flat_map(|s| &s.fields);
+    let mass = fields.find(|f| f.path == "physics.mass").unwrap();
+    mass.value.as_f64().unwrap() as f32 / node.physics.density
+}
+
+#[test]
+fn a_drawn_outline_is_a_body_that_can_change_while_everything_runs() {
+    let near = |a: f32, b: f32| (a / b - 1.0).abs() < 0.01;
+    let mut space = Flat::new();
+    // A bay that opens to the right, and a round hole in its back.
+    let bay = json!([
+        [0, 0],
+        [3, 0],
+        [3, 1],
+        [1, 1],
+        [1, 3],
+        [3, 3],
+        [3, 4],
+        [0, 4]
+    ]);
+    let hole = json!([
+        [0.8, 2, 0, 0.1657],
+        [0.5, 2.3, -0.1657, 0],
+        [0.2, 2, 0, -0.1657],
+        [0.5, 1.7, 0.1657, 0]
+    ]);
+    let draw = json!({ "type": "draw", "points": bay, "holes": [hole], "material": "wood" });
+    let done = run(&mut space, draw).unwrap();
+    let id = done["ids"][0].as_u64().unwrap() as u32;
+    let full = 8.0 - std::f32::consts::PI * 0.09;
+    assert!(near(area_of(&space, id), full), "{}", area_of(&space, id));
+    assert_eq!(space.document().node(id).unwrap().physics.density, 650.0);
+    steps(&mut space, 20);
+    let (fallen, restarts) = (place(&space, id), space.restarts());
+
+    // A drawn circle and rectangle stay what they are.
+    let circle = json!({ "type": "draw", "points": [
+        [7, 5, 0, 0.5523], [6, 6, -0.5523, 0], [5, 5, 0, -0.5523], [6, 4, 0.5523, 0]] });
+    let other = run(&mut space, circle).unwrap()["ids"][0].as_u64().unwrap() as u32;
+    let kind = json!(space.document().node(other).unwrap().kind);
+    assert_eq!(kind["type"], "circle", "{kind}");
+
+    // Its outline changes in place, and a hole takes a piece away. Nothing starts again.
+    let square = json!([[5, 6], [7, 6], [7, 8], [5, 8]]);
+    run(
+        &mut space,
+        json!({ "type": "draw", "points": square, "id": other }),
+    )
+    .unwrap();
+    assert!(near(area_of(&space, other), 4.0));
+    let window = json!([[5.5, 6.5], [6.5, 6.5], [6.5, 7.5], [5.5, 7.5]]);
+    let done = run(
+        &mut space,
+        json!({ "type": "draw", "points": window, "cut": true }),
+    )
+    .unwrap();
+    assert_eq!(done["cut"], 1, "{done}");
+    assert!(near(area_of(&space, other), 3.0));
+    assert_eq!(space.outline(other).len(), 2);
+    assert_eq!(space.restarts(), restarts);
+    assert_eq!(place(&space, id), fallen);
+    steps(&mut space, 200);
+    assert_eq!(space.stats().bodies, 2);
+
+    let before = space.document().clone();
+    let bow = json!([[0, 0], [2, 2], [2, 0], [0, 3]]);
+    let error = run(&mut space, json!({ "type": "draw", "points": bow })).unwrap_err();
+    assert!(error.contains("cross"), "{error}");
+    assert!(*space.document() == before);
+}
+
+#[test]
+fn a_hit_breaks_glass_and_not_steel() {
+    let mut space = load("materials");
+    let before = space.document().clone();
+    let whole = space.capture();
+    let glass = id_of(&space, "Glass");
+    let start = area_of(&space, glass);
+    steps(&mut space, 150);
+    let pieces = |space: &Flat, name: &str| {
+        let bodies = space.bodies();
+        bodies.iter().filter(|b| b.name == name).count()
+    };
+    for name in ["Glass", "Ice", "Paper"] {
+        let count = pieces(&space, name);
+        assert!(count > 3, "{name} is in {count} pieces");
+    }
+    for name in ["Steel", "Stone", "Wood", "Rubber", "Foam"] {
+        assert_eq!(pieces(&space, name), 1, "{name}");
+    }
+    let end = area_of(&space, glass);
+    assert!(
+        (end / start - 1.0).abs() < 0.01,
+        "{start} m², then {end} m²"
+    );
+    assert!(*space.document() == before, "the document keeps the whole");
+
+    // Going back in time makes it whole again, and going on brings the pieces back.
+    let broken = space.capture();
+    space.show(&whole);
+    assert_eq!(pieces(&space, "Glass"), 1);
+    space.show(&broken);
+    space.resume();
+    let count = pieces(&space, "Glass");
+
+    // A cut needs the pieces in the document, so there each of them is an object now.
+    let [x, y, _] = place(&space, glass);
+    let cut = json!({ "type": "cut", "from": [x - 0.02, y + 3.0], "to": [x + 0.02, y - 3.0] });
+    run(&mut space, cut).unwrap();
+    let nodes = space.tree();
+    let shards = nodes.iter().filter(|n| n.name.starts_with("Glass")).count();
+    assert!(shards >= count, "{shards} of {count}");
+    steps(&mut space, 30);
+    space.reset();
+    assert_eq!(space.stats().bodies, space.bodies().len());
+}

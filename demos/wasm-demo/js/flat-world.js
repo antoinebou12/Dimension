@@ -10,11 +10,16 @@ const STEP = 1 / 60;
 /** Numbers per body in `bodies()`. */
 const ROW = 6;
 
+const isHole = (ring) => ring.reduce((sum, [x, y], i) => {
+  const [a, b] = ring[(i + 1) % ring.length];
+  return sum + x * b - a * y;
+}, 0) < 0;
+
 export class FlatScene {
   /** `tool()` returns "throw" or the depth of a cut. `onCut` gets what a cut did. */
   constructor(root, { label, fit = [4.6, 2.9], target = [0, 2.3, 0], tool, onCut }) {
     this.view = new View(stage(root, label, "tall grab"), { flat: true, fit, target });
-    Object.assign(this, { world: null, outlines: [], tool, onCut, hand: null, line: null, islands: false, contacts: false, spare: 0 });
+    Object.assign(this, { world: null, outlines: [], convex: [], parts: false, tool, onCut, hand: null, line: null, islands: false, contacts: false, spare: 0 });
     const { canvas } = this.view;
     const at = (event) => this.view.unproject(event).slice(0, 2);
     canvas.addEventListener("pointerdown", (event) => {
@@ -53,15 +58,24 @@ export class FlatScene {
 
   /** Borders change only with a cut. */
   read() {
-    const count = this.world.bodies().length / ROW;
-    this.outlines = Array.from({ length: count }, (_, body) => {
-      const flat = this.world.outlines(body);
-      const rings = [];
+    const rings = (flat) => {
+      const all = [];
       for (let i = 0; i < flat.length; i += 1 + 2 * flat[i]) {
-        rings.push(Array.from({ length: flat[i] }, (_, k) => [flat[i + 1 + 2 * k], flat[i + 2 + 2 * k]]));
+        all.push(Array.from({ length: flat[i] }, (_, k) => [flat[i + 1 + 2 * k], flat[i + 2 + 2 * k]]));
       }
-      return rings;
+      return all;
+    };
+    const bodies = Array.from({ length: this.world.bodies().length / ROW }, (_, body) => body);
+    // The holes of an outline follow it, and go around the other way.
+    this.outlines = bodies.map((body) => {
+      const shapes = [];
+      for (const ring of rings(this.world.outlines(body))) {
+        if (isHole(ring)) shapes.at(-1).holes.push(ring);
+        else shapes.push({ points: ring, holes: [] });
+      }
+      return shapes;
     });
+    this.convex = bodies.map((body) => rings(this.world.parts(body)));
   }
 
   cut(from, to, depth) {
@@ -95,15 +109,21 @@ export class FlatScene {
     const { view, world } = this;
     view.clear();
     const rows = world.bodies();
-    this.outlines.forEach((rings, body) => {
+    this.outlines.forEach((shapes, body) => {
       const [x, y, angle, paint, island, awake] = rows.subarray(ROW * body, ROW * (body + 1));
       const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
       const fixed = paint < 0;
       let color = fixed ? mix(colors.shape, colors.stage, 0.45) : this.islands ? hue(island) : PALETTE[paint % PALETTE.length];
       if (this.islands && !fixed && !awake) color = mix(color, colors.stage, 0.65);
-      for (const ring of rings) {
-        const points = ring.map(([a, b]) => [x + cos * a - sin * b, y + sin * a + cos * b, 0]);
-        view.polygon(points, { fill: color, stroke: fixed ? color : mix(color, "#000000", 0.3), width: 2.5, lift: fixed ? -2 : 0 });
+      const place = (ring) => ring.map(([a, b]) => [x + cos * a - sin * b, y + sin * a + cos * b, 0]);
+      const line = mix(color, "#000000", 0.3);
+      for (const { points, holes } of shapes) {
+        view.polygon(place(points), { holes: holes.map(place), fill: color, stroke: fixed ? color : line, width: 2.5, lift: fixed ? -2 : 0 });
+      }
+      if (this.parts && !fixed && this.convex[body].length > 1) {
+        this.convex[body].forEach((ring, k) => {
+          view.polygon(place(ring), { fill: fade(k % 2 ? "#ffffff" : "#000000", 0.13), stroke: line, width: 1.2, lift: 1 });
+        });
       }
     });
     if (this.contacts) {

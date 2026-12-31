@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Studio is new. Its picture comes from a renderer in Rust that runs on WebGPU and on WebGL2, and the page can switch between them. 2D and 3D are two spaces with solvers, documents and scenes of their own.
 - Rigid and soft bodies can be cut partly or completely, in both spaces.
 - Bodies can break when something hits them hard enough, and the pieces collide with everything.
+- Drawing in 2D (key E): by hand, by points, curves with handles, boxes and ellipses. Any outline becomes a body, also with holes, and its points can be moved later.
+- Steel, wood, ice, rubber, glass, stone, foam and paper in 2D set how a body moves, breaks and looks, for many bodies at once. Five new 2D scenes show them.
 - Paths: curves that are drawn by clicks or by hand. Bodies, groups, lights and cameras follow them with an even speed.
 - Robots: cars and robots that drive along paths or explore, with LiDAR and depth cameras to mount on them or on a robot arm, and SLAM that draws a map from what they measure. A small map shows it next to the true way.
 - The live picture has shadows from the strongest lamp of the sky, and glass that bends what is behind it.

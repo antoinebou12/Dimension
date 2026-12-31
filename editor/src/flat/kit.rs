@@ -3,6 +3,7 @@
 use super::document::{
     Color, Document, End, Joint, Kind, Link, Material, Motion, Node, Pattern, Pinned,
 };
+use super::matter_scenes::doll;
 use crate::space::{CatalogGroup, CatalogItem};
 use physics::flat::vec2;
 use std::sync::Arc;
@@ -200,9 +201,7 @@ impl Kit {
     /// Two wheels with motors on springs, and a body that is lower in front. Rolls to the right.
     pub fn car(&mut self, x: f32, y: f32, text: &str) -> u32 {
         let group = self.put(node("Car", Kind::Group).at(x, y));
-        let body = |points: &[[f32; 2]]| Kind::Polygon {
-            outlines: vec![points.to_vec()],
-        };
+        let body = |points: &[[f32; 2]]| Kind::polygon(points);
         let shell = body(&[
             [-1.25, -0.22],
             [1.25, -0.22],
@@ -262,14 +261,7 @@ impl Kit {
 
     pub fn windmill(&mut self, x: f32, y: f32, height: f32, text: &str) -> u32 {
         let group = self.put(node("Windmill", Kind::Group).at(x, y + height));
-        let tower = Kind::Polygon {
-            outlines: vec![vec![
-                [-0.42, 0.0],
-                [0.42, 0.0],
-                [0.2, height],
-                [-0.2, height],
-            ]],
-        };
+        let tower = Kind::polygon(&[[-0.42, 0.0], [0.42, 0.0], [0.2, height], [-0.2, height]]);
         self.put(
             node("Tower", tower)
                 .at(x, y)
@@ -401,6 +393,7 @@ pub fn groups() -> Vec<CatalogGroup> {
                 item("gear", "Gear", "gear", "Teeth that fit into each other"),
                 item("car", "Car", "speed", "Two motors on springs"),
                 item("windmill", "Windmill", "wind", "Turns slowly"),
+                item("doll", "Doll", "doll", "Joints with limits, it falls over"),
                 item("group", "Group", "group", "Holds other objects"),
             ],
         ),
@@ -614,6 +607,9 @@ pub fn object(kind: &str, number: usize) -> Option<Kit> {
         }
         "windmill" => {
             kit.windmill(0.0, 0.0, 2.6, paint);
+        }
+        "doll" => {
+            doll(&mut kit, 0.0, 0.0, 6.0, 20, paint);
         }
         "hinge" => {
             let bar = kit.put(rectangle("Bar", 2.2, 0.24).at(0.0, 1.8).painted(paint));

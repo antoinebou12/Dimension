@@ -259,8 +259,8 @@ export class View {
     });
   }
 
-  polygon(points, { fill, stroke, width = 1, cull = false, lift = 0 } = {}) {
-    const p = points.map((q) => this.project(q));
+  polygon(points, { fill, stroke, width = 1, cull = false, lift = 0, holes = [] } = {}) {
+    const [p, ...inner] = [points, ...holes].map((ring) => ring.map((q) => this.project(q)));
     if (cull) {
       let area = 0;
       for (let i = 0; i < p.length; i++) {
@@ -272,11 +272,13 @@ export class View {
     const depth = p.reduce((s, q) => s + q[2], 0) / p.length;
     this.push(depth + lift, (c) => {
       c.beginPath();
-      p.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])));
-      c.closePath();
+      for (const ring of [p, ...inner]) {
+        ring.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])));
+        c.closePath();
+      }
       if (fill) {
         c.fillStyle = fill;
-        c.fill();
+        c.fill("evenodd");
       }
       if (stroke) {
         c.strokeStyle = stroke;

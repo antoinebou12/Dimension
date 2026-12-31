@@ -346,6 +346,25 @@ pub struct OverlayVertex {
 }
 pod!(OverlayVertex: position, color);
 
+/// The same with a color of 4 bytes. A picture in 2D sends 100,000 corners and more in each frame, and
+/// most of that time goes with their bytes.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Corner {
+    position: [f32; 3],
+    color: [u8; 4],
+}
+pod!(Corner: position, color);
+
+impl From<&OverlayVertex> for Corner {
+    fn from(from: &OverlayVertex) -> Self {
+        Self {
+            position: from.position,
+            color: from.color.map(|c| (c * 255.0 + 0.5) as u8),
+        }
+    }
+}
+
 /// A small lit ball, for particles.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

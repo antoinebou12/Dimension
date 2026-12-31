@@ -1,8 +1,8 @@
 //! Bindings of `physics::flat` for the page about rigid bodies in 2D.
 
 use physics::flat::{
-    Blade, BodyDef, JointDef, Kind, Link, Manifold, Part, Place, Shape, Spring, Trace, Vec2, World,
-    collide_with, vec2,
+    Blade, Body, BodyDef, JointDef, Kind, Link, Manifold, Part, Place, Shape, Spring, Trace, Vec2,
+    World, collide_with, vec2,
 };
 use std::f32::consts::{PI, TAU};
 use wasm_bindgen::prelude::*;
@@ -182,6 +182,20 @@ fn fixed(position: [f32; 2], half: [f32; 2]) -> BodyDef {
     }
 }
 
+/// Its hole lies a little too high, so the bridge to it is easy to see.
+fn letter_o() -> Shape {
+    let (Shape::Polygon { points }, Shape::Polygon { points: mut hole }) =
+        (ring(20, |_| 0.82, 0.0), ring(12, |_| 0.42, 0.1))
+    else {
+        unreachable!("a ring is a polygon")
+    };
+    hole.iter_mut().for_each(|p| p.y += 0.06);
+    Shape::Region {
+        points,
+        holes: vec![hole],
+    }
+}
+
 fn letters() -> Vec<BodyDef> {
     let c = [
         [-0.7, -0.8],
@@ -219,13 +233,7 @@ fn letters() -> Vec<BodyDef> {
         solid([0.0, 0.8], vec![polygon(&u)]),
         solid([1.9, 0.8], vec![polygon(&t)]),
         solid([-0.9, 2.6], vec![star]),
-        solid(
-            [1.2, 2.5],
-            vec![Shape::Circle {
-                center: Vec2::ZERO,
-                radius: 0.7,
-            }],
-        ),
+        solid([1.2, 2.5], vec![letter_o()]),
     ]
 }
 
@@ -247,6 +255,16 @@ fn towers() -> Vec<BodyDef> {
     };
     bodies.push(solid([3.0, 0.36], vec![ball]));
     bodies
+}
+
+impl FlatWorld {
+    fn rings(&self, body: usize, of: impl Fn(&Body) -> Vec<Vec<Vec2>>) -> Vec<f32> {
+        let body = self.world.bodies.get(body).filter(|b| b.present);
+        let rings = body.map(of).unwrap_or_default().into_iter();
+        rings
+            .flat_map(|r| [r.len() as f32].into_iter().chain(flat(r)))
+            .collect()
+    }
 }
 
 #[wasm_bindgen]
@@ -341,15 +359,21 @@ impl FlatWorld {
         rows.collect()
     }
 
-    /// Borders of a body in its own frame. Each one starts with its number of corners.
+    /// Borders of a body in its own frame. Each one starts with its number of corners. Outlines go
+    /// counterclockwise, and the holes of each one follow it, clockwise.
     pub fn outlines(&self, body: usize) -> Vec<f32> {
-        let Some(body) = self.world.bodies.get(body).filter(|b| b.present) else {
-            return Vec::new();
-        };
-        let outlines = body.geometry.shapes.iter().map(Shape::outline);
-        outlines
-            .flat_map(|o| [o.len() as f32].into_iter().chain(flat(o)))
-            .collect()
+        self.rings(body, |body| {
+            body.geometry.shapes.iter().flat_map(Shape::rings).collect()
+        })
+    }
+
+    /// The convex parts of a body, in the same way.
+    pub fn parts(&self, body: usize) -> Vec<f32> {
+        self.rings(body, |body| {
+            let center = body.geometry.center;
+            let corners = |p: &Part| p.points.iter().map(|&q| q + center).collect();
+            body.geometry.parts.iter().map(corners).collect()
+        })
     }
 
     /// For each contact point: x, y, the normal, and the force in newtons.

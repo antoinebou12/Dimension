@@ -82,6 +82,24 @@
   .view:has(> .camera-picture.large:not([hidden])) .hint, .view:has(> .physics:not([hidden])):has(> .camera-picture:not([hidden])) .hint > :nth-child(n + 2) { display: none; }
 }
 .hint > * { display: flex; align-items: center; gap: 4px; height: 28px; }
+/* Drawing in 2D: shapes, and what they are made of */
+.drawbar { position: absolute; z-index: 2; left: calc(var(--before) + 8px); right: calc(var(--after) + 8px); bottom: 42px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: fit-content; margin: 0 auto; padding: 4px; border-radius: 8px; background: color-mix(in srgb, var(--slab) 94%, transparent); box-shadow: 0 2px 10px rgb(0 0 0 / .22); }
+.drawbar[hidden], .drawbar [hidden] { display: none; }
+.drawbar div { display: flex; gap: 2px; }
+.drawbar .vb { padding: 0; min-width: 32px; height: 32px; }
+.drawbar .vb .icon { width: 20px; height: 20px; color: var(--of, currentColor); }
+.drawbar .bar-line { display: block; }
+.drawbar [role="radio"][aria-checked="true"] { background: var(--space); color: var(--on-space); border-top-right-radius: var(--cut); corner-top-right-shape: bevel; --of: currentColor; }
+.drawbar .cut-out.on { background: var(--hot); color: var(--slab); }
+.drawbar [data-value="steel"] { --of: #8fa1b8; }
+.drawbar [data-value="wood"] { --of: #d09a62; }
+.drawbar [data-value="ice"] { --of: #7fc6ee; }
+.drawbar [data-value="rubber"] { --of: #ec5b5b; }
+.drawbar [data-value="glass"] { --of: #6fcdd4; }
+.drawbar [data-value="stone"] { --of: #9b9fac; }
+.drawbar [data-value="foam"] { --of: #dcc48e; }
+.drawbar [data-value="paper"] { --of: #c9c2ae; }
+:root[data-theme="light"] .drawbar [role="radio"]:not([aria-checked="true"]) .icon { color: color-mix(in srgb, var(--of, currentColor) 62%, #1a1e23); }
 .hint kbd { padding: 4px; border-radius: 4px; background: var(--slab-3); color: var(--ink); }
 .hint b { color: var(--space); font-weight: 600; }
 .readout { position: absolute; z-index: 4; left: 0; top: 0; padding: 4px 8px; border-radius: 5px; background: var(--space); color: var(--on-space); font-weight: 600; white-space: nowrap; pointer-events: none; }
@@ -196,6 +214,10 @@
   .resume { height: 32px; }
   .vb { height: 36px; min-width: 36px; }
   .hint { font-size: var(--t2); padding: 4px 8px; }
+  /* Below the picture, because things land where it would lie. */
+  .view:has(> .drawbar:not([hidden])) { margin-bottom: calc(46px + var(--gap)); overflow: visible; }
+  .drawbar { bottom: auto; left: 0; right: 0; top: calc(100% + 2px + var(--gap)); width: auto; background: var(--slab); box-shadow: none; }
+  .drawbar .vb { min-width: 36px; height: 36px; }
   .hint > :nth-child(n + 3) { display: none; }
   .tree .row { height: 36px; }
   .clock { display: none; }
@@ -209,3 +231,4 @@
   .time-numbers > div:first-child { min-width: 0; }
 }
 .starting { position: absolute; inset: auto 0 50%; z-index: 2; width: fit-content; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--slab); color: var(--ink-2); box-shadow: var(--shade); }
+@media (max-width: 560px) { .view:has(> .drawbar:not([hidden])) { margin-bottom: calc(86px + var(--gap)); } }

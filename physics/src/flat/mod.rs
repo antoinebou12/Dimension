@@ -33,7 +33,8 @@
 //! | Contacts | Separating axes, clipping of the incident edge, first touch of fast bodies |
 //! | Solver | Soft contacts with substeps and a relaxing pass, as in Box2D v3 |
 //! | Concave shapes | Ear clipping, then joining of convex parts |
-//! | Cuts | Subtraction of a slab from the outline |
+//! | Holes | A bridge from each hole to the border around it |
+//! | Cuts | Subtraction of a slab from the outline and its holes |
 //! | Water | Position based fluid |
 //! | Soft bodies | XPBD springs and areas |
 
@@ -46,6 +47,7 @@ mod manifold;
 mod math;
 mod pairs;
 mod polygon;
+mod region;
 mod shape;
 mod soft;
 mod solver;
@@ -59,6 +61,7 @@ pub use joint::{Joint, JointDef, Link, Motor, Spring};
 pub use manifold::{Axis, Manifold, Touch, Trace, collide, collide_with};
 pub use math::{Bounds, Place, Rot, Vec2, sin_cos, turning, vec2};
 pub use polygon::{Moments, convex_parts, is_convex, moments, outline};
+pub use region::region_parts;
 pub use shape::{Part, ROUND_CORNERS, Shape};
 pub use soft::{SoftBody, SoftDef};
 pub use solver::{Contact, ContactPoint};
@@ -75,6 +78,8 @@ pub enum FlatError {
     Empty,
     /// The outline crosses itself.
     CrossesItself,
+    /// A hole crosses another border, or lies outside of the outline.
+    BadHole,
     /// The density is not positive.
     BadDensity,
     /// There is no body with this number.
@@ -91,6 +96,9 @@ impl fmt::Display for FlatError {
             Self::NotFinite(what) => write!(f, "the {what} has a number that is not finite"),
             Self::Empty => f.write_str("the shape has no area"),
             Self::CrossesItself => f.write_str("the outline crosses itself"),
+            Self::BadHole => {
+                f.write_str("a hole must lie inside of the outline, apart from others")
+            }
             Self::BadDensity => f.write_str("the density must be positive"),
             Self::NoBody(i) => write!(f, "there is no body {i}"),
             Self::SameBody => f.write_str("a joint needs two different bodies"),

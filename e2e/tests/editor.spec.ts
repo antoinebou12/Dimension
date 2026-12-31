@@ -311,6 +311,62 @@ test('the 2D space is separate from the 3D space', async ({ page }) => {
   await expect.poll(async () => (await state(page)).tree).toEqual(solid.tree);
 });
 
+test('draws bodies in 2D by hand and by points, takes holes out, and gives many a material', async ({ page }) => {
+  await open(page, 'start=2d&tutorial=0');
+  await run(page, { type: 'new_scene', space: '2d' });
+  const before = await nodes(page);
+  await page.keyboard.press('e');
+  await expect(page.getByTestId('drawbar')).toBeVisible();
+  const box = (await id(page, 'canvas').boundingBox())!;
+  const drag = async (points: number[][]) => {
+    const [first, ...rest] = points.map(([x, y]) => [box.x + x * box.width, box.y + y * box.height]);
+    await page.mouse.move(first[0], first[1]);
+    await page.mouse.down();
+    for (const [x, y] of rest) await page.mouse.move(x, y);
+    await page.mouse.up();
+  };
+  const value = (path: string, of: number) => page.evaluate(([p, i]) => JSON.parse((window as any).DimensionStudio.studio.inspect(String(p).startsWith('material') ? 'material' : 'physics', i)).sections.flatMap((s: any) => s.fields).find((f: any) => f.path === p)?.value, [path, of] as const);
+
+  await page.getByTestId('draw-wood').click();
+  await drag(Array.from({ length: 50 }, (_, k) => [0.35 + 0.08 * Math.cos(k / 7.8), 0.4 + 0.12 * Math.sin(k / 7.8)]));
+  await expect.poll(() => nodes(page)).toBe(before + 1);
+  const [round] = (await state(page)).selection;
+  await page.getByTestId('draw-polygon').click();
+  for (const p of [[0.55, 0.3], [0.7, 0.3], [0.62, 0.38], [0.6, 0.55]]) await drag([p]);
+  await expect.poll(() => nodes(page)).toBe(before + 1);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => nodes(page)).toBe(before + 2);
+  const [corners] = (await state(page)).selection;
+  expect(corners).not.toBe(round);
+  expect(await value('physics.density', corners)).toBe(650);
+
+  const whole = await value('physics.mass', round);
+  await page.getByTestId('draw-cut').click();
+  await page.getByTestId('draw-ellipse').click();
+  await drag([[0.33, 0.36], [0.35, 0.4], [0.38, 0.44]]);
+  await expect.poll(() => value('physics.mass', round)).toBeLessThan(0.95 * whole);
+  expect(await nodes(page)).toBe(before + 2);
+
+  // The first Escape takes the points of an open outline away, the next one ends the tool.
+  await page.getByTestId('draw-cut').click();
+  await page.getByTestId('draw-polygon').click();
+  await drag([[0.7, 0.6]]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('drawbar')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('drawbar')).toBeHidden();
+  await run(page, { type: 'select', ids: [round, corners] });
+  await page.getByTestId('tab-material').click();
+  await page.getByTestId('inspector').getByTestId('field-physics.material').getByRole('button', { name: 'Material', exact: true }).click();
+  await page.getByRole('option', { name: 'Rubber' }).click();
+  for (const one of [round, corners]) await expect.poll(() => value('physics.density', one)).toBe(1100);
+  await page.keyboard.press('Control+z');
+  for (const one of [round, corners]) await expect.poll(() => value('physics.density', one)).toBe(650);
+
+  await id(page, 'space-3d').click();
+  await expect(page.getByTestId('tool-draw')).toBeHidden();
+});
+
 test('every format of the export window gives a real file', async ({ page }) => {
   await openStack(page);
   await run(page, { type: 'step', count: 20 });

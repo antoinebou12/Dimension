@@ -71,7 +71,7 @@ export function buildViewbar() {
   onMap(showSwitches);
 
   onState((s, changed) => {
-    if (changed("tool", "space", "camera_view", "flying")) showSwitches();
+    if (changed("tool", "space", "camera_view", "flying") || s.tool === "draw") showSwitches();
     const field = choiceOf("render", catalog().shadings);
     const option = field?.options.find((o) => o.value === field.value);
     shade.hidden = !option;
@@ -103,13 +103,27 @@ export const HINTS = {
   sculpt: [["sculpt", "Drag over a terrain to raise it"], ["canyon", "Control digs"], ["smooth", "Shift makes it smooth"]],
   path: [["path", "Click point after point, or drag to draw"], ["loop", "Click the first point to close it"], ["check", "Double click to end it"]],
 };
+/** The tool that draws says what the chosen kind of outline needs, and how to change an outline that is there. */
+const DRAW = {
+  freehand: ["pencil", "Drag around an area"],
+  polygon: ["polygon", "Click corner after corner, then the first one again"],
+  curve: ["curve", "Click point after point, drag to bend the line"],
+  rectangle: ["rectangle", "Drag from corner to corner, with Shift a square"],
+  ellipse: ["ellipse", "Drag from corner to corner, with Shift a circle"],
+};
+HINTS.draw = [...Object.values(DRAW), ["vertex", "Drag a point of the selected shape, double click makes it round"], ["minus", "Control and a click takes a point away"]];
+function hints(tool) {
+  if (tool !== "draw") return HINTS[tool] ?? [];
+  const form = fieldsOf("tool").find((f) => f.icon === "polygon")?.value;
+  return [DRAW[form] ?? DRAW.freehand, ...HINTS.draw.slice(-2)];
+}
 function setHint(el, s) {
   if (isFlying()) {
     const keys = (...names) => names.map((k) => h("kbd", { text: k }));
     return el.replaceChildren(h("b", {}, icon("fly", "s"), "Flying"), h("span", {}, ...keys("W", "A", "S", "D"), "move"), h("span", {}, ...keys("Q", "E"), "down, up"), h("span", {}, icon("rotate", "s"), "Drag to look around"), h("span", { class: "num" }, icon("speed", "s"), `Wheel: ${flySpeed() < 10 ? flySpeed().toFixed(1) : Math.round(flySpeed())} m/s`));
   }
   el.replaceChildren(h("b", {}, icon(s.tool, "s"), TOOLS.find((t) => t.name === s.tool)?.label ?? s.tool),
-    ...(HINTS[s.tool] ?? []).map(([name, solid, flat]) => h("span", {}, icon(flat && s.space === "2d" ? "move" : name, "s"), (s.space === "2d" && flat) || solid)));
+    ...hints(s.tool).map(([name, solid, flat]) => h("span", {}, icon(flat && s.space === "2d" ? "move" : name, "s"), (s.space === "2d" && flat) || solid)));
 }
 
 /** A grid of pictures to choose from. It stays open, so that several can be tried. */

@@ -7,8 +7,9 @@
 use super::FlatError;
 use super::body::{Body, Geometry};
 use super::manifold::gap;
-use super::math::{Place, Vec2, turning};
-use super::polygon::{chords, segments_cross, subtract};
+use super::math::{Bounds, Place, Vec2, turning};
+use super::polygon::{Rings, chords, outline, segments_cross, subtract};
+use super::region::shape_of;
 use super::shape::Shape;
 use super::soft;
 use super::world::World;
@@ -122,8 +123,8 @@ fn cut_shapes(
 ) -> Result<Option<Vec<Vec<Shape>>>, FlatError> {
     let along = (to - from).unit();
     let length = (to - from).length();
-    let outlines: Vec<_> = shapes.iter().map(Shape::outline).collect();
-    let ways = || outlines.iter().flatten().map(|&p| along.dot(p));
+    let outlines: Vec<Rings> = shapes.iter().map(Shape::rings).collect();
+    let ways = || outlines.iter().flat_map(|r| &r[0]).map(|&p| along.dot(p));
     let size = ways().fold(f32::NEG_INFINITY, f32::max) - ways().fold(f32::INFINITY, f32::min);
     let through = depth >= 1.0;
     let half = 0.5 * kerf.max(if through { THIN } else { SLIT } * size);
@@ -131,8 +132,8 @@ fn cut_shapes(
     let mut all: Vec<[f32; 2]> = [-1.5, 0.0, 1.5]
         .into_iter()
         .map(|side| from + along.left() * (side * half))
-        .flat_map(|from| outlines.iter().map(move |points| (points, from)))
-        .flat_map(|(points, from)| chords(points, from, along))
+        .flat_map(|from| outlines.iter().map(move |rings| (rings, from)))
+        .flat_map(|(rings, from)| chords(rings, from, along))
         .collect();
     all.sort_by(|a, b| a[0].total_cmp(&b[0]));
     // Joins what overlaps, because shapes of one body often do.
@@ -170,24 +171,24 @@ fn cut_shapes(
     // Each piece remembers from which shape it came.
     let mut pieces: Vec<(usize, Shape)> = Vec::new();
     let mut touched = false;
-    for (i, (shape, points)) in shapes.iter().zip(&outlines).enumerate() {
-        let parts = subtract(points, blade)?;
-        if parts.len() == 1 && parts[0] == *points {
+    for (i, (shape, rings)) in shapes.iter().zip(&outlines).enumerate() {
+        let parts = subtract(rings, blade)?;
+        if parts.len() == 1 && parts[0] == *rings {
             // Untouched shapes stay round.
             pieces.push((i, shape.clone()));
         } else {
             touched = true;
-            pieces.extend(
-                parts
-                    .into_iter()
-                    .map(|points| (i, Shape::Polygon { points })),
-            );
+            pieces.extend(parts.into_iter().map(|rings| (i, shape_of(rings))));
         }
     }
     if !touched || pieces.is_empty() {
         return Ok(None);
     }
+    Ok(Some(in_groups(pieces, size)))
+}
 
+/// Shapes that belong to one body: parts of different shapes of the old one that still touch.
+fn in_groups(pieces: Vec<(usize, Shape)>, size: f32) -> Vec<Vec<Shape>> {
     let parts: Vec<_> = pieces.iter().map(|(_, s)| s.parts(Vec2::ZERO)).collect();
     let mut sets = DisjointSet::new(pieces.len());
     for i in 0..pieces.len() {
@@ -214,7 +215,7 @@ fn cut_shapes(
             }
         }
     }
-    Ok(Some(groups))
+    groups
 }
 
 impl World {
@@ -260,6 +261,48 @@ impl World {
         }
         self.cut_softs(blade, only, &mut done);
         Ok(done)
+    }
+
+    /// Takes everything inside of an outline out of bodies, like a cookie cutter. A body that would
+    /// be gone stays as it is.
+    pub fn cut_out(&mut self, border: &[Vec2], only: &[usize]) -> Result<Cut, FlatError> {
+        let around = Bounds::of(outline(border)?);
+        let mut done = Cut::default();
+        for &i in only {
+            let body = self.bodies.get(i).filter(|b| b.present);
+            let body = body.ok_or(FlatError::NoBody(i))?;
+            if !body.bounds().touches(around) {
+                continue;
+            }
+            let frame = body.frame();
+            let border: Vec<Vec2> = border.iter().map(|&p| frame.undo(p)).collect();
+            let shapes = &body.geometry.shapes;
+            let mut pieces: Vec<(usize, Shape)> = Vec::new();
+            for (k, shape) in shapes.iter().enumerate() {
+                pieces.extend(shape.without(&border)?.into_iter().map(|s| (k, s)));
+            }
+            let same = pieces.iter().map(|(_, s)| s).eq(shapes);
+            if !same && !pieces.is_empty() {
+                let groups = in_groups(pieces, body.geometry.reach);
+                done.bodies.push(self.split(i, groups)?);
+            }
+        }
+        Ok(done)
+    }
+
+    /// Puts bodies made of these shapes, which are given in the frame of the body, in its place.
+    pub fn split(&mut self, body: usize, pieces: Vec<Vec<Shape>>) -> Result<BodyCut, FlatError> {
+        if !self.bodies.get(body).is_some_and(|b| b.present) {
+            return Err(FlatError::NoBody(body));
+        }
+        let geometries = pieces
+            .into_iter()
+            .map(|shapes| Geometry::new(shapes).map(Arc::new))
+            .collect::<Result<Vec<_>, _>>()?;
+        if geometries.is_empty() {
+            return Err(FlatError::Empty);
+        }
+        Ok(self.replace(body, geometries))
     }
 
     /// Puts pieces in the place of a body.

@@ -2,6 +2,7 @@
 import { catalog, frame, inspect, load, run, state, stats, statsNow, studio } from "./bridge.js";
 import { $, errorText, h } from "./dom.js";
 import { buildCamera, paintCamera } from "./camera.js";
+import { buildDrawbar } from "./drawbar.js";
 import { autosave, listenForDrops, openAddress } from "./files.js";
 import { buildInspector } from "./inspector.js";
 import { buildSide } from "./layout.js";
@@ -38,6 +39,7 @@ async function start() {
   buildCamera();
   buildMap();
   buildViewbar();
+  buildDrawbar();
   buildTimeline();
   buildStatus();
   listenForKeys();

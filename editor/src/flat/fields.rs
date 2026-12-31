@@ -1,6 +1,7 @@
 //! All properties that can be changed, with their ranges. The inspector and `set` read the same
 //! table.
 
+use super::matter;
 use crate::space::{Choice, Field};
 use parse::json::{Value, json};
 
@@ -75,6 +76,39 @@ const PATTERNS: &[[&str; 3]] = &[
     ["citrus", "Orange", "sun"],
     ["kiwi", "Kiwi", "eye"],
     ["face", "Face", "star"],
+    ["steel", "Steel", "metal"],
+    ["ice", "Ice", "snow"],
+    ["rubber", "Rubber", "rubber"],
+    ["glass", "Glass", "glass"],
+    ["stone", "Stone", "stone"],
+    ["foam", "Foam", "foam"],
+    ["paper", "Paper", "paper"],
+];
+
+pub const MATTER: &[Prop] = &[prop(
+    "physics.material",
+    "Material",
+    "material",
+    Form::Choice(matter::CHOICES),
+    "Sets the weight, the friction, the bounce, the strength and the look",
+)];
+
+pub const BREAKING: &[Prop] = &[
+    prop(
+        "physics.breaks",
+        "Breaks",
+        "fracture",
+        Toggle,
+        "A hard hit breaks it while the simulation runs",
+    ),
+    prop(
+        "physics.strength",
+        "Strength",
+        "shell",
+        Slider(0.1, 50.0, 0.1, "m/s"),
+        "Speed of a hit that it withstands. A fall from 1 m ends at 4.4 m/s",
+    ),
+    prop("physics.pieces", "Pieces", "tetra", Whole(2, 48), ""),
 ];
 
 pub const MOTION: &[Prop] = &[prop(
@@ -670,8 +704,8 @@ pub const DEBUG_BODIES: &[Prop] = &[
 ];
 
 const NODE: &[&[Prop]] = &[
-    MATERIAL, MOTION, MASS, SURFACE, DRAG, LAYERS, SOFT, SPRINGY, LENGTH, MOTOR, LIMITS, PARTS,
-    BREAKS, SHAPE,
+    MATERIAL, MATTER, MOTION, MASS, SURFACE, BREAKING, DRAG, LAYERS, SOFT, SPRINGY, LENGTH, MOTOR,
+    LIMITS, PARTS, BREAKS, SHAPE,
 ];
 const SCENE: &[&[Prop]] = &[
     GRAVITY,

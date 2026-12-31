@@ -2,6 +2,7 @@
 //! the timeline, and the viewport draws what a space puts into a [`Drawing`].
 
 use crate::command::Command;
+use crate::outline::Ring;
 use algorithms::rendering::sky::Backdrop;
 use exchange::Stage;
 use exchange::stage::Texture;
@@ -135,6 +136,10 @@ pub trait Space: Sized {
     }
     /// The points in the world that make a path. Empty for everything else.
     fn knots(&self, _id: u32) -> Vec<[f32; 3]> {
+        Vec::new()
+    }
+    /// The outline of a body and its holes, in the world, if their points can be moved.
+    fn outline(&self, _id: u32) -> Vec<Ring> {
         Vec::new()
     }
     /// Pulls a body with a soft spring while the simulation runs. `None` lets go.

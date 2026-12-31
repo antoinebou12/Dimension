@@ -19,7 +19,7 @@ use super::shadows::TILES;
 use super::targets::Targets;
 use super::textures::Textures;
 use super::timer::Timer;
-use super::types::{Frame, MeshData, MeshId, Particle, TextureId};
+use super::types::{Corner, Frame, MeshData, MeshId, Particle, TextureId};
 use super::uniforms::{FinishData, OverlayData, SceneData, ViewData};
 use super::volumes::{Noise, Volumes};
 use crate::error::RenderError;
@@ -60,6 +60,7 @@ pub struct StudioRenderer {
     pub(super) plan: Plan,
     /// Balls in the order in which they are drawn, if some of them are clear.
     pub(super) sorted_balls: Vec<Particle>,
+    pub(super) corners: Vec<Corner>,
     pub(super) timer: Option<Timer>,
 }
 
@@ -250,6 +251,7 @@ impl StudioRenderer {
             },
             plan: Plan::default(),
             sorted_balls: Vec::new(),
+            corners: Vec::new(),
             timer: Timer::new(&gpu),
             pixel_ratio: 1.0,
             size,
