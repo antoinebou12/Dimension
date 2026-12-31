@@ -1,0 +1,13 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Magnetic lift"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Each magnet can pull with 150 N. The 10 kg magnet weighs 98 N and stays on the iron. The 20 kg magnet weighs 196 N and falls. In Physics, change Pull or turn off the magnet."},
+    {"type": "set", "path": "sky.preset", "value": "studio"},
+    {"type": "set", "path": "debug.field", "value": true},
+    {"type": "add", "kind": "box", "name": "Iron 10", "set": {"transform.position": [-0.7, 2, 0], "shape.size": [1, 0.2, 1], "material.color": "#8895a1", "physics.motion": "static", "physics.magnet": "iron"}},
+    {"type": "add", "kind": "box", "name": "10 kg", "set": {"transform.position": [-0.7, 1.8, 0], "shape.size": [0.2, 0.2, 0.2], "material.color": "#c04436", "physics.mass": 10, "physics.magnet": "magnet", "physics.pull": 150}},
+    {"type": "add", "kind": "box", "name": "Iron 20", "set": {"transform.position": [0.7, 2, 0], "shape.size": [1, 0.2, 1], "material.color": "#8895a1", "physics.motion": "static", "physics.magnet": "iron"}},
+    {"type": "add", "kind": "box", "name": "20 kg", "set": {"transform.position": [0.7, 1.8, 0], "shape.size": [0.2, 0.2, 0.2], "material.color": "#3366a5", "physics.mass": 20, "physics.magnet": "magnet", "physics.pull": 150}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [1.1, 0.75, 3.9], "camera.target": [0, 1.16, 0], "camera.fov": 40, "camera.active": true}}
+  ]}}
+]

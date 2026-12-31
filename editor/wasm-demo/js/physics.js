@@ -15,7 +15,7 @@ const PARTS = [
   ["steps", "Steps", "step", ["world.rate", "world.substeps", "world.iterations"]],
   ["contact", "Contact", "contact", ["world.contact_hertz", "world.contact_damping", "world.penalty", "world.friction", "world.sleep"]],
 ];
-const MARKS = ["contacts", "forces", "impulses", "velocities", "joints", "islands", "sleeping"].map((name) => `debug.${name}`);
+const MARKS = ["contacts", "forces", "impulses", "velocities", "joints", "islands", "sleeping", "field"].map((name) => `debug.${name}`);
 const watchers = new Set();
 let panel = null;
 let update = null;

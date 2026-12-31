@@ -1,0 +1,12 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Ragdoll drop"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "A beam catches one leg as the figure falls. The knees and elbows bend on hinges."},
+    {"type": "set", "path": "world.solver", "value": "xpbd"},
+    {"type": "set", "path": "world.substeps", "value": 12},
+    {"type": "set", "path": "world.iterations", "value": 8},
+    {"type": "add", "kind": "box", "name": "Beam", "at": [-0.24, 0, 0], "set": {"shape.size": [0.38, 0.68, 0.65], "physics.motion": "static", "material.texture": "wood"}},
+    {"type": "add", "kind": "ragdoll", "at": [0, 1.3, 0]},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [2, 2.1, 4.8], "camera.target": [0, 1.5, 0], "camera.fov": 42, "camera.active": true}}
+  ]}}
+]

@@ -5,6 +5,9 @@
 //! `DIMENSION_WRITE_SCENARIOS=1 cargo test -p editor --test scenarios the_calls`. To look at them, give
 //! the test of the pictures a folder in `DIMENSION_SHOTS`.
 
+#[path = "scenarios/articulated.rs"]
+mod articulated;
+
 use editor::mcp::McpServer;
 use editor::scenarios::find;
 use parse::json::{FromJson, Value, json};
@@ -14,9 +17,13 @@ use std::path::PathBuf;
 type Point = [f64; 3];
 
 /// With the step that makes a good picture.
-const SCENARIOS: [(&str, u32); 17] = [
+const SCENARIOS: [(&str, u32); 21] = [
+    ("magnetic-lift", 32),
+    ("ragdoll-drop", 32),
+    ("motor-crank", 20),
     ("arm-pick-path", 60),
     ("cans-and-balls", 36),
+    ("gpu-box-stack", 32),
     ("domino-curve", 62),
     ("lava-valley", 240),
     ("sheet-over-ball", 300),
@@ -547,4 +554,14 @@ fn the_stone_knocks_the_tower_over() {
         .count();
     assert!(highest > 4.0, "the stone flies up to {highest} m");
     assert!(fell >= 8, "{fell} of 15 crates fell");
+}
+
+#[test]
+fn the_iron_plate_holds_the_lighter_magnet() {
+    let mut run = Run::open("magnetic-lift");
+    assert_eq!(run.doc()["debug"]["field"], true);
+    run.steps(60);
+    let positions = run.places();
+    assert!((positions["10 kg"][1] - 1.8).abs() < 0.02);
+    assert!(positions["20 kg"][1] < 0.3);
 }

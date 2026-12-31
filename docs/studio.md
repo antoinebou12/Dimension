@@ -216,6 +216,14 @@ A cut takes a thin slab out of the body and then counts the loose parts. One par
 
 A body with `physics.breaks` falls to pieces when a hit changes its speed by more than `physics.strength`, in m/s. The solver gives the push of each contact, and `fracture_criterion` weighs what goes along and across. `geometry::shatter` cuts the body into Voronoi cells, small ones near the hit. The rest of the push goes back to both bodies, because the body gave way before it arrived. The pieces live only in the running simulation: the document keeps the whole body, so `reset` makes it whole again.
 
+## Magnets in 3D
+
+Open File > Scenarios > Magnetic lift and press Play. Each magnet has a nominal pull of 150 N. The 10 kg magnet stays on the iron plate and the 20 kg magnet drops. In the Physics panel, toggle Magnetic field to show or hide the lines. They start red at the north pole and turn blue toward the south pole.
+
+Select a rigid body and set `physics.magnet` to `magnet`, `iron` or `none`. The north pole (`physics.north`) follows the chosen face as the body turns. Pull (`physics.pull`) is the nominal holding force in newtons against thick iron. The inspector shows the force and the field from other bodies in milliteslas.
+
+The solver samples each body with dipoles and computes induced moments for up to 96 iron samples in the strongest fields. It splits a step into up to four parts for strong interactions. The [magnets demo](../demos/wasm-demo/magnets/index.html) explains the approximation.
+
 ## Liquids
 
 A liquid is a block of drops. `water.liquid` picks water, oil, honey, ketchup, toothpaste, starch in water, concrete or lava, and sets the numbers behind it:

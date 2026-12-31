@@ -67,6 +67,28 @@ The calls in [src/mcp/calls/](src/mcp/calls/) build the scenarios with the tools
 
 A new scenario needs `src/mcp/calls/<name>.json`, a line in `scenarios.rs` and a test in [tests/scenarios.rs](tests/scenarios.rs), which also writes the file.
 
+### Magnetic lift
+
+Open File > Scenarios > Magnetic lift. Press Play to see which magnet can hold its own weight. In the Physics panel, use Magnetic field to hide or show the field lines.
+
+To try it on your own rigid body, select it and open Physics > Magnet. Choose Magnet or Iron. A magnet has a north pole and a nominal pull in newtons. Iron responds to either pole. The [Studio guide](../docs/studio.md#magnets-in-3d) describes the model and its limits.
+
+### GPU playback
+
+Open File > Scenarios > GPU box stack and choose Simulation > Play on GPU. For 512 bodies, open File > Demo scenes > GPU rain. Pause stops GPU playback. Choose Play on GPU again to continue, or Play to switch to the CPU.
+
+WebGPU hardware is required. The GPU solver supports free balls and boxes, uses one friction coefficient for the scene and approximates the floor with a 1024 m square. Studio reads the poses back for the viewport and recording.
+
+### 3D joints
+
+Open "Ragdoll drop" or "Motor crank" in File > Scenarios and press Play. To use either assembly in your own scene, choose Ragdoll or Motor drive under Prefabs.
+
+In Ragdoll drop, a beam catches the left shin. The eleven bodies pivot on ball joints at the neck, waist, shoulders and hips. Select a knee or elbow hinge in the group to change its angle limits.
+
+In Motor crank, select Motor in the group. At 180 °/s the crank takes two seconds per turn. Set Speed to -180 °/s to reverse it. The 1 kg arm has its center 0.3 m from the axle, so gravity exerts about 2.94 N·m when the arm is horizontal. Try starting with Torque set to 1 N·m.
+
+The MCP preset names are `ragdoll-drop` and `motor-crank`. The corresponding `add` kinds are `ragdoll` and `motor-drive`.
+
 ## Build and test
 
 ```bash

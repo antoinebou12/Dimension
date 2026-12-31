@@ -68,7 +68,7 @@ const SHAPES: [CatalogItem; 23] = [
     ),
 ];
 
-const SETS: [CatalogItem; 7] = [
+const SETS: [CatalogItem; 9] = [
     item("wall", "Brick wall", "wall", "Bricks without mortar"),
     item("pyramid", "Pyramid", "layers", "A stack of boxes"),
     item(
@@ -76,6 +76,18 @@ const SETS: [CatalogItem; 7] = [
         "Dominoes",
         "dominoes",
         "A row that wants to fall",
+    ),
+    item(
+        "ragdoll",
+        "Ragdoll",
+        "robot",
+        "A figure with hinged knees and elbows",
+    ),
+    item(
+        "motor-drive",
+        "Motor drive",
+        "motor",
+        "A powered crank on a stand",
     ),
     item("door", "Door", "hinge", "A hinge with limits"),
     item("mill", "Windmill", "motor", "A motor that turns four wings"),
@@ -680,6 +692,8 @@ fn make(m: &mut Maker<'_>, kind: &str, name: &str) -> Option<()> {
         "wall" => wall(m, name),
         "pyramid" => pyramid(m, name),
         "dominoes" => dominoes(m, name),
+        "ragdoll" => super::articulated::ragdoll(m, name),
+        "motor-drive" => super::articulated::drive(m, name),
         "door" => door(m, name),
         "mill" => mill(m, name),
         "pendulum" => pendulum(m, name),

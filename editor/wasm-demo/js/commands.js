@@ -1,5 +1,5 @@
 // Everything the page can do, once: menus, keys, the command palette and the window of shortcuts read this list.
-import { act, byIcon, catalog, choiceOf, fieldsOf, selected, setField, state } from "./bridge.js";
+import { act, byIcon, catalog, choiceOf, fieldsOf, playGpu, selected, setField, state } from "./bridge.js";
 import { hasMaps, mapOn, toggleMap } from "./map.js";
 import { cameraFromView, isFlying, pictureOn, toggleCameraView, toggleFly, togglePicture } from "./camera.js";
 import { canCollide, passes, toggleCollision } from "./collision.js";
@@ -63,6 +63,7 @@ const PARTS = {
   Tools: Object.fromEntries(tools.map(([name, label, keys]) => [`tool-${name}`, { label, icon: name, keys, checked: () => state().tool === name, run: tool(name), ...(onlySolid.includes(name) && { solid }), ...(onlyFlat.includes(name) && { solid: flat }) }])),
   Simulation: {
     play: { label: "Play / pause", name: () => (state().playing ? "Pause" : "Play"), icon: "play", keys: "Space", run: togglePlay },
+    gpu: { label: "Play on GPU", icon: "play", enabled: () => solid() && !state().playing && live().mode === "live", run: playGpu },
     step: { label: "Step", icon: "step", keys: ".", run: send("step") },
     reset: { label: "Reset", icon: "reset", keys: ",", run: send("reset") },
     physics: { label: "Physics panel", icon: "physics", keys: "M", checked: () => physicsOpen(), run: () => togglePhysics() },
@@ -190,7 +191,7 @@ export const MENUS = [
   { label: "Edit", items: () => items("undo", "redo", "-", "duplicate", "rename", "delete", "-", "select-all", "select-none", "-", "palette") },
   { label: "Add", items: addItems },
   { label: "Object", items: () => items("focus", "-", "group", "ungroup", "free", "-", "show", "lock", "collide", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: shapes }, { label: "Mesh", icon: "mesh", items: mesh }] : []), "follow", "fracture", "tool-cut", "heights") },
-  { label: "Simulation", items: () => items("play", "step", "reset", "-", "record", "replay", "loop", "resume", "clear") },
+  { label: "Simulation", items: () => items("play", "gpu", "step", "reset", "-", "record", "replay", "loop", "resume", "clear") },
   { label: "Physics", panel: "physics", run: () => togglePhysics(), isOpen: () => physicsOpen() },
   { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "traced", "offline") },
   { label: "View", items: () => items("space-3d", "space-2d", "-", "home", "focus", "front", "right", "top", "perspective", "orthographic", ...(solid() ? ["-", "camera", "camera-picture", "camera-from-view", "fly", ...(hasMaps() ? ["map-picture"] : []), "-", "uv"] : []), "-", ...toggleItems(byIcon("render", "grid", "wireframe", "shadow")), { label: "Debug", icon: "debug", items: () => toggleItems(fieldsOf("debug").filter((f) => f.type === "toggle")) }, "-", "side", "timeline", "theme", "fullscreen") },
