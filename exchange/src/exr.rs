@@ -1,4 +1,5 @@
-//! `OpenEXR` pictures for light that is brighter than white: three channels with 16-bit floats.
+//! `OpenEXR` pictures for light that is brighter than white, and for anything else that has a number
+//! for each pixel.
 //!
 //! *OpenEXR File Layout*, openexr.com, with the ZIP compression for blocks of 16 lines.
 
@@ -6,22 +7,63 @@ use crate::deflate::zlib;
 
 const LINES: usize = 16;
 
+/// One number for each pixel, row by row from the top.
+#[derive(Clone, Copy, Debug)]
+pub struct Layer<'a> {
+    /// `R`, `G`, `B` and `A` are the picture, and `Z` is the distance. Others have a group in front,
+    /// for example `normal.X`.
+    pub name: &'a str,
+    pub values: &'a [f32],
+    /// Keeps all 32 bits. Without it, numbers have 3 digits and end at 65504.
+    pub exact: bool,
+}
+
 /// Writes linear RGB, row by row from the top. The largest number that a pixel can have is 65504.
 ///
 /// # Panics
 ///
 /// If `rgb` does not have 3 numbers for each pixel, or if there are no pixels.
 pub fn encode_exr(width: u32, height: u32, rgb: &[f32]) -> Vec<u8> {
+    let pixels = width as usize * height as usize;
+    assert_eq!(rgb.len(), 3 * pixels, "3 numbers for each pixel");
+    let part = |k: usize| rgb.iter().skip(k).step_by(3).copied().collect::<Vec<_>>();
+    let parts = [part(0), part(1), part(2)];
+    let layer = |k: usize, name| Layer {
+        name,
+        values: &parts[k],
+        exact: false,
+    };
+    encode_exr_layers(
+        width,
+        height,
+        &[layer(0, "R"), layer(1, "G"), layer(2, "B")],
+    )
+}
+
+/// Writes any number of layers into one picture.
+///
+/// # Panics
+///
+/// If a layer does not have a number for each pixel, or if there are no pixels.
+pub fn encode_exr_layers(width: u32, height: u32, layers: &[Layer<'_>]) -> Vec<u8> {
     let (columns, rows) = (width as usize, height as usize);
     assert!(columns * rows > 0, "a picture needs pixels");
-    assert_eq!(rgb.len(), 3 * columns * rows, "3 numbers for each pixel");
+    let mut layers = layers.to_vec();
+    // Readers expect the order of the alphabet.
+    layers.sort_by_key(|layer| layer.name);
 
     let mut out = vec![0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0];
     let mut channels = Vec::new();
-    for name in ["B", "G", "R"] {
-        channels.extend(name.as_bytes());
-        // Half floats, linear, and one sample for each pixel.
-        channels.extend([0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+    for layer in &layers {
+        assert_eq!(
+            layer.values.len(),
+            columns * rows,
+            "a number for each pixel"
+        );
+        channels.extend(layer.name.as_bytes());
+        // Half or whole floats, linear, and one sample for each pixel.
+        let kind = if layer.exact { 2 } else { 1 };
+        channels.extend([0, kind, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
     }
     channels.push(0);
     let window = [0, 0, width - 1, height - 1].map(u32::to_le_bytes).concat();
@@ -35,14 +77,18 @@ pub fn encode_exr(width: u32, height: u32, rgb: &[f32]) -> Vec<u8> {
     attribute(&mut out, "screenWindowWidth", "float", &1_f32.to_le_bytes());
     out.push(0);
 
-    let blocks: Vec<Vec<u8>> = rgb
-        .chunks(3 * columns * LINES)
-        .map(|block| {
-            let mut plain = Vec::with_capacity(2 * block.len());
-            for line in block.chunks_exact(3 * columns) {
-                for channel in [2, 1, 0] {
-                    let values = line.iter().skip(channel).step_by(3);
-                    plain.extend(values.flat_map(|&x| half(x).to_le_bytes()));
+    let blocks: Vec<Vec<u8>> = (0..rows)
+        .step_by(LINES)
+        .map(|first| {
+            let mut plain = Vec::new();
+            for y in first..(first + LINES).min(rows) {
+                for layer in &layers {
+                    let values = &layer.values[y * columns..][..columns];
+                    if layer.exact {
+                        plain.extend(values.iter().flat_map(|x| x.to_le_bytes()));
+                    } else {
+                        plain.extend(values.iter().flat_map(|&x| half(x).to_le_bytes()));
+                    }
                 }
             }
             let packed = zlib(&predict(&plain));

@@ -97,6 +97,9 @@ impl Solver {
                 .substep(state, particle_constraints, &mut self.rigid.bodies, h);
             hooks.on_post_substep(substep, h);
         }
+        if !particle_constraints.contacts.is_empty() {
+            self.rigid.answer(joints, &state.config, h);
+        }
         let still = threshold * dt;
         self.rigid
             .finish(&mut state.rigid_bodies, joints.contacts, still);
