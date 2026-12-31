@@ -11,8 +11,10 @@ use render::studio::{Light, LightKind, SkyDisk};
 use std::sync::Arc;
 
 /// Pixels around the horizon: at once for the light, then for mirrors, and for the largest background.
+/// The renderer adds the details of clouds and land, but not those of rooms.
 const FIRST: usize = 256;
 const MIDDLE: usize = 1024;
+const OPEN: usize = 2048;
 const LARGEST: usize = 4096;
 /// Radius of the sun as an angle.
 const SUN: f32 = 0.00465;
@@ -173,23 +175,26 @@ impl Painted {
         }
     }
 
-    /// Paints for about this many milliseconds.
-    pub fn polish(&mut self, ms: f64) {
+    /// Paints for about this many milliseconds, and says whether the sky is finished.
+    pub fn polish(&mut self, ms: f64) -> bool {
         let Some((painter, step)) = &mut self.painter else {
-            return;
+            return true;
         };
         let start = clock::now();
         while !painter.paint(1) {
             if clock::now() - start > ms {
-                return;
+                return false;
             }
         }
         let next = match *step {
             Step::Backdrop(width) => {
                 self.sky.backdrop = painter.backdrop().map(Arc::new);
+                let backdrop = self.sky.backdrop.as_ref();
+                let is_open = backdrop.is_some_and(|b| b.ground.is_some());
                 match width {
                     MIDDLE => Some(Step::Mirrors),
                     LARGEST => None,
+                    OPEN if is_open => None,
                     _ => Some(Step::Backdrop(2 * width)),
                 }
             }
@@ -208,13 +213,14 @@ impl Painted {
         };
         let Some(next) = next else {
             self.painter = None;
-            return;
+            return true;
         };
         match next {
             Step::Backdrop(width) => painter.restart_backdrop(width),
             Step::Mirrors => painter.restart(MIDDLE),
         }
         *step = next;
+        false
     }
 
     pub fn light(&self, part: &SkyPart) -> Option<Light> {

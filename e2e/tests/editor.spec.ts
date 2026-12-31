@@ -832,3 +832,29 @@ test('an object gets its own shading, and clouds have settings', async ({ page }
   await id(page, 'tab-object').click();
   await expect(page.getByTestId('inspector').getByText('Wind', { exact: true })).toBeVisible();
 });
+
+test('the sky gets sharp while nothing moves', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, 'start=3d&tutorial=0');
+  const isReady = () => page.evaluate(() => {
+    const stats = (window as any).DimensionStudio.stats();
+    return (typeof stats === 'string' ? JSON.parse(stats) : stats).sky_ready;
+  });
+  await run(page, { type: 'set', path: 'sky.preset', value: 'studio' });
+  await expect.poll(isReady).toBe(false);
+  await expect.poll(isReady, { timeout: 90_000 }).toBe(true);
+});
+
+test('all skies one after the other leave the scene as it is', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openStack(page);
+  const before = await nodes(page);
+  const skies = await page.evaluate(() => (window as any).DimensionStudio.catalog().skies.map((sky: any) => sky.id ?? sky.value ?? sky));
+  expect(skies.length).toBeGreaterThan(7);
+  for (const sky of skies) {
+    await run(page, { type: 'set', path: 'sky.preset', value: sky });
+    await page.waitForTimeout(1500);
+  }
+  expect(await nodes(page)).toBe(before);
+  await expect(page.getByTestId('no-gpu')).toHaveCount(0);
+});

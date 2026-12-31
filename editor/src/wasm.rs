@@ -122,6 +122,10 @@ impl Studio {
         self.inner.borrow_mut().draw().map_err(error)
     }
 
+    pub fn polish(&self) -> bool {
+        self.inner.borrow_mut().polish()
+    }
+
     #[wasm_bindgen(js_name = drawCamera)]
     pub fn draw_camera(&self, id: Option<u32>) -> Result<bool, JsError> {
         self.inner.borrow_mut().draw_camera(id).map_err(error)

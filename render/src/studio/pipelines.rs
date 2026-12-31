@@ -100,14 +100,13 @@ impl Layouts {
                     flat,
                     flat,
                     flat,
+                    texture(color, TextureViewDimension::D3),
+                    filtering,
                 ],
             ),
             maps: layout("maps", &[flat, flat, flat, filtering]),
             overlay: layout("overlay", &[uniform, uniform, flat, filtering]),
-            volume: layout(
-                "volume",
-                &[uniform, texture(color, TextureViewDimension::D3), filtering],
-            ),
+            volume: layout("volume", &[uniform]),
         }
     }
 }

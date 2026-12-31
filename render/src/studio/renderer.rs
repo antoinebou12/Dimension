@@ -21,7 +21,7 @@ use super::textures::Textures;
 use super::timer::Timer;
 use super::types::{Frame, MeshData, MeshId, Particle, TextureId};
 use super::uniforms::{FinishData, OverlayData, SceneData, ViewData};
-use super::volumes::Volumes;
+use super::volumes::{Noise, Volumes};
 use crate::error::RenderError;
 
 /// Draws the scenes of the studio, into a canvas or without one.
@@ -37,6 +37,7 @@ pub struct StudioRenderer {
     pub(super) scene: [Option<ScenePipelines>; 2],
     pub(super) balls: [Option<BallPipelines>; 2],
     pub(super) volumes: Option<Volumes>,
+    noise: Noise,
     pub(super) finish: FinishPipelines,
     baker: Baker,
     pub(super) environment: Environment,
@@ -200,6 +201,7 @@ impl StudioRenderer {
             scene: [None, None],
             balls: [None, None],
             volumes: None,
+            noise: Noise::empty(&gpu),
             finish: FinishPipelines {
                 occlusion: occlusion("fs_occlusion"),
                 blur_across: occlusion("fs_blur_across"),
@@ -386,6 +388,12 @@ impl StudioRenderer {
             volumes.resample(gpu, modules, layouts, samples);
             volumes.write(gpu, layouts, frame.volumes);
         }
+        let scenery = self.environment.scenery.as_ref();
+        let has_clouds = !frame.volumes.is_empty() || scenery.is_some_and(|s| s.has_clouds);
+        if self.noise.is_empty && has_clouds {
+            self.noise = Noise::new(gpu);
+            self.groups.scene = None;
+        }
         let balls = &mut self.balls[usize::from(samples > 1)];
         if with_balls && balls.is_none() {
             *balls = Some(BallPipelines::new(
@@ -415,7 +423,7 @@ impl StudioRenderer {
             let behind = targets.behind.as_ref().unwrap_or(white);
             let thickness = targets.thickness.as_ref().unwrap_or(white);
             let sky = &self.environment.sky;
-            let scenery = self.environment.scenery.as_ref();
+            let [noise, repeating] = self.noise.read();
             let ridges = scenery.and_then(|s| s.ridges.as_ref()).unwrap_or(white);
             self.groups.scene = Some(self.gpu.bind(
                 "scene",
@@ -436,6 +444,8 @@ impl StudioRenderer {
                     (12, thickness.read()),
                     (13, scenery.map_or(sky, |s| &s.air).read()),
                     (14, ridges.read()),
+                    (15, noise),
+                    (16, repeating),
                 ],
             ));
         }

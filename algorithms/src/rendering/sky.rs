@@ -24,7 +24,7 @@ use super::tone::ToneCurve;
 use std::f32::consts::{PI, TAU};
 use std::fmt;
 
-pub use backdrop::Backdrop;
+pub use backdrop::{Backdrop, Cover};
 pub use land::Ground;
 pub use painter::SkyPainter;
 pub use presets::PRESETS;

@@ -7,11 +7,14 @@ use crate::rendering::float3::{F3, f3};
 use std::f32::consts::{PI, TAU};
 
 /// Places around the horizon at which the hills are known.
-const COLUMNS: usize = 4096;
+pub(super) const COLUMNS: usize = 4096;
 /// Places around the horizon at which the light of the haze is known.
 const HAZE: usize = 256;
 /// The eye is this many kilometers above the plain.
-const EYE: f32 = 0.08;
+const EYE: f32 = 0.05;
+/// Share of the light that mist hides at the foot of the closest hills, and how high it reaches there.
+const MIST: f32 = 0.3;
+const DEEP: f32 = 0.011;
 
 /// A row of hills around the horizon.
 pub(super) struct Hills {
@@ -78,10 +81,11 @@ pub(super) struct Land {
     lost: F3,
     haze: Vec<F3>,
     sun: F3,
+    mist: f32,
 }
 
 /// The two entries next to a part of the way around the horizon, and the share of the second one.
-fn neighbors(part: f32, count: usize) -> (usize, usize, f32) {
+pub(super) fn neighbors(part: f32, count: usize) -> (usize, usize, f32) {
     let x = part.rem_euclid(1.0) * count as f32 + count as f32 - 0.5;
     let left = x.floor();
     let first = left as usize % count;
@@ -116,6 +120,8 @@ impl Land {
             lost: of.lost,
             haze: (0..HAZE).map(around).collect(),
             sun: of.sun,
+            // Without the sun, it is dark at the foot of the hills, and mist does not glow.
+            mist: MIST * smooth(-0.1, 0.05, of.sun.y),
             rows: rows.collect(),
         }
     }
@@ -147,27 +153,36 @@ impl Land {
         }
         let turn = d.x.atan2(-d.z);
         let part = 0.5 + turn / TAU;
-        let seen = |light: F3, far: f32| {
-            let left = self.left(far);
+        let seen = |light: F3, far: f32, mist: f32| {
+            let left = self.left(far) * (1.0 - mist);
             Some(light * left + self.haze(part) * (F3::ONE - left))
         };
-        if up < 0.0 {
-            let far = (EYE / -up).min(self.end);
+        let foot = -EYE / self.end;
+        if up < foot || self.rows.is_empty() {
+            let far = (EYE / (-up).max(1e-5)).min(self.end);
             let share = smooth(0.4 * self.end, self.end, far);
-            return seen(self.plain.mix(self.edge, share), far);
+            let mist = self.mist * smooth(0.2 * self.end, self.end, far);
+            return seen(self.plain.mix(self.edge, share), far, mist);
         }
         let (a, b, share) = neighbors(part, COLUMNS);
-        let row = self
-            .rows
-            .iter()
-            .find(|row| up < row.tops[a] + (row.tops[b] - row.tops[a]) * share)?;
+        let top = |row: &&Row| up < row.tops[a] + (row.tops[b] - row.tops[a]) * share;
+        let row = self.rows.iter().find(top)?;
         let rough = noise().at([3.0 * turn, 9.0 * up, 0.2]) - 0.5;
         let fine = noise().at([11.0 * turn, 40.0 * up, 0.7]) - 0.5;
         let right = f3(-d.z, 0.0, d.x) * (1.0 / flat);
-        let normal = right * (-Self::slope(&row.tops, a) - 1.2 * rough) + f3(0.0, 1.0, 0.0);
+        // The slope of the top says less and less about places further down.
+        let top = row.tops[a] + (row.tops[b] - row.tops[a]) * share;
+        let slope = Self::slope(&row.tops, a) * (-30.0 * (top - up)).exp();
+        let normal = right * (-slope - 1.2 * rough) + f3(0.0, 1.0, 0.0);
         let facing = (normal - d * 0.7).unit().dot(self.sun).max(0.0);
         let light = (row.sun * facing + row.sky) * (1.0 + 0.5 * rough + 0.35 * fine);
-        seen(light, row.far)
+        let is_near = row.far <= self.end;
+        let mist = if is_near {
+            self.mist * ((foot - up) / DEEP).exp()
+        } else {
+            0.0
+        };
+        seen(light, row.far, mist)
     }
 
     pub fn ground(&self, scale: f32) -> Ground {
@@ -195,6 +210,7 @@ impl Land {
             end: self.end,
             lost: self.lost.into(),
             eye: EYE,
+            mist: [self.mist, DEEP],
         }
     }
 }
@@ -222,6 +238,8 @@ pub struct Ground {
     pub end: f32,
     /// Light that the air loses per kilometer.
     pub lost: [f32; 3],
-    /// Kilometers from the eye down to the plain.
+    /// Kilometers from the eye down to the plain. The closest hills begin where it ends.
     pub eye: f32,
+    /// Share of the light that mist hides where they begin, and how high it reaches, as a tangent.
+    pub mist: [f32; 2],
 }

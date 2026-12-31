@@ -8,6 +8,7 @@
 //! 2015; S. Worley, *A Cellular Texture Basis Function*, 1996; K. Perlin, *Improving Noise*, 2002.
 
 use super::noise::smooth_step;
+use std::sync::OnceLock;
 
 /// A cube of noise from 0 to 1. Every value is as common as every other one.
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +118,13 @@ impl Slopes {
 }
 
 impl CloudNoise {
+    /// The cube of all clouds in this library. It takes a moment to make, so it is kept.
+    #[must_use]
+    pub fn shared() -> &'static Self {
+        static NOISE: OnceLock<CloudNoise> = OnceLock::new();
+        NOISE.get_or_init(|| Self::new(64, 5))
+    }
+
     /// Fills a cube with `size` values along each edge, a power of two from 16 to 128.
     #[must_use]
     pub fn new(size: usize, seed: u32) -> Self {

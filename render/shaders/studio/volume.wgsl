@@ -17,8 +17,6 @@ struct Volume {
 }
 
 @group(1) @binding(0) var<uniform> volume: Volume;
-@group(1) @binding(1) var cloud_noise: texture_3d<f32>;
-@group(1) @binding(2) var cloud_sampler: sampler;
 
 struct Side {
     @builtin(position) position: vec4f,

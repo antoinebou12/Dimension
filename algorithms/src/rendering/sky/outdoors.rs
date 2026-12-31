@@ -4,12 +4,13 @@
 //! P. Moon and D. Spencer, *Illumination from a Non-uniform Sky*, 1942.
 
 use super::air::{Air, Dome};
-use super::clouds::{Clouds, noise};
+use super::clouds::{Clouds, Seen, noise};
 use super::land::{Hills, Land, Surroundings};
 use super::presets::{Scene, smooth, toward};
 use super::{Disk, Weather};
 use crate::rendering::float3::{F3, f3};
 use std::f32::consts::{PI, TAU};
+use std::rc::Rc;
 
 /// Distance from the middle of the sun or the moon at which its disk ends, in radians.
 const SUN: f32 = 0.00465;
@@ -74,7 +75,7 @@ fn mountains(seed: u32, tall: f32) -> Vec<Hills> {
 /// A plain with clouds above it, a sun, and light that makes a white floor as bright as `level`.
 fn open_land(sun: F3, haze: f32, land: (Vec<Hills>, F3), clouds: Clouds, level: [f32; 2]) -> Scene {
     let air = Air::new(haze);
-    let dome = air.dome(sun);
+    let dome = Rc::new(air.dome(sun));
     let direct = air.sunlight(0.0, sun.y);
     let around = Surroundings {
         hills: land.0,
@@ -86,12 +87,11 @@ fn open_land(sun: F3, haze: f32, land: (Vec<Hills>, F3), clouds: Clouds, level: 
         tint: F3::ONE,
     };
     let land = Land::new(around, |d| dome.look(d));
-    let light = move |d: F3| {
-        let seen = clouds.look(d, sun, &air, &dome);
-        dome.look(d) * seen.left + seen.light
-    };
+    let sky = Rc::clone(&dome);
+    let clear = move |d: F3| sky.look(d);
+    let look = move |clouds: &Clouds, d: F3| clouds.look(d, sun, &air, &dome);
     let [level, strength] = level;
-    let mut scene = Scene::new(light, level);
+    let mut scene = Scene::cloudy(clear, clouds, look, level);
     scene.land = Some(land);
     if direct.largest() > 0.0 {
         scene.disk = disk(sun, direct, strength, SUN);
@@ -102,20 +102,22 @@ fn open_land(sun: F3, haze: f32, land: (Vec<Hills>, F3), clouds: Clouds, level: 
 fn heaps(cover: f32) -> Clouds {
     Clouds {
         low: 1.3,
-        high: 3.0,
+        high: 2.6,
         cover,
-        thick: 9.0,
+        thick: 40.0,
         scale: 5.0,
         stretch: [1.0, 1.0],
-        torn: 0.55,
+        torn: 0.9,
         offset: f3(0.31, 0.0, 0.12),
+        sun: F3::ONE * 0.45,
+        glare: 0.2,
     }
 }
 
 /// A blue sky with a few white clouds.
 pub(super) fn day() -> Scene {
     let land = (mountains(3, 0.8), f3(0.17, 0.17, 0.115));
-    open_land(toward(-58.0, 46.0), 0.0065, land, heaps(0.27), [0.36, 3.3])
+    open_land(toward(-58.0, 46.0), 0.0065, land, heaps(0.17), [0.36, 3.3])
 }
 
 /// A low sun behind mountains and thin clouds.
@@ -124,12 +126,14 @@ pub(super) fn golden_hour() -> Scene {
     let clouds = Clouds {
         low: 4.6,
         high: 5.6,
-        cover: 0.34,
-        thick: 2.4,
+        cover: 0.39,
+        thick: 2.6,
         scale: 9.0,
         stretch: [0.55, 1.5],
         torn: 0.75,
-        offset: f3(0.62, 0.1, 0.47),
+        offset: f3(0.215, 0.1, 0.319),
+        sun: F3::ONE * 0.5,
+        glare: 10.0,
     };
     open_land(toward(24.0, 5.2), 0.011, land, clouds, [0.22, 5.0])
 }
@@ -148,7 +152,7 @@ pub(super) fn weather(of: &Weather) -> Scene {
 pub(super) fn blue_hour() -> Scene {
     let sun = toward(18.0, -4.5);
     let air = Air::new(0.006);
-    let dome = air.dome(sun);
+    let dome = Rc::new(air.dome(sun));
     // A camera that is set for daylight shows it bluer than it is.
     let tint = f3(0.62, 0.92, 1.10);
     let around = Surroundings {
@@ -164,18 +168,25 @@ pub(super) fn blue_hour() -> Scene {
     let clouds = Clouds {
         low: 7.0,
         high: 7.8,
-        cover: 0.34,
-        thick: 2.0,
+        cover: 0.40,
+        thick: 2.2,
         scale: 13.0,
         stretch: [0.4, 1.6],
         torn: 0.8,
-        offset: f3(0.21, 0.1, 0.83),
+        offset: f3(0.31, 0.1, 0.792),
+        sun: F3::ONE * 0.6,
+        glare: 10.0,
     };
-    let light = move |d: F3| {
+    let sky = Rc::clone(&dome);
+    let clear = move |d: F3| sky.look(d) * tint;
+    let look = move |clouds: &Clouds, d: F3| {
         let seen = clouds.look(d, sun, &air, &dome);
-        (dome.look(d) * seen.left + seen.light) * tint
+        Seen {
+            light: seen.light * tint,
+            ..seen
+        }
     };
-    let mut scene = Scene::new(light, 0.13);
+    let mut scene = Scene::cloudy(clear, clouds, look, 0.13);
     scene.land = Some(land);
     scene.stars = 0.12;
     scene
@@ -214,7 +225,7 @@ pub(super) fn overcast() -> Scene {
 pub(super) fn moonlight() -> Scene {
     let moon = toward(-34.0, 38.0);
     let air = Air::new(0.004);
-    let dome = air.dome(moon);
+    let dome = Rc::new(air.dome(moon));
     let direct = air.sunlight(0.0, moon.y);
     let around = Surroundings {
         hills: mountains(33, 1.0),
@@ -228,27 +239,29 @@ pub(super) fn moonlight() -> Scene {
     let clouds = Clouds {
         low: 3.4,
         high: 4.2,
-        cover: 0.17,
+        cover: 0.22,
         thick: 2.6,
         scale: 7.0,
         stretch: [0.7, 1.4],
         torn: 0.8,
-        offset: f3(0.05, 0.3, 0.6),
+        offset: f3(0.77, 0.1, 0.014),
+        sun: f3(0.40, 0.68, 1.0) * 0.15,
+        glare: 10.0,
     };
     // The plane of the galaxy, across the sky.
     let galaxy = f3(0.55, 0.45, 0.70).unit();
     let glow = |up: f32| f3(1.0, 0.62, 0.34) * (0.020 * (-22.0 * up).exp());
     let land = Land::new(around, |d| dome.look(d) + glow(0.0));
-    let light = move |d: F3| {
-        let seen = clouds.look(d, moon, &air, &dome);
+    let sky = Rc::clone(&dome);
+    let clear = move |d: F3| {
         let away = d.dot(galaxy);
         let dust = noise().at([0.6 * d.x, 0.6 * d.y, 0.6 * d.z])
             * noise().at([1.9 * d.x, 1.9 * d.y, 1.9 * d.z]);
         let stars = f3(0.85, 0.9, 1.0) * ((-28.0 * away * away).exp() * (0.004 + 0.022 * dust));
-        let behind = dome.look(d) + stars * smooth(0.0, 0.3, d.y) + glow(d.y);
-        behind * seen.left + seen.light
+        sky.look(d) + stars * smooth(0.0, 0.3, d.y) + glow(d.y)
     };
-    let mut scene = Scene::new(light, 0.022);
+    let look = move |clouds: &Clouds, d: F3| clouds.look(d, moon, &air, &dome);
+    let mut scene = Scene::cloudy(clear, clouds, look, 0.022);
     scene.land = Some(land);
     // The moon looks larger than it is, so it is drawn a bit larger.
     scene.disk = disk(moon, direct.mix(f3(0.62, 0.80, 1.0), 0.8), 0.34, 2.2 * SUN);

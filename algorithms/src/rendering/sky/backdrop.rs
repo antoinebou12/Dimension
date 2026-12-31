@@ -16,6 +16,22 @@ pub struct Backdrop {
     pub texels: Arc<Vec<u32>>,
     /// The plain and the hills. Rooms have none.
     pub ground: Option<Ground>,
+    pub cover: Option<Cover>,
+}
+
+/// The clouds in a sky, for renderers that draw their borders and lumps for each pixel of the screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cover {
+    /// Share of the light behind them that is left, from 0 to 255 for each texel of the sky.
+    pub left: Arc<Vec<u8>>,
+    /// The light without clouds, in rows as long as those of [`Ground::ridges`]. The first row is the
+    /// horizon and the last one is straight up. Between them, the root of the height of a unit
+    /// direction grows evenly.
+    pub clear: Arc<Vec<[f32; 4]>>,
+    /// Height of the middle of the clouds in kilometers.
+    pub height: f32,
+    /// Kilometers after which their small lumps repeat, and how much light and shadow is on these.
+    pub lumps: [f32; 2],
 }
 
 /// Four bytes for a color. No part is off by more than 1/512 of the largest one.
@@ -42,40 +58,64 @@ pub(super) fn unpack(texel: u32) -> F3 {
     f3(part(0), part(9), part(18))
 }
 
+/// Whether two colors differ in one of their parts, also if they are equally bright.
+pub(super) fn differ(a: F3, b: F3, part: f32) -> bool {
+    (a.max(b) - a.min(b)).largest() > part * (a + b).largest()
+}
+
 impl Backdrop {
     fn texel(&self, x: usize, y: usize) -> F3 {
         unpack(self.texels[y * self.width + x])
     }
 
-    /// Light at a place of the whole picture, mixed from four pixels.
-    pub(super) fn at(&self, [u, v]: [f32; 2]) -> F3 {
+    /// Red, green and blue of each texel.
+    pub fn colors(&self) -> impl Iterator<Item = [f32; 3]> + '_ {
+        self.texels.iter().map(|texel| unpack(*texel).into())
+    }
+
+    /// The four texels around a place of the whole picture, and the shares of the right and the lower
+    /// ones.
+    fn around(&self, [u, v]: [f32; 2]) -> ([usize; 4], [f32; 2]) {
         let last = self.height - 1;
         let x = u * self.width as f32 + self.width as f32 - 0.5;
         let y = (v * (self.width / 2) as f32 - 0.5).clamp(0.0, last as f32);
         let (left, top) = (x as usize, y as usize);
         let (a, b) = (x - left as f32, y - top as f32);
         let (left, right) = (left % self.width, (left + 1) % self.width);
-        let row = |y: usize| self.texel(left, y).mix(self.texel(right, y), a);
-        row(top).mix(row((top + 1).min(last)), b)
+        let (top, low) = (top * self.width, (top + 1).min(last) * self.width);
+        ([top + left, top + right, low + left, low + right], [a, b])
+    }
+
+    /// Light at a place of the whole picture, mixed from four pixels.
+    pub(super) fn at(&self, place: [f32; 2]) -> F3 {
+        let (texels, [a, b]) = self.around(place);
+        let [p, q, r, s] = texels.map(|index| unpack(self.texels[index]));
+        p.mix(q, a).mix(r.mix(s, a), b)
+    }
+
+    /// Share of the light behind the clouds that is left at a place.
+    pub(super) fn left_at(&self, place: [f32; 2]) -> f32 {
+        let Some(cover) = &self.cover else { return 1.0 };
+        let (texels, [a, b]) = self.around(place);
+        let [p, q, r, s] = texels.map(|index| f32::from(cover.left[index]) / 255.0);
+        let (top, low) = (p + (q - p) * a, r + (s - r) * a);
+        top + (low - top) * b
     }
 
     /// For each pixel of a row, whether it and its neighbors differ so much that a larger picture
     /// shows more.
     pub(super) fn borders(&self, y: usize) -> Vec<bool> {
         let rows = [y.saturating_sub(1), y, (y + 1).min(self.height - 1)];
-        let columns: Vec<[f32; 2]> = (0..self.width)
+        let columns: Vec<[F3; 2]> = (0..self.width)
             .map(|x| {
-                let light = rows.map(|y| self.texel(x, y).brightness());
-                let low = light.into_iter().fold(f32::MAX, f32::min);
-                [low, light.into_iter().fold(0.0, f32::max)]
+                let [a, b, c] = rows.map(|y| self.texel(x, y));
+                [a.min(b).min(c), a.max(b).max(c)]
             })
             .collect();
         (0..self.width)
             .map(|x| {
-                let near = [x + self.width - 1, x, x + 1].map(|x| columns[x % self.width]);
-                let low = near.iter().fold(f32::MAX, |low, c| low.min(c[0]));
-                let high = near.iter().fold(0.0_f32, |high, c| high.max(c[1]));
-                high - low > 0.02 * (high + low)
+                let [a, b, c] = [x + self.width - 1, x, x + 1].map(|x| columns[x % self.width]);
+                differ(a[0].min(b[0]).min(c[0]), a[1].max(b[1]).max(c[1]), 0.02)
             })
             .collect()
     }

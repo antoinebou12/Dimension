@@ -50,20 +50,27 @@ pub(super) struct Environment {
 pub(super) struct Scenery {
     pub air: Texture,
     pub ridges: Option<Texture>,
+    /// Whether the shader draws the borders of clouds, for which it needs their noise.
+    pub has_clouds: bool,
     /// What the shader has to know about the land.
-    pub land: [[f32; 4]; 4],
+    pub land: [[f32; 4]; 5],
 }
 
 impl Scenery {
     pub fn new(gpu: &Gpu, backdrop: &Backdrop) -> Self {
-        let air = picture(
-            gpu,
-            "backdrop",
-            SHARED_EXPONENT,
-            &backdrop.texels,
-            backdrop.width,
-        );
-        let mut land = [[0.0; 4]; 4];
+        let width = backdrop.width;
+        let air = match &backdrop.cover {
+            Some(cover) => {
+                // The other format has no room for the share of the light behind the clouds.
+                let texel = |([r, g, b], left): ([f32; 3], &u8)| {
+                    [r, g, b, f32::from(*left) / 255.0].map(signed_half_float)
+                };
+                let texels: Vec<_> = backdrop.colors().zip(&*cover.left).map(texel).collect();
+                picture(gpu, "backdrop", HDR, &texels, width)
+            }
+            None => picture(gpu, "backdrop", SHARED_EXPONENT, &backdrop.texels, width),
+        };
+        let mut land = [[0.0; 4]; 5];
         if let Some(ground) = &backdrop.ground {
             let tops = ground.ridges.chunks_exact(ground.columns).step_by(2);
             let tops = tops.take(ground.hills).flatten();
@@ -74,17 +81,23 @@ impl Scenery {
                 with(ground.edge, ground.end),
                 with(ground.lost, highest),
                 [ground.eye, 0.0, 0.0, 0.0],
+                [ground.mist[0], ground.mist[1], 0.0, 0.0],
             ];
+        }
+        if let Some(cover) = &backdrop.cover {
+            (land[3][2], land[3][3], land[4][2]) = (cover.height, cover.lumps[0], cover.lumps[1]);
         }
         land[3][1] = 2.0 * backdrop.height as f32 / backdrop.width as f32;
         let ridges = |ground: &Ground| {
             let half = |texel: &[f32; 4]| texel.map(signed_half_float);
-            let texels: Vec<[u16; 4]> = ground.ridges.iter().map(half).collect();
+            let clear = backdrop.cover.iter().flat_map(|cover| cover.clear.iter());
+            let texels: Vec<[u16; 4]> = ground.ridges.iter().chain(clear).map(half).collect();
             picture(gpu, "ridges", HDR, &texels, ground.columns)
         };
         Self {
             air,
             ridges: backdrop.ground.as_ref().map(ridges),
+            has_clouds: backdrop.cover.is_some(),
             land,
         }
     }

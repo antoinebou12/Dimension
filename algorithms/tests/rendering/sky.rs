@@ -76,3 +76,26 @@ fn only_skies_with_a_disk_have_a_sun() {
     assert!(day.look(sun)[1] > 5000.0 * beside[1]);
     assert!(Sky::preset("moonbase", 256).is_none());
 }
+
+#[test]
+fn clouds_leave_room_for_the_sun() {
+    const WIDTH: usize = 512;
+    for id in ["day", "sunset", "night"] {
+        let mut painter = SkyPainter::new(id, 64).unwrap();
+        painter.restart_backdrop(WIDTH);
+        assert!(painter.paint(usize::MAX), "{id}");
+        let sky = painter.backdrop().unwrap();
+        let left = sky.cover.unwrap().left;
+        let [u, v] = place_of(painter.disk().unwrap().direction);
+        let row = (v * (WIDTH / 2) as f32) as usize;
+        let sun = left[row * WIDTH + (u * WIDTH as f32) as usize];
+        assert!(sun > 200, "{id}: only {sun} of 255 of the sun is left");
+        if id == "day" {
+            // Between 6 and 60 degrees above the horizon.
+            let seen = &left[WIDTH * WIDTH / 12..WIDTH * WIDTH * 7 / 30];
+            let hidden: f32 = seen.iter().map(|v| 1.0 - f32::from(*v) / 255.0).sum();
+            let share = hidden / seen.len() as f32;
+            assert!((0.15..0.42).contains(&share), "clouds hide {share}");
+        }
+    }
+}

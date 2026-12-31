@@ -10,7 +10,6 @@ use super::types::{Volume, VolumeKind};
 use crate::pod;
 
 pub(super) const MOST: usize = 8;
-const NOISE_SIDE: u32 = 64;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -55,23 +54,34 @@ impl VolumeData {
     }
 }
 
-/// What scenes with clouds or fog need. Others do not make it.
-pub(super) struct Volumes {
-    pub pipeline: wgpu::RenderPipeline,
-    pub samples: u32,
-    noise: wgpu::TextureView,
+/// The noise of all clouds, in a texture that repeats.
+pub(super) struct Noise {
+    view: wgpu::TextureView,
     sampler: wgpu::Sampler,
-    slots: Vec<(Uniform<VolumeData>, wgpu::BindGroup)>,
+    /// Whether it is only one texel, for scenes without clouds.
+    pub is_empty: bool,
 }
 
-impl Volumes {
-    pub fn new(gpu: &Gpu, modules: &Modules, layouts: &Layouts, samples: u32) -> Self {
+impl Noise {
+    pub fn empty(gpu: &Gpu) -> Self {
+        Self {
+            is_empty: true,
+            ..Self::of(gpu, 1, &[128])
+        }
+    }
+
+    pub fn new(gpu: &Gpu) -> Self {
+        let noise = CloudNoise::shared();
+        Self::of(gpu, noise.size as u32, &noise.bytes())
+    }
+
+    fn of(gpu: &Gpu, side: u32, bytes: &[u8]) -> Self {
         let size = wgpu::Extent3d {
-            width: NOISE_SIDE,
-            height: NOISE_SIDE,
-            depth_or_array_layers: NOISE_SIDE,
+            width: side,
+            height: side,
+            depth_or_array_layers: side,
         };
-        let noise = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("cloud noise"),
             size,
             mip_level_count: 1,
@@ -82,20 +92,18 @@ impl Volumes {
             view_formats: &[],
         });
         gpu.queue.write_texture(
-            noise.as_image_copy(),
-            &CloudNoise::new(NOISE_SIDE as usize, 5).bytes(),
+            texture.as_image_copy(),
+            bytes,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(NOISE_SIDE),
-                rows_per_image: Some(NOISE_SIDE),
+                bytes_per_row: Some(side),
+                rows_per_image: Some(side),
             },
             size,
         );
         let repeat = wgpu::AddressMode::Repeat;
         Self {
-            pipeline: volume_pipeline(gpu, modules, layouts, samples),
-            samples,
-            noise: noise.create_view(&Default::default()),
+            view: texture.create_view(&Default::default()),
             sampler: gpu.device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("cloud noise"),
                 address_mode_u: repeat,
@@ -105,6 +113,30 @@ impl Volumes {
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
+            is_empty: false,
+        }
+    }
+
+    pub fn read(&self) -> [BindingResource<'_>; 2] {
+        [
+            BindingResource::TextureView(&self.view),
+            BindingResource::Sampler(&self.sampler),
+        ]
+    }
+}
+
+/// What scenes with clouds or fog need. Others do not make it.
+pub(super) struct Volumes {
+    pub pipeline: wgpu::RenderPipeline,
+    pub samples: u32,
+    slots: Vec<(Uniform<VolumeData>, wgpu::BindGroup)>,
+}
+
+impl Volumes {
+    pub fn new(gpu: &Gpu, modules: &Modules, layouts: &Layouts, samples: u32) -> Self {
+        Self {
+            pipeline: volume_pipeline(gpu, modules, layouts, samples),
+            samples,
             slots: Vec::new(),
         }
     }
@@ -121,15 +153,7 @@ impl Volumes {
         for (index, volume) in volumes.iter().take(MOST).enumerate() {
             if index == self.slots.len() {
                 let data = gpu.uniform::<VolumeData>("volume");
-                let group = gpu.bind(
-                    "volume",
-                    &layouts.volume,
-                    &[
-                        (0, data.read()),
-                        (1, BindingResource::TextureView(&self.noise)),
-                        (2, BindingResource::Sampler(&self.sampler)),
-                    ],
-                );
+                let group = gpu.bind("volume", &layouts.volume, &[(0, data.read())]);
                 self.slots.push((data, group));
             }
             self.slots[index].0.write(gpu, &VolumeData::new(volume));

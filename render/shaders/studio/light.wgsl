@@ -33,8 +33,10 @@ struct Scene {
     harmonics: array<vec4f, 9>,
     // The plain and the hills in the background, with lengths in kilometers: its light close to the
     // eye and the number of rows of hills, its light at its end and how far that is, what the air loses
-    // per kilometer and the highest top, the height of the eye and the share of the sky in `backdrop`.
-    land: array<vec4f, 4>,
+    // per kilometer and the highest top, the height of the eye, the share of the sky in `backdrop`, the
+    // height of the clouds or 0 and where their lumps repeat, the mist at the end, how high it is, and
+    // how much light and shadow is on the lumps.
+    land: array<vec4f, 5>,
     lights: array<Light, 16>,
 }
 
@@ -50,10 +52,13 @@ struct Scene {
 @group(0) @binding(10) var geometry: texture_2d<f32>;
 @group(0) @binding(11) var behind: texture_2d<f32>;
 @group(0) @binding(12) var thickness: texture_2d<f32>;
-// The air and the clouds, sharper than `sky`, and two rows per row of hills: light without the sun and
-// height of the top, light of the sun and slope of the top. The last row is the light of the haze.
+// The air and the clouds, sharper than `sky`, with the share of the light behind the clouds.
 @group(0) @binding(13) var backdrop: texture_2d<f32>;
+// Two rows per row of hills: light without the sun and height of the top, light of the sun and slope of
+// the top. Then a row for the light of the haze, and with clouds, the clear sky from the horizon up.
 @group(0) @binding(14) var ridges: texture_2d<f32>;
+@group(0) @binding(15) var cloud_noise: texture_3d<f32>;
+@group(0) @binding(16) var cloud_sampler: sampler;
 
 const SHADING_PBR: u32 = 0u;
 const SHADING_MATTE: u32 = 1u;

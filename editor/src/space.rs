@@ -90,8 +90,11 @@ pub trait Space: Sized {
 
     fn view(&self) -> ViewSettings;
     fn sky(&self) -> Sky;
-    /// Works on a sharper picture of the sky for about this many milliseconds.
-    fn polish_sky(&self, _ms: f64) {}
+    /// Works on a sharper picture of the sky for about this many milliseconds, and says whether there is
+    /// nothing left to do.
+    fn polish_sky(&self, _ms: f64) -> bool {
+        true
+    }
     /// Also draws what the debug view shows: contacts, islands, boxes, joints, velocities.
     fn draw(&self, selection: &[u32], out: &mut Drawing);
     fn pick(&self, origin: [f32; 3], direction: [f32; 3]) -> Option<Hit>;

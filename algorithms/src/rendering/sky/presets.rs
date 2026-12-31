@@ -1,5 +1,6 @@
 //! Skies from formulas, and what they have in common.
 
+use super::clouds::{Clouds, Seen};
 use super::land::Land;
 use super::{Disk, indoors, outdoors};
 use crate::images::noise;
@@ -18,9 +19,27 @@ pub const PRESETS: &[(&str, &str)] = &[
     ("white", "White"),
 ];
 
+/// What a ray finds in the air.
+#[derive(Clone, Copy)]
+pub(super) struct Ray {
+    pub light: F3,
+    /// Share of the light behind the clouds.
+    pub left: f32,
+}
+
+/// What it takes to draw clouds finer than their picture.
+pub(super) struct Layer {
+    /// The light without them.
+    pub clear: Box<dyn Fn(F3) -> F3>,
+    /// Height of their middle in kilometers.
+    pub height: f32,
+    pub lumps: [f32; 2],
+}
+
 /// The light from each direction, before it is drawn.
 pub(super) struct Scene {
-    pub light: Box<dyn Fn(F3) -> F3>,
+    pub light: Box<dyn Fn(F3) -> Ray>,
+    pub layer: Option<Layer>,
     /// What hides the light below the horizon.
     pub land: Option<Land>,
     /// How bright a white floor is without the sun.
@@ -33,12 +52,46 @@ pub(super) struct Scene {
 
 impl Scene {
     pub fn new(light: impl Fn(F3) -> F3 + 'static, level: f32) -> Self {
+        let light = move |d: F3| Ray {
+            light: light(d),
+            left: 1.0,
+        };
         Self {
             light: Box::new(light),
+            layer: None,
             land: None,
             level,
             disk: None,
             stars: 0.0,
+        }
+    }
+
+    /// Clouds in front of a clear sky. `look` finds them in a direction.
+    pub fn cloudy(
+        clear: impl Fn(F3) -> F3 + Clone + 'static,
+        clouds: Clouds,
+        look: impl Fn(&Clouds, F3) -> Seen + 'static,
+        level: f32,
+    ) -> Self {
+        let layer = Layer {
+            clear: Box::new(clear.clone()),
+            height: 0.5 * (clouds.low + clouds.high),
+            lumps: [
+                0.44 * clouds.scale,
+                0.16 + 0.22 * smooth(3.0, 30.0, clouds.thick),
+            ],
+        };
+        let light = move |d: F3| {
+            let seen = look(&clouds, d);
+            Ray {
+                light: clear(d) * seen.left + seen.light,
+                left: seen.left,
+            }
+        };
+        Self {
+            light: Box::new(light),
+            layer: Some(layer),
+            ..Self::new(|_| F3::ZERO, level)
         }
     }
 }

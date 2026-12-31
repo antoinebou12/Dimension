@@ -1,6 +1,7 @@
 //! Draws a sky a few rows at a time, so that a page stays responsive.
 
-use super::backdrop::{Backdrop, pack};
+use super::backdrop::{Backdrop, Cover, differ, pack};
+use super::land::{COLUMNS, neighbors};
 use super::presets::{self, Scene};
 use super::upscale::Small;
 use super::{Disk, Sky, Weather, direction_at, outdoors, place_of};
@@ -9,8 +10,11 @@ use crate::rendering::float3::{F3, f3};
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
-/// Larger pictures look again only at the borders of the one before.
+/// Larger pictures look again only at the borders of the one before. Rooms have lines that are too thin
+/// for a picture of this width, so they start one step later.
 const SURE: usize = 1024;
+/// Rows and columns in which the light of a clear sky is known.
+const CLEAR: [usize; 2] = [48, 256];
 
 /// Draws one of the [`PRESETS`](super::PRESETS) without its sun, moon and stars.
 ///
@@ -34,6 +38,9 @@ pub struct SkyPainter {
     air: Backdrop,
     next: Backdrop,
     texels: Vec<u32>,
+    left: Vec<u8>,
+    /// The clouds of the last sky, with what stays the same for all of them.
+    cover: Option<Cover>,
     borders: Vec<bool>,
     /// Pixels around the horizon of the picture with everything, or 0 for only a backdrop.
     width: usize,
@@ -42,36 +49,34 @@ pub struct SkyPainter {
     rgb: Vec<f32>,
 }
 
-/// One row in which borders get more looks, so that they are soft.
+/// One row in which borders get more looks, so that they are soft. `first` is the light in the middle of
+/// a pixel.
 fn soft_row(
     looks: &mut Vec<F3>,
     soft: bool,
     y: usize,
     [width, height]: [usize; 2],
+    first: impl Fn(f32, f32) -> F3,
     look: impl Fn(f32, f32) -> F3,
     mut draw: impl FnMut(F3),
 ) {
     let row = |y: usize| (0..width).map(move |x| (x as f32 + 0.5, y as f32 + 0.5));
     if y == 0 {
         looks.clear();
-        looks.extend(row(0).map(|(x, y)| look(x, y)));
+        looks.extend(row(0).map(|(x, y)| first(x, y)));
         looks.extend_from_within(..);
     } else {
         looks.drain(..width);
     }
     if y + 1 < height {
-        looks.extend(row(y + 1).map(|(x, y)| look(x, y)));
+        looks.extend(row(y + 1).map(|(x, y)| first(x, y)));
     } else {
         looks.extend_from_within(width..);
     }
     for x in 0..width {
         let at = |row: usize, x: usize| looks[row * width + x % width];
         let here = at(1, x);
-        let bright = here.brightness();
-        let differs = |other: F3| {
-            let other = other.brightness();
-            (other - bright).abs() > 0.2 * (other + bright)
-        };
+        let differs = |other: F3| differ(here, other, 0.2);
         let around = [at(1, x + 1), at(1, x + width - 1), at(0, x), at(2, x)];
         if !soft || !around.into_iter().any(differs) {
             draw(here);
@@ -111,6 +116,8 @@ impl SkyPainter {
             air: Backdrop::default(),
             next: Backdrop::default(),
             texels: Vec::new(),
+            left: Vec::new(),
+            cover: None,
             borders: Vec::new(),
             width: 0,
             looks: Vec::new(),
@@ -127,6 +134,12 @@ impl SkyPainter {
         let floor = small.map_or([1.0; 3], |sky| sky.irradiance([0.0, 1.0, 0.0]));
         painter.scale = painter.scene.level * PI / F3::from(floor).brightness().max(1e-9);
         painter.air = Backdrop::default();
+        painter.cover = painter.scene.layer.as_ref().map(|layer| Cover {
+            left: Arc::default(),
+            clear: Arc::new(clear_sky(&*layer.clear, painter.scale)),
+            height: layer.height,
+            lumps: layer.lumps,
+        });
         painter.soft = true;
         painter.restart(width);
         painter
@@ -174,6 +187,7 @@ impl SkyPainter {
         self.next.width = width;
         self.next.height = width / part;
         self.texels = Vec::with_capacity(self.next.width * self.next.height);
+        self.left = Vec::new();
         self.borders = Vec::new();
     }
 
@@ -201,29 +215,52 @@ impl SkyPainter {
         let (scene, air, scale) = (&self.scene, &self.air, self.scale);
         let look = |x: f32, y: f32| {
             let d = direction_at(x * around, 2.0 * y * around);
-            (scene.light)(d.into()) * scale
+            (scene.light)(d.into())
         };
         let texels = &mut self.texels;
-        if scene.land.is_none() {
+        let is_room = scene.land.is_none();
+        let sure = if is_room { 2 * SURE } else { SURE };
+        let again = width > sure && 2 * air.width == width;
+        if is_room {
+            // The row below is new with each odd one.
+            let below = y.div_ceil(2);
+            if again && (y == 0 || y % 2 == 1) && below < air.height {
+                self.borders = air.borders(below);
+            }
+            let borders = &self.borders;
             let draw = |color| texels.push(pack(color));
-            soft_row(&mut self.looks, self.soft, y, [width, height], look, draw);
+            let look = |x: f32, y: f32| look(x, y).light * scale;
+            let first = |x: f32, y: f32| {
+                if again && !borders[x as usize / 2] {
+                    air.at([x * around, 2.0 * y * around])
+                } else {
+                    look(x, y)
+                }
+            };
+            let size = [width, height];
+            soft_row(&mut self.looks, self.soft, y, size, first, look, draw);
         } else {
-            let again = width > SURE && 2 * air.width == width;
             if again && y.is_multiple_of(2) {
                 self.borders = air.borders(y / 2);
             }
             let borders = &self.borders;
-            texels.extend((0..width).map(|x| {
+            for x in 0..width {
                 let (u, v) = (x as f32 + 0.5, y as f32 + 0.5);
-                pack(if again && !borders[x / 2] {
-                    air.at([u * around, 2.0 * v * around])
+                let (light, left) = if again && !borders[x / 2] {
+                    let place = [u * around, 2.0 * v * around];
+                    (air.at(place), air.left_at(place))
                 } else {
-                    look(u, v)
-                })
-            }));
+                    let ray = look(u, v);
+                    (ray.light * scale, ray.left)
+                };
+                texels.push(pack(light));
+                self.left.push((255.0 * left + 0.5) as u8);
+            }
         }
         if self.texels.len() == width * height {
             self.next.texels = Arc::new(std::mem::take(&mut self.texels));
+            let left = Arc::new(std::mem::take(&mut self.left));
+            self.next.cover = self.cover.clone().map(|cover| Cover { left, ..cover });
             self.air = std::mem::take(&mut self.next);
         }
     }
@@ -238,7 +275,8 @@ impl SkyPainter {
         };
         let rgb = &mut self.rgb;
         let draw = |color| rgb.extend(<[f32; 3]>::from(color));
-        soft_row(&mut self.looks, self.soft, y, [width, height], look, draw);
+        let size = [width, height];
+        soft_row(&mut self.looks, self.soft, y, size, look, look, draw);
     }
 
     /// The light from a unit direction, with the last picture of the air that was finished. The hills
@@ -300,10 +338,32 @@ impl SkyPainter {
     }
 }
 
+/// The light of a sky without clouds, from the horizon up.
+fn clear_sky(light: &dyn Fn(F3) -> F3, scale: f32) -> Vec<[f32; 4]> {
+    let [rows, columns] = CLEAR;
+    let mut texels = Vec::with_capacity(rows * COLUMNS);
+    for y in 0..rows {
+        let up = (y as f32 / (rows - 1) as f32).powi(2);
+        let flat = (1.0 - up * up).max(0.0).sqrt();
+        let known: Vec<F3> = (0..columns)
+            .map(|x| {
+                let (sin, cos) = (TAU * ((x as f32 + 0.5) / columns as f32 - 0.5)).sin_cos();
+                light(f3(flat * sin, up, -flat * cos)) * scale
+            })
+            .collect();
+        texels.extend((0..COLUMNS).map(|x| {
+            let (a, b, share) = neighbors((x as f32 + 0.5) / COLUMNS as f32, columns);
+            let [r, g, b] = known[a].mix(known[b], share).into();
+            [r, g, b, 0.0]
+        }));
+    }
+    texels
+}
+
 fn look_at(scene: &Scene, air: &Backdrop, scale: f32, place: [f32; 2], d: [f32; 3]) -> F3 {
     let d = F3::from(d);
     let Some(land) = &scene.land else {
-        return (scene.light)(d) * scale;
+        return (scene.light)(d).light * scale;
     };
     match land.look(d) {
         Some(light) => light * scale,

@@ -500,8 +500,8 @@ impl Space for Solid {
         }
     }
 
-    fn polish_sky(&self, ms: f64) {
-        self.store.borrow_mut().polish_sky(ms);
+    fn polish_sky(&self, ms: f64) -> bool {
+        self.store.borrow_mut().polish_sky(ms)
     }
 
     fn sky(&self) -> Sky {

@@ -105,7 +105,7 @@ pub(super) struct SceneData {
     shadow_sources: [[f32; 4]; TILES],
     shadow_matrices: [Mat4; TILES],
     harmonics: [[f32; 4]; 9],
-    land: [[f32; 4]; 4],
+    land: [[f32; 4]; 5],
     lights: [LightData; MAX_LIGHTS],
 }
 pod!(SceneData: environment, style, shadow, shadow_texels, key, disk, disk_light, fade, shadow_tiles, shadow_sources, shadow_matrices, harmonics, land, lights);
@@ -173,7 +173,7 @@ impl SceneData {
             harmonics: environment.harmonics,
             land: match &environment.scenery {
                 Some(scenery) => scenery.land,
-                None => [[0.0; 4], [0.0; 4], [0.0; 4], [0.0, 1.0, 0.0, 0.0]],
+                None => [[0.0; 4], [0.0; 4], [0.0; 4], [0.0, 1.0, 0.0, 0.0], [0.0; 4]],
             },
             ..Self::default()
         };

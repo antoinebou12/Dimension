@@ -18,6 +18,8 @@ use render::studio::StudioRenderer;
 
 /// Time per picture for painting the sky, until it is sharp.
 const SKY_MS: f64 = 7.0;
+/// The same while the picture stands still. Input is still answered in the next picture.
+const IDLE_SKY_MS: f64 = 11.0;
 
 /// Runs the same expression for the desk of the active space.
 macro_rules! on {
@@ -51,6 +53,7 @@ pub struct Studio {
     /// CSS pixels, and pixels of the screen per CSS pixel.
     size: [f32; 3],
     build_ms: f32,
+    sky_ready: bool,
     job: Option<Job>,
 }
 
@@ -70,6 +73,7 @@ impl Studio {
             screen: None,
             size: [1280.0, 720.0, 1.0],
             build_ms: 0.0,
+            sky_ready: false,
             job: None,
         }
     }
@@ -183,6 +187,7 @@ impl Studio {
     pub fn stats(&self) -> Value {
         let mut stats = on!(self, desk => desk.stats());
         stats["build_ms"] = self.build_ms.into();
+        stats["sky_ready"] = self.sky_ready.into();
         stats["draw_ms"] = self.screen.as_ref().map_or(0.0, Screen::ms).into();
         stats["gpu"] = self.screen.as_ref().map_or(Value::Null, Screen::stats);
         #[cfg(target_arch = "wasm32")]
@@ -237,9 +242,25 @@ impl Studio {
             let start = clock::now();
             let drawing = desk.drawing();
             self.build_ms += ((clock::now() - start) as f32 - self.build_ms) * 0.1;
-            desk.space.polish_sky(SKY_MS);
+            self.sky_ready = desk.space.polish_sky(SKY_MS);
             let (eye, view, sky) = (desk.view.eye(), desk.space.view(), desk.space.sky());
             screen.show(&drawing, eye, view, &sky, desk.selection())
+        })
+    }
+
+    /// Works on a sharper sky while nothing has to be drawn. True if the next picture looks better.
+    pub fn polish(&mut self) -> bool {
+        if self.sky_ready {
+            return false;
+        }
+        on!(self, desk => {
+            let look = || {
+                let sky = desk.space.sky();
+                (sky.sharp.is_some(), sky.backdrop.map(|b| b.width))
+            };
+            let before = look();
+            self.sky_ready = desk.space.polish_sky(IDLE_SKY_MS);
+            before != look()
         })
     }
 
