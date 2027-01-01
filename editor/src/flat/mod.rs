@@ -8,12 +8,14 @@ mod draw;
 mod drawn;
 mod edit;
 mod fields;
+mod forces;
 mod ink;
 pub mod kit;
 pub mod matter;
 mod matter_scenes;
 mod paint;
 mod panel;
+pub(crate) mod profile;
 mod scenes;
 mod shape;
 mod sim;
@@ -62,7 +64,7 @@ impl Flat {
         }
     }
 
-    fn sim(&self) -> &Sim {
+    pub(crate) fn sim(&self) -> &Sim {
         self.sim
             .get_or_init(|| Sim::new(&self.document, self.old.as_ref()).unwrap_or_else(Sim::broken))
     }
@@ -138,6 +140,29 @@ impl Space for Flat {
 
     fn moves_like(&self, document: &Document) -> bool {
         self.document.moves_like(document)
+    }
+
+    fn sculpt_hit(&self, xy: [f32; 2], target: Option<u32>, radius: f32) -> Option<Hit> {
+        self.profile_hit(xy, target, radius)
+    }
+
+    fn ground_bytes(&self) -> usize {
+        self.document
+            .nodes
+            .iter()
+            .map(|node| match &node.kind {
+                document::Kind::Hills { offsets, .. } => offsets.len() * size_of::<f32>(),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    fn restore_ground(&mut self, document: &Document) -> Result<(), String> {
+        self.restore_profile(document)
+    }
+
+    fn sculpt_dabs(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String> {
+        self.dab_profile(command, selection)
     }
 
     fn set_document(&mut self, document: Document) {
@@ -231,6 +256,16 @@ impl Space for Flat {
     }
 
     fn edit(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String> {
+        if let Command::Field {
+            point,
+            field,
+            radius,
+            strength,
+            direction,
+        } = command
+        {
+            return self.field(*point, *field, *radius, *strength, *direction);
+        }
         self.run(command, selection)
     }
 

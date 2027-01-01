@@ -12,10 +12,11 @@ mod draw;
 mod edit;
 mod faces;
 mod figure;
+pub(crate) mod forces;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod gpu_rigid;
 mod import;
-mod land;
+pub(crate) mod land;
 mod legacy;
 mod lines;
 mod liquid;
@@ -306,6 +307,25 @@ impl Space for Solid {
         self.doc.world == document.world && panel::same_nodes(&self.doc, document)
     }
 
+    fn ground_bytes(&self) -> usize {
+        self.doc
+            .nodes
+            .iter()
+            .map(|node| match &node.kind {
+                Kind::Terrain { hand, .. } => hand.bytes(),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    fn restore_ground(&mut self, document: &Document) -> Result<(), String> {
+        self.restore_terrain(document)
+    }
+
+    fn sculpt_dabs(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String> {
+        self.dab_terrain(command, selection)
+    }
+
     fn set_document(&mut self, document: Document) {
         if self.moves_like(&document) {
             self.doc = document;
@@ -419,6 +439,16 @@ impl Space for Solid {
     }
 
     fn edit(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String> {
+        if let Command::Field {
+            point,
+            field,
+            radius,
+            strength,
+            direction,
+        } = command
+        {
+            return self.field(*point, *field, *radius, *strength, *direction);
+        }
         self.go_on();
         let small = matches!(
             command,

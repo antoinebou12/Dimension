@@ -24,6 +24,14 @@ pub trait Space: Sized {
     fn document(&self) -> &Self::Document;
     /// Replaces the document and starts the simulation again.
     fn set_document(&mut self, document: Self::Document);
+    fn ground_bytes(&self) -> usize {
+        0
+    }
+    fn restore_ground(&mut self, document: &Self::Document) -> Result<(), String>;
+    fn sculpt_dabs(&mut self, command: &Command, selection: &[u32]) -> Result<Value, String>;
+    fn sculpt_hit(&self, _xy: [f32; 2], _target: Option<u32>, _radius: f32) -> Option<Hit> {
+        None
+    }
     fn to_json(&self) -> Value;
     fn load_json(&mut self, json: &Value) -> Result<(), String>;
 

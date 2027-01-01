@@ -1083,3 +1083,70 @@ test('GPU rain updates Studio bodies and stops on reset', async ({ page }) => {
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(await heights()).toEqual(initial);
 });
+
+for (const space of ['2d', '3d']) {
+  test(`sculpt during playback, cancel, undo and reopen in ${space}`, async ({ page }) => {
+    test.slow();
+    await open(page, `start=${space}&tutorial=0`);
+    const flat = space === '2d';
+    await run(page, flat
+      ? { type: 'add', kind: 'hills', at: [0, 0, 0] }
+      : { type: 'add', kind: 'terrain', at: [0, 0, 0], set: { 'shape.land': 'flat', 'shape.cells': 48 } });
+    const [target] = (await state(page)).selection;
+    if (!flat) await run(page, { type: 'view', name: 'top' });
+    await run(page, { type: 'view', name: 'focus' });
+    await page.keyboard.press('b');
+    await expect.poll(async () => (await state(page)).tool).toBe('sculpt');
+    const profile = () => page.evaluate(() => new TextDecoder().decode(
+      (window as any).DimensionStudio.studio.exportFile('profile_csv', '{}')));
+    const original = await profile();
+    await page.waitForTimeout(500);
+    const box = (await id(page, 'canvas').boundingBox())!;
+    const x = box.x + box.width / 2;
+    let y = box.y + box.height / 2;
+    // Find the surface using the same feedback a user sees on hover.
+    for (const offset of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
+      y = box.y + box.height / 2 + offset * box.height / 24;
+      await page.mouse.move(x, y);
+      if (await id(page, 'readout').isVisible()) break;
+    }
+    await expect(id(page, 'readout')).toContainText('Elevation');
+    const stroke = async (cancel: boolean) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 45, y, { steps: 6 });
+      if (cancel) await page.keyboard.press('Escape');
+      await page.mouse.up();
+    };
+    if (!(await state(page)).playing) await run(page, { type: 'play' });
+    await stroke(true);
+    expect(await profile()).toBe(original);
+    await stroke(false);
+    expect((await state(page)).playing).toBe(true);
+    const changed = await profile();
+    expect(changed).not.toBe(original);
+    await run(page, { type: 'play' });
+    await page.keyboard.press('Control+z');
+    expect(await profile()).toBe(original);
+    await run(page, { type: 'redo' });
+    expect(await profile()).toBe(changed);
+    const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+    const json = JSON.parse(readFileSync(await file.path(), 'utf8'));
+    await run(page, { type: 'load', json });
+    await run(page, { type: 'select', ids: [target] });
+    await page.getByRole('menuitem', { name: 'File' }).click();
+    const [csv] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'Export selected profile as CSV' }).click(),
+    ]);
+    const data = readFileSync(await csv.path());
+    expect(data.toString()).toBe(changed);
+    await id(page, 'bar-object').click();
+    await id(page, 'do-clear-profile').click();
+    expect(await profile()).toBe(original);
+    await id(page, 'bar-file').click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id(page, 'do-import-profile').click()]);
+    await chooser.setFiles({ name: csv.suggestedFilename(), mimeType: 'text/csv', buffer: data });
+    await expect.poll(profile).toBe(changed);
+  });
+}

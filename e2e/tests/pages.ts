@@ -66,6 +66,10 @@ async function drawnDemo(page: Page, name: string) {
   // A demo above that grew while it loaded can have pushed this one out of view, where it does not draw.
   await demo.scrollIntoViewIfNeeded();
   await drawn(page);
+  if (name === 'excavation') {
+    await expect(demo.frameLocator('iframe').getByTestId('canvas')).toBeVisible();
+    return;
+  }
   const canvas = demo.locator('canvas, .chart svg').first();
   await expect(canvas).toBeVisible();
   // A stage that was never drawn has one color only.
