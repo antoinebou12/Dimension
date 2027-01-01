@@ -38,6 +38,7 @@ const choose = (name, value, next) => async (demo) => {
   await next(demo);
 };
 const DEMOS = {
+  excavation: { studio: true },
   bvh: { act: slide("Test", 14) },
   kdop: { zoom: 1.25 },
   sat: { act: slide("Axis", 2), zoom: 1.1 },
@@ -589,12 +590,18 @@ try {
     }
     await page.close();
   };
-  const saveDemo = async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom }) => {
+  const saveDemo = async (page, name, { page: path = `${name}/`, demo = path.split("/")[0], canvas = 0, count = 1, act, wait = 400, zoom, studio }) => {
     await page.goto(`http://localhost:${PORT}/demos/${path}`);
     const root = page.locator(`[data-demo="${demo}"]`);
     // A demo starts when it scrolls into view.
     await root.scrollIntoViewIfNeeded();
     await root.and(page.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 });
+    if (studio) {
+      const viewport = root.frameLocator("iframe").getByTestId("canvas");
+      const photo = (await viewport.screenshot({ scale: "css" })).toString("base64");
+      store(name, await page.evaluate(frame, { photo, width: WIDTH, height: HEIGHT, crop: true }));
+      return;
+    }
     await page.addStyleTag({ content: `.demo .stage { width: ${Math.floor(WIDTH / count)}px !important; height: ${HEIGHT}px !important; border: 0 }` });
     // The page is shorter now, and a demo out of view does not draw.
     await root.scrollIntoViewIfNeeded();
