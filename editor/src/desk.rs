@@ -1,7 +1,7 @@
 //! The desk around a space: selection, tools, undo, and the clock with its recording.
 
 use crate::clock;
-use crate::command::{Brush, Command, SelectMode, Tool};
+use crate::command::{Brush, Command, ForceField, SelectMode, Tool};
 use crate::space::{Choice, Drawing, Field, Panel, Section, Space, TreeNode};
 use crate::texture;
 use crate::timeline::{Mode, Tail, Timeline};
@@ -9,6 +9,9 @@ use crate::viewport::{Context, Pointer, PointerKind, Response, ToolOptions, View
 use parse::json::{FromJson, Map, Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
+
+mod playground;
+use playground::{FieldTool, Stroke};
 
 const MOST_UNDO: usize = 200;
 /// A slider that rests this long in milliseconds ends its step of undo.
@@ -21,6 +24,8 @@ struct Entry<D> {
     document: D,
     selection: Vec<u32>,
     label: String,
+    ground: bool,
+    bytes: usize,
 }
 
 type Keys = Vec<(Option<u32>, String)>;
@@ -48,6 +53,11 @@ pub struct Desk<S: Space> {
     rest: f32,
     /// A button of the mouse is down. However long that takes, a drag is one step of undo.
     held: bool,
+    field: FieldTool,
+    stroke: Stroke<S>,
+    sculpt_ms: f64,
+    sculpt_commits: u64,
+    brush_notice: Option<String>,
     playing: bool,
     /// Time in seconds that passed but is not simulated yet.
     due: f32,
@@ -86,6 +96,11 @@ impl<S: Space> Desk<S> {
             open: Vec::new(),
             rest: 0.0,
             held: false,
+            field: FieldTool::default(),
+            stroke: Stroke::default(),
+            sculpt_ms: 0.0,
+            sculpt_commits: 0,
+            brush_notice: None,
             playing: false,
             due: 0.0,
             time: 0.0,
@@ -129,6 +144,8 @@ impl<S: Space> Desk<S> {
     /// Opens a scene that was open before, without a step of undo.
     pub fn restore(&mut self, json: &Value) -> Result<(), String> {
         self.space.load_json(json)?;
+        self.stroke = Stroke::default();
+        self.field.release();
         self.selection.clear();
         self.undo.clear();
         self.redo.clear();
@@ -151,6 +168,12 @@ impl<S: Space> Desk<S> {
     // ---- Commands
 
     pub fn run(&mut self, command: Command) -> Result<Value, String> {
+        if self.stroke.active() {
+            self.finish_stroke(false)?;
+        }
+        if let Command::Field { .. } = &command {
+            return self.field_command(&command);
+        }
         if self.control(&command)? {
             self.revision += 1;
             self.quiet += u64::from(only_marks(&command));
@@ -257,6 +280,7 @@ impl<S: Space> Desk<S> {
                 return Err("draw is a tool of the 2D space".into());
             }
             Command::Tool { name } => {
+                self.field.release();
                 self.tool = *name;
                 self.view.drop_sketch();
             }
@@ -302,6 +326,13 @@ impl<S: Space> Desk<S> {
             document: self.space.document().clone(),
             selection: self.selection.clone(),
             label,
+            bytes: self.space.ground_bytes(),
+            ground: matches!(
+                commands,
+                [Command::Sculpt { .. }
+                    | Command::SetProfile { .. }
+                    | Command::SetProfile3d { .. }]
+            ),
         };
         // One property is checked before it changes anything.
         let checked = matches!(commands, [Command::Set { .. }]);
@@ -638,6 +669,8 @@ impl<S: Space> Desk<S> {
             document: self.space.document().clone(),
             selection: self.selection.clone(),
             label: "Import".into(),
+            ground: false,
+            bytes: self.space.ground_bytes(),
         };
         let result = self.space.import(name, bytes);
         if result.is_err() && *self.space.document() != before.document {
@@ -668,15 +701,32 @@ impl<S: Space> Desk<S> {
                 if back { "undo" } else { "redo" }
             ));
         };
-        if !self.space.moves_like(&entry.document) {
-            self.go_live();
-        }
+        let tail = if entry.ground || !self.space.moves_like(&entry.document) {
+            self.go_live()
+        } else {
+            None
+        };
         let now = Entry {
             document: self.space.document().clone(),
-            selection: std::mem::replace(&mut self.selection, entry.selection),
+            selection: self.selection.clone(),
             label: entry.label.clone(),
+            ground: entry.ground,
+            bytes: self.space.ground_bytes(),
         };
-        self.space.set_document(entry.document);
+        if entry.ground {
+            if let Err(error) = self.space.restore_ground(&entry.document) {
+                if back {
+                    self.undo.push_back(entry);
+                } else {
+                    self.redo.push(entry);
+                }
+                self.restore_branch(tail);
+                return Err(error);
+            }
+        } else {
+            self.space.set_document(entry.document);
+        }
+        self.selection = entry.selection;
         if back {
             self.redo.push(now);
         } else {
@@ -756,6 +806,12 @@ impl<S: Space> Desk<S> {
     }
 
     fn step(&mut self) {
+        if let Some(command) = self.field.continuous()
+            && let Err(reason) = self.space.edit(&command, &[])
+        {
+            self.field.release();
+            self.brush_notice = Some(reason);
+        }
         self.step_with(S::step);
     }
 
@@ -828,7 +884,8 @@ impl<S: Space> Desk<S> {
         if self.rest > PAUSE && !self.held {
             self.open.clear();
         }
-        let moved = self.view.tick(ms);
+        let edited = self.flush_stroke();
+        let moved = self.view.tick(ms) || edited;
         if !self.playing {
             return moved;
         }
@@ -891,6 +948,16 @@ impl<S: Space> Desk<S> {
     }
 
     pub fn pointer(&mut self, input: Pointer) -> Result<Value, String> {
+        if self.tool == Tool::Field
+            && let Some(result) = self.field_pointer(input)
+        {
+            return result;
+        }
+        if self.tool == Tool::Sculpt && matches!(input.kind, PointerKind::Down) {
+            self.finish_stroke(false)?;
+            self.open.clear();
+            self.brush_notice = None;
+        }
         match input.kind {
             PointerKind::Down => self.held = true,
             PointerKind::Up | PointerKind::Leave => self.held = false,
@@ -922,6 +989,10 @@ impl<S: Space> Desk<S> {
         }
         let changed = changed || !commands.is_empty() || grab.is_some();
         for command in commands {
+            if matches!(command, Command::Sculpt { .. }) {
+                self.queue_dabs(command);
+                continue;
+            }
             match self.run(command) {
                 Ok(result) => {
                     if let Some(text) = result["message"].as_str() {
@@ -935,7 +1006,8 @@ impl<S: Space> Desk<S> {
             self.space.set_grab_stiffness(self.options.grab_stiffness);
             self.space.grab(grab);
         }
-        if done {
+        if matches!(input.kind, PointerKind::Leave | PointerKind::Up) || done {
+            self.finish_stroke(matches!(input.kind, PointerKind::Leave))?;
             self.open.clear();
         }
         let popover = popover.map(|(id, x, y)| json!({ "id": id, "x": x, "y": y }));
@@ -962,6 +1034,7 @@ impl<S: Space> Desk<S> {
             scenery: &scenery,
         };
         self.view.decorate(&self.space, &context, &mut drawing);
+        self.field.draw(&mut drawing, S::NAME == "2d");
         let face = self.face.filter(|(id, _)| self.selection.contains(id));
         if let Some(face) = face.and_then(|(id, number)| self.space.face(id, number)) {
             self.view.mark(face.world, &mut drawing);
@@ -1051,6 +1124,11 @@ impl<S: Space> Desk<S> {
             "frames": self.timeline.frames().len(),
             "replays": self.timeline.replays,
             "step_ms": self.step_ms,
+            "sculpt_ms": self.sculpt_ms,
+            "sculpt_commits": self.sculpt_commits,
+            "restarts": self.restarts,
+            "brush_notice": self.brush_notice,
+            "undo_bytes": self.undo.iter().chain(&self.redo).map(|entry|entry.bytes).sum::<usize>(),
             "recording_bytes": self.timeline.bytes(),
             "recording_limit": self.timeline.limit(),
             "recording_stride": self.timeline.stride(),
@@ -1181,6 +1259,59 @@ impl<S: Space> Desk<S> {
                 );
                 ("Decal", "decal", vec![picture, size])
             }
+            Tool::Field => {
+                let kind = Field {
+                    path: "tool.field.kind".into(),
+                    label: "Field",
+                    kind: "choice",
+                    value: json!(self.field.kind),
+                    default: Some(json!(ForceField::Gravity)),
+                    icon: "field",
+                    options: [
+                        ("gravity", "Gravity well"),
+                        ("repel", "Repulsion"),
+                        ("vortex", "Vortex"),
+                        ("wind", "Wind"),
+                        ("pressure", "Pressure"),
+                        ("impulse", "Impulse"),
+                        ("probe", "Probe"),
+                    ]
+                    .into_iter()
+                    .map(|(value, label)| Choice {
+                        value: value.into(),
+                        label: label.into(),
+                        icon: "field",
+                    })
+                    .collect(),
+                    ..Field::default()
+                };
+                let radius = slider(
+                    "field.radius",
+                    "Radius",
+                    "ruler",
+                    self.field.radius,
+                    2.0,
+                    [0.1, 20.0, 0.1],
+                    "m",
+                );
+                let mut fields = vec![kind, radius];
+                if self.field.kind != ForceField::Probe {
+                    fields.push(slider(
+                        "field.strength",
+                        "Strength",
+                        "force",
+                        self.field.strength,
+                        20.0,
+                        [0.1, 100.0, 0.1],
+                        if self.field.kind == ForceField::Impulse {
+                            "N·s"
+                        } else {
+                            "m/s²"
+                        },
+                    ));
+                }
+                ("Local field", "field", fields)
+            }
             Tool::Sculpt => {
                 let choice = |value: Brush, label: &str, icon| Choice {
                     value: json!(value).as_str().unwrap_or_default().into(),
@@ -1266,6 +1397,12 @@ impl<S: Space> Desk<S> {
             "tool.snap.angle" => o.snap_angle = number(1.0, 90.0)?,
             "tool.grab.stiffness" => o.grab_stiffness = number(0.05, 1.0)?,
             "tool.decal.size" => o.decal_size = number(0.05, 5.0)?,
+            "tool.field.kind" => {
+                self.field.kind =
+                    FromJson::from_json(value.clone()).map_err(|e| format!("{path}: {e}"))?
+            }
+            "tool.field.radius" => self.field.radius = number(0.1, 20.0)?,
+            "tool.field.strength" => self.field.strength = number(0.1, 100.0)?,
             "tool.sculpt.radius" => o.brush_radius = number(0.1, 20.0)?,
             "tool.sculpt.strength" => o.brush_strength = number(0.05, 1.0)?,
             "tool.sculpt.brush" => {
@@ -1425,6 +1562,8 @@ fn label_of(command: &Command) -> &'static str {
         Command::Joint { .. } => "Join",
         Command::Path { .. } => "Draw path",
         Command::Sculpt { .. } => "Sculpt",
+        Command::SetProfile { .. } | Command::SetProfile3d { .. } => "Set profile",
+        Command::Field { .. } => "Local field",
         Command::Heights { .. } => "Set heights",
         Command::Boolean { .. } => "Boolean",
         Command::Fracture { .. } => "Fracture",

@@ -34,6 +34,11 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn new(node: &Node, round: f32) -> Self {
+        // Rounding an excavated lip would move the exported and visible profile off the collider.
+        let round = match &node.kind {
+            Kind::Hills { offsets, .. } if !offsets.is_empty() => 0.0,
+            _ => round,
+        };
         let mut mesh = Self::default();
         let mut parts: Vec<Vec<Vec2>> = Vec::new();
         for shape in shapes(node) {

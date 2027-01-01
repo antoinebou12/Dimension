@@ -25,10 +25,24 @@ pub enum Tool {
     Decal,
     /// Draws paths.
     Path,
+    Field,
     /// Raises and digs a terrain.
     Sculpt,
     /// Draws shapes in 2D.
     Draw,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum ForceField {
+    #[default]
+    Gravity,
+    Repel,
+    Vortex,
+    Wind,
+    Pressure,
+    Impulse,
+    Probe,
 }
 
 /// What a brush does to the ground.
@@ -180,7 +194,26 @@ pub enum Command {
         #[json(default)]
         closed: Option<bool>,
     },
-    /// 3D: shapes a terrain along a line in the world.
+    Field {
+        point: [f32; 3],
+        field: ForceField,
+        radius: f32,
+        strength: f32,
+        #[json(default)]
+        direction: Option<[f32; 3]>,
+    },
+    /// Local top elevations, in order. Empty samples restore the generated profile.
+    SetProfile {
+        #[json(default)]
+        id: Option<u32>,
+        samples: Vec<[f32; 2]>,
+    },
+    SetProfile3d {
+        #[json(default)]
+        id: Option<u32>,
+        heights: Vec<f32>,
+    },
+    /// Shapes fixed Hills in XY or a terrain in XZ.
     Sculpt {
         #[json(default)]
         id: Option<u32>,

@@ -132,7 +132,9 @@ export const byIcon = (tab, ...names) => names.map((name) => fieldsOf(tab).find(
 export function frame(ms) {
   const moved = tickGpu(studio, ms, now.playing);
   const before = shown;
+  const previousNotice = counters.brush_notice;
   counters = { ...parse(studio.stats()), ...gpuStats() };
+  if (counters.brush_notice && counters.brush_notice !== previousNotice) toast(counters.brush_notice, "bad");
   read();
   follow();
   tell();

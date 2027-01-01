@@ -133,7 +133,10 @@ impl Flat {
         }
         let missing = || format!("{path}: {} has no such property", old.name);
         let prop = find(path, true).ok_or_else(missing)?;
-        let new: Node = replaced(&*old, path, prop.read(value)?)?;
+        let mut new: Node = replaced(&*old, path, prop.read(value)?)?;
+        if path == "shape.size" {
+            super::profile::resize(&mut new);
+        }
         shape::check(&new)?;
         if path == "physics.motion" && new.is_soft() {
             let holds = |n: &&Arc<Node>| {
@@ -439,6 +442,9 @@ impl Flat {
             }
         };
         match command {
+            Command::Sculpt { .. } | Command::SetProfile { .. } => {
+                self.change_profile(command, selection, false)
+            }
             Command::Duplicate { ids } => self.duplicate(&chosen(ids)?),
             Command::Delete { ids } => self.delete(&chosen(ids)?),
             Command::Rename { id, name } => {
@@ -808,4 +814,87 @@ where
     let missing = || format!("{path}: this object has no such property");
     *json.pointer_mut(&pointer(path)).ok_or_else(missing)? = value;
     T::from_json(json).map_err(|e| format!("{path}: {e}"))
+}
+
+impl Flat {
+    pub(crate) fn dab_profile(
+        &mut self,
+        command: &Command,
+        selection: &[u32],
+    ) -> Result<Value, String> {
+        self.change_profile(command, selection, true)
+    }
+
+    fn change_profile(
+        &mut self,
+        command: &Command,
+        selection: &[u32],
+        sampled: bool,
+    ) -> Result<Value, String> {
+        let id = match command {
+            Command::Sculpt { id, .. } | Command::SetProfile { id, .. } => *id,
+            _ => return Err("Expected a Hills edit".into()),
+        };
+        let id = match (id, selection) {
+            (Some(id), _) => id,
+            (None, [id]) => *id,
+            _ => return Err("Select one fixed Hills object".into()),
+        };
+        let old = self.document.get(id)?;
+        if old.locked
+            || old.physics.motion != super::document::Motion::Static
+            || !matches!(old.kind, Kind::Hills { .. })
+        {
+            return Err("Select one unlocked, fixed Hills object".into());
+        }
+        let mut candidate = old.as_ref().clone();
+        let clamped = super::profile::change(&mut candidate, command, sampled)?;
+        let changed = candidate != **old;
+        if changed {
+            let index = self.document.nodes.iter().position(|n| n.id == id).unwrap();
+            self.install_profile(index, Arc::new(candidate))?;
+        }
+        Ok(json!({"id":id,"changed":changed,"clamped":clamped}))
+    }
+
+    fn install_profile(&mut self, index: usize, node: Arc<Node>) -> Result<(), String> {
+        self.sim();
+        self.sim
+            .get_mut()
+            .unwrap()
+            .replace_hills(&node, self.document.render.round)?;
+        self.document.nodes[index] = node;
+        Ok(())
+    }
+
+    pub(crate) fn restore_profile(&mut self, doc: &Document) -> Result<(), String> {
+        let mut expected = self.document.clone();
+        let mut changed = None;
+        for (i, (old, new)) in self.document.nodes.iter().zip(&doc.nodes).enumerate() {
+            if old == new {
+                continue;
+            }
+            if changed.is_some() {
+                return Err("Only one Hills profile can be restored at a time".into());
+            }
+            let (
+                Kind::Hills { offsets, .. },
+                Kind::Hills {
+                    offsets: target, ..
+                },
+            ) = (&mut Arc::make_mut(&mut expected.nodes[i]).kind, &new.kind)
+            else {
+                return Err("Expected a Hills profile".into());
+            };
+            offsets.clone_from(target);
+            changed = Some(i);
+        }
+        if expected != *doc {
+            return Err("Only Hills offsets may change during profile restore".into());
+        }
+        if let Some(i) = changed {
+            self.install_profile(i, doc.nodes[i].clone())?
+        }
+        Ok(())
+    }
 }

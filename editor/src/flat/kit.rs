@@ -492,6 +492,7 @@ pub fn object(kind: &str, number: usize) -> Option<Kit> {
         }),
         "hills" => simple(
             Kind::Hills {
+                offsets: Vec::new(),
                 size: [40.0, 3.0],
                 waves: 5.0,
                 seed: 3,

@@ -256,6 +256,7 @@ fn hill_car(kit: &mut Kit) {
     let hills = node(
         "Hills",
         Kind::Hills {
+            offsets: Vec::new(),
             size: [70.0, 2.6],
             waves: 5.0,
             seed: 11,

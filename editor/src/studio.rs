@@ -4,7 +4,7 @@
 use crate::clock;
 use crate::command::Command;
 use crate::desk::Desk;
-use crate::export::{ExportOptions, FORMATS, export};
+use crate::export::{ExportOptions, FORMATS, Profile, export};
 use crate::flat::Flat;
 use crate::offline::arguments::{Moment, command};
 use crate::offline::{Job, Look, Shot};
@@ -189,7 +189,69 @@ impl Studio {
     pub fn state_since(&self, known: Option<u64>) -> Value {
         let mut state = on!(self, desk => desk.state(known));
         state["revision"] = self.revision().into();
+        state["profile_csv"] = self.profile().is_ok().into();
         state
+    }
+
+    fn profile(&self) -> Result<Profile<'_>, String> {
+        use crate::flat::document::{Kind, Motion};
+        let error = "Select one unlocked, fixed Hills object or one unlocked terrain";
+        let [id] = on!(self,desk => desk.selection()) else {
+            return Err(error.into());
+        };
+        if self.in_2d {
+            let node = &self.flat.space.sim().item(*id).ok_or(error)?.node;
+            if !node.locked
+                && node.physics.motion == Motion::Static
+                && matches!(node.kind, Kind::Hills { .. })
+            {
+                return Ok(Profile::Hills(node));
+            }
+        } else {
+            let node = self.solid.space.scene().node(*id).ok_or(error)?;
+            if !node.locked && matches!(node.kind, crate::solid::document::Kind::Terrain { .. }) {
+                return Ok(Profile::Terrain(node));
+            }
+        }
+        Err(error.into())
+    }
+
+    // A rigid animation track cannot reproduce a change in terrain geometry.
+    fn profile_changed(&self, selection: bool) -> bool {
+        let ids = selection.then(|| on!(self, desk => desk.selection().iter().flat_map(|&id| desk.space.document().family(id)).collect::<std::collections::HashSet<_>>()));
+        let wanted = |id| ids.as_ref().is_none_or(|ids| ids.contains(&id));
+        if self.in_2d {
+            let sim = self.flat.space.sim();
+            let mut previous = None;
+            self.flat.timeline.frames().iter().any(|frame| {
+                let base = frame.pose.base();
+                let key = std::sync::Arc::as_ptr(base);
+                if previous.replace(key) == Some(key) {
+                    return false;
+                }
+                base.items.iter().any(|item| {
+                    let n = &item.node;
+                    wanted(n.id)
+                        && matches!(n.kind, crate::flat::document::Kind::Hills { .. })
+                        && sim.item(n.id).is_some_and(|now| now.node.kind != n.kind)
+                })
+            })
+        } else {
+            let doc = self.solid.space.scene();
+            let mut previous = None;
+            self.solid.timeline.frames().iter().any(|frame| {
+                let cast = frame.pose.cast();
+                let key = std::sync::Arc::as_ptr(cast);
+                if previous.replace(key) == Some(key) {
+                    return false;
+                }
+                cast.doc.nodes.iter().any(|n| {
+                    wanted(n.id)
+                        && matches!(n.kind, crate::solid::document::Kind::Terrain { .. })
+                        && doc.node(n.id).is_some_and(|now| now.kind != n.kind)
+                })
+            })
+        }
     }
 
     pub fn revision(&self) -> u64 {
@@ -390,6 +452,11 @@ impl Studio {
 
     pub fn import_file(&mut self, name: &str, bytes: &[u8]) -> Result<Value, String> {
         let ending = name.to_lowercase();
+        if ending.ends_with(".csv") {
+            let command = self.profile()?.import(bytes)?;
+            self.run(command)?;
+            return Ok(json!({"message":"Imported terrain elevations"}));
+        }
         if ending.ends_with(".json") && !ending.ends_with(".ecs.json") {
             let json = parse::json::from_slice(bytes).map_err(|e| format!("{name}: {e}"))?;
             self.run(Command::Load { json })
@@ -409,7 +476,14 @@ impl Studio {
         };
         let options: ExportOptions =
             parse::json::from_str(text).map_err(|e| format!("options: {e}"))?;
+        if options.animation
+            && matches!(format, "glb" | "usda" | "usdz")
+            && self.profile_changed(options.selection)
+        {
+            return Err("The recording contains terrain edits. Disable animation to export the displayed geometry.".into());
+        }
         match format {
+            "profile_csv" => self.profile()?.csv(),
             "json" => {
                 on!(self, mut desk => desk.saved());
                 Ok(self.document().into_bytes())
