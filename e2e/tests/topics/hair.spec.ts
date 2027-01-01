@@ -4,6 +4,8 @@ import { demos, number, openDemo } from '../pages';
 demos({ hair: 'hair', 'hair-hold': 'hair' });
 
 test('hair: many drawn hairs follow a few simulated ones', async ({ page }) => {
+  // Software rendering draws over 250,000 points per frame with curls.
+  test.slow();
   const { demo, read } = await openDemo(page, 'hair');
   const drawn = async () => number(await read('many').textContent());
   expect(await drawn()).toBeGreaterThan(5 * number(await read('few').textContent()));

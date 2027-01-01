@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Physics: Magnets</title>
-  <meta name="description" content="Magnets in 2D and 3D that turn, attract, repel and snap together under your pointer. See the force between two magnets, and why a simulation of them needs short steps.">
+  <meta name="description" content="Magnets in 2D and 3D that turn, attract, repel and snap together under your pointer. See the force between two magnets, how iron becomes a magnet itself, and why a simulation of them needs short steps.">
   <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
   <link rel="apple-touch-icon" href="../../mathlib/icon.png">
   <link rel="stylesheet" href="../../mathlib/demo.css">
@@ -41,9 +41,17 @@
     <div class="demo" data-demo="magnets-force"></div>
   </section>
 
+  <section class="section graph-section">
+    <div class="section-title">Iron</div>
+    <h2><span class="badge">4</span> A piece of iron always pulls</h2>
+    <p>The door of a fridge is not a magnet, and still a magnet sticks to it with both of its ends. When a magnet comes close, each small part of the iron becomes a magnet too. Its south pole points to the north pole that is near, so the iron pulls. Drag the magnet and turn it around, and the arrows in the iron follow.</p>
+    <p>The <dfn>permeability</dfn> says how many times better the material carries the field than air. For iron it is in the thousands. Move the slider and see that almost nothing changes above 100: then a thick plate already acts like a mirror, in which the magnet meets a picture of itself with the poles the other way around.</p>
+    <div class="demo" data-demo="magnets-iron"></div>
+  </section>
+
   <section class="section">
     <div class="section-title">How it works</div>
-    <h2><span class="badge">4</span> Small arrows that pull at each other</h2>
+    <h2><span class="badge">5</span> Small arrows that pull at each other</h2>
     <p>Seen from far away, every magnet is a <dfn>dipole</dfn>. That is an arrow <b>m</b> from the south to the north pole, and its length says how strong the magnet is. With the distance arrow <b>r</b> and k = μ₀ / 4π, its field is</p>
     <pre>B = k (3 (<b>m</b> · <b>r</b>) <b>r</b> / r⁵ − <b>m</b> / r³)</pre>
     <p>A second dipole <b>m₂</b> in this field has the energy −<b>m₂</b> · <b>B</b>. It is lowest when <b>m₂</b> points along the field, so there is a <dfn>torque</dfn> <b>m₂</b> × <b>B</b> that turns it there, like the needle of a compass. The energy also changes from place to place, and the force points to where it falls fastest:</p>
@@ -57,16 +65,24 @@
     <p>Second, the time step fits to the strongest force. When two balls touch, their attraction changes with the distance like a very stiff spring with the wrong sign. The program takes its stiffness, allows for three neighbors that pull at the same time, and stays at half of the longest safe step. You see the number of steps per second below the magnets. It grows with their strength. The page <a href="../stability/">Stable steps</a> explains where this limit comes from.</p>
     <p>Third, each step is a leapfrog step, as on the page <a href="../integrators/">Steps of time</a>. Two magnets that fly past each other keep their energy, with an error of less than 0.02 % in the test. All forces come in pairs, so the total momentum and the total <dfn>angular momentum</dfn> stay the same down to rounding errors. The second one is only right if you also count how the magnets move around each other, and not only how each one spins.</p>
     <p>On the flat table, the same program runs without gravity, and all magnets stay in one plane. Dry friction with the table takes away up to μ g of the acceleration of each magnet. If that is enough to stop it, it lies still. The page <a href="../friction/">Friction</a> shows this rule step by step.</p>
-    <p>One effect is missing here: iron, such as the door of a fridge, becomes a magnet itself when you bring a magnet close. How currents in wires make a field is on the page <a href="../magnetic-field/">Magnetic field</a>.</p>
+    <p>How currents in wires make a field is on the page <a href="../magnetic-field/">Magnetic field</a>.</p>
+
+    <h3>How the iron finds its arrows</h3>
+    <p>The iron is cut into cubes, and each cube is one dipole. The field at its place turns it and says how strong it gets. But this field comes from the magnet and from all other cubes, and those depend on this one again. For every cube there is one equation,</p>
+    <pre><b>mᵢ</b> / α = <b>B</b>(<b>xᵢ</b>) + Σⱼ <b>Bⱼ</b>(<b>xᵢ</b>)        α = 3 V / μ₀ · (μ − 1) / (μ + 2)</pre>
+    <p>where V is the volume of the cube and μ the permeability. Purcell and Pennypacker had this idea in 1973, to find out how grains of dust between the stars scatter light. The program solves all equations at once with <a href="../conjugate-gradient/">conjugate gradients</a>, which takes about ten rounds here. Two cubes that touch are a little weaker for each other than two points would be, and Aharoni’s formula for a block says by how much.</p>
+    <p>Iron cannot get stronger than about 2.1 T. A cube with more than that is cut down to it at the end. That is a shortcut: the cubes around it should then take over a part of the field, and they do not. With cubes of 1 cm, a plate pulls with 70 to 85 % of the force of a perfect mirror, if the magnet is not closer than one cube.</p>
   </section>
 
   <section class="section">
     <div class="section-title">In the code</div>
-    <p><code>algorithms::fields::magnets</code> with <code>dipole_field</code>, <code>dipole_force</code>, <code>interaction</code>, <code>energy</code>, and <code>Magnets</code> with <code>step</code>, <code>largest_step</code>, <code>field</code> and <code>pick</code></p>
+    <p><code>algorithms::fields::magnets</code> with <code>dipole_field</code>, <code>dipole_force</code>, <code>interaction</code>, <code>energy</code>, and <code>Magnets</code> with <code>step</code>, <code>largest_step</code>, <code>field</code> and <code>pick</code>. <code>algorithms::fields::iron</code> with <code>Grain</code> and <code>magnetize</code></p>
     <ul class="sources">
       <li>K. W. Yung, P. B. Landecker and D. D. Villani, <a href="https://doi.org/10.1155/1998/79537">An analytic solution for the force between two magnetic dipoles</a>, 1998</li>
       <li>B. Thomaszewski, A. Gumann, S. Pabst and W. Straßer, <a href="https://doi.org/10.1145/1409060.1409115">Magnets in motion</a>, 2008</li>
       <li>B. F. Edwards and others, <a href="https://digitalcommons.usu.edu/physics_facpub/2033">Interactions between uniformly magnetized spheres</a>, 2017</li>
+      <li>E. M. Purcell and C. R. Pennypacker, <a href="https://doi.org/10.1086/152538">Scattering and absorption of light by nonspherical dielectric grains</a>, 1973</li>
+      <li>A. Aharoni, <a href="https://doi.org/10.1063/1.367113">Demagnetizing factors for rectangular ferromagnetic prisms</a>, 1998</li>
       <li><a href="https://en.wikipedia.org/wiki/Force_between_magnets">Force between magnets</a> on Wikipedia, with other models for bars and cylinders</li>
     </ul>
   </section>

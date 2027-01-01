@@ -2,6 +2,7 @@
 
 use super::document::{Collides, Document, Joined, Kind, Motion, Node, Pins, RopeStyle, Transform};
 use super::figure::{self, PARTS};
+use super::magnets::{self, Bar};
 use super::robot::Robot;
 use super::route::{self, Rider, leader};
 use super::shape::{Shape, TetData, Tets, bounds_of, box_uvs};
@@ -161,6 +162,7 @@ pub struct Cast {
     by_id: HashMap<u32, usize>,
     /// Object of each body, and the number of its part.
     pub owners: Vec<(u32, usize)>,
+    pub magnets: Vec<Bar>,
 }
 
 impl Cast {
@@ -230,6 +232,7 @@ pub fn build(
         tracks: doc.nodes.iter().filter_map(|n| track(doc, n)).collect(),
         by_id: HashMap::new(),
         owners: Vec::new(),
+        magnets: Vec::new(),
     };
     let mut builder = Builder {
         store,
@@ -244,6 +247,8 @@ pub fn build(
     }
     builder.make_room();
     builder.world.hold_rest_pose();
+    let cast = &mut builder.cast;
+    cast.magnets = magnets::bars(doc, &cast.actors, &builder.world);
     settle(&mut builder.world, &builder.cast);
     for node in &doc.nodes {
         builder.join(node, &driven);

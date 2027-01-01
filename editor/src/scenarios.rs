@@ -30,9 +30,13 @@ macro_rules! scenarios {
 pub const SCENARIOS: &[Scenario] = scenarios![
     Solid "arm-pick-path" "robot" "Arm and tables" "Inverse kinematics finds the angles for each point of a path"
     Solid "cans-and-balls" "cylinder" "Balls and cans" "Three balls fly at a pyramid of empty cans"
+    Solid "gpu-box-stack" "cube" "GPU box stack" "Choose Simulation > Play on GPU to knock over six boxes with a ball"
     Solid "domino-curve" "dominoes" "Domino curve" "One push goes through 24 dominoes"
     Solid "lava-valley" "lava" "Lava valley" "Lava gets thicker while it runs down a valley to the water"
+    Solid "magnetic-lift" "magnet" "Magnetic lift" "Two magnets pull with 150 N each. Only the lighter one stays on the iron plate."
     Solid "sheet-over-ball" "sheet" "Sheet over a ball" "A sheet of tetrahedra bends around a ball"
+    Solid "ragdoll-drop" "robot" "Ragdoll drop" "A beam catches one leg as the figure falls"
+    Solid "motor-crank" "motor" "Motor crank" "A motor turns a crank once every two seconds"
     Solid "stairs-fall" "stairs" "Fall down the stairs" "Eleven body parts with ball joints and no muscles"
     Solid "three-materials" "ramp" "Three materials" "Ice and wood slide on 25°, rubber stays"
     Solid "rolling-race" "speed" "Rolling race" "The more of its mass is far from the axis, the later it comes"

@@ -280,7 +280,7 @@ impl Solid {
         if let Some(held) = held {
             held.pull(&mut self.world, dt);
         }
-        self.world.step(dt);
+        self.step_world(dt);
         self.note_rescued();
         self.steps += 1;
         self.clock += dt;

@@ -1,5 +1,6 @@
 //! The 3D space: rigid and soft bodies, water, joints, robots, lights and decals.
 
+mod articulated;
 mod breaking;
 mod build;
 mod catalog;
@@ -11,6 +12,8 @@ mod draw;
 mod edit;
 mod faces;
 mod figure;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod gpu_rigid;
 mod import;
 mod land;
 mod legacy;
@@ -18,6 +21,7 @@ mod lines;
 mod liquid;
 mod live;
 mod look;
+mod magnets;
 mod mapping;
 mod now;
 mod panel;
@@ -331,6 +335,21 @@ impl Space for Solid {
                     offline.remove(key);
                 }
             }
+        }
+        let usual = document::Physics::default().to_json();
+        for node in json["nodes"].as_array_mut().into_iter().flatten() {
+            if let Some(physics) = node["physics"].as_object_mut() {
+                for key in ["magnet", "pull", "north"] {
+                    if physics.get(key) == Some(&usual[key]) {
+                        physics.remove(key);
+                    }
+                }
+            }
+        }
+        if let Some(debug) = json["debug"].as_object_mut()
+            && debug.get("field") == Some(&Value::Bool(false))
+        {
+            debug.remove("field");
         }
         json
     }

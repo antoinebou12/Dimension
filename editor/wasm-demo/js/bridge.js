@@ -1,4 +1,5 @@
 // The only module that talks to Rust. Everybody else reads `state()` and sends commands.
+import { gpuStats, startGpu, stopGpu, tickGpu } from "./gpu-rigid.js";
 import init, { Studio } from "../pkg/editor.js";
 import { errorText } from "./dom.js";
 import { toast } from "./toast.js";
@@ -55,13 +56,18 @@ export const stats = () => counters;
 /** What the robots with SLAM know. */
 export const maps = () => parse(studio.maps());
 /** For tests and scripts, which do not wait for the next frame. */
-export const statsNow = () => parse(studio.stats());
+export const statsNow = () => ({ ...parse(studio.stats()), ...gpuStats() });
+
+export function playGpu() {
+  if (act({ type: "play" })) startGpu(studio, () => act({ type: "pause" }));
+}
 export const wasmBytes = () => wasm?.memory?.buffer.byteLength ?? 0;
 
 /** Sends a command. Fails with a message for people. */
 export function run(command) {
   const answer = parse(studio.run(typeof command === "string" ? command : JSON.stringify(command)));
   read();
+  if (!now.playing) stopGpu();
   return answer;
 }
 
@@ -124,9 +130,9 @@ export const byIcon = (tab, ...names) => names.map((name) => fieldsOf(tab).find(
 
 /** Advances the simulation and tells everybody what changed since the last frame. True if there is something new to draw. */
 export function frame(ms) {
-  const moved = studio.tick(ms);
+  const moved = tickGpu(studio, ms, now.playing);
   const before = shown;
-  counters = parse(studio.stats());
+  counters = { ...parse(studio.stats()), ...gpuStats() };
   read();
   follow();
   tell();

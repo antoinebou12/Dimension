@@ -1304,6 +1304,42 @@ const MOTIONS: Options = &[
     ("kinematic", "Driven", "speed"),
     ("soft", "Soft", "soft"),
 ];
+const MAGNETIC: Options = &[
+    ("none", "No", "minus"),
+    ("magnet", "Magnet", "magnet"),
+    ("iron", "Iron", "iron"),
+];
+const POLES: Options = &[
+    ("right", "Right", "axes"),
+    ("left", "Left", "axes"),
+    ("up", "Up", "axes"),
+    ("down", "Down", "axes"),
+    ("front", "Front", "axes"),
+    ("back", "Back", "axes"),
+];
+pub const MAGNET: Prop = prop(
+    "physics.magnet",
+    "Magnetic",
+    "magnet",
+    "Magnets pull at each other and at iron",
+    Control::Choice(MAGNETIC),
+);
+pub const POLED: &[Prop] = &[
+    prop(
+        "physics.pull",
+        "Pull",
+        "energy",
+        "How firmly it holds on to a thick plate of iron. 10 N carry 1 kg",
+        Control::Number(0.0, 100_000.0, 1.0, "N"),
+    ),
+    prop(
+        "physics.north",
+        "North pole",
+        "north",
+        "The side with the north pole, before the object is turned",
+        Control::Choice(POLES),
+    ),
+];
 pub const MOTION: Prop = prop(
     "physics.motion",
     "Motion",
@@ -2124,6 +2160,13 @@ pub const DEBUG: &[Section] = &[
             prop("debug.centers", "Centers of mass", "mass", "", Toggle),
             prop("debug.joints", "Joints", "joint", "", Toggle),
             prop(
+                "debug.field",
+                "Magnetic field",
+                "magnet",
+                "Lines from the north poles to the south poles",
+                Toggle,
+            ),
+            prop(
                 "debug.arrows",
                 "Arrows",
                 "ruler",
@@ -2206,7 +2249,7 @@ fn scene_prop(path: &str) -> Result<&'static Prop, String> {
 
 /// Everything that can be set on this object, seen in the inspector or not.
 fn node_props(node: &Node) -> impl Iterator<Item = &'static Prop> {
-    const OTHERS: [&[Prop]; 18] = [
+    const OTHERS: [&[Prop]; 19] = [
         &TRANSFORM,
         SURFACE,
         &[SHADING],
@@ -2216,7 +2259,8 @@ fn node_props(node: &Node) -> impl Iterator<Item = &'static Prop> {
         SMOOTH,
         &[MOTION, BY_DENSITY, MASS, DENSITY],
         TOUCH,
-        &[DIRECTIONAL, FRAGILE, WEAR],
+        &[DIRECTIONAL, FRAGILE, WEAR, MAGNET],
+        POLED,
         WAYS,
         FORCES,
         START,

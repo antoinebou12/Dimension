@@ -417,6 +417,21 @@ test('a link holds the whole scene, and a reload keeps the work', async ({ page,
   expect(opened.tree.map((n) => n.name)).toEqual(tree.map((n) => n.name));
 });
 
+test('magnetic lift opens with the 3D field visible and lets the user hide it', async ({ page }) => {
+  await open(page, 'start=3d&tutorial=0');
+  await page.getByRole('menuitem', { name: 'File' }).click();
+  await page.getByRole('menuitem', { name: 'Scenarios' }).click();
+  await id(page, 'open-magnetic-lift').click();
+  await expect.poll(async () => (await state(page)).name).toBe('Magnetic lift');
+  await id(page, 'bar-physics').click();
+  const lines = id(page, 'mark-field');
+  await expect(lines).toHaveAttribute('aria-pressed', 'true');
+  await lines.click();
+  await expect(lines).toHaveAttribute('aria-pressed', 'false');
+  await id(page, 'play').click();
+  await expect.poll(async () => (await stats(page)).steps).toBeGreaterThan(10);
+});
+
 test('scenarios have a menu of their own, and one of 2D opens in 2D', async ({ page }) => {
   await open(page, 'start=3d&tutorial=0');
   await page.getByRole('menuitem', { name: 'File' }).click();
@@ -1038,4 +1053,33 @@ test('all skies one after the other leave the scene as it is', async ({ page }) 
   }
   expect(await nodes(page)).toBe(before);
   await expect(page.getByTestId('no-gpu')).toHaveCount(0);
+});
+
+test('GPU rain updates Studio bodies and stops on reset', async ({ page }) => {
+  await open(page, 'start=gpu-rain&tutorial=0');
+  const heights = () => page.evaluate(() => {
+    const bodies = JSON.parse((window as any).DimensionStudio.studio.bodies());
+    return bodies.map((body: { position: number[] }) => body.position[1]);
+  });
+  const initial = await heights();
+  expect(initial).toHaveLength(512);
+  await id(page, 'bar-simulation').click();
+  await id(page, 'do-gpu').click();
+  const hardware = await page.evaluate(async () => {
+    const adapter = await (navigator as any).gpu?.requestAdapter();
+    return adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter);
+  });
+  if (!hardware) {
+    await expect(page.getByRole('alert')).toContainText('WebGPU');
+    expect((await state(page)).playing).toBe(false);
+    expect(await heights()).toEqual(initial);
+    return;
+  }
+  await expect.poll(() => page.evaluate(() => (window as any).DimensionStudio.stats().gpu_contacts), { timeout: 60_000 }).toBeGreaterThan(0);
+  const fallen = await heights();
+  expect(Math.min(...fallen)).toBeGreaterThan(0);
+  expect(Math.min(...fallen)).toBeLessThan(0.3);
+  await run(page, { type: 'reset' });
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(await heights()).toEqual(initial);
 });

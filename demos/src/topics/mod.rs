@@ -57,6 +57,7 @@ pub mod hidden_markov;
 pub mod images;
 pub mod interior_point;
 pub mod inverse_rendering;
+pub mod iron;
 pub mod kademlia;
 pub mod kalman;
 pub mod kelly;
