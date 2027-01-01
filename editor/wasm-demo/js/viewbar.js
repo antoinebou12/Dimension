@@ -100,7 +100,8 @@ export const HINTS = {
   grab: [["grab", "Pull a body while the simulation runs"]],
   cut: [["cut", "Drag a line across a body"], ["minus", "End inside it for a partial cut"]],
   decal: [["decal", "Click a surface to stick a picture on it"]],
-  sculpt: [["sculpt", "Drag over a terrain to raise it"], ["canyon", "Control digs"], ["smooth", "Shift makes it smooth"]],
+  field: [["field", "Hold to apply a force, click for an impulse or hover to probe"]],
+  sculpt: [["sculpt", "Drag over fixed Hills or terrain to raise it"], ["canyon", "Control digs"], ["smooth", "Shift makes it smooth"]],
   path: [["path", "Click point after point, or drag to draw"], ["loop", "Click the first point to close it"], ["check", "Double click to end it"]],
 };
 /** The tool that draws says what the chosen kind of outline needs, and how to change an outline that is there. */

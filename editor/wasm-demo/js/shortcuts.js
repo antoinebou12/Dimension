@@ -28,7 +28,7 @@ function escape() {
   if (isFlying()) return toggleFly(false);
   // The points of an open outline go first, the tool stays.
   if (state().sketching) return act({ type: "tool", name: "draw" });
-  if (["cut", "decal", "path", "sculpt", "grab", "draw"].includes(state().tool)) return act({ type: "tool", name: "select" });
+  if (["cut", "decal", "path", "sculpt", "field", "grab", "draw"].includes(state().tool)) return act({ type: "tool", name: "select" });
   if (uvOpen()) return toggleUv(false);
   invoke("select-none");
 }
@@ -65,6 +65,9 @@ const MOUSE = {
     ["Select", "select", "Click"], ["Add to the selection", "plus", "Shift+Click"], ["In or out of the selection", "swap", "Ctrl+Click"], ["Select in a box", "group", "Shift+Drag"], ["End an outline", "check", "Enter"],
     ["Select nothing", "select", "Click on nothing"], ["Menu of an object", "menu", "Right click"], ["Move the view", "move", "Middle drag"], ["Zoom", "search", "Wheel"],
     ["Turn the view", "rotate", "Right drag", true], ["Fly", "fly", "Hold right + W A S D Q E", true], ["Fly faster", "speed", "Shift", true], ["Speed of flying", "speed", "Wheel while flying", true],
+  ],
+  "Sculpt": [
+    ["Reverse Raise or Dig", "canyon", "Ctrl+Drag"], ["Smooth", "smooth", "Shift+Drag"], ["Cancel the stroke", "undo", "Esc"],
   ],
   "Scene tree": [
     ["Select a range", "group", "Shift+Click"], ["In or out of the selection", "swap", "Ctrl+Click"], ["Put into another object", "folder", "Drag onto it"], ["Take out", "export", "Drag beside the rows"],

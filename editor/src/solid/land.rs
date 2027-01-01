@@ -2,8 +2,7 @@
 
 use super::Solid;
 use super::build::Place;
-use super::document::{Kind, Node};
-use super::live::Carry;
+use super::document::{Document, Kind, Node};
 use super::shape::{Key, Surface, box_uvs};
 use crate::command::Brush;
 use crate::viewport::math::{Vec3, Y, cross, mix, sub, unit};
@@ -80,10 +79,9 @@ impl PartialEq for Hand {
 
 impl ToJson for Hand {
     fn to_json(&self) -> Value {
-        let round = |v: &f32| (v * 1000.0).round() / 1000.0;
         let written = Written {
             count: self.0.count.map(|n| n as u32),
-            heights: self.0.by.iter().map(round).collect(),
+            heights: self.0.by.clone(),
         };
         written.to_json()
     }
@@ -116,6 +114,10 @@ impl Hand {
             count: [nx, nz],
             by,
         })))
+    }
+
+    pub fn bytes(&self) -> usize {
+        size_of_val(self.0.by.as_slice())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -491,13 +493,19 @@ fn nearest(line: &[Vec3], [x, z]: [f32; 2]) -> (f32, f32) {
 }
 
 impl Solid {
-    fn terrain(&self, id: Option<u32>, selection: &[u32]) -> Result<Node, String> {
+    pub(crate) fn terrain(&self, id: Option<u32>, selection: &[u32]) -> Result<Node, String> {
         let is_one = |id: &u32| {
-            let node = self.doc.node(*id);
+            let node = self.scene().node(*id);
             node.is_some_and(|n| matches!(n.kind, Kind::Terrain { .. }))
         };
         let all = || {
-            let ids: Vec<u32> = self.doc.nodes.iter().map(|n| n.id).filter(is_one).collect();
+            let ids: Vec<u32> = self
+                .scene()
+                .nodes
+                .iter()
+                .map(|n| n.id)
+                .filter(is_one)
+                .collect();
             <[u32; 1]>::try_from(ids).ok().map(|[id]| id)
         };
         let id = id.or_else(|| selection.iter().copied().find(is_one));
@@ -505,23 +513,132 @@ impl Solid {
         if !is_one(&id) {
             return Err(format!("Object {id} is not a terrain"));
         }
-        self.doc.get(id).map(|node| Node::clone(node))
+        self.scene().get(id).map(|node| Node::clone(node))
     }
 
-    fn reshape(&mut self, mut node: Node, by: Vec<f32>) -> Result<Value, String> {
+    pub(crate) fn reshape(&mut self, mut node: Node, by: Vec<f32>) -> Result<Value, String> {
+        if node.locked {
+            return Err("Unlock the terrain before editing it".into());
+        }
         let id = node.id;
         if let Kind::Terrain {
             size, cells, hand, ..
         } = &mut node.kind
         {
-            *hand = Hand::new(count(*size, *cells).map(|n| n as u32), by)?;
+            *hand = if by.is_empty() {
+                Hand::default()
+            } else {
+                Hand::new(count(*size, *cells).map(|n| n as u32), by)?
+            };
         }
-        self.go_on();
-        if let Some(slot) = self.doc.index(id) {
-            self.doc.nodes[slot] = Arc::new(node);
-        }
-        self.rebuild(&Carry::default(), true);
+        self.patch_terrain(vec![Arc::new(node)])?;
         Ok(json!({ "id": id }))
+    }
+
+    pub(crate) fn restore_terrain(&mut self, doc: &Document) -> Result<(), String> {
+        let mut changes = Vec::new();
+        for node in &doc.nodes {
+            if matches!(node.kind, Kind::Terrain { .. })
+                && self.scene().get(node.id)?.kind != node.kind
+            {
+                changes.push(node.clone());
+            }
+        }
+        self.patch_terrain(changes)
+    }
+
+    fn patch_terrain(&mut self, nodes: Vec<Arc<Node>>) -> Result<(), String> {
+        if nodes.is_empty() {
+            return Ok(());
+        }
+        // A batch can include a terrain that has not been built yet.
+        if matches!(self.gathers, Some(Some(_))) {
+            for node in nodes {
+                let slot = self.doc.index(node.id).ok_or("Missing terrain in batch")?;
+                self.doc.nodes[slot] = node;
+            }
+            self.gathers = Some(Some(true));
+            return Ok(());
+        }
+        let mut ready = Vec::new();
+        for node in nodes {
+            let form = self
+                .store
+                .get_mut()
+                .form(&node.kind)
+                .ok_or("Invalid terrain surface")?;
+            let field = field(&node.kind, &form.surface, node.transform.scale)
+                .ok_or("Invalid terrain collision grid")?;
+            let actor = self
+                .cast
+                .actors
+                .iter()
+                .position(|a| a.id == node.id && a.parts.len() == 1)
+                .ok_or("Terrain has no collision body")?;
+            ready.push((node, actor, form, field));
+        }
+        // Branch from replay only once every replacement is valid.
+        self.go_on();
+        self.build += 1;
+        self.structure += 1;
+        let cast = Arc::make_mut(&mut self.cast);
+        (cast.build, cast.structure) = (self.build, self.structure);
+        for (node, actor, form, field) in ready {
+            let part = &mut cast.actors[actor].parts[0];
+            part.form = form;
+            let body = part.body;
+            let state = &mut self.world.state;
+            let terrain = &mut state.rigid_bodies[body];
+            let before = terrain.world_shape().aabb();
+            terrain.shape = physics::CollisionShape::HeightField(Arc::new(field));
+            if let (Some(old), Some(new)) = (before, terrain.world_shape().aabb()) {
+                let bounds = old.union(&new).expand(state.config.contact_margin);
+                for other in &mut state.rigid_bodies {
+                    if !other.is_kinematic()
+                        && other
+                            .world_shape()
+                            .aabb()
+                            .is_some_and(|b| bounds.intersects(&b))
+                    {
+                        other.wake();
+                    }
+                }
+            }
+            self.world
+                .integrator
+                .rigid_contacts
+                .retain(|c| c.body_a != body && c.body_b != body);
+            self.world
+                .integrator
+                .particle_contacts
+                .retain(|c| c.body != body);
+            for doc in [&mut self.doc, &mut cast.doc] {
+                if let Some(slot) = doc.index(node.id) {
+                    Arc::make_mut(&mut doc.nodes[slot]).kind = node.kind.clone();
+                }
+            }
+        }
+        self.pulls.clear();
+        *self.key.get_mut() = None;
+        Ok(())
+    }
+
+    pub(crate) fn dab_terrain(
+        &mut self,
+        command: &crate::command::Command,
+        selection: &[u32],
+    ) -> Result<Value, String> {
+        let crate::command::Command::Sculpt {
+            id,
+            points,
+            brush,
+            radius,
+            amount,
+        } = command
+        else {
+            return Err("Expected a 3D sculpt command".into());
+        };
+        self.sculpt((*id, selection), points, *brush, *radius, *amount, true)
     }
 
     /// Shapes the ground along a line in the world.
@@ -532,6 +649,7 @@ impl Solid {
         brush: Brush,
         radius: Option<f32>,
         amount: Option<f32>,
+        dabs: bool,
     ) -> Result<Value, String> {
         let node = self.terrain(id, selection)?;
         let Kind::Terrain {
@@ -549,6 +667,9 @@ impl Solid {
         if points.is_empty() || points.len() > 1000 {
             return Err("A stroke has 1 to 1000 points".into());
         }
+        if !points.iter().flatten().all(|x| x.is_finite()) {
+            return Err("Brush coordinates must be finite".into());
+        }
         let place = self.place(node.id).unwrap_or(Place::of(&node.transform));
         let scale = node.transform.scale;
         let back = place.back();
@@ -559,29 +680,100 @@ impl Solid {
         let form = form.ok_or("This terrain has no surface")?;
         let ground = &form.surface.points[..nx * grid[1]];
         let mut by = hand.over(grid);
-        for (k, p) in ground.iter().enumerate() {
-            let (gap, level) = nearest(&line, [p[0] * scale[0], p[2] * scale[2]]);
-            let inner = 1.0 - (gap / radius).powi(2);
-            if inner <= 0.0 {
-                continue;
-            }
-            let share = inner * inner;
-            by[k] += match brush {
-                Brush::Raise => share * amount / scale[1],
-                Brush::Lower => -share * amount / scale[1],
-                Brush::Flatten => (share * amount).min(1.0) * (level / scale[1] - p[1]),
-                Brush::Smooth => {
-                    let (i, j) = (k % nx, k / nx);
-                    let mut near = Vec::with_capacity(4);
-                    near.extend((i > 0).then(|| k - 1));
-                    near.extend((i + 1 < nx).then(|| k + 1));
-                    near.extend((j > 0).then(|| k - nx));
-                    near.extend((j + 1 < grid[1]).then(|| k + nx));
-                    let sum: f32 = near.iter().map(|n| ground[*n][1]).sum();
-                    (share * amount).min(1.0) * (sum / near.len() as f32 - p[1])
+        let mut levels: Vec<_> = ground.iter().map(|p| p[1]).collect();
+        let mut changes = Vec::new();
+        let width = if dabs { 1 } else { line.len() };
+        for path in line.chunks(width) {
+            // Every sample of a smoothing dab sees the same neighbouring heights.
+            let range = |axis: usize, n: usize| {
+                if !dabs {
+                    return 0..n;
                 }
+                let origin = ground[0][axis] * scale[axis];
+                let step = size[axis] * scale[axis] / (n - 1) as f32;
+                let center = path[0][axis] - origin;
+                let low = ((center - radius) / step).floor() as usize;
+                let high = ((center + radius) / step).ceil() as usize;
+                low..high.saturating_add(1).min(n)
             };
+            for j in range(2, grid[1]) {
+                for i in range(0, nx) {
+                    let k = j * nx + i;
+                    let p = ground[k];
+                    let (gap, level) = nearest(path, [p[0] * scale[0], p[2] * scale[2]]);
+                    let inner = 1.0 - (gap / radius).powi(2);
+                    if inner <= 0.0 {
+                        continue;
+                    }
+                    let share = inner * inner;
+                    let delta = match brush {
+                        Brush::Raise => share * amount / scale[1],
+                        Brush::Lower => -share * amount / scale[1],
+                        Brush::Flatten => {
+                            (share * amount).min(1.0) * (level / scale[1] - levels[k])
+                        }
+                        Brush::Smooth => {
+                            let mut sum = 0.0;
+                            let mut total = 0.0;
+                            for n in [
+                                i.checked_sub(1).map(|_| k - 1),
+                                (i + 1 < nx).then_some(k + 1),
+                                j.checked_sub(1).map(|_| k - nx),
+                                (j + 1 < grid[1]).then_some(k + nx),
+                            ]
+                            .into_iter()
+                            .flatten()
+                            {
+                                sum += levels[n];
+                                total += 1.0;
+                            }
+                            (share * amount).min(1.0) * (sum / total - levels[k])
+                        }
+                    };
+                    changes.push((k, delta));
+                }
+            }
+            for (k, delta) in changes.drain(..) {
+                by[k] += delta;
+                levels[k] += delta;
+            }
         }
+        self.reshape(node, by)
+    }
+
+    pub(super) fn set_profile_3d(
+        &mut self,
+        id: Option<u32>,
+        selection: &[u32],
+        heights: &[f32],
+    ) -> Result<Value, String> {
+        let id = match (id, selection) {
+            (Some(id), _) => id,
+            (None, [id]) => *id,
+            _ => return Err("Select one terrain".into()),
+        };
+        let node = self.terrain(Some(id), selection)?;
+        if node.locked {
+            return Err("Unlock the terrain before editing it".into());
+        }
+        let Kind::Terrain { size, cells, .. } = &node.kind else {
+            return Err("Select a terrain".into());
+        };
+        let [nx, nz] = count(*size, *cells);
+        if heights.is_empty() {
+            return self.reshape(node, Vec::new());
+        }
+        if heights.len() != nx * nz {
+            return Err(format!(
+                "Expected {nx} × {nz} heights, got {}",
+                heights.len()
+            ));
+        }
+        let by = heights
+            .iter()
+            .zip(bare(&node.kind))
+            .map(|(y, b)| y - b * size[1])
+            .collect();
         self.reshape(node, by)
     }
 
@@ -605,5 +797,101 @@ impl Solid {
         let mut by = new.over(count(*size, *cells));
         by.iter_mut().for_each(|h| *h -= size[1]);
         self.reshape(node, by)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::Command;
+
+    #[test]
+    fn excavation_preserves_motion_and_branches_from_the_shown_ground() {
+        let mut s = Solid::with(Document::sandbox());
+        s.open_scene("excavation").unwrap();
+        let restarts = s.restarts;
+        let original = s.doc.clone();
+        let land = s.terrain(None, &[]).unwrap().id;
+        let ground = s.cast.actor(land).unwrap().parts[0].body;
+        let ball = s
+            .world
+            .state
+            .rigid_bodies
+            .iter()
+            .position(|b| !b.is_kinematic() && b.x[0] == 0.0)
+            .unwrap();
+        let height = |s: &Solid| {
+            let physics::CollisionShape::HeightField(field) =
+                &s.world.state.rigid_bodies[ground].shape
+            else {
+                panic!()
+            };
+            let [nx, nz] = field.count();
+            field.corner(nx / 2, nz / 2)[1]
+        };
+        let touching = |s: &Solid| {
+            s.world.integrator.rigid_contacts.iter().any(|c| {
+                (c.body_a, c.body_b) == (ground, ball) || (c.body_b, c.body_a) == (ground, ball)
+            })
+        };
+        for _ in 0..240 {
+            s.advance_one();
+        }
+        assert!(touching(&s));
+        let before = s.capture_pose();
+        let dig = |amount| Command::Sculpt {
+            id: Some(land),
+            points: vec![[0.0, 1.5, 0.0]; 2],
+            brush: Brush::Lower,
+            radius: Some(1.5),
+            amount: Some(amount),
+        };
+        let other = s
+            .world
+            .state
+            .rigid_bodies
+            .iter()
+            .position(|b| !b.is_kinematic() && b.x[0] > 1.0)
+            .unwrap();
+        s.world.state.rigid_bodies[other].v = [0.0, 1.0, 0.0];
+        let address = s.world.state.rigid_bodies.as_ptr();
+        s.dab_terrain(&dig(0.25), &[]).unwrap();
+        assert_eq!(address, s.world.state.rigid_bodies.as_ptr());
+        assert_eq!(height(&s), 1.0);
+        assert_eq!(s.world.state.rigid_bodies[other].v, [0.0, 1.0, 0.0]);
+        assert!(!touching(&s));
+        s.advance_one();
+        assert!(s.world.state.rigid_bodies[ball].v[1] < 0.0);
+        for _ in 0..240 {
+            s.advance_one();
+        }
+        assert!(touching(&s));
+        // It rolls off the center of the hollow. Measure the gap at its resting point.
+        let physics::CollisionShape::HeightField(field) = &s.world.state.rigid_bodies[ground].shape
+        else {
+            unreachable!()
+        };
+        let position = s.world.state.rigid_bodies[ball].x;
+        let (gap, _) = field.closest(position);
+        assert!(
+            position[1] < 1.5 && (gap - 0.4).abs() < 0.01,
+            "{position:?}, {gap}"
+        );
+        let after = s.capture_pose();
+        assert!(after.shared_bytes().1 > before.shared_bytes().1);
+        let step = s.steps;
+        s.restore_terrain(&original).unwrap();
+        assert_eq!(height(&s), 1.5);
+        assert_eq!(s.steps, step);
+        s.show_pose(&after);
+        assert_eq!(height(&s), 1.0);
+        s.show_pose(&before);
+        assert_eq!(height(&s), 1.5);
+        assert!(s.dab_terrain(&dig(f32::NAN), &[]).is_err());
+        assert!(s.shown.is_some());
+        s.dab_terrain(&dig(0.125), &[]).unwrap();
+        assert_eq!(height(&s), 1.25);
+        assert_eq!(s.steps, before.step());
+        assert_eq!(s.restarts, restarts);
     }
 }

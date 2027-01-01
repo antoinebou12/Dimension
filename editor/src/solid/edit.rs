@@ -345,7 +345,8 @@ impl Solid {
                 brush,
                 radius,
                 amount,
-            } => self.sculpt((*id, selection), points, *brush, *radius, *amount),
+            } => self.sculpt((*id, selection), points, *brush, *radius, *amount, false),
+            Command::SetProfile3d { id, heights } => self.set_profile_3d(*id, selection, heights),
             Command::Heights { id, count, heights } => {
                 self.set_heights((*id, selection), *count, heights)
             }

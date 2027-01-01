@@ -32,7 +32,7 @@ const fn scene(
     CatalogItem::new(id, label, icon, hint)
 }
 
-pub const SCENES: [CatalogItem; 25] = [
+pub const SCENES: [CatalogItem; 26] = [
     scene(
         "sandbox",
         "Empty sandbox",
@@ -143,6 +143,12 @@ pub const SCENES: [CatalogItem; 25] = [
         "Lava leaves the crater, and gets stiff while it cools",
     ),
     scene(
+        "excavation",
+        "Excavation",
+        "mountain",
+        "Dig under the balls while the simulation runs",
+    ),
+    scene(
         "landslide",
         "Landslide",
         "mountain",
@@ -208,6 +214,7 @@ impl Solid {
             "liquids" => liquids,
             "canyon-river" => canyon_river,
             "volcano" => volcano,
+            "excavation" => excavation,
             "landslide" => landslide,
             "springs-and-rods" => springs,
             "robot-arm" => robot_props,
@@ -1360,6 +1367,22 @@ fn volcano(s: &mut Set<'_>) {
     land(s, Land::Volcano, size, 5);
     s.liquid("Lava", "lava", [15, 9, 15], 0.1, [0.0, 4.3, 0.0]);
     s.camera([3.4, 5.6, 10.2], [0.0, 1.9, 1.0]);
+}
+
+fn excavation(s: &mut Set<'_>) {
+    s.sky("day", 1.0, 60.0);
+    let id = land(s, Land::Flat, [12.0, 1.5, 9.0], 0);
+    s.maker.change(id, |n| {
+        if let Kind::Terrain { cells, cover, .. } = &mut n.kind {
+            (*cells, *cover) = (64, Cover::Desert);
+        }
+    });
+    for i in -2_i32..=2 {
+        let at = [1.6 * i as f32, 2.0 + 0.6 * i.abs() as f32, 0.0];
+        let ball = Stuff(tinted("metal", 0x2478bb), 4.0, 0.5);
+        s.body("Ball", Kind::Sphere { radius: 0.4 }, at, ball);
+    }
+    s.camera([4.0, 7.5, 10.0], [0.0, 1.4, 0.0]);
 }
 
 fn landslide(s: &mut Set<'_>) {

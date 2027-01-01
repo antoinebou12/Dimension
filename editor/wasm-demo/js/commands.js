@@ -5,7 +5,7 @@ import { cameraFromView, isFlying, pictureOn, toggleCameraView, toggleFly, toggl
 import { canCollide, passes, toggleCollision } from "./collision.js";
 import { $ } from "./dom.js";
 import { showExport } from "./exporter.js";
-import { importFiles, importHeights, newScene, openFile, openRecent, openScene, saveScene, shareScene } from "./files.js";
+import { clearProfile, exportProfile, importProfile, importFiles, importHeights, newScene, openFile, openRecent, openScene, saveScene, shareScene } from "./files.js";
 import { showOffline } from "./offline.js";
 import { showPalette } from "./palette.js";
 import { physicsOpen, togglePhysics } from "./physics.js";
@@ -53,8 +53,8 @@ function combine(op) {
   act({ type: "boolean", a, b, op });
 }
 
-const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["draw", "Draw", "E"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"], ["sculpt", "Sculpt", "B"]];
-const onlySolid = ["path", "sculpt"];
+const tools = [["select", "Select", "V"], ["move", "Move", "G"], ["rotate", "Rotate", "R"], ["scale", "Scale", "S"], ["grab", "Pull", "H"], ["draw", "Draw", "E"], ["cut", "Cut", "C"], ["decal", "Decal", "D"], ["path", "Path", "P"], ["sculpt", "Sculpt", "B"], ["field", "Local field", "Q"]];
+const onlySolid = ["path"];
 const onlyFlat = ["draw"];
 export const TOOLS = tools.map(([name, label, keys]) => ({ name, label, keys, space: onlySolid.includes(name) ? "3d" : onlyFlat.includes(name) ? "2d" : null }));
 
@@ -145,6 +145,9 @@ const PARTS = {
     "new-2d": { label: "New 2D scene", icon: "polygon", run: () => newScene("2d") },
     open: { label: "Open file…", icon: "open", keys: "Ctrl+O", run: () => openFile() },
     save: { label: "Save scene", icon: "save", keys: "Ctrl+S", run: saveScene },
+    "export-profile": { label: "Export selected profile as CSV", icon: "export", solid: () => state().profile_csv, run: exportProfile },
+    "import-profile": { label: "Import profile CSV…", icon: "import", solid: () => state().profile_csv, run: importProfile },
+    "clear-profile": { label: "Clear terrain edits", icon: "terrain", solid: () => state().profile_csv, run: clearProfile },
     import: { label: "Import model…", icon: "import", keys: "Ctrl+I", run: () => importFiles() },
     export: { label: "Export…", icon: "export", keys: "Ctrl+E", run: showExport },
     share: { label: "Copy link", icon: "share", run: shareScene },
@@ -187,10 +190,10 @@ const sceneMenu = (list) => () => (solid() ? ["3d", "2d"] : ["2d", "3d"]).flatMa
 const mesh = () => items("smooth", "subdivide", "decimate", "remesh", "tetrahedralize");
 const shapes = () => items("union", "difference", "intersection");
 export const MENUS = [
-  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Demo scenes", icon: "folder", items: sceneMenu("presets") }, { label: "Scenarios", icon: "marker", items: sceneMenu("scenarios") }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "offline", "share") },
+  { label: "File", items: () => items("new", solid() ? "new-2d" : "new-3d", "-", { label: "Demo scenes", icon: "folder", items: sceneMenu("presets") }, { label: "Scenarios", icon: "marker", items: sceneMenu("scenarios") }, { label: "Recent", icon: "clock", items: recentItems }, "open", "welcome", "-", "save", "import", "export", "export-profile", "import-profile", "offline", "share") },
   { label: "Edit", items: () => items("undo", "redo", "-", "duplicate", "rename", "delete", "-", "select-all", "select-none", "-", "palette") },
   { label: "Add", items: addItems },
-  { label: "Object", items: () => items("focus", "-", "group", "ungroup", "free", "-", "show", "lock", "collide", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: shapes }, { label: "Mesh", icon: "mesh", items: mesh }] : []), "follow", "fracture", "tool-cut", "heights") },
+  { label: "Object", items: () => items("focus", "-", "group", "ungroup", "free", "-", "show", "lock", "collide", "-", ...(solid() ? [{ label: "Boolean", icon: "union", items: shapes }, { label: "Mesh", icon: "mesh", items: mesh }] : []), "follow", "fracture", "tool-cut", "heights", "clear-profile") },
   { label: "Simulation", items: () => items("play", "gpu", "step", "reset", "-", "record", "replay", "loop", "resume", "clear") },
   { label: "Physics", panel: "physics", run: () => togglePhysics(), isOpen: () => physicsOpen() },
   { label: "Render", items: () => items({ label: "Shading", icon: "material", items: () => optionItems(choiceOf("render", catalog().shadings)) }, solid() && { label: "Sky", icon: "sky", items: () => optionItems(choiceOf("sky", catalog().skies)) }, "-", "traced", "offline") },

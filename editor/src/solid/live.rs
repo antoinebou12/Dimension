@@ -101,7 +101,29 @@ impl Pose {
     /// Address and size of the key.
     pub fn shared_bytes(&self) -> (usize, usize) {
         let key = &self.0.key;
-        (Arc::as_ptr(key).addr(), key.snapshot.bytes())
+        // A sculpt can leave a different mesh in every key. Charge edited terrain
+        // conservatively even if consecutive keys still share the same surface.
+        let mut bytes = key.snapshot.bytes();
+        for node in &key.cast.doc.nodes {
+            if let Kind::Terrain { hand, .. } = &node.kind
+                && !hand.is_empty()
+                && let Some(part) = key.cast.actor(node.id).and_then(|a| a.parts.first())
+            {
+                let surface = &part.form.surface;
+                bytes += size_of_val(surface.points.as_slice())
+                    + size_of_val(surface.triangles.as_slice())
+                    + size_of_val(surface.normals.as_slice())
+                    + size_of_val(surface.tones.as_slice())
+                    + size_of_val(surface.uvs.as_slice());
+                if let physics::CollisionShape::HeightField(field) =
+                    &key.snapshot.state().rigid_bodies[part.body].shape
+                {
+                    // The collision samples and the hand offsets.
+                    bytes += hand.bytes() + size_of_val(field.heights());
+                }
+            }
+        }
+        (Arc::as_ptr(key).addr(), bytes)
     }
 
     pub fn cast(&self) -> &Arc<Cast> {
@@ -634,7 +656,7 @@ impl Solid {
     }
 
     /// The document that fits what is shown: an older one, if objects have changed since.
-    pub(super) fn scene(&self) -> &Document {
+    pub(crate) fn scene(&self) -> &Document {
         if self.cast.structure == self.structure && self.cast.broken == 0 {
             &self.doc
         } else {

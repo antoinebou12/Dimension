@@ -790,3 +790,53 @@ fn curve(points: &[Vec2]) -> Vec<Vec2> {
     }
     line
 }
+
+impl super::Flat {
+    pub(super) fn profile_hit(
+        &self,
+        xy: [f32; 2],
+        target: Option<u32>,
+        radius: f32,
+    ) -> Option<crate::space::Hit> {
+        use super::document::{Kind, Motion};
+        self.document
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                if target.is_some_and(|id| id != node.id)
+                    || !matches!(node.kind, Kind::Hills { .. })
+                    || node.locked
+                    || node.physics.motion != Motion::Static
+                    || !self.document.is_shown(node)
+                {
+                    return None;
+                }
+                let t = &node.transform;
+                if t.scale.iter().any(|s| !s.is_finite() || *s < 0.001) {
+                    return None;
+                }
+                let local = t.undo(xy.into());
+                let samples = super::profile::samples(node).ok()?;
+                let x = local.x.clamp(samples.first()?[0], samples.last()?[0]);
+                let i = samples
+                    .partition_point(|p| p[0] < x)
+                    .clamp(1, samples.len() - 1);
+                let [a, b] = samples[i - 1];
+                let [c, d] = samples[i];
+                let y = b + (d - b) * ((x - a) / (c - a));
+                let p = t.apply(vec2(x, y));
+                let distance = (p.x - xy[0]).hypot(p.y - xy[1]);
+                if target.is_none() && distance > radius {
+                    return None;
+                }
+                let (sin, cos) = physics::flat::sin_cos(t.rotation.to_radians());
+                Some(crate::space::Hit {
+                    id: node.id,
+                    point: [p.x, p.y, 0.0],
+                    distance,
+                    normal: [-sin, cos, 0.0],
+                })
+            })
+            .min_by(|a, b| a.distance.total_cmp(&b.distance))
+    }
+}

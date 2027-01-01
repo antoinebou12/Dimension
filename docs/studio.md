@@ -52,7 +52,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `cut` | 3D: `origin`, `normal`, `into?`, `depth?`, `until?`, `kerf?`, `ids?`. 2D: `from`, `to`, `depth?`, `until?`, `ids?` | `depth` from 0 to 1 is the share of the body that the blade goes through, in the direction `into`. 1 is a complete cut. `until` is a point where the blade stops, in place of `depth`. `kerf` is the width of the blade. Returns `{complete, partial, soft, joints, springs, pieces, message}`. |
 | `joint` | `a`, `b`, `kind: "hinge" \| "motor" \| "fixed" \| "spring"`, `anchor?`, `axis?`, `limits?: [low, high]` | Connects two bodies. 3D also has `"ball"`, and 2D has `"distance"` and `"cord"`. Returns `{ids}`. |
 | `path` | `points: [[x, y, z], ...]`, `id?`, `closed?` | 3D: draws a curve, or adds points to the end of the path `id`. Objects follow it with their properties `follow.*`. Returns `{ids}`. |
-| `sculpt` | `points: [[x, y, z], ...]`, `id?`, `brush?: "raise" \| "lower" \| "smooth" \| "flatten"`, `radius?`, `amount?` | 3D: moves a brush over a terrain along these points. `amount` is in meters to raise or lower, and a share from 0 to 1 to smooth or flatten. |
+| `sculpt` | `points: [[x, y, z], ...]`, `id?`, `brush?: "raise" \| "lower" \| "smooth" \| "flatten"`, `radius?`, `amount?` | Moves a brush over fixed Hills in 2D (world x, y, 0) or terrain in 3D (world x, y, z). `amount` is in meters to raise or lower, and a share from 0 to 1 to smooth or flatten. |
 | `heights` | `count: [x, z]`, `heights: [...]`, `id?` | 3D: gives a terrain these heights in meters, row after row along x. |
 | `boolean` | `a`, `b`, `op: "union" \| "difference" \| "intersection"` | |
 | `fracture` | `id?`, `pieces`, `seed?` | Breaks a body into pieces. |
@@ -65,7 +65,10 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 | `seek` | `frame` or `time` | Shows a recorded frame, or the one nearest to a time in seconds. Not undone. |
 | `replay` | | Plays the recording from its start. Counts as one replay. Not undone. |
 | `resume` | | Goes on simulating from the frame that is shown, and forgets the later frames. Not undone. |
-| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path" \| "sculpt" \| "draw"` | `path` and `sculpt` belong to 3D, `draw` to 2D. Not undone. |
+| `set_profile` | `id?`, `samples: [[x, y], ...]` | Set local elevations on the exported 2D Hills grid. An empty array clears edits. |
+| `set_profile3d` | `id?`, `heights: [y, ...]` | Set local terrain heights in row order, x first. An empty array clears edits. |
+| `field` | `point: [x, y, z]`, `field`, `radius`, `strength`, `direction?` | Apply one step at rigid body centers or read the nearest body with `probe`. |
+| `tool` | `name: "select" \| "move" \| "rotate" \| "scale" \| "cut" \| "grab" \| "decal" \| "path" \| "sculpt" \| "field" \| "draw"` | `sculpt` and `field` work in both spaces. `path` belongs to 3D, `draw` to 2D. Not undone. |
 | `view` | `name: "home" \| "camera" \| "focus" \| "top" \| "front" \| "right" \| "perspective" \| "orthographic" \| "free"` | `free` goes back from the camera to where the view was. Not undone. |
 | `camera_from_view` | | 3D: the camera of the scene takes the place of the view. Makes a camera if there is none. |
 
@@ -239,6 +242,12 @@ Two liquids push each other aside. They do not mix, and no heat goes from one to
 [Its page](../demos/wasm-demo/thick-fluids/index.html) explains the forces.
 
 ## Terrain
+
+Press B for Sculpt. Drag over unlocked fixed Hills or a terrain. Control digs and Shift smooths. The pointer samples the stroke every quarter of the radius in meters. Each raise or lower sample moves the center by 0.4 times Strength times that spacing. In 2D the pointer can raise the surface at most 5 cm per batch and cannot dig below local y = -0.99 m. Smooth blends neighboring heights. Flatten uses the starting height. Escape cancels a stroke. Undo restores the ground while the vehicle keeps its motion.
+
+Select one of these surfaces and choose File, Export selected profile as CSV (`profile_csv`). The columns in a `.profile.csv` file are `x_local_m,y_local_m` or `x_local_m,z_local_m,y_local_m`. Keep the same rows and grid coordinates and edit only the final elevation. Import accepts up to 12 MiB. The scene JSON keeps editable offsets. A static GLB bakes the surface into the mesh. Rigid animation tracks cannot replay changing terrain.
+
+Press Q for Local field. Hold to apply `gravity`, `repel`, `pressure`, `wind` or `vortex` in m/s². Click for an `impulse` in N·s or hover with `probe` to read the count, distance and speed. Strength falls linearly to zero at the radius. Pressure falls quadratically. Wind defaults to positive x. The vortex turns around z in 2D and y in 3D.
 
 A terrain is a table of heights over a block. `shape.land` picks how it is made and `shape.seed` changes it. The brush of `sculpt` and a picture from the menu "Object" go on top. What was dug stays when the numbers of the land change.
 
