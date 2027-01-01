@@ -750,6 +750,8 @@ pub enum Kind {
     },
     Hills {
         size: [f32; 2],
+        #[json(default, skip_if = Vec::is_empty)]
+        offsets: Vec<f32>,
         waves: f32,
         seed: u32,
     },

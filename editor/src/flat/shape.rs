@@ -87,34 +87,20 @@ fn cross(radius: f32, thickness: f32) -> Vec<Vec2> {
         .collect()
 }
 
-/// Height of the hills from 0 to 1, flat at both ends.
-fn hills([w, h]: [f32; 2], waves: f32, seed: u32) -> Vec<Vec2> {
-    let count = ((w / 0.4) as usize).clamp(8, 200);
-    let flat = (0.12 * w).min(5.0);
-    let phase = |k: u32| (seed.wrapping_mul(2_654_435_761).rotate_left(7 * k) % 628) as f32 * 0.01;
-    let height = |t: f32| {
-        let wave = |k: u32, f: f32| sin_cos(TAU * waves * f * t + phase(k)).0;
-        let sum = 0.5 + 0.28 * wave(0, 1.0) + 0.14 * wave(1, 2.3) + 0.06 * wave(2, 4.1);
-        let edge = ((t.min(1.0 - t) * w - flat) / flat).clamp(0.0, 1.0);
-        sum.clamp(0.0, 1.0) * edge * edge * (3.0 - 2.0 * edge)
-    };
-    let top = (0..=count).rev().map(|i| {
-        let t = i as f32 / count as f32;
-        vec2(w * (t - 0.5), h * height(t))
-    });
-    [vec2(-0.5 * w, -1.0), vec2(0.5 * w, -1.0)]
-        .into_iter()
-        .chain(top)
-        .collect()
-}
-
 /// Shapes in the frame of the body, with its scale.
 pub fn shapes(node: &Node) -> Vec<Shape> {
     let own = match &node.kind {
         Kind::Ground { size } | Kind::Rectangle { size } => {
             vec![Shape::rectangle(Vec2::from(*size) * 0.5)]
         }
-        Kind::Hills { size, waves, seed } => vec![polygon(hills(*size, *waves, *seed))],
+        Kind::Hills { size: [w, _], .. } => {
+            let Ok(top) = super::profile::samples(node) else {
+                return Vec::new();
+            };
+            let mut ring = vec![vec2(-0.5 * w, -1.), vec2(0.5 * w, -1.)];
+            ring.extend(top.into_iter().rev().map(Vec2::from));
+            vec![polygon(ring)]
+        }
         Kind::Circle { radius } => vec![Shape::Circle {
             center: Vec2::ZERO,
             radius: *radius,
@@ -450,6 +436,9 @@ pub fn net_of(points: &[Vec2], body: &physics::flat::SoftBody, pinned: Vec<usize
 
 /// Finds numbers that would break the solver.
 pub fn check(node: &Node) -> Result<(), String> {
+    if matches!(node.kind, Kind::Hills { .. }) {
+        super::profile::samples(node)?;
+    }
     let size = node.transform.scale;
     if !size.iter().all(|s| s.is_finite() && *s >= 0.001) {
         return Err("transform.scale: it must be positive".into());
@@ -602,6 +591,7 @@ mod tests {
     fn all_outlines_are_simple_and_stay_simple_when_rounded() {
         let kinds = [
             Kind::Hills {
+                offsets: Vec::new(),
                 size: [30.0, 3.0],
                 waves: 3.0,
                 seed: 4,

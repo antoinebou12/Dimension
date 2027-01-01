@@ -195,10 +195,31 @@ const COMMANDS: &[Form] = &[
         ]],
     },
     Form {
+        name: "field",
+        about: "Apply one local field step or inspect nearby bodies.",
+        takes: &[&[
+            must("point", Numbers(3, -FAR, FAR), "World centre in m. In 2D use z = 0."),
+            must("field", Choice(|| vec!["gravity","repel","vortex","pressure","wind","impulse","probe"]), "Field action."),
+            must("radius", Number(0.01, 1000.0), "Radius in metres."),
+            must("strength", Number(0.0, 1000.0), "Strength at the centre."),
+            may("direction", Numbers(3, -FAR, FAR), "Direction for wind or impulse."),
+        ]],
+    },
+    Form {
+        name: "set_profile",
+        about: "2D: replace the selected fixed Hills profile or clear its edits.",
+        takes: &[LAST, &[must("samples", Any, "Left-to-right local [x, y] in metres on the existing grid, or [] to clear.")]],
+    },
+    Form {
+        name: "set_profile3d",
+        about: "3D: replace the local elevations on a terrain grid.",
+        takes: &[LAST, &[must("heights", Any, "Local metres, x first then z, or [] to clear.")]],
+    },
+    Form {
         name: "sculpt",
-        about: "3D: shapes a terrain along a line. The numbers of the land, such as shape.land, shape.seed and shape.rain, can still change, and what was dug stays.",
+        about: "Shapes fixed 2D Hills or 3D terrain along a line. The numbers of the land, such as shape.land, shape.seed and shape.rain, can still change, and what was dug stays.",
         takes: &[LAST, &[
-            must("points", Points(200, FAR), "The points [x, y, z] in m that the brush goes along, or a single one. Seen from above, so y only matters for flatten."),
+            must("points", Points(200, FAR), "The points [x, y, z] in m that the brush goes along, or a single one. Use [x, y, 0] in 2D. In 3D, y only matters for flatten."),
             may("brush", Choice(|| vec!["raise", "lower", "smooth", "flatten"]), "Normally raise."),
             may("radius", Number(0.01, 1_000.0), "Of the brush in m. Normally a 10th of the longer side of the terrain."),
             may("amount", Number(0.0, 1_000.0), "raise and lower: m in the middle of the line. smooth and flatten: from 0 to 1, normally 0.5."),

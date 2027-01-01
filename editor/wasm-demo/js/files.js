@@ -1,5 +1,5 @@
 // Scenes and models in and out: files, links, and the last scenes that the browser keeps.
-import { act, onState, run, state, studio } from "./bridge.js";
+import { act, onState, run, selected, state, studio } from "./bridge.js";
 import { $, bytes, copyText, count, debounce, download, errorText, h, painted } from "./dom.js";
 import { icon } from "./icons.js";
 import { dialog } from "./popover.js";
@@ -34,6 +34,36 @@ function pickFiles(accept, multiple, then = read) {
 const MODELS = ".glb,.gltf,.usda,.urdf,.obj,.stl,.ecs.json,.hdr";
 export const openFile = () => pickFiles(`.json,${MODELS}`, false);
 export const importFiles = () => pickFiles(MODELS, true);
+
+export function exportProfile() {
+  try {
+    download(fileName(".profile.csv"), studio.exportFile("profile_csv", "{}"), "text/csv");
+  } catch (error) {
+    toast(errorText(error), "bad");
+  }
+}
+
+export function importProfile() {
+  const [target] = selected();
+  const space = state().space;
+  pickFiles(".csv", false, async ([file]) => {
+    if (!file) return;
+    try {
+      if (!/\.csv$/i.test(file.name) || file.size > 12 * 1024 * 1024) throw new Error("Choose a CSV file up to 12 MiB.");
+      const data = new Uint8Array(await file.arrayBuffer());
+      if (!state().profile_csv || state().space !== space || selected()[0]?.id !== target.id) throw new Error("Select the original terrain and try again.");
+      studio.importFile(file.name, data);
+      toast("Imported terrain elevations", "good");
+    } catch (error) {
+      toast(errorText(error), "bad");
+    }
+  });
+}
+
+export function clearProfile() {
+  const [{ id }] = selected();
+  act(state().space === "2d" ? { type: "set_profile", id, samples: [] } : { type: "set_profile3d", id, heights: [] });
+}
 
 /** Bright places of a picture become high ones, in the selected terrain or in a new one. */
 export const importHeights = () => pickFiles("image/*", false, async ([file]) => {

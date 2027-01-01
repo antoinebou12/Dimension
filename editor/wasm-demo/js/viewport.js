@@ -238,13 +238,16 @@ function listen(el) {
       if (!fingers.size) pinch = null;
       return;
     }
-    const answer = send(event.type === "pointercancel" ? "leave" : "up", event);
+    const answer = send(event.type === "pointerup" ? "up" : "leave", event);
     if (answer.popover && uvOpen()) markInView(answer.popover.id, answer.popover.x, answer.popover.y);
     else if (answer.popover) showQuick(answer.popover.id, toPage(answer.popover.x, answer.popover.y));
     if (press?.asked && !press.moved && event.type === "pointerup") openMenu(event);
   };
   el.addEventListener("pointerup", up);
   el.addEventListener("pointercancel", up);
+  el.addEventListener("lostpointercapture", (event) => {
+    if (fingers.has(event.pointerId)) up(event);
+  });
   el.addEventListener("pointerleave", (event) => !fingers.size && send("leave", event));
   el.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !fingers.size) return;
@@ -252,6 +255,7 @@ function listen(el) {
     holdFly(false);
     send("leave", [...fingers.values()][0], 0, 0, 0);
     fingers.clear();
+    pinch = null;
     event.stopPropagation();
   });
   el.addEventListener("dblclick", (event) => send("double", event));

@@ -163,3 +163,115 @@ fn shrink(texture: &mut Texture, most: u32) {
         texture.rgba = rgba;
     }
 }
+
+// Local coordinates follow the collider's grid, including the generated relief.
+pub(crate) enum Profile<'a> {
+    Hills(&'a crate::flat::document::Node),
+    Terrain(&'a crate::solid::document::Node),
+}
+
+const XY: &str = "x_local_m,y_local_m";
+const XZY: &str = "x_local_m,z_local_m,y_local_m";
+
+fn rows<const N: usize>(bytes: &[u8], header: &str, count: usize) -> Result<Vec<[f32; N]>, String> {
+    if bytes.len() > 12 * 1024 * 1024 {
+        return Err("Profile CSV exceeds 12 MiB".into());
+    }
+    let mut lines = std::str::from_utf8(bytes)
+        .map_err(|_| "Expected UTF-8 CSV")?
+        .trim_start_matches('\u{feff}')
+        .lines();
+    if lines.next() != Some(header) {
+        return Err(format!("Expected CSV header {header}"));
+    }
+    let mut rows = Vec::with_capacity(count);
+    for (i, line) in lines.enumerate() {
+        if i >= count {
+            return Err(format!("Expected {count} samples. Use a matching grid."));
+        }
+        let mut row = [0.; N];
+        let mut fields = line.split(',');
+        for value in &mut row {
+            *value = fields
+                .next()
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| format!("Expected {N} finite numbers on line {}", i + 2))?;
+        }
+        if fields.next().is_some() {
+            return Err(format!("Expected {N} columns on line {}", i + 2));
+        }
+        rows.push(row);
+    }
+    if rows.len() != count {
+        return Err(format!("Expected {count} samples. Use a matching grid."));
+    }
+    Ok(rows)
+}
+
+impl Profile<'_> {
+    pub(crate) fn csv(self) -> Result<Vec<u8>, String> {
+        use std::fmt::Write;
+        let mut csv = String::new();
+        match self {
+            Self::Hills(node) => {
+                writeln!(csv, "{XY}").unwrap();
+                for [x, y] in crate::flat::profile::samples(node)? {
+                    writeln!(csv, "{x},{y}").unwrap();
+                }
+            }
+            Self::Terrain(node) => {
+                use crate::solid::land;
+                let crate::solid::document::Kind::Terrain { size, cells, .. } = node.kind else {
+                    return Err("Select a terrain".into());
+                };
+                let [nx, nz] = land::count(size, cells);
+                let surface = land::surface(&node.kind, &land::bare(&node.kind))
+                    .ok_or("Invalid terrain grid")?;
+                writeln!(csv, "{XZY}").unwrap();
+                for [x, y, z] in &surface.points[..nx * nz] {
+                    writeln!(csv, "{x},{z},{y}").unwrap();
+                }
+            }
+        }
+        Ok(csv.into_bytes())
+    }
+
+    pub(crate) fn import(self, bytes: &[u8]) -> Result<crate::command::Command, String> {
+        use crate::command::Command;
+        match self {
+            Self::Hills(node) => {
+                let grid = crate::flat::profile::samples(node)?;
+                let samples = rows(bytes, XY, grid.len())?;
+                crate::flat::profile::validate(&samples, &grid)?;
+                Ok(Command::SetProfile {
+                    id: Some(node.id),
+                    samples,
+                })
+            }
+            Self::Terrain(node) => {
+                let crate::solid::document::Kind::Terrain { size, cells, .. } = node.kind else {
+                    return Err("Select a terrain".into());
+                };
+                let [nx, nz] = crate::solid::land::count(size, cells);
+                let mut heights = Vec::with_capacity(nx * nz);
+                let coord = |i: usize, n: usize, side: f32| {
+                    (i as f32 - 0.5 * (n - 1) as f32) * (side / (n - 1) as f32)
+                };
+                for (i, [x, z, y]) in rows(bytes, XZY, nx * nz)?.into_iter().enumerate() {
+                    if x != coord(i % nx, nx, size[0]) || z != coord(i / nx, nz, size[2]) {
+                        return Err(format!(
+                            "Grid mismatch on line {}. Export the destination grid and edit only y_local_m.",
+                            i + 2
+                        ));
+                    }
+                    heights.push(y);
+                }
+                Ok(Command::SetProfile3d {
+                    id: Some(node.id),
+                    heights,
+                })
+            }
+        }
+    }
+}

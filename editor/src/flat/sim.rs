@@ -291,22 +291,60 @@ impl Sim {
 
     /// Gives a body the present shapes of its node, where it is now. False if it has no body.
     pub fn reshape(&mut self, node: &Arc<Node>, round: f32) -> bool {
+        self.replace_shape(node, round, false).is_ok()
+    }
+
+    /// A single piece keeps the body's slot and all joint anchors in World::split.
+    pub fn replace_hills(&mut self, node: &Arc<Node>, round: f32) -> Result<(), String> {
+        self.replace_shape(node, round, true)
+    }
+
+    fn replace_shape(&mut self, node: &Arc<Node>, round: f32, hills: bool) -> Result<(), String> {
         let found = self.items().iter().position(|i| i.node.id == node.id);
         let Some((i, Part::Body { body, origin })) =
             found.map(|i| (i, self.items()[i].part.clone()))
         else {
-            return false;
+            return Err(format!("Object {} has no live collider", node.id));
         };
+        let old = &self.world.bodies[body];
+        if hills
+            && (!matches!(node.kind, Kind::Hills { .. })
+                || !matches!(self.items()[i].node.kind, Kind::Hills { .. })
+                || node.physics.motion != Motion::Static
+                || old.kind != flat::Kind::Static
+                || self.items()[i].whole.is_some())
+        {
+            return Err(format!(
+                "Select an intact fixed Hills object instead of {}",
+                node.id
+            ));
+        }
+        let bounds = hills.then(|| old.bounds());
         let shapes = shape::shapes(node);
         let shapes = shapes.iter().map(|s| s.moved(origin)).collect();
-        if self.world.split(body, vec![shapes]).is_err() {
-            return false;
+        let mesh = Arc::new(Mesh::new(node, round));
+        self.world
+            .split(body, vec![shapes])
+            .map_err(|e| e.to_string())?;
+        if let Some(bounds) = bounds {
+            // Split wakes old contacts. A raised surface can reach sleepers without one.
+            let area = bounds
+                .union(self.world.bodies[body].bounds())
+                .grow(self.world.settings.speculative.max(1e-3));
+            for other in &mut self.world.bodies {
+                if other.present
+                    && other.kind == flat::Kind::Dynamic
+                    && area.touches(other.bounds())
+                {
+                    other.wake();
+                }
+            }
         }
         let mut items = self.base.items.clone();
-        items[i].mesh = Some(Arc::new(Mesh::new(node, round)));
+        items[i].mesh = Some(mesh);
         items[i].node = node.clone();
         self.rebase(items);
-        true
+        Ok(())
     }
 
     /// Paints objects again, for example with other corners. The world of the base stays, so that

@@ -181,7 +181,7 @@ pub struct Viewport {
     /// The point of the selected path under the pointer.
     knot: Option<usize>,
     /// The ground under the brush.
-    brush: Option<Vec3>,
+    brush: Option<Hit>,
     /// A drag beside an object turns the head, not the scene.
     pub flying: bool,
     /// Where the view was before that of the camera.
@@ -341,6 +341,11 @@ impl Viewport {
             self.last = [input.x, input.y];
             return self.sketch(space, context, &lens, input);
         }
+        if context.tool == Tool::Sculpt
+            && let Some(response) = self.sculpt(space, context, &lens, input)
+        {
+            return response;
+        }
         let mut response = match input.kind {
             PointerKind::Down => self.down(space, context, &lens, input),
             PointerKind::Move => self.drag(space, context, &lens, input),
@@ -392,7 +397,14 @@ impl Viewport {
             _ => {}
         }
         if let Some(at) = self.brush.filter(|_| context.tool == Tool::Sculpt) {
-            brush::ring(space, &lens, at, context.options.brush_radius, out);
+            brush::ring(
+                space,
+                &lens,
+                at,
+                context.options.brush_radius,
+                self.camera.is_flat(),
+                out,
+            );
         }
     }
 
@@ -522,11 +534,7 @@ impl Viewport {
         }
         response.changed = true;
         let options = context.options;
-        let ground = (context.tool == Tool::Sculpt)
-            .then(|| brush::ground(space, lens, [input.x, input.y]))
-            .flatten();
-        let ground = ground.map(|(_, at)| at);
-        let brush_moved = std::mem::replace(&mut self.brush, ground) != ground;
+        let brush_moved = self.brush.take().is_some();
         let steps = [options.snap_move, options.snap_angle.to_radians(), 0.1];
         let snaps = options.snap != (input.keys & 2 != 0);
         let steps = snaps.then_some(steps);
@@ -543,10 +551,7 @@ impl Viewport {
                     trail.push(point);
                 }
             }
-            Gesture::Shape(shaping) => {
-                let command = ground.and_then(|to| shaping.go(options, input.keys, to));
-                response.commands.extend(command);
-            }
+            Gesture::Shape(_) => {}
             Gesture::Knot(knot) => {
                 let changed = knot.change(space, lens, [input.x, input.y], steps);
                 if let Some((command, text)) = changed {
@@ -642,11 +647,6 @@ impl Viewport {
         {
             return Gesture::Trail(vec![point]);
         }
-        if context.tool == Tool::Sculpt
-            && let Some(ground) = brush::ground(space, lens, self.start)
-        {
-            return Gesture::Shape(Shaping::new(ground));
-        }
         let moving = |id: u32| space.bodies().iter().any(|body| body.id == id);
         if let Some(hit) = hit.filter(|h| context.running && context.is_free(h.id) && moving(h.id))
             && let Some((p, q, _)) = space.placement(hit.id)
@@ -712,15 +712,6 @@ impl Viewport {
                     match trail::click(space, context, point, knot) {
                         Ok(command) => response.commands = command.into_iter().collect(),
                         Err(message) => response.message = Some(message),
-                    }
-                    response.done = true;
-                } else if context.tool == Tool::Sculpt {
-                    match brush::ground(space, lens, [input.x, input.y]) {
-                        Some(ground) => {
-                            let dab = Shaping::new(ground).dab(context.options, input.keys);
-                            response.commands = vec![dab];
-                        }
-                        None => response.message = Some("Click on a terrain to shape it".into()),
                     }
                     response.done = true;
                 } else if knot.is_none() {
