@@ -188,6 +188,9 @@ impl Solid {
         let debug = &self.doc.debug;
         let world = &self.world;
         let bodies = &world.state.rigid_bodies;
+        if debug.field {
+            self.draw_field(&mut Ink(&mut out.lines));
+        }
         let top = &mut Ink(&mut out.lines_on_top);
         if debug.contacts || debug.forces {
             for c in world.contact_points() {

@@ -32,12 +32,18 @@ const fn scene(
     CatalogItem::new(id, label, icon, hint)
 }
 
-pub const SCENES: [CatalogItem; 24] = [
+pub const SCENES: [CatalogItem; 25] = [
     scene(
         "sandbox",
         "Empty sandbox",
         "grid",
         "A floor and a cube to start with",
+    ),
+    scene(
+        "gpu-rain",
+        "GPU rain",
+        "cube",
+        "Choose Simulation > Play on GPU to drop 512 balls and boxes using WebGPU",
     ),
     scene(
         "cut-lab",
@@ -194,6 +200,7 @@ impl Solid {
             "wrecking-ball" => wrecking_ball,
             "dominoes" => dominoes,
             "box-stack" => box_stack,
+            "gpu-rain" => gpu_rain,
             "friction-ramp" => friction_ramp,
             "cloth" => cloth,
             "soft-tet-drop" => soft_drop,
@@ -1036,6 +1043,28 @@ fn dominoes(s: &mut Set<'_>) {
         angle += 0.3 / radius;
     }
     s.camera([0.0, 6.2, 5.6], [0.0, 0.0, 0.3]);
+}
+
+fn gpu_rain(s: &mut Set<'_>) {
+    s.sky("day", 1.0, 60.0);
+    let group = s.maker.group("Rain");
+    for i in 0..512 {
+        let layer = i / 64;
+        let shift = |k: usize| (k as f32 - 3.5) * 0.52 + 0.04 * (layer % 2) as f32;
+        let at = [shift(i % 8), 1.0 + layer as f32 * 0.57, shift(i / 8 % 8)];
+        let (name, kind, color) = if (i + i / 8 + layer) % 2 == 0 {
+            ("Ball", Kind::Sphere { radius: 0.22 }, [232, 146, 50])
+        } else {
+            ("Box", cube(0.42), [64, 143, 204])
+        };
+        let ball = matches!(kind, Kind::Sphere { .. });
+        let id = s.body(name, kind, at, Stuff(plain(color, 0.45), 1.0, 0.6));
+        if ball {
+            s.maker.change(id, |n| n.physics.spin_damping = 1.0);
+        }
+        s.under(group, &[id]);
+    }
+    s.camera([8.0, 6.8, 9.0], [0.0, 2.3, 0.0]);
 }
 
 fn box_stack(s: &mut Set<'_>) {

@@ -4,7 +4,7 @@ use super::Solid;
 use super::catalog::textured;
 use super::crew::is_tuned;
 use super::document::{
-    Color, Document, Drive, FluidView, Kind, Material, Motion, Node, SHADINGS, UvMethod,
+    Color, Document, Drive, FluidView, Kind, Magnetic, Material, Motion, Node, SHADINGS, UvMethod,
 };
 use super::liquid;
 use super::props::{self, Prop, Reader};
@@ -702,6 +702,18 @@ impl Solid {
                 }
             }
             sheets.push("contact", "Contact", "contact", fields);
+        }
+        if kind.is_body() && !soft {
+            let mut fields = sheets.reader.fields(&[props::MAGNET]);
+            if p.magnet == Magnetic::Magnet {
+                fields.extend(sheets.reader.fields(props::POLED));
+            }
+            if let Some((force, field)) = self.magnetism(node.id) {
+                fields.push(info("Is pulled with", "energy", with_unit(force, "N")));
+                let field = with_unit(1000.0 * field, "mT");
+                fields.push(info("Field of the others", "magnet", field));
+            }
+            sheets.push("magnet", "Magnet", "magnet", fields);
         }
         if !fixed && !soft && !matches!(kind, Kind::Water { .. }) && p.motion == Motion::Dynamic {
             sheets.add("forces", "Forces", "gravity", props::FORCES);

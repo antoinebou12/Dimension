@@ -143,6 +143,14 @@ impl Studio {
         on!(self, mut desk => desk.tick(ms))
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn gpu_desk(&mut self) -> Result<&mut Desk<Solid>, String> {
+        if self.in_2d {
+            return Err("GPU playback needs a 3D scene".into());
+        }
+        Ok(&mut self.solid)
+    }
+
     // ---- What the page shows
 
     pub fn catalog(&self) -> Value {

@@ -1,0 +1,14 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "GPU box stack"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "Choose Simulation > Play on GPU. The orange ball knocks over a stack of six blue boxes."},
+    {"type": "add", "kind": "box", "name": "Block 1", "set": {"transform.position": [0, 0.25, 0], "shape.size": [0.5, 0.5, 0.5], "material.color": "#3385c6", "physics.mass": 1}},
+    {"type": "add", "kind": "box", "name": "Block 2", "set": {"transform.position": [0, 0.751, 0], "shape.size": [0.5, 0.5, 0.5], "material.color": "#3385c6", "physics.mass": 1}},
+    {"type": "add", "kind": "box", "name": "Block 3", "set": {"transform.position": [0, 1.252, 0], "shape.size": [0.5, 0.5, 0.5], "material.color": "#3385c6", "physics.mass": 1}},
+    {"type": "add", "kind": "box", "name": "Block 4", "set": {"transform.position": [0, 1.753, 0], "shape.size": [0.5, 0.5, 0.5], "material.color": "#3385c6", "physics.mass": 1}},
+    {"type": "add", "kind": "box", "name": "Block 5", "set": {"transform.position": [0, 2.254, 0], "shape.size": [0.5, 0.5, 0.5], "material.color": "#3385c6", "physics.mass": 1}},
+    {"type": "add", "kind": "box", "name": "Block 6", "set": {"transform.position": [0, 2.755, 0], "shape.size": [0.5, 0.5, 0.5], "material.color": "#3385c6", "physics.mass": 1}},
+    {"type": "add", "kind": "sphere", "name": "Striker", "set": {"transform.position": [-2, 1.65, 0], "shape.radius": 0.28, "physics.mass": 5, "physics.velocity": [6, 0, 0], "material.color": "#f39033"}},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [2, 3.5, 6], "camera.target": [0, 1.4, 0], "camera.fov": 42, "camera.active": true}}
+  ]}}
+]

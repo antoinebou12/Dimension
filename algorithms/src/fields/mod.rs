@@ -4,6 +4,7 @@ pub mod blending;
 pub mod boris;
 pub mod diffusion;
 pub mod electric;
+pub mod iron;
 pub mod lightning;
 pub mod lines;
 pub mod magnetic;

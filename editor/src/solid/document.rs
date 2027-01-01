@@ -449,6 +449,42 @@ pub enum Collides {
     None,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Magnetic {
+    #[default]
+    None,
+    Magnet,
+    /// Soft iron, which is a magnet as long as another one is close.
+    Iron,
+}
+
+/// Where the north pole of a magnet is, in its own coordinates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ToJson, FromJson)]
+#[json(rename_all = "snake_case")]
+pub enum Pole {
+    Right,
+    Left,
+    #[default]
+    Up,
+    Down,
+    Front,
+    Back,
+}
+
+impl Pole {
+    pub fn axis(self) -> Vec3 {
+        match self {
+            Self::Right => [1.0, 0.0, 0.0],
+            Self::Left => [-1.0, 0.0, 0.0],
+            Self::Up => [0.0, 1.0, 0.0],
+            Self::Down => [0.0, -1.0, 0.0],
+            Self::Front => [0.0, 0.0, 1.0],
+            Self::Back => [0.0, 0.0, -1.0],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, ToJson, FromJson)]
 #[json(default)]
 pub struct Physics {
@@ -483,6 +519,10 @@ pub struct Physics {
     /// Change of its speed by a hit, in m/s, that it just withstands.
     pub strength: f32,
     pub pieces: u32,
+    pub magnet: Magnetic,
+    /// Newtons with which it would hold on to a thick plate of iron.
+    pub pull: f32,
+    pub north: Pole,
 }
 
 impl Default for Physics {
@@ -514,6 +554,9 @@ impl Default for Physics {
             breaks: false,
             strength: 3.0,
             pieces: 12,
+            magnet: Magnetic::None,
+            pull: 100.0,
+            north: Pole::Up,
         }
     }
 }
@@ -1589,6 +1632,8 @@ pub struct Debug {
     pub boxes: bool,
     pub tree: bool,
     pub joints: bool,
+    /// Lines of the magnetic field.
+    pub field: bool,
     pub centers: bool,
     pub velocities: bool,
     pub sleeping: bool,
@@ -1610,6 +1655,7 @@ impl Default for Debug {
             boxes: false,
             tree: false,
             joints: false,
+            field: false,
             centers: false,
             velocities: false,
             sleeping: false,

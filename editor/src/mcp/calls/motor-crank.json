@@ -1,0 +1,11 @@
+[
+  {"tool": "new_scene", "arguments": {"name": "Motor crank"}},
+  {"tool": "edit_scene", "arguments": {"commands": [
+    {"type": "set", "path": "description", "value": "The crank turns once every two seconds. Change the motor speed to reverse it or reduce the torque to let gravity slow it down."},
+    {"type": "set", "path": "world.solver", "value": "xpbd"},
+    {"type": "set", "path": "world.substeps", "value": 12},
+    {"type": "set", "path": "world.iterations", "value": 8},
+    {"type": "add", "kind": "motor-drive", "at": [0, 0, 0]},
+    {"type": "add", "kind": "camera", "name": "Camera", "set": {"transform.position": [1.1, 1.3, 3], "camera.target": [0, 0.9, 0], "camera.fov": 42, "camera.active": true}}
+  ]}}
+]

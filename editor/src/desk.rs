@@ -756,16 +756,38 @@ impl<S: Space> Desk<S> {
     }
 
     fn step(&mut self) {
+        self.step_with(S::step);
+    }
+
+    fn step_with(&mut self, apply: impl FnOnce(&mut S)) {
         if self.steps == 0 && self.timeline.frames().is_empty() {
             self.record();
         }
-        self.space.step();
+        apply(&mut self.space);
         self.steps += 1;
         self.time += self.space.dt();
         if self.notice_objects() {
             self.timeline.mark(self.steps, "fracture", "Break".into());
         }
         self.record();
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn gpu_due(&mut self, ms: f32) -> Result<bool, String> {
+        if !self.playing || self.timeline.mode != Mode::Live {
+            return Err("GPU playback stopped".into());
+        }
+        self.view.tick(ms);
+        self.rest += ms;
+        let dt = self.space.dt();
+        self.due = (self.due + ms.clamp(0.0, 250.0) * 0.001 * self.timeline.speed).min(4.0 * dt);
+        Ok(self.due >= dt)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn gpu_step(&mut self, apply: impl FnOnce(&mut S)) {
+        self.step_with(apply);
+        self.due -= self.space.dt();
     }
 
     fn record(&mut self) {

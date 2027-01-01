@@ -5,6 +5,7 @@ demos({
   'magnets-flat': 'magnets',
   magnets: 'magnets',
   'magnets-force': 'magnets',
+  'magnets-iron': 'magnets',
   friction: 'friction',
   'friction-stick-slip': 'friction',
   'friction-direction': 'friction',
@@ -70,6 +71,18 @@ test('magnets-force: the force of dipoles falls with the fourth power', async ({
   await demo.getByRole('button', { name: 'Bars with four dipoles' }).click();
   await set(demo.getByLabel('Distance of the middles'), '0');
   expect(number(await read('slope').textContent())).not.toBeCloseTo(-4, 1);
+});
+
+test('magnets-iron: iron pulls at both poles, and air at none', async ({ page }) => {
+  const { demo, read } = await openDemo(page, 'magnets', 'magnets-iron');
+  const pull = async () => number(await read('pull').textContent());
+  const [first, mirror] = [await pull(), number(await read('mirror').textContent())];
+  expect(first / mirror).toBeGreaterThan(0.6);
+  expect(first / mirror).toBeLessThan(1);
+  await set(demo.getByLabel('Turn the magnet'), '270');
+  expect((await pull()) / first).toBeCloseTo(1, 1);
+  await set(demo.getByLabel('Permeability'), '0');
+  await expect(read('pull')).toHaveText('0 mN');
 });
 
 test('friction: the block lets go at the angle of the formula', async ({ page }) => {

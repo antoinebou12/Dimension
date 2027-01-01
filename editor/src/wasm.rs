@@ -1,5 +1,7 @@
 //! The class `Studio` for JavaScript. It only converts types, see [`crate::studio::Studio`].
 
+mod gpu_rigid;
+
 use crate::offline::Job;
 use crate::viewport::{Pointer, PointerKind};
 use render::studio::{BackendKind, StudioRenderer};
