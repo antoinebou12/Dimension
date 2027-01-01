@@ -68,7 +68,9 @@ impl Grain {
 /// magnetize(&mut pair, &[[0.1, 0.0, 0.0]; 2], 100.0, 20);
 /// let mut alone = [ball(0.0)];
 /// magnetize(&mut alone, &[[0.1, 0.0, 0.0]], 100.0, 20);
-/// assert!(pair[0].moment[0] > 1.3 * alone[0].moment[0]);
+/// // Each ball sees the applied field plus the axial field of its neighbor.
+/// let coupling = 3.0 * 1e-6 * (99.0 / 102.0) / (std::f64::consts::TAU * 0.013_f64.powi(3));
+/// assert!((pair[0].moment[0] / alone[0].moment[0] - 1.0 / (1.0 - coupling)).abs() < 1e-10);
 /// ```
 pub fn magnetize(
     grains: &mut [Grain],

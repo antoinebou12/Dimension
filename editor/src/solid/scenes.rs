@@ -1057,7 +1057,11 @@ fn gpu_rain(s: &mut Set<'_>) {
         } else {
             ("Box", cube(0.42), [64, 143, 204])
         };
+        let ball = matches!(kind, Kind::Sphere { .. });
         let id = s.body(name, kind, at, Stuff(plain(color, 0.45), 1.0, 0.6));
+        if ball {
+            s.maker.change(id, |n| n.physics.spin_damping = 1.0);
+        }
         s.under(group, &[id]);
     }
     s.camera([8.0, 6.8, 9.0], [0.0, 2.3, 0.0]);
