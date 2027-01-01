@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics: Live excavation</title>
+  <meta name="description" content="Reshape a hillside under a moving car in 2D or dig into a 3D landscape. Try local forces in Dimension Studio.">
+  <link rel="icon" type="image/svg+xml" href="../../mathlib/icon.svg">
+  <link rel="apple-touch-icon" href="../../mathlib/icon.png">
+  <link rel="stylesheet" href="../../mathlib/demo.css">
+  <script src="../../mathlib/theme.js"></script>
+  <script src="../../mathlib/nav.js"></script>
+  <link rel="stylesheet" href="../style.css">
+  <script>if (!window.location.pathname.endsWith('/') && !window.location.pathname.endsWith('.html')) { window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash); }</script>
+</head>
+<body>
+  <h1>Live excavation</h1>
+  <p class="subtitle">Change the ground while the simulation runs. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
+  <style>
+    .bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+    .bench fieldset, .bench header { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: 0; margin: 0; border: 0; min-width: 0; }
+    .bench header { justify-content: space-between; }
+    .bench button, .bench select { font: inherit; color: var(--ink); background: var(--stage); border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .7rem; cursor: pointer; }
+    .bench button[aria-pressed="true"] { border-color: var(--s1); color: var(--s1); background: color-mix(in srgb, var(--s1) 12%, var(--stage)); }
+    .bench button:hover { border-color: var(--s1); }
+    .bench iframe { box-sizing: border-box; width: 100%; height: clamp(28rem, 70vh, 52rem); border: 1px solid var(--line); border-radius: .75rem; }
+    .bench output { color: var(--ink-2); }
+  </style>
+  <main class="demo bench" data-demo="excavation">
+    <header>
+      <fieldset aria-label="Dimension">
+        <button data-space="hill-car" aria-pressed="true">2D hills</button>
+        <button data-space="excavation" aria-pressed="false">3D terrain</button>
+      </fieldset>
+      <a href="../../editor/?start=hill-car&amp;tutorial=0" target="_blank" rel="noopener">Open scene in Studio ↗</a>
+    </header>
+    <fieldset disabled aria-label="Simulation and tools">
+      <button data-action="play">Play</button>
+      <button data-action="pause">Pause</button>
+      <button data-action="reset">Reset</button>
+      <button data-tool="sculpt">Sculpt</button>
+      <select aria-label="Sculpt brush">
+        <option value="lower">Dig</option><option value="raise">Raise</option>
+        <option value="smooth">Smooth</option><option value="flatten">Flatten</option>
+      </select>
+      <button data-tool="field">Field</button>
+      <select aria-label="Local field">
+        <option value="gravity">Gravity</option><option value="repel">Repel</option>
+        <option value="vortex">Vortex</option><option value="pressure">Pressure</option>
+        <option value="wind">Wind</option><option value="impulse">Impulse</option>
+        <option value="probe">Probe</option>
+      </select>
+    </fieldset>
+    <output>Starting Studio…</output>
+    <iframe title="Dimension Studio" allow="fullscreen"></iframe>
+  </main>
+  <section class="section">
+    <h2>Try it under a wheel</h2>
+    <p>Press Play, choose Sculpt and drag across the hill ahead of the car. Dig a trench, then use Smooth to soften its edges. Watch where the wheels lose contact. Switch to 3D to dig a hollow under the blue balls. Switching scenes starts over.</p>
+    <p>In 2D the brush changes the height along a line. In 3D it changes heights over a patch of ground. The collision surface follows those heights, so a body can fall into a hole you just dug.</p>
+    <p>Choose Field and try Repel near a moving body. Compare its path with Vortex at the same spot. The field changes how the body moves and leaves the ground in place.</p>
+  </section>
+  <script type="module">
+    import { mount } from "../js/demos/excavation.js";
+    mount(document.querySelector(".bench"));
+  </script>
+</body>
+</html>
