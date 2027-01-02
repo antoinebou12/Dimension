@@ -3,6 +3,7 @@ import { demos, number, openDemo, set } from '../pages';
 
 demos({
   'contact-reduction': 'contact-reduction',
+  'contact-reduction-2d': 'contact-reduction',
   'contact-reduction-pile': 'contact-reduction',
   'contact-clustering': 'contact-clustering',
   'contact-clustering-3d': 'contact-clustering',
@@ -18,6 +19,15 @@ test('contact-reduction: four contacts carry the weight of a plate with 16 corne
   const area = number(await read('area').textContent());
   expect(area).toBeGreaterThan(55);
   expect(area).toBeLessThanOrEqual(65);
+  const weight = number(await read('real').textContent());
+  await expect.poll(async () => Math.abs(number(await read('weight').textContent()) - weight), { timeout: 15_000 }).toBeLessThan(0.2);
+});
+
+test('contact-reduction-2d: four corners carry a plank with 32 contacts', async ({ page }) => {
+  const { read } = await openDemo(page, 'contact-reduction', 'contact-reduction-2d');
+  await expect(read('found')).toHaveText('32', { timeout: 15_000 });
+  await expect(read('kept')).toHaveText('4');
+  await expect(read('area')).toHaveText('100 %');
   const weight = number(await read('real').textContent());
   await expect.poll(async () => Math.abs(number(await read('weight').textContent()) - weight), { timeout: 15_000 }).toBeLessThan(0.2);
 });

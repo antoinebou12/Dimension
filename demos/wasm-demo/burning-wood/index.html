@@ -15,23 +15,11 @@
 </head>
 <body>
   <h1>Physics: Burning wood</h1>
-  <p class="subtitle">Try a <a href="#stack">3D stack</a>, a <a href="#slice">2D fire</a> or a <a href="#beam">beam in a furnace</a>. <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
-
-  <section id="stack" class="section graph-section">
-    <div class="section-title">Fire in 3D</div>
-    <h2><span class="badge">1</span> Burn a stack of crossed timbers</h2>
-    <p>Drag the view or use the arrow keys to look between the layers. The burner switches off after three seconds. Watch the flame power to see whether the wood keeps burning on its own.</p>
-    <div class="demo" data-demo="burning-wood-3d"></div>
-    <p>Pause and turn the stack to see which ends have charred. Move the burner toward one end and light it again. Crosswind blows along the bottom timbers. Changing the number of layers or the moisture starts a fresh stack.</p>
-    <h3>How the 3D fire works</h3>
-    <p>Each timber is 42 cm long and 5.6 cm square. The grid divides it into 14 mm cubes. Heat travels through the six faces of each cube. Exposed faces exchange heat with the air, and the wood releases steam and fuel gas. Hot gas burns where oxygen is available.</p>
-    <p>The air model approximates rising flow, lateral mixing and wind without solving for pressure. The wood heats and reacts 75 times faster than the air. The power reading estimates heat from burning gas alone. The timbers stay in place as they burn away.</p>
-    <p>The camera traces rays through the grid. Hot air adds light along each ray, and cooler parts of the plume appear as smoke. The gray shading illustrates the plume without measuring soot.</p>
-  </section>
+  <p class="subtitle">Try a <a href="#slice">2D fire</a>, a <a href="#stack">3D stack</a> or a <a href="#beam">beam in a furnace</a>. <a href="../../index.html#fluids">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section id="slice" class="section graph-section">
     <div class="section-title">Fire</div>
-    <h2><span class="badge">2</span> Light a pile in 2D</h2>
+    <h2><span class="badge">1</span> Light a pile in 2D</h2>
     <p>Heat breaks wood down into flammable <dfn>gas</dfn> and solid <dfn>char</dfn>. The gas burns where it meets enough oxygen above the logs. The flames heat nearby wood, which releases more gas. The char can keep glowing after the flames die down.</p>
     <p>A burner starts the fire. Then hold the pointer on the wood to heat it yourself, or take the drop and pour water.</p>
     <div class="demo" data-demo="burning-wood"></div>
@@ -43,6 +31,18 @@
       <li>Set the water in the wood to 70 %, as in a tree that was just cut.</li>
       <li>Let the wind blow. It brings air, but it also blows the heat away.</li>
     </ul>
+  </section>
+
+  <section id="stack" class="section graph-section">
+    <div class="section-title">Fire in 3D</div>
+    <h2><span class="badge">2</span> Burn a stack of crossed timbers</h2>
+    <p>Drag the view or use the arrow keys to look between the layers. The burner switches off after three seconds. Watch the flame power to see whether the wood keeps burning on its own.</p>
+    <div class="demo" data-demo="burning-wood-3d"></div>
+    <p>Pause for full detail and turn the stack to see which ends have charred. Move the burner toward one end and light it again. Crosswind blows along the bottom timbers. Changing the number of layers or the moisture starts a fresh stack.</p>
+    <h3>How the 3D fire works</h3>
+    <p>Each timber is 42 cm long and 5.6 cm square. The grid divides it into 14 mm cubes. Heat travels through the six faces of each cube. Exposed faces exchange heat with the air, and the wood releases steam and fuel gas. Hot gas burns where oxygen is available.</p>
+    <p>The air model approximates rising flow, lateral mixing and wind without solving for pressure. The wood heats and reacts 75 times faster than the air. The power reading estimates heat from burning gas alone. The timbers stay in place as they burn away.</p>
+    <p>The camera traces rays through the grid. Hot air adds light along each ray, and cooler parts of the plume appear as smoke. The gray shading illustrates the plume without measuring soot.</p>
   </section>
 
   <section id="beam" class="section graph-section">

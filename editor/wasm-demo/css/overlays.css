@@ -40,6 +40,18 @@
 .tile:active { border-top-right-radius: var(--cut); corner-top-right-shape: bevel; }
 .ghost { position: fixed; left: -24px; top: -24px; z-index: 9; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 8px; background: var(--slab); opacity: .85; pointer-events: none; }
 .ghost.ok { box-shadow: 0 0 0 2px var(--group); opacity: 1; }
+.mix-tabs { display: flex; gap: 4px; margin: 0 8px; }
+.mix-tabs button { flex: 1; min-height: 36px; border-radius: var(--r-s); font-family: var(--font); font-size: var(--t2); font-weight: 500; color: var(--ink-2); background: var(--slab); }
+.mix-tabs button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--space); }
+.mix-hint { margin: 0 8px; color: var(--ink-2); font-size: var(--t2); }
+.mix-offset { display: flex; gap: 8px; margin: 0 8px; }
+.mix-offset label { display: flex; align-items: center; gap: 4px; flex: 1; color: var(--ink-2); font-size: var(--t2); }
+.mix-offset .input { width: 100%; min-height: 36px; }
+@media (any-pointer: coarse) { .mix-tabs button, .mix-offset .input { min-height: 44px; } }
+.demo-side { position: fixed; top: 0; right: 0; z-index: 40; display: flex; flex-direction: column; width: min(560px, 94vw); height: 100dvh; border-left: 1px solid var(--line-2); box-shadow: var(--shade); }
+.demo-side header { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 12px; font-weight: 500; }
+.demo-side .grow { flex: 1; }
+.demo-side iframe { flex: 1; width: 100%; border: 0; background: var(--stage); }
 
 .tool-options { width: 268px; padding: 8px 12px 12px; display: grid; gap: 8px; }
 .cut-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

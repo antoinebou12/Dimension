@@ -34,6 +34,20 @@ fn fill(pile: &mut Pile, scene: &str, size: usize) -> Result<(), String> {
             let plate = Shape::drum(0.2, 0.03, size.max(3));
             put(pile, plate, [0.0, 0.35, 0.0], turn, WOOD);
         }
+        "plank" => {
+            let corners = size.max(2);
+            let mut outline: Vec<_> = (0..corners)
+                .map(|i| [0.8 * i as f64 / (corners - 1) as f64 - 0.4, -0.06])
+                .collect();
+            outline.extend([[0.4, 0.06], [-0.4, 0.06]]);
+            put(
+                pile,
+                Shape::prism(&outline, deep),
+                [0.0, 0.35, 0.0],
+                REST,
+                WOOD,
+            );
+        }
         "tower" => {
             for i in 0..size {
                 let place = [0.0, 0.081 + 0.162 * i as f64, 0.0];

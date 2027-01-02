@@ -445,6 +445,7 @@ impl Flat {
             Command::Sculpt { .. } | Command::SetProfile { .. } => {
                 self.change_profile(command, selection, false)
             }
+            Command::MixPreset { name, offset } => self.mix_preset(name, *offset),
             Command::Duplicate { ids } => self.duplicate(&chosen(ids)?),
             Command::Delete { ids } => self.delete(&chosen(ids)?),
             Command::Rename { id, name } => {
@@ -520,6 +521,26 @@ impl Flat {
                 Err(format!("The 2D space has no command {}", name["type"]))
             }
         }
+    }
+
+    fn mix_preset(&mut self, name: &str, [x, y, _]: [f32; 3]) -> Result<Value, String> {
+        let by = vec2(x, y);
+        if !by.is_finite() || by.length() > FAR {
+            return Err(format!("offset: [{x}, {y}] must be within {FAR} m"));
+        }
+        let scene = super::scene(name).ok_or_else(|| format!("Unknown 2D preset '{name}'"))?;
+        let mut nodes: Vec<_> = scene.nodes.into_iter().map(Arc::unwrap_or_clone).collect();
+        shift(&mut nodes, by);
+        let first = self.document.nodes.len();
+        let numbers = self.adopt(nodes);
+        self.document.check()?;
+        self.join_running(first, numbers.len())?;
+        let ids: Vec<_> = self.document.nodes[first..]
+            .iter()
+            .filter(|n| n.parent.is_none())
+            .map(|n| n.id)
+            .collect();
+        Ok(json!({ "ids": ids }))
     }
 
     fn duplicate(&mut self, ids: &[u32]) -> Result<Value, String> {

@@ -68,6 +68,10 @@ pub enum Command {
         #[json(default)]
         space: Option<String>,
     },
+    MixPreset {
+        name: String,
+        offset: [f32; 3],
+    },
     Load {
         json: Value,
     },

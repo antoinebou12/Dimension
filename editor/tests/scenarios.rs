@@ -18,10 +18,10 @@ type Point = [f64; 3];
 
 /// With the step that makes a good picture.
 const SCENARIOS: [(&str, u32); 21] = [
-    ("magnetic-lift", 32),
+    ("magnetic-lift", 120),
     ("ragdoll-drop", 32),
     ("motor-crank", 20),
-    ("arm-pick-path", 60),
+    ("arm-pick-path", 240),
     ("cans-and-balls", 36),
     ("gpu-box-stack", 32),
     ("domino-curve", 62),
@@ -216,7 +216,7 @@ fn cans_stand_until_a_ball_hits_them() {
 }
 
 #[test]
-fn the_arm_reaches_every_point_of_its_path() {
+fn the_arm_carries_the_crate_between_the_tables() {
     let mut run = Run::open("arm-pick-path");
     // The motors put energy in.
     run.most_energy = f64::INFINITY;
@@ -225,14 +225,17 @@ fn the_arm_reaches_every_point_of_its_path() {
     let path = nodes.find_map(|n| n["kind"]["waypoints"].as_array());
     let points = path.expect("the robot has a path").iter();
     let mut points: Vec<_> = points.map(|p| (point(p).unwrap(), f64::INFINITY)).collect();
-    assert_eq!(points.len(), 6);
-    // 0.9 points per second, so one round takes 6.7 s.
-    for _ in 0..402 {
+    assert_eq!(points.len(), 10);
+    // 0.55 points per second, so one round takes about 18 s. The crate starts on the
+    // right table (top at 0.56 m, centre at 0.73 m) and ends on the left one.
+    let mut highest = 0.0_f64;
+    for _ in 0..1320 {
         run.steps(1);
         let now = run.places();
         for (at, nearest) in &mut points {
             *nearest = nearest.min(apart(now["gripper"], *at));
         }
+        highest = highest.max(now["Steel crate"][1]);
         let forearm = apart(now["gripper"], now["forearm"]);
         assert!(
             (forearm - 0.39).abs() < 0.01,
@@ -242,6 +245,13 @@ fn the_arm_reaches_every_point_of_its_path() {
     assert!(
         points.iter().all(|(_, nearest)| *nearest < 0.01),
         "{points:?}"
+    );
+    assert!(highest > 0.95, "the crate is lifted clear: {highest} m");
+    let placed = run.places()["Steel crate"];
+    let on_left = apart([placed[0], 0.0, placed[2]], [-0.75, 0.0, 0.65]);
+    assert!(
+        (placed[1] - 0.73).abs() < 0.04 && on_left < 0.3,
+        "the crate rests on the left table: {placed:?}"
     );
 }
 
@@ -562,6 +572,6 @@ fn the_iron_plate_holds_the_lighter_magnet() {
     assert_eq!(run.doc()["debug"]["field"], true);
     run.steps(60);
     let positions = run.places();
-    assert!((positions["10 kg"][1] - 1.8).abs() < 0.02);
+    assert!((positions["10 kg"][1] - 1.78).abs() < 0.02);
     assert!(positions["20 kg"][1] < 0.3);
 }

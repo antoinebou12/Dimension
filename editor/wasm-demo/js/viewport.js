@@ -5,7 +5,7 @@ import { flyWheel, holdFly } from "./camera.js";
 import { $, errorText, h, isPhone, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { showMenu } from "./menu.js";
-import { canBeSharp, drew, forget, resolution } from "./pace.js";
+import { canBeSharp, drew, forget, pixelRatio, resolution } from "./pace.js";
 import { closeAll } from "./popover.js";
 import { showQuick } from "./quick.js";
 import { toast } from "./toast.js";
@@ -24,7 +24,7 @@ export const onBackend = (f) => watchers.add(f);
 /** Starts drawing with `wanted`: "auto", "webgpu" or "webgl2". A canvas keeps its first kind, so there is a new one each time. */
 export async function attach(wanted) {
   if (busy) return;
-  const next = h("canvas", { tabIndex: 0, "aria-label": "Viewport. Drag to turn, wheel to zoom.", testid: "canvas" });
+  const next = h("canvas", { tabIndex: 0, "aria-label": "Viewport. Drag to turn. Use two fingers to pan and pinch to zoom, or zoom with the wheel.", testid: "canvas" });
   const old = canvas;
   const back = backend;
   busy = true;
@@ -88,25 +88,29 @@ export function resize() {
   redraw();
   setPixels(resolution());
 }
+export let pictures = 0;
+export const pictureSize = () => canvas ? [canvas.width, canvas.height] : null;
 let pixels = 1;
 function setPixels(share) {
   const { clientWidth: w, clientHeight: ht } = $("view");
   pixels = share;
-  if (w && ht) studio.resize(w, ht, share * Math.min(devicePixelRatio, isPhone() ? 2 : 3));
+  if (w && ht) studio.resize(w, ht, pixelRatio(w, ht, Math.min(devicePixelRatio, isPhone() ? 2 : 3), share));
 }
 let broken = false;
 let stale = 2;
 /** A picture that shows everything already is not drawn again, which saves the battery. */
 export const redraw = () => { stale = 2; };
 export function drawIfNew(now) {
+  pendingPinch?.();
   if (stale > 0) {
     if (pixels !== resolution()) setPixels(resolution());
     if (!draw()) return;
+    pictures++;
     stale -= 1;
     drew(now);
   } else if (pixels < 1 && canBeSharp(now)) {
     setPixels(1);
-    draw();
+    if (draw()) pictures++;
   } else if (studio.polish()) {
     redraw();
   }
@@ -144,7 +148,7 @@ function recover(why) {
 }
 
 /** Point of an event in pixels of the viewport, also while the page is zoomed by the tutorial. */
-function local(event) {
+export function local(event) {
   const box = $("view").getBoundingClientRect();
   return [((event.clientX - box.left) * $("view").clientWidth) / box.width, ((event.clientY - box.top) * $("view").clientHeight) / box.height];
 }
@@ -182,9 +186,22 @@ function send(kind, event, button = event.button, buttons = event.buttons, keys 
   return answer;
 }
 
+let pendingPinch = null;
 function listen(el) {
+  pendingPinch = null;
   const fingers = new Map();
   let pinch = null;
+  // Sample both fingers together before drawing, or before either finger lifts.
+  function applyPinch() {
+    pendingPinch = null;
+    const now = spread(fingers);
+    if (now.clientX !== pinch.clientX || now.clientY !== pinch.clientY) send("move", now, 1, 4, 0);
+    if (now.size !== pinch.size) {
+      studio.wheel((pinch.size - now.size) * 3, ...local(now));
+      redraw();
+    }
+    pinch = now;
+  }
   /** The press of the right button. Windows sends `contextmenu` after its release, Linux and macOS at the
    * press, when nobody knows yet whether it becomes a click, a drag or a flight. So the menu waits. */
   let right = null;
@@ -194,6 +211,7 @@ function listen(el) {
     showMenu(objectMenu(), { x: event.clientX, y: event.clientY }, { label: "Object", testid: "context-menu" });
   };
   el.addEventListener("pointerdown", (event) => {
+    if (fingers.size >= 2) return;
     el.focus({ preventScroll: true });
     el.setPointerCapture(event.pointerId);
     fingers.set(event.pointerId, event);
@@ -213,12 +231,7 @@ function listen(el) {
   el.addEventListener("pointermove", (event) => {
     if (fingers.has(event.pointerId)) fingers.set(event.pointerId, event);
     if (pinch) {
-      const now = spread(fingers);
-      if (!now) return;
-      send("move", now, 1, 4, 0);
-      studio.wheel((pinch.size - now.size) * 3, ...local(now));
-      redraw();
-      pinch = now;
+      if (fingers.size === 2) pendingPinch = applyPinch;
       return;
     }
     if (right && Math.hypot(event.clientX - right.x, event.clientY - right.y) > 4) right.moved = true;
@@ -232,7 +245,9 @@ function listen(el) {
       press.moved ||= flew;
       if (press.asked) right = null;
     }
-    if (!fingers.delete(event.pointerId)) return;
+    if (!fingers.has(event.pointerId)) return;
+    if (pendingPinch === applyPinch) applyPinch();
+    fingers.delete(event.pointerId);
     if (pinch) {
       if (fingers.size === 1) send("up", pinch, 1, 0, 0);
       if (!fingers.size) pinch = null;
@@ -254,6 +269,7 @@ function listen(el) {
     if (right) right.moved = true;
     holdFly(false);
     send("leave", [...fingers.values()][0], 0, 0, 0);
+    pendingPinch = null;
     fingers.clear();
     pinch = null;
     event.stopPropagation();
@@ -284,7 +300,7 @@ function spread(fingers) {
 }
 
 /** Selects what is under the pointer, unless it is part of the selection already. */
-function pick(event) {
+export function pick(event) {
   const { selection, tool } = state();
   if (event.clientX === 0 && event.clientY === 0) return;
   if (tool !== "select") act({ type: "tool", name: "select" });

@@ -132,6 +132,27 @@ impl WildfireLab {
         self.forest.picture(self.camera, width, rows, time)
     }
 
+    /// One pixel per tree, with increasing z down the map.
+    pub fn map(&self) -> Vec<u8> {
+        let mut pixels = Vec::with_capacity(self.forest.trees().len() * 4);
+        for (tree, height) in self.forest.trees().iter().zip(self.forest.ground()) {
+            let shade = (height * 0.28).clamp(0.0, 85.0) as u8;
+            let color = if tree.burns() {
+                [255, 70 + (165.0 * tree.fuel / tree.full) as u8, 18]
+            } else if tree.full == 0.0 {
+                [85 + shade, 78 + shade, 68 + shade]
+            } else if tree.fuel == 0.0 {
+                [39, 32, 33]
+            } else if tree.water > tree.full {
+                [42, 120, 169]
+            } else {
+                [26 + shade, 65 + shade + tree.tall as u8, 48 + shade / 2]
+            };
+            pixels.extend_from_slice(&[color[0], color[1], color[2], 255]);
+        }
+        pixels
+    }
+
     /// Place on the map below a pixel, or nothing for the sky.
     pub fn pick(&self, x: f32, y: f32) -> Vec<f32> {
         let [width, rows] = self.size;

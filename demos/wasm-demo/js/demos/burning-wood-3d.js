@@ -11,14 +11,16 @@ export function mount(root, { CribLab }) {
   canvas.tabIndex = 0;
   canvas.style.cssText = "aspect-ratio: 3/2; height: auto; touch-action: none; background: #0a0f1a";
   const context = canvas.getContext("2d");
-  const image = context.createImageData(384, 256);
+  const full = context.createImageData(384, 256);
+  const preview = context.createImageData(192, 128);
   const say = caption(root);
   const bar = controls(root);
   const layers = bar.slider("Layers", { min: 1, max: 4, value: 3 }, restart);
   const water = bar.slider("Wood moisture", { min: 0, max: 80, step: 2, value: 8, format: (v) => v + " %" }, restart);
   const wind = bar.slider("Crosswind", { min: -15, max: 15, value: 0, format: (v) => v + " cm/s" });
   const offset = bar.slider("Burner position", { min: -15, max: 15, value: 0, format: (v) => v + " cm" });
-  const pause = bar.toggle("Pause", false);
+  const pause = bar.toggle("Pause", false, () => { dirty = true; });
+  const detail = bar.toggle("Full detail during playback", false, () => { dirty = true; });
   bar.button("Light for 3 seconds", () => {
     remaining = IGNITION;
     pause.checked = false;
@@ -65,7 +67,12 @@ export function mount(root, { CribLab }) {
   });
 
   function draw() {
-    image.data.set(lab.picture(yaw, pitch));
+    const image = pause.checked || detail.checked ? full : preview;
+    if (canvas.width !== image.width) {
+      canvas.width = image.width;
+      canvas.height = image.height;
+    }
+    image.data.set(image === full ? lab.picture(yaw, pitch) : lab.preview(yaw, pitch));
     context.putImageData(image, 0, 0);
     const [time, mass, char, power] = lab.numbers();
     numbers.set({

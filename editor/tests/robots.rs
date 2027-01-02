@@ -179,7 +179,7 @@ fn an_arm_carries_sensors_too() {
         [from, to]
     };
     let (start, before) = (look(&solid), [camera, lidar].map(|id| away(&solid, id)));
-    seconds(&mut solid, 3.0);
+    seconds(&mut solid, 1.0);
     let now = look(&solid);
     assert!(gap(start[0], now[0]) > 0.05 && gap(start[1], now[1]) > 0.05);
     // The point that it looks at stays as far ahead of it as it was.

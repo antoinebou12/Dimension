@@ -1,17 +1,19 @@
 // The tools on the left: what the pointer does, its options, and the catalog of things to add.
-import { act, catalog, inspect, onState, run, selected, setField, state } from "./bridge.js";
+import { act, catalog, studio, inspect, onState, run, selected, setField, state } from "./bridge.js";
 import { TOOLS, addKind } from "./commands.js";
 import { $, drag, errorText, h, isPhone, setAttr } from "./dom.js";
 import { fieldList } from "./fields.js";
 import { icon } from "./icons.js";
 import { popover, togglePopover } from "./popover.js";
 import { toast } from "./toast.js";
-import { addAtPointer, overView } from "./viewport.js";
+import { addAtPointer, local, overView, pick } from "./viewport.js";
+
+import { applyFinish, demoList, finishes, showDemo } from "./playground.js";
 
 let options = null;
 
 export function buildShelf() {
-  const add = h("button", { type: "button", class: "tool add", "aria-label": "Add", tip: "Add", "aria-haspopup": "dialog", "aria-expanded": "false", testid: "add", onclick: () => showCatalog(add) }, icon("plus"));
+  const add = h("button", { type: "button", class: "tool add", "aria-label": "Add", tip: "Add objects, scenes and materials", "aria-haspopup": "dialog", "aria-expanded": "false", testid: "add", onclick: () => showCatalog(add) }, icon("plus"));
   const buttons = TOOLS.map((t) => h("button", {
     type: "button", class: "tool", "aria-label": t.label, "aria-pressed": "false", tip: t.label, keys: t.keys, testid: `tool-${t.name}`,
     onclick: (event) => {
@@ -105,11 +107,60 @@ function cutPlanes() {
 /** The catalog: tiles in the colors of their groups. A click adds, dragging puts it somewhere. */
 export function showCatalog(owner) {
   const search = h("input", { class: "input", type: "search", placeholder: "Search", "aria-label": "Search things to add" });
-  const groups = catalog().groups.map((g) => h("section", { data: { group: g.id }, "aria-label": g.label },
-    h("h3", {}, icon(g.icon, "s tint"), g.label),
-    h("div", { class: "tiles" }, g.items.map((item) => tile(item, g)))));
+  const groups = [];
+  const list = h("div", { class: "scroll" });
+  const hint = h("p", { class: "mix-hint" });
+  const offset = h("div", { class: "mix-offset" }, [...(state().space === "3d" ? "XYZ" : "XY")].map((axis) =>
+    h("label", {}, axis, h("input", { type: "number", step: "any", value: "0", "aria-label": axis + " offset", class: "input" }))));
+  const tabs = ["Objects", "Scenes", "Materials", "Demos"].map((name) =>
+    h("button", { type: "button", text: name, testid: "catalog-" + name.toLowerCase(), onclick: () => change(name) }));
+  let mode;
+  async function change(name) {
+    mode = name;
+    for (const tab of tabs) setAttr(tab, "aria-pressed", tab.textContent === name);
+    search.value = "";
+    offset.hidden = name !== "Scenes";
+    hint.hidden = name === "Objects";
+    groups.length = 0;
+    list.replaceChildren();
+    const { presets, scenarios } = catalog();
+    let sections;
+    if (name === "Objects") sections = catalog().groups;
+    if (name === "Scenes") {
+      hint.textContent = "Add a scene to this world. Set its offset in metres or drag it into place.";
+      sections = [["Presets", presets], ["Scenarios", scenarios]].map(([label, items]) => ({
+        id: "scene", label, icon: "cube", items: items.filter((item) => item.space === state().space),
+      }));
+    }
+    if (name === "Materials") {
+      hint.textContent = "Tap to apply to the selection or drag onto a body.";
+      sections = [{ id: "finish", label: "Physical materials", icon: "material", items: finishes() }];
+    }
+    if (name === "Demos") {
+      hint.textContent = "Loading demos…";
+      try {
+        const items = await demoList();
+        if (mode !== name || !box.isConnected || groups.length) return;
+        hint.textContent = "Run a separate demo beside Studio. Use Scenes for shared physics.";
+        sections = [{ id: "demo", label: "Website demos", icon: "play", items }];
+      } catch {
+        if (mode === name) hint.textContent = "Could not load the website demo list. Reopen this tab to retry.";
+        return;
+      }
+    }
+    for (const g of sections) {
+      if (!g.items.length) continue;
+      groups.push(h("section", { data: { group: g.id }, "aria-label": g.label },
+        h("h3", {}, icon(g.icon, "s tint"), g.label),
+        h("div", { class: "tiles" }, g.items.map((item) => tile(item, g)))));
+    }
+    list.replaceChildren(...groups, nothing);
+    list.scrollTop = 0;
+    search.dispatchEvent(new Event("input"));
+    open?.place();
+  }
   const nothing = h("p", { class: "empty", hidden: true, text: "Nothing has this name" });
-  const box = h("div", { class: "catalog" }, h("label", { class: "search" }, icon("search", "s"), search), h("div", { class: "scroll" }, groups, nothing));
+  const box = h("div", { class: "catalog" }, h("label", { class: "search" }, icon("search", "s"), search), h("div", { class: "mix-tabs" }, tabs), hint, offset, list);
   search.addEventListener("input", () => {
     const q = search.value.trim().toLowerCase();
     for (const g of groups) {
@@ -122,12 +173,33 @@ export function showCatalog(owner) {
   search.addEventListener("keydown", (event) => event.key === "Enter" && box.querySelector(".tile:not([hidden])")?.click());
   const open = togglePopover(owner, box, { side: isPhone() ? "top" : "right", gap: 10, label: "Add", testid: "catalog", className: "pop-catalog", focus: !isPhone() });
 
+  if (!open) return;
+  change("Objects");
+
+  function use(item, event) {
+    if (mode === "Objects") {
+      if (event) addAtPointer(item.id, event);
+      else addKind(item.id);
+      return;
+    }
+    if (mode === "Demos") return showDemo(item);
+    if (mode === "Materials") {
+      if (event) pick(event);
+      return applyFinish(item);
+    }
+    const at = event ? [...studio.place(...local(event))] : [...offset.querySelectorAll("input")].map((i) => i.valueAsNumber);
+    if (!event && at.length === 2) at.push(0);
+    if (at.length !== 3 || !at.every(Number.isFinite)) return toast("Choose a position on the ground or enter a number for each offset.", "bad");
+    const result = act({ type: "mix_preset", name: item.id, offset: at });
+    if (result && !event) act({ type: "view", name: "home" });
+  }
+
   function tile(item, group) {
-    const el = h("button", { type: "button", class: "tile", tip: item.hint || undefined, testid: `add-${item.id}` }, icon(item.icon, "l tint"), h("span", { text: item.label }));
+    const el = h("button", { type: "button", class: "tile", tip: item.hint || undefined, testid: `${mode === "Objects" ? "add" : group.id}-${item.id}` }, icon(item.icon, "l tint"), h("span", { text: item.label }));
     let dragged = false;
-    el.addEventListener("click", () => { if (!dragged) { addKind(item.id); if (isPhone()) open.close(); } });
+    el.addEventListener("click", () => { if (!dragged) { use(item); if (mode !== "Objects" || isPhone()) open.close(); } });
     el.addEventListener("pointerdown", (event) => {
-      if (event.button || event.pointerType === "touch") return;
+      if (event.button || mode === "Demos" || !event.isPrimary) return;
       dragged = false;
       let ghost = null;
       drag(event, {
@@ -140,7 +212,7 @@ export function showCatalog(owner) {
         },
         end: (_x, _y, e) => {
           ghost?.remove();
-          if (dragged && overView(e)) { open.close(false); addAtPointer(item.id, e); }
+          if (dragged && e.type === "pointerup" && !open.el.contains(document.elementFromPoint(e.clientX, e.clientY)) && overView(e)) { open.close(false); use(item, e); }
           setTimeout(() => { dragged = false; });
         },
       });

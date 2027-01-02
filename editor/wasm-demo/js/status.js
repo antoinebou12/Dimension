@@ -3,7 +3,7 @@ import { onFrame, stats, wasmBytes } from "./bridge.js";
 import { $, bytes, count, h, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { togglePopover } from "./popover.js";
-import { card as cardOfBrowser } from "./viewport.js";
+import { card as cardOfBrowser, pictures, pictureSize } from "./viewport.js";
 
 const LENGTH = 180;
 /** Values of the last seconds. `read` returns undefined for what this browser cannot measure. */
@@ -17,7 +17,7 @@ const SERIES = [
   { id: "vram", label: "Memory of the graphics card", icon: "layers", unit: "MB", color: "--joint", digits: 1 },
 ];
 /** What one frame spends its time on, `[id, label, color]`. The parts of the simulation come from Rust as `phases`. */
-const COSTS = [["step", "Simulation", "--rigid"], ["build", "Building the meshes", "--mesh"], ["draw", "Drawing commands", "--light"], ["gpu", "Graphics card", "--soft"]];
+const COSTS = [["step", "Simulation per step", "--rigid"], ["build", "Building the meshes", "--mesh"], ["draw", "Drawing commands", "--light"], ["gpu", "Graphics card", "--soft"]];
 const INNER = ["--rigid", "--fluid", "--decal", "--joint", "--light", "--mesh", "--soft", "--environment"];
 /** The last frames: time from picture to picture, and the first three costs. */
 const FRAMES = 240, WIDE = 4;
@@ -49,7 +49,7 @@ export function buildStatus() {
     return { value, el: h("span", { class: "stat", tip: label, "aria-label": label }, icon(name, "s"), value, extra) };
   };
   const spark = h("canvas", { class: "spark", width: 96, height: 28, "aria-hidden": "true" });
-  const cost = { fps: item("fps", "fps", "Frames per second", spark), cpu: item("cpu", "cpu", "Simulation and drawing on the processor"), gpu: item("gpu", "gpu", "Graphics card"), memory: item("memory", "memory", "Memory of the page") };
+  const cost = { fps: item("fps", "fps", "Frames per second", spark), step: item("step", "step", "Simulation time per physics step"), cpu: item("cpu", "cpu", "Simulation and drawing on the processor"), gpu: item("gpu", "gpu", "Graphics card"), memory: item("memory", "memory", "Memory of the page") };
   const performanceButton = h("button", { type: "button", class: "perf", "aria-label": "Timing", "aria-expanded": "false", testid: "perf", onclick: () => showGraphs(performanceButton) }, Object.values(cost).map((c) => c.el));
   const holds = [["time", "clock", "Time in the scene"], ["steps", "step", "Steps"], ["bodies", "cube", "Bodies, and how many are awake"], ["particles", "particles", "Particles"], ["contacts", "contact", "Contacts"], ["islands", "island", "Islands: groups that are solved on their own"], ["replays", "replay", "Replays"]]
     .map(([id, name, label]) => [id, item(id, name, label)]);
@@ -57,23 +57,37 @@ export function buildStatus() {
   for (const el of performanceButton.querySelectorAll("[data-tip]")) el.removeAttribute("aria-label");
   const scene = Object.fromEntries(holds);
 
-  let since = 0, frames = 0, slow = 0;
+  let since = performance.now(), previous = pictures, slow = 0;
+  document.addEventListener("visibilitychange", () => {
+    since = performance.now();
+    previous = pictures;
+  });
+  let lastSteps, lastPicture = pictures, cpu = 0, callbacks = 0;
   setInterval(measureJs, 2000);
   measureJs();
   onFrame((ms, s) => {
-    frameTimes.set([ms, s.step_ms, s.build_ms, s.draw_ms], (frameAt++ % FRAMES) * WIDE);
-    since += ms;
-    frames += 1;
-    if (since < 200) return;
+    const drew = pictures !== lastPicture;
+    const steps = s.gpu === true ? 0 : Math.max(0, s.steps - (lastSteps ?? s.steps));
+    frameTimes.set([ms, steps * s.step_ms, drew ? s.build_ms : 0, drew ? s.draw_ms : 0], (frameAt++ % FRAMES) * WIDE);
+    cpu += steps * s.step_ms + (drew ? s.build_ms + s.draw_ms : 0);
+    callbacks++;
+    lastSteps = s.steps;
+    lastPicture = pictures;
+    const end = performance.now();
+    const elapsed = end - since;
+    if (elapsed < 250 || document.hidden) return;
     const gpu = s.gpu ?? {};
-    const now = { fps: (frames * 1000) / since, step: s.step_ms, draw: s.build_ms + s.draw_ms, gpu: gpu.ms ?? undefined, wasm: (s.wasm_bytes || wasmBytes()) / MB, js: jsBytes === undefined ? undefined : jsBytes / MB, vram: gpu.bytes ? gpu.bytes / MB : undefined };
-    since = frames = 0;
+    const now = { fps: ((pictures - previous) * 1000) / elapsed, step: s.step_ms, draw: s.build_ms + s.draw_ms, gpu: gpu.ms ?? undefined, wasm: (s.wasm_bytes || wasmBytes()) / MB, js: jsBytes === undefined ? undefined : jsBytes / MB, vram: gpu.bytes ? gpu.bytes / MB : undefined };
+    since = end;
+    previous = pictures;
     for (const { id } of SERIES) {
       history[id].push(now[id]);
       if (history[id].length > LENGTH) history[id].shift();
     }
-    setText(cost.fps.value, now.fps.toFixed(0));
-    setText(cost.cpu.value, `${(now.step + now.draw).toFixed(1)} ms`);
+    setText(cost.fps.value, `${now.fps.toFixed(0)} FPS`);
+    setText(cost.step.value, s.gpu === true ? "GPU physics" : `${now.step.toFixed(2)} ms/step`);
+    setText(cost.cpu.value, `${(cpu / callbacks).toFixed(1)} ms`);
+    cpu = callbacks = 0;
     const name = cardName(gpu.adapter) || { webgpu: "WebGPU", webgl2: "WebGL2" }[gpu.backend] || "none";
     setText(cost.gpu.value, `${now.gpu === undefined ? "–" : `${now.gpu.toFixed(1)} ms`} ${name}`);
     setText(cost.memory.value, bytes((now.wasm + (now.js ?? 0)) * MB));
@@ -143,9 +157,9 @@ function phaseBars() {
   const means = new Map();
   const mean = (id, ms) => { const old = means.get(id) ?? ms; const now = old + (ms - old) * 0.35; means.set(id, now); return now; };
   return { el, update: (s) => {
-    const of = { step: s.step_ms, build: s.build_ms, draw: s.draw_ms, gpu: s.gpu?.ms };
+    const of = { step: s.gpu === true ? null : s.step_ms, build: s.build_ms, draw: s.draw_ms, gpu: s.gpu?.ms };
     const list = COSTS.flatMap(([id, label, color]) => [{ id, label, color, ms: of[id] ?? null },
-      ...(id === "step" ? s.phases ?? [] : []).map((p, i) => ({ id: `phase-${p.id}`, label: p.label, ms: p.ms, color: INNER[i % INNER.length], inner: true }))]);
+      ...(id === "step" && s.gpu !== true ? s.phases ?? [] : []).map((p, i) => ({ id: `phase-${p.id}`, label: p.label, ms: p.ms, color: INNER[i % INNER.length], inner: true }))]);
     for (const c of list) if (c.ms !== null) c.ms = mean(c.id, c.ms);
     const full = Math.max(1000 / 60, ...list.filter((c) => !c.inner).map((c) => c.ms ?? 0));
     for (const c of list) {
@@ -199,8 +213,8 @@ export function showGraphs(owner) {
   const frames = h("canvas", { "aria-hidden": "true", testid: "frame-graph" });
   const now = h("output");
   const bars = phaseBars();
-  const stop = onFrame(() => paintFrames(frames));
   refreshGraphs = () => {
+    paintFrames(frames);
     bars.update(stats());
     const all = Array.from({ length: Math.min(frameAt, FRAMES) }, (_, i) => frameTimes[i * WIDE]).sort((a, b) => a - b);
     const mean = all.reduce((a, b) => a + b, 0) / all.length;
@@ -211,11 +225,12 @@ export function showGraphs(owner) {
       curve(canvas, history[s.id], s.color);
     }
     const { gpu, tets, soft_bodies, joints, solver, recording_bytes } = stats();
-    const drawing = gpu ? `${cardName(gpu.adapter) || "Graphics card without a name"} with ${gpu.backend === "webgpu" ? "WebGPU" : "WebGL2"}: ${count(gpu.triangles)} triangles in ${count(gpu.draw_calls)} calls.` : "Nothing is drawn.";
-    setText(card, `${drawing} Solver: ${solver}. Soft bodies: ${count(soft_bodies)}, tetrahedra: ${count(tets)}, joints: ${count(joints)}. The recording takes ${bytes(recording_bytes)}.`);
+    const drawing = gpu === true ? "GPU physics active." : gpu ? `${cardName(gpu.adapter) || "Graphics card without a name"} with ${gpu.backend === "webgpu" ? "WebGPU" : "WebGL2"}: ${count(gpu.triangles)} triangles in ${count(gpu.draw_calls)} calls.` : "Nothing is drawn.";
+    const size = pictureSize();
+    setText(card, `${size ? size.join(" × ") + " px. " : ""}${drawing} Solver: ${solver}. Soft bodies: ${count(soft_bodies)}, tetrahedra: ${count(tets)}, joints: ${count(joints)}. The recording takes ${bytes(recording_bytes)}.`);
   };
   const box = h("div", { class: "graphs" }, h("header", {}, h("h3", {}, icon("fps", "s"), "Timing"), h("span", { class: "grow" }), now), h("div", { class: "frames" }, frames), bars.el, h("div", { class: "graph-grid" }, rows.map((r) => r.el)), card,
-    h("p", { class: "note" }, icon("info", "s"), h("span", { text: "These are the costs of this page. A browser does not tell a page how busy the whole computer is, and some browsers do not measure the graphics card or JavaScript." })));
-  togglePopover(owner, box, { side: "top", label: "Timing", testid: "performance", onclose: () => { refreshGraphs = null; stop(); } });
+    h("p", { class: "note" }, icon("info", "s"), h("span", { text: "FPS counts viewport draws and falls to zero at rest. The bars estimate simulation time from the step count and smoothed cost per step. The line tracks browser callbacks. A browser does not tell a page how busy the whole computer is, and some browsers do not measure the graphics card or JavaScript." })));
+  togglePopover(owner, box, { side: "top", label: "Timing", testid: "performance", onclose: () => { refreshGraphs = null; } });
   refreshGraphs?.();
 }

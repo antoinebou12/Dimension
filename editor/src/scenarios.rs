@@ -28,7 +28,7 @@ macro_rules! scenarios {
 
 #[rustfmt::skip]
 pub const SCENARIOS: &[Scenario] = scenarios![
-    Solid "arm-pick-path" "robot" "Arm and tables" "Inverse kinematics finds the angles for each point of a path"
+    Solid "arm-pick-path" "robot" "Table to table" "A magnetic gripper carries a steel crate from the right table to the left one"
     Solid "cans-and-balls" "cylinder" "Balls and cans" "Three balls fly at a pyramid of empty cans"
     Solid "gpu-box-stack" "cube" "GPU box stack" "Choose Simulation > Play on GPU to knock over six boxes with a ball"
     Solid "domino-curve" "dominoes" "Domino curve" "One push goes through 24 dominoes"
@@ -46,7 +46,7 @@ pub const SCENARIOS: &[Scenario] = scenarios![
     Solid "boulder-volcano" "mountain" "Volcano boulders" "Stones with 6 to 20 faces, a cloud and fog"
     Solid "asymmetric-friction-race" "friction" "One-way friction" "Two sliders with bristles"
     Solid "muscle-runner-gallery" "robot" "Muscle gallery" "A figure between two pillars"
-    Solid "stiff-urdf-pick-place" "robot" "Pick and place" "An arm, a crate and a pedestal"
+    Solid "stiff-urdf-pick-place" "robot" "URDF arm, old file" "An older scene file: a stiff arm follows a path over a crate and a pedestal"
     Solid "voxel-csg-soft-drop" "tetra" "Carved jelly" "A carved solid that became soft"
     Flat "float-or-sink" "water" "Float or sink" "Cork, pine, oak and stone in water"
     Flat "gear-ratio" "gear" "Gears and teeth" "12, 24 and 36 teeth: full, half and a third of the speed"

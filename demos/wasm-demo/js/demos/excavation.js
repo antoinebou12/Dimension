@@ -7,14 +7,23 @@ export function mount(root) {
   const spaces = root.querySelectorAll("[data-space]");
   const tools = root.querySelectorAll("[data-tool]");
   let studio;
+  const hint = "Choose Sculpt to reshape the ground or Field to apply a local force.";
 
   function load(scene) {
+    // Keep the graphics device and compiled shaders when changing dimensions.
+    const reuse = studio && studio === frame.contentWindow.DimensionStudio;
+    if (reuse && !command({ type: "load_preset", name: scene })) return;
+    for (const button of spaces) button.setAttribute("aria-pressed", button.dataset.space === scene);
+    link.setAttribute("href", `../../editor/?start=${scene}&tutorial=0`);
+    if (reuse) {
+      frame.contentWindow.history.replaceState(null, "", link.href);
+      status.textContent = hint;
+      return;
+    }
     controls.disabled = true;
     studio = null;
     root.dataset.state = "loading";
     status.textContent = "Starting Studio…";
-    for (const button of spaces) button.setAttribute("aria-pressed", button.dataset.space === scene);
-    link.setAttribute("href", `../../editor/?start=${scene}&tutorial=0`);
     frame.contentWindow.location.replace(link.href);
   }
 
@@ -30,6 +39,14 @@ export function mount(root) {
 
   function choose(button) {
     const name = button.dataset.tool;
+    if (name === "select" || name === "grab") {
+      if (command({ type: "tool", name })) {
+        status.textContent = name === "grab"
+          ? "Press Play, then drag a moving body to pull it."
+          : "Tap a body to select it. Use two fingers to pan or pinch to zoom.";
+      }
+      return;
+    }
     const path = name === "sculpt" ? "tool.sculpt.brush" : "tool.field.kind";
     const select = button.nextElementSibling;
     if (command({ type: "tool", name }) && command({ type: "set", path, value: select.value })) {
@@ -42,7 +59,11 @@ export function mount(root) {
   for (const button of spaces) button.onclick = () => {
     if (button.getAttribute("aria-pressed") === "false") load(button.dataset.space);
   };
-  for (const button of tools) button.onclick = button.nextElementSibling.onchange = () => choose(button);
+  for (const button of tools) {
+    button.onclick = () => choose(button);
+    const options = button.nextElementSibling;
+    if (options.matches("select")) options.onchange = button.onclick;
+  }
   for (const button of controls.querySelectorAll("[data-action]")) {
     button.onclick = () => command({ type: button.dataset.action });
   }
@@ -57,10 +78,13 @@ export function mount(root) {
         controls.disabled = false;
         document.documentElement.dataset.ready = "true";
         root.dataset.state = "ready";
-        status.textContent = "Choose Sculpt to reshape the ground or Field to apply a local force.";
+        status.textContent = hint;
       }
       const { tool, playing } = studio.state();
-      for (const button of tools) button.setAttribute("aria-pressed", tool === button.dataset.tool);
+      for (const button of tools) {
+        const pressed = String(tool === button.dataset.tool);
+        if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+      }
       controls.querySelector("[data-action=play]").disabled = playing;
       controls.querySelector("[data-action=pause]").disabled = !playing;
     } else if (doc?.querySelector(".boot[role=alert]")) {

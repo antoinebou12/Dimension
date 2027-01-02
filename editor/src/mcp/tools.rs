@@ -120,6 +120,14 @@ const COMMANDS: &[Form] = &[
             must("value", Any, "A number, a text, true or false, or a list, as get_node shows it. Colors are \"#rrggbb\", angles are degrees."),
         ]],
     },
+    Form {
+        name: "mix_preset",
+        about: "Append a preset from the current space and select its roots. Keeps the current world settings.",
+        takes: &[&[
+            must("name", Text(100), "Preset id in this space."),
+            must("offset", Numbers(3, -FAR, FAR), "Translation in metres [x, y, z]. 2D ignores z."),
+        ]],
+    },
     Form { name: "duplicate", about: "Copies objects with everything below them and the joints between them. The copies stand to the right of them (+x).", takes: &[IDS] },
     Form { name: "delete", about: "Deletes objects with everything below them and their joints.", takes: &[IDS] },
     Form {

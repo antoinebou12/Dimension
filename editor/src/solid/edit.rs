@@ -318,6 +318,7 @@ impl Solid {
             }
         };
         match command {
+            Command::MixPreset { name, offset } => self.mix_preset(name, *offset),
             Command::Duplicate { ids } => self.duplicate(&some(ids)?),
             Command::Delete { ids } => self.delete(&some(ids)?),
             Command::Rename { id, name } => {
@@ -411,6 +412,65 @@ impl Solid {
         }
     }
 
+    fn mix_preset(&mut self, name: &str, offset: Vec3) -> Result<Value, String> {
+        use crate::space::Space;
+        if offset.iter().any(|v| !v.is_finite() || v.abs() > 1e4) {
+            return Err(format!(
+                "offset: {offset:?} must be within ±10000 m per axis"
+            ));
+        }
+        let mut source = Solid::new();
+        source.open_scene(name)?;
+        let nodes = source.doc.nodes;
+        if self.doc.nodes.len() + nodes.len() > MOST {
+            return Err(format!("A scene can have {MOST} objects at most"));
+        }
+        let numbers: HashMap<_, _> = nodes
+            .iter()
+            .map(|n| n.id)
+            .zip(self.doc.next_id()..)
+            .collect();
+        let ids: Vec<_> = nodes
+            .iter()
+            .filter(|n| n.parent.is_none())
+            .map(|n| numbers[&n.id])
+            .collect();
+        for node in nodes {
+            let mut copy = Arc::unwrap_or_clone(node);
+            if let Kind::Camera { target, .. } = &mut copy.kind {
+                *target = add(*target, offset);
+            }
+            self.insert_copy(copy, &numbers, offset);
+        }
+        self.rebuild(&Carry::default(), true);
+        Ok(json!({ "ids": ids }))
+    }
+
+    fn insert_copy(&mut self, mut copy: Node, ids: &HashMap<u32, u32>, aside: Vec3) {
+        let position = &mut copy.transform.position;
+        *position = add(*position, aside);
+        copy.id = ids[&copy.id];
+        copy.name = self.doc.free_name(&copy.name);
+        copy.parent = copy.parent.map(|p| ids.get(&p).copied().unwrap_or(p));
+        let path = &mut copy.follow.path;
+        *path = path.map(|p| ids.get(&p).copied().unwrap_or(p));
+        match &mut copy.kind {
+            Kind::Joint { a, b, .. } => {
+                for end in [a, b] {
+                    *end = end.map(|e| ids.get(&e).copied().unwrap_or(e));
+                }
+            }
+            Kind::Robot { waypoints, .. } => {
+                waypoints.iter_mut().for_each(|p| *p = add(*p, aside));
+            }
+            Kind::Vehicle { path, .. } => {
+                *path = path.map(|p| ids.get(&p).copied().unwrap_or(p));
+            }
+            _ => {}
+        }
+        self.doc.nodes.push(Arc::new(copy));
+    }
+
     fn duplicate(&mut self, ids: &[u32]) -> Result<Value, String> {
         let mut family = Vec::new();
         let mut tops = Vec::new();
@@ -450,31 +510,12 @@ impl Solid {
             if self.steps > 0 {
                 place.write(&mut copy.transform);
             }
-            let position = &mut copy.transform.position;
-            *position = add(*position, aside);
-            copy.id = ids[id];
-            copy.name = self.doc.free_name(&copy.name);
-            copy.parent = copy.parent.map(|p| ids.get(&p).copied().unwrap_or(p));
-            let path = &mut copy.follow.path;
-            *path = path.map(|p| ids.get(&p).copied().unwrap_or(p));
-            match &mut copy.kind {
-                Kind::Joint { a, b, .. } => {
-                    for end in [a, b] {
-                        *end = end.map(|e| ids.get(&e).copied().unwrap_or(e));
-                    }
-                }
-                Kind::Robot { waypoints, .. } => {
-                    waypoints.iter_mut().for_each(|p| *p = add(*p, aside));
-                }
-                Kind::Vehicle { path, .. } => {
-                    *path = path.map(|p| ids.get(&p).copied().unwrap_or(p));
-                }
-                Kind::Camera { target, .. } if node.parent.is_some() => {
-                    *target = add(self.aim(node).unwrap_or(*target), aside);
-                }
-                _ => {}
+            if let Kind::Camera { target, .. } = &mut copy.kind
+                && node.parent.is_some()
+            {
+                *target = add(self.aim(node).unwrap_or(*target), aside);
             }
-            self.doc.nodes.push(Arc::new(copy));
+            self.insert_copy(copy, &ids, aside);
         }
         self.rebuild(&Carry::default(), true);
         let tops: Vec<u32> = tops.iter().map(|id| ids[id]).collect();

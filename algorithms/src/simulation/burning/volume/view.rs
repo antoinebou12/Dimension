@@ -8,15 +8,26 @@ impl Fire3 {
     /// The view is 384 by 256 pixels.
     #[must_use]
     pub fn picture(&self, yaw: f32, pitch: f32) -> Vec<u8> {
+        self.render::<384, 256>(yaw, pitch)
+    }
+
+    /// Quarter as many rays during playback, with the same field of view.
+    #[must_use]
+    pub fn preview(&self, yaw: f32, pitch: f32) -> Vec<u8> {
+        self.render::<192, 128>(yaw, pitch)
+    }
+
+    fn render<const WIDTH: usize, const HEIGHT: usize>(&self, yaw: f32, pitch: f32) -> Vec<u8> {
+        let scale = 0.18 * (384.0 / WIDTH as f32);
         let (s, c) = yaw.sin_cos();
         let (u, v) = pitch.clamp(0.1, 1.45).sin_cos();
         let toward = [s * v, u, c * v];
-        let mut out = Vec::with_capacity(384 * 256 * 4);
+        let mut out = Vec::with_capacity(WIDTH * HEIGHT * 4);
         let light = (self.power / 30000.0).min(1.0);
-        for row in 0..256 {
-            let y = (127.5 - row as f32) * 0.18;
-            for col in 0..384 {
-                let x = (col as f32 - 191.5) * 0.18;
+        for row in 0..HEIGHT {
+            let y = ((HEIGHT - 1) as f32 * 0.5 - row as f32) * scale;
+            for col in 0..WIDTH {
+                let x = (col as f32 - (WIDTH - 1) as f32 * 0.5) * scale;
                 let center = [
                     20.0 + c * x - u * s * y,
                     16.0 + v * y,

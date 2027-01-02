@@ -171,4 +171,9 @@ impl CribLab {
     pub fn picture(&self, yaw: f32, pitch: f32) -> Vec<u8> {
         self.fire.picture(yaw, pitch)
     }
+
+    /// Playback at 192 by 128 pixels.
+    pub fn preview(&self, yaw: f32, pitch: f32) -> Vec<u8> {
+        self.fire.preview(yaw, pitch)
+    }
 }

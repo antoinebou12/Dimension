@@ -318,6 +318,8 @@ fn every_3d_scene_stays_sane() {
         "shatter" => driven(&[]),
         "wear-track" => driven(&["Painted block", "Rod", "Wheel"]),
         "railway" => driven(&[]),
+        // The motors lift the crate, so their work shows up as energy.
+        "robot-arm" => driven(&[]),
         // Each step gives a vehicle the speed that its wheels would give it.
         "slam-city" => driven(&["Car"]),
         "slam-rooms" => driven(&["Robot"]),

@@ -18,15 +18,23 @@
   <p class="subtitle">A drum that stands on the floor touches it in many points. Four of them are enough to hold it. <a href="../../index.html#physics">← All demos</a> <span id="theme-toggle-container" class="theme-toggle-wrap"></span></p>
 
   <section class="section graph-section">
-    <div class="section-title">Four of many</div>
-    <h2><span class="badge">1</span> A plate falls on a floor of glass</h2>
+    <div class="section-title">In the plane</div>
+    <h2><span class="badge">1</span> A plank lies flat on the floor</h2>
+    <p>Seen from the side, a plank that lies flat has <dfn>contacts</dfn> all along its bottom edge. The solver goes through the contacts again and again, so here too four are enough. The pile stays in the plane, and the plank is a thin slice: each corner touches the floor at the front and at the back, which makes two contacts for each corner.</p>
+    <div class="demo" data-demo="contact-reduction-2d"></div>
+    <p>The plank falls, and four of its contacts are chosen in four steps. Change the number of corners along its bottom edge to see how many contacts four replace.</p>
+  </section>
+
+  <section class="section graph-section">
+    <div class="section-title">In space</div>
+    <h2><span class="badge">2</span> A plate falls on a floor of glass</h2>
     <p>The computer sees a round plate as a flat shape with corners. When it lies on the floor, each corner is a <dfn>contact</dfn>: a place where the floor pushes. The part of the program that finds all pushes, the <dfn>solver</dfn>, goes through the contacts again and again, so each one costs time. But a table with four legs does not wobble more than one with sixteen. The program therefore keeps four contacts, and they are chosen in four steps. The plate below really falls, and the contacts are the ones of this moment.</p>
     <div class="demo" data-demo="contact-reduction"></div>
   </section>
 
   <section class="section">
     <div class="section-title">The algorithm</div>
-    <h2><span class="badge">2</span> Deepest, farthest, and two for the area</h2>
+    <h2><span class="badge">3</span> Deepest, farthest, and two for the area</h2>
     <ol class="algorithm">
       <li style="--in: 0"><code>A = the deepest contact</code><span>here the plate sinks in the most</span></li>
       <li style="--in: 0"><code>B = the contact farthest from A</code><span>the longest line to stand on</span></li>
@@ -56,7 +64,7 @@
 
   <section class="section graph-section">
     <div class="section-title">Side by side</div>
-    <h2><span class="badge">3</span> Does a pile stand as well on four?</h2>
+    <h2><span class="badge">4</span> Does a pile stand as well on four?</h2>
     <p>Both piles are the same and follow the same rules. The only difference is what the solver gets: on the left all contacts, on the right four for each pair of bodies. Throw balls at them, and compare the time.</p>
     <div class="demo" data-demo="contact-reduction-pile"></div>
     <div class="columns">

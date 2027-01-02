@@ -548,3 +548,56 @@ fn shapes_are_drawn_with_the_pointer() {
     let error = studio.run_json(r#"{ "type": "tool", "name": "draw" }"#);
     assert!(error.unwrap_err().contains("2D"));
 }
+
+#[test]
+fn mix_preset_keeps_links_inside_the_copy_and_undo_restores_the_scene() {
+    for (space, name, other) in [
+        ("2d", "cradle", "wrecking-ball"),
+        ("3d", "wrecking-ball", "cradle"),
+    ] {
+        let mut studio = open(space);
+        run(&mut studio, json!({"type":"load_preset","name":name}));
+        let before = studio.document();
+        let original: Value = parse::json::from_str(&before).unwrap();
+        let result = run(
+            &mut studio,
+            json!({"type":"mix_preset","name":name,"offset":[12,2,3]}),
+        );
+        assert_eq!(studio.state()["selection"], result["ids"]);
+        let after = studio.document();
+        let mixed: Value = parse::json::from_str(&after).unwrap();
+        let old = original["nodes"].as_array().unwrap();
+        let all = mixed["nodes"].as_array().unwrap();
+        assert_eq!(all.len(), 2 * old.len());
+        assert_eq!(&all[..old.len()], old);
+        let added = &all[old.len()..];
+        let belongs = |id: &Value| added.iter().any(|n| n["id"] == *id);
+        let mut links = 0;
+        for (src, dst) in old.iter().zip(added) {
+            assert!(!belongs(&src["id"]));
+            if dst["parent"].as_u64().is_some() {
+                assert!(belongs(&dst["parent"]));
+            }
+            for end in ["a", "b"] {
+                let e = &dst["kind"][end];
+                let id = if space == "2d" { &e["id"] } else { e };
+                if id.as_u64().is_some() {
+                    assert!(belongs(id));
+                    links += 1;
+                }
+            }
+        }
+        assert!(links > 0, "{space}");
+        let x = |node: &Value| node["transform"]["position"][0].as_f64().unwrap();
+        assert!((x(&added[0]) - x(&old[0]) - 12.0).abs() < 1e-5);
+        assert!(
+            studio
+                .run_json(&json!({"type":"mix_preset","name":other,"offset":[0,0,0]}).to_string())
+                .is_err()
+        );
+        run(&mut studio, json!({"type":"undo"}));
+        assert_eq!(studio.document(), before);
+        run(&mut studio, json!({"type":"redo"}));
+        assert_eq!(studio.document(), after);
+    }
+}

@@ -34,6 +34,7 @@ Menus, keys, undo, tests and the MCP server all call `run` with one JSON object.
 |---|---|---|
 | `new_scene` | `space?` | Empty scene with a floor, a sun and a sky. |
 | `load_preset` | `name`, `space?` | A demo scene or a scenario from the catalog. Its space becomes active. Some names exist in both spaces: `space` chooses, or else the active one comes first. |
+| `mix_preset` | `name`, `offset: [x, y, z]` | Appends a preset or scenario of the active space to the current scene, shifted by `offset` metres, and selects its roots. The current world settings stay. Links inside the copy point inside the copy. Returns `{ids}`. 2D ignores `z`. |
 | `load` | `json` | A scene file (`v2` or `v3`). |
 | `space` | `space: "3d" \| "2d"` | Changes the active space. Both keep their document. Not undone. |
 | `undo`, `redo` | | |
@@ -182,6 +183,8 @@ The timeline keeps the pose of everything that moves for each step. What did not
 Settings, looks, names and the tree change nothing about the past, so the recording stays. A change of the bodies during a replay goes on from the frame that is shown and forgets the later ones, unless the command fails. With `timeline: {enabled: false}` nothing is copied at all.
 
 ## The page
+
+On a touchscreen, drag to orbit in 3D. Slide two fingers together to pan or pinch to zoom. Studio samples both fingers together before drawing and applies any remaining movement when a finger lifts.
 
 `js/bridge.js` is the only file that talks to Rust. `COMMANDS` in `js/commands.js` has every action once, with its icon, its key and the part it belongs to: menus, keys, the palette (`Ctrl+K`) and the window of shortcuts read it, so a new entry shows up in all of them. `editor/#shortcuts` opens that window from a link.
 

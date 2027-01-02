@@ -1150,3 +1150,54 @@ for (const space of ['2d', '3d']) {
     await expect.poll(profile).toBe(changed);
   });
 }
+test('tablet pan and pinch sample both fingers together and finish on release', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openStack(page);
+  const result = await page.getByTestId('canvas').evaluate(async (canvas) => {
+    const { studio } = (window as any).DimensionStudio;
+    const wheel = studio.wheel.bind(studio);
+    const deltas: number[] = [];
+    studio.wheel = (delta: number, x: number, y: number) => {
+      deltas.push(delta);
+      wheel(delta, x, y);
+    };
+    // Synthetic pointers have no native capture.
+    canvas.setPointerCapture = () => {};
+    const rect = canvas.getBoundingClientRect();
+    function touch(type: string, pointerId: number, x: number) {
+      canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId, pointerType: 'touch', buttons: type === 'pointerup' ? 0 : 1,
+        clientX: rect.left + x, clientY: rect.top + 100,
+      }));
+    }
+    touch('pointerdown', 10, 100);
+    touch('pointerdown', 11, 200);
+    touch('pointermove', 10, 120);
+    touch('pointermove', 11, 220);
+    await new Promise(requestAnimationFrame);
+    const pan = deltas.slice();
+    touch('pointermove', 10, 110);
+    touch('pointermove', 11, 230);
+    touch('pointerup', 11, 230);
+    touch('pointerup', 10, 110);
+    await new Promise(requestAnimationFrame);
+    return { pan, deltas };
+  });
+  expect(result).toEqual({ pan: [], deltas: [-60] });
+});
+test('the catalog mixes a scene in and opens a demo beside Studio', async ({ page }) => {
+  await openStack(page);
+  const before = await nodes(page);
+  await id(page, 'add').click();
+  await page.getByTestId('catalog').getByTestId('catalog-scenes').click();
+  await page.getByTestId('catalog').getByTestId('scene-wrecking-ball').click();
+  await expect.poll(() => nodes(page)).toBeGreaterThan(before);
+
+  await id(page, 'add').click();
+  await page.getByTestId('catalog').getByTestId('catalog-demos').click();
+  await page.getByTestId('catalog').getByTestId('demo-bvh').click();
+  await expect(page.getByTestId('demo-panel')).toBeVisible();
+  await expect(page.getByTestId('demo-frame')).toHaveAttribute('src', /\/demos\/bvh\//);
+  await page.getByTestId('demo-close').click();
+  await expect(page.getByTestId('demo-panel')).toBeHidden();
+});

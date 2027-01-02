@@ -6,8 +6,8 @@ use super::Solid;
 use super::catalog::{self, Maker, PALETTE, plain, steel, textured};
 use super::cut::Blade;
 use super::document::{
-    Collides, Color, Curve, Document, Follow, Joined, Kind, Lamp, Material, Motion, Pins,
-    RopeStyle, SHEET_DRAG, SkyPart, Uv, UvMethod,
+    Collides, Color, Curve, Document, Follow, Joined, Kind, Lamp, Magnetic, Material, Motion, Pins,
+    Pole, RopeStyle, SHEET_DRAG, SkyPart, Uv, UvMethod,
 };
 use super::import::add_robot;
 use super::land::{self, Cover, Land};
@@ -164,7 +164,7 @@ pub const SCENES: [CatalogItem; 26] = [
         "robot-arm",
         "Robot arm",
         "robot",
-        "An arm from a URDF file follows a path",
+        "A URDF arm with a magnetic gripper picks a steel crate from the floor to the pedestal",
     ),
     scene(
         "stick-figure",
@@ -268,15 +268,30 @@ impl Solid {
             .ok_or("The robot is missing")?;
         node.kind = Kind::Robot {
             waypoints: vec![
-                [0.92, 0.85, 0.0],
-                [0.78, 1.48, 0.28],
-                [0.35, 1.55, 0.42],
-                [0.42, 0.92, -0.35],
-                [0.88, 0.68, -0.18],
+                [0.93, 1.05, 0.37],
+                [0.93, 0.62, 0.37],
+                [0.93, 1.2, 0.37],
+                [0.55, 1.3, -0.95],
+                [0.55, 1.02, -0.95],
+                [0.55, 1.3, -0.95],
+                [0.45, 0.98, -1.08],
+                [0.55, 1.3, -0.72],
+                [1.25, 1.2, 0.55],
+                [1.25, 0.66, 0.55],
+                [1.6, 0.68, 0.55],
+                [1.6, 1.2, 0.55],
             ],
             path_speed: 0.55,
             ik: true,
         };
+        // The gripper is a magnet: it holds the steel crate while it travels, and the
+        // crate stays behind when the gripper slides off its top at the pedestal.
+        let hand = doc.nodes.iter().find(|n| n.name == "gripper").map(|n| n.id);
+        if let Some(gripper) = hand.and_then(|id| doc.node_mut(id)) {
+            gripper.physics.magnet = Magnetic::Magnet;
+            gripper.physics.pull = 150.0;
+            gripper.physics.north = Pole::Right;
+        }
         self.open(doc);
         Ok(())
     }
@@ -1534,8 +1549,14 @@ fn springs(s: &mut Set<'_>) {
 fn robot_props(s: &mut Set<'_>) {
     s.sky("workshop", 1.0, 0.0);
     s.floor(tinted("concrete", 0x9aa1ad), 0.35);
-    let at = [1.25, 0.24, 0.55];
-    let id = s.body("Crate", cube(0.48), at, Stuff(textured("wood"), 1.0, 0.5));
+    let at = [0.93, 0.24, 0.37];
+    let id = s.body(
+        "Steel crate",
+        cube(0.48),
+        at,
+        Stuff(finish("steel"), 1.2, 0.5),
+    );
+    s.maker.change(id, |n| n.physics.magnet = Magnetic::Iron);
     s.sign(id, add(at, [0.0, 0.0, 0.24]), Z, Y, ("number", 0.3));
     let size = [0.64, 0.36, 0.64];
     let tiles = tinted("hexagons", 0xb8c4ff);

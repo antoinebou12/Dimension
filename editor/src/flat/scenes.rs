@@ -195,37 +195,39 @@ fn harbor(kit: &mut Kit) {
         [-1.3, 0.5],
         [-1.55, 0.5],
     ]);
+    // Everything starts at the waterline: dropped from a height, the crates hit the
+    // water like bombs and the boat capsizes before it can float.
     let boat = kit.put(
         node("Boat", hull)
-            .at(-1.6, 2.75)
+            .at(-1.6, 2.38)
             .painted("#ff7a59")
             .density(420.0),
     );
     let mast = kit.put(
-        rectangle("Mast", 0.12, 1.5)
-            .at(-1.6, 3.42)
+        rectangle("Mast", 0.12, 1.35)
+            .at(-1.6, 2.99)
             .painted("#c98d54")
             .density(120.0),
     );
     kit.tie(
         "Weld",
         Link::Weld,
-        Hold::Body(boat, -1.6, 2.68),
-        Hold::Body(mast, -1.6, 2.68),
+        Hold::Body(boat, -1.6, 2.31),
+        Hold::Body(mast, -1.6, 2.31),
         |_| {},
     );
-    let sail = Kind::polygon(&[[0.0, -0.5], [0.85, -0.5], [0.0, 0.6]]);
+    let sail = Kind::polygon(&[[0.0, -0.4], [0.7, -0.4], [0.0, 0.45]]);
     let sail = kit.put(
         node("Sail", sail)
-            .at(-1.5, 3.55)
+            .at(-1.5, 3.2)
             .painted("#f4f1e8")
             .density(20.0),
     );
     kit.tie(
         "Weld",
         Link::Weld,
-        Hold::Body(mast, -1.5, 3.4),
-        Hold::Body(sail, -1.5, 3.4),
+        Hold::Body(mast, -1.5, 3.05),
+        Hold::Body(sail, -1.5, 3.05),
         |_| {},
     );
     for k in 0..3 {
@@ -235,18 +237,18 @@ fn harbor(kit: &mut Kit) {
             .painted("#d9a05f");
         kit.put(
             crate_
-                .at(1.4 + 0.95 * k as f32, 3.2 + 0.3 * k as f32)
+                .at(1.4 + 0.95 * k as f32, 2.04 + 0.5 * size)
                 .density(320.0),
         );
     }
     kit.put(
         rectangle("Iron", 0.5, 0.5)
-            .at(0.6, 3.6)
+            .at(0.6, 2.29)
             .painted("#7c8798")
             .density(5000.0),
     );
     let duck = circle("Rubber ball", 0.34)
-        .at(-3.7, 3.2)
+        .at(-3.7, 2.38)
         .painted("#ffd23f")
         .pattern(Pattern::Face);
     kit.put(duck.density(150.0).bounce(0.5));

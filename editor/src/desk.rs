@@ -1539,6 +1539,7 @@ fn label_of(command: &Command) -> &'static str {
         Command::NewScene { .. } => "New scene",
         Command::LoadPreset { .. } | Command::Load { .. } => "Open scene",
         Command::Add { .. } => "Add",
+        Command::MixPreset { .. } => "Mix preset",
         Command::Duplicate { .. } => "Duplicate",
         Command::Delete { .. } => "Delete",
         Command::Rename { .. } => "Rename",

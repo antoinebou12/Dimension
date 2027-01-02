@@ -24,6 +24,7 @@
     .bench button[aria-pressed="true"] { border-color: var(--s1); color: var(--s1); background: color-mix(in srgb, var(--s1) 12%, var(--stage)); }
     .bench button:hover { border-color: var(--s1); }
     .bench iframe { box-sizing: border-box; width: 100%; height: clamp(28rem, 70vh, 52rem); border: 1px solid var(--line); border-radius: .75rem; }
+    @media (any-pointer: coarse) { .bench button, .bench select { min-height: 44px; min-width: 44px; } }
     .bench output { color: var(--ink-2); }
   </style>
   <main class="demo bench" data-demo="excavation">
@@ -38,6 +39,8 @@
       <button data-action="play">Play</button>
       <button data-action="pause">Pause</button>
       <button data-action="reset">Reset</button>
+      <button data-tool="select">Select</button>
+      <button data-tool="grab">Pull</button>
       <button data-tool="sculpt">Sculpt</button>
       <select aria-label="Sculpt brush">
         <option value="lower">Dig</option><option value="raise">Raise</option>

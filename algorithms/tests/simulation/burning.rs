@@ -168,6 +168,7 @@ fn wet_timbers_char_more_slowly_and_the_camera_does_not_change_the_fire() {
     let a = dry.picture(0.0, 0.3);
     let b = dry.picture(1.57, 0.3);
     assert_eq!(a.len(), 384 * 256 * 4);
+    assert_eq!(dry.preview(0.0, 0.3).len(), 192 * 128 * 4);
     assert!(a.iter().zip(b).filter(|(a, b)| **a != *b).count() > 10000);
     assert_eq!(dry.mass(), mass);
 }
